@@ -805,7 +805,9 @@ export class DartMode implements GameMode, HqSource {
 
   // Unreal HQ Integration (HqSource)
   hqKey(): string | null {
-    return "dart/1/summer/day/";
+    // Dart keeps its original Three.js scene (the big, clear, opaque dartboard) inside the Unreal HQ window: returning null means HQ does not draw over it. The Unreal
+    // HqMiniGames version replaced it with a different scene Johan did not want.
+    return null;
   }
 
   hqHole(): ArrayBuffer {

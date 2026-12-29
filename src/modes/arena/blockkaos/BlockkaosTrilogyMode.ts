@@ -1,5 +1,5 @@
 // ============================================================================
-// Blockkaos Trilogy Mode — Story (15 stages), Bomb (18 levels), Range (5 modes)
+// Blockkaos Trilogy Mode — Story (15 stages), Bomb (20 levels), Range (5 modes)
 // Implements BOTH GameMode (Three.js InstancedMesh Web fallback) AND HqSource
 // (Unreal HQ Open-Source Instanced PBR Voxel Engine via BKVX binary packets).
 // ============================================================================
@@ -9,7 +9,7 @@ import type { GameAudio } from "../../../core/audio";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
 import { clamp } from "../../../core/events";
 import { getBallOffsetCm } from "../../../core/ballOffset";
-import { isKidsMode } from "../../../core/playerProfile";
+import { isKidsMode, onPlayerProfileChange, setPlayerProfile } from "../../../core/playerProfile";
 import { L, getLocale } from "../../../i18n/index";
 import {
   createGolfBall,
@@ -31,6 +31,7 @@ import {
 import { encodeVoxelPacket } from "./voxelPacket";
 import { STORY_STAGES, buildStoryStage } from "./storyStages";
 import { BOMB_LEVELS, buildBombLevel } from "./bombLevels";
+import { applyBombTargetScale, assistKidsBombBall, bombTargetScale } from "./bombTargetScale";
 import { RANGE_MODES, buildRangeMode } from "./rangeModes";
 
 type Phase = "ready" | "flight" | "charging" | "detonating" | "stageClear";
@@ -101,6 +102,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private shakeTime = 0;
   private shakeMag = 0;
   private lastShotHitSomething = false;
+  /** Seconds left before a cleared Story/Bomb stage advances by itself; < 0 = no advance pending. */
+  private autoAdvanceTimer = -1;
 
   // Queued TNT chain reactions
   private tntQueue: QueuedTnt[] = [];
@@ -127,6 +130,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private readyRing: THREE.Object3D;
 
   // Compact HUD bar
+  private unsubscribeProfile: (() => void) | null = null;
   private hudEl: HTMLDivElement | null = null;
   private hudDirty = true;
 
@@ -192,11 +196,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.trilogyMode === "story") {
       this.spec = buildStoryStage(index);
     } else if (this.trilogyMode === "bomb") {
-      this.spec = buildBombLevel(index);
+      this.spec = applyBombTargetScale(buildBombLevel(index), bombTargetScale());
     } else {
       this.spec = buildRangeMode(index);
     }
     this.stageIndex = this.spec.stageIndex;
+    this.autoAdvanceTimer = -1; // any (manual) level load cancels a pending auto-advance
     this.rebuildSerial++;
     this.phase = "ready";
     this.shotsTaken = 0;
@@ -267,19 +272,28 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   // --------------------------------------------------------------------------
 
   start(): void {
+    this.unsubscribeProfile?.();
+    this.unsubscribeProfile = onPlayerProfileChange(() => {
+      // BARN/VUXEN switched: rebuild the Bomb level at the new target size.
+      if (this.trilogyMode === "bomb") this.loadStage(this.stageIndex);
+      else this.hudDirty = true;
+    });
     this.mountHud();
     this.loadStage(this.stageIndex);
     this.ctx.showStats(null);
   }
 
   stop(): void {
+    this.unsubscribeProfile?.();
+    this.unsubscribeProfile = null;
+    this.autoAdvanceTimer = -1;
     this.unmountHud();
     this.ctx.showStats(null);
   }
 
   onBallReady(_event: BallReadyEvent): void {
     if (this.phase === "stageClear") {
-      this.nextStage();
+      this.advanceFromClear();
     } else if (this.phase !== "ready" && this.phase !== "charging" && this.phase !== "detonating") {
       this.resetBallToTee();
     }
@@ -290,7 +304,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     else if (key === "ArrowRight" || key === "d" || key === "D") this.aimYaw += 0.06;
     else if (key === "r" || key === "R") this.rebuild();
     else if (key === "n" || key === "N" || key === "Enter") {
-      if (this.phase === "stageClear") this.nextStage();
+      if (this.phase === "stageClear") this.advanceFromClear();
     } else if (key === "1" || key === "2" || key === "3" || key === "4" || key === "5") {
       if (this.trilogyMode === "range") {
         this.loadStage(Number(key) - 1);
@@ -300,7 +314,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   onShot(event: ShotEvent): void {
     if (this.phase === "stageClear") {
-      this.nextStage();
+      // The shot only skips ahead; it is not played on the next level.
+      this.advanceFromClear();
       return;
     }
     if (this.phase !== "ready") return;
@@ -406,6 +421,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     // 4. Update Web fallback debris particles
     this.stepDebris(dt);
 
+    // 4b. Cleared Story/Bomb stage: advance by itself once the celebration has been shown.
+    if (this.phase === "stageClear" && this.autoAdvanceTimer >= 0) {
+      this.autoAdvanceTimer -= dt;
+      if (this.autoAdvanceTimer <= 0) this.advanceFromClear();
+    }
+
     // 5. Update camera (including dramatic zoom-out for 500-TNT Globe & 500-Mobs Blast!)
     this.updateCamera(dt);
 
@@ -428,6 +449,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const drag = Math.exp(-0.14 * subDt);
       this.ballState.vx *= drag;
       this.ballState.vz *= drag;
+      if (this.spec.mode === "bomb" && isKidsMode() && !this.lastShotHitSomething) assistKidsBombBall(this.spec, this.ballState, this.flightTime, subDt);
       this.ballState.x += this.ballState.vx * subDt;
       this.ballState.y += this.ballState.vy * subDt;
       this.ballState.z += this.ballState.vz * subDt;
@@ -447,7 +469,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         // Signature Level 17: 500 Mobs Blast Arena — ball lands, stops, charges up & EXPLODES!
         if (this.spec.mechanic === "mobs-blast-500" && this.flightTime > 0.35) {
           const distArena = Math.hypot(this.ballState.x - this.spec.targetPos[0], this.ballState.z - this.spec.targetPos[2]);
-          if (distArena < 44) {
+          if (distArena < 44 * (this.spec.mechanic === "mobs-blast-500" && isKidsMode() ? 1.25 : 1)) {
             this.beginMobsCharge(this.ballState.x, 0.4, this.ballState.z);
             return;
           }
@@ -485,9 +507,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           this.triggerTntGlobeApocalypse(v.x, v.y, v.z);
           return;
         }
+        if (this.spec.mode === "bomb" && this.spec.mechanic === "mobs-blast-500" && v.tag?.startsWith("kids-")) {
+          this.beginMobsCharge(this.spec.targetPos[0], 0.4, this.spec.targetPos[2]);
+          return;
+        }
         if (this.spec.mechanic === "wrecking-ball") {
           // Wrecking-ball rips straight through layers keeping 94% momentum!
-          this.detonateAt(v.x, v.y, v.z, 4.2, 22, "wreck");
+          this.detonateAt(v.x, v.y, v.z, 4.2 * (this.spec.targetScale ?? 1), 22, "wreck");
           this.ballState.vx *= 0.94;
           this.ballState.vz *= 0.94;
           this.ballState.vy *= 0.95;
@@ -496,7 +522,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         // Standard impact or TNT hit
         const isTnt = (v.flags & VOXEL_FLAG_TNT) !== 0;
         const kidsBoost = isKidsMode() && this.missStreak >= 2 ? 1.55 : 1.0;
-        const radius = (isTnt ? 7.8 : this.spec.mechanic === "range-aerial" ? 4.4 : 4.8) * kidsBoost;
+        const radius = (isTnt ? 7.8 : this.spec.mechanic === "range-aerial" ? 4.4 : 4.8) * kidsBoost * (this.spec.targetScale ?? 1);
         this.detonateAt(v.x, v.y, v.z, radius, isTnt ? 28 : 16, isTnt ? "tnt" : this.spec.mechanic === "range-aerial" ? "shatter" : "bomb");
         if (this.spec.mechanic === "range-aerial") {
           this.combo++;
@@ -517,7 +543,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const bx = this.ballState.x;
     const by = this.ballState.y;
     const bz = this.ballState.z;
-    const hitR = this.spec.mechanic === "range-zombie" ? 2.4 : 2.0;
+    const hitR = (this.spec.mechanic === "range-zombie" ? 2.4 : 2.0) * (this.spec.mode === "bomb" ? this.spec.targetScale ?? 1 : 1);
 
     for (const m of this.spec.mobs) {
       if (!m.alive || m.blasted) continue;
@@ -693,7 +719,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           this.hideWebVoxel(item.voxelIdx, v.mat);
           // Every few TNT blocks emit a full explosion burst so 500 TNT stays buttery 60 FPS!
           if (burstsThisFrame % 2 === 0) {
-            this.detonateAt(v.x, v.y, v.z, 6.2, 26, "tnt");
+            this.detonateAt(v.x, v.y, v.z, 6.2 * (this.spec.targetScale ?? 1), 26, "tnt");
           } else {
             this.score += 45;
           }
@@ -824,7 +850,15 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.phase = "stageClear";
       this.starsEarned = this.shotsTaken <= this.spec.parShots ? 3 : this.shotsTaken <= this.spec.parShots + 2 ? 2 : 1;
       this.audio.cheer?.();
-      this.showCallout(L("KLAR! " + "★".repeat(this.starsEarned), "CLEARED! " + "★".repeat(this.starsEarned)), 3.5);
+      const finale = this.stageIndex >= this.spec.stageCount - 1;
+      const nextTitle = this.nextStageTitle();
+      const stars = "★".repeat(this.starsEarned);
+      const msg = finale
+        ? L("ALLA NIVÅER KLARA! " + stars + " · Börjar om: " + nextTitle.sv, "ALL LEVELS CLEARED! " + stars + " · Starting over: " + nextTitle.en)
+        : L("NIVÅ KLAR! " + stars + " · Nästa: " + nextTitle.sv, "LEVEL CLEARED! " + stars + " · Next: " + nextTitle.en);
+      this.autoAdvanceTimer = finale ? 5.5 : 4.0;
+      this.showCallout(msg, this.autoAdvanceTimer + 0.5);
+      this.ctx.setHint(msg);
     } else {
       this.resetBallToTee();
     }
@@ -836,6 +870,22 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
 
     this.hudDirty = true;
+  }
+
+  /** Advance exactly once from a cleared stage (timer, ball-ready, key or shot); later triggers are ignored. */
+  private advanceFromClear(): void {
+    if (this.phase !== "stageClear") return;
+    this.autoAdvanceTimer = -1;
+    this.nextStage();
+  }
+
+  private nextStageTitle(): { sv: string; en: string } {
+    if (this.trilogyMode === "bomb") {
+      const m = BOMB_LEVELS[(this.stageIndex + 1) % BOMB_LEVELS.length];
+      return { sv: m.titleSv, en: m.titleEn };
+    }
+    const m = STORY_STAGES[(this.stageIndex + 1) % STORY_STAGES.length];
+    return { sv: m.titleSv, en: m.titleEn };
   }
 
   private resetBallToTee(): void {
@@ -1168,9 +1218,37 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     document.body.append(el);
     this.hudEl = el;
     this.renderHud();
+    this.dockHint();
+  }
+
+  /**
+   * The shared hint banner (the mission objective) sits at top: 20px, centred, exactly where this HUD's
+   * STORY/BOMB/RANGE bar and level picker are, so it was hidden behind them. Put it in this HUD's own column,
+   * under the picker, so the three stack and never overlap at any window size.
+   */
+  private hintHome: { parent: Node; next: Node | null } | null = null;
+  private hintNode: HTMLElement | null = null;
+
+  private dockHint(): void {
+    const hint = this.hintNode ?? document.querySelector<HTMLElement>("[data-hint]");
+    if (hint) this.hintNode = hint;
+    if (!hint || !this.hudEl || hint.parentNode === this.hudEl) return;
+    if (!this.hintHome && hint.parentNode) this.hintHome = { parent: hint.parentNode, next: hint.nextSibling };
+    hint.classList.add("bk-docked-hint");
+    this.hudEl.append(hint);
+  }
+
+  private undockHint(): void {
+    const hint = this.hintNode;
+    if (!hint || !this.hintHome) return;
+    if (hint.parentNode !== this.hudEl && hint.parentNode !== null) { this.hintHome = null; hint.classList.remove("bk-docked-hint"); return; }
+    hint.classList.remove("bk-docked-hint");
+    this.hintHome.parent.insertBefore(hint, this.hintHome.next && this.hintHome.next.parentNode === this.hintHome.parent ? this.hintHome.next : null);
+    this.hintHome = null;
   }
 
   private unmountHud(): void {
+    this.undockHint();
     this.hudEl?.remove();
     this.hudEl = null;
   }
@@ -1179,7 +1257,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (!this.hudEl || !this.spec) return;
     const modePills: Array<{ id: TrilogyModeId; label: string }> = [
       { id: "story", label: "STORY (15)" },
-      { id: "bomb", label: "BOMB (18)" },
+      { id: "bomb", label: "BOMB (20)" },
       { id: "range", label: "RANGE (5)" },
     ];
 
@@ -1198,8 +1276,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const quickBtns =
         this.trilogyMode === "bomb"
           ? "<button data-bk-stage='1' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#ffd84d;font-weight:700;font-size:12px;cursor:pointer;'>Wrecking</button>" +
-            "<button data-bk-stage='16' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#6dff8b;font-weight:700;font-size:12px;cursor:pointer;'>500 Mobs</button>" +
-            "<button data-bk-stage='17' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(140,24,24,0.92);color:#fff;font-weight:800;font-size:12px;cursor:pointer;'>500 TNT Globe</button>"
+            "<button data-bk-stage='18' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#6dff8b;font-weight:700;font-size:12px;cursor:pointer;'>500 Mobs</button>" +
+            "<button data-bk-stage='19' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(140,24,24,0.92);color:#fff;font-weight:800;font-size:12px;cursor:pointer;'>500 TNT Globe</button>"
           : "";
       subBar =
         "<button data-bk-prev style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>◀</button>" +
@@ -1227,15 +1305,22 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         ? L("Poäng", "Score") + ": " + this.score + (this.spec.mechanic === "range-zombie" ? " · " + L("Våg", "Wave") + " " + this.zombieWave : "")
         : this.destructionPct + "% / " + (this.spec.targetDestructionPct ?? 40) + "% · " + L("Poäng", "Score") + ": " + this.score;
 
+    const clearBanner =
+      this.phase === "stageClear" && this.calloutText
+        ? "<div data-bk-clear style='padding:8px 18px;border-radius:10px;background:rgba(16,24,40,0.92);border:2px solid #ffd84d;color:#ffe066;font-weight:900;font-size:22px;text-shadow:0 2px 4px rgba(0,0,0,0.8);'>" + this.calloutText + "</div>"
+        : "";
+
     this.hudEl.innerHTML =
       "<div style='display:flex;align-items:center;gap:6px;pointer-events:auto;background:rgba(22,34,46,0.88);padding:5px 8px;border-radius:2px;border:1px solid rgba(255,255,255,0.16);box-shadow:0 4px 16px rgba(0,0,0,0.38);'>" +
       modeBar +
       "<span style='color:#ffd84d;font-weight:800;font-size:13px;padding:0 8px;letter-spacing:0.02em;'>" + progress + "</span>" +
+      (this.trilogyMode === "bomb" ? this.profileToggleHtml() : "") +
       "<button data-bk-rebuild style='padding:4px 10px;border-radius:2px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;font-size:12px;cursor:pointer;'>↻ " + L("Bygg om", "Reset") + "</button>" +
       "</div>" +
       "<div style='display:flex;align-items:center;gap:5px;pointer-events:auto;flex-wrap:wrap;justify-content:center;'>" +
       subBar +
-      "</div>";
+      "</div>" +
+      clearBanner;
 
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-mode]").forEach((btn) => {
       btn.onclick = () => this.setTrilogyMode(btn.dataset.bkMode as TrilogyModeId, 0);
@@ -1243,12 +1328,29 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-stage]").forEach((btn) => {
       btn.onclick = () => this.loadStage(Number(btn.dataset.bkStage));
     });
+    // (innerHTML above drops the docked mission banner: put it back under the picker)
+    if (this.hudEl.isConnected) this.dockHint();
     const prev = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-prev]");
     if (prev) prev.onclick = () => this.prevStage();
     const next = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-next]");
     if (next) next.onclick = () => this.nextStage();
     const reb = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-rebuild]");
     if (reb) reb.onclick = () => this.rebuild();
+    this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-profile]").forEach((btn) => {
+      btn.onclick = () => setPlayerProfile(btn.dataset.bkProfile === "kids" ? "kids" : "adult");
+    });
+  }
+
+  /** BARN / VUXEN choice (the shared player profile); kids get much bigger targets. */
+  private profileToggleHtml(): string {
+    const kids = isKidsMode();
+    const base = "padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.3);cursor:pointer;font-weight:800;font-size:12px;";
+    return (
+      "<span data-bk-profile-group style='display:inline-flex;gap:3px;margin-left:6px;'>" +
+      "<button data-bk-profile='kids' title='" + L("Barn: stora mål", "Kids: big targets") + "' style='" + base + (kids ? "background:#ffcf24;color:#111827;" : "background:rgba(12,22,38,0.82);color:#eef6ff;") + "'>" + L("BARN", "KIDS") + "</button>" +
+      "<button data-bk-profile='adult' title='" + L("Vuxen", "Adult") + "' style='" + base + (!kids ? "background:#38bdf8;color:#081222;" : "background:rgba(12,22,38,0.82);color:#eef6ff;") + "'>" + L("VUXEN", "ADULT") + "</button>" +
+      "</span>"
+    );
   }
 }
 
