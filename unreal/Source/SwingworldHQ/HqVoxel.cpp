@@ -593,12 +593,13 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				// Story ch1: the opposite direction — warm yellow-green / olive meadow instead of mint/cyan.
 				if (bStoryChunks && (int32)Q.G > (int32)Q.R + 10 && (int32)Q.G > (int32)Q.B + 16)
 				{
+					// Keep story greens green. The old warm boost (R*1.55, B*0.62) turned lawns and forest yellow.
 					const float Macro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.14f + FMath::Sin(Q.Z * 0.11f) * 1.8f);
 					const float Micro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.55f - Q.Z * 0.48f);
-					const float Var = FMath::Lerp(0.90f, 1.08f, Macro * 0.7f + Micro * 0.3f);
-					RawCol.R = FMath::Min(1.f, RawCol.R * 1.55f + 0.03f) * Var;
-					RawCol.G = RawCol.G * 1.02f * Var;
-					RawCol.B = RawCol.B * 0.62f * Var;
+					const float Var = FMath::Lerp(0.94f, 1.06f, Macro * 0.7f + Micro * 0.3f);
+					RawCol.R = RawCol.R * 0.92f * Var;
+					RawCol.G = RawCol.G * 1.00f * Var;
+					RawCol.B = RawCol.B * 0.95f * Var;
 				}
 				else if ((int32)Q.G > (int32)Q.R + 10 && (int32)Q.G > (int32)Q.B + 16)
 				{

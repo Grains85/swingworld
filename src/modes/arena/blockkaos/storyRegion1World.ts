@@ -725,8 +725,9 @@ function buildHeroStructures(vol: VoxelVolume): void {
   for (let fx = -36; fx <= -16; fx += 1.0) {
     for (let fz = -20; fz <= -8; fz += 1.0) {
       const fy = region1GroundY(fx, fz);
-      const col = PAL_WHEAT[Math.floor(hash3i(fx, 0, fz, 55) * PAL_WHEAT.length)];
-      vol.fillWorldBox(fx - 0.4, fy, fz - 0.4, fx + 0.4, fy + 1.05, fz + 0.4, col, CHUNK_MAT_OPAQUE, 12);
+      // Meadow, not brown striped rows, in the lower-left of the village view.
+      const col = hash3i(fx, 0, fz, 55) > 0.5 ? 0x4f9a38 : 0x468c32;
+      vol.fillWorldBox(fx - 0.5, fy, fz - 0.5, fx + 0.5, fy + 0.35, fz + 0.5, col, CHUNK_MAT_OPAQUE, 12);
     }
   }
   // Split-rail wooden fence around wheat field + haystacks
@@ -1485,8 +1486,9 @@ function storyMountainHeightRaw(wx: number, wz: number, step: number): number {
     base = 19;
     return base;
   }
-  if (wx > -65 && wx < 5 && wz > -272 && wz < -198) {
-    const w = smoothstep(-65, -53, wx) * (1 - smoothstep(-6, 5, wx))
+  if (wx > -65 && wx < 16 && wz > -272 && wz < -198) {
+    // Full flatten across the left lawn so the 1 m terrace riser (the dark line in the path-to-castle view) disappears.
+    const w = smoothstep(-65, -53, wx) * (1 - smoothstep(8, 16, wx))
       * smoothstep(-272, -262, wz) * (1 - smoothstep(-204, -198, wz));
     base = Math.round(lerp(base, 19, w));
   }

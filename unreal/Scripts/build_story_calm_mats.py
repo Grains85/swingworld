@@ -161,7 +161,12 @@ float3 springGreen  = float3(0.148, 0.435, 0.030);
 float3 sunlitMeadow = float3(0.210, 0.480, 0.036);
 float3 baseGrass = lerp(deepEmerald, springGreen, smoothstep(0.18, 0.70, macro * 0.5 + 0.5));
 baseGrass = lerp(baseGrass, sunlitMeadow, smoothstep(0.55, 0.92, macro * 0.5 + 0.5));
-float3 col = baseGrass * (1.0 + macro * 0.035 + mid * 0.018);
+// Block-scale two-tone mowing: 1 m cells, about +-7%, so the lawn reads as voxels not cloth.
+float2 cell = floor(Wp.xy / 100.0);
+float hcell = frac(sin(dot(cell, float2(12.9898, 78.233))) * 43758.5453);
+float tone = (hcell > 0.5) ? 0.07 : -0.07;
+float band = (fmod(floor(Wp.y / 400.0), 2.0) < 1.0) ? 0.035 : -0.035;
+float3 col = baseGrass * (1.0 + macro * 0.03 + tone + band);
 float3 d100 = abs(frac(Wp / 100.0 + 0.5) - 0.5) * 100.0;
 float e = min(d100.x, d100.y);
 float bw = max(3.0, px * 1.3);
@@ -195,14 +200,6 @@ col *= 1.0 - (1.0 - smoothstep(0.0, max(2.0, px), cobEdge * 45.0)) * 0.05 * seam
 return saturate(col);
 """
 
-SNOW_EMISSIVE = r"""
-// Snow stays white after the warm story sun and grade: add a cool self-light only on near-white snow.
-float lum = dot(Vc, float3(0.299, 0.587, 0.114));
-float neutral = 1.0 - saturate((max(Vc.r, max(Vc.g, Vc.b)) - min(Vc.r, min(Vc.g, Vc.b))) * 6.0);
-float snow = smoothstep(0.78, 0.90, lum) * neutral;
-return float3(0.62, 0.66, 0.70) * snow;
-"""
-
 def build_block():
     m = material("M_StoryVoxelCalm")
     vc = node(m, unreal.MaterialExpressionVertexColor, -1100, -240)
@@ -215,8 +212,6 @@ def build_block():
     nrm = code(m, NORMAL, {"Wn": (wn, "")}, 3, 40)
     plug(col, unreal.MaterialProperty.MP_BASE_COLOR)
     plug(nrm, unreal.MaterialProperty.MP_NORMAL)
-    emis = code(m, SNOW_EMISSIVE, {"Vc": (vc, "")}, 3, 220)
-    plug(emis, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     done(m)
     say("built M_StoryVoxelCalm")
 
