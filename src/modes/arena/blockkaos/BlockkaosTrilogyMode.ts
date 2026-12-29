@@ -1452,8 +1452,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         const deck = v.sy <= 0.45 && v.sx >= 0.9;
         const rail = v.sy <= 0.35 && v.sx < 0.4;
         const post = v.sy > 1.2;
-        const lantern = v.sy > 0.8 && v.sy < 1.0 && v.sx > 0.7;
-        const y = deck ? 8.05 : rail ? 9.55 : post ? 9.1 : lantern ? 10.6 : 8.6;
+        const y = deck ? 8.05 : rail ? 9.7 : post ? 8.95 : 8.6;
         this.hqMove(vi, v.x, v.y + 300 + y, v.z, 0, 1, 1, 1);
       } else if (bridgeDone && (tag === 'quest-tnt-left' || tag === 'quest-tnt-right' || tag === 'p2-barricade')) {
         this.hqPark(vi);

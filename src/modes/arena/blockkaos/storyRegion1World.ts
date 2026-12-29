@@ -935,6 +935,8 @@ function buildInnerValleyAndForests(): VoxelChunkData[] {
       const dxR = Math.abs(jx - road.x);
       const prob = dxR > 32 ? 0.86 : 0.42;
       if (hash2D(gx, gz, 853) > prob) continue;
+      // Story ch1 performance: valley tree foliage was ~200 k quads after merging. Keep about 60 % of trees.
+      if (hash2D(gx, gz, 861) > 0.62) continue;
 
       const ty = region1GroundY(jx, jz);
       if (ty > 58) continue;
@@ -1519,13 +1521,14 @@ export function buildRegion1StoryStage(stageIndex: number): VoxelSceneSpec {
     b.add(4 + Math.cos(a) * 1.0, -300 + Math.sin(a) * 1.0, -41, 0.5, 0.5, 0.3, VoxelMat.GOLD, VOXEL_FLAG_GLOW, 'fx-shock');
   }
   // repaired golden bridge deck + railings, parked below until the bridge is repaired
-  for (let px = -24.2; px <= -15.8; px += 1.0) {
-    for (let pz = -164; pz <= -136; pz += 1.0) b.add(px, -300, pz, 1.0, 0.4, 1.0, VoxelMat.GOLD, 0, 'rp-bridge');
+  // Clean plank deck: a few wide boards across the span, no loose cubes or gold caps.
+  for (let px = -24.0; px <= -16.0; px += 2.0) {
+    b.add(px, -300, -150, 2.0, 0.4, 29.0, VoxelMat.PLANKS, 0, 'rp-bridge');
   }
   for (const side of [-1, 1]) {
-    for (let pz = -164; pz <= -136; pz += 1.0) b.add(-20 + side * 4.5, -300, pz, 0.3, 0.3, 1.0, VoxelMat.PLANKS, 0, 'rp-bridge');
-    for (let pz = -164; pz <= -136; pz += 2.0) b.add(-20 + side * 4.5, -300, pz, 0.36, 1.7, 0.36, VoxelMat.PLANKS, 0, 'rp-bridge');
-    for (const pz of [-162, -156, -150, -144, -138]) b.add(-20 + side * 4.5, -300, pz, 0.8, 0.9, 0.8, VoxelMat.GOLD, VOXEL_FLAG_GLOW, 'rp-bridge');
+    // simple continuous railing
+    b.add(-20 + side * 4.4, -300, -150, 0.28, 0.28, 29.0, VoxelMat.WOOD, 0, 'rp-bridge');
+    for (let pz = -164; pz <= -136; pz += 3.5) b.add(-20 + side * 4.4, -300, pz, 0.34, 1.5, 0.34, VoxelMat.WOOD, 0, 'rp-bridge');
   }
   // broken planks hanging in the gap (before repair)
   for (let i = 0; i < 7; i++) {

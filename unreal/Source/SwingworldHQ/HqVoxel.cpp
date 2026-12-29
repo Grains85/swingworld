@@ -558,6 +558,13 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 					RawCol.G = RawCol.G * 0.82f * Var;
 					RawCol.B = FMath::Min(1.f, RawCol.B * 1.12f + 0.018f) * Var;
 				}
+				// Story lawn (M_VoxelLawn behaviour, vertex-colour material): fresh saturated green with
+				// low-frequency 3-8 m patches (+-5 %) and fine blade speckle. No per-block tone stamp.
+				const bool bStoryLawn = bStoryChunks && Bucket == 3 && Dir == 2;
+				if (bStoryLawn)
+				{
+					RawCol = FLinearColor::FromSRGBColor(FColor(104, 176, 38, 255));
+				}
 				const FLinearColor BaseCol = RawCol * Shade * SkyTint;
 				const float Aos[4] = { FMath::Lerp(0.46f, 1.f, Q.Ao0 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao1 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao2 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao3 / 255.f) };
 
@@ -571,7 +578,21 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 					else if ((int32)Q.G > (int32)Q.R + 12 && (int32)Q.G > (int32)Q.B + 12) QuadCh = 0.30f; // organic grass & foliage
 					else if ((int32)Q.R > (int32)Q.G + 35 && (int32)Q.R > (int32)Q.B + 35) QuadCh = 0.76f; // terracotta / clay roof tiles
 					else if ((int32)Q.R > (int32)Q.B + 28 && (int32)Q.G > (int32)Q.B + 14 && Q.R < 185) QuadCh = 0.52f; // wood / timber
-					FColor VC = FLinearColor(BaseCol.R * Aos[K], BaseCol.G * Aos[K], BaseCol.B * Aos[K], 1.f).ToFColor(true);
+					float LawnMul = 1.f;
+					if (bStoryLawn)
+					{
+						const FVector CP = (K == 0) ? P0 : (K == 1) ? P1 : (K == 2) ? P2 : P3;
+						const float WX = -(float)CP.X / 100.f; // Unreal cm, X = -game Z
+						const float WZ = -(float)CP.Y / 100.f;
+						const float N1 = FMath::Sin(WZ * 0.9f + FMath::Sin(WX * 0.7f) * 1.7f);
+						const float N2 = FMath::Sin(WX * 1.6f - WZ * 1.3f + 1.3f);
+						const float Speck = FMath::Frac(FMath::Sin(WX * 37.1f + WZ * 91.7f) * 43758.55f) - 0.5f;
+						LawnMul = 1.f + 0.05f * (0.65f * N1 + 0.35f * N2) + 0.035f * Speck;
+					}
+					// Lawn: block-edge darkening only where the corner AO says a height change is next to it.
+					const uint8 AoK = (K == 0) ? Q.Ao0 : (K == 1) ? Q.Ao1 : (K == 2) ? Q.Ao2 : Q.Ao3;
+					const float AoUse = bStoryLawn ? FMath::Lerp(0.86f, 1.f, AoK / 255.f) : Aos[K];
+					FColor VC = FLinearColor(BaseCol.R * AoUse * LawnMul, BaseCol.G * AoUse * LawnMul, BaseCol.B * AoUse * LawnMul, 1.f).ToFColor(true);
 					VC.A = (uint8)FMath::Clamp(FMath::RoundToInt(QuadCh * 255.f), 0, 255);
 					Colors[Bucket].Add(VC);
 				}
@@ -597,7 +618,8 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 			UMaterialInterface* StoryWaterMat = bStoryChunks ? ChunkVtxMat : ChunkWaterMat;
 			// Story lawn uses the same M_VoxelGrass as the Bomb L01 lawn (saturated green). The soft-seam
 			// vertex material made it dull olive and showed the block grid more.
-			UMaterialInterface* StoryGrassMat = VoxelGrassMat;
+			// Story lawn: vertex colours (no M_VoxelGrass per-block stamp). Bomb keeps M_VoxelGrass.
+			UMaterialInterface* StoryGrassMat = bStoryChunks ? ChunkVtxMat : VoxelGrassMat;
 			UMaterialInterface* SecMats[5] = { (bIsFarOrCoarse && FarChunkMat) ? FarChunkMat : ChunkVtxMat, StoryWaterMat, ChunkGlowMat, StoryGrassMat, VoxelPathMat };
 			for (int32 B = 0; B < 5; B++)
 			{

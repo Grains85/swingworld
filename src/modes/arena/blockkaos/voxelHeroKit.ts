@@ -595,7 +595,7 @@ export function appendSlimeKingVoxels(b: HeroVoxelSink, bx: number, baseY: numbe
             mat = 29; // big white eyes
             if (fy > 8.4 && fy < 11.2 && ax > 2.6 && ax < 4.4) mat = HM.OBSIDIAN; // small pupil
           } else if (fy > 2.2 && fy < 6.0 && ax < 6.2) {
-            mat = 29; // lighter face below the eyes
+            mat = 74; // skin face below the eyes
           } else if (fy > 3.2 && fy < 5.0 && ax < 3.2) {
             mat = HM.OBSIDIAN;
           } else if (fy > 4.6 && fy < 6.2 && ax >= 3.0 && ax < 4.8) {
@@ -606,12 +606,12 @@ export function appendSlimeKingVoxels(b: HeroVoxelSink, bx: number, baseY: numbe
           // dark outline around the face: ring around the eyes and a line under the mouth
           if (fy > 3.4 && fy < 4.6 && ax < 2.6) mat = HM.OBSIDIAN; // small mouth
           // cloak edges showing at the front sides
-          if (mat === HM.GRASS_BRIGHT && ax > hw * 0.55 && fy < 10.5) mat = 24;
+          if (mat === HM.GRASS_BRIGHT && ax > hw * 0.5 && fy < 11.0) mat = 23; // red cloak from the front
         }
         const face = front && mat !== HM.GRASS_BRIGHT;
         // Royal cloak on the back and lower sides so the king reads as a dressed character, not a green blob.
-        if (!front && mat === HM.GRASS_BRIGHT && z < -hd * 0.15 && fy < 11.5) mat = 24; // banner blue
-        if (!front && mat === HM.GRASS_BRIGHT && Math.abs(x) > hw * 0.72 && fy < 8.5) mat = 24;
+        if (!front && mat === HM.GRASS_BRIGHT && z < -hd * 0.15 && fy < 11.5) mat = 23; // red cloak
+        if (!front && mat === HM.GRASS_BRIGHT && Math.abs(x) > hw * 0.72 && fy < 8.5) mat = 23;
         b.add(bx + x, baseY + fy, bz + z + (face ? S * 0.3 : 0), S * 0.99, S * 0.99, S * 0.99, mat, HF_DESTR | HF_BOSS, "p3-boss");
       }
     }

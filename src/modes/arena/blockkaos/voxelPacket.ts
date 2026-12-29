@@ -44,7 +44,7 @@ export function encodeVoxelPacket(key: string, spec: VoxelSceneSpec): ArrayBuffe
       metal: p.metal,
       // Story ch1: the golden bell hangs in the shaded gate and read as a dark olive dome.
       // Gold is self-lit in story packets so it stays golden in shade (bell, rings, crown).
-      emissive: spec.mode === "story" && pi === 15 ? Math.max(p.emissive, 0.6) : p.emissive,
+      emissive: spec.mode === "story" && pi === 15 ? Math.max(p.emissive, 0.6) : spec.mode === "story" && pi === 29 ? Math.max(p.emissive, 0.45) : p.emissive,
     })),
   };
 
