@@ -1776,14 +1776,66 @@ function clearReturnGaps(plan: FlyoverPlan): FlyoverPlan {
   return changed ? { ...plan, track: { ...plan.track, pos } } : plan;
 }
 
-/** Smooth the forward path and view, preserving the initial camera and the end of the green view. */
+/** Spread turns over time and distribute the corrections at the fixed endpoints. */
 function smoothForward(plan: FlyoverPlan): FlyoverPlan {
   const tr = plan.track, n = tr.pos.length;
-  const pos = tr.pos;
-  // Spread rapid turns over a longer interval.
+  const ret = Math.round(plan.returnAt / H);
+  // Only the forward view and the beginning of the return; smooth the return separately below.
   const dirs = smoothDirs(tr.dir, (plan.short ? 0.22 : 0.34) / H, 2);
+  const fixEndpoint = (at: number, step: number): void => {
+    const original = tr.dir[at], smoothed = dirs[at];
+    const delta = vsub(original, smoothed);
+    const count = Math.min(Math.round(1.5 / H), Math.floor((n - 1) / 2));
+    for (let k = 0; k < count; k++) {
+      const i = at + step * k;
+      const w = 1 - smoother(k / count);
+      dirs[i] = vnorm([dirs[i][0] + delta[0] * w, dirs[i][1] + delta[1] * w, dirs[i][2] + delta[2] * w]);
+    }
+  };
+  fixEndpoint(0, 1);
+  fixEndpoint(n - 1, -1);
   dirs[0] = [...tr.dir[0]];
   dirs[n - 1] = [...tr.dir[n - 1]];
+
+  // Spread short-lived acceleration peaks over a wider interval without shifting the whole cruise.
+  let pos = tr.pos;
+  for (const sigma of (plan.short ? [0.12, 0.18, 0.25, 0.32] : [0.10, 0.18])) {
+    const bad: number[] = [];
+    for (let i = 1; i < ret; i++) {
+      const a = pos[i - 1], b = pos[i], c = pos[i + 1];
+      const acc = vlen([c[0] - 2 * b[0] + a[0], c[1] - 2 * b[1] + a[1], c[2] - 2 * b[2] + a[2]]) / (H * H);
+      if (acc > 35) bad.push(i);
+    }
+    if (!bad.length) break;
+    const radius = Math.ceil(sigma * 3 / H), spread = Math.round(0.6 / H);
+    const weights = new Array<number>(n).fill(0);
+    for (const at of bad) {
+      for (let j = -spread; j <= spread; j++) {
+        const i = at + j;
+        if (i > 0 && i < ret) weights[i] = Math.max(weights[i], 1 - smoother(Math.abs(j) / spread));
+      }
+    }
+    const kernel: number[] = [];
+    for (let j = -radius; j <= radius; j++) kernel.push(Math.exp(-0.5 * (j * H / sigma) ** 2));
+    pos = pos.map((b, i) => {
+      const w = weights[i] * smoother(i * H / 0.5) * smoother((ret - i) * H / 0.4);
+      if (w <= 0) return b;
+      const sum: V3 = [0, 0, 0];
+      let total = 0;
+      for (let j = -radius; j <= radius; j++) {
+        const k = Math.max(0, Math.min(ret, i + j));
+        const q = pos[k], weight = kernel[j + radius];
+        sum[0] += q[0] * weight; sum[1] += q[1] * weight; sum[2] += q[2] * weight;
+        total += weight;
+      }
+      const out: V3 = [0, 1, 2].map(k => lerp(b[k], sum[k] / total, w)) as V3;
+      // Preserve clearance if filtering cuts down through the height envelope.
+      const floor = flySurface(plan.ground, out[0], out[2]) + FLY_CLEARANCE_M + 0.05;
+      const before = flySurface(plan.ground, b[0], b[2]);
+      if (b[1] >= before + FLY_CLEARANCE_M && out[1] < floor) out[1] = Math.max(out[1], Math.min(b[1], floor));
+      return out;
+    });
+  }
   return { ...plan, track: { ...tr, pos, dir: dirs } };
 }
 

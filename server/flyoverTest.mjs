@@ -847,6 +847,7 @@ for (const [k, v] of waiting) console.log("   ", k + ": " + v);
 const kinds = {};
 for (const f of fails) { const k = f.replace(/^.*?(: )/, "$1").replace(/[\d.-]+/g, "#").split(" f")[0]; kinds[k] = (kinds[k] ?? 0) + 1; }
 console.log("fail kinds", JSON.stringify(kinds));
+if (process.env.FLY_ALL_FAILS) for (const f of fails) console.log("FULL", f);
 for (const f of fails.filter((f,i,a)=>a.findIndex(g=>g.split(" f")[0]===f.split(" f")[0] && g.replace(/[\d.-]+/g,"")===f.replace(/[\d.-]+/g,""))===i)) console.log("  ", f);
 
 assert.equal(fails.length, 0, "Flyover test failed: " + fails.length + " failures");
