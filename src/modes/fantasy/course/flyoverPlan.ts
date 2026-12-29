@@ -557,6 +557,9 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     const a = hull[h - 1], b = hull[h];
     for (let i = a; i <= b; i++) env[i] = lerp(dil[a], dil[b], (i - a) / (b - a || 1));
   }
+  // Lift the middle of the route without changing the endpoints or decreasing
+  // obstacle clearance. A broad arch keeps the extra curvature low.
+  const lift = 8 * smoother((D - 155) / 190);
   const yOfD = env.map((y, i) => {
     const r = radAt(i);
     if (r < 1) return y;
@@ -565,7 +568,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
       const w = Math.exp(-0.5 * (3 * k / r) ** 2);
       sum += env[i + k] * w; ws += w;
     }
-    return sum / ws;
+    return sum / ws + lift * Math.sin(Math.PI * i / nH);
   });
   yOfD[0] = p0[1];
   yOfD[nH] = F[1];
@@ -617,7 +620,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   // target time, allow up to 23 m/s^2 lateral, still well under the 36 m/s^2 test limit,
   // and slow down only close to each bend.
   let lat = 14, span = 15;
-  const buildProfile = (cruise: number) => speedProfile(pts, ds, L, cruise, { lat, accel: 9, endAccel: 6, endWithin: 60, span });
+  const buildProfile = (cruise: number) => speedProfile(pts, ds, L, cruise, { lat, accel: 10, endAccel: 7, endWithin: 54, span });
 
   let lo = 6, hi = 55;
   let prof = buildProfile(hi);
@@ -736,12 +739,12 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
       if (q < bDist) { bDist = q; bm = k; }
     }
     m = bm;
-    const a = alongLine(line, Math.min(total, m * 2 + 70));
+    const a = alongLine(line, Math.min(total, m * 2 + 82));
     const [ya, pa] = angles(c, [a.x, surface(g, a.x, a.z) + 1.5, a.z]);
     const [yp, pp] = angles(c, pin);
     const toPin = smoother((t - T * 0.55) / Math.max(0.1, T * 0.45));
     const blend = smoother(t / 1.6);
-    const y = ya + wrap(yp - ya) * toPin;
+    const y = ya + wrap(yp - ya) * (0.18 + 0.82 * toPin);
     prevYaw += wrap(yaw0 + wrap(y - yaw0) * blend - prevYaw);
     yawGoal.push(prevYaw);
     pitGoal.push(lerp(pit0, lerp(pa, pp, toPin), blend));
@@ -914,5 +917,3 @@ export function rampBetween(from: FlyPose, to: FlyPose, duration: number): FlyPo
   out[out.length - 1] = { ...to };
   return out;
 }
-
-
