@@ -7854,19 +7854,41 @@ void AHqWorld::BuildCourseProps()
 			bUsingRealMountains = MassifMeshes.Num() > 0;
 		}
 		// Always skip procedural MtnRidge dome on ALL 3 themed courses (pirate, dino, magic)!
+		// Compute farthest playable projection along FwdMtn (handles doglegs and long Par 5s without ever clamping into the green).
+		float MaxPlayAlongFwd = HoleDist;
+		for (const FHqTeeMarker& Tm : Hole.Tees)
+		{
+			const float Proj = FVector2D::DotProduct(FVector2D(Tm.Pos.X, Tm.Pos.Z) - Tee2D, FwdMtn);
+			MaxPlayAlongFwd = FMath::Max(MaxPlayAlongFwd, Proj);
+		}
+		{
+			constexpr int32 ScanN = 28;
+			for (int32 Iz = 0; Iz <= ScanN; Iz++)
+			for (int32 Ix = 0; Ix <= ScanN; Ix++)
+			{
+				const float Sx = Hole.MinX + Hole.Width * ((float)Ix / (float)ScanN);
+				const float Sz = Hole.MinZ + Hole.Depth * ((float)Iz / (float)ScanN);
+				FHqHole::FSurfaceSample Ss;
+				if (Hole.SampleSurface(Sx, Sz, Ss) && (Ss.Fairway <= 2.5f || Ss.Green < 1.25f || Ss.Tee <= 2.5f || Ss.Bunker < 1.15f))
+				{
+					const float Proj = FVector2D::DotProduct(FVector2D(Sx, Sz) - Tee2D, FwdMtn);
+					MaxPlayAlongFwd = FMath::Max(MaxPlayAlongFwd, Proj);
+				}
+			}
+		}
 		const bool bUseQuixelMassifs = bEpicRange;
-		const float PeakDist = bMagicMtn
-			? FMath::Clamp(HoleDist + 680.f, 860.f, 1180.f)
-			: (bSakuraRange ? FMath::Clamp(HoleDist + 235.f, 440.f, 680.f) : FMath::Clamp(HoleDist + 165.f, 340.f, 520.f));
-		const float PeakShift = (Hole.Number % 2 == 0) ? -28.f : 28.f;
+		const float HalfSpanU = bEpicRange ? 760.f : (bSakuraRange ? 540.f : 380.f);
+		const float HalfSpanV = bEpicRange ? 210.f : (bSakuraRange ? 165.f : 115.f);
+		// Nearest edge of backdrop hill (PeakDist - HalfSpanV) is ALWAYS >= 150 m behind the pin / farthest playable point.
+		const float MinClearBehindPlay = bMagicMtn ? 380.f : (bSakuraRange ? 180.f : 155.f);
+		const float PeakDist = FMath::Max(MaxPlayAlongFwd, HoleDist) + HalfSpanV + MinClearBehindPlay;
+		const float PeakShift = (Hole.Number % 2 == 0) ? -34.f : 34.f;
 		const FVector2D PeakCenter = Tee2D + FwdMtn * PeakDist + RightMtn * PeakShift;
-		const float PeakBaseY = bPirateMtn ? (Hole.WaterLevel - 4.f) : FMath::Max(Hole.Pin.Y - 10.f, Hole.WaterLevel + 0.5f);
+		const float PeakBaseY = bPirateMtn ? (Hole.WaterLevel - 4.f) : FMath::Max(Hole.Pin.Y - 12.f, Hole.WaterLevel + 0.5f);
 		const float PeakH = bUseQuixelMassifs
 			? (46.f + (Hole.Number % 3) * 7.f)
 			: (bEpicRange ? (140.f + (Hole.Number % 3) * 18.f)
-			: (bSakuraRange ? (64.f + (Hole.Number % 3) * 10.f) : (58.f + (Hole.Number % 3) * 11.f)));
-		const float HalfSpanU = bEpicRange ? 760.f : (bSakuraRange ? 520.f : 195.f);
-		const float HalfSpanV = bEpicRange ? 210.f : (bSakuraRange ? 165.f : 95.f);
+			: (bSakuraRange ? (64.f + (Hole.Number % 3) * 10.f) : (48.f + (Hole.Number % 3) * 9.f)));
 
 		auto MtnHeight = [&](float Lu, float Lv) -> float
 		{
@@ -7877,7 +7899,7 @@ void AHqWorld::BuildCourseProps()
 			const float Dome = FMath::Pow(1.f - R2, (bSakuraRange || bEpicRange) ? 1.25f : 1.35f);
 			const float Ridge = (bSakuraRange || bEpicRange)
 				? (0.92f + 0.26f * FMath::Sin(Nu * 5.2f + Hole.Number * 1.1f) + 0.14f * FMath::Cos(Nu * 9.4f - Hole.Number * 0.7f) + 0.10f * FMath::Cos(Nv * 4.5f))
-				: (1.f + 0.16f * FMath::Sin(Nu * 4.5f + Hole.Number) + 0.09f * FMath::Cos(Nv * 5.2f - Hole.Number * 0.7f));
+				: (0.86f + 0.24f * FMath::Sin(Nu * 4.8f + Hole.Number * 1.3f) + 0.13f * FMath::Cos(Nu * 8.6f - Hole.Number * 0.6f) + 0.12f * FMath::Sin(Nv * 3.8f + 0.6f));
 			return PeakBaseY - 5.f + PeakH * Dome * FMath::Max(0.25f, Ridge);
 		};
 
@@ -8008,7 +8030,23 @@ void AHqWorld::BuildCourseProps()
 			else if (GroundTurf) MtnRidge->SetMaterial(0, GroundTurf);
 		}
 		else if (MtnRidge && bSakuraRange && GroundTurf) MtnRidge->SetMaterial(0, GroundTurf);
-		else if (MtnRidge) { if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_DarkForestFloor.M_DarkForestFloor"))) MtnRidge->SetMaterial(0, RM); }
+		else if (MtnRidge)
+		{
+			if (UMaterialInterface* AlpineBase = Asset<UMaterialInterface>(TEXT("/Game/SW/M_AlpinePeak.M_AlpinePeak")))
+			{
+				UMaterialInstanceDynamic* HillMat = UMaterialInstanceDynamic::Create(AlpineBase, this);
+				HillMat->SetScalarParameterValue(TEXT("BaseZ"), PeakBaseY * 100.f);
+				HillMat->SetScalarParameterValue(TEXT("PeakH"), PeakH * 100.f);
+				// Bright, hazy sunlit midday hill tone so greens never sit against a dark brown wall
+				const FLinearColor HillTint = Hole.bAutumn
+					? FLinearColor(0.46f, 0.40f, 0.30f, 1.f)
+					: FLinearColor(0.36f, 0.46f, 0.34f, 1.f);
+				HillMat->SetVectorParameterValue(TEXT("RockTint"), HillTint);
+				HillMat->SetScalarParameterValue(TEXT("SnowAmt"), 0.0f);
+				MtnRidge->SetMaterial(0, HillMat);
+			}
+			else if (GroundTurf) MtnRidge->SetMaterial(0, GroundTurf);
+		}
 
 		// Populate the procedural mountain face with dense multi-toned Megaplant Nanite trees (ONLY when MtnRidge exists — never floating in air!)
 		if (!bUseQuixelMassifs)
@@ -8052,6 +8090,10 @@ void AHqWorld::BuildCourseProps()
 				const float Nv = Lv / HalfSpanV;
 				if (Nu * Nu + Nv * Nv > 0.92f) continue;
 				const FVector2D W = PeakCenter + RightMtn * Lu + FwdMtn * Lv;
+				const float AlongFwd = FVector2D::DotProduct(W - Tee2D, FwdMtn);
+				const float DistToPin = FVector2D::Distance(W, Pin2D);
+				if (AlongFwd < MaxPlayAlongFwd + 120.f || DistToPin < 120.f) continue;
+				if (!Hole.IsClearOfPlayable(W.X, W.Y, 32.f)) continue;
 				const float Y = MtnHeight(Lu, Lv);
 				if (Y < PeakBaseY - 1.5f) continue;
 				if (bEpicRange && !bUseQuixelMassifs && Y > PeakBaseY + PeakH * 0.50f) continue; // Keep rocky summits crisp above treeline!
@@ -8132,6 +8174,10 @@ void AHqWorld::BuildCourseProps()
 				const float Nv = Lv / HalfSpanV;
 				if (Nu * Nu + Nv * Nv > 0.88f) continue;
 				const FVector2D W = PeakCenter + RightMtn * Lu + FwdMtn * Lv;
+				const float AlongFwd = FVector2D::DotProduct(W - Tee2D, FwdMtn);
+				const float DistToPin = FVector2D::Distance(W, Pin2D);
+				if (AlongFwd < MaxPlayAlongFwd + 120.f || DistToPin < 120.f) continue;
+				if (!Hole.IsClearOfPlayable(W.X, W.Y, 32.f)) continue;
 				const float Y = MtnHeight(Lu, Lv);
 				if (Y < PeakBaseY + 1.0f) continue;
 				const int32 M = (TIdx % 10 == 0) ? 3 : (TIdx % 3);
