@@ -1967,6 +1967,8 @@ UInstancedSkinnedMeshComponent* AHqWorld::AddSkinnedPlants(USkeletalMesh* Mesh, 
 	C->SetSkinnedAssetAndUpdate(Mesh);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->bEnableUpdateRateOptimizations = true;
+	// Bias LOD screen-size slightly so mid-distance trees keep crisp leaf clusters instead of dropping early to giant flat leaf-card LODs
+	C->SetBoundsScale(1.85f);
 	if (CullEndM > 0) C->SetCullDistances((int32)(CullStartM * 100), (int32)(CullEndM * 100));
 	C->RegisterComponent();
 	HoleParts.Add(C);
@@ -2475,13 +2477,13 @@ namespace
 				Mid->SetScalarParameterValue(TEXT("Tint BaseColor"), TintBaseWeight);
 				Mid->SetVectorParameterValue(TEXT("BaseColor Tint"), BaseTint);
 				Mid->SetVectorParameterValue(TEXT("BaseColor Tint Leaves"), BaseTint);
-				Mid->SetScalarParameterValue(TEXT("Tint Translucency"), 0.85f);
+				Mid->SetScalarParameterValue(TEXT("Tint Translucency"), 0.32f);
 				Mid->SetVectorParameterValue(TEXT("Translucency Tint"), TransTint);
 				Mid->SetVectorParameterValue(TEXT("Translucency Tint Leaves"), TransTint);
 				Mid->SetScalarParameterValue(TEXT("AO Strength"), AoStrength);
-				Mid->SetScalarParameterValue(TEXT("AO Min"), 0.12f);
-				Mid->SetScalarParameterValue(TEXT("Roughness Leaves Strength"), RoughStrength);
-				Mid->SetScalarParameterValue(TEXT("Specular Leaves"), 0.42f);
+				Mid->SetScalarParameterValue(TEXT("AO Min"), 0.14f);
+				Mid->SetScalarParameterValue(TEXT("Roughness Leaves Strength"), FMath::Max(RoughStrength, 0.93f));
+				Mid->SetScalarParameterValue(TEXT("Specular Leaves"), 0.15f);
 			}
 		}
 	}

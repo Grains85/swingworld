@@ -264,11 +264,19 @@ namespace
 			if (MName.Contains(TEXT("bark")) || MName.Contains(TEXT("trunk")) || MName.Contains(TEXT("wood")) || MName.Contains(TEXT("branch"))) continue;
 			UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, Comp);
 			if (!Mid) continue;
-			Mid->SetVectorParameterValue(TEXT("AlbedoTint"), Tint);
-			Mid->SetVectorParameterValue(TEXT("BaseColorTint"), Tint);
-			Mid->SetVectorParameterValue(TEXT("ColorTint"), Tint);
-			Mid->SetVectorParameterValue(TEXT("Tint"), Tint);
-			Mid->SetVectorParameterValue(TEXT("SubsurfaceColor"), Tint * 0.55f);
+			Mid->SetScalarParameterValue(TEXT("Season Strength"), (bAutumn && bShrub) ? 0.80f : 0.0f);
+			Mid->SetVectorParameterValue(TEXT("Season Color 1"), Tint);
+			Mid->SetVectorParameterValue(TEXT("Season Color 2"), Tint * 0.65f);
+			Mid->SetScalarParameterValue(TEXT("Tint BaseColor"), 0.55f);
+			Mid->SetVectorParameterValue(TEXT("BaseColor Tint"), Tint);
+			Mid->SetVectorParameterValue(TEXT("BaseColor Tint Leaves"), Tint);
+			Mid->SetScalarParameterValue(TEXT("Tint Translucency"), 0.28f);
+			Mid->SetVectorParameterValue(TEXT("Translucency Tint"), Tint * 0.75f);
+			Mid->SetVectorParameterValue(TEXT("Translucency Tint Leaves"), Tint * 0.75f);
+			Mid->SetScalarParameterValue(TEXT("AO Strength"), 1.55f);
+			Mid->SetScalarParameterValue(TEXT("AO Min"), 0.14f);
+			Mid->SetScalarParameterValue(TEXT("Roughness Leaves Strength"), 0.93f);
+			Mid->SetScalarParameterValue(TEXT("Specular Leaves"), 0.15f);
 			Comp->SetMaterial(MIdx, Mid);
 		}
 	}
@@ -965,6 +973,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				C->SetupAttachment(Owner->GetRootComponent());
 				C->SetMobility(EComponentMobility::Static);
 				C->SetSkinnedAsset(PineMeshes[i]);
+				C->SetBoundsScale(1.85f);
 				C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				C->SetCastShadow(true);
 				C->SetCullDistances(90000, 140000);

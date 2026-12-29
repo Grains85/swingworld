@@ -147,11 +147,16 @@ namespace
 			const FString Name = Base->GetName().ToLower();
 			if (Name.Contains(TEXT("bark")) || Name.Contains(TEXT("trunk")) || Name.Contains(TEXT("wood"))) continue;
 			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, Owner);
-			MID->SetVectorParameterValue(TEXT("Color"), Tint);
-			MID->SetVectorParameterValue(TEXT("Tint"), Tint);
-			MID->SetVectorParameterValue(TEXT("BaseColorTint"), Tint);
-			MID->SetVectorParameterValue(TEXT("AlbedoTint"), Tint);
-			MID->SetVectorParameterValue(TEXT("FoliageColor"), Tint);
+			MID->SetScalarParameterValue(TEXT("Tint BaseColor"), 0.52f);
+			MID->SetVectorParameterValue(TEXT("BaseColor Tint"), Tint);
+			MID->SetVectorParameterValue(TEXT("BaseColor Tint Leaves"), Tint);
+			MID->SetScalarParameterValue(TEXT("Tint Translucency"), 0.30f);
+			MID->SetVectorParameterValue(TEXT("Translucency Tint"), Tint * 0.80f);
+			MID->SetVectorParameterValue(TEXT("Translucency Tint Leaves"), Tint * 0.80f);
+			MID->SetScalarParameterValue(TEXT("AO Strength"), 1.55f);
+			MID->SetScalarParameterValue(TEXT("AO Min"), 0.14f);
+			MID->SetScalarParameterValue(TEXT("Roughness Leaves Strength"), 0.93f);
+			MID->SetScalarParameterValue(TEXT("Specular Leaves"), 0.15f);
 			Comp->SetMaterial(i, MID);
 		}
 	}
@@ -634,6 +639,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			Comp->SetMobility(EComponentMobility::Static);
 			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Comp->SetSkinnedAsset(SK);
+			Comp->SetBoundsScale(1.85f);
 			Comp->SetCastShadow(PS.bShadow);
 			Comp->SetCullDistances(0, (int32)(PS.CullM * 100.f));
 			Comp->RegisterComponent();
