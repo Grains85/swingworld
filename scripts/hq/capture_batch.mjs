@@ -66,7 +66,11 @@ function makeViews(field, head) {
 }
 
 const jobs = [];
-if (preset === "all14_part5") {
+if (preset === "p1_verify") {
+  for (const c of ["giant-garden", "candy-land", "zombie-garden", "pirate-island"]) {
+    jobs.push({ course: c, holeNum: 1, style: "sommar", views: ["tee", "fly2", "green"] });
+  }
+} else if (preset === "all14_part5") {
   // All 14 courses x 3 holes (H1 + 2 more holes, whole hole incl. fly2 + AR H2/H11 tee-lip verification + Kids mode Tecknat views!)
   jobs.push({ course: "autumn-ridge", holeNum: 1, style: "host", views: ["tee", "fly2", "green"] });
   jobs.push({ course: "autumn-ridge", holeNum: 2, style: "host", views: ["tee", "fly2", "green"] });

@@ -1,4 +1,5 @@
 #include "HqWorld.h"
+static float GHqFrameMsEma = 16.6f;
 #include "HqMiniGames.h"
 #include "HqTeeSign.h"
 #include "HqCourseArch.h"
@@ -6694,9 +6695,9 @@ void AHqWorld::BuildCourseProps()
 			{
 				const float Side = (i % 2 == 0) ? -1.f : 1.f;
 				const float FwdFrac = 0.05f + (i / 38.f) * 0.98f;
-				const float LatM = 17.f + ((i * 13 + Seed) % 26);
+				const float LatM = 28.f + ((i * 13 + Seed) % 24);
 				FVector2D P;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * FwdFrac) + Right2 * (Side * LatM), Side, 6.0f, P)) continue;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * FwdFrac) + Right2 * (Side * LatM), Side, 18.0f, P)) continue;
 				const float GY = Hole.HeightAt(P.X, P.Y);
 				if (GY < Hole.WaterLevel + 0.2f) continue;
 				const float Sc = 4.6f + ((i * 7 + Hole.Number) % 5) * 0.95f;
@@ -6730,7 +6731,7 @@ void AHqWorld::BuildCourseProps()
 			{
 				const float Side = (m % 2 == 0) ? -1.f : 1.f;
 				FVector2D MP;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.14f + m * 0.11f)) + Right2 * (Side * 34.f), Side, 11.f, MP)) continue;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.14f + m * 0.11f)) + Right2 * (Side * 46.f), Side, 22.f, MP)) continue;
 				const float MinY = MinGround9(MP.X, MP.Y, 7.f);
 				if (MinY < Hole.WaterLevel - 1.f) continue;
 				const float Sc = 2.6f + (m % 3) * 0.7f;
@@ -7444,14 +7445,14 @@ void AHqWorld::BuildCourseProps()
 			PutCam(TEXT("/Game/Fab/Halloween/Wooden_Cross"), 51.f, 16.f, 2.5f, 0.0f, -6.f);
 			PutCam(TEXT("/Game/Fab/Halloween/Fallen_Headstone"), 41.f, 15.f, 1.6f, 0.0f, 25.f);
 			PutCam(TEXT("/Game/Fab/Halloween/Railing"), 55.f, -22.f, 1.8f, 0.05f, 90.f);
-			PutCam(TEXT("/Game/Fab/Ruins/Stone_Archway"), DistF * 0.72f, -40.f, 9.0f, 0.6f, 90.f);
-			PutCam(TEXT("/Game/Fab/Castles/Medieval_Tower"), DistF * 0.58f, 52.f, 22.f, 1.5f, 0.f);
+			PutFlank(TEXT("/Game/Fab/Ruins/Stone_Archway"), DistF * 0.72f, 44.f, -HS, 9.0f, 0.6f, 90.f);
+			PutFlank(TEXT("/Game/Fab/Castles/Medieval_Tower"), DistF * 0.62f, 58.f, HS, 20.f, 1.5f, 0.f);
 		}
 		else if (CourseF == TEXT("pirate-island"))
 		{
 			// Kraken + sloop in the open water of the tee pond / sea inside the forward cone, scaled as epic landmarks.
-			PutCamWaterMesh(TEXT("/Game/Kraken/Meshes/KRAKEN.KRAKEN"), 30.f, -24.f, 3.f, 8.5f, 1.1f, 145.f);
-			PutCamWater(TEXT("/Game/Fab/Coast/Sailing_Sloop"), 52.f, -8.f, 3.5f, 17.5f, 0.4f, 70.f);
+			PutCamWaterMesh(TEXT("/Game/Kraken/Meshes/KRAKEN.KRAKEN"), 34.f, -34.f, 3.f, 7.5f, 1.1f, 145.f);
+			PutCamWater(TEXT("/Game/Fab/Coast/Sailing_Sloop"), 56.f, -28.f, 3.5f, 15.5f, 0.4f, 70.f);
 			PutCam(TEXT("/Game/Fab/Pirate/Cannon_Wood_02"), 70.f, 28.f, 1.8f, 0.08f, -90.f);
 			PutCam(TEXT("/Game/Fab/Pirate/Treasure_Chest"), 40.f, 22.f, 1.1f, 0.05f, 30.f);
 			PutCam(TEXT("/Game/Fab/Pirate/Wooden_Boat"), 60.f, 30.f, 1.4f, 0.1f, 70.f);
@@ -9023,7 +9024,6 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 // The picture
 // ---------------------------------------------------------------------------
 
-static float GHqFrameMsEma = 16.6f;
 void AHqWorld::Tick(float DeltaSeconds)
 {
 	if (DeltaSeconds > 0.0005f && DeltaSeconds < 0.25f) GHqFrameMsEma = GHqFrameMsEma * 0.90f + (DeltaSeconds * 1000.f) * 0.10f;
