@@ -1686,7 +1686,7 @@ export class BossBattleMode implements GameMode, HqSource {
       } else if (hitType === "crit") {
         this.ctx.audio.cheer();
         this.ctx.audio.sparkle();
-        this.showCallout(L(`💥 KRITISK TRÄFF! -${damage} HP`, `💥 CRITICAL HIT! -${damage} HP`), "crit", 2.8);
+        this.showCallout(L(`💥 ⭐ SUPERTRÄFF! -${damage} HP`, `💥 CRITICAL HIT! -${damage} HP`), "crit", 2.8);
       } else if (hitType === "zone") {
         this.ctx.audio.sparkle();
         this.showCallout(L(`🎯 ZONTRÄFF! -${damage} HP`, `🎯 ZONE HIT! -${damage} HP`), "normal", 2.3);

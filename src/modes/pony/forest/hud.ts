@@ -74,7 +74,7 @@ export class ForestWalkHud {
     const st = FOREST_STRETCHES[s.land];
     const prompt = WALK_PROMPT[s.kind];
     deed.children[0].textContent = `${st.icon} ${WALK_ICON[s.kind]}`;
-    deed.children[1].textContent = isKidsMode() ? L("Följ stigen!", "Follow the path!") : `${L(st.sv, st.en)} — ${L(prompt.sv, prompt.en)}`;
+    deed.children[1].textContent = isKidsMode() ? L("🐴 Följ stigen!", "Follow the path!") : `${L(st.sv, st.en)} — ${L(prompt.sv, prompt.en)}`;
     deed.children[2].textContent = `${s.n + 1}/${WALK_STOPS.length}`;
     deed.classList.toggle("boss", s.kind === "finale");
     deed.style.opacity = "1";

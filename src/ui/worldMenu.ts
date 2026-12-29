@@ -5,6 +5,28 @@ import { getBackdropUrl, getCardArtUrl, getFallbackArtUrl, getThemeMeta } from "
 import { MenuBallFlight, type MenuFlightSide, type MenuShotInput } from "./menuBallFlight";
 import { GolfCourseSelector } from "./golfCourseSelector";
 
+const KIDS_CARD_ICONS: Record<string, string> = {
+  "fantasy-golf": "⛳", "pony-world": "🐴", "sports": "⚽", "blocks": "🧱", "robot-zombie": "🤖",
+  "horse-walk": "🌲", "pony": "🐴", "runt-hagen": "🚧", "knattecupen": "🏆", "hopptavling": "🏇",
+  "galopplopp": "⚡", "guldapplejakt": "🍎", "ponnyspa": "💖",
+  "goal-shots": "⚽", "bowling": "🎳", "dart": "🎯", "bullseye": "⭕", "duck-pond": "🦆", "bubble-shooter": "🫧", "mini-golf": "⛳",
+  "blockkaos-story": "🏰", "blockkaos-bomb": "💣", "blockkaos-range": "🎯",
+  "boss-battle": "👾", "train": "🚂", "robotfaltet": "🤖", "zombietaget": "🧟", "tradgardskriget": "🌻",
+  "garden-3d": "🛡️", "garden-adventure": "🏡", "crystal-front": "💎", "desert-marksman": "🦊",
+};
+const KIDS_SHORT_LABELS_SV: Record<string, string> = {
+  "fantasy-golf": "Golf", "pony-world": "Häst", "sports": "Sport", "blocks": "Blockkaos", "robot-zombie": "Robotar",
+  "bullseye": "Pricka mitten", "bubble-shooter": "Bubblor",
+  "blockkaos-story": "Äventyr", "blockkaos-bomb": "Bomba", "blockkaos-range": "Träna",
+  "boss-battle": "Bossen", "train": "Robottåget", "robotfaltet": "Robotar", "zombietaget": "Zombier",
+  "tradgardskriget": "Trädgården", "garden-3d": "Försvara", "garden-adventure": "Äventyret",
+  "crystal-front": "Kristaller", "desert-marksman": "Rävarna",
+};
+const KIDS_VIEW_TITLES_SV: Record<string, string> = {
+  "root": "VÄLJ VÄRLD!", "pony-world": "VÄLJ HÄSTLEK!", "sports": "VÄLJ SPORTLEK!",
+  "blocks": "BLOCKKAOS!", "robot-zombie": "ROBOTAR & ZOMBIES!",
+};
+
 export type WorldMenuCallbacks = {
   onSelectChoice?: (index: number) => void;
   onLaunchMode?: (modeId: PlayableModeId) => void;
@@ -292,6 +314,10 @@ export class WorldMenu {
         }
       }
     }
+    if (this.currentView && this.visible) {
+      this.renderCards(this.currentView);
+      this.applyViewHero(this.currentView);
+    }
     if (this.lastBgId) {
       this.crossfadeBackdrop(this.lastBgId, false);
     }
@@ -428,21 +454,23 @@ export class WorldMenu {
     const profile = getPlayerProfile();
     const artUrl = getCardArtUrl(choice.id, profile);
     const fallbackUrl = getFallbackArtUrl(choice.id);
+    const displayName = (profile === "kids" && getLocale() === "sv" && KIDS_SHORT_LABELS_SV[choice.id]) ? KIDS_SHORT_LABELS_SV[choice.id] : choice.name;
+    const kidsIco = profile === "kids" && KIDS_CARD_ICONS[choice.id] ? '<span class="gs-card-ico" aria-hidden="true">' + KIDS_CARD_ICONS[choice.id] + '</span>' : "";
 
     if (featured) {
       btn.innerHTML = [
         `<img class="gs-card-art" src="${artUrl}" alt="" draggable="false" onerror="this.onerror=null;this.src='${fallbackUrl}'" />`,
-        '<div class="gs-card-vignette gs-card-vignette-featured"></div>',
+        '<div class="gs-card-vignette gs-card-vignette-featured"></div>', kidsIco,
         '<div class="gs-card-footer gs-card-footer-featured">',
-        `  <span class="gs-card-title${choice.name.length > 15 ? " long" : ""}">${choice.name.toUpperCase()}</span>`,
+        `  <span class="gs-card-title${displayName.length > 15 ? " long" : ""}">${displayName.toUpperCase()}</span>`,
         '</div>',
       ].join("");
     } else {
       btn.innerHTML = [
         `<img class="gs-card-art" src="${artUrl}" alt="" draggable="false" onerror="this.onerror=null;this.src='${fallbackUrl}'" />`,
-        '<div class="gs-card-vignette"></div>',
+        '<div class="gs-card-vignette"></div>', kidsIco,
         '<div class="gs-card-footer">',
-        `  <span class="gs-card-title${choice.name.length > 15 ? " long" : ""}">${choice.name.toUpperCase()}</span>`,
+        `  <span class="gs-card-title${displayName.length > 15 ? " long" : ""}">${displayName.toUpperCase()}</span>`,
         '</div>',
       ].join("");
     }
@@ -467,6 +495,21 @@ export class WorldMenu {
     this.cardsEl.dataset.count = String(view.choices.length);
     this.cardEls = new Array(view.choices.length);
 
+    if (view.isRoot && getPlayerProfile() === "kids") {
+      this.cardsEl.classList.remove("gs-cards-home");
+      this.cardsEl.classList.add("gs-cards-kids-root");
+      const order = ["fantasy-golf", "pony-world", "sports", "blocks", "robot-zombie"];
+      const sorted = view.choices.map((choice, index) => ({ choice, index })).sort((a, b) => {
+        const ai = order.indexOf(a.choice.id); const bi = order.indexOf(b.choice.id);
+        return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+      });
+      for (const { choice, index } of sorted) {
+        const btn = this.createCardButton(choice, index, false);
+        this.cardsEl.append(btn); this.cardEls[index] = btn;
+      }
+      return;
+    }
+    this.cardsEl.classList.remove("gs-cards-kids-root");
     if (view.isRoot && view.choices.length >= 2 && view.choices[0].id === "fantasy-golf") {
       this.cardsEl.classList.add("gs-cards-home");
 
@@ -524,7 +567,8 @@ export class WorldMenu {
       this.heroKicker.classList.remove("hidden");
       this.heroKicker.textContent = "SWINGWORLD";
     }
-    this.heroTitle.textContent = view.name.toUpperCase();
+    const kidsTitle = getPlayerProfile() === "kids" && getLocale() === "sv" ? (view.isRoot ? KIDS_VIEW_TITLES_SV["root"] : KIDS_VIEW_TITLES_SV[view.groupId]) : undefined;
+    this.heroTitle.textContent = (kidsTitle ?? view.name).toUpperCase();
     this.heroSub.textContent = view.tagline ?? "";
   }
 

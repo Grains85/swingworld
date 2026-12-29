@@ -289,13 +289,13 @@ export class FootballMode implements GameMode {
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.ctx.setHint(L("Fotbollscupen · ", "The Football Cup · ") + this.cup.line(getLocale() === "sv"));
+    this.ctx.setHint(isKidsMode() ? L(`⚽ Gör mål! ${this.cup.kickNumber}/5`, `⚽ Score! ${this.cup.kickNumber}/5`) : L("Fotbollscupen · ", "The Football Cup · ") + this.cup.line(getLocale() === "sv"));
   }
 
   private continueShooting(): void {
     this.ctx.setChoice(null);
     this.resetKick();
-    this.ctx.setHint(this.cup.line(getLocale() === "sv"));
+    this.ctx.setHint(isKidsMode() ? L(`⚽ Gör mål! ${this.cup.kickNumber}/5`, `⚽ Score! ${this.cup.kickNumber}/5`) : this.cup.line(getLocale() === "sv"));
   }
 
   private resetKick(): void {
@@ -658,7 +658,7 @@ export class FootballMode implements GameMode {
             onStraightDouble: () => this.ctx.enterWorld(),
           });
         } else {
-          this.ctx.setHint(this.cup.line(getLocale() === "sv"));
+          this.ctx.setHint(isKidsMode() ? L(`⚽ Gör mål! ${this.cup.kickNumber}/5`, `⚽ Score! ${this.cup.kickNumber}/5`) : this.cup.line(getLocale() === "sv"));
         }
       }
     }

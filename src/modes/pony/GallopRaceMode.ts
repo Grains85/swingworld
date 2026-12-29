@@ -366,7 +366,7 @@ export class GallopRaceMode implements GameMode {
     this.spawnRacers();
     this.setupTeeAtPlayer();
     this.phase = "ready";
-    this.ctx.setHint(L("Galopplopp ", "Gallop Race ") + this.raceNumber + L("! Slå bollen för turbofart!", "! Hit the ball for turbo speed!"));
+    this.ctx.setHint(L("🏁 Rid i mål!", "🏁 Race to the finish!"));
   }
 
   gates(): { ready: boolean; shot: boolean } {

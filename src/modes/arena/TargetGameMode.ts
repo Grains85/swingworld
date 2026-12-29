@@ -131,7 +131,7 @@ export class TargetGameMode implements GameMode, HqSource {
   private readonly camLook = new THREE.Vector3(0, bullseyeGround(0, -150) - 3, -150);
   private readonly tmp = new THREE.Vector3();
 
-  private readonly players: BullseyePlayer[] = [0, 1, 2, 3].map(() => newBullseyePlayer());
+  private readonly players: BullseyePlayer[] = [0, 1, 2, 3].map(() => (() => { const pl = newBullseyePlayer(); if (isKidsMode()) pl.targetM = 60; return pl; })());
   private ringsAtM = 0;
   /** Seconds left of the look at the target from above, before the camera comes down behind the ball. */
   private overviewT = 0;
@@ -227,7 +227,7 @@ export class TargetGameMode implements GameMode, HqSource {
   }
 
   restart(): void {
-    for (let i = 0; i < 4; i++) this.players[i] = newBullseyePlayer();
+    for (let i = 0; i < 4; i++) this.players[i] = (() => { const pl = newBullseyePlayer(); if (isKidsMode()) pl.targetM = 60; return pl; })();
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
@@ -252,7 +252,7 @@ export class TargetGameMode implements GameMode, HqSource {
     const who = party.count > 1 ? (party.players[party.active]?.name ?? "") + ": " : "";
     const p = this.players[party.active];
     if (p.targetM === null) this.ctx.setHint(who + L("🎯 Slå ut tavlan!", "🎯 Hit the target!"));
-    else this.ctx.setHint(who + L(`Träffa tavlan ${Math.round(p.targetM)} m bort · boll ${p.balls + 1} av ${BULLSEYE_BALLS}`, `Hit the target ${Math.round(p.targetM)} m out · ball ${p.balls + 1} of ${BULLSEYE_BALLS}`));
+    else this.ctx.setHint(isKidsMode() ? L("🎯 Träffa tavlan!", "🎯 Hit the target!") : who + L("Träffa tavlan " + Math.round(p.targetM) + " m bort · boll " + (p.balls + 1) + " av " + BULLSEYE_BALLS, "Hit the target " + Math.round(p.targetM) + " m out · ball " + (p.balls + 1) + " of " + BULLSEYE_BALLS));
   }
 
   gates(): { ready: boolean; shot: boolean } {

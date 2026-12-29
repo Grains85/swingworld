@@ -1,915 +1,778 @@
-/* ============================================================================
-   SWINGWORLD SUNSHINE — SHARED KIDS LAYOUT SYSTEM (body[data-profile="kids"])
-   Iteration 3: Big projector-scale Sunshine HUD, huge menu cards, zero noise.
-   Adult mode, golf-course HUD (mode-kind="golf"), and Blockkaos Bomb/Story HUD
-   (mode-kind="blockkaos") are untouched.
-   ============================================================================ */
+/* ==========================================================================
+   SWINGWORLD SUNSHINE — Unified Kids Layout System ("Barn", ages 4–9)
+   4 m projector-first: huge 44–56px Sunshine pills, 100% uncropped menus,
+   zero adult/dev/observer noise, 3x2 paginated Golf Selector, iconic progress.
+   ========================================================================== */
 
-body[data-profile="kids"] {
-  --kids-font: "Nunito", "Fredoka", "Arial Rounded MT Bold", "Avenir Next", system-ui, sans-serif;
-  --kids-ink: #10274b;
-  --kids-blue: #0862d5;
-  --kids-blue-dark: #0846a6;
-  --kids-sky: #38c9ff;
-  --kids-sky-dark: #0d91d4;
-  --kids-sun: #ffda32;
-  --kids-sun-dark: #e58c09;
-  --kids-mint: #5df0bd;
-  --kids-green: #25d77c;
-  --kids-green-dark: #159955;
-  --kids-pink: #ff59ae;
-  --kids-pink-dark: #c92b7e;
-  --kids-ice: #e8f8ff;
-  --kids-white: #ffffff;
+:root {
+  --kids-font: "Fredoka", "Nunito", "Quicksand", "Avenir Next Rounded", "SF Pro Rounded", system-ui, sans-serif;
+  --kids-ink: #10213d;
+  --kids-blue: #0865ce;
+  --kids-blue-hi: #2185f5;
+  --kids-blue-deep: #064a99;
+  --kids-sun: #ffd83d;
+  --kids-sun-hi: #ffe675;
+  --kids-sun-deep: #d49600;
+  --kids-green: #22c55e;
+  --kids-green-deep: #15803d;
+  --kids-pink: #ff5ca8;
+  --kids-pink-deep: #c0266e;
+  --kids-shadow: 0 10px 26px rgba(10, 26, 56, 0.42);
 }
 
-/* ----------------------------------------------------------------------------
-   1. HIDE ALL TECHNICAL / DEVELOPER / OBSERVER NOISE IN KIDS MODE
-   ---------------------------------------------------------------------------- */
-body[data-profile="kids"] .hw-ready-pill.is-offline,
+/* ---------- 0. NEVER show technical/observer/adult noise in Kids mode ---------- */
+body[data-profile="kids"] .hw-ready-pill,
+body[data-profile="kids"] .ready-pill,
 body[data-profile="kids"] .hw-badge,
 body[data-profile="kids"] .hw-popover,
-body[data-profile="kids"] .sim-status,
-body[data-profile="kids"] .sim-popover,
-body[data-profile="kids"] .ready-pill[data-state="offline"],
-body[data-profile="kids"] .ready-pill.offline,
-body[data-profile="kids"] .ready-pill.is-offline,
-body[data-profile="kids"] .bw-strike-btn {
+body[data-profile="kids"] .gs-footer-hint,
+body[data-profile="kids"] .gs-top-tag,
+body[data-profile="kids"] .gs-hero-kicker,
+body[data-profile="kids"] .gs-hero-sub,
+body[data-profile="kids"] .gs-section-head,
+body[data-profile="kids"] .controls,
+body[data-profile="kids"] .topbar,
+body[data-profile="kids"] [data-swing-hint],
+body[data-profile="kids"] .hud-bottom-bar,
+body[data-profile="kids"] .bw-strike-btn,
+body[data-profile="kids"] .gs-goal-switcher,
+body[data-profile="kids"] .dt-top-left,
+body[data-profile="kids"] .dt-footer-hint,
+body[data-profile="kids"] .dt-stats,
+body[data-profile="kids"] .dt-checkout,
+body[data-profile="kids"] .dm-hud .dm-panel,
+body[data-profile="kids"] .bb-weak-row,
+body[data-profile="kids"] .bb-ai-banner,
+body[data-profile="kids"] .ja-talk,
+body[data-profile="kids"] .ja-milestones,
+body[data-profile="kids"] .rail2-stage {
   display: none !important;
 }
 
-/* ----------------------------------------------------------------------------
-   2. MENUS — BIG CARDS FILLING THE SCREEN, CATEGORY TITLE, HUGE LABELS
-   ---------------------------------------------------------------------------- */
-body[data-profile="kids"] .world-menu {
-  font-family: var(--kids-font);
+/* ---------- 1. MENUS (Root, Häst, Sport, Blockkaos, Robotar & Zombies) ---------- */
+body[data-profile="kids"] .world-menu,
+body[data-profile="kids"] .world-menu * {
+  font-family: var(--kids-font) !important;
 }
-body[data-profile="kids"] .world-menu .gs-scene {
+
+body[data-profile="kids"] .gs-scene {
   display: flex !important;
   flex-direction: column !important;
+  justify-content: flex-start !important;
   height: 100vh !important;
+  max-height: 100vh !important;
+  overflow: hidden !important;
+  padding: 20px 44px 28px !important;
+  box-sizing: border-box !important;
+}
+
+body[data-profile="kids"] .gs-scrim {
+  background: radial-gradient(ellipse at 50% 30%, rgba(10, 26, 60, 0.28) 0%, rgba(10, 26, 60, 0.72) 100%) !important;
+}
+
+body[data-profile="kids"] .gs-topbar {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
   justify-content: space-between !important;
-}
-body[data-profile="kids"] .world-menu .gs-topbar {
-  padding: 20px 32px 6px !important;
-  background: linear-gradient(180deg, rgba(16, 39, 75, 0.56) 0%, rgba(16, 39, 75, 0) 100%) !important;
-  border-bottom: 0 !important;
-  backdrop-filter: none !important;
+  padding: 0 !important;
+  margin-bottom: 6px !important;
   flex: 0 0 auto !important;
+  min-height: 78px !important;
+  z-index: 20 !important;
 }
-body[data-profile="kids"] .world-menu [data-back-sign] {
-  position: fixed !important;
-  left: 28px !important;
-  top: 22px !important;
-  z-index: 40 !important;
-  min-width: 214px !important;
-  height: 82px !important;
-  padding: 0 28px !important;
-  border-radius: 28px !important;
-  background: var(--kids-blue) !important;
-  color: var(--kids-white) !important;
-  border: 5px solid var(--kids-white) !important;
-  box-shadow: 0 7px 0 var(--kids-blue-dark), 0 14px 28px rgba(16, 39, 75, 0.38) !important;
-  font: 900 clamp(26px, 1.85vw, 34px)/1 var(--kids-font) !important;
-  letter-spacing: 0.01em !important;
-  text-transform: none !important;
+
+body[data-profile="kids"] .gs-top-btn[data-back-sign] {
   display: inline-flex !important;
   align-items: center !important;
-  justify-content: center !important;
   gap: 12px !important;
-}
-body[data-profile="kids"] .world-menu [data-back-sign].hidden {
-  display: none !important;
-}
-body[data-profile="kids"] .world-menu .gs-top-tag {
-  font: 900 clamp(16px, 1.1vw, 20px)/1 var(--kids-font) !important;
-  color: var(--kids-white) !important;
-  background: rgba(16, 39, 75, 0.65) !important;
-  padding: 10px 18px !important;
+  height: 76px !important;
+  padding: 0 30px !important;
   border-radius: 999px !important;
-  border: 2px solid rgba(255, 255, 255, 0.5) !important;
-  letter-spacing: 0.08em !important;
+  background: linear-gradient(180deg, var(--kids-blue-hi) 0%, var(--kids-blue) 100%) !important;
+  color: #fff !important;
+  border: 5px solid #fff !important;
+  box-shadow: 0 6px 0 var(--kids-blue-deep), var(--kids-shadow) !important;
+  font-size: 30px !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.02em !important;
 }
-body[data-profile="kids"] .world-menu .gs-brand {
-  font-family: var(--kids-font) !important;
-  transform: scale(1.25);
+body[data-profile="kids"] .gs-top-btn[data-back-sign].hidden { display: none !important; }
+
+body[data-profile="kids"] .gs-brand {
+  position: absolute !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 34px !important;
+  font-weight: 900 !important;
+  text-shadow: 0 4px 12px rgba(10, 26, 56, 0.55) !important;
 }
-body[data-profile="kids"] .world-menu .gs-lang-switch,
-body[data-profile="kids"] .world-menu [data-menu-full] {
+body[data-profile="kids"] .gs-brand-pill {
+  background: linear-gradient(180deg, var(--kids-sun-hi) 0%, var(--kids-sun) 100%) !important;
+  color: var(--kids-ink) !important;
+  border: 3px solid #fff !important;
+  border-radius: 14px !important;
+  padding: 2px 12px !important;
+}
+
+body[data-profile="kids"] .gs-top-right {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+}
+body[data-profile="kids"] .gs-lang-switch {
+  background: rgba(16, 33, 61, 0.72) !important;
+  border: 3px solid rgba(255, 255, 255, 0.65) !important;
   border-radius: 999px !important;
-  border: 3px solid rgba(255, 255, 255, 0.88) !important;
-  background: rgba(16, 39, 75, 0.74) !important;
-  box-shadow: 0 4px 12px rgba(16, 39, 75, 0.35) !important;
+  padding: 4px !important;
 }
-body[data-profile="kids"] .world-menu .gs-lang-btn,
-body[data-profile="kids"] .world-menu [data-menu-full] {
-  font: 900 15px/1 var(--kids-font) !important;
-  padding: 9px 14px !important;
+body[data-profile="kids"] .gs-lang-btn {
+  font-size: 18px !important;
+  font-weight: 900 !important;
+  padding: 8px 16px !important;
+  border-radius: 999px !important;
+  color: #fff !important;
 }
-body[data-profile="kids"] .world-menu .gs-profile-btn.active[data-profile="kids"] {
-  background: var(--kids-green) !important;
+body[data-profile="kids"] .gs-lang-btn.active {
+  background: var(--kids-sun) !important;
   color: var(--kids-ink) !important;
 }
+body[data-profile="kids"] [data-menu-full] { display: none !important; }
 
-/* Category title centered cleanly above the big cards */
-body[data-profile="kids"] .world-menu .gs-hero {
-  position: relative !important;
-  margin: 0 auto !important;
-  padding: 6px 32px 6px !important;
-  text-align: center !important;
+body[data-profile="kids"] .gs-hero {
   flex: 0 0 auto !important;
-  width: 100% !important;
-  max-width: 1400px !important;
-}
-body[data-profile="kids"] .world-menu .gs-hero-kicker,
-body[data-profile="kids"] .world-menu .gs-hero-sub {
-  display: none !important;
-}
-body[data-profile="kids"] .world-menu .gs-hero-title {
-  font: 900 clamp(44px, 3.8vw, 68px)/1.02 var(--kids-font) !important;
-  color: var(--kids-white) !important;
-  letter-spacing: 0.02em !important;
   text-align: center !important;
-  text-shadow:
-    0 5px 0 rgba(16, 39, 75, 0.9),
-    0 12px 28px rgba(16, 39, 75, 0.6) !important;
+  margin: 0 0 14px !important;
+  padding: 0 !important;
+}
+body[data-profile="kids"] .gs-hero-title {
   margin: 0 !important;
+  font-size: clamp(44px, 4.2vw, 64px) !important;
+  font-weight: 900 !important;
+  color: #fff !important;
+  letter-spacing: 0.03em !important;
+  text-shadow: 0 5px 0 var(--kids-ink), 0 10px 24px rgba(10, 26, 56, 0.65) !important;
+  line-height: 1.05 !important;
 }
 
-/* Full-screen card stage — big bold cards filling the projector */
-body[data-profile="kids"] .world-menu .gs-cards-wrap {
+body[data-profile="kids"] .gs-cards-wrap {
   flex: 1 1 auto !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  max-width: 1820px !important;
+  margin: 0 auto !important;
+  display: flex !important;
+  align-items: stretch !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+body[data-profile="kids"] .gs-cards {
+  width: 100% !important;
+  height: 100% !important;
+  display: grid !important;
+  gap: 22px !important;
+  align-content: stretch !important;
+  justify-content: center !important;
+  padding: 4px !important;
+  box-sizing: border-box !important;
+}
+body[data-profile="kids"] .gs-cards[data-count="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+  padding: 44px 12px !important;
+}
+body[data-profile="kids"] .gs-cards.gs-cards-kids-root {
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  grid-template-rows: repeat(2, minmax(0, 1fr)) !important;
+  gap: 24px !important;
+  padding: 8px 28px !important;
+}
+body[data-profile="kids"] .gs-cards.gs-cards-kids-root > .gs-card:nth-child(1) { grid-column: 1 / 3 !important; }
+body[data-profile="kids"] .gs-cards.gs-cards-kids-root > .gs-card:nth-child(2) { grid-column: 3 / 5 !important; }
+body[data-profile="kids"] .gs-cards.gs-cards-kids-root > .gs-card:nth-child(3) { grid-column: 5 / 7 !important; }
+body[data-profile="kids"] .gs-cards.gs-cards-kids-root > .gs-card:nth-child(4) { grid-column: 2 / 4 !important; }
+body[data-profile="kids"] .gs-cards.gs-cards-kids-root > .gs-card:nth-child(5) { grid-column: 4 / 6 !important; }
+
+body[data-profile="kids"] .gs-cards[data-count="7"] {
+  grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+  grid-template-rows: repeat(2, minmax(0, 1fr)) !important;
+}
+body[data-profile="kids"] .gs-cards[data-count="7"] > .gs-card:nth-child(1) { grid-column: 1 / 3 !important; }
+body[data-profile="kids"] .gs-cards[data-count="7"] > .gs-card:nth-child(2) { grid-column: 3 / 5 !important; }
+body[data-profile="kids"] .gs-cards[data-count="7"] > .gs-card:nth-child(3) { grid-column: 5 / 7 !important; }
+body[data-profile="kids"] .gs-cards[data-count="7"] > .gs-card:nth-child(4) { grid-column: 7 / 9 !important; }
+body[data-profile="kids"] .gs-cards[data-count="7"] > .gs-card:nth-child(5) { grid-column: 2 / 4 !important; }
+body[data-profile="kids"] .gs-cards[data-count="7"] > .gs-card:nth-child(6) { grid-column: 4 / 6 !important; }
+body[data-profile="kids"] .gs-cards[data-count="7"] > .gs-card:nth-child(7) { grid-column: 6 / 8 !important; }
+
+body[data-profile="kids"] .gs-cards[data-count="8"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  grid-template-rows: repeat(2, minmax(0, 1fr)) !important;
+}
+body[data-profile="kids"] .gs-cards[data-count="9"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-template-rows: repeat(3, minmax(0, 1fr)) !important;
+  gap: 18px !important;
+}
+
+body[data-profile="kids"] .gs-card {
+  position: relative !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  aspect-ratio: auto !important;
+  border-radius: 30px !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 10px 0 rgba(16, 33, 61, 0.55), var(--kids-shadow) !important;
+  overflow: hidden !important;
+  background: #173056 !important;
+  padding: 0 !important;
+  transition: transform 0.16s ease, border-color 0.16s ease !important;
+}
+body[data-profile="kids"] .gs-card.focused,
+body[data-profile="kids"] .gs-card:hover {
+  border-color: var(--kids-sun) !important;
+  transform: translateY(-4px) scale(1.02) !important;
+  box-shadow: 0 0 0 6px var(--kids-ink), 0 14px 32px rgba(0, 0, 0, 0.5) !important;
+  z-index: 4 !important;
+}
+body[data-profile="kids"] .gs-card[data-choice-id="blockkaos-story"] { border-color: #45c968 !important; }
+body[data-profile="kids"] .gs-card[data-choice-id="blockkaos-bomb"]  { border-color: #ff892e !important; }
+body[data-profile="kids"] .gs-card[data-choice-id="blockkaos-range"] { border-color: #2589ff !important; }
+
+body[data-profile="kids"] .gs-card-art {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+}
+body[data-profile="kids"] .gs-card-vignette {
+  position: absolute !important;
+  inset: 0 !important;
+  background: linear-gradient(180deg, rgba(16, 33, 61, 0.04) 40%, rgba(16, 33, 61, 0.86) 100%) !important;
+}
+body[data-profile="kids"] .gs-card-ico {
+  position: absolute !important;
+  top: 14px !important;
+  left: 16px !important;
+  width: 74px !important;
+  height: 74px !important;
+  border-radius: 22px !important;
+  background: linear-gradient(180deg, var(--kids-sun-hi) 0%, var(--kids-sun) 100%) !important;
+  border: 4px solid #fff !important;
+  box-shadow: 0 5px 0 rgba(16, 33, 61, 0.45), 0 8px 18px rgba(0, 0, 0, 0.35) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  width: 100% !important;
-  padding: 10px 44px 16px !important;
-  margin: 0 !important;
+  font-size: 42px !important;
+  line-height: 1 !important;
+  z-index: 3 !important;
 }
-body[data-profile="kids"] .world-menu .gs-cards {
-  width: 100% !important;
-  max-width: 1832px !important;
-  gap: 24px !important;
-  justify-content: center !important;
-  align-items: stretch !important;
+body[data-profile="kids"] .gs-cards[data-count="9"] .gs-card-ico {
+  width: 62px !important;
+  height: 62px !important;
+  font-size: 36px !important;
+  top: 10px !important;
+  left: 12px !important;
 }
-body[data-profile="kids"] .world-menu .gs-cards:not(.gs-cards-home) {
-  display: grid !important;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-}
-body[data-profile="kids"] .world-menu .gs-cards[data-count="3"] {
-  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-  max-width: 1740px !important;
-}
-body[data-profile="kids"] .world-menu .gs-cards[data-count="9"] {
-  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-  max-width: 1760px !important;
-  gap: 18px 26px !important;
-}
-body[data-profile="kids"] .world-menu .gs-cards-home {
-  display: grid !important;
-  grid-template-columns: 1.05fr 2fr !important;
-  gap: 28px !important;
-  height: min(740px, calc(100vh - 230px)) !important;
-}
-body[data-profile="kids"] .world-menu .gs-section {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 12px !important;
-  height: 100% !important;
-}
-body[data-profile="kids"] .world-menu .gs-section-golf .gs-card {
-  flex: 1 1 auto !important;
-  height: 100% !important;
-}
-body[data-profile="kids"] .world-menu .gs-mini-grid {
-  flex: 1 1 auto !important;
-  display: grid !important;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  grid-template-rows: repeat(2, minmax(0, 1fr)) !important;
-  gap: 22px !important;
-  height: 100% !important;
-}
-body[data-profile="kids"] .world-menu .gs-cards:not(.gs-cards-home) .gs-card {
-  height: min(335px, calc((100vh - 260px) / 2)) !important;
-  min-height: 220px !important;
-  width: 100% !important;
-  max-width: none !important;
-}
-body[data-profile="kids"] .world-menu .gs-cards[data-count="3"] .gs-card {
-  height: min(520px, calc(100vh - 280px)) !important;
-}
-body[data-profile="kids"] .world-menu .gs-cards[data-count="9"] .gs-card {
-  height: min(230px, calc((100vh - 260px) / 3)) !important;
-  min-height: 185px !important;
-}
-
-/* Chunky white-bordered cards with big crisp labels — NO extra small icons */
-body[data-profile="kids"] .world-menu .gs-card {
-  border: 6px solid var(--kids-white) !important;
-  border-radius: 30px !important;
-  overflow: hidden !important;
-  box-shadow: 0 9px 0 rgba(16, 39, 75, 0.44), 0 18px 34px rgba(16, 39, 75, 0.38) !important;
-  transition: transform 0.16s ease, box-shadow 0.16s ease !important;
-}
-body[data-profile="kids"] .world-menu .gs-card:hover,
-body[data-profile="kids"] .world-menu .gs-card.focused {
-  transform: translateY(-6px) scale(1.02) !important;
-  border-color: var(--kids-sun) !important;
-  box-shadow: 0 10px 0 var(--kids-sun-dark), 0 22px 38px rgba(16, 39, 75, 0.46) !important;
-}
-body[data-profile="kids"] .world-menu .gs-card-label,
-body[data-profile="kids"] .world-menu .gs-card-title,
-body[data-profile="kids"] .world-menu .gs-card-name {
-  background: var(--kids-white) !important;
-  color: var(--kids-ink) !important;
-  font: 900 clamp(22px, 1.65vw, 31px)/1.12 var(--kids-font) !important;
-  letter-spacing: 0.005em !important;
-  text-transform: none !important;
-  text-shadow: none !important;
-  padding: 13px 14px !important;
-  width: 100% !important;
+body[data-profile="kids"] .gs-card-footer {
+  position: absolute !important;
   left: 0 !important;
   right: 0 !important;
   bottom: 0 !important;
+  padding: 14px 18px 16px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   text-align: center !important;
-  white-space: normal !important;
-  overflow: visible !important;
-  text-overflow: clip !important;
-  border-top: 3px solid rgba(16, 39, 75, 0.08) !important;
+  z-index: 3 !important;
 }
-body[data-profile="kids"] .world-menu .gs-card-sub,
-body[data-profile="kids"] .world-menu .gs-card-badge,
-body[data-profile="kids"] .world-menu .gs-card-kicker,
-body[data-profile="kids"] .world-menu .gs-footer-hint {
-  display: none !important;
+body[data-profile="kids"] .gs-card-title {
+  font-size: clamp(26px, 2.3vw, 38px) !important;
+  font-weight: 900 !important;
+  color: #fff !important;
+  letter-spacing: 0.02em !important;
+  text-shadow: 0 3px 0 var(--kids-ink), 0 6px 14px rgba(0, 0, 0, 0.75) !important;
+  line-height: 1.05 !important;
 }
-body[data-profile="kids"] .world-menu .gs-section-kicker {
-  font: 900 clamp(18px, 1.3vw, 24px)/1 var(--kids-font) !important;
-  background: var(--kids-sun) !important;
-  color: var(--kids-ink) !important;
-  border: 4px solid var(--kids-white) !important;
-  border-radius: 999px !important;
-  padding: 8px 22px !important;
-  box-shadow: 0 4px 0 var(--kids-sun-dark) !important;
-  letter-spacing: 0.04em !important;
-  display: inline-block !important;
+body[data-profile="kids"] .gs-cards[data-count="9"] .gs-card-title {
+  font-size: clamp(24px, 2vw, 32px) !important;
 }
 
-/* ----------------------------------------------------------------------------
-   3. GOLF COURSE SELECTOR IN KIDS MODE — EDGE-TO-EDGE ILLUSTRATED CARDS
-   ---------------------------------------------------------------------------- */
+/* ---------- 2. GOLF COURSE SELECTOR (6 per page, 3x2 grid, big ◀/▶ + dots) ---------- */
 body[data-profile="kids"] .sw-selector,
-.sw-selector[data-profile="kids"] {
+body[data-profile="kids"] .sw-selector * {
   font-family: var(--kids-font) !important;
 }
-.sw-selector[data-profile="kids"] .gsp-topbar {
-  height: 112px !important;
-  padding: 20px 32px !important;
-  justify-content: center !important;
-  background: linear-gradient(180deg, rgba(16, 39, 75, 0.72) 0%, rgba(16, 39, 75, 0) 100%) !important;
-  border-bottom: 0 !important;
-}
-.sw-selector[data-profile="kids"] [data-gsp-back] {
-  position: fixed !important;
-  left: 28px !important;
-  top: 22px !important;
-  z-index: 40 !important;
-  min-width: 214px !important;
-  height: 82px !important;
-  padding: 0 28px !important;
-  border-radius: 28px !important;
-  background: var(--kids-blue) !important;
-  color: var(--kids-white) !important;
-  border: 5px solid var(--kids-white) !important;
-  box-shadow: 0 7px 0 var(--kids-blue-dark), 0 14px 28px rgba(16, 39, 75, 0.38) !important;
-  font: 900 clamp(26px, 1.85vw, 34px)/1 var(--kids-font) !important;
-  text-transform: none !important;
-}
-.sw-selector[data-profile="kids"] [data-gsp-title] {
-  font: 900 clamp(40px, 3.4vw, 60px)/1 var(--kids-font) !important;
-  color: var(--kids-white) !important;
-  text-shadow: 0 5px 0 rgba(16, 39, 75, 0.9), 0 12px 24px rgba(16, 39, 75, 0.55) !important;
-}
-.sw-selector[data-profile="kids"] .gsp-search-wrap,
-.sw-selector[data-profile="kids"] [data-gsp-options-open],
-.sw-selector[data-profile="kids"] .gsp-view-toggle,
-.sw-selector[data-profile="kids"] .gsp-sidebar,
-.sw-selector[data-profile="kids"] .gsp-right-panel,
-.sw-selector[data-profile="kids"] .gsp-detail,
-.sw-selector[data-profile="kids"] .gsp-side,
-.sw-selector[data-profile="kids"] .gsp-thumb-badge,
-.sw-selector[data-profile="kids"] .gsp-thumb-todo,
-.sw-selector[data-profile="kids"] .gsp-course-meta,
-.sw-selector[data-profile="kids"] .gsp-course-pitch,
-.sw-selector[data-profile="kids"] .gsp-course-desc,
-.sw-selector[data-profile="kids"] .gsp-course-stars,
-.sw-selector[data-profile="kids"] .gsp-row-play,
-.sw-selector[data-profile="kids"] .gsp-modes-bar {
+body[data-profile="kids"] .sw-selector .gsp-search-wrap,
+body[data-profile="kids"] .sw-selector .gsp-top-right,
+body[data-profile="kids"] .sw-selector .gsp-sidebar,
+body[data-profile="kids"] .sw-selector .gsp-course-meta,
+body[data-profile="kids"] .sw-selector .gsp-course-sub,
+body[data-profile="kids"] .sw-selector .gsp-course-tags,
+body[data-profile="kids"] .sw-selector .gsp-course-len {
   display: none !important;
 }
-.sw-selector[data-profile="kids"] .gsp-body {
-  display: block !important;
-  grid-template-columns: 1fr !important;
-  width: 100% !important;
-  padding: 6px 48px 36px !important;
-  overflow-y: auto !important;
-}
-.sw-selector[data-profile="kids"] .gsp-main {
-  width: 100% !important;
-  max-width: 100% !important;
-  padding: 0 !important;
-}
-.sw-selector[data-profile="kids"] .gsp-course-list {
-  display: grid !important;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-  gap: 28px !important;
-  padding: 8px 0 36px !important;
-}
-.sw-selector[data-profile="kids"] .gsp-course-row {
+body[data-profile="kids"] .sw-selector {
   display: flex !important;
   flex-direction: column !important;
-  align-items: stretch !important;
-  padding: 0 !important;
-  gap: 0 !important;
-  height: auto !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  overflow: hidden !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-topbar {
+  padding: 20px 44px 10px !important;
+  flex: 0 0 auto !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-back-btn {
+  height: 76px !important;
+  padding: 0 30px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--kids-blue-hi) 0%, var(--kids-blue) 100%) !important;
+  color: #fff !important;
+  border: 5px solid #fff !important;
+  box-shadow: 0 6px 0 var(--kids-blue-deep), var(--kids-shadow) !important;
+  font-size: 30px !important;
+  font-weight: 900 !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-title {
+  font-size: clamp(44px, 4.2vw, 62px) !important;
+  font-weight: 900 !important;
+  color: #fff !important;
+  text-shadow: 0 5px 0 var(--kids-ink), 0 10px 24px rgba(10, 26, 56, 0.65) !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-body {
+  flex: 1 1 auto !important;
   min-height: 0 !important;
-  border-radius: 30px !important;
-  border: 6px solid var(--kids-white) !important;
-  background: var(--kids-white) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 8px 44px 20px !important;
   overflow: hidden !important;
-  box-shadow: 0 9px 0 rgba(16, 39, 75, 0.4), 0 16px 32px rgba(16, 39, 75, 0.34) !important;
-  cursor: pointer !important;
-  transition: transform 0.16s ease, border-color 0.16s ease !important;
 }
-.sw-selector[data-profile="kids"] .gsp-course-row:hover,
-.sw-selector[data-profile="kids"] .gsp-course-row.selected {
-  transform: translateY(-5px) scale(1.02) !important;
-  border-color: var(--kids-sun) !important;
-  box-shadow: 0 10px 0 var(--kids-sun-dark), 0 20px 36px rgba(16, 39, 75, 0.44) !important;
-}
-/* Fix dark empty band: .gsp-thumb-wrap holds <img class="gsp-thumb"> edge-to-edge */
-.sw-selector[data-profile="kids"] .gsp-thumb-wrap {
+body[data-profile="kids"] .sw-selector .gsp-main {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
   width: 100% !important;
-  height: 310px !important;
-  aspect-ratio: auto !important;
-  border-radius: 0 !important;
+  max-width: none !important;
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: space-between !important;
   overflow: hidden !important;
-  background: var(--kids-white) !important;
-  flex: none !important;
+  padding: 0 116px !important;
+  box-sizing: border-box !important;
 }
-.sw-selector[data-profile="kids"] .gsp-thumb {
+body[data-profile="kids"] .sw-selector .gsp-course-list {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-template-rows: repeat(2, minmax(0, 1fr)) !important;
+  gap: 24px !important;
+  overflow: hidden !important;
+  padding: 6px !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-card {
+  position: relative !important;
+  display: block !important;
   width: 100% !important;
   height: 100% !important;
-  max-height: none !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border-radius: 30px !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 10px 0 rgba(16, 33, 61, 0.55), var(--kids-shadow) !important;
+  overflow: hidden !important;
+  background: #173056 !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-card.selected,
+body[data-profile="kids"] .sw-selector .gsp-course-card:hover {
+  border-color: var(--kids-sun) !important;
+  box-shadow: 0 0 0 6px var(--kids-ink), 0 14px 32px rgba(0, 0, 0, 0.5) !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-thumb {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-thumb img {
+  width: 100% !important;
+  height: 100% !important;
   object-fit: cover !important;
   display: block !important;
 }
-.sw-selector[data-profile="kids"] .gsp-course-info {
-  padding: 16px 20px !important;
-  background: var(--kids-white) !important;
+body[data-profile="kids"] .sw-selector .gsp-course-info {
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  padding: 28px 18px 16px !important;
+  background: linear-gradient(180deg, rgba(16, 33, 61, 0) 0%, rgba(16, 33, 61, 0.88) 100%) !important;
   text-align: center !important;
+  z-index: 3 !important;
 }
-.sw-selector[data-profile="kids"] .gsp-course-top {
+body[data-profile="kids"] .sw-selector .gsp-course-name {
+  font-size: clamp(26px, 2.2vw, 36px) !important;
+  font-weight: 900 !important;
+  color: #fff !important;
+  text-shadow: 0 3px 0 var(--kids-ink), 0 6px 14px rgba(0, 0, 0, 0.75) !important;
+}
+.gsp-kids-pager-arrow { display: none; }
+body[data-profile="kids"] .gsp-kids-pager-arrow {
+  position: absolute !important;
+  top: 46% !important;
+  transform: translateY(-50%) !important;
+  width: 92px !important;
+  height: 92px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--kids-blue-hi) 0%, var(--kids-blue) 100%) !important;
+  color: #fff !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 7px 0 var(--kids-blue-deep), var(--kids-shadow) !important;
+  font-size: 46px !important;
+  font-weight: 900 !important;
+  display: flex !important;
+  align-items: center !important;
   justify-content: center !important;
+  cursor: pointer !important;
+  z-index: 12 !important;
 }
-.sw-selector[data-profile="kids"] .gsp-course-name {
-  font: 900 clamp(24px, 1.8vw, 34px)/1.12 var(--kids-font) !important;
-  color: var(--kids-ink) !important;
-  margin: 0 !important;
+body[data-profile="kids"] .gsp-kids-pager-arrow.prev { left: 8px !important; }
+body[data-profile="kids"] .gsp-kids-pager-arrow.next { right: 8px !important; }
+body[data-profile="kids"] .gsp-kids-pager-arrow:disabled { opacity: 0.35 !important; }
+
+.gsp-kids-dots { display: none; }
+body[data-profile="kids"] .gsp-kids-dots {
+  flex: 0 0 auto !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 18px !important;
+  padding: 14px 0 4px !important;
+}
+body[data-profile="kids"] .gsp-kids-dot {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.45) !important;
+  border: 4px solid #fff !important;
+  cursor: pointer !important;
+  padding: 0 !important;
+}
+body[data-profile="kids"] .gsp-kids-dot.active {
+  background: var(--kids-sun) !important;
+  transform: scale(1.25) !important;
+  box-shadow: 0 0 0 4px var(--kids-ink) !important;
 }
 
-/* ----------------------------------------------------------------------------
-   4. SHARED MINI-GAME HUD (body[data-profile="kids"][data-mode-kind="minigame"])
-   ---------------------------------------------------------------------------- */
+/* ---------- 3. SHARED IN-GAME KIDS HUD (ALL MINI-GAMES) ---------- */
+body[data-profile="kids"][data-mode-kind="minigame"] .hud,
+body[data-profile="kids"][data-mode-kind="minigame"] .hud *,
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-hud,
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-hud *,
+body[data-profile="kids"][data-mode-kind="minigame"] .dr-hud,
+body[data-profile="kids"][data-mode-kind="minigame"] .dr-hud *,
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-hud,
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-hud *,
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-hud,
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-hud *,
+body[data-profile="kids"][data-mode-kind="minigame"] .duck-hud,
+body[data-profile="kids"][data-mode-kind="minigame"] .duck-hud *,
+body[data-profile="kids"][data-mode-kind="minigame"] .ja-hud,
+body[data-profile="kids"][data-mode-kind="minigame"] .ja-hud * {
+  font-family: var(--kids-font) !important;
+}
 
-/* 4A. TOP-LEFT MENU BUTTON — HUGE, CHUNKY, EXACT SAME POSITION EVERYWHERE */
-body[data-profile="kids"][data-mode-kind="minigame"] .game-back.gs-game-back,
-body[data-profile="kids"][data-mode-kind="minigame"] .dr-menu-btn,
-body[data-profile="kids"][data-mode-kind="minigame"] .bb-menu-btn {
+body[data-profile="kids"][data-mode-kind="minigame"] .sw-menu-btn,
+body[data-profile="kids"][data-mode-kind="minigame"] [data-dr-menu],
+body[data-profile="kids"][data-mode-kind="minigame"] [data-bb-menu],
+body[data-profile="kids"][data-mode-kind="minigame"] .ja-back,
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-back,
+body[data-profile="kids"][data-mode-kind="minigame"] .menu-btn,
+body[data-profile="kids"][data-mode-kind="minigame"] button[data-action="menu"] {
   position: fixed !important;
-  left: 28px !important;
-  top: 22px !important;
-  z-index: 60 !important;
+  top: 28px !important;
+  left: 36px !important;
+  height: 82px !important;
   min-width: 210px !important;
-  height: 84px !important;
-  padding: 0 28px !important;
-  border-radius: 28px !important;
-  background: var(--kids-blue) !important;
-  color: var(--kids-white) !important;
-  border: 5px solid var(--kids-white) !important;
-  box-shadow: 0 7px 0 var(--kids-blue-dark), 0 14px 28px rgba(16, 39, 75, 0.36) !important;
-  font: 900 clamp(26px, 1.85vw, 34px)/1 var(--kids-font) !important;
-  letter-spacing: 0.01em !important;
-  text-transform: none !important;
+  padding: 0 30px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--kids-blue-hi) 0%, var(--kids-blue) 100%) !important;
+  color: #fff !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 7px 0 var(--kids-blue-deep), var(--kids-shadow) !important;
+  font-size: 34px !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.02em !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 12px !important;
-  pointer-events: auto !important;
-}
-body[data-profile="kids"][data-mode-kind="minigame"] .game-back.gs-game-back.hidden {
-  display: none !important;
+  gap: 10px !important;
+  z-index: 60 !important;
 }
 
-/* 4B. TOP-CENTER GOAL PILL — HUGE PROJECTOR SCALE (32-44px), SHORT 2-4 WORDS */
 body[data-profile="kids"][data-mode-kind="minigame"] .hint,
-body[data-profile="kids"] .pony-stage .pony-play-hint,
-body[data-profile="kids"] .duck-hud,
-body[data-profile="kids"] .dr-kids-goal {
+body[data-profile="kids"][data-mode-kind="minigame"] .pony-play-hint,
+body[data-profile="kids"][data-mode-kind="minigame"] .dr-kids-goal,
+body[data-profile="kids"][data-mode-kind="minigame"] .duck-hud .duck-goal {
   position: fixed !important;
-  left: 50% !important;
-  top: 22px !important;
+  top: 28px !important;
   bottom: auto !important;
+  left: 50% !important;
+  right: auto !important;
   transform: translateX(-50%) !important;
-  z-index: 50 !important;
-  max-width: min(920px, calc(100vw - 540px)) !important;
+  max-width: 58vw !important;
   min-height: 88px !important;
-  padding: 16px 40px !important;
-  border-radius: 38px !important;
-  background: var(--kids-sun) !important;
+  padding: 14px 42px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--kids-sun-hi) 0%, var(--kids-sun) 100%) !important;
   color: var(--kids-ink) !important;
-  border: 5px solid var(--kids-white) !important;
-  box-shadow: 0 7px 0 var(--kids-sun-dark), 0 14px 28px rgba(16, 39, 75, 0.32) !important;
-  font: 900 clamp(30px, 2.3vw, 44px)/1.12 var(--kids-font) !important;
-  letter-spacing: 0.005em !important;
-  text-align: center !important;
-  text-shadow: none !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 7px 0 var(--kids-sun-deep), var(--kids-shadow) !important;
+  font-size: clamp(36px, 2.6vw, 48px) !important;
+  font-weight: 900 !important;
+  line-height: 1.08 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
   gap: 14px !important;
-  white-space: nowrap !important;
-}
-body[data-profile="kids"][data-mode-kind="minigame"] .hint.hidden,
-body[data-profile="kids"][data-mode-kind="minigame"] .hint:empty {
-  display: none !important;
-}
-
-/* 4C. TOP-RIGHT CLUSTER (.gf-frame): HIDE USELESS "Slag 0" IN 1-PLAYER KIDS PLAY */
-body[data-profile="kids"][data-mode-kind="minigame"] .gf-frame {
-  top: 22px !important;
-  right: 28px !important;
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  padding: 0 !important;
-}
-body[data-profile="kids"][data-mode-kind="minigame"] .gf-card,
-body[data-profile="kids"][data-mode-kind="minigame"] .gf-count {
-  display: none !important;
-}
-/* Hide single-player empty "Slag 0" pill; when 2+ players are active, show big joyful pills */
-body[data-profile="kids"][data-mode-kind="minigame"] .gf-players:has(> :only-child) {
-  display: none !important;
-}
-body[data-profile="kids"][data-mode-kind="minigame"] .gf-players {
-  display: flex !important;
-  gap: 12px !important;
-}
-body[data-profile="kids"][data-mode-kind="minigame"] .gf-player,
-body[data-profile="kids"][data-mode-kind="minigame"] .gf-p {
-  background: var(--kids-white) !important;
-  color: var(--kids-ink) !important;
-  border: 5px solid var(--kids-sky) !important;
-  border-radius: 28px !important;
-  padding: 16px 26px !important;
-  font: 900 clamp(24px, 1.8vw, 34px)/1 var(--kids-font) !important;
-  box-shadow: 0 7px 0 var(--kids-sky-dark), 0 12px 24px rgba(16, 39, 75, 0.3) !important;
-}
-
-/* 4D. BOTTOM-RIGHT COLLAPSED BALL DATA (.shot-stats & .kids-balldata-toggle) */
-body[data-profile="kids"][data-mode-kind="minigame"] .shot-stats {
-  position: fixed !important;
-  right: 28px !important;
-  bottom: 26px !important;
-  top: auto !important;
-  left: auto !important;
+  text-shadow: none !important;
   z-index: 55 !important;
-  background: var(--kids-white) !important;
-  color: var(--kids-ink) !important;
-  border: 5px solid var(--kids-blue) !important;
-  border-radius: 28px !important;
-  box-shadow: 0 6px 0 var(--kids-sky-dark), 0 12px 24px rgba(16, 39, 75, 0.32) !important;
-  font-family: var(--kids-font) !important;
-  padding: 14px 22px !important;
-  min-width: 240px !important;
-  pointer-events: auto !important;
 }
-body[data-profile="kids"][data-mode-kind="minigame"] .shot-stats.hidden {
-  display: none !important;
-}
-body[data-profile="kids"][data-mode-kind="minigame"] .shot-stats * {
-  color: var(--kids-ink) !important;
-  font-family: var(--kids-font) !important;
-}
-body[data-profile="kids"][data-mode-kind="minigame"] .shot-stats-toggle,
-body[data-profile="kids"][data-mode-kind="minigame"] .kids-balldata-toggle {
+body[data-profile="kids"][data-mode-kind="minigame"] .hint:empty { display: none !important; }
+body[data-profile="kids"][data-mode-kind="minigame"] .hint ~ .hint { display: none !important; }
+
+body[data-profile="kids"][data-mode-kind="minigame"] .duck-hud {
   position: fixed !important;
-  right: 28px !important;
-  bottom: 26px !important;
-  z-index: 56 !important;
-  height: 78px !important;
-  padding: 0 28px !important;
-  border-radius: 28px !important;
-  background: var(--kids-ice) !important;
+  inset: 0 !important;
+  pointer-events: none !important;
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  z-index: 55 !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .duck-hud .duck-score-badge {
+  position: fixed !important;
+  top: 28px !important;
+  right: 36px !important;
+  height: 84px !important;
+  padding: 0 30px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #ffffff 0%, #eef6ff 100%) !important;
   color: var(--kids-ink) !important;
-  border: 5px solid var(--kids-blue) !important;
-  box-shadow: 0 6px 0 var(--kids-sky-dark), 0 12px 24px rgba(16, 39, 75, 0.3) !important;
-  font: 900 clamp(24px, 1.7vw, 32px)/1 var(--kids-font) !important;
+  border: 6px solid var(--kids-blue) !important;
+  box-shadow: 0 7px 0 var(--kids-blue-deep), var(--kids-shadow) !important;
+  font-size: 40px !important;
+  font-weight: 900 !important;
   display: inline-flex !important;
   align-items: center !important;
   gap: 12px !important;
-  cursor: pointer !important;
-  pointer-events: auto !important;
-}
-body[data-profile="kids"][data-mode-kind="minigame"] .shot-stats .shot-stats-toggle {
-  position: static !important;
-  height: auto !important;
-  padding: 6px 12px !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  background: transparent !important;
 }
 
-/* 4E. ONE BIG CELEBRATION BANNER AT A TIME — HIDE COMPETING BOTTOM .sw-card */
-body[data-profile="kids"][data-mode-kind="minigame"] .sw-card {
+body[data-profile="kids"][data-mode-kind="minigame"] .sw-card,
+body[data-profile="kids"][data-mode-kind="minigame"] .hud-card,
+body[data-profile="kids"][data-mode-kind="minigame"] .gf-players:not(.multi) {
   display: none !important;
 }
-body[data-profile="kids"][data-mode-kind="minigame"] .sw-banner,
-body[data-profile="kids"][data-mode-kind="minigame"] .mg-call.show,
-body[data-profile="kids"][data-mode-kind="minigame"] .bub-call.show,
-body[data-profile="kids"][data-mode-kind="minigame"] .gd-call.show,
-body[data-profile="kids"][data-mode-kind="minigame"] .rail2-call.show,
-body[data-profile="kids"][data-mode-kind="minigame"] .dm-banner.show,
-body[data-profile="kids"][data-mode-kind="minigame"] .dt-callout.show,
-body[data-profile="kids"][data-mode-kind="minigame"] .bb-callout.show,
-body[data-profile="kids"][data-mode-kind="minigame"] .dr-callout.show {
-  top: 136px !important;
-  bottom: auto !important;
-  left: 50% !important;
-  right: auto !important;
-  margin-left: 0 !important;
-  transform: translateX(-50%) !important;
-  background: var(--kids-sun) !important;
-  color: var(--kids-ink) !important;
-  border: 6px solid var(--kids-white) !important;
-  border-radius: 40px !important;
-  padding: 20px 48px !important;
-  box-shadow: 0 10px 0 var(--kids-sun-dark), 0 20px 40px rgba(16, 39, 75, 0.42) !important;
-  font: 900 clamp(38px, 3.6vw, 66px)/1.08 var(--kids-font) !important;
-  text-shadow: none !important;
-  letter-spacing: 0.01em !important;
-  pointer-events: none !important;
-  z-index: 65 !important;
-}
-body[data-profile="kids"][data-mode-kind="minigame"] .sw-banner strong,
-body[data-profile="kids"][data-mode-kind="minigame"] .sw-banner b,
-body[data-profile="kids"][data-mode-kind="minigame"] .sw-banner span {
-  color: var(--kids-ink) !important;
-  font-family: var(--kids-font) !important;
-}
 
-/* ----------------------------------------------------------------------------
-   5. PER-GAME KIDS OVERRIDES
-   ---------------------------------------------------------------------------- */
-
-/* 5A. DRIVING RANGE */
-body[data-profile="kids"] .dr-hud .dr-pill,
-body[data-profile="kids"] .dr-hud .dr-wind-pill,
-body[data-profile="kids"] .dr-hud .dr-right-panel,
-body[data-profile="kids"] .dra-toggle,
-body[data-profile="kids"] .dra-panel,
-body[data-profile="kids"] .dr-hud .dr-telemetry-bar {
-  display: none !important;
-}
-body[data-profile="kids"] .dr-hud .dr-telemetry-bar.kids-open {
-  display: flex !important;
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-board-card {
   position: fixed !important;
-  right: 28px !important;
-  bottom: 120px !important;
-  left: auto !important;
-  transform: none !important;
-  flex-wrap: wrap !important;
-  width: 450px !important;
-  gap: 12px !important;
-  padding: 20px !important;
-  background: var(--kids-white) !important;
-  border: 5px solid var(--kids-blue) !important;
+  top: 28px !important;
+  right: 36px !important;
+  width: auto !important;
+  min-width: 240px !important;
+  padding: 14px 26px !important;
   border-radius: 30px !important;
-  box-shadow: 0 8px 0 var(--kids-sky-dark), 0 16px 32px rgba(16, 39, 75, 0.35) !important;
-}
-body[data-profile="kids"] .dr-hud .dr-telemetry-bar.kids-open .dr-metric {
-  background: var(--kids-ice) !important;
-  border-radius: 18px !important;
-  padding: 12px 16px !important;
-  min-width: 180px !important;
-  flex: 1 1 180px !important;
-}
-body[data-profile="kids"] .dr-hud .dr-telemetry-bar.kids-open .dr-metric * {
+  background: linear-gradient(180deg, #ffffff 0%, #eef6ff 100%) !important;
   color: var(--kids-ink) !important;
-  font-family: var(--kids-font) !important;
+  border: 6px solid var(--kids-blue) !important;
+  box-shadow: 0 7px 0 var(--kids-blue-deep), var(--kids-shadow) !important;
 }
-body:not([data-profile="kids"]) .dr-kids-goal,
-body:not([data-profile="kids"]) .kids-balldata-toggle {
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-card-head,
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-score-sub {
   display: none !important;
 }
-
-/* 5B. BOSS BATTLE — ONE CLEAN TOP BOSS BAR (HIDE STACKED .bb-weak-row!) */
-body[data-profile="kids"] .bb-hud .bb-boss-tabs,
-body[data-profile="kids"] .bb-hud .bb-player-bar,
-body[data-profile="kids"] .bb-hud .bb-top-right,
-body[data-profile="kids"] .bb-hud .bb-phase-badge,
-body[data-profile="kids"] .bb-hud .bb-hp-num,
-body[data-profile="kids"] .bb-hud .bb-weak-row,
-body[data-profile="kids"] .bb-hud .bb-ai-banner,
-body[data-profile="kids"] .bb-hud .bb-telemetry {
-  display: none !important;
-}
-body[data-profile="kids"] .bb-hud .bb-telemetry.kids-open {
-  display: flex !important;
-  position: fixed !important;
-  right: 28px !important;
-  bottom: 120px !important;
-  left: auto !important;
-  transform: none !important;
-  width: 450px !important;
-  flex-wrap: wrap !important;
-  background: var(--kids-white) !important;
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-score-big {
+  font-size: 52px !important;
+  font-weight: 900 !important;
   color: var(--kids-ink) !important;
-  border: 5px solid var(--kids-blue) !important;
-  border-radius: 30px !important;
-  padding: 18px !important;
-  box-shadow: 0 8px 0 var(--kids-sky-dark) !important;
+  line-height: 1 !important;
 }
-body[data-profile="kids"] .bb-hud .bb-boss-bar {
-  top: 22px !important;
-  width: min(720px, calc(100vw - 540px)) !important;
-  background: var(--kids-sun) !important;
-  color: var(--kids-ink) !important;
-  border: 5px solid var(--kids-white) !important;
-  border-radius: 36px !important;
-  padding: 14px 30px !important;
-  box-shadow: 0 7px 0 var(--kids-sun-dark), 0 14px 28px rgba(16, 39, 75, 0.36) !important;
-  font-family: var(--kids-font) !important;
-}
-body[data-profile="kids"] .bb-hud .bb-boss-name {
-  color: var(--kids-ink) !important;
-  font: 900 clamp(26px, 2vw, 36px)/1.1 var(--kids-font) !important;
-  text-shadow: none !important;
-}
-body[data-profile="kids"] .bb-hud .bb-hp-track {
-  height: 24px !important;
-  border-radius: 999px !important;
-  background: rgba(16, 39, 75, 0.2) !important;
-  border: 3px solid var(--kids-white) !important;
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-visit-row {
+  gap: 10px !important;
   margin-top: 8px !important;
 }
-body[data-profile="kids"] .bb-hud .bb-hp-fill {
-  background: linear-gradient(90deg, #ff595e, #ff9f1c) !important;
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-slot {
+  width: 54px !important;
+  height: 54px !important;
   border-radius: 999px !important;
-}
-
-/* 5C. DART — BIG CLEAN SCORE CARD, ZERO 501/SHIFT+KLICK CLUTTER */
-body[data-profile="kids"] .dt-hud .dt-top-left,
-body[data-profile="kids"] .dt-hud .dt-footer-hint,
-body[data-profile="kids"] .dt-hud .dt-stats,
-body[data-profile="kids"] .dt-hud .dt-checkout,
-body[data-profile="kids"] .dt-hud .dt-card-kicker {
-  display: none !important;
-}
-body[data-profile="kids"] .dt-hud .dt-board-card {
-  position: fixed !important;
-  top: 22px !important;
-  right: 28px !important;
-  width: 280px !important;
-  background: var(--kids-white) !important;
-  color: var(--kids-ink) !important;
-  border: 5px solid var(--kids-sky) !important;
-  border-radius: 30px !important;
-  padding: 18px 24px !important;
-  box-shadow: 0 7px 0 var(--kids-sky-dark), 0 14px 28px rgba(16, 39, 75, 0.36) !important;
-  font-family: var(--kids-font) !important;
-}
-body[data-profile="kids"] .dt-hud .dt-card-round,
-body[data-profile="kids"] .dt-hud .dt-score-sub,
-body[data-profile="kids"] .dt-hud .dt-visit-sum {
-  color: var(--kids-ink) !important;
-  font-family: var(--kids-font) !important;
-  font-weight: 900 !important;
-  font-size: 20px !important;
-}
-body[data-profile="kids"] .dt-hud .dt-score-big {
-  color: var(--kids-blue) !important;
-  font: 900 62px/1 var(--kids-font) !important;
-}
-body[data-profile="kids"] .dt-hud .dt-slot {
-  background: var(--kids-ice) !important;
-  color: var(--kids-ink) !important;
-  border: 3px solid var(--kids-sky) !important;
-  border-radius: 14px !important;
-  font: 900 22px/1 var(--kids-font) !important;
-}
-
-/* 5D. GOAL SHOTS — BIG SPORT TABS BELOW MENY */
-body[data-profile="kids"] .gs-goal-switcher {
-  position: fixed !important;
-  top: 120px !important;
-  left: 28px !important;
-  bottom: auto !important;
-  z-index: 55 !important;
-  display: inline-flex !important;
-  gap: 8px !important;
-  background: rgba(255, 255, 255, 0.96) !important;
-  border: 4px solid var(--kids-sky) !important;
-  border-radius: 26px !important;
-  padding: 7px !important;
-  box-shadow: 0 6px 0 var(--kids-sky-dark), 0 12px 24px rgba(16, 39, 75, 0.3) !important;
-}
-body[data-profile="kids"] .gs-goal-tab {
-  font: 900 clamp(18px, 1.3vw, 23px)/1 var(--kids-font) !important;
-  padding: 12px 18px !important;
-  border-radius: 18px !important;
-  color: var(--kids-ink) !important;
-  background: transparent !important;
-  border: 0 !important;
-}
-body[data-profile="kids"] .gs-goal-tab.active {
-  background: var(--kids-green) !important;
-  color: var(--kids-ink) !important;
-  box-shadow: 0 3px 0 var(--kids-green-dark) !important;
-}
-
-/* 5E. MINI-GOLF — COMPACT CHUNKY BOTTOM-LEFT CARD */
-body[data-profile="kids"] .mg-hud .mg-card {
-  display: none !important;
-}
-body[data-profile="kids"] .mg-hud .mg-plate {
-  left: 28px !important;
-  bottom: 26px !important;
-  background: var(--kids-white) !important;
-  color: var(--kids-ink) !important;
-  border: 5px solid var(--kids-green) !important;
-  border-radius: 30px !important;
-  padding: 16px 22px !important;
-  box-shadow: 0 7px 0 var(--kids-green-dark), 0 14px 28px rgba(16, 39, 75, 0.32) !important;
-  font-family: var(--kids-font) !important;
-  min-width: 360px !important;
-}
-body[data-profile="kids"] .mg-hud .mg-courses {
-  display: flex !important;
-  gap: 8px !important;
-  margin-bottom: 12px !important;
-}
-body[data-profile="kids"] .mg-hud .mg-courses button {
-  font: 900 18px/1 var(--kids-font) !important;
-  padding: 10px 16px !important;
-  border-radius: 16px !important;
-  background: var(--kids-ice) !important;
-  color: var(--kids-ink) !important;
-  border: 2px solid transparent !important;
-}
-body[data-profile="kids"] .mg-hud .mg-courses button.now {
-  background: var(--kids-sun) !important;
-  border-color: var(--kids-sun-dark) !important;
-  color: var(--kids-ink) !important;
-}
-body[data-profile="kids"] .mg-hud .mg-no {
-  background: var(--kids-green) !important;
-  color: var(--kids-ink) !important;
-  font: 900 30px/1 var(--kids-font) !important;
-  width: 52px !important;
-  height: 52px !important;
-  border-radius: 18px !important;
-}
-body[data-profile="kids"] .mg-hud .mg-name {
-  color: var(--kids-ink) !important;
-  font: 900 26px/1.1 var(--kids-font) !important;
-}
-body[data-profile="kids"] .mg-hud .mg-dist,
-body[data-profile="kids"] .mg-hud .mg-par {
-  color: var(--kids-ink) !important;
-  font: 800 17px/1.1 var(--kids-font) !important;
-}
-body[data-profile="kids"] .mg-hud .mg-dist b,
-body[data-profile="kids"] .mg-hud .mg-par b {
-  color: var(--kids-blue) !important;
   font-size: 24px !important;
-}
-
-/* 5F. DUCK POND — HIDE DUPLICATE HINT */
-body[data-profile="kids"][data-mode="duck-pond"] .hint {
-  display: none !important;
-}
-
-/* 5G. BUBBLE SHOOTER — COMPACT TOP GOAL PILL SO BOARD HEADER STAYS CLEAR */
-body[data-profile="kids"][data-mode="bubble-shooter"] .hint {
-  top: 12px !important;
-  min-height: 60px !important;
-  padding: 10px 30px !important;
-  font-size: clamp(22px, 1.7vw, 30px) !important;
-}
-
-/* 5H. HORSE FOREST WALK & GARDEN ADVENTURE & GARDEN 3D/WAR — ONE MESSAGE AT A TIME */
-body[data-profile="kids"] .ja-hud .ja-talk {
-  display: none !important;
-}
-body[data-profile="kids"] .gd-hud .gd-bar,
-body[data-profile="kids"] .ja-hud .ja-top {
-  top: 22px !important;
+  font-weight: 900 !important;
   background: var(--kids-sun) !important;
   color: var(--kids-ink) !important;
-  border: 5px solid var(--kids-white) !important;
-  border-radius: 38px !important;
-  padding: 14px 34px !important;
-  box-shadow: 0 7px 0 var(--kids-sun-dark), 0 14px 28px rgba(16, 39, 75, 0.32) !important;
-  font-family: var(--kids-font) !important;
-  max-width: min(860px, calc(100vw - 540px)) !important;
+  border: 4px solid var(--kids-ink) !important;
 }
-body[data-profile="kids"] .gd-hud .gd-bar strong,
-body[data-profile="kids"] .ja-hud .ja-deed,
-body[data-profile="kids"] .ja-hud .ja-deed strong,
-body[data-profile="kids"] .ja-hud .ja-deed em {
-  color: var(--kids-ink) !important;
-  font: 900 clamp(26px, 2vw, 36px)/1.12 var(--kids-font) !important;
-  text-shadow: none !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  border: 0 !important;
+
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-hud .mg-course-btn,
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-hud .mg-hole-nav,
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-hud .mg-par,
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-hud .mg-sub {
+  display: none !important;
 }
-body[data-profile="kids"] .ja-hud .ja-road {
-  background: rgba(16, 39, 75, 0.16) !important;
-  height: 12px !important;
-  border-radius: 999px !important;
-}
-body[data-profile="kids"] .fw-hud .fw-coat-btn {
-  top: 22px !important;
-  right: 28px !important;
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-hud .mg-top-right,
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-hud .mg-badge {
+  position: fixed !important;
+  top: 28px !important;
+  right: 36px !important;
   height: 84px !important;
+  padding: 0 30px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #ffffff 0%, #eef6ff 100%) !important;
+  color: var(--kids-ink) !important;
+  border: 6px solid var(--kids-green) !important;
+  box-shadow: 0 7px 0 var(--kids-green-deep), var(--kids-shadow) !important;
+  font-size: 38px !important;
+  font-weight: 900 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+}
+
+body[data-profile="kids"][data-mode-kind="minigame"] .ja-top {
+  position: fixed !important;
+  top: 28px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  height: 88px !important;
+  padding: 0 36px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--kids-sun-hi) 0%, var(--kids-sun) 100%) !important;
+  color: var(--kids-ink) !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 7px 0 var(--kids-sun-deep), var(--kids-shadow) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 18px !important;
+  font-size: 38px !important;
+  font-weight: 900 !important;
+  z-index: 55 !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .ja-top * {
+  color: var(--kids-ink) !important;
+  font-size: 38px !important;
+  font-weight: 900 !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .ja-horse-btn,
+body[data-profile="kids"][data-mode-kind="minigame"] .ja-pony-btn {
+  position: fixed !important;
+  top: 28px !important;
+  right: 36px !important;
+  height: 82px !important;
   padding: 0 28px !important;
-  border-radius: 28px !important;
-  background: var(--kids-pink) !important;
-  color: var(--kids-white) !important;
-  border: 5px solid var(--kids-white) !important;
-  box-shadow: 0 7px 0 var(--kids-pink-dark), 0 14px 28px rgba(16, 39, 75, 0.32) !important;
-  font: 900 clamp(24px, 1.75vw, 32px)/1 var(--kids-font) !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #ff79b9 0%, var(--kids-pink) 100%) !important;
+  color: #fff !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 7px 0 var(--kids-pink-deep), var(--kids-shadow) !important;
+  font-size: 32px !important;
+  font-weight: 900 !important;
+  z-index: 60 !important;
 }
-/* Trädgårdskriget: hide second stacked .hint below Nivå 1 */
-body[data-profile="kids"][data-mode="tradgardskriget"] .hint {
+
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-hud .bb-top {
+  position: fixed !important;
+  top: 28px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  min-width: 460px !important;
+  padding: 14px 36px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--kids-sun-hi) 0%, var(--kids-sun) 100%) !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 7px 0 var(--kids-sun-deep), var(--kids-shadow) !important;
+  color: var(--kids-ink) !important;
+  z-index: 55 !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-hud .bb-hp-text,
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-hud .bb-phase-badge {
+  display: none !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-hud .bb-name {
+  font-size: 36px !important;
+  font-weight: 900 !important;
+  color: var(--kids-ink) !important;
+}
+
+body[data-profile="kids"][data-mode="crystal-front"] .cf-hud,
+body[data-profile="kids"][data-mode="crystal-front"] .cf-panel,
+body[data-profile="kids"][data-mode="crystal-front"] .cf-stats,
+body[data-profile="kids"][data-mode="crystal-front"] .cf-radar,
+body[data-profile="kids"][data-mode="crystal-front"] .cf-labels {
   display: none !important;
 }
 
-/* 5I. CRYSTAL FRONT */
-body[data-profile="kids"] #crystal-front-hud > div:nth-child(2),
-body[data-profile="kids"] #crystal-front-hud canvas {
+body[data-profile="kids"][data-mode-kind="minigame"] .stats,
+body[data-profile="kids"][data-mode-kind="minigame"] .dr-stats,
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-stats,
+body[data-profile="kids"][data-mode-kind="minigame"] .sw-shot-data {
   display: none !important;
 }
-body[data-profile="kids"] #crystal-front-hud > div:first-child {
-  top: 22px !important;
-  background: var(--kids-sun) !important;
-  color: var(--kids-ink) !important;
-  border: 5px solid var(--kids-white) !important;
-  border-radius: 38px !important;
-  padding: 16px 36px !important;
-  box-shadow: 0 7px 0 var(--kids-sun-dark), 0 14px 28px rgba(16, 39, 75, 0.32) !important;
-  font: 900 clamp(24px, 1.85vw, 34px)/1.1 var(--kids-font) !important;
+body[data-profile="kids"][data-mode-kind="minigame"].kids-balldata-open .stats,
+body[data-profile="kids"][data-mode-kind="minigame"].kids-balldata-open .dr-stats,
+body[data-profile="kids"][data-mode-kind="minigame"].kids-balldata-open .bb-stats {
+  display: flex !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .kids-balldata-toggle,
+body[data-profile="kids"][data-mode-kind="minigame"] .stats-toggle {
+  position: fixed !important;
+  right: 28px !important;
+  bottom: 24px !important;
+  height: 54px !important;
+  padding: 0 22px !important;
+  border-radius: 999px !important;
+  background: rgba(16, 33, 61, 0.82) !important;
+  color: #fff !important;
+  border: 3px solid rgba(255, 255, 255, 0.8) !important;
+  font-size: 20px !important;
+  font-weight: 800 !important;
+  z-index: 50 !important;
 }
 
-/* 5J. DESERT MARKSMAN */
-body[data-profile="kids"] .dm-hud .dm-card,
-body[data-profile="kids"] .dm-hud > div:first-child {
-  top: auto !important;
-  bottom: 26px !important;
-  left: 28px !important;
-  background: var(--kids-white) !important;
-  color: var(--kids-ink) !important;
-  border: 5px solid var(--kids-sun-dark) !important;
-  border-radius: 28px !important;
-  padding: 16px 26px !important;
-  box-shadow: 0 7px 0 var(--kids-sun-dark), 0 14px 28px rgba(16, 39, 75, 0.32) !important;
-  font: 900 22px/1.25 var(--kids-font) !important;
-}
-
-/* 5K. TRAIN / RAIL SHOOTER / ROBOTFÄLTET */
-body[data-profile="kids"] .train-panel {
-  top: 120px !important;
-  left: 28px !important;
-  background: var(--kids-white) !important;
-  color: var(--kids-ink) !important;
-  border: 5px solid var(--kids-sky) !important;
-  border-radius: 26px !important;
-  padding: 14px 22px !important;
-  box-shadow: 0 6px 0 var(--kids-sky-dark) !important;
-  font: 900 22px/1.2 var(--kids-font) !important;
-}
-body[data-profile="kids"] .train-panel *,
-body[data-profile="kids"] .train-panel > div {
-  color: var(--kids-ink) !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  border: 0 !important;
-}
-body[data-profile="kids"] .rail2 .rail2-stage {
-  display: none !important;
+body[data-profile="kids"][data-mode-kind="minigame"] .sw-banner,
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-banner,
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-call.show,
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-callout.show,
+body[data-profile="kids"][data-mode-kind="minigame"] .rail2-call.show,
+body[data-profile="kids"][data-mode-kind="minigame"] .dm-banner.show {
+  position: fixed !important;
+  top: 156px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  padding: 20px 56px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #ff7a18 0%, #f43f5e 100%) !important;
+  color: #fff !important;
+  border: 8px solid var(--kids-sun) !important;
+  box-shadow: 0 10px 0 var(--kids-ink), 0 18px 42px rgba(0, 0, 0, 0.55) !important;
+  font-size: clamp(48px, 4.2vw, 72px) !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.03em !important;
+  text-shadow: 0 4px 0 var(--kids-ink) !important;
+  z-index: 75 !important;
+  white-space: nowrap !important;
 }
