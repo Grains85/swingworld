@@ -1307,12 +1307,12 @@ function buildDestructibleTargetsAndBoss(b: VoxelBuilder): void {
     appendFacetedCrystalVoxels(b, cr.x, Math.min(gy, cr.y - 2.4), cr.z, cr.tag, cr === REGION1_QUEST_TARGETS.crystalLeft);
   }
   appendSlimeKingVoxels(b, 18, 21.6, -281, REGION1_QUEST_TARGETS.crown.tag);
-  // Dark stone backdrop directly behind the Slime King so his lime body and face read against stone, not green.
+  // Pale stone backdrop directly behind the Slime King so his lime body and face read against stone, not green.
   for (let dx = -11; dx <= 11; dx += 0.5) {
     for (let dy = 0; dy <= 20; dy += 0.5) {
       const arch = (dx / 11) ** 2 + ((dy - 8) / 14) ** 2;
       if (dy > 8 && arch > 1.05) continue;
-      b.add(18 + dx, 21.6 + dy, -289.5, 0.5, 0.5, 0.6, VoxelMat.STONE_DARK, 0, 'king-backdrop');
+      b.add(18 + dx, 21.6 + dy, -289.5, 0.5, 0.5, 0.6, VoxelMat.SNOW, 0, 'king-backdrop');
     }
   }
   // Destructible keep courtyard crenellations & banners (extra satisfying golf destruction + keeps >2500 voxel richness!)
@@ -1424,6 +1424,32 @@ export function cutRegion1BridgeGap(chunks: VoxelChunkData[]): VoxelChunkData[] 
   });
 }
 
+/**
+ * Clear green foliage/vines/trees around the Slime King (x 18, z -281): drop green-dominant terrain quads
+ * within 6 m to each side of his body (x 4..32) and in front of / beside him (z -296..-262), above the ground.
+ */
+export function clearRegion1KingSurroundings(chunks: VoxelChunkData[]): VoxelChunkData[] {
+  const STRIDE = 28;
+  return chunks.map((c) => {
+    const dv = new DataView(c.quads);
+    const u8 = new Uint8Array(c.quads);
+    const keep: number[] = [];
+    for (let i = 0; i < c.quadCount; i++) {
+      const off = i * STRIDE;
+      const cx = dv.getFloat32(off, true), cy = dv.getFloat32(off + 4, true), cz = dv.getFloat32(off + 8, true);
+      const r = u8[off + 20], g = u8[off + 21], b = u8[off + 22];
+      const green = g > r + 18 && g > b + 18;
+      const near = cx > 3 && cx < 33 && cz > -297 && cz < -262 && cy > 20.5;
+      if (!(green && near)) keep.push(i);
+    }
+    if (keep.length === c.quadCount) return c;
+    const out = new ArrayBuffer(keep.length * STRIDE);
+    const dst = new Uint8Array(out);
+    keep.forEach((qi, k) => dst.set(u8.subarray(qi * STRIDE, qi * STRIDE + STRIDE), k * STRIDE));
+    return { id: c.id, quadCount: keep.length, quads: out };
+  });
+}
+
 // ----------------------------------------------------------------------------
 // Public Entry Point
 // ----------------------------------------------------------------------------
@@ -1481,6 +1507,63 @@ export function buildRegion1StoryStage(stageIndex: number): VoxelSceneSpec {
   b.addMob(MobKind.SLIME, 11, 20.0, -264, { patrolR: 3.0, scale: 1.35 });
   b.addMob(MobKind.SLIME, 25, 20.0, -264, { patrolR: 3.0, scale: 1.35 });
   b.addMob(MobKind.SLIME, 18, 20.0, -274, { patrolR: 2.5, scale: 1.45 });
+  // Cheering villagers for Unreal (mob channel): parked below the world until their place is cleared, then they jump.
+  for (const [vx, vz] of [[-1.2, -24], [-3.4, -28], [9.2, -24], [11.4, -28], [1.0, -21], [7.2, -21]]) b.addMob(MobKind.VILLAGER, vx, -300, vz, { patrolR: 0, scale: 1.6 });
+  for (const [vx, vz] of [[-23, -143], [-17, -145], [-22.5, -156], [-17.5, -158], [-20, -140]]) b.addMob(MobKind.VILLAGER, vx, -300, vz, { patrolR: 0, scale: 1.6 });
+  for (const [vx, vz] of [[2, -236], [7, -234], [12, -236], [-2, -238], [16, -238]]) b.addMob(MobKind.VILLAGER, vx, -300, vz, { patrolR: 0, scale: 1.6 });
+
+
+  // Portable chapter props (spec.voxels, so Unreal draws them too). Tags drive the animation channel (voxel.moved).
+  const addRing = (cx: number, cy: number, cz: number, r: number, tag: string) => {
+    const n = 28;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      b.add(cx + Math.cos(a) * r, cy + Math.sin(a) * r, cz, 0.62, 0.62, 0.35, VoxelMat.GOLD, VOXEL_FLAG_GLOW, tag);
+    }
+    // arrow above the ring: shaft + head
+    const ay = cy + r + 2.4;
+    b.add(cx, ay + 1.0, cz, 0.7, 1.6, 0.4, VoxelMat.GOLD, VOXEL_FLAG_GLOW, tag + '-arrow');
+    for (let k = 0; k < 3; k++) b.add(cx, ay - 0.2 - k * 0.45, cz, 2.2 - k * 0.7, 0.45, 0.4, VoxelMat.GOLD, VOXEL_FLAG_GLOW, tag + '-arrow');
+  };
+  addRing(4, 10.0, -40.6, 4.6, 'mk-bell');
+  addRing(-24, 11.4, -143.6, 3.2, 'mk-tnt-left');
+  addRing(-16, 11.4, -150.6, 3.2, 'mk-tnt-right');
+  addRing(18, 35.5, -277.6, 5.2, 'mk-crown');
+  // shockwave ring for the bell hit, parked below the world until the hit
+  for (let i = 0; i < 32; i++) {
+    const a = (i / 32) * Math.PI * 2;
+    b.add(4 + Math.cos(a) * 1.0, -300 + Math.sin(a) * 1.0, -41, 0.5, 0.5, 0.3, VoxelMat.GOLD, VOXEL_FLAG_GLOW, 'fx-shock');
+  }
+  // repaired golden bridge deck + railings, parked below until the bridge is repaired
+  for (let px = -24.2; px <= -15.8; px += 1.0) {
+    for (let pz = -164; pz <= -136; pz += 1.0) b.add(px, -300, pz, 1.0, 0.4, 1.0, VoxelMat.GOLD, 0, 'rp-bridge');
+  }
+  for (const side of [-1, 1]) {
+    for (let pz = -164; pz <= -136; pz += 1.0) b.add(-20 + side * 4.5, -300, pz, 0.3, 0.3, 1.0, VoxelMat.PLANKS, 0, 'rp-bridge');
+    for (let pz = -164; pz <= -136; pz += 2.0) b.add(-20 + side * 4.5, -300, pz, 0.36, 1.7, 0.36, VoxelMat.PLANKS, 0, 'rp-bridge');
+    for (const pz of [-162, -156, -150, -144, -138]) b.add(-20 + side * 4.5, -300, pz, 0.8, 0.9, 0.8, VoxelMat.GOLD, VOXEL_FLAG_GLOW, 'rp-bridge');
+  }
+  // broken planks hanging in the gap (before repair)
+  for (let i = 0; i < 7; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    b.add(-23.6 + i * 1.2, 7.6 - (i % 3) * 0.25, -150 + side * 2.9, 1.0, 0.22, 2.6, VoxelMat.WOOD, 0, 'bk-plank');
+  }
+  // village bunting across the opened gate (after the bell)
+  for (let i = 0; i < 10; i++) {
+    const col = [VoxelMat.BANNER_GOLD, VoxelMat.BANNER_RED, VoxelMat.BANNER_BLUE][i % 3];
+    b.add(-1.5 + i * 1.2, -300, -40.2, 0.7, 0.9, 0.12, col, 0, 'rp-bunting');
+  }
+  // castle banners: dark before victory, bright after (parked below until then)
+  for (const [bx, by, bz] of [[-1, 29, -263.6], [37, 29, -263.6], [-1, 34, -292.6], [37, 34, -292.6], [18, 41, -297.8]]) {
+    for (let dy = 0; dy < 11; dy += 1.0) b.add(bx, by - 5 + dy, bz, 3.4, 1.0, 0.5, VoxelMat.OBSIDIAN, 0, 'bn-dark');
+    for (let dy = 0; dy < 11; dy += 1.0) b.add(bx, -300, bz, 3.4, 1.0, 0.5, dy < 1 ? VoxelMat.BANNER_GOLD : VoxelMat.BANNER_BLUE, 0, 'bn-bright');
+  }
+  // slime cubes for the king's burst, parked below
+  for (let i = 0; i < 60; i++) b.add(18, -300, -281, 0.9, 0.9, 0.9, VoxelMat.GRASS_BRIGHT, 0, 'fx-slime');
+  // stars for the king hit, parked below
+  for (let i = 0; i < 9; i++) b.add(18, -300, -277, 0.7, 0.7, 0.7, VoxelMat.GOLD, VOXEL_FLAG_GLOW, 'fx-star');
+  // flying crown copy for the hit, parked below
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; b.add(18 + Math.cos(a) * 3.0, -300, -280 + Math.sin(a) * 3.0, 1.4, 1.4, 1.4, VoxelMat.GOLD, VOXEL_FLAG_GLOW, 'fx-crown'); }
 
   const terrainChunks = getOrBuildRegion1Chunks();
 

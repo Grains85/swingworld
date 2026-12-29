@@ -24,6 +24,7 @@ import {
   VOXEL_FLAG_DESTRUCTIBLE,
   VOXEL_FLAG_TNT,
   VOXEL_PALETTE,
+  MobKind,
   type TrilogyModeId,
   type VoxelExplosionEvent,
   type VoxelMob,
@@ -54,7 +55,7 @@ import {
 } from "./storyQuest";
 import { StoryQuestHud } from "./storyQuestHud";
 import { StoryChapterHud } from "./storyChapterHud";
-import { region1GroundY, cutRegion1BridgeGap } from "./storyRegion1World";
+import { region1GroundY, cutRegion1BridgeGap, clearRegion1KingSurroundings } from "./storyRegion1World";
 import { BOMB_LEVELS, buildBombLevel } from "./bombLevels";
 import { applyBombTargetScale, assistKidsBombBall, bombTargetScale } from "./bombTargetScale";
 import { RANGE_MODES, buildRangeMode } from "./rangeModes";
@@ -326,6 +327,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       } else {
         this.spec = buildRangeMode(index);
       }
+    }
+    if (this.spec.regionId === REGION1_ID && this.spec.terrainChunks) {
+      // Same terrain edits for the browser and the Unreal packet: clear foliage around the king, cut the bridge gap while broken.
+      const r1c = this.storyQuestProgress.region1;
+      let ch = clearRegion1KingSurroundings(this.spec.terrainChunks);
+      if (!(r1c.tntLeft && r1c.tntRight)) ch = cutRegion1BridgeGap(ch);
+      this.spec.terrainChunks = ch;
     }
     this.stageIndex = this.spec.stageIndex;
     this.autoAdvanceTimer = -1; // any (manual) level load cancels a pending auto-advance
@@ -1315,8 +1323,125 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     return encodeVoxelPacket(this.hqKey()!, this.spec);
   }
 
+  private hqMovedQueue: number[] = [];
+  private hqMovedLast = new Map<number, string>();
+
+  /** Queue a voxel transform for Unreal if it changed since the last send. */
+  private hqMove(vi: number, x: number, y: number, z: number, rotZ: number, sx: number, sy: number, sz: number): void {
+    const key = [x, y, z, rotZ, sx, sy, sz].map((v) => v.toFixed(2)).join(",");
+    if (this.hqMovedLast.get(vi) === key) return;
+    this.hqMovedLast.set(vi, key);
+    this.hqMovedQueue.push(vi, +x.toFixed(2), +y.toFixed(2), +z.toFixed(2), +rotZ.toFixed(3), +sx.toFixed(3), +sy.toFixed(3), +sz.toFixed(3));
+  }
+
+  private hqPark(vi: number): void {
+    const v = this.spec.voxels[vi];
+    this.hqMove(vi, v.x, -300, v.z, 0, 1, 1, 1);
+  }
+
+  /** Mirror the chapter's Three.js-only props and reactions into voxel transforms Unreal applies. */
+  private syncCheerMobs(): void {
+    if (this.spec.regionId !== REGION1_ID) return;
+    const r1 = this.storyQuestProgress.region1;
+    const done = [r1.bellRung, r1.tntLeft && r1.tntRight, r1.bossDefeated];
+    const parked = this.spec.mobs.filter((m) => m.patrolR === 0 && m.kind === MobKind.VILLAGER);
+    const groups = [parked.slice(0, 6), parked.slice(6, 11), parked.slice(11, 16)];
+    groups.forEach((g, gi) => {
+      const t = this.cheerClock - this.cheerStart[gi];
+      g.forEach((m, vi) => {
+        if (!done[gi]) { m.y = -300; return; }
+        const jump = t >= 0 && t < 3 ? Math.abs(Math.sin(t * 6 + vi * 0.9)) * 0.9 : 0;
+        m.y = region1GroundY(m.x, m.z) + jump;
+      });
+    });
+  }
+
+  private syncChapterHq(): void {
+    if (this.spec.regionId !== REGION1_ID) return;
+    const r1 = this.storyQuestProgress.region1;
+    const bridgeDone = r1.tntLeft && r1.tntRight;
+    const t = typeof performance !== "undefined" ? performance.now() / 1000 : 0;
+    const V = this.spec.voxels;
+    for (let vi = 0; vi < V.length; vi++) {
+      const v = V[vi];
+      const tag = v.tag;
+      if (!tag) continue;
+      if (tag.startsWith('mk-')) {
+        const base = tag.replace('-arrow', '');
+        const done = base === 'mk-bell' ? r1.bellRung
+          : base === 'mk-tnt-left' ? r1.tntLeft
+          : base === 'mk-tnt-right' ? r1.tntRight
+          : !(r1.crystalLeft && r1.crystalRight) || r1.bossDefeated || r1.crownHits > 0;
+        if (done) { this.hqPark(vi); continue; }
+        const pulse = 1 + Math.sin(t * 5.5) * 0.08;
+        const cx = base === 'mk-bell' ? 4 : base === 'mk-tnt-left' ? -24 : base === 'mk-tnt-right' ? -16 : 18;
+        const cy = base === 'mk-bell' ? 10.0 : base === 'mk-crown' ? 35.5 : 11.4;
+        const bounce = tag.endsWith('-arrow') ? Math.abs(Math.sin(t * 6.5)) * 1.1 : 0;
+        this.hqMove(vi, cx + (v.x - cx) * pulse, cy + (v.y - cy) * pulse + bounce, v.z, 0, 1, 1, 1);
+      } else if (tag === 'fx-shock') {
+        if (this.bellSwingT < 0 || this.bellSwingT > 1.4) { this.hqPark(vi); continue; }
+        const k = 1 + Math.min(1, this.bellSwingT / 1.4) * 9;
+        this.hqMove(vi, 4 + (v.x - 4) * k, 10 + (v.y + 300) * k, v.z, 0, 1, 1, 1);
+      } else if (tag === 'quest-bell') {
+        if (this.bellSwingT < 0) continue;
+        const bt = this.bellSwingT;
+        const ang = bt < 3.2 ? Math.sin(bt * 9) * 0.42 * Math.exp(-bt * 0.9) : 0;
+        const dy = v.y - 12.6;
+        this.hqMove(vi, v.x - dy * Math.sin(ang), 12.6 + dy * Math.cos(ang), v.z, ang, 1, 1, 1);
+      } else if (tag === 'p3-boss') {
+        if (r1.bossDefeated) continue;
+        const sq = this.kingHitT >= 0 && this.kingHitT < 1.6 ? Math.sin((this.kingHitT / 1.6) * Math.PI) : 0;
+        const fy = 1 - 0.32 * sq, fxz = 1 + 0.2 * sq;
+        this.hqMove(vi, 18 + (v.x - 18) * fxz, 21.6 + (v.y - 21.6) * fy, -281 + (v.z + 281) * fxz, 0, fxz, fy, fxz);
+      } else if (tag === 'quest-crown') {
+        if (r1.bossDefeated) continue;
+        const flying = this.kingHitT >= 0 && this.kingHitT < 2.2;
+        if (flying) this.hqMove(vi, v.x, v.y, v.z, 0, 0.001, 0.001, 0.001);
+        else this.hqMove(vi, v.x, v.y, v.z, 0, 1, 1, 1);
+      } else if (tag === 'fx-crown') {
+        const flying = this.kingHitT >= 0 && this.kingHitT < 2.2 && !r1.bossDefeated;
+        if (!flying) { this.hqPark(vi); continue; }
+        const fly = Math.sin(Math.min(1, this.kingHitT / 2.2) * Math.PI);
+        this.hqMove(vi, v.x + fly * 3.5, 38.5 + (v.y + 300) + fly * 7.5, v.z, fly * 0.9, 1, 1, 1);
+      } else if (tag === 'fx-star') {
+        if (this.kingHitT < 0 || this.kingHitT > 1.8) { this.hqPark(vi); continue; }
+        const i = vi % 9;
+        const a = (i / 9) * Math.PI * 2 + this.kingHitT * 3;
+        const rr = 2 + this.kingHitT * 5;
+        this.hqMove(vi, 18 + Math.cos(a) * rr, 37 + Math.sin(a) * rr * 0.6 + this.kingHitT * 2, -277, 0, 1, 1, 1);
+      } else if (tag === 'rp-bridge') {
+        if (!bridgeDone) { this.hqPark(vi); continue; }
+        // parked layout: deck at y -300; lift into place
+        this.hqMove(vi, v.x, v.y + 300 + 8.5 + (v.sy < 0.35 && v.sx < 0.4 ? 1.0 : 0) + (v.sy > 1.2 ? 1.0 : 0) + (v.sy < 1.0 && v.sy > 0.8 && v.sx > 0.7 ? 3.3 : 0), v.z, 0, 1, 1, 1);
+      } else if (tag === 'bk-plank') {
+        if (bridgeDone) this.hqPark(vi); else this.hqMove(vi, v.x, v.y, v.z, 0, 1, 1, 1);
+      } else if (tag === 'rp-bunting') {
+        if (!r1.bellRung) { this.hqPark(vi); continue; }
+        this.hqMove(vi, v.x, 12.0 - Math.sin(((v.x + 1.5) / 10.8) * Math.PI) * 1.2, v.z, 0, 1, 1, 1);
+      } else if (tag === 'bn-dark') {
+        if (r1.bossDefeated) this.hqPark(vi); else this.hqMove(vi, v.x, v.y, v.z, 0, 1, 1, 1);
+      } else if (tag === 'bn-bright') {
+        if (!r1.bossDefeated) { this.hqPark(vi); continue; }
+        const by = v.x === 18 ? 41 : v.z < -290 ? 34 : 29;
+        this.hqMove(vi, v.x, by - 5 + (v.y + 300), v.z, 0, 1, 1, 1);
+      }
+    }
+    // slime cubes burst
+    if (this.rxCubeVel.length > 0) {
+      let ci = 0;
+      for (let vi = 0; vi < V.length && ci < this.rxCubeVel.length; vi++) {
+        if (V[vi].tag !== 'fx-slime') continue;
+        const c = this.rxCubeVel[ci++];
+        if (this.kingBurstT < 0 || this.kingBurstT > 4.5) this.hqPark(vi);
+        else this.hqMove(vi, c[3], c[4], c[5], 0, c[6], c[6], c[6]);
+      }
+    }
+  }
+
   hqFrame(): HqFrame {
     const removed = this.hqRemovedQueue.length > 0 ? this.hqRemovedQueue.splice(0, 600) : undefined;
+    this.syncChapterHq();
+    const moved = this.hqMovedQueue.length > 0 ? this.hqMovedQueue.splice(0, 8 * 4000) : undefined;
     const explosions =
       this.hqExplosionQueue.length > 0
         ? this.hqExplosionQueue.splice(0, 24).map((e) => ({
@@ -1336,6 +1461,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.spec.mobs.length > 0 && this.spec.mobs.length <= 64 && this.hqMobSyncAccum >= 0.08) {
       this.hqMobSyncAccum = 0;
       mobs = [];
+      this.syncCheerMobs();
       for (const m of this.spec.mobs) {
         mobs.push(m.id, +m.x.toFixed(2), +m.y.toFixed(2), +m.z.toFixed(2), +m.yaw.toFixed(2), m.alive ? 1 : 0);
       }
@@ -1379,10 +1505,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
             }
           : undefined,
       voxel:
-        removed || explosions || mobs || this.phase === "charging"
+        removed || explosions || moved || mobs || this.phase === "charging"
           ? {
               removed,
               explosions,
+              moved,
               mobs,
               charge:
                 this.phase === "charging"
@@ -1731,7 +1858,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.spec.terrainChunks && this.spec.terrainChunks.length > 0) {
       const r1p = this.storyQuestProgress.region1;
       const bridgeBroken = this.spec.regionId === REGION1_ID && !(r1p.tntLeft && r1p.tntRight);
-      const built = buildThreeChunkMeshes(bridgeBroken ? cutRegion1BridgeGap(this.spec.terrainChunks) : this.spec.terrainChunks);
+      const baseChunks = this.spec.terrainChunks;
+      const built = buildThreeChunkMeshes(bridgeBroken ? cutRegion1BridgeGap(baseChunks) : baseChunks);
       this.bridgeGapCut = bridgeBroken;
       this.worldGroup.add(built.group);
       this.chunkStats = built.stats;
@@ -1770,7 +1898,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     // Browser tint: lighter lime body for the Slime King so he separates from green foliage.
     const bossMesh = this.instancedByMat.get(1);
     if (bossMesh) {
-      const lime = new THREE.Color(0xb6f25a);
+      // instance colour multiplies the grass palette colour (0x5ad442); compensate so the body renders as lime (180,235,70)
+      const base = new THREE.Color(0x5ad442);
+      const want = new THREE.Color().setRGB(180 / 255, 235 / 255, 70 / 255, THREE.SRGBColorSpace);
+      const lime = new THREE.Color(want.r / base.r, want.g / base.g, want.b / base.b);
       let tinted = false;
       for (const [vIdx, k] of bossMesh.voxelToInst) {
         if (this.spec.voxels[vIdx]?.tag === 'p3-boss') { bossMesh.mesh.setColorAt(k, lime); tinted = true; }

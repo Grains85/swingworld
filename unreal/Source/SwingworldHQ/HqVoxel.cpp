@@ -346,6 +346,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	VoxelMatByIndex.SetNum(VCount);
 	VoxelInstByIndex.SetNum(VCount);
 	VoxelAlive.Init(true, VCount);
+	VoxelScale.SetNum(VCount);
 
 	TMap<int32, TArray<FTransform>> Buckets;
 	TMap<int32, TArray<int32>> BucketVoxelIndices;
@@ -354,6 +355,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		const FHqVoxelItem& V = Packet.Voxels[I];
 		const int32 MatId = (int32)V.Mat;
 		VoxelMatByIndex[I] = MatId;
+		VoxelScale[I] = FVector(V.Sz, V.Sx, V.Sy);
 		const FVector PosU = Hq::ToUnreal(V.X, V.Y, V.Z);
 		const FVector ScaleU(V.Sz, V.Sx, V.Sy);
 		Buckets.FindOrAdd(MatId).Add(FTransform(FRotator::ZeroRotator, PosU, ScaleU));
@@ -836,6 +838,12 @@ void FHqVoxelEngine::ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj)
 		RemoveVoxelIndices(Indices);
 	}
 
+	const TArray<TSharedPtr<FJsonValue>>* MovArr = nullptr;
+	if (VoxelObj->TryGetArrayField(TEXT("moved"), MovArr) && MovArr && MovArr->Num() >= 8)
+	{
+		MoveVoxels(*MovArr);
+	}
+
 	const TArray<TSharedPtr<FJsonValue>>* ExpArr = nullptr;
 	if (VoxelObj->TryGetArrayField(TEXT("explosions"), ExpArr) && ExpArr)
 	{
@@ -873,6 +881,31 @@ void FHqVoxelEngine::ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj)
 		}
 		if (bChanged) SyncMobsISM();
 	}
+}
+
+// Story chapter animation channel: [idx, x, y, z, rotZ, sx, sy, sz] per voxel (game metres / radians / size multiplier).
+// rotZ turns around the game Z axis (screen-plane swing seen from the tee). Scale 0 hides the voxel.
+void FHqVoxelEngine::MoveVoxels(const TArray<TSharedPtr<FJsonValue>>& Arr)
+{
+	TSet<UInstancedStaticMeshComponent*> Dirty;
+	for (int32 I = 0; I + 7 < Arr.Num(); I += 8)
+	{
+		const int32 VIdx = (int32)Arr[I]->AsNumber();
+		if (!VoxelAlive.IsValidIndex(VIdx) || !VoxelAlive[VIdx]) continue;
+		const int32 MatId = VoxelMatByIndex[VIdx];
+		const int32 InstIdx = VoxelInstByIndex[VIdx];
+		UInstancedStaticMeshComponent** Found = MatISMs.Find(MatId);
+		if (!Found || !*Found) continue;
+		const FVector PosU = Hq::ToUnreal(Arr[I + 1]->AsNumber(), Arr[I + 2]->AsNumber(), Arr[I + 3]->AsNumber());
+		const float RotZ = (float)Arr[I + 4]->AsNumber();
+		const FVector Mul((float)Arr[I + 7]->AsNumber(), (float)Arr[I + 5]->AsNumber(), (float)Arr[I + 6]->AsNumber());
+		const FVector Sc = VoxelScale.IsValidIndex(VIdx) ? VoxelScale[VIdx] * Mul : Mul;
+		// Unreal X = -game Z, so a game rotZ maps to a roll around Unreal X (negated).
+		const FRotator Rot(0.f, 0.f, -FMath::RadiansToDegrees(RotZ));
+		(*Found)->UpdateInstanceTransform(InstIdx, FTransform(Rot, PosU, Sc), false, false, true);
+		Dirty.Add(*Found);
+	}
+	for (UInstancedStaticMeshComponent* ISM : Dirty) ISM->MarkRenderStateDirty();
 }
 
 void FHqVoxelEngine::RemoveVoxelIndices(const TArray<int32>& Indices)
