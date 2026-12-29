@@ -143,7 +143,7 @@ void AHqWorld::BeginPlay()
 	Sun->DynamicShadowCascades = 3;
 	Sun->CascadeDistributionExponent = 2.4f;
 	Sun->DynamicShadowDistanceMovableLight = 32000.f;
-	Sun->ContactShadowLength = 0.08f;
+	Sun->ContactShadowLength = 0.16f;
 	Sun->RegisterComponent();
 	SunLight = Sun;
 
@@ -244,9 +244,9 @@ void AHqWorld::BeginPlay()
 	Look->Settings.bOverride_ScreenSpaceReflectionMaxRoughness = true;
 	Look->Settings.ScreenSpaceReflectionMaxRoughness = 0.35f;
 	Look->Settings.bOverride_AmbientOcclusionIntensity = true;
-	Look->Settings.AmbientOcclusionIntensity = 0.65f;
+	Look->Settings.AmbientOcclusionIntensity = 0.90f;
 	Look->Settings.bOverride_AmbientOcclusionRadius = true;
-	Look->Settings.AmbientOcclusionRadius = 150.f;
+	Look->Settings.AmbientOcclusionRadius = 125.f;
 	Look->Settings.bOverride_MotionBlurAmount = true;
 	Look->Settings.MotionBlurAmount = 0.06f;
 	Look->Settings.bOverride_VignetteIntensity = true;
@@ -1371,7 +1371,7 @@ void AHqWorld::BuildHole()
 	if (SkyLight)
 	{
 		SkyLight->SetIntensity(SkyBaseInt);
-		SkyLight->IndirectLightingIntensity = 1.35f;
+		SkyLight->IndirectLightingIntensity = 1.05f;
 		SkyLight->LowerHemisphereColor = Hole.bAutumn
 			? FLinearColor(0.18f, 0.15f, 0.10f, 1.f)
 			: (bCoastal ? FLinearColor(0.11f, 0.18f, 0.22f, 1.f) : FLinearColor(0.14f, 0.19f, 0.13f, 1.f));
@@ -2386,15 +2386,15 @@ namespace
 			else
 			{
 				static const FLinearColor SumBase[4] = {
-					FLinearColor(0.32f, 0.68f, 0.14f, 1.f), // lush sunlit birch emerald
-					FLinearColor(0.46f, 0.76f, 0.16f, 1.f), // warm spring lime maple
-					FLinearColor(0.24f, 0.58f, 0.12f, 1.f), // deep vibrant Nordic oak
-					FLinearColor(0.40f, 0.66f, 0.15f, 1.f), // sunlit golden-green canopy
+					FLinearColor(0.068f, 0.175f, 0.036f, 1.f), // natural sunlit Nordic birch
+					FLinearColor(0.105f, 0.205f, 0.042f, 1.f), // warm olive-green summer maple
+					FLinearColor(0.052f, 0.140f, 0.030f, 1.f), // deep woodland oak
+					FLinearColor(0.092f, 0.185f, 0.038f, 1.f), // sunlit golden-olive canopy
 				};
 				BaseTint = SumBase[VariantIdx % 4];
-				TransTint = FLinearColor(0.32f, 0.62f, 0.12f, 1.f);
-				TintBaseWeight = 0.74f;
-				AoStrength = 0.62f;
+				TransTint = FLinearColor(0.095f, 0.200f, 0.036f, 1.f);
+				TintBaseWeight = 0.76f;
+				AoStrength = 1.48f;
 			}
 			SeasonStr = 0.0f;
 			RoughStrength = 0.88f;
@@ -6802,6 +6802,17 @@ void AHqWorld::BuildCourseProps()
 
 			// S1 HORIZON: Layered sunlit Swedish birch/oak/maple woodland strictly BEHIND the green (ZERO spheres, ZERO alpine peaks!)
 			TArray<FTransform> RidgeBirch, RidgeOak;
+			for (int32 rf = 0; rf < 55; ++rf)
+			{
+				const float Side = (rf % 2 == 0) ? -1.f : 1.f;
+				const float FwdM = 125.f + (rf / 2) * 14.f;
+				const FVector2D TP = Tee2 + Fwd2 * FwdM + Right2 * (Side * (58.f + (rf % 4) * 14.f));
+				if (!Hole.IsClearOfPlayable(TP.X, TP.Y, 32.f)) continue;
+				const float TY = Hole.HeightAt(TP.X, TP.Y);
+				if (TY < Hole.WaterLevel + 0.3f) continue;
+				FTransform XF(FRotator(0.f, (float)((rf * 83 + Seed) % 360), 0.f), Hq::ToUnreal(TP.X, TY - 0.8f, TP.Y), FVector(1.2f, 1.2f, 16.f + (rf % 4) * 3.5f));
+				if (rf % 3 == 0) RidgeBirch.Add(XF); else RidgeOak.Add(XF);
+			}
 			for (int32 ti = 0; ti < 115; ++ti)
 			{
 				const float Ang = ((float)ti / 114.f * 2.f - 1.f) * 1.15f;
@@ -6825,11 +6836,11 @@ void AHqWorld::BuildCourseProps()
 				const FRotator R(0.f, YawDeg, 0.f);
 				AddMatShape(TEXT("Cube"), StoneMat,  Hq::ToUnreal(BP.X, GY - 1.0f, BP.Y), FVector(28.5f * Sc, 14.5f * Sc, 5.0f * Sc), R);
 				AddMatShape(TEXT("Cube"), FalunRed,  Hq::ToUnreal(BP.X, GY + 4.4f * Sc, BP.Y), FVector(27.5f * Sc, 13.5f * Sc, 7.2f * Sc), R);
-				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(BP.X, GY + 4.4f * Sc, BP.Y), FVector(27.9f * Sc, 0.55f * Sc, 7.3f * Sc), R);
-				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(BP.X, GY + 4.4f * Sc, BP.Y), FVector(0.55f * Sc, 13.9f * Sc, 7.3f * Sc), R);
-				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(BP.X, GY + 7.9f * Sc, BP.Y), FVector(28.4f * Sc, 14.2f * Sc, 0.45f * Sc), R);
-				AddMatShape(TEXT("Cube"), WinGlow,   Hq::ToUnreal(BP.X, GY + 4.2f * Sc, BP.Y), FVector(27.7f * Sc, 3.2f * Sc, 1.8f * Sc), R);
-				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(BP.X, GY + 3.0f * Sc, BP.Y), FVector(4.6f * Sc, 13.8f * Sc, 4.4f * Sc), R);
+				// Crisp white fascia eaves & dark recessed timber doorway + warm lit windows (no flat white + cross!)
+				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(BP.X, GY + 7.9f * Sc, BP.Y), FVector(28.6f * Sc, 14.4f * Sc, 0.42f * Sc), R);
+				AddMatShape(TEXT("Cube"), SlateRoof, Hq::ToUnreal(BP.X, GY + 2.6f * Sc, BP.Y), FVector(4.2f * Sc, 13.85f * Sc, 3.8f * Sc), R);
+				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(BP.X, GY + 4.6f * Sc, BP.Y), FVector(4.8f * Sc, 13.88f * Sc, 0.35f * Sc), R);
+				AddMatShape(TEXT("Cube"), WinGlow,   Hq::ToUnreal(BP.X, GY + 5.2f * Sc, BP.Y), FVector(27.7f * Sc, 2.2f * Sc, 1.35f * Sc), R);
 				AddMatShape(TEXT("Cube"), SlateRoof, Hq::ToUnreal(BP.X, GY + 9.4f * Sc, BP.Y), FVector(29.2f * Sc, 15.0f * Sc, 2.5f * Sc), R);
 				AddMatShape(TEXT("Cube"), SlateRoof, Hq::ToUnreal(BP.X, GY + 11.4f * Sc, BP.Y), FVector(28.8f * Sc, 10.2f * Sc, 2.2f * Sc), R);
 				AddMatShape(TEXT("Cube"), SlateRoof, Hq::ToUnreal(BP.X, GY + 13.0f * Sc, BP.Y), FVector(28.4f * Sc, 4.8f * Sc, 1.8f * Sc), R);
@@ -6839,11 +6850,12 @@ void AHqWorld::BuildCourseProps()
 
 			// S2 HERO LANDMARK (15-25% frame width, 88-120m from tee, alternating left/right per hole, ALL 18 holes!)
 			const float HeroSide = (Hole.Number % 2 == 1) ? -1.f : 1.f;
-			// Prime Hero Swedish Falun-Red Estate Barn framed clearly from every tee (90-125m, Lat 28-34m, 15-25% width!)
-			FVector2D EstateP;
-			if (FindSafeSpot(Tee2 + Fwd2 * FMath::Clamp(HoleDistM * 0.26f, 86.f, 118.f) + Right2 * (HeroSide * 30.f), HeroSide, 14.f, EstateP))
+			// Prime Hero Swedish Falun-Red Estate Barn framed UNOBSTRUCTED in every tee view (95m along tee sightline, 15-22% width!)
+			const FVector2D EstateTarget = Tee2 + Fwd2 * 116.f + Right2 * (HeroSide * 30.f);
+			FVector2D EstateP = EstateTarget;
+			if (!FindSafeSpot(EstateTarget, HeroSide, 10.f, EstateP)) EstateP = Tee2 + Fwd2 * 108.f + Right2 * (HeroSide * 36.f);
 			{
-				BuildSwedishBarn(EstateP, CourseYaw + HeroSide * 18.f, 1.05f);
+				BuildSwedishBarn(EstateP, CourseYaw + HeroSide * 16.f, 1.22f);
 				const FVector2D WingP = EstateP + Fwd2 * 16.f + Right2 * (HeroSide * 14.f);
 				if (Hole.IsClearOfPlayable(WingP.X, WingP.Y, 12.f)) BuildSwedishBarn(WingP, CourseYaw + 90.f, 0.58f);
 				for (int32 h = 0; h < 6; ++h)
@@ -6935,10 +6947,14 @@ void AHqWorld::BuildCourseProps()
 					SpawnStaticAsset(PhloxM, Hq::ToUnreal(FP.X, GY - 0.08f, FP.Y), FRotator(0.f, k * 57.f, 0.f), FVector(1.9f, 1.9f, 1.7f), false);
 					TeeLav.Add(FTransform(FRotator(0.f, k * 71.f, 0.f), Hq::ToUnreal(FP.X + Right2.X * Side * 2.5f, GY - 0.12f, FP.Y + Right2.Y * Side * 2.5f), FVector(1.1f, 1.1f, 1.1f)));
 				}
-				FVector2D BP;
-				if (FindSafeSpot(Tee2 + Fwd2 * 34.f + Right2 * (Side * 34.f), Side, 12.f, BP))
+				// Keep the hero barn sightline 100% open; only plant framing birch on the OPPOSITE side!
+				if (Side != HeroSide)
 				{
-					TeeBirch.Add(FTransform(FRotator(0.f, Side * 40.f, 0.f), Hq::ToUnreal(BP.X, Hole.HeightAt(BP.X, BP.Y) - 0.8f, BP.Y), FVector(1.1f, 1.1f, 16.f)));
+					FVector2D BP;
+					if (FindSafeSpot(Tee2 + Fwd2 * 42.f + Right2 * (Side * 36.f), Side, 12.f, BP))
+					{
+						TeeBirch.Add(FTransform(FRotator(0.f, Side * 40.f, 0.f), Hq::ToUnreal(BP.X, Hole.HeightAt(BP.X, BP.Y) - 0.8f, BP.Y), FVector(1.1f, 1.1f, 15.f)));
+					}
 				}
 			}
 			SpawnSkinnedGrove(TEXT("birch"), TeeBirch, false, true);
@@ -6985,29 +7001,45 @@ void AHqWorld::BuildCourseProps()
 			const FVector2D CastP = Tee2 + Fwd2 * CastDist + Right2 * (CastSide * 42.f);
 			{
 				const float GroundY = MinGround9(CastP.X, CastP.Y, 18.f);
-				const float CliffTopY = GroundY + 26.f;
-				// Grounded Megascans cliff promontory 95m BEHIND the green (NEVER blocks green camera!)
-				SpawnStaticAsset(CliffM, Hq::ToUnreal(CastP.X, GroundY - 3.f, CastP.Y), FRotator(0.f, CourseYaw, 0.f), FVector(3.2f, 3.2f, 3.4f), false);
-				SpawnStaticAsset(CliffM, Hq::ToUnreal(CastP.X - Right2.X * 16.f, GroundY - 5.f, CastP.Y - Right2.Y * 16.f), FRotator(0.f, CourseYaw + 95.f, 0.f), FVector(2.6f, 2.6f, 2.8f), false);
-				SpawnStaticAsset(CliffM, Hq::ToUnreal(CastP.X + Right2.X * 16.f, GroundY - 5.f, CastP.Y + Right2.Y * 16.f), FRotator(0.f, CourseYaw - 75.f, 0.f), FVector(2.6f, 2.6f, 2.8f), false);
-				// Asymmetric fairytale multi-tower silhouette rising above distant emerald treeline!
+				const float CliffTopY = GroundY + 42.f;
+				UMaterialInterface* RoyalBlue   = MakeColorMat(FLinearColor(0.035f, 0.075f, 0.24f));
+				UMaterialInterface* TerraRoof   = MakeColorMat(FLinearColor(0.24f, 0.048f, 0.028f));
+				UMaterialInterface* LanternGlow = MakeColorMat(FLinearColor(1.00f, 0.82f, 0.32f));
+				// Tall grounded Megascans cliff promontory 95m BEHIND green so castle towers boldly above trees from EVERY tee!
+				SpawnStaticAsset(CliffM, Hq::ToUnreal(CastP.X, GroundY - 2.f, CastP.Y), FRotator(0.f, CourseYaw, 0.f), FVector(3.6f, 3.6f, 4.8f), false);
+				SpawnStaticAsset(CliffM, Hq::ToUnreal(CastP.X - Right2.X * 18.f, GroundY - 4.f, CastP.Y - Right2.Y * 18.f), FRotator(0.f, CourseYaw + 95.f, 0.f), FVector(2.9f, 2.9f, 4.0f), false);
+				SpawnStaticAsset(CliffM, Hq::ToUnreal(CastP.X + Right2.X * 18.f, GroundY - 4.f, CastP.Y + Right2.Y * 18.f), FRotator(0.f, CourseYaw - 75.f, 0.f), FVector(2.9f, 2.9f, 4.0f), false);
+				// Warm golden-sandstone fairytale citadel with royal blue & terracotta spires (ZERO pale grey ghost!)
 				const float TOff[5][3] = {
-					{  0.f,  0.f, 2.65f },
-					{ -18.f, -4.f, 1.75f },
-					{  17.f, -5.f, 1.95f },
-					{  -8.f, 12.f, 2.15f },
-					{  11.f, 10.f, 1.65f }
+					{  0.f,  0.f, 3.05f },
+					{ -20.f, -4.f, 2.05f },
+					{  19.f, -5.f, 2.25f },
+					{  -9.f, 12.f, 2.45f },
+					{  12.f, 10.f, 1.90f }
 				};
 				for (int32 ti = 0; ti < 5; ++ti)
 				{
 					const FVector2D TP = CastP + Right2 * TOff[ti][0] + Fwd2 * TOff[ti][1];
 					const float Sc = TOff[ti][2];
-					SpawnStaticAsset(TowerM, Hq::ToUnreal(TP.X, CliffTopY - 4.f, TP.Y), FRotator(0.f, CourseYaw + ti * 35.f, 0.f), FVector(Sc, Sc, Sc), false);
-					SpawnStaticAsset(RoofM,  Hq::ToUnreal(TP.X, CliffTopY - 4.f + 13.5f * Sc, TP.Y), FRotator(0.f, CourseYaw + ti * 35.f, 0.f), FVector(Sc * 1.06f, Sc * 1.06f, Sc * 1.06f), false);
+					SpawnStaticAsset(TowerM, Hq::ToUnreal(TP.X, CliffTopY - 6.f, TP.Y), FRotator(0.f, CourseYaw + ti * 35.f, 0.f), FVector(Sc, Sc, Sc), false);
+					if (auto* RC = SpawnStaticAsset(RoofM,  Hq::ToUnreal(TP.X, CliffTopY - 6.f + 13.5f * Sc, TP.Y), FRotator(0.f, CourseYaw + ti * 35.f, 0.f), FVector(Sc * 1.08f, Sc * 1.08f, Sc * 1.15f), false))
+						for (int32 m = 0; m < RC->GetNumMaterials(); ++m) RC->SetMaterial(m, (ti % 2 == 0) ? RoyalBlue : TerraRoof);
 				}
-				SpawnStaticAsset(WallM, Hq::ToUnreal(CastP.X - Right2.X * 10.f, CliffTopY - 4.f, CastP.Y - Right2.Y * 10.f), FRotator(0.f, CourseYaw + 90.f, 0.f), FVector(3.2f, 2.4f, 2.2f), false);
-				SpawnStaticAsset(WallM, Hq::ToUnreal(CastP.X + Right2.X * 10.f, CliffTopY - 4.f, CastP.Y + Right2.Y * 10.f), FRotator(0.f, CourseYaw + 90.f, 0.f), FVector(3.2f, 2.4f, 2.2f), false);
-				SpawnStaticAsset(GateM, Hq::ToUnreal(CastP.X, CliffTopY - 4.f, CastP.Y - 10.f), FRotator(0.f, CourseYaw, 0.f), FVector(2.2f, 2.2f, 2.2f), false);
+				SpawnStaticAsset(WallM, Hq::ToUnreal(CastP.X - Right2.X * 10.f, CliffTopY - 6.f, CastP.Y - Right2.Y * 10.f), FRotator(0.f, CourseYaw + 90.f, 0.f), FVector(3.4f, 2.4f, 2.2f), false);
+				SpawnStaticAsset(WallM, Hq::ToUnreal(CastP.X + Right2.X * 10.f, CliffTopY - 6.f, CastP.Y + Right2.Y * 10.f), FRotator(0.f, CourseYaw + 90.f, 0.f), FVector(3.4f, 2.4f, 2.2f), false);
+				SpawnStaticAsset(GateM, Hq::ToUnreal(CastP.X, CliffTopY - 6.f, CastP.Y - 10.f), FRotator(0.f, CourseYaw, 0.f), FVector(2.3f, 2.3f, 2.3f), false);
+				// Warm glowing fairy-tale lanterns lining BOTH fairway edges from tee (18m..98m, outside corridor!)
+				UMaterialInterface* PostWood = MakeColorMat(FLinearColor(0.18f, 0.11f, 0.06f));
+				for (int32 li = 0; li < 8; ++li)
+				{
+					const float Side = (li % 2 == 0) ? -1.f : 1.f;
+					FVector2D LP;
+					if (!FindSafeSpot(Tee2 + Fwd2 * (18.f + li * 12.f) + Right2 * (Side * 19.f), Side, 6.f, LP)) continue;
+					const float LY = Hole.HeightAt(LP.X, LP.Y);
+					if (LY < Hole.WaterLevel + 0.3f) continue;
+					AddMatShape(TEXT("Cylinder"), PostWood,    Hq::ToUnreal(LP.X, LY + 1.5f, LP.Y), FVector(0.28f, 0.28f, 3.6f));
+					AddMatShape(TEXT("Sphere"),   LanternGlow, Hq::ToUnreal(LP.X, LY + 3.4f, LP.Y), FVector(0.85f, 0.85f, 1.05f));
+				}
 			}
 
 			// S2 MID-DISTANCE GROUP 1 (30-85m both flanks): Enchanted Crystal & Glowing Mushroom Gardens + Flowering Cherry Trees

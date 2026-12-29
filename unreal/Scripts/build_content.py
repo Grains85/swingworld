@@ -184,11 +184,11 @@ float mid = dot(Texture2DSample(Forest, ForestSampler, xz.yx / 15.0 + 0.37).rgb,
 float fineW = dot(Texture2DSample(Forest, ForestSampler, xz / 5.5 + 0.19).rgb, 1.0 / 3.0) / forestMean;
 float wander = (big - 1.0) * 0.65 + (mid - 1.0) * 0.45 + (fineW - 1.0) * 0.22;
 float greenWarp = sin(xz.x * 0.21 + xz.y * 0.17) * 0.042 + cos(xz.x * 0.37 - xz.y * 0.29) * 0.026 + wander * 0.038;
-float wGreen = 1.0 - smoothstep(0.982, 1.005, green + greenWarp);
+float wGreen = 1.0 - smoothstep(0.955, 1.015, green + greenWarp);
 float wFringe = 1.0 - smoothstep(1.0 + Fringe - 0.02, 1.0 + Fringe + 0.02, green);
 float wTee = 1.0 - smoothstep(-0.08, 0.08, tee + wander * 0.04);
-float wFair = 1.0 - smoothstep(-0.08, 0.08, fairway + wander * 0.12);
-float wSemi = 1.0 - smoothstep(1.35, 1.95, fairway + wander * 0.35);
+float wFair = 1.0 - smoothstep(-0.24, 0.44, fairway + wander * 0.18);
+float wSemi = 1.0 - smoothstep(0.95, 2.55, fairway + wander * 0.38);
 float wSand = 1.0 - smoothstep(0.96, 1.00, bunker);
 float wSandInnerWall = (1.0 - smoothstep(0.88, 0.98, bunker)) * (1.0 - (1.0 - smoothstep(0.82, 0.91, bunker)));
 float wLip = (1.0 - smoothstep(1.00, 1.18, bunker)) * (1.0 - wSand);
@@ -219,7 +219,7 @@ float3 fo = TWICE(Forest, 3.1);
 float3 sd = TWICE(Sand, 2.0) / MEAN(Sand);
 float3 sdFine = Texture2DSample(Sand, SandSampler, turned / 0.58).rgb / MEAN(Sand);
 float isCoast = smoothstep(0.5, 1.5, CourseBiome) * (1.0 - smoothstep(1.5, 2.5, CourseBiome));
-float isHeath = smoothstep(1.5, 2.5, CourseBiome);
+float isHeath = smoothstep(1.5, 2.05, CourseBiome) * (1.0 - smoothstep(2.25, 2.65, CourseBiome));
 // Crisp championship mowing stripes (EA Sports PGA Tour / Augusta / Pebble Beach)
 float2 along = float2(sin(Heading), -cos(Heading));
 float2 across = float2(cos(Heading), sin(Heading));
@@ -239,8 +239,8 @@ float isSciFi   = smoothstep(3.75, 3.95, CourseBiome) * (1.0 - smoothstep(4.2, 4
 float3 roughBase = lerp(float3(0.026, 0.054, 0.013), float3(0.038, 0.058, 0.015), Autumn);
 roughBase = lerp(roughBase, float3(0.036, 0.060, 0.015), isCoast);
 roughBase = lerp(roughBase, float3(0.022, 0.046, 0.015), isHeath);
-roughBase = lerp(roughBase, float3(0.024, 0.068, 0.022), isEnchant);
-roughBase = lerp(roughBase, float3(0.040, 0.082, 0.020), isMeadow);
+roughBase = lerp(roughBase, float3(0.022, 0.056, 0.016), isEnchant);
+roughBase = lerp(roughBase, float3(0.044, 0.072, 0.016), isMeadow);
 roughBase = lerp(roughBase, float3(0.022, 0.042, 0.048), isSciFi);
 float3 cRough = roughBase * lerp(float3(1, 1, 1), roughTex, 0.88);
 
@@ -262,8 +262,8 @@ float3 stripeTint = lerp(float3(0.925, 0.938, 0.920), float3(1.075, 1.068, 1.032
 float3 fairBase = float3(0.044, 0.088, 0.018);
 fairBase = lerp(fairBase, float3(0.056, 0.096, 0.019), isCoast);
 fairBase = lerp(fairBase, float3(0.038, 0.076, 0.020), isHeath);
-fairBase = lerp(fairBase, float3(0.042, 0.112, 0.028), isEnchant);
-fairBase = lerp(fairBase, float3(0.062, 0.116, 0.024), isMeadow);
+fairBase = lerp(fairBase, float3(0.036, 0.088, 0.020), isEnchant);
+fairBase = lerp(fairBase, float3(0.054, 0.094, 0.018), isMeadow);
 fairBase = lerp(fairBase, float3(0.030, 0.082, 0.046), isSciFi);
 float3 fairAut = fairBase * float3(1.06, 0.95, 0.94);
 
@@ -292,9 +292,9 @@ float3 cWoodLush = lerp(cWood, roughBase * 0.68, isLushWorld * 0.88); c = lerp(c
 c = lerp(c, cSemi, wSemi);
 c = lerp(c, cFair, wFair);
 c = lerp(c, cSemi * 0.87, wFringe);
-float wTeeTight = smoothstep(0.32, 0.72, wTee);
+float wTeeTight = smoothstep(0.20, 0.76, wTee);
 float swTeeRing = smoothstep(0.14, 0.36, wTee) * (1.0 - wTeeTight);
-c = lerp(c, cSemi * 0.68, swTeeRing * 0.82);
+c = lerp(c, cSemi * 0.82, swTeeRing * 0.45);
 c = lerp(c, cTee * (1.10 + 0.09 * swTeeMow), wTeeTight);
 c = lerp(c, cGreen, wGreen);
 // Restrained organic tone variation (kills patchy blotchy noise!)
