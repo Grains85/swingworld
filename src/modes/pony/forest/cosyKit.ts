@@ -141,6 +141,7 @@ export function applyCosyAtmosphere(scene: THREE.Scene, opts: { fogNear?: number
 
 /** Call from render(): undoes the photo-sky tone mapping if another mode left it, keeps default look. */
 export function cosyRender(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
+  instanceCosyDecor(scene);
   if (scene.environment) scene.environment = null;
   if (scene.background && (scene.background as THREE.Texture).isTexture) scene.background = null;
   if (renderer.toneMappingExposure !== 1.12) renderer.toneMappingExposure = 1.12;
@@ -375,7 +376,7 @@ export function buildCosyBirch(leaf: "a" | "b" | "c" = "a"): THREE.Group {
   const markMat = birchMarkMat();
   for (const [my, ma, mw] of [[1.3, 0.4, 0.2], [2.4, 2.3, 0.26], [3.3, 4.1, 0.18], [4.1, 1.2, 0.22]] as const) {
     const r = 0.25 - (my / 5.2) * 0.07;
-    const mark = new THREE.Mesh(new THREE.BoxGeometry(mw, 0.09, 0.05), markMat);
+    const mark = new THREE.Mesh(barkMarkGeometry(mw), markMat);
     mark.position.set(Math.sin(ma) * (r + 0.01), my, Math.cos(ma) * (r + 0.01));
     mark.rotation.y = ma;
     mark.name = "CosyBarkMark";
@@ -384,6 +385,13 @@ export function buildCosyBirch(leaf: "a" | "b" | "c" = "a"): THREE.Group {
     tr.add(mark);
   }
   return tree;
+}
+
+const barkMarkGeos = new Map<number, THREE.BoxGeometry>();
+function barkMarkGeometry(width: number): THREE.BoxGeometry {
+  let g = barkMarkGeos.get(width);
+  if (!g) { g = new THREE.BoxGeometry(width, 0.09, 0.05); barkMarkGeos.set(width, g); }
+  return g;
 }
 
 let birchMark: THREE.MeshStandardMaterial | null = null;
@@ -1337,4 +1345,84 @@ export function buildCosyWornPatch(x: number, z: number, rx: number, rz: number,
   mesh.receiveShadow = true;
   mesh.renderOrder = 1;
   return mesh;
+}
+
+const cosyInstanceState = new WeakMap<THREE.Scene, { children: number; seen: WeakSet<THREE.Object3D> }>();
+
+/**
+ * Batches static shared-kit trees, bark marks, rocks and flowers into instanced meshes.
+ * The original objects stay in the scene (hidden) so ray casts and the placement audit still see them.
+ * Spatial chunks keep frustum culling useful.
+ */
+export function instanceCosyDecor(scene: THREE.Scene): void {
+  let state = cosyInstanceState.get(scene);
+  if (state && state.children === scene.children.length) return;
+  if (!state) {
+    state = { children: 0, seen: new WeakSet<THREE.Object3D>() };
+    cosyInstanceState.set(scene, state);
+  }
+  scene.updateMatrixWorld(true);
+  const seen = state.seen;
+  const inverse = new THREE.Matrix4().copy(scene.matrixWorld).invert();
+  type Batch = { geometry: THREE.BufferGeometry; material: THREE.Material; castShadow: boolean; receiveShadow: boolean; layers: number; renderOrder: number; meshes: THREE.Mesh[] };
+  const batches = new Map<string, Batch>();
+
+  const visit = (o: THREE.Object3D): void => {
+    if (!o.visible) return;
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh && !(mesh as THREE.InstancedMesh).isInstancedMesh && !seen.has(mesh) && !Array.isArray(mesh.material)) {
+      const g = mesh.geometry;
+      const eligible =
+        g === birchTrunkGeo || g === oakTrunkGeo || g === canopyGeo || g === rockGeo ||
+        (flowerMerged !== null && g === flowerMerged) ||
+        (mesh.name === "CosyBarkMark" && g === barkMarkGeos.get((g as THREE.BoxGeometry).parameters?.width));
+      if (eligible && mesh.matrixWorld.determinant() > 0) {
+        const e = mesh.matrixWorld.elements;
+        const cx = Math.floor(e[12] / 120);
+        const cz = Math.floor(e[14] / 120);
+        const key = [g.uuid, mesh.material.uuid, mesh.castShadow ? 1 : 0, mesh.receiveShadow ? 1 : 0, mesh.layers.mask, mesh.renderOrder, cx, cz].join("|");
+        let b = batches.get(key);
+        if (!b) {
+          b = { geometry: g, material: mesh.material, castShadow: mesh.castShadow, receiveShadow: mesh.receiveShadow, layers: mesh.layers.mask, renderOrder: mesh.renderOrder, meshes: [] };
+          batches.set(key, b);
+        }
+        b.meshes.push(mesh);
+      }
+    }
+    for (const ch of o.children) visit(ch);
+  };
+  visit(scene);
+
+  const group = new THREE.Group();
+  group.name = "CosyInstancedDecor";
+  const m = new THREE.Matrix4();
+  for (const b of batches.values()) {
+    if (b.meshes.length < 2) continue;
+    const inst = new THREE.InstancedMesh(b.geometry, b.material, b.meshes.length);
+    inst.name = "CosyInstanced";
+    inst.castShadow = b.castShadow;
+    inst.receiveShadow = b.receiveShadow;
+    inst.layers.mask = b.layers;
+    inst.renderOrder = b.renderOrder;
+    // Clicks and ball interaction continue to use the original decorative objects.
+    inst.raycast = () => {};
+    b.meshes.forEach((mesh, i) => {
+      m.multiplyMatrices(inverse, mesh.matrixWorld);
+      inst.setMatrixAt(i, m);
+      seen.add(mesh);
+      mesh.visible = false;
+    });
+    inst.instanceMatrix.needsUpdate = true;
+    inst.computeBoundingSphere();
+    inst.computeBoundingBox();
+    inst.matrixAutoUpdate = false;
+    inst.updateMatrix();
+    group.add(inst);
+  }
+  if (group.children.length) {
+    group.matrixAutoUpdate = false;
+    scene.add(group);
+    scene.updateMatrixWorld(true);
+  }
+  state.children = scene.children.length;
 }
