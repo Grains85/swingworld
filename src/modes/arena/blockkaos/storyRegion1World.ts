@@ -764,17 +764,17 @@ function buildHeroStructures(vol: VoxelVolume): void {
   vol.fillMasonryBox(wfX - 28, 39.0, wfZ - 24, wfX + 12, 41.5, wfZ - 7.2, PAL_MOSS, 10);
   vol.fillMasonryBox(wfX - 22, 40.5, wfZ - 26, wfX + 8, 54.0, wfZ - 11.5, PAL_WARM_CLIFF, 12);
   vol.fillMasonryBox(wfX - 22, 54.0, wfZ - 26, wfX + 8, 56.8, wfZ - 10.8, PAL_MOSS, 10);
-  // 2. Break up the right-hand grey rock slope with lush cascading emerald grass terraces & warm stone ledges!
-  vol.fillMasonryBox(wfX + 13, 12.0, wfZ - 12, wfX + 28, 15.0, wfZ + 2.0, PAL_MOSS, 10);
-  vol.fillMasonryBox(wfX + 15, 22.0, wfZ - 16, wfX + 32, 25.5, wfZ - 2.0, PAL_MOSS, 10);
-  vol.fillMasonryBox(wfX + 11, 33.0, wfZ - 18, wfX + 28, 36.5, wfZ - 5.5, PAL_MOSS, 10);
-  vol.fillMasonryBox(wfX + 9, 44.0, wfZ - 21, wfX + 24, 47.5, wfZ - 9.0, PAL_MOSS, 10);
+  // 2. Grounded rocky-mossy foothill shoulder right of falls (no floating shelves!)
+  vol.fillMasonryBox(wfX + 13, 0.0, wfZ - 18, wfX + 21, 16.0, wfZ - 6.0, PAL_WARM_CLIFF, 8);
+  vol.fillMasonryBox(wfX + 13, 16.0, wfZ - 18, wfX + 21, 18.2, wfZ - 5.5, PAL_MOSS, 8);
+  vol.fillMasonryBox(wfX + 11, 16.0, wfZ - 20, wfX + 17, 29.0, wfZ - 9.0, PAL_WARM_CLIFF, 8);
+  vol.fillMasonryBox(wfX + 11, 29.0, wfZ - 20, wfX + 17, 31.2, wfZ - 8.5, PAL_MOSS, 8);
   // Hanging moss & vine curtains softening exposed cliff faces
   for (const [vx, vyTop, vyBot, vz] of [[-41, 46, 26, -175], [-38, 36, 18, -171], [-34, 26, 13, -168], [-44, 25, 11, -171], [-66, 41, 22, -175], [-69, 25, 10, -172]]) {
     vol.fillMasonryBox(vx - 1.4, vyBot, vz - 0.8, vx + 1.4, vyTop, vz + 1.2, PAL_MOSS, 10);
   }
   // Sunlit emerald voxel pine/oak trees perched directly on the mossy cliff terraces!
-  for (const [tx, ty, tz, th] of [[-40, 25, -172, 11], [-33, 15, -167, 10], [-42, 36, -176, 10], [-67, 25, -173, 11], [-64, 41, -178, 9]]) {
+  for (const [tx, ty, tz, th] of [[-40, 18, -178, 10], [-43, 31, -181, 9], [-67, 24, -174, 11], [-64, 41, -178, 9]]) {
     vol.fillWorldBox(tx - 0.6, ty, tz - 0.6, tx + 0.6, ty + th * 0.45, tz + 0.6, 0x6e4726, CHUNK_MAT_OPAQUE, 6);
     for (let layer = 0; layer < 4; layer++) {
       const rad = 3.4 - layer * 0.72;
