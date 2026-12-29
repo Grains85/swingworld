@@ -46,12 +46,14 @@ import {
   isRegion1Stage, isStageQuestDone,
   isRegion1StageComplete,
   loadStoryQuestProgress,
+  resetStoryQuestProgress,
   resetRegion1StageObjectives,
   sampleRegion1CameraTravel,
   saveStoryQuestProgress,
   type StoryQuestProgress,
 } from "./storyQuest";
 import { StoryQuestHud } from "./storyQuestHud";
+import { StoryChapterHud } from "./storyChapterHud";
 import { BOMB_LEVELS, buildBombLevel } from "./bombLevels";
 import { applyBombTargetScale, assistKidsBombBall, bombTargetScale } from "./bombTargetScale";
 import { RANGE_MODES, buildRangeMode } from "./rangeModes";
@@ -164,6 +166,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   // Story Quest state, HUD & smooth camera travel along the valley road
   storyQuestProgress: StoryQuestProgress = loadStoryQuestProgress();
   private storyQuestHud = new StoryQuestHud();
+  private storyChapterHud = new StoryChapterHud();
+  private chapterHudTick = 0;
   private shotSerial = 0;
   private crownedShots = new Set<number>();
   private bossImpactShot = -1;
@@ -406,6 +410,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
     this.mountHud();
     this.storyQuestHud.mount();
+    this.storyChapterHud.mount();
+    this.storyChapterHud.onRestart = () => { resetStoryQuestProgress(); this.storyQuestProgress = loadStoryQuestProgress(); this.loadStage(0, true); this.storyChapterHud.showIntro(); };
     if (typeof window !== "undefined" && this.trilogyMode === "story") (window as unknown as Record<string, unknown>).__bkStory = this;
     this.loadStage(this.stageIndex);
     this.ctx.showStats(null);
@@ -417,6 +423,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.autoAdvanceTimer = -1;
     this.unmountHud();
     this.storyQuestHud.unmount();
+    this.storyChapterHud.unmount();
     if (typeof window !== "undefined" && (window as unknown as Record<string, unknown>).__bkStory === this) delete (window as unknown as Record<string, unknown>).__bkStory;
     this.ctx.showStats(null);
   }
@@ -540,6 +547,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.region1BannerTimer = Math.max(0, this.region1BannerTimer - dt);
       if (this.region1BannerTimer === 0) this.hudDirty = true;
     }
+    if (this.trilogyMode === "story") { this.chapterHudTick += dt; if (this.chapterHudTick > 0.5) { this.chapterHudTick = 0; this.hudDirty = true; } }
     if (this.travelDuration > 0 && this.travelTimer < this.travelDuration) {
       this.travelTimer = Math.min(this.travelDuration, this.travelTimer + dt);
       if (this.travelTimer >= this.travelDuration) this.hudDirty = true;
@@ -610,6 +618,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.questBeacons[3].visible = false;
         this.questBeacons[4].visible = false;
         this.questBeacons[5].visible = false;
+      }
+      if (r1.tntLeft && r1.tntRight) {
+        for (let vi = 0; vi < this.spec.voxels.length; vi++) {
+          const vx = this.spec.voxels[vi];
+          if (vx.alive && vx.tag === "p2-barricade") { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); }
+        }
       }
       if (r1.bellRung) {
         for (let vi = 0; vi < this.spec.voxels.length; vi++) {
@@ -727,7 +741,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         }
         // Standard impact or TNT hit
         const isTnt = (v.flags & VOXEL_FLAG_TNT) !== 0;
-        const kidsBoost = isKidsMode() && this.missStreak >= 2 ? 1.55 : 1.0;
+        const storyHelp = this.trilogyMode === "story" && this.missStreak >= (isKidsMode() ? 2 : 3);
+        const kidsBoost = (isKidsMode() && this.missStreak >= 2 ? 1.55 : 1.0) * (storyHelp && !isKidsMode() ? 1.35 : 1.0);
         const radius = (isTnt ? 7.8 : this.spec.mechanic === "range-aerial" ? 4.4 : 4.8) * kidsBoost * (this.spec.targetScale ?? 1);
         this.detonateAt(v.x, v.y, v.z, radius, isTnt ? 28 : 16, isTnt ? "tnt" : this.spec.mechanic === "range-aerial" ? "shatter" : "bomb");
         if (this.spec.mechanic === "range-aerial") {
@@ -1794,6 +1809,15 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.travelDuration > 0 && this.travelTimer < this.travelDuration,
       this.region1BannerTimer > 0,
     );
+    this.storyChapterHud.update({
+      progress: this.storyQuestProgress,
+      stageIndex: this.trilogyMode === "story" ? this.stageIndex : -1,
+      shotsTaken: this.shotsTaken,
+      isTraveling: this.travelDuration > 0 && this.travelTimer < this.travelDuration,
+      missStreak: this.missStreak,
+      kids: isKidsMode(),
+      stageClear: this.phase === "stageClear",
+    });
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-profile]").forEach((btn) => {
       btn.onclick = () => setPlayerProfile(btn.dataset.bkProfile === "kids" ? "kids" : "adult");
     });

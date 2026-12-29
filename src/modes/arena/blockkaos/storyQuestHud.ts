@@ -144,7 +144,8 @@ export class StoryQuestHud {
     this.root.innerHTML = questCard + bannerCard;
 
     // Auto-fading bottom-left dialogue toast (only shows when dialogue changes, fades after 4.5s!)
-    if (this.toastRoot) {
+    if (this.toastRoot && isRegion1Stage(stageIndex)) this.toastRoot.style.display = "none";
+    else if (this.toastRoot) {
       const key = dialogue ? stageIndex + ":" + dialogue.sv : "";
       const now = typeof performance !== "undefined" ? performance.now() : Date.now();
       if (key && key !== this.lastDialogueKey) {
