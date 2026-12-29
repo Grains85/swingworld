@@ -584,11 +584,14 @@ export class FantasyHud {
         this.renderTelemetryColumns(this.lastShot);
       }
       let top = visible(header) ? Math.ceil(header.getBoundingClientRect().bottom + 6) : 64;
-      if (isKidsMode() && !this.ballDataExpanded) {
-        // Kids: the collapsed Ball Data is a small button at the bottom-right corner.
-        const h = dock.getBoundingClientRect().height || 48;
-        top = Math.round(H - 16 - h);
+      if (isKidsMode()) {
+        // Kids: Ball Data sits in the top bar just right of Meny (same place as the train games), collapsed or open.
+        const menu = document.querySelector<HTMLElement>(".fg-menu-btn");
+        const mr = menu && visible(menu) ? menu.getBoundingClientRect() : null;
+        set(dock, "left", px(mr ? mr.right + 14 : 190));
+        set(dock, "right", "auto");
         set(dock, "bottom", "auto");
+        top = mr ? Math.round(mr.top + (this.ballDataExpanded ? 0 : (mr.height - (dock.getBoundingClientRect().height || 64)) / 2)) : 18;
       }
       set(dock, "top", px(top));
 
@@ -902,8 +905,11 @@ export class FantasyHud {
   private calloutTimer: number | null = null;
   private unsubLocale: () => void = () => {};
   private unsubProfile: () => void = () => {};
-  private ballDataExpanded = !isKidsMode();
+  private ballDataExpanded = !isKidsMode() || FantasyHud.savedKidsBallDataOpen();
   private dockHeadEl: HTMLButtonElement | null = null;
+  private static savedKidsBallDataOpen(): boolean {
+    try { return localStorage.getItem("swingworld.ballData.kidsOpen") === "1"; } catch { return false; }
+  }
   private dockGridEl: HTMLElement | null = null;
   private dockGearEl: HTMLButtonElement | null = null;
   private dockSettingsEl: HTMLElement | null = null;
@@ -932,7 +938,7 @@ export class FantasyHud {
       if (this.prevResModel) this.renderPreviousHoleResults();
     });
     this.unsubProfile = onPlayerProfileChange((profile) => {
-      this.ballDataExpanded = profile !== "kids";
+      this.ballDataExpanded = profile !== "kids" || FantasyHud.savedKidsBallDataOpen();
       this.setDockSettingsOpen(false);
       this.renderTelemetryColumns(this.lastShot);
       this.syncMenuPrefs();
@@ -1703,6 +1709,7 @@ export class FantasyHud {
       if (!isKidsMode()) return;
       this.ballDataExpanded = !this.ballDataExpanded;
       if (!this.ballDataExpanded) this.setDockSettingsOpen(false);
+      if (isKidsMode()) { try { localStorage.setItem("swingworld.ballData.kidsOpen", this.ballDataExpanded ? "1" : "0"); } catch { /* ignore */ } }
       this.renderTelemetryColumns(this.lastShot);
     };
     // Settings gear sits beside the chevron; it never toggles the collapse.

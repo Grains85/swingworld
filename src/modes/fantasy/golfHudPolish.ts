@@ -227,4 +227,9 @@ export const GOLF_HUD_POLISH_CSS = [
 "body.fg-golf .fg-vtile[data-tier=note]{grid-column:1/-1;height:30px;flex-direction:row;justify-content:center;background:none;border:none;}",
 "body.fg-golf .fg-vtile[data-tier=note] .fg-vtile-lbl{font-size:16px;color:#d5e0ea;font-weight:600;}",
 "body.fg-golf .fg-vtile[data-tier=note] .fg-vtile-val{display:none;}",
+"body.fg-golf.fg-golf-kids .fg-col-right.collapsed{top:18px!important;bottom:auto!important;right:auto!important;left:190px!important;width:auto!important;min-width:0!important;border-radius:999px!important;}",
+"body.fg-golf.fg-golf-kids .fg-col-right.collapsed .fg-dock-head{height:64px!important;min-height:64px;padding:0 22px!important;font-size:22px;}",
+"body.fg-golf.fg-golf-kids .fg-col-right.collapsed .bd-gear{display:none!important;}",
+"body.fg-golf.fg-golf-kids .fg-col-right:not(.collapsed){right:auto!important;width:min(360px,30vw)!important;}",
+"body.fg-golf.fg-golf-kids .fg-col-right .fg-dock-head{min-height:48px;}",
 ]).join("\n");
