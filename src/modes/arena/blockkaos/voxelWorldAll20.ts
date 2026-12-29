@@ -424,7 +424,7 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         if (isletR < 1.0) return 1.2 + (1 - isletR) * 3.0;
         const bridgeX = 7 + (z + 28) * 0.28; // diagonal angled timber drawbridge off to right!
         if (z <= -9 && z >= -48 && Math.abs(x - bridgeX) < 2.6) return 0.6;
-        if (x < -30 || x > 31) return Math.min(18, Math.pow((Math.abs(x) - 30) / 12, 1.2) * 14) + (fbm2D(x * 0.06, z * 0.06, 601, 3) - 0.4) * 3.0;
+        if (x < -30 || x > 31) return Math.min(9, Math.pow((Math.abs(x) - 30) / 14, 1.15) * 6.5) + (fbm2D(x * 0.07, z * 0.07, 601, 3) - 0.35) * 3.5;
         return -2.2; // wide shimmering curved castle loch!
       }, (x, y, z) => {
         if (y < -0.8) return { hex: 0x0f6ca8, matFlags: CHUNK_MAT_WATER, vary: 8 };
@@ -515,16 +515,18 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
         if (Math.hypot(x / 10, z / 8) < 1.0) return 0; // tee terrace
         if (z < -48) return 0; // financial district foundation
-        const canalCenter = -18 + (-z - 10) * 0.95; // diagonal canal sweeping across the foreground!
-        const onBridge = Math.abs(x + 2) < 4.0 && z < -18 && z > -34;
-        if (!onBridge && Math.abs(x - canalCenter) < 6.5 && z < -10 && z > -48) return -2.2;
-        if (x > 20) return 1.8; // stepped upper park terrace on right!
-        if (x < -22) return 1.4; // stepped waterfront promenade on left!
+        const bridgeX = 5 + (z + 28) * 0.24; // offset arched pedestrian bridge!
+        if (z < -11 && z > -44 && Math.abs(x - bridgeX) < 3.4) return 0.5;
+        if (z < -11 && z > -44 && Math.abs(x) < 34) return -2.2; // WIDE SHIMMERING URBAN WATERFRONT LAGOON (zero straight asphalt lane!)
+        if (x > 20) return 1.8;
+        if (x < -20) return 1.5;
         return 0;
       }, (x, y, z) => {
-        if (y < -0.7) return { hex: 0x0e6eb8, matFlags: CHUNK_MAT_WATER, vary: 8 };
-        if (x > 18 || x < -22) return { hex: 0x48aa34, vary: 14 };
-        return { hex: (Math.floor(x / 3) + Math.floor(z / 3)) % 2 === 0 ? 0x505c6e : 0x424d5e, vary: 6 };
+        if (y < -0.7) return { hex: 0x0c72be, matFlags: CHUNK_MAT_WATER, vary: 8 };
+        const bridgeX = 5 + (z + 28) * 0.24;
+        if (z < -11 && z > -44 && Math.abs(x - bridgeX) < 3.4) return { hex: 0xd0c8b8, vary: 8 };
+        if (z > -12 || Math.abs(x) > 16) return { hex: 0x48aa34, vary: 14 };
+        return { hex: (Math.floor(x / 3) + Math.floor(z / 3)) % 2 === 0 ? 0x5a687c : 0x4a566a, vary: 6 };
       });
       // Asymmetric urban park trees & colourful waterfront kiosks (NO symmetric lane of streetlamps!)
       for (const [tx, tz, th] of [[-28, -14, 9.5], [-34, -36, 11], [26, -16, 9.5], [32, -32, 10.5], [22, -46, 9.0]] as const) {

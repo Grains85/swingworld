@@ -357,32 +357,30 @@ export function buildHeroGrandCathedral(b: VoxelBuilder): [number, number, numbe
 
 /** L14: TRULY GIGANTIC 44m DARK-BASALT & GOLD MEGA-TOWER with reinforced buttresses, intermediate balconies, glowing amber windows & outer wrecking gates! */
 export function buildHeroGiantTower(b: VoxelBuilder): [number, number, number] {
-  // COLOSSAL VOLCANIC OBSIDIAN CITADEL (68% frame width, completely distinct from L06!):
-  // 1) Vaulted obsidian & gold gatehouse arch with glowing orange lava hearth inside!
-  const bs = 1.8;
-  for (let ix = -6; ix <= 6; ix++) {
-    for (let y = 0; y < 8; y++) {
-      const isVault = Math.abs(ix) <= 2 && y < 6;
-      if (isVault) continue;
-      const isGoldBand = y === 6 || Math.abs(ix) === 3;
-      const isTnt = y === 2 && (ix === -4 || ix === 4);
-      const mat = isTnt ? VoxelMat.TNT : isGoldBand ? VoxelMat.GOLD : VoxelMat.OBSIDIAN;
-      b.add(ix * bs, (y + 0.5) * bs, -58, bs * 0.96, bs * 0.96, bs * 1.4, mat, isTnt ? DT : D, "gate");
-    }
+  // GIGANTORNET: ONE TRULY GIGANTIC 42m STEPPED OBSIDIAN & GOLD MEGA-TOWER filling the full height of the frame right below the HUD!
+  const cz = -82;
+  addArchTower(b, 0, 0, cz, 9, 6, 1.85, VoxelMat.OBSIDIAN, VoxelMat.STONE_DARK, VoxelMat.BANNER_RED, "giant-base", { tntBandY: 2, windowMat: VoxelMat.LAVA });
+  // Projecting stone flying buttresses on the lower tower for monumental silhouette!
+  for (const bx of [-10.5, 10.5]) {
+    b.add(bx, 4.5, cz + 4, 3.2, 9.0, 4.2, VoxelMat.STONE_DARK, D, "buttress");
+    b.add(bx, 9.8, cz + 4, 2.4, 2.0, 3.2, VoxelMat.GOLD, DG, "buttress");
   }
-  // Glowing lava-lit hearth & TNT magazine inside the deep vaulted gate!
-  b.add(0, 2.2, -62, 6.2, 4.4, 2.2, VoxelMat.LAVA, DG, "hearth");
-  b.add(0, 1.8, -56, 2.4, 2.4, 2.4, VoxelMat.TNT_CORE, DT, "gate-tnt");
-  // 2) TWIN TOWERING OBSIDIAN & GOLD CITADEL TOWERS (x = -21 and +21, with lava-lit slit windows & crimson spires!)
-  addArchTower(b, -21, 0, -64, 5, 13, 1.8, VoxelMat.OBSIDIAN, VoxelMat.GOLD, VoxelMat.BANNER_RED, "twin-l", { spire: true, tntBandY: 2, windowMat: VoxelMat.LAVA });
-  addArchTower(b, 21, 0, -64, 5, 13, 1.8, VoxelMat.OBSIDIAN, VoxelMat.GOLD, VoxelMat.BANNER_RED, "twin-r", { spire: true, tntBandY: 2, windowMat: VoxelMat.LAVA });
-  // 3) REAR COMMAND MEGA-SPIRE rising above the twin towers!
-  addArchTower(b, 0, 0, -84, 6, 15, 1.85, VoxelMat.STONE_DARK, VoxelMat.GOLD, VoxelMat.BANNER_RED, "command", { spire: true, tntBandY: 2, windowMat: VoxelMat.LAVA });
-  // Internal demolition magazine linking gate -> twin towers -> rear command spire!
-  for (const [tx, tz] of [[-10, -61], [10, -61], [0, -70], [-11, -74], [11, -74]] as const) {
-    b.add(tx, 1.5, tz, 2.3, 2.3, 2.3, VoxelMat.TNT_CORE, DT, "mag");
+  // Glowing lava hearth & TNT core right at the front archway!
+  b.add(0, 2.4, cz + 9.2, 5.2, 4.8, 1.6, VoxelMat.LAVA, DG, "hearth");
+  b.add(0, 1.8, cz + 11.2, 2.5, 2.5, 2.5, VoxelMat.TNT_CORE, DT, "gate-tnt");
+  // Upper stepped shaft (7x7) + towering belfry crown (5x5) + soaring crimson & gold spire!
+  addArchTower(b, 0, 11.1, cz, 7, 6, 1.8, VoxelMat.STONE_DARK, VoxelMat.GOLD, VoxelMat.BANNER_RED, "giant-mid", { tntBandY: 2, windowMat: VoxelMat.LAVA });
+  addArchTower(b, 0, 21.9, cz, 5, 5, 1.75, VoxelMat.OBSIDIAN, VoxelMat.GOLD, VoxelMat.BANNER_RED, "giant-top", { spire: true, tntBandY: 2, windowMat: VoxelMat.LAVA });
+  // Two low outer gate walls in front so Wrecking-Ball smashes straight through into the base of the Giant Tower!
+  for (let w = 0; w < 2; w++) {
+    const z = -52 - w * 10;
+    b.addDestructibleWall(0, 0, z, 6, 3, 1.7, w === 0 ? VoxelMat.COBBLE : VoxelMat.BRICK_RED, 2, "outer-" + w);
   }
-  return [0, 14, -64];
+  // Internal chain magazine up the entire shaft so one mighty shot collapses the Giant Tower!
+  for (const [tx, ty, tz] of [[0, 2, -62], [0, 2, -72], [0, 12, cz], [0, 23, cz], [-6, 2, cz], [6, 2, cz]] as const) {
+    b.add(tx, ty, tz, 2.3, 2.3, 2.3, VoxelMat.TNT_CORE, DT, "mag");
+  }
+  return [0, 16, cz];
 }
 
 /** L16: GENUINE ELLIPTICAL 3-TIER ROMAN COLOSSEUM (46m wide x 36m deep x 22m tall, rotated 18 deg) with recessed travertine arches & ruined upper rim! */
