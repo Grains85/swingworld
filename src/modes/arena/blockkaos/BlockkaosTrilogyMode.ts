@@ -57,7 +57,7 @@ import {
 } from "./storyQuest";
 import { StoryQuestHud } from "./storyQuestHud";
 import { StoryChapterHud } from "./storyChapterHud";
-import { region1GroundY, cutRegion1BridgeGap, clearRegion1KingSurroundings } from "./storyRegion1World";
+import { region1GroundY, cutRegion1BridgeGap, clearRegion1KingSurroundings, clearRegion1BridgeClutter } from "./storyRegion1World";
 import { BOMB_LEVELS, buildBombLevel } from "./bombLevels";
 import { applyBombTargetScale, assistKidsBombBall, bombTargetScale } from "./bombTargetScale";
 import { RANGE_MODES, buildRangeMode } from "./rangeModes";
@@ -364,6 +364,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const r1c = this.storyQuestProgress.region1;
       let ch = clearRegion1KingSurroundings(this.spec.terrainChunks);
       if (!(r1c.tntLeft && r1c.tntRight)) ch = cutRegion1BridgeGap(ch);
+      else ch = clearRegion1BridgeClutter(ch);
       this.spec.terrainChunks = ch;
     }
     this.stageIndex = this.spec.stageIndex;

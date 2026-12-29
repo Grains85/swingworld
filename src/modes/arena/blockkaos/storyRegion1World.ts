@@ -809,7 +809,8 @@ function buildHeroStructures(vol: VoxelVolume): void {
     for (let wx = leftEdge; wx <= rightEdge; wx += 0.5) {
       const edge = wx < leftEdge + 1.0 || wx > rightEdge - 1.0;
       const lip = wy > 51.5;
-      const streak = Math.sin(wx * 1.7 + Math.floor(wy / 3.0) * 0.9) > 0.55;
+      // Soft foam and depth: broad low-frequency variation, no vertical streaks.
+      const streak = noise2D(wx * 0.16, wy * 0.12, 77) > 0.62;
       const n = noise2D(wx * 0.7, wy * 0.25);
       const foamBand = wy < 4.0 && n > 0.35;
       const col = lip || edge || foamBand ? 0xf2fcff : streak ? 0xd8f6ff : n > 0.5 ? 0x6fd8f6 : 0x4cc8f0;
@@ -985,8 +986,10 @@ function emitHeightfieldRing(
       const wx = xMin + ix * step;
       // Story ch1: shift the terrace datum with slow noise so contour steps no longer run as
       // parallel staircase bands; shelves break at ridges instead of circling the mountain.
-      const datum = step * (noise2D(wx * 0.018, wz * 0.018, 311) - 0.5) * 1.6;
-      heights[row + ix] = Math.round((region1GroundY(wx, wz) - datum) / step) * step + datum;
+      // Story ch1: no per-cell datum offset. It made neighbouring terrace tops differ by small amounts,
+      // which drew thin contour stripes. Larger, level terraces with clear steps instead.
+      const terrace = step * 2.2;
+      heights[row + ix] = Math.round(region1GroundY(wx, wz) / terrace) * terrace;
     }
   }
 
@@ -1414,6 +1417,28 @@ export function cutRegion1BridgeGap(chunks: VoxelChunkData[]): VoxelChunkData[] 
  * Clear green foliage/vines/trees around the Slime King (x 18, z -281): drop green-dominant terrain quads
  * within 6 m to each side of his body (x 4..32) and in front of / beside him (z -296..-262), above the ground.
  */
+/** After the bridge is repaired: drop the old stone parapet posts, caps and loose blocks standing on the deck,
+ * so only the clean plank deck and simple railings (rp-bridge) remain. */
+export function clearRegion1BridgeClutter(chunks: VoxelChunkData[]): VoxelChunkData[] {
+  const STRIDE = 28;
+  return chunks.map((c) => {
+    const dv = new DataView(c.quads);
+    const u8 = new Uint8Array(c.quads);
+    const keep: number[] = [];
+    for (let i = 0; i < c.quadCount; i++) {
+      const off = i * STRIDE;
+      const cx = dv.getFloat32(off, true), cy = dv.getFloat32(off + 4, true), cz = dv.getFloat32(off + 8, true);
+      const clutter = cx > -27.5 && cx < -12.5 && cz > -165.5 && cz < -134.5 && cy > 8.35 && cy < 14.5;
+      if (!clutter) keep.push(i);
+    }
+    if (keep.length === c.quadCount) return c;
+    const out = new ArrayBuffer(keep.length * STRIDE);
+    const dst = new Uint8Array(out);
+    keep.forEach((qi, k) => dst.set(u8.subarray(qi * STRIDE, qi * STRIDE + STRIDE), k * STRIDE));
+    return { id: c.id, quadCount: keep.length, quads: out };
+  });
+}
+
 export function clearRegion1KingSurroundings(chunks: VoxelChunkData[]): VoxelChunkData[] {
   const STRIDE = 28;
   return chunks.map((c) => {

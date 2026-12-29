@@ -616,6 +616,39 @@ export function appendSlimeKingVoxels(b: HeroVoxelSink, bx: number, baseY: numbe
       }
     }
   }
+  // Face plate in front of the body so the face cannot be hidden by body voxels:
+  // skin oval, two big white eyes with black pupils, small mouth, red cloak panels at the front sides.
+  {
+    const fz = bz + D0 * 0.92 + 0.35;
+    for (let fy = 1.6; fy <= 13.6; fy += S) {
+      for (let fx = -7.2; fx <= 7.2; fx += S) {
+        const ax = Math.abs(fx);
+        const ny = (fy - 7.4) / 6.4;
+        const nx = fx / 7.4;
+        if (nx * nx + ny * ny > 1.0) continue;
+        let mat = 74; // skin
+        const eyeL = ((fx + 3.3) / 2.3) ** 2 + ((fy - 9.6) / 2.9) ** 2 <= 1;
+        const eyeR = ((fx - 3.3) / 2.3) ** 2 + ((fy - 9.6) / 2.9) ** 2 <= 1;
+        if (eyeL || eyeR) {
+          mat = 29;
+          const pc = fx < 0 ? -3.3 : 3.3;
+          if (((fx - pc) / 1.0) ** 2 + ((fy - 9.3) / 1.3) ** 2 <= 1) mat = HM.OBSIDIAN;
+        }
+        if (fy > 3.6 && fy < 5.2 && ax < 2.4) mat = HM.OBSIDIAN; // mouth
+        if (fy > 4.8 && fy < 5.8 && ax >= 2.4 && ax < 3.6) mat = HM.OBSIDIAN; // smile corners
+        b.add(bx + fx, baseY + fy, fz, S * 0.99, S * 0.99, 0.45, mat, HF_DESTR | HF_BOSS, "p3-boss");
+      }
+    }
+    // red cloak visible from the front: panels either side of the face, down to the base
+    for (const side of [-1, 1]) {
+      for (let fy = 0.4; fy <= 9.0; fy += S) {
+        const w = 1.6 + (9.0 - fy) * 0.18;
+        for (let d = 0; d < w; d += S) {
+          b.add(bx + side * (7.0 + d), baseY + fy, fz - 0.6, S * 0.99, S * 0.99, 0.5, 23, HF_DESTR | HF_BOSS, "p3-boss");
+        }
+      }
+    }
+  }
   // rounded jelly arms
   for (const side of [-1, 1]) {
     for (let s = 0; s < 7; s++) {
