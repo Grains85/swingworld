@@ -1568,9 +1568,7 @@ function storyMassifColour(x: number, z: number, h: number, top: boolean): numbe
   );
   const snowy = storySnowAt(x, z, top ? h : h + 0.5);
   // Snow keeps its white colour; only the rock below receives the full distant haze.
-  const haze = snowy ? 0 : dist <= 150 ? 0 : dist <= 250
-    ? 0.25 * smoothstep(150, 250, dist)
-    : 0.25 + 0.05 * smoothstep(250, 500, dist);
+  const haze = snowy ? 0 : dist <= 300 ? 0 : 0.22 * smoothstep(300, 520, dist);
   return storyMix(colour, 0xa9c7e4, haze);
 }
 

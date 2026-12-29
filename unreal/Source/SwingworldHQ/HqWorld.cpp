@@ -1084,30 +1084,38 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 		// the sky fill, and separate sunlit faces from cool shadows. Other voxel modes unchanged.
 		if (Packet.Mode.Equals(TEXT("story"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/story/")))
 		{
+			// Same lighting and grade as the Bomb voxel world (swi-165), so the story belongs to that world.
 			if (SunLight)
 			{
-				// Neutral midday sun. The old 4550 K warm sun plus warm gain made snow, stone and grass pink/peach.
-				SunLight->bUseTemperature = false;
-				SunLight->Temperature = 6500.f;
-				SunLight->SetLightColor(FLinearColor(1.0f, 0.975f, 0.93f));
-				SunLight->SetIntensity(20.0f);
+				SunLight->SetWorldRotation(FRotator(-48.f, 50.f, 0.f));
+				SunLight->SetIntensity(16.8f);
+				SunLight->bUseTemperature = true;
+				SunLight->Temperature = 5150.f;
+				SunLight->SetLightColor(FLinearColor(1.0f, 0.95f, 0.86f));
 			}
 			if (SkyLight)
 			{
-				SkyLight->SetIntensity(0.42f);
-				SkyLight->SetLightColor(FLinearColor(0.78f, 0.88f, 1.0f));
-				SkyLight->LowerHemisphereColor = FLinearColor(0.22f, 0.24f, 0.26f, 1.f);
+				SkyLight->SetIntensity(0.56f);
+				SkyLight->SetLightColor(FLinearColor(0.62f, 0.80f, 1.0f));
+				SkyLight->LowerHemisphereColor = FLinearColor(0.14f, 0.14f, 0.10f, 1.f);
 				SkyLight->RecaptureSky();
 			}
 			if (SkyAtmo)
 			{
-				SkyAtmo->SkyLuminanceFactor = FLinearColor(1.02f, 1.18f, 1.55f, 1.f);
+				SkyAtmo->SkyLuminanceFactor = FLinearColor(1.05f, 1.45f, 2.15f, 1.f);
 				SkyAtmo->MarkRenderStateDirty();
 			}
-			PostProcess->Settings.AutoExposureBias = 0.10f;
-			PostProcess->Settings.ColorSaturation = FVector4(1.12f, 1.12f, 1.12f, 1.f);
-			PostProcess->Settings.ColorContrast = FVector4(1.08f, 1.08f, 1.08f, 1.f);
-			PostProcess->Settings.ColorGain = FVector4(1.0f, 1.0f, 1.0f, 1.f);
+			if (HeightFog)
+			{
+				HeightFog->FogDensity = 0.00008f;
+				HeightFog->StartDistance = 30000.f; // no fog on anything nearer than ~300 m
+				HeightFog->FogMaxOpacity = 0.14f;
+				HeightFog->MarkRenderStateDirty();
+			}
+			PostProcess->Settings.AutoExposureBias = 0.26f;
+			PostProcess->Settings.ColorSaturation = FVector4(1.20f, 1.20f, 1.20f, 1.f);
+			PostProcess->Settings.ColorContrast = FVector4(1.18f, 1.18f, 1.18f, 1.f);
+			PostProcess->Settings.ColorGain = FVector4(1.03f, 1.00f, 0.95f, 1.f);
 		}
 	}
 	if (CloudComp)

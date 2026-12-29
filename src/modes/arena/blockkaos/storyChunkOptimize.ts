@@ -218,9 +218,8 @@ export function calmStoryChunkColours(chunks: readonly VoxelChunkData[]): VoxelC
       else if (path) { keep = 0.50; ar = 186; ag = 160; ab = 116; }
       else if (mountain) { keep = 0.30; ar = 132; ag = 146; ab = 162; }
       else if (r > 170 && g > 150 && b > 110 && r >= g && g >= b - 8) { keep = 0.50; ar = 214; ag = 190; ab = 150; } // castle limestone
-      r = mix(ar, r, keep);
-      g = mix(ag, g, keep);
-      b = mix(ab, b, keep);
+      // Keep authored saturation. Calm comes from the story material's soft per-block noise, not from dulling colours.
+      void keep; void ar; void ag; void ab; void mix;
       const patch = Math.sin(x * 0.14 + Math.sin(z * 0.11) * 1.3) * 0.6 + Math.sin(z * 0.17 - x * 0.09 + y * 0.05) * 0.4;
       const bright = 1 + patch * 0.04;
       u8[o + 20] = Math.max(0, Math.min(255, Math.round(r * bright)));
