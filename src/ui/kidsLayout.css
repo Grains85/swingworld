@@ -1242,3 +1242,27 @@ body[data-mode="garden-adventure"] #kph .kph-ring {
 #kph .kph-burst.clean.robots .kph-rays { top: -18vh; }
 #kph .kph-burst.clean.robots .kph-rays i { width: 9vh; height: 25vh; left: -4.5vh; top: -27vh; transform-origin: 4.5vh 27vh; opacity: .95; }
 .kph-confetti.robots { left: 0; top: 0; }
+
+/* R13b Robotfaltet celebration: 25% H gold medal centred at 56% H, shifted left so the flying robot shows; 12 strong rays ~50% H behind the robot; dense confetti */
+#kph .kph-burst.clean.robots .kph-burst-ico { left: calc(-16vh - 12.5vh); top: -12.5vh; width: 25vh; height: 25vh; }
+#kph .kph-burst.clean.robots .kph-burst-word { top: 15vh; }
+#kph .kph-burst.clean.robots .kph-rays { top: -14vh; z-index: -1; }
+#kph .kph-burst.clean.robots .kph-rays i { width: 7vh; height: 24vh; left: -3.5vh; top: -25vh; transform-origin: 3.5vh 25vh; opacity: 1;
+  background: linear-gradient(180deg, rgba(255,196,40,0) 0%, #ffc21f 30%, #ffb300 100%); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.kph-confetti.robots { left: 0; top: -6vh; }
+.kph-confetti.robots b { width: 1.8vh; height: 3.2vh; border: .25vh solid rgba(23,41,75,.35); box-sizing: border-box; }
+/* R13c: rays solid and saturated, centred behind the flying robot */
+#kph .kph-burst.clean.robots .kph-rays { top: -17vh; left: 3vh; }
+#kph .kph-burst.clean.robots .kph-rays i { width: 8vh; height: 25vh; left: -4vh; top: -26vh; transform-origin: 4vh 26vh; opacity: 1;
+  background: linear-gradient(180deg, #ff9d00 0%, #ffb800 55%, #ffd23a 100%); clip-path: polygon(50% 0, 100% 100%, 0 100%); filter: drop-shadow(0 0 .4vh rgba(120,60,0,.35)); }
+/* R13d: medal centred horizontally at 56% H; one conic 12-wedge sunburst ~50% H behind the medal, spokes hidden */
+#kph .kph-burst.clean.robots .kph-burst-ico { left: -12.5vh; top: -12.5vh; width: 25vh; height: 25vh; }
+#kph .kph-burst.clean.robots .kph-rays { top: 0; left: 0; z-index: -1; }
+#kph .kph-burst.clean.robots .kph-rays i { display: none; }
+#kph .kph-burst.clean.robots .kph-rays::before { content: ""; position: absolute; left: -25vh; top: -25vh; width: 50vh; height: 50vh; border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, #FFC21A 0deg 15deg, rgba(255,194,26,0) 15deg 30deg);
+  -webkit-mask: radial-gradient(circle, #000 30%, rgba(0,0,0,.9) 55%, transparent 72%); mask: radial-gradient(circle, #000 30%, rgba(0,0,0,.9) 55%, transparent 72%); }
+/* R13d: kphSpin scales the rays from .3 up, which shrank the disc to the medal; keep full size, slow turn, behind the medal but above the scene */
+@keyframes kphSunTurn { from { transform: rotate(0deg); opacity: 1; } 80% { opacity: 1; } to { transform: rotate(24deg); opacity: 0; } }
+#kph .kph-burst.clean.robots .kph-rays { animation: kphSunTurn 1.9s linear forwards; z-index: 0; }
+#kph .kph-burst.clean.robots .kph-burst-ico, #kph .kph-burst.clean.robots .kph-burst-word { z-index: 1; }

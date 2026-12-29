@@ -193,8 +193,8 @@ class KidsPlayHud {
     if (good && robots) {
       let conf = "";
       const cols = ["#ffd329", "#ff5fa2", "#2fd3c6", "#fff6bc", "#ff8a3d", "#b6f44c"];
-      for (let i = 0; i < 26; i++) {
-        const a = (i / 26) * Math.PI * 2, r = 150 + ((i * 37) % 190);
+      for (let i = 0; i < 64; i++) {
+        const a = (i / 64) * Math.PI * 2, r = 120 + ((i * 53) % 330);
         conf += '<b style="left:' + Math.round(Math.cos(a) * r * 1.6) + 'px;top:' + Math.round(Math.sin(a) * r * 0.8) + 'px;background:' + cols[i % cols.length] + ';transform:rotate(' + (i * 47) + 'deg)"></b>';
       }
       ico = '<div class="kph-confetti robots">' + conf + '</div><div class="kph-medal">' + svg("robot") + '</div>';
