@@ -508,7 +508,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				const int32 Dir = FMath::Clamp((int32)(Q.DirFlags & 7), 0, 5);
 				const bool bIsGrassQuad = ((int32)Q.G > (int32)Q.R + 6 && (int32)Q.G > (int32)Q.B + 10);
 				const bool bIsPathQuad  = (!bIsGrassQuad && (int32)Q.R > 105 && (int32)Q.G > 85 && (int32)Q.R >= (int32)Q.G - 8 && ((int32)Q.R - (int32)Q.B) > 16);
-				const int32 Bucket = (Q.DirFlags & 16) ? 2 : ((Q.DirFlags & 8) ? 1 : ((Dir == 2 && (!bIsFarOrCoarse || bStoryChunks) && bIsGrassQuad) ? 3 : ((Dir == 2 && !bIsFarOrCoarse && bIsPathQuad) ? 4 : 0)));
+				int32 Bucket = (Q.DirFlags & 16) ? 2 : ((Q.DirFlags & 8) ? 1 : ((Dir == 2 && (!bIsFarOrCoarse || bStoryChunks) && bIsGrassQuad) ? 3 : ((Dir == 2 && !bIsFarOrCoarse && bIsPathQuad) ? 4 : 0)));
 
 				// Scatter crisp 0.14-0.30m instanced 3D voxel grass tufts & 0.10m wildflowers on Bucket == 3 meadow ONLY (ZERO on path!)
 				if (Bucket == 3 && Dir == 2 && Q.Y >= Packet.Tee.Y - 0.5f && Q.Y <= Packet.Tee.Y + 4.5f)
@@ -567,6 +567,12 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 
 				// Astra Pass 2: dimensional directional shading (warm sunlit left/top vs cool blue-shaded right/back) + rich organic grass + crisp contact AO
 				const float Shade = (Dir == 2) ? 1.04f : (Dir == 3) ? 0.74f : (Dir == 1 || Dir == 4) ? 1.02f : 0.82f;
+				const bool bAct1Colours = bStoryChunks && (Packet.Key.Contains(TEXT("act1-village-gate")) || Packet.Key.Contains(TEXT("act1-waterfall-bridge")) || Packet.Key.Contains(TEXT("act1-village-keep")));
+				// Rich green on the village's wooded eastern hill and the open valley around the castle.
+				const bool bAct1RichGreen = bAct1Colours && ((Q.X > 40.f && Q.Z > -175.f && Q.Z < 40.f) || Q.Z < -240.f);
+				const bool bAct1Foliage = bAct1RichGreen && (Q.DirFlags & 32) != 0;
+				const bool bAct1Snow = bAct1Colours && Q.Z < -430.f && Q.Y > 65.f && Q.R >= 225 && Q.G >= 225 && Q.B >= 225;
+				if (bAct1Foliage && Bucket == 3) Bucket = 0;
 				const FLinearColor SkyTint = (Dir == 0 || Dir == 5) ? FLinearColor(0.88f, 0.95f, 1.08f, 1.f) : ((Dir == 3) ? FLinearColor(0.90f, 0.98f, 0.96f, 1.f) : FLinearColor(1.04f, 1.00f, 0.94f, 1.f));
 				FLinearColor RawCol = FLinearColor::FromSRGBColor(FColor(Q.R, Q.G, Q.B, 255));
 				// Tame overly bright yellow-green grass into lush Bomb-Card emerald with multiscale organic meadow patches!
@@ -595,6 +601,28 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				if (bStoryLawn)
 				{
 					RawCol = FLinearColor::FromSRGBColor(FColor(104, 176, 38, 255));
+				}
+				if (bAct1RichGreen && (int32)Q.G > (int32)Q.R + 6 && (int32)Q.G > (int32)Q.B + 10
+					&& (bAct1Foliage || Q.X > 45.f || Q.Z < -300.f))
+				{
+					const float Macro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.14f + FMath::Sin(Q.Z * 0.11f) * 1.8f);
+					const float Var = FMath::Lerp(0.90f, 1.08f, Macro);
+					if (bAct1Foliage)
+					{
+						// Compensate for the warm story sunlight and retain each tree's tonal variation.
+						const FLinearColor Authored = FLinearColor::FromSRGBColor(FColor(Q.R, Q.G, Q.B, 255));
+						RawCol = FLinearColor(Authored.G * 0.10f * Var, Authored.G * 0.92f * Var, Authored.G * 0.16f * Var, 1.f);
+					}
+					else
+					{
+						RawCol = FLinearColor::FromSRGBColor(FColor(48, 158, 48, 255)) * Var;
+					}
+				}
+				if (bAct1Snow)
+				{
+					// Neutral white snow under the warm midday sun; side faces remain only slightly darker.
+					const float SnowShade = Q.R >= 250 ? 0.94f : 0.80f;
+					RawCol = FLinearColor(0.82f * SnowShade / SkyTint.R, 0.96f * SnowShade / SkyTint.G, 1.0f * SnowShade / SkyTint.B, 1.f);
 				}
 				const FLinearColor BaseCol = RawCol * Shade * SkyTint;
 				const float Aos[4] = { FMath::Lerp(0.46f, 1.f, Q.Ao0 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao1 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao2 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao3 / 255.f) };
