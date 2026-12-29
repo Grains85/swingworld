@@ -1,0 +1,24 @@
+You are a brutally honest AAA golf simulator art director grading Swingworld's Unreal Engine 5.9 build (Autumn Ridge Hole 1, Höst / Autumn) directly against two GSPro / OPCD commercial benchmark screenshots (Images 1 and 2).
+
+IMPORTANT PROJECTOR CONSTRAINT (do NOT penalize for this):
+- The owner plays on a golf simulator projector where dark low-sun shadows wash out into ugly black blobs.
+- Therefore Swingworld MUST keep bright midday sunlight (~55-60 deg sun elevation) with NO dark shadows cast across tees or fairways.
+- Evaluate visual depth and realism via 3D foliage layering, crown light/shade, AO/contact shadows, material richness, fescue/rough edge quality, pond shoreline integration, bunker lip sculpting, and atmospheric haze — NOT by asking for golden-hour or low-sun dramatic shadows.
+
+Images:
+- Image 1 & 2: GSPro / OPCD commercial Autumn Parkland references.
+- Image 3: Swingworld AR H1 Host — TEE view (full 1600x900).
+- Image 4: Swingworld AR H1 Host — FLY2 mid-hole view (full 1600x900).
+- Image 5: Swingworld AR H1 Host — GREEN approach view (full 1600x900).
+
+Provide:
+1. Strict 0-10 scores for GSPro Refs (Img1, Img2, avg) and Swingworld (Tee, Fly2, Green, overall avg).
+2. Per-region scores (0-10):
+   - Fescue / Rough Edges
+   - Forest Floor & Leaf Litter
+   - Turf / Bunkers / Cart Path
+   - Midday Shading & Atmospheric Haze
+   - Layered Autumn Forest Wall & Backdrop
+   - Water & Reed Shoreline
+   - Tee Readability & Target Visibility
+3. The TOP 3 highest-ROI concrete technical fixes (exact shader, geometry, foliage, or lighting changes) needed to push Swingworld to >= 8.7/10 matching GSPro. Be concise, concrete, and ruthless (keep total answer under 500 words).

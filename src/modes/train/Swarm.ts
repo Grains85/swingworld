@@ -79,6 +79,11 @@ export class Swarm {
   private readonly nearest = new THREE.Vector3();
   private readonly line = new THREE.Line3();
 
+  constructor() {
+    // robots collide with the ball: they are game targets, not scenery without collision
+    this.bots.userData.clickTarget = true;
+  }
+
   reset(z: number, impact: Impact) {
     this.size = 0;
     this.impact = impact;

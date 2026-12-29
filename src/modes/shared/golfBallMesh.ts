@@ -125,6 +125,7 @@ export function createRealGolfBall(): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(GOLF_BALL_RADIUS_M, 48, 32), mat);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  mesh.userData.ignoreClick = true;
   return mesh;
 }
 

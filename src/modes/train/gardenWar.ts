@@ -148,6 +148,58 @@ export class GardenWar {
     return news;
   }
 
+  /**
+   * A ball played with the mouse comes down exactly where it was clicked, so it only counts for what it lands on:
+   * a foe or gift within radiusM of the landing spot, or the boss within radiusM + 3 (x, z in metres;
+   * lanes are 9.2 m apart, rows 5.4 m). Nothing is drawn to the nearest zombie.
+   */
+  shootAt(x: number, z: number, radiusM: number): ShotNews {
+    this.shots++;
+    const laneOfX = (lx: number) => (lx - (LANES - 1) / 2) * 9.2;
+    const rowOfZ = (rz: number) => -3.2 - rz * 5.4;
+    const lane = Math.max(0, Math.min(LANES - 1, Math.round(x / 9.2 + (LANES - 1) / 2)));
+    const row = Math.max(0, Math.min(ROWS - 1, (-3.2 - z) / 5.4));
+    const news: ShotNews = { lane, row, hurt: [], gone: [], sparked: [], gift: null, bossHit: false, bossDown: false };
+    const dist = (m: { lane: number; row: number }, boss = false) => Math.hypot((boss ? 0 : laneOfX(m.lane)) - x, rowOfZ(m.row) - z);
+    const hit = (f: Foe, much: number, to: Foe[]) => {
+      f.hp -= much;
+      if (f.hp > 0) news.hurt.push(f);
+      else to.push(f);
+    };
+    const gift = this.gifts.filter((g) => dist(g) <= radiusM).sort((a, b) => dist(a) - dist(b))[0] ?? null;
+    if (gift) {
+      news.gift = gift;
+      this.gifts = this.gifts.filter((g) => g !== gift);
+      if (gift.kind === "frost") this.frost = 4;
+    }
+    for (const f of this.foes) {
+      if (gift?.kind === "bomb") {
+        if (f.lane === gift.lane || Math.abs(f.row - gift.row) <= 1.2) hit(f, 2, news.gone);
+      } else if (dist(f) <= radiusM) hit(f, 1, news.gone);
+    }
+    // a spark jumps on only from a foe the ball really hit
+    if (news.gone.length || news.hurt.length) {
+      for (let l = 0; l < LANES; l++) {
+        if (l === news.lane || gift?.kind === "bomb") continue;
+        const f = this.foes.filter((o) => o.lane === l && o.hp === o.maxHp && Math.abs(o.row - news.row) <= 2.2).sort((a, b) => Math.abs(a.row - news.row) - Math.abs(b.row - news.row))[0];
+        if (f && (l + this.shots) % 2 === 0) hit(f, 1, news.sparked);
+      }
+    }
+    if (this.boss && dist(this.boss, true) <= radiusM + 3) {
+      news.bossHit = true;
+      this.boss.hearts -= 1;
+      if (this.boss.hearts <= 0) {
+        news.bossDown = true;
+        this.boss = null;
+        for (const f of this.foes) if (f.hp > 0) news.sparked.push(f);
+      }
+    }
+    const out = new Set([...news.gone, ...news.sparked]);
+    this.foes = this.foes.filter((f) => !out.has(f));
+    this.done += out.size;
+    return news;
+  }
+
   /** What happens after a ball: everybody takes a step, new ones come, and now and then something to hit. */
   step(bossFell: boolean): StepNews {
     const news: StepNews = { zapped: [], came: [], gift: null, bossCame: false, level: null, frozen: this.frost > 0 };

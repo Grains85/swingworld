@@ -7,7 +7,7 @@ import { clamp } from "../../core/events";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
 import { planThrough, planToRest, type RollToRest } from "../../physics/clickShot";
-import { firstSeen, groundUnderPointer, pointerRay, type ClickSpot } from "../shared/clickPoint";
+import { clampAlongShot, firstSeen, groundUnderPointer, pointerRay, type ClickSpot } from "../shared/clickPoint";
 import {
   AaaFxSystem,
   CameraShake,
@@ -1547,8 +1547,12 @@ export class BlocksMode implements GameMode {
     // (never outside the world, nor farther than a ball can be sent)
     const dist = Math.hypot(spot.x - this.liePos.x, spot.z - this.liePos.z);
     const keep = dist > 220 ? 220 / dist : 1;
-    const x = clamp(this.liePos.x + (spot.x - this.liePos.x) * keep, this.world.minX + 2, this.world.maxX - 2);
-    const z = clamp(this.liePos.z + (spot.z - this.liePos.z) * keep, this.world.minZ + 2, this.world.maxZ - 2);
+    const limited = clampAlongShot(
+      { x: this.liePos.x + (spot.x - this.liePos.x) * keep, z: this.liePos.z + (spot.z - this.liePos.z) * keep },
+      this.liePos,
+      { minX: this.world.minX + 2, maxX: this.world.maxX - 2, minZ: this.world.minZ + 2, maxZ: this.world.maxZ - 2 },
+    );
+    const x = limited.x, z = limited.z;
     if (x !== spot.x || z !== spot.z) spot = { x, y: land(x, z) + BALL_RADIUS, z };
     this.aimAtWorldPoint(spot.x, spot.z);
     // a ball sent at the mission counts as one, wherever on it the mouse was; elsewhere it is a walk in the world
