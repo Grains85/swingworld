@@ -26,6 +26,7 @@ import { kidsGardenUniform, weather as wear } from "./journey/nature";
 import { BOSS_HEARTS, CHATTER, freshJourney, GATHERINGS, LANDS, loadJourney, saveJourney, STOPS, type Gathering, type Journey, type Stop } from "./journey/story";
 import { kidsClearTarget, kidsResult, kidsScreenOf, kidsTarget } from "../../ui/kidsResult";
 import { isKidsMode } from "../../core/playerProfile";
+import { KidsBall } from "./kidsBall";
 import { kidsCalmFoliage } from "../fantasy/course/realistic/forest";
 
 type Phase = "ready" | "flight" | "sparks" | "blast" | "travel" | "finale" | "away";
@@ -752,6 +753,8 @@ export class GardenAdventureMode implements GameMode {
     if (isKidsMode() && s.group.visible) {
       // kids: the zombie flies off to the right, still in view, leaving a golden trail
       s.group.userData.kidsFlyer = true;
+      s.group.userData.kidsLimbs = s.limbs;
+      s.group.userData.kidsWasLead = s === this.kidsLead;
       this.fly(s.group, new THREE.Vector3(7.5, 7.5, -1.5), 1.2, 3.2);
     } else this.fly(s.group, new THREE.Vector3((dx / d) * push + (Math.random() - 0.5) * 4, 11 + Math.random() * 7, (dz / d) * push - 3), 9, 1.9);
     if (s.hat) {
@@ -1185,7 +1188,6 @@ export class GardenAdventureMode implements GameMode {
       f.obj.rotation.z += f.ang.z * step;
       if (f.obj.userData.kidsFlyer) {
         f.obj.rotation.set(0, f.obj.rotation.y, -0.35);
-        this.drawKidsTrail(f.obj.position);
       }
       const floor = groundY(p.x, p.z) + 0.25;
       if (p.y < floor && f.vel.y < 0) {
@@ -1321,7 +1323,6 @@ export class GardenAdventureMode implements GameMode {
   private kidsProps: THREE.Group | null = null;
   private kidsLaneArt: THREE.Group | null = null;
   private kidsDisc: THREE.Group | null = null;
-  private kidsTrail: THREE.Mesh | null = null;
   private readonly kidsThinned = new Map<THREE.InstancedMesh, { i: number; m: THREE.Matrix4 }[]>();
   private kidsSavedExposure = -1;
   private kidsRim: THREE.DirectionalLight | null = null;
@@ -1365,7 +1366,7 @@ export class GardenAdventureMode implements GameMode {
           const feet = s.group.position.clone().project(this.camera);
           const head = s.group.position.clone().setY(s.group.position.y + height * sc).project(this.camera);
           const frac = Math.max(0.01, (head.y - feet.y) / 2);
-          sc *= 0.36 / frac;
+          sc *= 0.32 / frac;
         }
         s.group.scale.setScalar(sc);
         // the model faces +z: turn it to the player, no sway away
@@ -1409,7 +1410,7 @@ export class GardenAdventureMode implements GameMode {
         mesh.position.z = z;
         return mesh;
       };
-      g.add(mk(1.0, 0x183253, -0.03), mk(0.94, 0xf2b632, -0.02), mk(0.84, 0x2fc4c9, -0.01));
+      g.add(mk(1.0, 0x163451, -0.03), mk(0.956, 0xffbe32, -0.02), mk(0.86, 0x16bdb7, -0.01));
       this.scene.add(g);
       this.kidsDisc = g;
     }
@@ -1419,13 +1420,13 @@ export class GardenAdventureMode implements GameMode {
     if (!on || !lead) return;
     const g = lead.group;
     const h = ((g.userData.kidsHeight as number | undefined) ?? 2.8) * g.scale.y;
-    const centre = g.position.clone().setY(g.position.y + h * 0.55);
+    const centre = g.position.clone().setY(g.position.y + h * 0.50);
     const away = centre.clone().sub(this.camera.position).normalize();
     this.kidsDisc.position.copy(centre).addScaledVector(away, h * 0.45);
     this.kidsDisc.quaternion.copy(this.camera.quaternion);
     const dist = this.kidsDisc.position.distanceTo(this.camera.position);
     const halfH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * dist;
-    this.kidsDisc.scale.setScalar(halfH * 0.44);
+    this.kidsDisc.scale.setScalar(halfH * 0.36);
   }
 
   /** Kids: fewer grass tufts and flowers in the middle of the lane, so the way to the zombie is calm. */
@@ -1466,32 +1467,135 @@ export class GardenAdventureMode implements GameMode {
     });
   }
 
-  private kidsTrailPts: THREE.Vector3[] = [];
-  private drawKidsTrail(p: THREE.Vector3): void {
-    if (!this.kidsTrail) {
-      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffd84a, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
-      mesh.name = "kids-garden-trail";
-      mesh.frustumCulled = false;
-      this.scene.add(mesh);
-      this.kidsTrail = mesh;
+  private kidsBall: KidsBall | null = null;
+  private kidsCelebrateUntil = 0;
+  private kidsCelebrating: Flyer | null = null;
+  private readonly kidsCelebrationHidden = new Set<THREE.Object3D>();
+  private kidsShortTrail: THREE.Group | null = null;
+
+  /** Kids: during the reward, one happy zombie flies at the upper right; every other zombie is hidden. */
+  private placeKidsCelebration(kids: boolean): void {
+    const now = performance.now();
+    const cam = this.camera;
+    const point = (sx: number, sy: number, depth: number): THREE.Vector3 => {
+      const t = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+      return cam.localToWorld(new THREE.Vector3((sx * 2 - 1) * t * cam.aspect * depth, (1 - sy * 2) * t * depth, -depth));
+    };
+    if (kids) {
+      const fresh = this.flyers.filter((f) => f.obj.userData.kidsFlyer && !f.obj.userData.kidsCelebrated);
+      if (fresh.length) {
+        for (const f of fresh) f.obj.userData.kidsCelebrated = true;
+        const pick = fresh.find((f) => f.obj.userData.kidsWasLead) ?? fresh[0];
+        this.kidsCelebrating = pick;
+        pick.life = Math.max(pick.life, 2.4);
+        this.kidsCelebrateUntil = now + 1900;
+        const limbs = pick.obj.userData.kidsLimbs as ZombieLimbs | undefined;
+        if (limbs && !limbs.head.getObjectByName("kids-happy-smile")) {
+          // a cheerful smile for the flight home
+          const smile = new THREE.Mesh(
+            new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+              new THREE.Vector3(-0.13, -0.11, 0.30), new THREE.Vector3(-0.07, -0.17, 0.325),
+              new THREE.Vector3(0, -0.19, 0.33), new THREE.Vector3(0.07, -0.17, 0.325), new THREE.Vector3(0.13, -0.11, 0.30),
+            ]), 12, 0.022, 6, false),
+            new THREE.MeshBasicMaterial({ color: 0x173052, toneMapped: false }),
+          );
+          // cover the open mouth first
+          const cheek = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0x8fcf72, toneMapped: false }));
+          cheek.scale.set(0.16, 0.12, 0.035); cheek.position.set(0, -0.15, 0.285);
+          const face = new THREE.Group(); face.name = "kids-happy-smile"; face.add(cheek, smile);
+          limbs.head.add(face);
+        }
+      }
     }
-    const pts = this.kidsTrailPts;
-    if (!pts.length || pts[pts.length - 1].distanceTo(p) > 0.25) pts.push(p.clone().add(new THREE.Vector3(0, 1.2, 0)));
-    if (pts.length > 40) pts.shift();
-    if (pts.length < 2) return;
-    const pos: number[] = [];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i], b = pts[i + 1];
-      const wdt = 0.12 + 0.28 * (i / pts.length);
-      const dir = b.clone().sub(a).normalize();
-      const side = new THREE.Vector3(-dir.y, dir.x, 0).normalize().multiplyScalar(wdt);
-      const a1 = a.clone().add(side), a2 = a.clone().sub(side), b1 = b.clone().add(side), b2 = b.clone().sub(side);
-      pos.push(...a1.toArray(), ...a2.toArray(), ...b1.toArray(), ...a2.toArray(), ...b2.toArray(), ...b1.toArray());
+    const f = this.kidsCelebrating;
+    const on = kids && !!f && now < this.kidsCelebrateUntil && this.flyers.includes(f);
+    if (!on || !f) {
+      for (const o of this.kidsCelebrationHidden) {
+        // standing zombies of later stops are set again by applyKidsStage
+        if (this.flyers.some((x) => x.obj === o) || !this.sleepers.some((s) => s.group === o)) o.visible = false;
+        else o.visible = true;
+      }
+      this.kidsCelebrationHidden.clear();
+      this.kidsCelebrating = null;
+      if (this.kidsShortTrail) this.kidsShortTrail.visible = false;
+      if (kids) for (const x of this.flyers) if (x.obj.userData.kidsFlyer) x.obj.visible = false;
+      return;
     }
-    this.kidsTrail.geometry.dispose();
-    this.kidsTrail.geometry = new THREE.BufferGeometry();
-    this.kidsTrail.geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    this.kidsTrail.visible = true;
+    const hide = (o: THREE.Object3D) => {
+      if (o === f.obj || !o.visible) return;
+      o.visible = false;
+      this.kidsCelebrationHidden.add(o);
+    };
+    for (const x of this.flyers) hide(x.obj);
+    for (const s of this.sleepers) hide(s.group);
+
+    cam.updateMatrixWorld();
+    const o = f.obj;
+    const height = (o.userData.kidsHeight as number | undefined) ?? 2.8;
+    const depth = 24;
+    const worldH = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth * 0.29;
+    const sc = worldH / height;
+    const bob = Math.sin(f.age * 7) * 0.006;
+    o.visible = true;
+    o.scale.setScalar(sc);
+    o.rotation.set(0, 0, 0);
+    o.quaternion.copy(cam.quaternion);
+    o.rotateZ(-0.12);
+    const centre = point(0.68, 0.32 + bob, depth);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(o.quaternion);
+    const feet = centre.addScaledVector(up, -worldH * 0.5);
+    o.position.copy(o.parent ? o.parent.worldToLocal(feet.clone()) : feet);
+    const limbs = o.userData.kidsLimbs as ZombieLimbs | undefined;
+    if (limbs) {
+      limbs.arms.forEach((arm, i) => {
+        const side = i === 0 ? -1 : 1;
+        arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, -0.12, 0.99).normalize(), new THREE.Vector3(side * 0.62, 0.78, 0.08).normalize());
+      });
+      limbs.head.rotation.set(0, 0, 0.08);
+      limbs.legs.forEach((leg, i) => leg.rotation.set(0, 0, i === 0 ? -0.22 : 0.22));
+    }
+    if (!this.kidsShortTrail) {
+      const g = new THREE.Group();
+      g.name = "kids-garden-short-trail";
+      for (const [k, color] of [[0, 0x21d9d1], [1, 0xffffff]] as const) {
+        const off = k * 0.035;
+        const curve = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.5, 0.05, 0), new THREE.Vector3(1, 1, 0));
+        void curve; void off;
+        const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+        mesh.frustumCulled = false;
+        mesh.renderOrder = 5;
+        g.add(mesh);
+      }
+      this.scene.add(g);
+      this.kidsShortTrail = g;
+    }
+    const trail = this.kidsShortTrail;
+    trail.visible = true;
+    trail.children.forEach((child, k) => {
+      const mesh = child as THREE.Mesh;
+      const curve = new THREE.QuadraticBezierCurve3(
+        point(0.72 + k * 0.025, 0.57 - k * 0.005, depth + 2),
+        point(0.79 + k * 0.022, 0.48, depth + 2),
+        point(0.715 + k * 0.035, 0.35 + k * 0.02, depth + 2));
+      const pos: number[] = [];
+      const n = 16;
+      const width = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth * (k === 0 ? 0.02 : 0.012);
+      for (let j = 0; j <= n; j++) {
+        const u = j / n;
+        const c = curve.getPoint(u);
+        const t = curve.getTangent(u);
+        const side = new THREE.Vector3().crossVectors(t, cam.getWorldDirection(new THREE.Vector3())).normalize();
+        side.multiplyScalar(width * 0.5 * Math.sin(Math.PI * Math.min(1, 0.08 + u * 0.92)));
+        pos.push(...c.clone().add(side).toArray(), ...c.clone().sub(side).toArray());
+      }
+      const idx: number[] = [];
+      for (let j = 0; j < n; j++) { const a = j * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      mesh.geometry.dispose();
+      mesh.geometry = new THREE.BufferGeometry();
+      mesh.geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      mesh.geometry.setIndex(idx);
+    });
   }
 
   private placeKidsLaneArt(): void {
@@ -1647,10 +1751,20 @@ export class GardenAdventureMode implements GameMode {
     this.applyKidsStage();
     this.placeKidsDisc(kids);
     this.thinKidsLane(kids);
-    if (kids && (this.phase === "ready")) {
-      // kids: the golfer stands off to the left, out of the aiming line
-      this.hero.group.position.copy(this.from).addScaledVector(this.right, -3.4);
+    // kids: the child holding the real club is the golfer, so no extra golfer in the foreground
+    if (kids) {
+      if (!this.hero.group.userData.kidsHidden) {
+        this.hero.group.userData.kidsHidden = true;
+        this.hero.group.userData.kidsWasVisible = this.hero.group.visible;
+      }
+      this.hero.group.visible = false;
+    } else if (this.hero.group.userData.kidsHidden) {
+      this.hero.group.visible = this.hero.group.userData.kidsWasVisible !== false;
+      delete this.hero.group.userData.kidsHidden;
     }
+    if (!this.kidsBall && kids) this.kidsBall = new KidsBall(this.scene);
+    this.kidsBall?.update(kids, this.ball, this.camera, this.phase === "ready", 0.15);
+    this.placeKidsCelebration(kids);
     if (kids) {
       this.placeKidsLaneArt();
       this.buildKidsProps();
@@ -1753,6 +1867,7 @@ export class GardenAdventureMode implements GameMode {
   }
 
   dispose(): void {
+    this.kidsBall?.dispose();
     this.thinKidsLane(false);
     kidsCalmFoliage.value = 0;
     this.unLocale();

@@ -62,11 +62,11 @@ function robotGeometry() {
 const KIDS_SCALE = 2.1;
 
 export class Swarm {
-  readonly bots = batch(
-    robotGeometry(),
-    new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.62, roughness: 0.34 }),
-    7600,
-  );
+  readonly bots = (() => {
+    const geometry = robotGeometry();
+    geometry.setAttribute("kidsSide", new THREE.InstancedBufferAttribute(new Float32Array(7600), 1));
+    return batch(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.62, roughness: 0.34 }), 7600);
+  })();
   readonly effects = new Impacts();
   readonly bomb = new BombBlast();
   private impact: Impact = "ice";
@@ -349,6 +349,8 @@ export class Swarm {
       else if (this.kidsHold) this.kidsColor.setRGB(0.55, 0.56, 0.53);
       else this.kidsColor.setRGB(0.78, 0.8, 0.76);
       this.bots.setColorAt(n, this.kidsColor);
+      const side = this.bots.geometry.getAttribute("kidsSide") as THREE.InstancedBufferAttribute;
+      side.setX(n, !active && a.life <= 0 ? 1 : 0);
       n++;
     };
     shown.forEach((a, i) => {
@@ -360,6 +362,7 @@ export class Swarm {
     });
     for (let i = 0; i < this.size && n < 5; i++) if (this.actors[i].life > 0) draw(this.actors[i], false);
     this.bots.count = n;
+    this.bots.geometry.getAttribute("kidsSide").needsUpdate = true;
     this.bots.instanceMatrix.needsUpdate = true;
     if (this.bots.instanceColor) this.bots.instanceColor.needsUpdate = true;
     this.effects.update(dt);

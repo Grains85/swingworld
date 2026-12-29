@@ -182,13 +182,35 @@ class KidsPlayHud {
     if (robots) burst.classList.add("robots");
     let ico = svg(good ? spec.progress : "star");
     if (good && garden) {
+      // same celebration component as Robotfältet: confetti, a glow behind the reward, one big reward and TRÄFF!
       let conf = "";
-      const cols = ["#ffd329", "#ff5fa2", "#2fd3c6", "#fff6bc", "#ff8a3d", "#b6f44c"];
-      for (let i = 0; i < 26; i++) {
-        const a = (i / 26) * Math.PI * 2, r = 150 + ((i * 37) % 190);
-        conf += '<b style="left:' + Math.round(Math.cos(a) * r * 1.6) + 'px;top:' + Math.round(Math.sin(a) * r * 0.8) + 'px;background:' + cols[i % cols.length] + ';transform:rotate(' + (i * 47) + 'deg)"></b>';
+      const cols = ["#FF528F", "#FFD324", "#21D9D1"];
+      for (let i = 0; i < 30; i++) {
+        const a = i * 2.39996;
+        const rx = 25 + ((i * 7) % 18) * 1.0;
+        const x = Math.cos(a) * rx * 1.62;
+        const y = Math.sin(a) * (rx * 0.72);
+        const size = 1.5 + (i % 4) * 0.5;
+        conf += '<b style="left:' + x.toFixed(2) + 'vh;top:' + y.toFixed(2) + 'vh;width:' + (size * 0.65).toFixed(2) + 'vh;height:' + size.toFixed(2) + 'vh;background:' + cols[i % cols.length] + ';transform:rotate(' + (i * 47) + 'deg)"></b>';
       }
-      ico = '<div class="kph-confetti">' + conf + '</div><div class="kph-sun"></div><div class="kph-star3d">' + svg("star") + '</div>';
+      const pts: string[] = [];
+      for (let k = 0; k < 10; k++) {
+        const r = k % 2 === 0 ? 46 : 22.5;
+        const a = -Math.PI / 2 + k * Math.PI / 5;
+        pts.push((50 + Math.cos(a) * r).toFixed(2) + "," + (53 + Math.sin(a) * r).toFixed(2));
+      }
+      const star = '<svg viewBox="0 0 100 98" width="100%" height="100%" aria-hidden="true"><defs><radialGradient id="kphGardenStar" cx="35%" cy="28%" r="75%"><stop offset="0" stop-color="#FFF4A1"/><stop offset=".48" stop-color="#FFC928"/><stop offset="1" stop-color="#FF931E"/></radialGradient></defs>' +
+        '<polygon points="' + pts.join(" ") + '" fill="url(#kphGardenStar)" stroke="#173052" stroke-width="4.3" stroke-linejoin="round"/>' +
+        '<ellipse cx="42" cy="49" rx="3.2" ry="4.3" fill="#173052"/><ellipse cx="58" cy="49" rx="3.2" ry="4.3" fill="#173052"/>' +
+        '<circle cx="43" cy="47.6" r="1.1" fill="#fff"/><circle cx="59" cy="47.6" r="1.1" fill="#fff"/>' +
+        '<ellipse cx="35.5" cy="56" rx="3.6" ry="2.2" fill="#FF8290"/><ellipse cx="64.5" cy="56" rx="3.6" ry="2.2" fill="#FF8290"/>' +
+        '<path d="M42 56 Q50 68 58 56 Z" fill="#173052" stroke="#173052" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+      ico = '<div class="kph-confetti garden">' + conf + '</div><div class="kph-star3d">' + star + '</div>';
+      for (const old of Array.from(this.root.querySelectorAll(".kph-dim"))) old.remove();
+      const dim = document.createElement("div");
+      dim.className = "kph-dim";
+      this.root.insertBefore(dim, this.root.firstChild);
+      window.setTimeout(() => dim.remove(), 1050);
     }
     if (good && robots) {
       let conf = "";
@@ -203,7 +225,7 @@ class KidsPlayHud {
     if (good && (garden || robots)) {
       burst.classList.add("clean");
       burst.style.left = Math.round(W * 0.5) + "px";
-      burst.style.top = Math.round(H * (garden ? 0.40 : 0.56)) + "px";
+      burst.style.top = Math.round(H * (garden ? 0.43 : 0.56)) + "px";
       this.ringHiddenUntil = performance.now() + 1900;
       this.ring.style.display = "none";
     }

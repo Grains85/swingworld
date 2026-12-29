@@ -1266,3 +1266,19 @@ body[data-mode="garden-adventure"] #kph .kph-ring {
 @keyframes kphSunTurn { from { transform: rotate(0deg); opacity: 1; } 80% { opacity: 1; } to { transform: rotate(24deg); opacity: 0; } }
 #kph .kph-burst.clean.robots .kph-rays { animation: kphSunTurn 1.9s linear forwards; z-index: 0; }
 #kph .kph-burst.clean.robots .kph-burst-ico, #kph .kph-burst.clean.robots .kph-burst-word { z-index: 1; }
+
+/* R14 Garden celebration: same component as Robotfältet, large smiling star, soft glow, centred confetti */
+#kph .kph-dim { position: fixed; inset: 0; background: rgba(0,0,0,.25); pointer-events: none; animation: kphDim 1s linear forwards; }
+@keyframes kphDim { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+#kph .kph-burst.clean.garden { isolation: isolate; }
+#kph .kph-burst.clean.garden .kph-rays { top: 0; left: 0; z-index: 0; animation: kphGardenGlow 1.9s linear forwards; }
+#kph .kph-burst.clean.garden .kph-rays i { display: none; }
+#kph .kph-burst.clean.garden .kph-rays::before { content: ""; position: absolute; left: -24vh; top: -24vh; width: 48vh; height: 48vh; border-radius: 50%;
+  background: radial-gradient(circle closest-side, rgba(255,244,161,.98) 0%, rgba(255,211,58,.85) 35%, rgba(255,194,40,.45) 65%, rgba(255,194,40,0) 100%); }
+@keyframes kphGardenGlow { 0% { opacity: 0; } 10%, 80% { opacity: 1; } 100% { opacity: 0; } }
+#kph .kph-burst.clean.garden .kph-burst-ico { left: -14.5vh; top: -14vh; width: 29vh; height: 28vh; z-index: 1; }
+#kph .kph-burst.clean.garden .kph-confetti.garden { left: 14.5vh; top: 14vh; z-index: 2; }
+#kph .kph-burst.clean.garden .kph-confetti.garden b { border: .2vh solid rgba(23,48,82,.35); box-sizing: border-box; border-radius: .35vh; }
+#kph .kph-burst.clean.garden .kph-star3d { z-index: 1; }
+#kph .kph-burst.clean.garden .kph-burst-word { top: 22vh; left: 0; z-index: 3; font-size: 8vh; line-height: 8vh; margin-top: -4vh; color: #fff; }
+body[data-mode="garden-adventure"] #kph .kph-ring { border-width: .9vh; }

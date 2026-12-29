@@ -293,6 +293,7 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
 
     for (const cs of [-1, 1]) {
       const crossing = new THREE.Group();
+      crossing.name = "train-crossing";
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 4.4, 8), trimMat);
       post.position.y = 2.2;
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.65, 8), redTimber);

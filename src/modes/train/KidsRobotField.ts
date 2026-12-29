@@ -1,14 +1,15 @@
 import * as THREE from "three";
+import { KidsBall } from "./kidsBall";
 import { buildRobot } from "./rescuedCrew";
 import type { TrainWorld } from "./TrainWorld";
 
 /** Screen placement of the five kids robots: left/right, feet, height (fractions of the frame). */
 const SLOTS: readonly (readonly [number, number, number])[] = [
   [0.5, 0.66, 0.36],
-  [0.27, 0.59, 0.21],
-  [0.73, 0.59, 0.21],
-  [0.13, 0.55, 0.16],
-  [0.87, 0.55, 0.16],
+  [0.27, 0.59, 0.168],
+  [0.73, 0.59, 0.168],
+  [0.13, 0.55, 0.128],
+  [0.87, 0.55, 0.128],
 ];
 
 /** Daylight toy-railway look for Robotfältet in kids mode. Everything is restored when switched off. */
@@ -17,6 +18,10 @@ export class KidsRobotField {
   private readonly root = new THREE.Group();
   private readonly chest = new THREE.Group();
   private readonly shadow: THREE.Mesh;
+  private readonly ball: KidsBall;
+  private readonly eyes = new THREE.Group();
+  private readonly crossings = new Set<THREE.Object3D>();
+  private botsOriginal: THREE.Material | null = null;
   private readonly strip: THREE.Mesh;
   private readonly fallback = new THREE.Group();
   private readonly materials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
@@ -53,6 +58,21 @@ export class KidsRobotField {
       return mesh;
     };
     this.chest.name = "kids-robot-chest";
+    this.ball = new KidsBall(world.scene);
+    this.eyes.name = "kids-robot-eyes";
+    for (const side of [-1, 1]) {
+      const rim = disc(0.105, 0x10213d, 0);
+      rim.scale.set(1, 1.08, 1);
+      rim.position.x = side * 0.155;
+      const eye = disc(0.084, 0x67f5ff, 0.01);
+      eye.scale.set(1, 1.08, 1);
+      eye.position.x = side * 0.155;
+      const pupil = disc(0.041, 0x123b62, 0.02);
+      pupil.position.set(side * 0.155, -0.005, 0.02);
+      const spark = disc(0.022, 0xffffff, 0.03);
+      spark.position.set(side * 0.155 - 0.02, 0.032, 0.03);
+      this.eyes.add(rim, eye, pupil, spark);
+    }
     this.chest.add(
       disc(0.365, 0x10213d, 0.000),
       disc(0.345, 0xf25444, 0.006),
@@ -78,7 +98,7 @@ export class KidsRobotField {
       const r = buildRobot(look as unknown as Parameters<typeof buildRobot>[0]);
       this.fallback.add(r.root);
     }
-    this.root.add(this.chest, this.shadow, this.strip, this.fallback);
+    this.root.add(this.chest, this.eyes, this.shadow, this.strip, this.fallback);
     world.scene.add(this.root);
   }
 
@@ -196,6 +216,19 @@ export class KidsRobotField {
     const mat = w.swarm.bots.material as THREE.MeshStandardMaterial;
     mat.metalness = 0.18;
     mat.roughness = 0.55;
+    const pale = mat.clone();
+    pale.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute float kidsSide;\nvarying float vKidsSide;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvKidsSide = kidsSide;");
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying float vKidsSide;")
+        .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.72, 0.78), vKidsSide * 0.48);");
+    };
+    pale.customProgramCacheKey = () => "kids-robot-pale-sides";
+    this.botsOriginal = mat;
+    this.clones.push(pale);
+    w.swarm.bots.material = pale;
     this.root.visible = true;
   }
 
@@ -228,16 +261,20 @@ export class KidsRobotField {
     mat.metalness = 0.62;
     mat.roughness = 0.34;
     this.root.visible = false;
+    if (this.botsOriginal) { w.swarm.bots.material = this.botsOriginal as THREE.MeshStandardMaterial; this.botsOriginal = null; }
+    for (const c of this.crossings) c.visible = true;
+    this.crossings.clear();
   }
 
   apply(on: boolean, camera: THREE.PerspectiveCamera): THREE.Vector3 | null {
-    if (!on) { this.disable(); return null; }
+    if (!on) { this.disable(); this.ball.update(false, this.world.energy, camera, false, 0); return null; }
     if (!this.on) this.enable();
     const w = this.world;
     camera.updateMatrixWorld();
     w.scene.updateMatrixWorld();
     w.scene.traverse((o) => {
       if (o.name === "train-headlight-beam" || o.name === "train-water-reticle" || o.name === "train-guide-strip") o.visible = false;
+      if (o.name === "train-crossing") { this.crossings.add(o); o.visible = false; }
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh && !Array.isArray(mesh.material) && (mesh.material as THREE.MeshBasicMaterial).wireframe) o.visible = false;
     });
@@ -248,8 +285,13 @@ export class KidsRobotField {
     this.chest.visible = !!active;
     this.shadow.visible = !!active;
     this.strip.visible = !!active;
+    this.eyes.visible = !!active;
+    const tee = w.train.getObjectByName("tee");
+    this.ball.update(true, w.energy, camera, !!tee?.visible, -0.46);
     let chest: THREE.Vector3 | null = null;
     if (active) {
+      this.eyes.position.set(active.x, active.y + 0.36 * scale, active.z + 0.43 * scale);
+      this.eyes.scale.setScalar(scale);
       // in front of the robot's own glowing reactor, which would otherwise wash the bullseye out
       chest = new THREE.Vector3(active.x, active.y - 0.12 * scale, active.z + 0.46 * scale);
       this.chest.position.copy(chest);
