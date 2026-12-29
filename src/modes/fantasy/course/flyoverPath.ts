@@ -465,7 +465,7 @@ function speedProfile(pts: P3[], cum: number[]): SpeedProf {
     const lu = Math.hypot(ux, uy, uz) || 1, lw = Math.hypot(wx, wy, wz) || 1;
     const cosang = Math.min(1, Math.max(-1, (ux * wx + uy * wy + uz * wz) / (lu * lw)));
     const kappa = Math.acos(cosang) / ((lu + lw) / 2);
-    if (kappa > kmax) { kmax = kappa; (globalThis as any).ki = i; }
+    if (kappa > kmax) { kmax = kappa; }
     if (kappa > 1e-6) v[i] = Math.min(v[i], Math.sqrt(A_LAT / kappa));
   }
   // spread low limits to neighbours so the limit itself changes gently
@@ -499,9 +499,6 @@ function speedProfile(pts: P3[], cum: number[]): SpeedProf {
     for (let i = 0; i <= N; i++) { t[i] *= k; v[i] /= k; }
     T = Tmin;
   }
-  if (process.env.FLYDBG) { let q=''; for (let i=0;i<=N;i++){ const a=P[Math.max(0,i-2)], b=P[i], c=P[Math.min(N,i+2)]; const u=[b.x-a.x,b.y-a.y,b.z-a.z], w=[c.x-b.x,c.y-b.y,c.z-b.z]; const lu=Math.hypot(...u)||1, lw=Math.hypot(...w)||1; const k=Math.acos(Math.min(1,Math.max(-1,(u[0]*w[0]+u[1]*w[1]+u[2]*w[2])/(lu*lw))))/((lu+lw)/2); q+=`${s_[i].toFixed(0)}:${k.toFixed(3)} `; } console.log('kap', q); }
-  if (process.env.FLYDBG) console.log('vmid', v.slice(2, N-1).map(x=>x.toFixed(1)).join(' '));
-  if (process.env.FLYDBG) console.log('ki', (globalThis as any).ki, 'vi', v[(globalThis as any).ki].toFixed(2), 'kmax', kmax.toFixed(4), 'N', N, 'ds', ds.toFixed(3));
   // monotone cubic (Fritsch-Carlson) tangents: smooth speed, no overshoot
   const m = new Array<number>(N + 1).fill(0);
   const dl: number[] = [];
@@ -612,7 +609,6 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
 
   // timing: arc-length speed profile, rest to rest, within speed, tangential and lateral acceleration limits
   const prof = speedProfile(dense, cum);
-  if (process.env.FLYDBG) { let l = ''; for (let i = 0; i < prof.v.length; i += 2) l += `${prof.s[i].toFixed(0)}:${prof.v[i].toFixed(1)} `; console.log(l); }
   const legS = prof.T;
   const holdS = 1.6;
   const flyHome = 2 * legS + holdS <= 25;
@@ -628,7 +624,7 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
     let d: number;
     if (t <= legS) d = profileAt(prof, t);
     else if (t <= legS + holdS) d = L;
-    else if (flyHome) { d = profileAt(prof, legS - (t - legS - holdS)); if (process.env.FLYDBG && i % 30 === 0) console.log('ret', i, t.toFixed(2), (t - legS - holdS).toFixed(2), d.toFixed(1), prof.T.toFixed(2), legS.toFixed(2)); }
+    else if (flyHome) { d = profileAt(prof, legS - (t - legS - holdS)); }
     else d = L;
     const p = arcAt(dense, cum, d);
     pos.push([p.x, p.y, p.z]);
