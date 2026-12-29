@@ -986,8 +986,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const teeCamZ = this.spec.mechanic === "tnt-globe-500" ? 16.5 : isMobsView ? 16.0 : isPyrView ? 16.5 : this.spec.stageId === "bomb-01-cabin" ? 15.8 : 12.5;
       const heroCamX = this.spec.stageId === "bomb-01-cabin" ? -7.8 : 0;
       const heroCamZOff = this.spec.stageId === "bomb-01-cabin" ? -5.8 : 0;
-      targetPos.set(this.spec.teePos[0] + heroCamX - Math.sin(this.aimYaw) * 4.5, teeCamY, this.spec.teePos[2] + teeCamZ + heroCamZOff);
-      targetLook.set(lookX + (this.spec.stageId === "bomb-01-cabin" ? 0.8 : 0), this.spec.mechanic === "tnt-globe-500" ? 20 : isPyrView ? 11.0 : isMobsView ? 4.8 : this.spec.stageId === "bomb-01-cabin" ? 7.4 : 6.5, lookZ);
+      if (this.spec.stageId === "bomb-01-cabin") {
+        // Closer hero framing: lodge ~50-55 % of frame width, less sky and foreground lawn.
+        targetPos.set(-2.6 - Math.sin(this.aimYaw) * 4.5, 3.9, -30.6);
+      } else {
+        targetPos.set(this.spec.teePos[0] + heroCamX - Math.sin(this.aimYaw) * 4.5, teeCamY, this.spec.teePos[2] + teeCamZ + heroCamZOff);
+      }
+      targetLook.set(lookX + (this.spec.stageId === "bomb-01-cabin" ? 0.8 : 0), this.spec.mechanic === "tnt-globe-500" ? 20 : isPyrView ? 11.0 : isMobsView ? 4.8 : this.spec.stageId === "bomb-01-cabin" ? 8.6 : 6.5, lookZ);
     }
 
     const lerpRate = Math.min(1, dt * (this.epicCamActive ? 2.5 : 5.5));

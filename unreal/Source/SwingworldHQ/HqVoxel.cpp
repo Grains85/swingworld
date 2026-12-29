@@ -1063,8 +1063,8 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	}
 	else if (Packet.Key.Contains(TEXT("bomb-01-cabin")))
 	{
-		DefaultCamPos = Hq::ToUnreal(-4.6, Packet.Tee.Y + 4.3, Packet.Tee.Z - 8.8);
-		DefaultCamLook = Hq::ToUnreal(0.3, 7.6, -60.0);
+		DefaultCamPos = Hq::ToUnreal(-2.6, 3.9, -30.6);
+		DefaultCamLook = Hq::ToUnreal(0.3, 8.6, -60.0);
 	}
 	else
 	{

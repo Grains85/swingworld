@@ -410,7 +410,7 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
     fogHex: skyPreset.fogHex,
     groundHex: isIce ? 0xeaf4ff : isDesert ? 0xf2d16b : isVolcano ? 0x4b515c : 0x3eb836,
     waterLevel: -4,
-    teePos: [0, 0.25, 0],
+    teePos: meta.id === "bomb-01-cabin" ? [0, 0.25, -21.7] : [0, 0.25, 0],
     targetPos,
     mechanic: meta.mechanic,
     epicCamPos,
