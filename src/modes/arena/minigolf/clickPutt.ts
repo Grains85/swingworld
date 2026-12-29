@@ -231,12 +231,17 @@ function searchClickPutt(hole: Hole, x: number, z: number, tx: number, tz: numbe
   let lo = 0.3, hi = MAX_SPEED;
   let q = consider(estimated);
   const good = (tolerance: number): boolean => (best as Trial | null) !== null && (best as Trial).distance <= tolerance;
-  // A putt rolling back down a slope can look underpowered at rest.
-  // Try nearby strengths before widening the search, within the same time budget.
+  // If the shot reached the slope but rolled back, more strength can
+  // increase the miss. Find the strongest putt that still holds its line
+  // before spending the remaining time searching beyond the slope.
   if (!good(0.08) && q.peak >= dist - 0.1 && q.progress < q.peak - 0.04 && q.o.state === "rest") {
-    for (const delta of [0.01, -0.01, 0.02, -0.02, 0.03, -0.03, 0.045, -0.045]) {
-      const nearby = consider(estimated + delta);
-      if (nearby.distance <= 0.08) return save({ heading, speed: nearby.speed });
+    let rollsBack = q.speed;
+    let holds = 0.3;
+    for (let i = 0; i < 7; i++) {
+      const probe = consider((holds + rollsBack) / 2);
+      if (probe.distance <= 0.08) return save({ heading, speed: probe.speed });
+      if (probe.peak - probe.progress > 0.015 || probe.o.state !== "rest") rollsBack = probe.speed;
+      else holds = probe.speed;
     }
   }
 

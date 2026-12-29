@@ -8,6 +8,9 @@ CI 52626278033 passed all three jobs at 981b68c. At 158550f the local build, min
 The exact-trajectory shortcut can choose different lofts and speeds. An additional
 4 m/s crosswind trial (dirRad = pi/2) improved from 28 to 32 of 34 within 30 cm.
 It still fails at projected (25, -100), 1.81 m from the picked spot in both versions.
+CI 52628563426 then reproduced a 0.45 m uphill miss under load. A binary search for
+the onset of rollback now finds a 0.25 m miss by the fourth trial. A new deterministic
+budget regression in miniGolfTest fails at 981b68c and passes locally, as do five click runs.
 No accuracy or time limits changed. This does not clear visual blocks.
 
 ## On main
