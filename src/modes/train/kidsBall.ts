@@ -12,7 +12,7 @@ export class KidsBall {
     this.halo.visible = !on;
   }
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, garden = false) {
     this.group.name = "kids-white-ball";
     this.group.visible = false;
     const c = document.createElement("canvas");
@@ -33,11 +33,11 @@ export class KidsBall {
     const b = document.createElement("canvas");
     b.width = b.height = 128;
     const y = b.getContext("2d")!;
-    y.beginPath(); y.arc(64, 64, 61, 0, Math.PI * 2); y.closePath();
+    y.beginPath(); y.arc(64, 64, garden ? 60.5 : 61, 0, Math.PI * 2); y.closePath();
     const g = y.createRadialGradient(46, 40, 4, 64, 64, 62);
     g.addColorStop(0, "#ffffff"); g.addColorStop(0.62, "#ffffff"); g.addColorStop(0.88, "#e8edf3"); g.addColorStop(1, "#c3ccda");
     y.fillStyle = g; y.fill();
-    y.lineWidth = 3; y.strokeStyle = "#8a6a2a"; y.stroke();
+    y.lineWidth = garden ? 4 : 3; y.strokeStyle = garden ? "#10213d" : "#8a6a2a"; y.stroke();
     y.save(); y.clip();
     for (let row = -3; row <= 3; row++) for (let col = -3; col <= 3; col++) {
       const px = 64 + col * 18 + (row % 2 ? 9 : 0), py = 64 + row * 17;

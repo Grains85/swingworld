@@ -1672,3 +1672,49 @@ body[data-profile="kids"]:is([data-mode="garden-adventure"], [data-mode="robotfa
 body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-ring {
   display: none !important; animation: none;
 }
+
+/* R18: one navy capsule for the picture instructions and progress. */
+#kph .kph-capsule { display: contents; }
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-capsule.kph-capsule {
+  position: fixed; top: 1.8vh; left: 54%; transform: translateX(-50%);
+  display: inline-flex; align-items: center; justify-content: center; gap: 2.2vh;
+  box-sizing: border-box; height: 8.6vh; padding: 0 3vh;
+  background: rgba(25,57,88,.84); border: .25vh solid rgba(255,255,255,.65);
+  border-radius: 999px; box-shadow: 0 .4vh .8vh rgba(10,24,45,.28);
+}
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-capsule > .kph-goal.kph-goal {
+  position: relative; inset: auto; top: auto; left: auto; right: auto; bottom: auto;
+  transform: none; width: auto; height: 6.6vh; min-width: 0; max-width: none;
+  margin: 0; padding: 0; border: 0; background: none; box-shadow: none;
+  animation: none;
+}
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-capsule > .kph-goal .kph-goal-ico {
+  width: 23.2vh; height: 6.6vh; flex: 0 0 23.2vh; gap: 1.7vh; filter: none;
+}
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-capsule > .kph-goal .kph-pic-part,
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-capsule > .kph-goal .kph-pic-arrow {
+  width: 6.6vh; height: 6.6vh; flex: 0 0 6.6vh;
+}
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-capsule > .kph-prog.kph-prog {
+  position: relative; inset: auto; top: auto; left: auto; right: auto; bottom: auto;
+  transform: none; width: auto; height: 6vh; min-width: 0; max-width: none;
+  margin: 0; padding: 0 0 0 2.2vh; gap: 1.1vh;
+  border: 0; border-left: .2vh solid rgba(255,255,255,.4); border-radius: 0;
+  background: none; box-shadow: none; animation: none;
+}
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-capsule .kph-prog .kph-slot.kph-slot {
+  width: 6vh; height: 6vh; min-width: 0; min-height: 0; flex: 0 0 6vh; opacity: 1;
+}
+body.kph-celebrating[data-profile="kids"][data-mode-kind="minigame"] #kph .kph-capsule.kph-capsule {
+  visibility: hidden; opacity: 0; pointer-events: none;
+}
+
+/* R18: smaller supporting reward stars and a clearer result word. */
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-reward-star { width: 9vh; height: 9vh; margin-top: 0; }
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-reward-star.b { width: 11.25vh; height: 11.25vh; }
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-reward-stars.kph-reward-stars { width: 34vh; }
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
+  left: 0; top: 46vh; font-size: 7vh; line-height: 7vh; white-space: nowrap;
+}
+@keyframes kphR18Confetti { 0%, 100% { opacity: 0; } 10%, 86% { opacity: 1; } }
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-confetti.garden { animation: kphR18Confetti 1.9s ease-out forwards; }

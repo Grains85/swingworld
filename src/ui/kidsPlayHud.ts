@@ -184,6 +184,12 @@ class KidsPlayHud {
       '<div class="kph-ring"></div>' +
       '<div class="kph-fx"></div>' +
       '<button type="button" class="kph-bd" title="Slagdata" aria-label="Slagdata"><svg viewBox="0 0 64 64" width="60%" height="60%"><rect x="8" y="34" width="12" height="22" rx="3" fill="#fff"/><rect x="26" y="20" width="12" height="36" rx="3" fill="#ffd83d"/><rect x="44" y="8" width="12" height="48" rx="3" fill="#fff"/></svg></button>';
+    const capsule = document.createElement("div");
+    capsule.className = "kph-capsule";
+    const goal = this.root.querySelector(".kph-goal")!;
+    const progress = this.root.querySelector(".kph-prog")!;
+    this.root.insertBefore(capsule, goal);
+    capsule.append(goal, progress);
     this.connection.className = "kph-connection";
     this.connection.title = "Launch Monitor frånkopplad";
     this.connection.setAttribute("aria-label", "Launch Monitor frånkopplad");
@@ -303,15 +309,13 @@ class KidsPlayHud {
       const random = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
       const spots: [number, number][] = [];
       for (let tries = 0; tries < 5000 && spots.length < 40; tries++) {
-        const x = .035 + random() * .93, y = .035 + random() * .93;
-        // confetti stays in the outer quarter of the screen
-        if (x > .235 && x < .765 && y > .235 && y < .765) continue;
+        const side = spots.length % 2;
+        const x = side === 0 ? .025 + random() * .245 : .730 + random() * .245;
+        const y = .035 + random() * .93;
         if (x < .22 && y < .15) continue;
         if (Math.hypot((x - .50) * W, (y - .33) * H) < H * .23) continue;
-        if (Math.abs(x - .76) * W < H * .20 && y > .27 && y < .64) continue;
-        if (this.mode !== "garden-adventure" && Math.abs(x - .665) * W < H * .24 && y > .10 && y < .62) continue;
-        if (Math.abs(x - .495) * W < H * .27 && y > .54 && y < .86) continue;
-        if (spots.some(([px, py]) => Math.hypot((px - x) * W, (py - y) * H) < H * .065)) continue;
+        if (Math.abs(x - .76) * W < H * .14 && y > .29 && y < .61) continue;
+        if (spots.some(([px, py]) => Math.hypot((px - x) * W, (py - y) * H) < H * .055)) continue;
         spots.push([x, y]);
       }
       spots.forEach(([fx, fy], i) => {

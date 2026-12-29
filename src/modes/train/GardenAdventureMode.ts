@@ -1752,8 +1752,8 @@ export class GardenAdventureMode implements GameMode {
     if (!this.kidsLaneArt) {
       const g = new THREE.Group();
       g.name = "kids-garden-lane-art";
-      const ivory = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false, transparent: true, opacity: 1, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
-      const edge = new THREE.MeshBasicMaterial({ color: 0x176453, toneMapped: false, fog: false, transparent: true, opacity: 1, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+      const ivory = new THREE.MeshBasicMaterial({ color: 0xfffce0, toneMapped: false, fog: false, transparent: true, opacity: 1, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+      const edge = new THREE.MeshBasicMaterial({ color: 0x10213d, toneMapped: false, fog: false, transparent: true, opacity: 1, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
       const make = (pts: number[][]) => {
         const shape = new THREE.Shape();
         pts.forEach(([x, y], i) => { if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y); });
@@ -1776,31 +1776,58 @@ export class GardenAdventureMode implements GameMode {
       }
       this.scene.add(g);
       this.kidsLaneArt = g;
+      window.addEventListener("pointerdown", this.onKidsLanePointer, true);
     }
     const g = this.kidsLaneArt;
     g.visible = this.phase === "ready" || this.phase === "flight";
     const cam = this.camera;
     cam.updateMatrixWorld();
+    const now = performance.now();
+    if (this.phase !== "ready") this.kidsLaneAimedAt = -1;
+    const aiming = this.kidsLaneAimedAt >= 0 && this.phase === "ready";
     for (const o of g.children) {
       const i = o.userData.chev as number;
       // three solid ivory arrows along the centre line, between the ball and the zombie
-      const sy = [0.78, 0.73, 0.68][i];
+      const phase = (((now - this.kidsLaneAimedAt) / 650 - i / 3) % 1 + 1) % 1;
+      const wave = aiming ? Math.pow(.5 + .5 * Math.cos(phase * Math.PI * 2), 2) : 0;
+      const sy = [0.789, 0.739, 0.689][i];
       const sx = 0.5;
       const depth = 8 + i * 0.7;
       const viewH = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth;
       o.position.copy(cam.localToWorld(new THREE.Vector3((sx * 2 - 1) * viewH * cam.aspect / 2, (1 - sy * 2) * viewH / 2, -depth)));
       o.quaternion.copy(cam.quaternion);
-      o.scale.set(viewH * 0.040 / 1.48, viewH * 0.040 / 1.48, 1);
-      // light up from the ball towards the target
-      const pulse = ((performance.now() / 1000 * 2.2) % 3);
-      const distance = (pulse - i + 3) % 3;
-      const lit = distance < 1 ? 1 : Math.max(0, 1 - Math.min(distance, 3 - distance)) ;
+      o.scale.set(viewH * 0.050 / 1.48, viewH * 0.050 / 1.48, 1);
+      // a light runs from the ball towards the target when aiming
       const fill = (o.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial;
-      fill.color.set(0xd5e8df).lerp(new THREE.Color(0xffffff), distance < 1.0 ? 1 : lit);
-      fill.opacity = distance < 1.0 ? 1 : 0.78;
+      fill.color.set(0xfffce0);
+      if (aiming) fill.color.set(0xe9c75f).lerp(new THREE.Color(0xfffce0), wave);
+      fill.opacity = 1;
       o.visible = true;
     }
+    const bull = this.kidsLead?.group.getObjectByName("kids-chest-bullseye");
+    if (bull) {
+      let rim = bull.getObjectByName("kids-garden-outer-pulse") as THREE.Mesh | undefined;
+      if (!rim) {
+        rim = new THREE.Mesh(new THREE.RingGeometry(.97, 1.08, 64), new THREE.MeshBasicMaterial({
+          color: 0xffdf83, transparent: true, opacity: .9, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide,
+        }));
+        rim.name = "kids-garden-outer-pulse";
+        rim.position.z = .006;
+        rim.renderOrder = 5;
+        rim.raycast = () => {};
+        bull.add(rim);
+      }
+      const phase = (now / 1300) % 1;
+      rim.visible = this.phase === "ready";
+      rim.scale.setScalar(1 + .12 * phase);
+      (rim.material as THREE.MeshBasicMaterial).opacity = .95 * (1 - phase);
+    }
   }
+
+  private kidsLaneAimedAt = -1;
+  private readonly onKidsLanePointer = (e: PointerEvent): void => {
+    if (e.target instanceof HTMLCanvasElement && !e.shiftKey && this.phase === "ready") this.kidsLaneAimedAt = performance.now();
+  };
 
   private buildKidsProps(): void {
     if (this.kidsProps) return;
@@ -1970,7 +1997,7 @@ export class GardenAdventureMode implements GameMode {
       this.hero.group.visible = this.hero.group.userData.kidsWasVisible !== false;
       delete this.hero.group.userData.kidsHidden;
     }
-    if (!this.kidsBall && kids) this.kidsBall = new KidsBall(this.scene);
+    if (!this.kidsBall && kids) this.kidsBall = new KidsBall(this.scene, true);
     this.kidsBall?.update(kids, this.ball, this.camera, this.phase === "ready", 0.15);
     this.kidsBall?.setGardenShadow(kids && this.phase === "ready");
     if (kids && this.kidsBall && this.phase === "ready") {
@@ -1981,7 +2008,7 @@ export class GardenAdventureMode implements GameMode {
       const viewH = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * -local.z;
       local.y = Math.min(local.y, (1 - 2 * 0.862) * viewH / 2);
       this.kidsBall.group.position.copy(cam.localToWorld(local));
-      this.kidsBall.group.scale.multiplyScalar(0.07 / (0.05 * 122 / 128));
+      this.kidsBall.group.scale.multiplyScalar(0.08 / (0.05 * 125 / 128));
     }
     this.placeKidsCelebration(kids);
     this.placeKidsMiddleLight(kids);
@@ -2121,6 +2148,7 @@ export class GardenAdventureMode implements GameMode {
   }
 
   dispose(): void {
+    window.removeEventListener("pointerdown", this.onKidsLanePointer, true);
     this.kidsMiddleLight?.remove();
     this.kidsMiddleLight = null;
     this.kidsBall?.dispose();
