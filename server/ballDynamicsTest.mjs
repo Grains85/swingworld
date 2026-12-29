@@ -134,7 +134,11 @@ assert.equal(R.strokeCapOverPar(true), 4);
 assert.equal(R.strokeCapOverPar(false), 5);
 R.setRoundSetup({ strokeCap: 3, mulligans: false, characters: false, timeOfDay: "morning", timeOfDayPicked: true });
 assert.equal(R.strokeCapOverPar(false), 3);
-assert.deepEqual([R.getRoundSetup().mulligans, R.getRoundSetup().characters, R.getRoundSetup().timeOfDay], [false, false, "morning"]);
+assert.deepEqual([R.getRoundSetup().mulligans, R.getRoundSetup().characters, R.getRoundSetup().timeOfDay], [false, false, "day"], "retired morning setting falls back to midday");
+for (const timeOfDay of ["day", "afternoon", "soft"]) {
+  R.setRoundSetup({ timeOfDay, timeOfDayPicked: true });
+  assert.equal(R.getRoundSetup().timeOfDay, timeOfDay);
+}
 R.setRoundSetup({ strokeCap: 99, timeOfDay: "midnight" });
 assert.equal(R.getRoundSetup().strokeCap, "auto", "an unknown stroke cap falls back to auto");
 assert.equal(R.getRoundSetup().timeOfDay, "day", "a time of day that does not exist falls back to the default");

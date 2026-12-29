@@ -33,6 +33,7 @@ import { STORY_STAGES, buildStoryStage } from "./storyStages";
 import { BOMB_LEVELS, buildBombLevel } from "./bombLevels";
 import { applyBombTargetScale, assistKidsBombBall, bombTargetScale } from "./bombTargetScale";
 import { RANGE_MODES, buildRangeMode } from "./rangeModes";
+import { spotUnderClick, solveClickLaunch, type ClickLaunch, type ClickTrace } from "../../shared/clickAim";
 
 type Phase = "ready" | "flight" | "charging" | "detonating" | "stageClear";
 
@@ -291,6 +292,119 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.ctx.showStats(null);
   }
 
+
+  // ---- Shift + click: the ball goes to the clicked spot (shared clickAim) ----
+  clickTarget(event: PointerEvent): { x: number; y: number; z: number } | null {
+    if (this.phase !== "ready") return null;
+    const spot = spotUnderClick(event, this.camera, {
+      surfaces: [this.worldGroup, this.mobGroup],
+      ground: 0,
+      ball: { x: this.spec.teePos[0], z: this.spec.teePos[2] },
+      reach: 290,
+    });
+    return { x: spot.x, y: spot.y, z: spot.z };
+  }
+
+  /** Runs this mode's own flight step (same integration, bounces and block hits as stepFlight) without touching the game. */
+  private simulateClick(v: ClickLaunch, target: { x: number; y: number; z: number }): ClickTrace {
+    const b = { x: this.spec.teePos[0], y: this.spec.teePos[1] + 0.1, z: this.spec.teePos[2], vx: v.vx, vy: v.vy, vz: v.vz };
+    const ballR = this.spec.mechanic === "wrecking-ball" ? 2.1 : 1.05;
+    const wreck = this.spec.mechanic === "wrecking-ball";
+    const dt = 1 / 60;
+    const subDt = dt / 3;
+    const drag = Math.exp(-0.14 * subDt);
+    let flightTime = 0;
+    let impact: { x: number; y: number; z: number } | null = null;
+    let closest = { x: b.x, y: b.y, z: b.z };
+    let closestDist = Infinity;
+    const broken = new Set<number>();
+    // the same voxel test as before, but only the voxels in the 4 m cell around the ball are looked at
+    const CELL = 4;
+    const grid = new Map<number, number[]>();
+    const key = (cx: number, cz: number) => (cx + 4096) * 8192 + (cz + 4096);
+    for (let i = 0; i < this.spec.voxels.length; i++) {
+      const vx = this.spec.voxels[i];
+      if (!vx.alive || !(vx.flags & VOXEL_FLAG_DESTRUCTIBLE)) continue;
+      const ex = vx.sx * 0.5 + ballR, ez = vx.sz * 0.5 + ballR;
+      for (let cx = Math.floor((vx.x - ex) / CELL); cx <= Math.floor((vx.x + ex) / CELL); cx++)
+        for (let cz = Math.floor((vx.z - ez) / CELL); cz <= Math.floor((vx.z + ez) / CELL); cz++) {
+          const k = key(cx, cz);
+          let list = grid.get(k);
+          if (!list) grid.set(k, (list = []));
+          list.push(i);
+        }
+    }
+    for (let frame = 0; frame < 60 * 10; frame++) {
+      flightTime += dt;
+      for (let s = 0; s < 3; s++) {
+        b.vy -= 9.81 * subDt;
+        b.vx *= drag;
+        b.vz *= drag;
+        b.x += b.vx * subDt;
+        b.y += b.vy * subDt;
+        b.z += b.vz * subDt;
+        const near = grid.get(key(Math.floor(b.x / CELL), Math.floor(b.z / CELL)));
+        for (let q = 0; near && q < near.length; q++) {
+          const i = near[q]!;
+          const vx = this.spec.voxels[i];
+          if (broken.has(i)) continue;
+          if (Math.abs(b.x - vx.x) <= vx.sx * 0.5 + ballR && Math.abs(b.y - vx.y) <= vx.sy * 0.5 + ballR && Math.abs(b.z - vx.z) <= vx.sz * 0.5 + ballR) {
+            if (!impact) impact = { x: b.x, y: b.y, z: b.z };
+            broken.add(i);
+            if (wreck) {
+              b.vx *= 0.94;
+              b.vz *= 0.94;
+              b.vy *= 0.95;
+            } else if (this.spec.mechanic !== "range-aerial") {
+              b.vx *= 0.55;
+              b.vz *= 0.55;
+              b.vy = Math.max(2, Math.abs(b.vy) * 0.4);
+            }
+            break;
+          }
+        }
+        if (!impact && b.y <= 0.22 && b.vy <= 0) impact = { x: b.x, y: b.y, z: b.z };
+        if (b.y <= 0.22 && b.vy <= 0) {
+          b.y = 0.22;
+          b.vy = -b.vy * 0.42;
+          b.vx *= 0.72;
+          b.vz *= 0.72;
+        }
+        if (!impact) {
+          const d = Math.hypot(b.x - target.x, b.y - target.y, b.z - target.z);
+          if (d < closestDist) {
+            closestDist = d;
+            closest = { x: b.x, y: b.y, z: b.z };
+          }
+        }
+      }
+      const horiz = Math.hypot(b.vx, b.vz);
+      if ((horiz < 1.2 && b.y <= 0.45 && flightTime > 0.5) || Math.abs(b.x) > 150 || b.z < -310 || b.z > 40 || flightTime > 9.5) break;
+      if (impact && flightTime > 0.2 && horiz < 1.2) break;
+    }
+    if (!impact) impact = { x: b.x, y: b.y, z: b.z };
+    return { impact, closest, closestDist };
+  }
+
+  private clickFlight = false;
+  private clickAccum = 0;
+
+  /** Click shots advance in fixed 1/60 s steps (the step the solver predicts with), whatever the frame rate. */
+  private stepClickFlight(dt: number): void {
+    this.clickAccum += dt;
+    while (this.clickAccum >= 1 / 60 && this.phase === "flight") {
+      this.clickAccum -= 1 / 60;
+      this.stepFlight(1 / 60);
+    }
+  }
+
+  private clickVelocity(target: { x: number; y: number; z: number }): ClickLaunch {
+    const from = { x: this.spec.teePos[0], y: this.spec.teePos[1] + 0.1, z: this.spec.teePos[2] };
+    const through = target.y > 1.6;
+    const r = solveClickLaunch(from, target, (v, t) => this.simulateClick(v, t), { through, minSpeed: 3, maxSpeed: 80, maxLoft: 1.2 });
+    return r.launch;
+  }
+
   onBallReady(_event: BallReadyEvent): void {
     if (this.phase === "stageClear") {
       this.advanceFromClear();
@@ -346,6 +460,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.ballState.vx = Math.sin(yaw) * horiz;
     this.ballState.vy = vy;
     this.ballState.vz = -Math.cos(yaw) * horiz;
+    this.clickFlight = Boolean(event.landAt);
+    this.clickAccum = 0;
+    if (event.landAt) {
+      const cv = this.clickVelocity(event.landAt);
+      this.ballState.vx = cv.vx;
+      this.ballState.vy = cv.vy;
+      this.ballState.vz = cv.vz;
+    }
     this.ballState.flying = true;
 
     this.lastBallSpeedMs = spd;
@@ -405,7 +527,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     // 1. Update ball flight & collisions
     if (this.phase === "flight") {
-      this.stepFlight(dt);
+      if (this.clickFlight) this.stepClickFlight(dt);
+      else this.stepFlight(dt);
     } else if (this.phase === "charging") {
       this.stepCharging(dt);
     } else if (this.phase === "detonating") {

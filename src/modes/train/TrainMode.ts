@@ -118,7 +118,7 @@ export class TrainMode implements GameMode {
   /** Shift + click: the ball is played to the spot under the mouse. */
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready" && this.phase !== "wait") return null;
-    return groundUnderPointer(event, this.camera, this.world.energy.position, { ground: 0.48, reach: 100 });
+    return groundUnderPointer(event, this.camera, this.world.energy.position, { ground: 0.48, reach: 100, scene: this.scene });
   }
 
   onShot(event: ShotEvent): void {

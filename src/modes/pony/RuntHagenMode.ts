@@ -231,8 +231,8 @@ export class RuntHagenMode implements GameMode {
   /** Shift + click: the ball is played to the spot under the mouse. */
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
-    const ground = (x: number, z: number): number => groundHeightAt(x, z) + 0.095;
-    const spot = groundUnderPointer(event, this.camera, this.ballPos, { ground });
+    const ground = (x: number, z: number): number => groundHeightAt(x, z);
+    const spot = groundUnderPointer(event, this.camera, this.ballPos, { ground, scene: this.scene });
     // a click beyond the farm's edge means the last of the farm that way
     for (let i = 0; i < 60 && isOutOfBounds(spot.x, spot.z); i++) {
       spot.x += (this.ballPos.x - spot.x) * 0.06;

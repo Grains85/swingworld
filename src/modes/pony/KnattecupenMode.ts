@@ -346,6 +346,11 @@ export class KnattecupenMode implements GameMode {
     this.tee.position.set(obs.x, 0, teeZ);
     this.tee.visible = true;
     this.ball.position.set(obs.x, 0.14, teeZ);
+    // A new fence has a new ball; the previous clicked ball must not move it.
+    if (this.roll) {
+      this.ballState = null;
+      this.roll = null;
+    }
     this.ball.visible = true;
     this.trail.clear();
 
@@ -388,7 +393,7 @@ export class KnattecupenMode implements GameMode {
   /** Shift + click: the ball is played to the spot under the mouse. */
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
-    return groundUnderPointer(event, this.camera, this.ball.position, { ground: 0.095, reach: 70 });
+    return groundUnderPointer(event, this.camera, this.ball.position, { ground: 0, reach: 70, scene: this.scene });
   }
 
   onShot(event: ShotEvent): void {
@@ -490,6 +495,10 @@ export class KnattecupenMode implements GameMode {
       }
     } else if (this.phase === "land") {
       this.jumpTimer += dt;
+      // Let a clicked ball finish its roll, and show it at rest briefly, before the next fence puts down a new ball.
+      if (this.ballState && this.roll && !this.roll.done && this.jumpTimer > 0.25) {
+        this.jumpTimer = 0.25;
+      }
       if (this.jumpTimer >= 0.55) {
         this.currentIndex += 1;
         if (this.currentIndex >= this.totalObstacles) {

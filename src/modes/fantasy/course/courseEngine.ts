@@ -2,6 +2,7 @@ import { describeLandform } from "./courseLandform";
 import { pinMarkerVisible } from "./pinMarker";
 import { FlyoverNearHide } from "./flyoverNearHide";
 import { buildFlyover, startFlyoverState, skipFlyover, advanceFlyover, flyoverPose, flyoverFade, type FlyoverState } from "./flyoverPath";
+import { forgetTerrainClicks, prepareTerrainClicks, terrainClickHits } from "../../shared/clickSurface";
 import { smartAimHeading } from "./smartAim";
 import { contactTurf, spinFromLaunch, stepVelocity, touchesGround } from "../../../physics/flight";
 import { CartoonBlades } from "./cartoonTurf";
@@ -661,9 +662,21 @@ export class FantasyCourseMode implements GameMode, HqSource {
     return look;
   }
 
+  /** Prepare click picking from the finished terrain of the current hole; a later hole ignores this callback. */
+  private queueTerrainClicks(): void {
+    if (typeof window === "undefined" || typeof window.requestIdleCallback !== "function") return;
+    const terrain = this.builtTerrain;
+    const field = this.field;
+    if (!terrain) return;
+    window.requestIdleCallback(() => {
+      if (this.builtTerrain === terrain && this.field === field) prepareTerrainClicks(terrain.terrainMesh);
+    }, { timeout: 1500 });
+  }
+
   private dropLook(style: VisualStyle): void {
     const look = this.looks.get(style);
     if (!look) return;
+    forgetTerrainClicks(look.terrain.terrainMesh);
     this.scene.remove(look.terrain.group);
     this.scene.remove(look.foliage.group);
     look.terrain.dispose();
@@ -695,6 +708,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     }
     this.builtTerrain = look.terrain;
     this.builtFoliage = look.foliage;
+    this.queueTerrainClicks();
     this.treeField = look.foliage.obstacles?.length ? new TreeField(look.foliage.obstacles, (x, z) => this.field.sampleHeight(x, z)) : null;
     this.minimap.setTrees(this.builtFoliage.trees);
     this.refreshBlades();
@@ -788,6 +802,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const hole = this.cfg.holes[idx] ?? this.cfg.holes[0];
 
     this.dropAllLooks();
+    // A search still running belongs to the previous hole.
+    this.clearPendingClickShot();
 
     this.field = new CourseField(hole, this.cfg.id);
     this.greenSurvey = null;
@@ -804,6 +820,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const look = this.buildLook(this.visualStyle);
     this.builtTerrain = look.terrain;
     this.builtFoliage = look.foliage;
+    this.queueTerrainClicks();
     this.treeField = look.foliage.obstacles?.length ? new TreeField(look.foliage.obstacles, (x, z) => this.field.sampleHeight(x, z)) : null;
     this.minimap.setTrees(this.builtFoliage.trees);
     // the other look the player uses is built a moment later, while they size up the hole
@@ -1816,9 +1833,18 @@ export class FantasyCourseMode implements GameMode, HqSource {
    * stepFlight, without the game round it (no score, no sound, no bonus features; a ball that
    * finds water or leaves the course stops there, and is `lost`).
    */
-  private predictRest(vel0: { x: number; y: number; z: number }, spin0: { x: number; y: number; z: number }, assist: AssistProfile): { x: number; z: number; lost: boolean } {
+  private predictRest(
+    vel0: { x: number; y: number; z: number },
+    spin0: { x: number; y: number; z: number },
+    assist: AssistProfile,
+    stepS: number = FLIGHT_STEP,
+    grid?: Map<number, number>,
+    untilLanding = false,
+    gridSize = 1,
+  ): { x: number; z: number; lost: boolean; wet: boolean; landX?: number; landZ?: number } {
     const gravity = BASE_GRAVITY * (this.cfg.gravityScale ?? 1.0) * GRAVITY_SCALE[getBallDynamics().gravity];
-    const h = FLIGHT_STEP;
+    // (a larger step is the cheap predictor of the click search; the last candidates use the full step)
+    const h = stepS;
     const pos = { x: this.ballPos.x, y: this.ballPos.y, z: this.ballPos.z };
     const vel = { ...vel0 };
     const spin = { ...spin0 };
@@ -1829,10 +1855,38 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const limit = (assist.magnet > 0 ? 40 : 24) / Math.min(1, gravity / BASE_GRAVITY);
     // the same trees, met the same way, as when the shot is played
     const trees = this.treesFor(pos, vel0, spin0, assist);
+    const size = gridSize;
+    const node = (i: number, j: number): number => {
+      const k = (i + 10000) * 20000 + (j + 10000);
+      let v = grid!.get(k);
+      if (v === undefined) { v = this.field.sampleHeight(i * size, j * size); grid!.set(k, v); }
+      return v;
+    };
+    const height = (x: number, z: number): number => {
+      if (!grid) return this.field.sampleHeight(x, z);
+      const gx = x / size, gz = z / size;
+      const i = Math.floor(gx), j = Math.floor(gz);
+      const u = gx - i, v = gz - j;
+      const a = node(i, j), b = node(i + 1, j), c = node(i, j + 1), d = node(i + 1, j + 1);
+      return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
+    };
+    const normal = (x: number, z: number, out: THREE.Vector3): void => {
+      if (!grid) { this.field.sampleNormal(x, z, out); return; }
+      const gx = x / size, gz = z / size;
+      const i = Math.floor(gx), j = Math.floor(gz);
+      const u = gx - i, v = gz - j;
+      const a = node(i, j), b = node(i + 1, j), c = node(i, j + 1), d = node(i + 1, j + 1);
+      out.set(-((b - a) * (1 - v) + (d - c) * v) / size, 1, -((c - a) * (1 - u) + (d - b) * u) / size).normalize();
+    };
     let settle = 0;
+    let knownGround: number | null = null;
     let lost = false;
+    let wet = false;
+    let landX: number | undefined;
+    let landZ: number | undefined;
     for (let t = h; t < limit; t += h) {
-      const ground = this.field.sampleHeight(pos.x, pos.z);
+      this.clickWork++;
+      const ground = knownGround ?? height(pos.x, pos.z);
       stepVelocity(vel, spin, pos.y > ground + 0.2, gravity, h, acc);
       if (pos.y > ground + 0.35 && this.wind.speedMs > 0.05) {
         const wa = computeWindAccel(vel.x, vel.z, this.wind, kids);
@@ -1846,19 +1900,27 @@ export class FantasyCourseMode implements GameMode, HqSource {
       pos.y += vel.y * h;
       pos.z += vel.z * h;
       if (trees && this.treeField) this.treeField.step(pos, vel, spin, trees, h);
-      const groundY = this.field.sampleHeight(pos.x, pos.z) + 0.15;
+      knownGround = height(pos.x, pos.z);
+      const groundY = knownGround + 0.15;
       const above = pos.y - groundY;
       // (high in the air nothing below matters: the surface is only asked for near the ground)
       if (above < 3) {
         const surf = this.field.sampleSurface(pos.x, pos.z);
         if (surf === "water" && pos.y <= this.field.waterLevel + 0.16) {
           lost = true;
+          wet = true;
           break;
         }
         if (above <= 0.04) {
-          this.field.sampleNormal(pos.x, pos.z, n);
+          normal(pos.x, pos.z, n);
           if (touchesGround(above, vel, n)) {
             pos.y = groundY;
+            if (landX === undefined && t > 0.12) {
+              landX = pos.x;
+              landZ = pos.z;
+            }
+            // A steep bank: land on the clicked spot; the ball then rolls down naturally.
+            if (untilLanding && t > 0.12) return { x: pos.x, z: pos.z, lost: false, wet: false, landX: pos.x, landZ: pos.z };
             contactTurf(vel, spin, n, surf, gravity, h);
           }
         }
@@ -1874,7 +1936,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
         settle = 0;
       }
     }
-    return { x: pos.x, z: pos.z, lost };
+    return { x: pos.x, z: pos.z, lost, wet, landX, landZ };
   }
 
   /**
@@ -1884,7 +1946,10 @@ export class FantasyCourseMode implements GameMode, HqSource {
    * cannot stop the ball there (water short of the spot, a bank it runs off), a higher and a lower
    * shot are tried as well, and the one that finishes nearest is played.
    */
-  private shotToReach(tx: number, tz: number): { ballSpeedMs: number; launchAngle: number; heading: number; missM: number } {
+  private *shotToReachSteps(
+    tx: number,
+    tz: number,
+  ): Generator<void, { ballSpeedMs: number; launchAngle: number; heading: number; missM: number }, void> {
     const dx = tx - this.ballPos.x;
     const dz = tz - this.ballPos.z;
     const dist = Math.hypot(dx, dz) || 1;
@@ -1895,73 +1960,414 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const putt = onGreen(from) && onGreen(this.field.sampleSurface(tx, tz));
     const club = putt ? 0.02 : dist < 70 ? 0.5 : dist < 230 ? 0.5 - ((dist - 70) / 160) * 0.29 : 0.21;
     const keepHeading = this.aimHeading;
+    const toWater = !putt && this.field.sampleSurface(tx, tz) === "water";
+    const bankSlope = !putt && !toWater
+      ? Math.hypot(this.field.sampleHeight(tx + 1, tz) - this.field.sampleHeight(tx - 1, tz), this.field.sampleHeight(tx, tz + 1) - this.field.sampleHeight(tx, tz - 1)) / 2
+      : 0;
+    const onBank = bankSlope > 0.2;
+    this.clickOnBank = onBank;
     const gravity = BASE_GRAVITY * (this.cfg.gravityScale ?? 1.0) * GRAVITY_SCALE[getBallDynamics().gravity];
-    type Tried = { ballSpeedMs: number; launchAngle: number; heading: number; missM: number; along: number; side: number; lost: boolean };
+    type Tried = { ballSpeedMs: number; launchAngle: number; heading: number; missM: number; along: number; side: number; lost: boolean; wet: boolean; restM?: number; landM?: number; rollM?: number };
+    const baseHeading = Math.atan2(dx, -dz);
+    const good = Math.max(0.3, dist * 0.004);
+    // Budgets count simulated work, so the same click gives the same shot when the computer is loaded.
+    // One unit is one simulation step. The grid search has its own budget, leaving the rest for
+    // checking candidates on the exact ground.
+    this.clickWork = 0;
+    const overBudget = (): boolean => this.clickGridTrials >= FantasyCourseMode.CLICK_GRID_TRIALS || this.clickWork >= 80000;
+    // Exact checks get their own budget, whatever the grid search used.
+    let exactStart: number | null = null;
+    const exactWork = (): number => exactStart === null ? 0 : this.clickWork - exactStart;
+    const timeLeft = (): boolean => exactWork() < FantasyCourseMode.CLICK_WORK_LIMIT;
+    this.clickGridTrials = 0;
 
-    const solve = (launchAngle: number): Tried => {
-      let heading = Math.atan2(dx, -dz);
-      const tryShot = (ballSpeedMs: number): Tried => {
-        this.aimHeading = heading;
-        const prep = this.launchOf({ speed: 0, direction: 0, loft: 0, ballSpeedMs, launchAngle }, true);
-        const rest = this.predictRest(prep.vel, prep.spin, prep.assist);
-        const rx = rest.x - this.ballPos.x;
-        const rz = rest.z - this.ballPos.z;
-        const along = rx * ux + rz * uz;
-        const side = rx * -uz + rz * ux;
-        // (a ball in the water or off the course has not reached anything)
-        return { ballSpeedMs, launchAngle, heading, along, side, lost: rest.lost, missM: rest.lost ? 1e6 + Math.abs(along - dist) : Math.hypot(along - dist, side) };
-      };
-      let best: Tried | null = null;
-      const search = (lo: number, hi: number, steps: number): void => {
-        for (let i = 0; i < steps; i++) {
-          const mid = (lo + hi) / 2;
-          const r = tryShot(mid);
-          if (!best || r.missM < best.missM) best = r;
-          if (!r.lost && Math.abs(r.along - dist) < 0.12) return;
-          if (r.along > dist) hi = mid;
-          else lo = mid;
-        }
-      };
-      // where to look: round the speed a shot without air would need, wider if that is not enough
-      const guess = putt ? Math.sqrt(dist * 2.2) + 0.6 : Math.sqrt((dist * gravity) / Math.sin(2 * Math.max(0.24, launchAngle))) * 1.2;
-      let hi = Math.min(90, guess * 2);
-      let top = tryShot(hi);
-      if (top.along < dist && hi < 90) {
-        hi = 90;
-        top = tryShot(90);
+    // one trial flight; the caller yields after each, so the search can be spread over frames
+    const tried: Tried[] = [];
+    const grid = new Map<number, number>();
+    const trial = (ballSpeedMs: number, launchAngle: number, heading: number, full = false): Tried => {
+      if (!full) this.clickGridTrials++;
+      this.aimHeading = heading;
+      const prep = this.launchOf({ speed: 0, direction: 0, loft: 0, ballSpeedMs, launchAngle }, true);
+      // cheap predictor (half the steps) while searching; the full step for the last candidates
+      const rest = this.predictRest(prep.vel, prep.spin, prep.assist, full ? FLIGHT_STEP : FLIGHT_STEP * 2, full ? undefined : grid, onBank, putt ? 0.5 : 1);
+      const rx = rest.x - this.ballPos.x;
+      const rz = rest.z - this.ballPos.z;
+      const along = rx * ux + rz * uz;
+      const side = rx * -uz + rz * ux;
+      // a click on water: the ball should splash there, so where it enters the water is what counts
+      if (toWater) {
+        const out = { ballSpeedMs, launchAngle, heading, along, side, wet: rest.wet, lost: false, missM: rest.wet ? Math.hypot(along - dist, side) : 1e6 + Math.hypot(along - dist, side) };
+        if (!full) tried.push(out);
+        this.noteClickBest(out);
+        return out;
       }
-      best = top;
-      // (out of reach even struck as hard as a ball can be: that shot)
-      if (top.along > dist) search(0.4, hi, 15);
-      // the wind and the slope carry the ball off the line: aim off by as much, and find the speed again
-      for (let round = 0; round < 2; round++) {
-        const b: Tried = best;
-        if (b.lost || Math.abs(b.side) < 0.25) break;
-        heading = b.heading - Math.atan2(b.side, dist);
-        search(Math.max(0.4, b.ballSpeedMs * 0.9), Math.min(90, b.ballSpeedMs * 1.1), 8);
-      }
-      return best;
+      // (a ball in the water or off the course has not reached anything)
+      const out = { ballSpeedMs, launchAngle, heading, along, side, wet: rest.wet, lost: rest.lost, missM: rest.lost ? 1e6 + Math.abs(along - dist) : Math.hypot(along - dist, side) };
+      if (!full) tried.push(out);
+      this.noteClickBest(out);
+      return out;
+    };
+
+    // Exact ground, full step: the flight the ball will really make. restM is the distance from
+    // where it stops to the click, landM from where it first lands, rollM between those two.
+    const exact = (ballSpeedMs: number, launchAngle: number, heading: number, landing = false): Tried => {
+      this.clickTrials = (this.clickTrials ?? 0) + 1;
+      this.aimHeading = heading;
+      const prep = this.launchOf({ speed: 0, direction: 0, loft: 0, ballSpeedMs, launchAngle }, true);
+      const rest = this.predictRest(prep.vel, prep.spin, prep.assist, FLIGHT_STEP, undefined, landing, 1);
+      const rx = rest.x - this.ballPos.x;
+      const rz = rest.z - this.ballPos.z;
+      const along = rx * ux + rz * uz;
+      const side = rx * -uz + rz * ux;
+      const lx = (rest.landX ?? rest.x) - tx;
+      const lz = (rest.landZ ?? rest.z) - tz;
+      const landM = Math.hypot(lx, lz);
+      const rollM = Math.hypot(rest.x - (rest.landX ?? rest.x), rest.z - (rest.landZ ?? rest.z));
+      let missM: number;
+      if (toWater) missM = rest.wet ? Math.hypot(along - dist, side) : 1e6 + Math.hypot(along - dist, side);
+      else missM = rest.lost ? 1e6 + Math.abs(along - dist) : Math.hypot(along - dist, side);
+      const out: Tried = { ballSpeedMs, launchAngle, heading, along, side, wet: rest.wet, lost: toWater ? false : rest.lost, missM, restM: Math.hypot(rest.x - tx, rest.z - tz), landM, rollM };
+      if (!landing) this.noteClickExact(out, toWater);
+      else if (!out.lost && (!this.clickBestLanding || out.missM < this.clickBestLanding.missM)) this.clickBestLanding = out;
+      return out;
     };
 
     try {
-      let best = solve(club);
-      if (!putt && best.missM > Math.max(1, dist * 0.015)) {
-        for (const other of [0.68, 0.34]) {
-          const tried = solve(other);
-          if (tried.missM < best.missM) best = tried;
-          if (best.missM < 1) break;
+      // 1. the club for the distance, speed by bisection, line corrected for wind and slope
+      let best: Tried | null = null;
+      const consider = (r: Tried): void => {
+        if (!best || r.missM < best.missM) best = r;
+      };
+      const solveLoft = function* (launchAngle: number): Generator<void, void, void> {
+        let heading = baseHeading;
+        const search = function* (lo: number, hi: number, steps: number): Generator<void, void, void> {
+          for (let i = 0; i < steps; i++) {
+            const mid = (lo + hi) / 2;
+            const r = trial(mid, launchAngle, heading);
+            yield;
+            consider(r);
+            if (!r.lost && Math.abs(r.along - dist) < 0.12) return;
+            if (r.along > dist) hi = mid;
+            else lo = mid;
+          }
+        };
+        const guess = putt ? Math.sqrt(dist * 2.2) + 0.6 : Math.sqrt((dist * gravity) / Math.sin(2 * Math.max(0.24, launchAngle))) * 1.2;
+        let hi = Math.min(90, guess * 2);
+        let top = trial(hi, launchAngle, heading);
+        yield;
+        if (top.along < dist && hi < 90) {
+          hi = 90;
+          top = trial(90, launchAngle, heading);
+          yield;
+        }
+        consider(top);
+        if (top.along > dist) yield* search(0.4, hi, 12);
+        for (let round = 0; round < 2; round++) {
+          const b: Tried = best!;
+          if (b.lost || Math.abs(b.side) < 0.25) break;
+          heading = b.heading - Math.atan2(b.side, dist);
+          yield* search(Math.max(0.4, b.ballSpeedMs * 0.9), Math.min(90, b.ballSpeedMs * 1.1), 6);
+        }
+      };
+      yield* solveLoft(club);
+      if (!putt && best!.missM > Math.max(onBank ? 1 : 1.5, dist * 0.015)) {
+        for (const other of [0.68, 0.34, 0.2, 0.12]) {
+          if (overBudget()) break;
+          yield* solveLoft(other);
+          if (best!.missM < 1) break;
         }
       }
-      return { ballSpeedMs: best.ballSpeedMs, launchAngle: best.launchAngle, heading: best.heading, missM: best.missM };
+
+      // 2. Where the landing slope rolls the ball back (a bank down to water) a harder shot does not
+      //    finish further on, and bisection steps over the narrow shot that stops on the spot. A coarse
+      //    sweep over speed and loft, then a fine sweep only between coarse shots that end differently.
+      // out of reach? checked before the sweep, which cannot help a spot no shot can reach
+      const longest = function* (): Generator<void, Tried | null, void> {
+        let far: Tried | null = null;
+        let farAlong = -Infinity;
+        for (const loft of [0.08, 0.12, 0.16, 0.2, 0.25, 0.3, 0.36, 0.44, 0.54, 0.66]) {
+          const r = trial(90, loft, baseHeading);
+          yield;
+          if (!r.lost && !r.wet && r.along > farAlong && Math.abs(r.side) < Math.max(6, r.along * 0.08)) {
+            farAlong = r.along;
+            far = r;
+          }
+        }
+        return far;
+      };
+      const tol = onBank ? 1 : Math.max(0.3, dist * 0.02);
+      let beyondReach = false;
+      if (!putt && !toWater && best!.missM > tol) {
+        const far = yield* longest();
+        if (far && far.along < dist - tol) {
+          beyondReach = true;
+          best = far;
+        }
+      }
+      if (!putt && !beyondReach && best!.missM > tol) {
+        const heading = best!.heading;
+        const lofts = [0.08, 0.12, 0.16, 0.22, 0.3, 0.4, 0.52, 0.66];
+        for (const loft of lofts) {
+          let prev: Tried | null = null;
+          if (overBudget()) break;
+          for (let v = 6; v <= 90; v += 7) {
+            if (overBudget()) break;
+            const r = trial(v, loft, heading);
+            yield;
+            consider(r);
+            // (a narrow shot that stops on a bank between two that roll into the water: look between them)
+            const nearTarget = prev && Math.min(Math.abs(prev.along - dist), Math.abs(r.along - dist)) < 30;
+            if (prev && (prev.lost !== r.lost || prev.wet !== r.wet || Math.abs(prev.along - r.along) > 25 || (nearTarget && (prev.lost || r.lost)))) {
+              for (let vv = prev.ballSpeedMs + 1; vv < v && !overBudget(); vv += 1) {
+                const m = trial(vv, loft, heading);
+                yield;
+                consider(m);
+              }
+            }
+            prev = r;
+            if (best!.missM < good) break;
+          }
+          if (best!.missM < good) break;
+        }
+        // fine speed steps around the best one found
+        if (best!.missM > good) {
+          const b: Tried = best!;
+          for (let v = Math.max(0.4, b.ballSpeedMs - 1.5); v <= Math.min(90, b.ballSpeedMs + 1.5); v += 0.25) {
+            const r = trial(v, b.launchAngle, b.heading);
+            yield;
+            consider(r);
+          }
+        }
+      }
+
+      // Check the putt on the exact ground and correct it there if the fast grid was off.
+      if (putt) {
+        const checked = trial(best!.ballSpeedMs, best!.launchAngle, best!.heading, true);
+        yield;
+        let bestExact = checked;
+        let last = checked;
+        for (let i = 0; i < 5 && bestExact.missM > 0.2 && timeLeft(); i++) {
+          const ratio = last.lost || last.along <= 0 ? 1 : Math.sqrt(Math.max(0.25, Math.min(4, dist / last.along)));
+          const speed = Math.max(0.4, last.ballSpeedMs * (1 + (ratio - 1) * 0.85));
+          const heading = last.lost ? last.heading : last.heading - Math.atan2(last.side, dist);
+          last = trial(speed, checked.launchAngle, heading, true);
+          yield;
+          if (last.missM < bestExact.missM) bestExact = last;
+        }
+        best = bestExact;
+      }
+
+      // Check the chosen shot on the exact ground. The grid search is fast but can misjudge the roll
+      // near a fringe or slope; if the exact miss is outside 0.8 of the tolerance, search locally
+      // around the best few candidates, including low shots and headings up to 6 degrees off.
+      let chosen: Tried = best!;
+      if (!putt) exactStart = this.clickWork;
+      if (!putt) {
+        const ranked = [...tried].sort((a, c) => a.missM - c.missM);
+        const seeds: Tried[] = [];
+        for (const c of [chosen, ...ranked]) {
+          if (seeds.length >= 4) break;
+          if (!seeds.some((q) => Math.abs(q.ballSpeedMs - c.ballSpeedMs) < 0.05 && Math.abs(q.launchAngle - c.launchAngle) < 0.005 && Math.abs(q.heading - c.heading) < 0.002)) seeds.push(c);
+        }
+        const accept = 0.8 * (dist < 20 ? 1.5 : Math.max(1.5, dist * 0.02));
+        let bestExact: Tried | null = null;
+        const exactSeeds: Tried[] = [];
+        for (const c of seeds) {
+          // The chosen shot is always checked on the exact ground at least once.
+          if (c !== seeds[0] && !timeLeft()) break;
+          const r = exact(c.ballSpeedMs, c.launchAngle, c.heading, onBank);
+          yield;
+          if (beyondReach && (r.lost || r.wet)) continue;
+          exactSeeds.push(r);
+          if (!bestExact || r.missM < bestExact.missM) bestExact = r;
+          if (bestExact.missM <= accept) break;
+        }
+        if (bestExact) chosen = bestExact;
+
+        // On a steep bank, try several launch angles straight at the click on the exact ground.
+        // The grid can be well off on sculpted slopes; correct each angle's speed from its landing.
+        if (onBank && chosen.missM > accept && timeLeft()) {
+          bankLanding: for (const loft of [0.6, 0.4, 0.25, 0.3, 0.5, 0.7, 0.35, 0.2, 0.15, 0.1]) {
+            let heading = baseHeading;
+            let v = Math.min(90, Math.max(0.4, Math.sqrt((dist * gravity) / Math.sin(2 * Math.max(0.2, loft)))));
+            let lo = 0.4, hi = 90;
+            for (let i = 0; i < 6; i++) {
+              // Keep part of the budget for the sideways local search and the bank's rest search.
+              if (!timeLeft() || exactWork() >= FantasyCourseMode.CLICK_WORK_LIMIT * 0.6) break bankLanding;
+              const r = exact(v, loft, heading, true);
+              yield;
+              if (!(beyondReach && (r.lost || r.wet)) && r.missM < chosen.missM) chosen = r;
+              if (chosen.missM <= accept) break bankLanding;
+              if (r.along > dist) hi = v;
+              else lo = v;
+              let next = r.along > 1 ? v * Math.sqrt(dist / r.along) : (lo + hi) / 2;
+              if (lo < hi && (next <= lo || next >= hi)) next = (lo + hi) / 2;
+              if (lo >= hi) { lo = 0.4; hi = 90; }
+              v = Math.max(0.4, Math.min(90, next));
+              if (!r.lost) heading -= 0.8 * Math.atan2(r.side, Math.max(1, r.along));
+            }
+          }
+        }
+
+        if (!toWater && chosen.missM > accept && timeLeft()) {
+          const bases = exactSeeds.length ? exactSeeds : seeds;
+          const deg = Math.PI / 180;
+          // low running shots first: they can reach a spot that a high shot rolls away from
+          const variants: { loft: number | null; dh: number; k: number }[] = [];
+          // headings and low running shots first, speed tweaks after
+          for (const dh of [5, -5, 3, -3, 6, -6, 0, 4, -4, 2, -2]) {
+            for (const loft of [0.12, 0.15, null, 0.1, 0.25]) {
+              for (const k of onBank ? [1, 0.85, 0.7, 0.6, 1.1] : [0.92, 1, 0.85, 1.08]) {
+                if (k === 1 && loft === null && dh === 0) continue;
+                variants.push({ loft, dh, k });
+              }
+            }
+          }
+          const bestSeed = [...bases].sort((a, c) => a.missM - c.missM)[0];
+          search: for (const v of variants) {
+            for (const seed of [bestSeed]) {
+              if (!timeLeft()) break search;
+              const loft = v.loft ?? seed.launchAngle;
+              const r = exact(Math.max(0.4, seed.ballSpeedMs * v.k), loft, seed.heading + v.dh * deg, onBank);
+              yield;
+              if (beyondReach && (r.lost || r.wet)) continue;
+              if (r.missM < chosen.missM) chosen = r;
+              if (chosen.missM <= accept) break search;
+            }
+          }
+        }
+
+        // A steep bank: landing on the spot is fine, but if the ball then rolls more than about 10 m
+        // that confuses the player. Prefer a shot that stops within about 3 m of the click if one exists.
+        if (onBank && timeLeft()) {
+          const landed = exact(chosen.ballSpeedMs, chosen.launchAngle, chosen.heading, true);
+          yield;
+          const stopped = exact(chosen.ballSpeedMs, chosen.launchAngle, chosen.heading, false);
+          yield;
+          if (stopped.missM > 3 && (landed.rollM ?? 0) > 10) {
+            let bestRest: Tried = stopped;
+            const deg = Math.PI / 180;
+            const bases = [chosen, ...seeds];
+            restSearch: for (const loft of [null, 0.3, 0.45, 0.6, 0.2, 0.12]) {
+              for (const dh of [0, -3, 3, -6, 6]) {
+                for (const k of [1, 0.94, 1.06, 0.88, 1.12, 0.8, 1.2]) {
+                  for (const seed of bases.slice(0, 2)) {
+                    if (!timeLeft()) break restSearch;
+                    const r = exact(Math.max(0.4, seed.ballSpeedMs * k), loft ?? seed.launchAngle, seed.heading + dh * deg, false);
+                    yield;
+                    if (r.lost || r.wet) continue;
+                    if (r.missM < bestRest.missM) bestRest = r;
+                    if (bestRest.missM <= 2) break restSearch;
+                  }
+                }
+              }
+            }
+            if (bestRest.missM <= 3) chosen = bestRest;
+            else chosen = landed;
+          } else if (stopped.missM <= 3) {
+            chosen = stopped;
+          }
+        }
+      }
+      return { ballSpeedMs: chosen.ballSpeedMs, launchAngle: chosen.launchAngle, heading: chosen.heading, missM: chosen.missM };
     } finally {
       this.aimHeading = keepHeading;
     }
   }
 
+  /** A click shot whose search is still running, spread over frames so no frame stalls. */
+  private pendingClickShot: { tx: number; tz: number; it: Generator<void, { ballSpeedMs: number; launchAngle: number; heading: number; missM: number }, void>; timer: ReturnType<typeof setTimeout> | null } | null = null;
+  /** Safety cap from click to launch (ms): after it the best shot found so far is played. */
+  static readonly CLICK_CAP_MS = 400;
+  /** Maximum cheap grid trials before moving on to the exact ground. */
+  private static readonly CLICK_GRID_TRIALS = 140;
+  /** Maximum simulated steps for the exact-ground part of one click search. */
+  private static readonly CLICK_WORK_LIMIT = 160000;
+  clickWork = 0;
+  clickGridTrials = 0;
+  /** Trial flights tried for click shots, for tests. */
+  clickTrials = 0;
+  private clickBestExact: { ballSpeedMs: number; launchAngle: number; heading: number; missM: number; lost: boolean; wet: boolean } | null = null;
+  private clickBestLanding: { ballSpeedMs: number; launchAngle: number; heading: number; missM: number; lost: boolean; wet: boolean } | null = null;
+  private clickOnBank = false;
+
+  private noteClickExact(r: { ballSpeedMs: number; launchAngle: number; heading: number; missM: number; lost: boolean; wet: boolean }, toWater: boolean): void {
+    if (!toWater && (r.lost || r.wet)) return;
+    if (!this.clickBestExact || r.missM < this.clickBestExact.missM) this.clickBestExact = r;
+  }
+  private clickShotAt = 0;
+  private clickBest: { ballSpeedMs: number; launchAngle: number; heading: number; missM: number; lost: boolean; wet: boolean } | null = null;
+  private clickBestDry: { ballSpeedMs: number; launchAngle: number; heading: number; missM: number } | null = null;
+
+  private noteClickBest(r: { ballSpeedMs: number; launchAngle: number; heading: number; missM: number; lost: boolean; wet: boolean }): void {
+    if (!this.clickBest || r.missM < this.clickBest.missM) this.clickBest = r;
+    if (!r.lost && !r.wet && (!this.clickBestDry || r.missM < this.clickBestDry.missM)) this.clickBestDry = r;
+  }
+
+  /** Longest slice of click-shot search per frame (ms). */
+  private static readonly CLICK_SLICE_MS = 8;
+
+  private advanceClickShot(budgetMs: number): void {
+    const p = this.pendingClickShot;
+    if (!p) return;
+    const t0 = performance.now();
+    for (;;) {
+      if (performance.now() - this.clickShotAt >= FantasyCourseMode.CLICK_CAP_MS) {
+        this.launchBestClickShot();
+        return;
+      }
+      const r = p.it.next();
+      if (r.done) {
+        this.clearPendingClickShot();
+        this.playClickShot(r.value);
+        return;
+      }
+      if (performance.now() - t0 >= budgetMs) return;
+    }
+  }
+
+  private clearPendingClickShot(): void {
+    if (this.pendingClickShot?.timer) clearTimeout(this.pendingClickShot.timer);
+    this.pendingClickShot = null;
+  }
+
+  /** The cap is reached: play the best shot found so far (a dry one when the best ended in water or out of bounds). */
+  private launchBestClickShot(): void {
+    const p = this.pendingClickShot;
+    if (!p) return;
+    this.clearPendingClickShot();
+    // Prefer a shot checked on the exact ground; the grid estimate can be off.
+    // On a steep bank the checked shots are landing shots.
+    const b = (this.clickOnBank ? this.clickBestLanding : null) ?? this.clickBestExact ?? this.clickBest;
+    const pick = b && (b.lost || b.wet) && this.clickBestDry && !this.clickBestExact ? this.clickBestDry : b;
+    const dx = p.tx - this.ballPos.x;
+    const dz = p.tz - this.ballPos.z;
+    const dist = Math.hypot(dx, dz);
+    this.playClickShot(pick ?? { ballSpeedMs: Math.min(90, Math.max(8, dist * 0.45)), launchAngle: 0.3, heading: Math.atan2(dx, -dz), missM: Infinity });
+  }
+
   /** Play a shot that comes to rest at a spot on the course (a click with the mouse, or a keyboard shot at a clicked spot). */
   private shootAt(tx: number, tz: number): void {
     if (this.inFlight || Math.hypot(tx - this.ballPos.x, tz - this.ballPos.z) < 0.3) return;
-    const shot = this.shotToReach(tx, tz);
+    // The search tries many flights; it runs in short slices over the next frames so the click never
+    // stalls the game, and the shot is played as soon as the search is done.
+    this.clearPendingClickShot();
+    this.clickShotAt = performance.now();
+    this.clickBest = null;
+    this.clickBestDry = null;
+    this.clickBestExact = null;
+    this.clickBestLanding = null;
+    this.clickTrials = 0;
+    const it = this.shotToReachSteps(tx, tz);
+    // even if frames stall, the cap timer launches the best shot found
+    const timer = setTimeout(() => this.launchBestClickShot(), FantasyCourseMode.CLICK_CAP_MS);
+    this.pendingClickShot = { tx, tz, it, timer };
+    if (this.clickLog) this.clickLog.launched = true;
+    this.advanceClickShot(FantasyCourseMode.CLICK_SLICE_MS);
+  }
+
+  private playClickShot(shot: { ballSpeedMs: number; launchAngle: number; heading: number; missM: number }): void {
+    if (this.inFlight) return;
     this.aimHeading = shot.heading;
     this.exactShot = true;
     try {
@@ -2218,7 +2624,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     //    never silently fail or overshoot to 1000 m.
     if (!aimedPoint) {
       this.raycaster.setFromCamera(ndc, this.camera);
-      const hits = this.raycaster.intersectObject(this.builtTerrain.terrainMesh, false);
+      const hits = terrainClickHits(this.builtTerrain.terrainMesh, this.raycaster);
       const maxTerrainDist = Math.max(distToPin + 120, 420);
       if (hits.length > 0 && Math.hypot(hits[0].point.x - this.ballPos.x, hits[0].point.z - this.ballPos.z) <= maxTerrainDist) {
         aimedPoint = hits[0].point;
@@ -2244,11 +2650,56 @@ export class FantasyCourseMode implements GameMode, HqSource {
     // shift + click plays the shot: the ball comes to rest where the mouse clicked
     // plain click: confirm where the aim was set with a reticle + distance that fades out shortly
     // (a Shift+click plays the shot, so there is nothing to confirm)
-    if (!event.shiftKey && aimedPoint && Math.hypot(aimedPoint.x - this.ballPos.x, aimedPoint.z - this.ballPos.z) > 4) {
+    // Show the clicked spot at once, also for Shift+click while the shot is being worked out.
+    if (aimedPoint && (event.shiftKey || Math.hypot(aimedPoint.x - this.ballPos.x, aimedPoint.z - this.ballPos.z) > 4)) {
       this.showAimClick(aimedPoint.x, aimedPoint.y, aimedPoint.z);
     }
-    if (event.shiftKey && aimedPoint) this.shootAt(aimedPoint.x, aimedPoint.z);
+    if (event.shiftKey && aimedPoint) {
+      this.clickLog = this.clickLogOn()
+        ? { px: event.clientX, py: event.clientY, x: aimedPoint.x, y: aimedPoint.y, z: aimedPoint.z, shift: true, launched: false }
+        : null;
+      if (this.clickLog) this.logClick("aim");
+      this.shootAt(aimedPoint.x, aimedPoint.z);
+    } else if (this.clickLogOn() && aimedPoint) {
+      this.clickLog = { px: event.clientX, py: event.clientY, x: aimedPoint.x, y: aimedPoint.y, z: aimedPoint.z, shift: false, launched: false };
+      this.logClick("aim-only");
+    }
     return true;
+  }
+
+  /**
+   * ?clicklog=1: log each click's pixel, the world point under it, the camera it was read with and
+   * where the ball ends, so a click in the Unreal app window can be compared with the drawn scene.
+   */
+  private clickLog: { px: number; py: number; x: number; y: number; z: number; shift: boolean; launched: boolean } | null = null;
+  private clickLogOn(): boolean {
+    try {
+      return new URLSearchParams(window.location.search).get("clicklog") === "1";
+    } catch {
+      return false;
+    }
+  }
+  private logClick(stage: string, extra: Record<string, unknown> = {}): void {
+    const c = this.clickLog;
+    if (!c) return;
+    const cam = this.camera;
+    console.log(
+      "[clicklog]",
+      JSON.stringify({
+        stage,
+        px: Math.round(c.px),
+        py: Math.round(c.py),
+        inner: [window.innerWidth, window.innerHeight],
+        dpr: window.devicePixelRatio,
+        point: [+c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2)],
+        surf: this.field ? this.field.sampleSurface(c.x, c.z) : null,
+        cam: cam.position.toArray().map((v) => +v.toFixed(2)),
+        fov: cam.fov,
+        aspect: +cam.aspect.toFixed(4),
+        view: cam.view ? { enabled: cam.view.enabled, offsetX: +cam.view.offsetX.toFixed(1), fullWidth: cam.view.fullWidth } : null,
+        ...extra,
+      }),
+    );
   }
 
   /** Animated confirmation reticle with the distance from the ball, at a clicked world point. */
@@ -2382,6 +2833,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private updateCourse(dt: number): void {
     const clampedDt = Math.min(dt, 0.05);
     if (this.fadeRelease > 0) this.fadeRelease = Math.max(0, this.fadeRelease - clampedDt / 0.3);
+    if (this.pendingClickShot) this.advanceClickShot(FantasyCourseMode.CLICK_SLICE_MS);
     this.elapsed += clampedDt;
 
     this.builtTerrain?.update(this.elapsed, this.wind.dirRad, this.wind.speedMs);
@@ -3079,6 +3531,20 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
   private finishShot(): void {
     this.inFlight = false;
+    if (this.clickLog && this.clickLog.launched) {
+      const c = this.clickLog;
+      const rest = this.ballPos;
+      const trail = this.trailPts.length ? this.trailPts[this.trailPts.length - 1] : null;
+      this.logClick("landed", {
+        rest: [+rest.x.toFixed(2), +rest.z.toFixed(2)],
+        restSurf: this.field.sampleSurface(rest.x, rest.z),
+        hazard: this.shotHazard,
+        lastTrail: trail ? [+trail.x.toFixed(2), +trail.z.toFixed(2)] : null,
+        restMissM: +Math.hypot(rest.x - c.x, rest.z - c.z).toFixed(2),
+        trailMissM: trail ? +Math.hypot(trail.x - c.x, trail.z - c.z).toFixed(2) : null,
+      });
+      this.clickLog = null;
+    }
     this.tracerFadeTimer = TRACER_STAYS_S + TRACER_GOES_S;
     const totalM = Math.hypot(this.ballPos.x - this.shotStartPos.x, this.ballPos.z - this.shotStartPos.z);
     const [statPinX, statPinZ] = this.field.pinPos;

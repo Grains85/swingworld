@@ -106,3 +106,7 @@ Contributions are welcome!
 ## License
 
 Swingworld is licensed under the [Apache License 2.0](LICENSE). Third-party assets and data keep their own licences; see [public/ATTRIBUTION.md](public/ATTRIBUTION.md). Course layouts are derived from OpenStreetMap data (© OpenStreetMap contributors, ODbL). Launch monitor and simulator product names belong to their owners; Swingworld is not affiliated with or endorsed by them.
+
+## For contributors and coding agents
+
+Start with [AGENTS.md](AGENTS.md), then [STATUS.md](STATUS.md) and [ROADMAP.md](ROADMAP.md).
