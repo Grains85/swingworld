@@ -45,6 +45,8 @@ type Track = {
   h: number;
   end: FlyPose;
   begin: FlyPose;
+  /** seconds of flight before the hold in front of the green (for the closing FOV ease) */
+  legS?: number;
 };
 
 export type FlyoverPlan = {
@@ -163,7 +165,7 @@ function highGround(g: FlyGround, x: number, z: number, r: number): number {
 }
 
 /** Clearance above the highest nearby ground while cruising: over trees and course furniture. */
-export const CRUISE_CLEARANCE_M = 30;
+export const CRUISE_CLEARANCE_M = 20;
 /** Seconds the camera rises where it stands at the start, and descends onto it at the end. */
 export const LIFT_S = 3.0;
 /** Clearance kept over the top of a planned tree or landmark the camera passes. */
@@ -214,8 +216,8 @@ function chooseFinishingView(g: FlyGround, ball: { x: number; z: number }, obsta
   if (total < 35) return null;
   const f = g as unknown as Partial<CourseField>;
   const radius = f.hole?.greenRadius ?? 14;
-  const distance = Math.min(total * 0.72, Math.max(50, Math.min(68, radius * 1.7 + 27)));
-  const height = Math.max(20, Math.min(27, distance * 0.42));
+  const distance = Math.min(total * 0.72, Math.max(44, Math.min(48, radius * 1.7 + 18)));
+  const height = Math.max(19, Math.min(23, distance * 0.46));
   let bx = from.x - pinX, bz = from.z - pinZ;
   const sPin = alongOf(g, pinX, pinZ);
   const S = g.samples;
@@ -389,7 +391,14 @@ function sampleTrack(tr: Track, t: number): FlyPose {
   const p: V3 = [lerp(tr.pos[i][0], tr.pos[i + 1][0], k), lerp(tr.pos[i][1], tr.pos[i + 1][1], k), lerp(tr.pos[i][2], tr.pos[i + 1][2], k)];
   const d = slerpDir(tr.dir[i], tr.dir[i + 1], k);
   const dist = 60;
-  return { px: p[0], py: p[1], pz: p[2], lx: p[0] + d[0] * dist, ly: p[1] + d[1] * dist, lz: p[2] + d[2] * dist, fov: tr.begin.fov };
+  // Ease the lens in from the player's FOV to 43 degrees over the last two seconds of flight,
+  // so the green fills more of the frame while the camera settles in front of it.
+  let fov = tr.begin.fov;
+  if (tr.legS !== undefined && tr.begin.fov > 43) {
+    const w = smoother((t - (tr.legS - 2)) / 2);
+    fov = lerp(tr.begin.fov, 43, w);
+  }
+  return { px: p[0], py: p[1], pz: p[2], lx: p[0] + d[0] * dist, ly: p[1] + d[1] * dist, lz: p[2] + d[2] * dist, fov };
 }
 
 /** Smooth a series of directions. */
@@ -786,7 +795,7 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
   const iHold1 = Math.round((legS + holdS) / H);
   const dirs = viewDirs(pos, pin, d0, flyHome, iHold0, flyHome ? iHold1 : n - 1);
 
-  const track: Track = { pos, dir: dirs, h: H, begin: { ...start }, end: flyHome ? { ...start } : poseOf(pos[n - 1], dirs[n - 1], start.fov) };
+  const track: Track = { pos, dir: dirs, h: H, begin: { ...start }, legS: finish ? legS : undefined, end: flyHome ? { ...start } : poseOf(pos[n - 1], dirs[n - 1], start.fov) };
   return {
     start: { ...start }, introS, cruiseS, holdS, outroS, ground: g, obstacles, track, pin,
     returnAt: legS + holdS, onLine: routed.onLine, cruiseY: cruise, fadeEnd: !flyHome, legS,
