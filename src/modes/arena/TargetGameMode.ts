@@ -610,7 +610,10 @@ export class TargetGameMode implements GameMode, HqSource {
 
   // Unreal HQ Integration (HqSource)
   hqKey(): string | null {
-    return "bullseye/1/summer/day/";
+    // Bullseye keeps its original Three.js range inside the Unreal HQ window: the first shot sets the target
+    // where the ball stops, and the next shots try to match it. Returning null means HQ does not draw over it
+    // (the Unreal HqMiniGames scene showed fixed upright PTS targets and looked straight down into the grass).
+    return null;
   }
 
   hqHole(): ArrayBuffer {
