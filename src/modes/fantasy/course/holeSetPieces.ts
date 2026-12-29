@@ -485,7 +485,11 @@ function fillLayout(field: CourseField, layout: SetPieceLayout): SetPieceLayout 
     } else if (piece.kind === "gate") {
       // the two sides of the gate, the hole's line through the middle of it; where one side cannot
       // stand (water, sand) the gate is moved along the hole a little
-      for (const shift of [0, 0.04, -0.04, 0.08, -0.08, 0.12, -0.12, 0.17, -0.17, 0.22, -0.22]) {
+      // Prefer moving an arch back behind the camera rather than into the shot line.
+      const shifts = piece.arch
+        ? [0, -0.04, -0.08, -0.12, 0.04, 0.08, 0.12, -0.17, 0.17, -0.22, 0.22]
+        : [0, 0.04, -0.04, 0.08, -0.08, 0.12, -0.12, 0.17, -0.17, 0.22, -0.22];
+      for (const shift of shifts) {
         const l = lineAt(piece.t + shift);
         // Both pillars can be clear while the span crosses a forward tee or its camera.
         if (piece.arch && field.forwardTees.some((tee) => {
