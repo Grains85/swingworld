@@ -382,6 +382,7 @@ function makeLeafMaterial(def: SpeciesDef, map: THREE.Texture | null, shared: Sh
           "  float calm = 0.35 * smoothstep(18.0, 40.0, length(vViewPosition));",
           "  vec3 softTree = mix(diffuseColor.rgb, vec3(0.16, 0.36, 0.09), 0.65);",
           "  outgoingLight = mix(outgoingLight, softTree * 1.15, calm);",
+          "  outgoingLight *= 0.75;",
           "}",
           "#include <opaque_fragment>",
         ].join("\n"),

@@ -1282,3 +1282,18 @@ body[data-mode="garden-adventure"] #kph .kph-ring {
 #kph .kph-burst.clean.garden .kph-star3d { z-index: 1; }
 #kph .kph-burst.clean.garden .kph-burst-word { top: 22vh; left: 0; z-index: 3; font-size: 8vh; line-height: 8vh; margin-top: -4vh; color: #fff; }
 body[data-mode="garden-adventure"] #kph .kph-ring { border-width: .9vh; }
+
+/* R15: instruction pill hidden during the ~2 s celebration (Meny and Ball Data stay) */
+body.kph-celebrating #kph .kph-goal { opacity: 0; transition: opacity .15s; }
+
+/* R15 celebrations: star and medal 32 % H, surroundings darker for ~2 s */
+#kph .kph-burst.clean.garden .kph-burst-ico { left: -16.6vh; top: -16vh; width: 33.1vh; height: 32vh; }
+#kph .kph-burst.clean.garden .kph-confetti.garden { left: 16.6vh; top: 16vh; }
+#kph .kph-burst.clean.garden .kph-burst-word { top: 23vh; }
+#kph .kph-dim { animation-duration: 2s; }
+#kph .kph-dim.robots { background: rgba(0,0,0,.28); }
+#kph .kph-burst.clean.robots .kph-burst-ico { left: -16vh; top: -16vh; width: 32vh; height: 32vh; }
+#kph .kph-burst.clean.robots .kph-medal { width: 32vh; height: 32vh; }
+#kph .kph-burst.clean.robots .kph-medal svg { width: 24vh; height: 24vh; }
+#kph .kph-burst.clean.robots .kph-burst-word { top: 18vh; }
+#kph .kph-burst.clean.robots .kph-rays::before { left: -27vh; top: -27vh; width: 54vh; height: 54vh; }

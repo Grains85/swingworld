@@ -26,6 +26,7 @@ import { kidsGardenUniform, weather as wear } from "./journey/nature";
 import { BOSS_HEARTS, CHATTER, freshJourney, GATHERINGS, LANDS, loadJourney, saveJourney, STOPS, type Gathering, type Journey, type Stop } from "./journey/story";
 import { kidsClearTarget, kidsResult, kidsScreenOf, kidsTarget } from "../../ui/kidsResult";
 import { isKidsMode } from "../../core/playerProfile";
+import { buildKidsFriendlyZombie, type KidsFriendlyZombie } from "./kidsFriendlyZombie";
 import { KidsBall } from "./kidsBall";
 import { kidsCalmFoliage } from "../fantasy/course/realistic/forest";
 
@@ -1331,6 +1332,27 @@ export class GardenAdventureMode implements GameMode {
   private readonly kidsLightSaved = new Map<THREE.Light, { color: THREE.Color; ground: THREE.Color | null; intensity: number }>();
   private kidsPostSaved: { post: { bloomStrength: number }; bloom: number } | null = null;
 
+  /** Kids: swap the sculpted zombie for the friendly mint and purple one; adult mode gets the sculpted one back. */
+  private dressKidsZombie(g: THREE.Object3D, kids: boolean): void {
+    let art = g.userData.kidsFriendly as KidsFriendlyZombie | undefined;
+    if (kids && !art) {
+      art = buildKidsFriendlyZombie();
+      g.add(art.group);
+      g.userData.kidsFriendly = art;
+    }
+    if (!art && !kids) return;
+    for (const c of g.children) {
+      if (art && c === art.group) continue;
+      if (kids) {
+        if (c.visible) { c.userData.kidsWasVisible = true; c.visible = false; }
+      } else if (c.userData.kidsWasVisible) {
+        c.visible = true;
+        delete c.userData.kidsWasVisible;
+      }
+    }
+    if (art) art.group.visible = kids;
+  }
+
   /** Kids: one big zombie of the current stop in the middle of the lane, the others of that stop and later stops hidden. */
   private applyKidsStage(): void {
     const kids = isKidsMode();
@@ -1341,6 +1363,9 @@ export class GardenAdventureMode implements GameMode {
       lead = here.reduce((a, b) => (Math.hypot(a.x - d.at.x, a.z - d.at.z) <= Math.hypot(b.x - d.at.x, b.z - d.at.z) ? a : b));
     }
     this.kidsLead = lead;
+    // kids: every zombie wears the friendly kids look (also the one that flies off in the celebration)
+    for (const s of this.sleepers) this.dressKidsZombie(s.group, kids);
+    for (const f of this.flyers) if (f.obj.userData.kidsFriendly) this.dressKidsZombie(f.obj, kids);
     for (const s of this.sleepers) {
       if (!kids) {
         if (s.group.userData.kidsHidden) { s.group.visible = true; s.group.userData.kidsHidden = false; }
@@ -1545,11 +1570,13 @@ export class GardenAdventureMode implements GameMode {
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(o.quaternion);
     const feet = centre.addScaledVector(up, -worldH * 0.5);
     o.position.copy(o.parent ? o.parent.worldToLocal(feet.clone()) : feet);
-    const limbs = o.userData.kidsLimbs as ZombieLimbs | undefined;
+    const friendly = o.userData.kidsFriendly as KidsFriendlyZombie | undefined;
+    const limbs = friendly ? { head: friendly.head, arms: friendly.arms, legs: friendly.legs } : o.userData.kidsLimbs as ZombieLimbs | undefined;
     if (limbs) {
       limbs.arms.forEach((arm, i) => {
         const side = i === 0 ? -1 : 1;
-        arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, -0.12, 0.99).normalize(), new THREE.Vector3(side * 0.62, 0.78, 0.08).normalize());
+        if (friendly) arm.rotation.set(0, 0, side * 2.45);
+        else arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, -0.12, 0.99).normalize(), new THREE.Vector3(side * 0.62, 0.78, 0.08).normalize());
       });
       limbs.head.rotation.set(0, 0, 0.08);
       limbs.legs.forEach((leg, i) => leg.rotation.set(0, 0, i === 0 ? -0.22 : 0.22));
@@ -1602,7 +1629,8 @@ export class GardenAdventureMode implements GameMode {
     if (!this.kidsLaneArt) {
       const g = new THREE.Group();
       g.name = "kids-garden-lane-art";
-      const ivory = new THREE.MeshBasicMaterial({ color: 0xfff6dc, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide });
+      const ivory = new THREE.MeshBasicMaterial({ color: 0xfff7cb, toneMapped: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+      const edge = new THREE.MeshBasicMaterial({ color: 0x8a6a1e, toneMapped: false, transparent: true, opacity: 0.55, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
       const shape = new THREE.Shape();
       shape.moveTo(-1.5, -0.55); shape.lineTo(0, 0.35); shape.lineTo(1.5, -0.55);
       shape.lineTo(1.5, -0.15); shape.lineTo(0, 0.75); shape.lineTo(-1.5, -0.15); shape.closePath();
@@ -1610,7 +1638,12 @@ export class GardenAdventureMode implements GameMode {
         const m = new THREE.Mesh(new THREE.ShapeGeometry(shape), ivory);
         m.rotation.x = -Math.PI / 2;
         m.userData.chev = i;
-        m.renderOrder = 3;
+        m.renderOrder = 6;
+        const rim = new THREE.Mesh(m.geometry, edge);
+        rim.position.z = -0.01;
+        rim.scale.setScalar(1.16);
+        rim.renderOrder = 5;
+        m.add(rim);
         g.add(m);
       }
       this.scene.add(g);
@@ -1618,17 +1651,30 @@ export class GardenAdventureMode implements GameMode {
     }
     const g = this.kidsLaneArt;
     g.visible = true;
-    const lead = this.kidsLead;
-    const tz = lead ? lead.group.position.z : this.camera.position.z - 30;
     const cz = this.camera.position.z;
     for (const o of g.children) {
       if (o.userData.chev !== undefined) {
         const i = o.userData.chev as number;
-        const z = tz + 7 + i * 4.2;
+        // R15: three solid cream chevrons, 4 % H, at screen y 70, 60 and 51 %
+        const want = [0.70, 0.60, 0.51][i];
+        const cam = this.camera;
+        cam.updateMatrixWorld();
+        let z = cz - 8 - i * 4;
+        for (let k = 0; k < 14; k++) {
+          const sy = (1 - new THREE.Vector3(roadX(z), groundY(roadX(z), z), z).project(cam).y) / 2;
+          const sy2 = (1 - new THREE.Vector3(roadX(z - 0.5), groundY(roadX(z - 0.5), z - 0.5), z - 0.5).project(cam).y) / 2;
+          const slope = (sy2 - sy) / -0.5;
+          if (Math.abs(slope) < 1e-4) break;
+          z += THREE.MathUtils.clamp((want - sy) / slope, -12, 12);
+        }
         const x = roadX(z);
-        o.position.set(x, groundY(x, z) + 0.05, z);
-        o.scale.setScalar(1 - i * 0.12);
-        o.visible = z < cz - 6;
+        o.position.set(x, groundY(x, z) + 0.06, z);
+        o.rotation.set(-Math.PI / 2, 0, 0);
+        // 4 % of the frame height, measured on screen
+        const depth = Math.max(1, -new THREE.Vector3(x, groundY(x, z), z).applyMatrix4(cam.matrixWorldInverse).z);
+        const perMetre = 1 / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth);
+        o.scale.setScalar(THREE.MathUtils.clamp(0.04 / (1.3 * perMetre), 0.05, 6));
+        o.visible = z < cz - 3;
       }
     }
   }
@@ -1691,7 +1737,6 @@ export class GardenAdventureMode implements GameMode {
 
   /** Kids: warm rim light from behind the big zombie and a soft contact shadow under its feet. */
   private placeKidsZombieLight(): void {
-    const lead = this.kidsLead;
     if (!this.kidsRim) {
       this.kidsRim = new THREE.DirectionalLight(0xfff0c8, 2.2);
       this.kidsRim.name = "kids-garden-rim";
@@ -1706,6 +1751,7 @@ export class GardenAdventureMode implements GameMode {
       this.scene.add(sh);
       this.kidsShadow = sh;
     }
+    const lead = this.kidsLead;
     const on = !!lead && lead.group.visible;
     this.kidsRim.visible = on;
     if (this.kidsShadow) this.kidsShadow.visible = on;
@@ -1723,6 +1769,21 @@ export class GardenAdventureMode implements GameMode {
     }
   }
 
+  private kidsMiddleLight: HTMLDivElement | null = null;
+  /** Kids: the middle of the lawn is the brightest part; the sides fall off gently. */
+  private placeKidsMiddleLight(kids: boolean): void {
+    if (typeof document === "undefined") return;
+    if (!this.kidsMiddleLight) {
+      if (!kids) return;
+      const d = document.createElement("div");
+      d.id = "kids-garden-middle-light";
+      d.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse 42% 48% at 50% 58%, rgba(255,248,214,.20) 0%, rgba(255,248,214,.10) 45%, rgba(20,40,10,0) 62%, rgba(16,34,10,.16) 100%);";
+      document.body.appendChild(d);
+      this.kidsMiddleLight = d;
+    }
+    this.kidsMiddleLight.style.display = kids ? "block" : "none";
+  }
+
   private restoreKidsLight(): void {
     if (this.kidsProps) this.kidsProps.visible = false;
     if (this.kidsLaneArt) this.kidsLaneArt.visible = false;
@@ -1734,6 +1795,12 @@ export class GardenAdventureMode implements GameMode {
     for (const [l, s] of this.kidsLightSaved) {
       l.color.copy(s.color);
       l.intensity = s.intensity;
+      const savedSun = l.userData.kidsSunSaved as { pos: THREE.Vector3; radius: number } | undefined;
+      if (savedSun) {
+        l.position.copy(savedSun.pos);
+        (l as THREE.DirectionalLight).shadow.radius = savedSun.radius;
+        delete l.userData.kidsSunSaved;
+      }
       if (s.ground && (l as THREE.HemisphereLight).isHemisphereLight) (l as THREE.HemisphereLight).groundColor.copy(s.ground);
     }
     this.kidsLightSaved.clear();
@@ -1765,6 +1832,7 @@ export class GardenAdventureMode implements GameMode {
     if (!this.kidsBall && kids) this.kidsBall = new KidsBall(this.scene);
     this.kidsBall?.update(kids, this.ball, this.camera, this.phase === "ready", 0.15);
     this.placeKidsCelebration(kids);
+    this.placeKidsMiddleLight(kids);
     if (kids) {
       this.placeKidsLaneArt();
       this.buildKidsProps();
@@ -1829,8 +1897,18 @@ export class GardenAdventureMode implements GameMode {
           }
           const saved = this.kidsLightSaved.get(l)!;
           if ((l as THREE.DirectionalLight).isDirectionalLight) {
-            l.color.set(0xffe6a0);
+            l.color.set(0xfff0c2);
             l.intensity = saved.intensity * 1.15;
+            // R15: warm light from the upper right, with soft shadows
+            const dl = l as THREE.DirectionalLight;
+            if (dl === this.world.sun) {
+              if (!dl.userData.kidsSunSaved) dl.userData.kidsSunSaved = { pos: dl.position.clone(), radius: dl.shadow.radius };
+              const fwd = this.camera.getWorldDirection(new THREE.Vector3());
+              const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+              const target = dl.target.position;
+              dl.position.copy(target).addScaledVector(right, 55).addScaledVector(fwd, 25).add(new THREE.Vector3(0, 70, 0));
+              dl.shadow.radius = 6;
+            }
           } else {
             const h = l as THREE.HemisphereLight;
             h.color.set(0xdff1ff);
@@ -1867,6 +1945,8 @@ export class GardenAdventureMode implements GameMode {
   }
 
   dispose(): void {
+    this.kidsMiddleLight?.remove();
+    this.kidsMiddleLight = null;
     this.kidsBall?.dispose();
     this.thinKidsLane(false);
     kidsCalmFoliage.value = 0;

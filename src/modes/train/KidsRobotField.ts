@@ -5,7 +5,7 @@ import type { TrainWorld } from "./TrainWorld";
 
 /** Screen placement of the five kids robots: left/right, feet, height (fractions of the frame). */
 const SLOTS: readonly (readonly [number, number, number])[] = [
-  [0.5, 0.66, 0.36],
+  [0.5, 0.68, 0.41],
   [0.27, 0.59, 0.168],
   [0.73, 0.59, 0.168],
   [0.13, 0.55, 0.128],
@@ -20,6 +20,181 @@ export class KidsRobotField {
   private readonly shadow: THREE.Mesh;
   private readonly ball: KidsBall;
   private readonly eyes = new THREE.Group();
+  private readonly smile = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.09, 0.0, 0), new THREE.Vector3(-0.045, -0.035, 0), new THREE.Vector3(0, -0.045, 0), new THREE.Vector3(0.045, -0.035, 0), new THREE.Vector3(0.09, 0.0, 0),
+    ]), 14, 0.014, 6, false),
+    new THREE.MeshBasicMaterial({ color: 0x67f5ff, toneMapped: false }),
+  );
+  private readonly toy = new THREE.Group();
+  private horizonHidden: THREE.Object3D | null = null;
+  private lampSaved: { mesh: THREE.InstancedMesh; i: number; m: THREE.Matrix4 }[] = [];
+  private groundSaved: { mesh: THREE.Mesh; pos: Float32Array }[] = [];
+
+  /** R15 kids: toy landscape. Rounded hill layers and a simple stone bridge instead of the photo backdrop, flowers and bushes at the sides. */
+  private buildToyWorld(): void {
+    this.toy.name = "kids-robot-toy-world";
+    const flat = (c: number) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false, fog: false });
+    const hill = (x: number, y: number, z: number, rx: number, ry: number, c: number) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), flat(c));
+      m.position.set(x, y, z);
+      m.scale.set(rx, ry, 30);
+      return m;
+    };
+    // back layer lighter, front layers deeper teal
+    for (const [x, rx, ry] of [[-330, 190, 120], [-60, 170, 135], [210, 200, 125], [420, 160, 110]] as const) this.toy.add(hill(x, -20, -440, rx, ry, 0xa8c8c2));
+    for (const [x, rx, ry] of [[-250, 170, 90], [20, 190, 100], [300, 180, 92]] as const) this.toy.add(hill(x, -30, -410, rx, ry, 0x8fb2b1));
+    for (const [x, rx, ry] of [[-360, 150, 62], [-120, 170, 70], [130, 160, 66], [370, 150, 60]] as const) this.toy.add(hill(x, -34, -380, rx, ry, 0x789fa3));
+    // simple stone bridge on the right, like the one in the old backdrop
+    const stone = flat(0xcfc6b4);
+    const stoneDark = flat(0x9c9486);
+    const bridge = new THREE.Group();
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(150, 9, 14), stone);
+    deck.position.y = 50;
+    bridge.add(deck);
+    for (let i = 0; i < 5; i++) {
+      const px = -60 + i * 30;
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(9, 50, 14), stoneDark);
+      pier.position.set(px, 22, 0);
+      bridge.add(pier);
+      if (i < 4) {
+        const arch = new THREE.Mesh(new THREE.TorusGeometry(10.5, 3.2, 8, 20, Math.PI), stone);
+        arch.position.set(px + 15, 36, 7.2);
+        bridge.add(arch);
+      }
+    }
+    bridge.position.set(150, -8, -360);
+    this.toy.add(bridge);
+    // flowers and rounded bushes on both sides
+    const petal = [0xff5fa2, 0xffd23f, 0xff8a3d, 0xc77dff, 0xffffff].map(flat);
+    const middle = flat(0xffb12e);
+    const bushMat = [0x3f9a3a, 0x4fb04a, 0x358a36].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 }));
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x3d8a2e, roughness: 0.8 });
+    const shadowMat = new THREE.MeshBasicMaterial({ color: 0x2d5a24, transparent: true, opacity: 0.32, depthWrite: false });
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 26; i++) {
+      const side = i % 2 ? 1 : -1;
+      const z = 14 - Math.floor(i / 2) * 9 - rnd() * 4;
+      const x = side * (9 + rnd() * 22);
+      const item = new THREE.Group();
+      const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 20), shadowMat);
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.03;
+      item.add(shadow);
+      if (i % 3 !== 2) {
+        const n = 3 + Math.floor(rnd() * 3);
+        for (let k = 0; k < n; k++) {
+          const fx = (rnd() - 0.5) * 2.2, fz = (rnd() - 0.5) * 1.6, h = 0.9 + rnd() * 0.7;
+          const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, h, 6), stemMat);
+          stem.position.set(fx, h / 2, fz);
+          item.add(stem);
+          const col = petal[Math.floor(rnd() * petal.length)];
+          for (let q = 0; q < 6; q++) {
+            const a = (q / 6) * Math.PI * 2;
+            const pp = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), col);
+            pp.scale.set(1, 0.5, 1);
+            pp.position.set(fx + Math.cos(a) * 0.24, h, fz + Math.sin(a) * 0.24);
+            item.add(pp);
+          }
+          const mid = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), middle);
+          mid.position.set(fx, h + 0.05, fz);
+          item.add(mid);
+        }
+        shadow.scale.set(1.8, 1.3, 1);
+        item.userData.kind = "flowers";
+      } else {
+        const nb = 2 + Math.floor(rnd() * 2);
+        for (let k = 0; k < nb; k++) {
+          const r = 0.8 + rnd() * 0.5;
+          const b = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), bushMat[Math.floor(rnd() * bushMat.length)]);
+          b.position.set((k - (nb - 1) / 2) * 1.2, r * 0.75, (rnd() - 0.5) * 0.6);
+          b.scale.y = 0.85;
+          item.add(b);
+        }
+        shadow.scale.set(2.2, 1.4, 1);
+        item.userData.kind = "bush";
+      }
+      item.position.set(x, 0, z);
+      item.userData.baseScale = 1;
+      this.toy.add(item);
+    }
+    this.toy.visible = false;
+    this.world.scene.add(this.toy);
+  }
+
+  /** Hide the photo horizon and the black lamp poles at the edges; gently roll the ground. */
+  private dressToyWorld(on: boolean): void {
+    const w = this.world;
+    if (on) {
+      const hz = w.scene.getObjectByName("train-horizon");
+      if (hz && hz.visible) { hz.visible = false; this.horizonHidden = hz; }
+      if (!this.lampSaved.length) {
+        const m = new THREE.Matrix4();
+        w.scene.traverse((o) => {
+          const im = o as THREE.InstancedMesh;
+          if (!im.isInstancedMesh || im.geometry.type !== "CylinderGeometry") return;
+          const gp = (im.geometry as THREE.CylinderGeometry).parameters;
+          if (Math.abs(gp.height - 5.2) > 0.01 || Math.abs(gp.radiusTop - 0.09) > 0.001) return;
+          for (let i = 0; i < im.count; i++) {
+            im.getMatrixAt(i, m);
+            this.lampSaved.push({ mesh: im, i, m: m.clone() });
+            const z = new THREE.Vector3().setFromMatrixPosition(m);
+            void z;
+            m.scale(new THREE.Vector3(0.0001, 0.0001, 0.0001));
+            im.setMatrixAt(i, m);
+          }
+          im.instanceMatrix.needsUpdate = true;
+        });
+        // lamp bulbs sit beside the poles
+        w.scene.traverse((o) => {
+          const im = o as THREE.InstancedMesh;
+          if (!im.isInstancedMesh || im.geometry.type !== "SphereGeometry") return;
+          const gp = (im.geometry as THREE.SphereGeometry).parameters;
+          if (Math.abs(gp.radius - 0.26) > 0.001) return;
+          for (let i = 0; i < im.count; i++) {
+            im.getMatrixAt(i, m);
+            this.lampSaved.push({ mesh: im, i, m: m.clone() });
+            m.scale(new THREE.Vector3(0.0001, 0.0001, 0.0001));
+            im.setMatrixAt(i, m);
+          }
+          im.instanceMatrix.needsUpdate = true;
+        });
+      }
+      if (!this.groundSaved.length) {
+        for (const name of ["train-ground", "train-shoulder"]) {
+          const mesh = w.scene.getObjectByName(name) as THREE.Mesh | undefined;
+          if (!mesh) continue;
+          const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
+          this.groundSaved.push({ mesh, pos: Float32Array.from(pos.array as Float32Array) });
+          for (let i = 0; i < pos.count; i++) {
+            const flat = name === "train-ground";
+            const x = pos.getX(i);
+            const z = flat ? -pos.getY(i) + mesh.position.z : pos.getZ(i) + mesh.position.z;
+            const side = THREE.MathUtils.smoothstep(Math.abs(x), 5, 16);
+            const roll = (0.55 + 0.45 * Math.sin(x * 0.11 + z * 0.05)) * (0.6 + 0.4 * Math.cos(z * 0.07));
+            // the ground plane is rotated flat, so its local z is the world height
+            if (flat) pos.setZ(i, pos.getZ(i) + side * roll * 1.1);
+            else pos.setY(i, pos.getY(i) + side * roll * 0.4);
+          }
+          pos.needsUpdate = true;
+          mesh.geometry.computeVertexNormals();
+        }
+      }
+      this.toy.visible = true;
+    } else {
+      if (this.horizonHidden) { this.horizonHidden.visible = true; this.horizonHidden = null; }
+      for (const s of this.lampSaved) { s.mesh.setMatrixAt(s.i, s.m); s.mesh.instanceMatrix.needsUpdate = true; }
+      this.lampSaved = [];
+      for (const g of this.groundSaved) {
+        (g.mesh.geometry.attributes.position as THREE.BufferAttribute).copyArray(g.pos);
+        g.mesh.geometry.attributes.position.needsUpdate = true;
+        g.mesh.geometry.computeVertexNormals();
+      }
+      this.groundSaved = [];
+      this.toy.visible = false;
+    }
+  }
   private readonly crossings = new Set<THREE.Object3D>();
   private botsOriginal: THREE.Material | null = null;
   private readonly strip: THREE.Mesh;
@@ -98,7 +273,8 @@ export class KidsRobotField {
       const r = buildRobot(look as unknown as Parameters<typeof buildRobot>[0]);
       this.fallback.add(r.root);
     }
-    this.root.add(this.chest, this.eyes, this.shadow, this.strip, this.fallback);
+    this.root.add(this.chest, this.eyes, this.smile, this.shadow, this.strip, this.fallback);
+    this.buildToyWorld();
     world.scene.add(this.root);
   }
 
@@ -141,7 +317,7 @@ export class KidsRobotField {
           .replace("#include <begin_vertex>", "#include <begin_vertex>\nvKidsAt = (modelMatrix * vec4(position, 1.0)).xyz;");
         shader.fragmentShader = shader.fragmentShader
           .replace("#include <common>", "#include <common>\nvarying vec3 vKidsAt;")
-          .replace("#include <color_fragment>", "#include <color_fragment>\nfloat kg = sin(vKidsAt.x * 0.31 + sin(vKidsAt.z * 0.17) * 1.7) * sin(vKidsAt.z * 0.23);\nfloat stripe = smoothstep(-0.16, 0.16, sin(vKidsAt.z * 0.45)); \ndiffuseColor.rgb *= mix(vec3(0.72, 0.80, 0.72), vec3(1.18, 1.16, 1.02), stripe) * (0.98 + 0.03 * kg);");
+          .replace("#include <color_fragment>", "#include <color_fragment>\nfloat kg = sin(vKidsAt.x * 0.31 + sin(vKidsAt.z * 0.17) * 1.7) * sin(vKidsAt.z * 0.23);\nfloat stripe = smoothstep(-0.2, 0.2, sin(vKidsAt.z * 0.16)); \ndiffuseColor.rgb = mix(vec3(0.1683, 0.5149, 0.0844), vec3(0.3231, 0.7084, 0.1274), stripe);");
       };
       m.customProgramCacheKey = () => "kids-robot-grass-stripes";
     }
@@ -260,6 +436,7 @@ export class KidsRobotField {
     const mat = w.swarm.bots.material as THREE.MeshStandardMaterial;
     mat.metalness = 0.62;
     mat.roughness = 0.34;
+    this.dressToyWorld(false);
     this.root.visible = false;
     if (this.botsOriginal) { w.swarm.bots.material = this.botsOriginal as THREE.MeshStandardMaterial; this.botsOriginal = null; }
     for (const c of this.crossings) c.visible = true;
@@ -269,6 +446,7 @@ export class KidsRobotField {
   apply(on: boolean, camera: THREE.PerspectiveCamera): THREE.Vector3 | null {
     if (!on) { this.disable(); this.ball.update(false, this.world.energy, camera, false, 0); return null; }
     if (!this.on) this.enable();
+    this.dressToyWorld(true);
     const w = this.world;
     camera.updateMatrixWorld();
     w.scene.updateMatrixWorld();
@@ -286,12 +464,16 @@ export class KidsRobotField {
     this.shadow.visible = !!active;
     this.strip.visible = !!active;
     this.eyes.visible = !!active;
+    this.smile.visible = !!active;
+    this.placeKidsFlyer(camera);
     const tee = w.train.getObjectByName("tee");
     this.ball.update(true, w.energy, camera, !!tee?.visible, -0.46);
     let chest: THREE.Vector3 | null = null;
     if (active) {
       this.eyes.position.set(active.x, active.y + 0.36 * scale, active.z + 0.43 * scale);
       this.eyes.scale.setScalar(scale);
+      this.smile.position.set(active.x, active.y + 0.25 * scale, active.z + 0.44 * scale);
+      this.smile.scale.setScalar(scale);
       // in front of the robot's own glowing reactor, which would otherwise wash the bullseye out
       chest = new THREE.Vector3(active.x, active.y - 0.12 * scale, active.z + 0.46 * scale);
       this.chest.position.copy(chest);
@@ -319,6 +501,17 @@ export class KidsRobotField {
       }
     });
     return chest;
+  }
+
+  /** Kids: the hit robot celebrates fully visible above the medal, at (50 %, 30 %). */
+  private placeKidsFlyer(camera: THREE.PerspectiveCamera): void {
+    const f = this.world.swarm.kidsFlyer();
+    if (!f) return;
+    camera.updateMatrixWorld();
+    const depth = 22;
+    const local = new THREE.Vector3(0, (1 - 0.30 * 2) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * depth, -depth);
+    const at = camera.localToWorld(local);
+    f.pos.set(at.x, at.y, at.z);
   }
 
   /** Place companions using the current tee camera. */

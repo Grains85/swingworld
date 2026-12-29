@@ -119,6 +119,13 @@ export class Swarm {
     if (!a) return true;
     return Math.hypot(a.pos.x - slot.x, a.pos.z - slot.z) > 1.5;
   }
+  /** Kids: the robot that was hit and is flying, if any. */
+  kidsFlyer(): { pos: THREE.Vector3; scale: number } | null {
+    if (!this.kidsLayout) return null;
+    for (let i = 0; i < this.size; i++) if (this.actors[i].life > 0) return { pos: this.actors[i].pos, scale: this.actors[i].ks };
+    return null;
+  }
+
   kidsRobots(): { pos: THREE.Vector3; scale: number }[] {
     return this.kidsVisible().map((a) => ({ pos: a.pos, scale: a.ks }));
   }

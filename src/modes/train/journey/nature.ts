@@ -179,9 +179,10 @@ function dressGround(mat: THREE.MeshStandardMaterial): void {
             float lum = dot(alb, vec3(0.3, 0.59, 0.11));
             vec3 grass = vec3(0.078, 0.342, 0.018) * (0.8 + 0.25 * clamp(lum, 0.0, 1.0));
             vec3 lane = vec3(0.156, 0.479, 0.042) * (0.8 + 0.25 * clamp(lum, 0.0, 1.0));
-            // gentle mowing stripes across the lane and the grass
-            float stripe = 0.91 + 0.09 * smoothstep(-0.35, 0.35, sin(vAt.z * 0.42));
-            diffuseColor.rgb = mix(grass, lane, path) * stripe;
+            // R15: two calm wide mowing bands across the lawn, #79BE48 and #94D458
+            float band = smoothstep(-0.25, 0.25, sin(vAt.z * 0.16));
+            vec3 calm = mix(vec3(0.1912, 0.5149, 0.0648), vec3(0.2961, 0.6584, 0.0976), band);
+            diffuseColor.rgb = calm;
           }
           gNr = nr; gAo = ao;
         }`)

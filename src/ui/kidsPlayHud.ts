@@ -219,7 +219,8 @@ class KidsPlayHud {
         const a = (i / 64) * Math.PI * 2, r = 120 + ((i * 53) % 330);
         conf += '<b style="left:' + Math.round(Math.cos(a) * r * 1.6) + 'px;top:' + Math.round(Math.sin(a) * r * 0.8) + 'px;background:' + cols[i % cols.length] + ';transform:rotate(' + (i * 47) + 'deg)"></b>';
       }
-      ico = '<div class="kph-confetti robots">' + conf + '</div><div class="kph-medal">' + svg("robot") + '</div>';
+      const face = '<svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true"><circle cx="36" cy="42" r="6.5" fill="#17304D"/><circle cx="64" cy="42" r="6.5" fill="#17304D"/><circle cx="38" cy="40" r="2.2" fill="#fff"/><circle cx="66" cy="40" r="2.2" fill="#fff"/><ellipse cx="27" cy="54" rx="6" ry="3.6" fill="#FF8A6B" opacity=".85"/><ellipse cx="73" cy="54" rx="6" ry="3.6" fill="#FF8A6B" opacity=".85"/><path d="M32 55 Q50 74 68 55" fill="none" stroke="#17304D" stroke-width="5" stroke-linecap="round"/></svg>';
+      ico = '<div class="kph-confetti robots">' + conf + '</div><div class="kph-medal kph-medal-face">' + face + '</div>';
     }
     burst.innerHTML = '<div class="kph-rays">' + rays + '</div><div class="kph-burst-ico">' + ico + '</div><div class="kph-burst-word">' + word + "</div>";
     if (good && (garden || robots)) {
@@ -227,7 +228,17 @@ class KidsPlayHud {
       burst.style.left = Math.round(W * 0.5) + "px";
       burst.style.top = Math.round(H * (garden ? 0.43 : 0.56)) + "px";
       this.ringHiddenUntil = performance.now() + 1900;
+      // R15: the instruction pill steps aside during the celebration
+      document.body.classList.add("kph-celebrating");
+      window.setTimeout(() => document.body.classList.remove("kph-celebrating"), 2000);
       this.ring.style.display = "none";
+    }
+    if (good && robots) {
+      for (const old of Array.from(this.root.querySelectorAll(".kph-dim"))) old.remove();
+      const dim = document.createElement("div");
+      dim.className = "kph-dim robots";
+      this.root.insertBefore(dim, this.root.firstChild);
+      window.setTimeout(() => dim.remove(), 2000);
     }
     this.fx.appendChild(burst);
     window.setTimeout(() => burst.remove(), 1900);
