@@ -4665,3 +4665,14 @@ body:has(.sw-selector:not(.hidden)) .sim-status { top: 13px !important; left: 15
   margin: 2px 0 0;
   max-width: min(940px, calc(100vw - 32px));
 }
+
+/* The fixed trilogy HUD is anchored at left:50%; size it to its content so buttons never wrap mid-label. */
+.bk-trilogy-hud {
+  width: max-content;
+  max-width: calc(100vw - 32px);
+}
+.bk-trilogy-hud button,
+.bk-trilogy-hud > div > span {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
