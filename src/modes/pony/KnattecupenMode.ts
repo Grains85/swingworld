@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { L } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
-import { applyCosyAtmosphere, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
+import { applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
 import { buildFlowerBox, buildFlowerPlanterBox, buildPennantGarland, buildWildflowerMeadow, createArenaSandMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
@@ -98,6 +98,7 @@ export class KnattecupenMode implements GameMode {
         }),
       );
       applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
+    this.scene.add(buildCosyFraming({ seed: 301, camX: 0, camZ: 12.2, side: 10.5, fenceReturns: true, hay: true }));
     }
   }
 
@@ -120,7 +121,7 @@ export class KnattecupenMode implements GameMode {
     this.scene.add(sun);
     this.scene.add(this.fx.group);
 
-    const ground = buildCosyGround({ size: 420, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "rect", minX: -7, maxX: 7, minZ: -92, maxZ: 19, feather: 1.6 }] });
+    const ground = buildCosyGround({ size: 420, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "rect", minX: -6.2, maxX: 6.2, minZ: -92, maxZ: 3.5, feather: 1.8 }] });
     ground.position.set(0, 0, -35);
     ground.receiveShadow = true;
     this.scene.add(ground);

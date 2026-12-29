@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { getRusticWoodTextures } from "../../shared/proceduralTextures";
 import { createArenaSandMaterial } from "../ponyScenery";
-import { COSY, cosyStd, rectOutside, scatterCosyDetails, applyCosyAtmosphere, buildCosyGround, buildCosyWoodland, type GroundPatch } from "../forest/cosyKit";
+import { COSY, cosyStd, rectOutside, scatterCosyDetails, applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyWoodland, type GroundPatch } from "../forest/cosyKit";
 import { buildFlowerBox, buildFlowerPlanterBox, buildOrganicDeciduousTree, buildPennantGarland } from "../ponyScenery";
 import {
   BRIDGE_CENTER,
@@ -219,9 +219,9 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
   // following the route (narrower than the old wide tan sand yard).
   const trail: { x: number; z: number }[] = ROUTE_POINTS.map((p) => ({ x: p.x, z: p.z }));
   const patches: GroundPatch[] = [
-    { kind: "path", points: trail, halfWidth: 1.1, feather: 0.7 },
-    { kind: "circle", x: 6, z: 16, r: 4.5, feather: 1.8 },
-    { kind: "rect", minX: -35, maxX: 9, minZ: -53, maxZ: -13, feather: 2.0 },
+    { kind: "path", points: trail, halfWidth: 1.25, feather: 0.7 },
+    { kind: "circle", x: 6, z: 16, r: 3.2, feather: 1.4 },
+    
     ...ROUTE_POINTS.map((p) => ({ kind: "circle" as const, x: p.x, z: p.z, r: 2.6, feather: 1.0 })),
   ];
   scene.add(buildCosyGround({ size: 640, centerZ: -32, y: -0.005, patches, segments: 200, hills: { flat: rectOutside(-100, 100, -124, 62), amplitude: 4.6 } }));
@@ -914,6 +914,7 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
   );
 
   applyCosyAtmosphere(scene, { fogNear: 120, fogFar: 420 });
+  scene.add(buildCosyFraming({ seed: 307, camX: 0, camZ: 28, side: 11, fenceReturns: true }));
 
   return {
     streamMaterial,

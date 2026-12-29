@@ -642,3 +642,87 @@ export function scatterCosyFlowers(count: number, area: { minX: number; maxX: nu
   }
   return g;
 }
+
+/** Foreground framing for the horse games: near-camera birch/oak clusters, bushes, flowers, rocks,
+ * hay bales and short honey fence returns on the left and right thirds, leaving the centre clear. */
+export function buildCosyFraming(opts: {
+  seed?: number;
+  /** Camera position on the ground plane and the direction it looks (unit xz). */
+  camX: number;
+  camZ: number;
+  dirX?: number;
+  dirZ?: number;
+  /** Lateral distance of the framing clusters from the view axis. */
+  side?: number;
+  groundY?: (x: number, z: number) => number;
+  hay?: boolean;
+  fenceReturns?: boolean;
+  trees?: boolean;
+}): THREE.Group {
+  const rand = mulberry32(opts.seed ?? 4242);
+  const g = new THREE.Group();
+  g.name = "CosyFraming";
+  const gy = opts.groundY ?? (() => 0);
+  const dx = opts.dirX ?? 0;
+  const dz = opts.dirZ ?? -1;
+  const rx = -dz;
+  const rz = dx; // right vector
+  const side = opts.side ?? 9;
+  const m = mats();
+  for (const s of [-1, 1]) {
+    const base = (ahead: number, lat: number) => {
+      const x = opts.camX + dx * ahead + rx * s * lat;
+      const z = opts.camZ + dz * ahead + rz * s * lat;
+      return { x, z };
+    };
+    if (opts.trees !== false) {
+      // cluster of 3 trees close to the camera, varied sizes, birch-heavy
+      for (let i = 0; i < 3; i++) {
+        const p = base(1.5 + i * 4.2 + rand() * 1.5, side + (i % 2) * 2.2 + rand() * 1.5);
+        const t = i === 1 ? buildCosyOak(rand() < 0.5 ? "a" : "c") : buildCosyBirch(rand() < 0.5 ? "b" : "c");
+        t.position.set(p.x, gy(p.x, p.z) - 0.15, p.z);
+        t.scale.setScalar(1.0 + rand() * 0.55);
+        t.rotation.y = rand() * 6.28;
+        g.add(t);
+      }
+    }
+    for (let i = 0; i < 3; i++) {
+      const p = base(3 + i * 3.5 + rand() * 2, side - 2.6 + rand() * 1.6);
+      const bush = buildCosyBush(rand);
+      bush.position.set(p.x, gy(p.x, p.z), p.z);
+      bush.scale.setScalar(1.0 + rand() * 0.7);
+      bush.rotation.y = rand() * 6.28;
+      g.add(bush);
+    }
+    for (let i = 0; i < 16; i++) {
+      const p = base(2 + rand() * 14, side - 4.2 + rand() * 3.4);
+      const fl = new THREE.Mesh(flowerGeo, m.flowers[Math.floor(rand() * m.flowers.length)]);
+      fl.position.set(p.x, gy(p.x, p.z) + 0.16, p.z);
+      fl.scale.setScalar(1.0 + rand() * 0.5);
+      g.add(fl);
+    }
+    {
+      const p = base(6 + rand() * 3, side - 3.2);
+      const rock = new THREE.Mesh(rockGeo, m.rock);
+      rock.position.set(p.x, gy(p.x, p.z) + 0.22, p.z);
+      rock.scale.set(1.1 + rand() * 0.5, 0.6, 1.0 + rand() * 0.4);
+      rock.rotation.y = rand() * 3;
+      g.add(rock);
+    }
+    if (opts.hay !== false && s === 1) {
+      const p = base(8.5, side - 2.2);
+      const hay = buildCosyHayBale();
+      hay.position.set(p.x, gy(p.x, p.z) + 0.85, p.z);
+      hay.rotation.y = 0.5;
+      g.add(hay);
+    }
+    if (opts.fenceReturns) {
+      const a = base(2.5, side - 1.2);
+      const b = base(12, side - 2.4);
+      const f = buildCosyFence(a.x, a.z, b.x, b.z, 3.0);
+      f.position.y = gy(a.x, a.z);
+      g.add(f);
+    }
+  }
+  return g;
+}

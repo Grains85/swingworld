@@ -6,7 +6,7 @@ import {
   buildFaluBarn,
   buildWildflowerMeadow,
 } from "./ponyScenery";
-import { applyCosyAtmosphere, buildCosyFence, buildCosyGate, buildCosyGround, buildCosyWoodland, buildCosyBush, mulberry32, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
+import { applyCosyAtmosphere, buildCosyFraming, buildCosyFence, buildCosyGate, buildCosyGround, buildCosyWoodland, buildCosyBush, mulberry32, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
 
 export const TEE = new THREE.Vector3(0, 0, 8.4);
 export const PADDOCK = { minX: -16, maxX: 16, minZ: -20, maxZ: 6.2 };
@@ -177,6 +177,7 @@ export class PaddockWorld {
     this.scene.add(this.dust);
 
     applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
+    this.scene.add(buildCosyFraming({ seed: 306, camX: 0, camZ: 12.8, side: 12.5, fenceReturns: false }));
   }
 
   burstDust(at: THREE.Vector3): void {

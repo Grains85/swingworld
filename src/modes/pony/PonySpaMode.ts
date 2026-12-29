@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { L, t } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
-import { applyCosyAtmosphere, buildCosyFence, buildCosyGround, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
+import { applyCosyAtmosphere, buildCosyFraming, buildCosyFence, buildCosyGround, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
 import { getRusticWoodTextures, getSoftGlowTexture, getStoneCourtyardTextures } from "../shared/proceduralTextures";
 import { buildFaluBarn, buildFlowerBox, buildFlowerPlanterBox, buildSpaPergolaArch, buildWildflowerMeadow, createArenaSandMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
@@ -108,6 +108,7 @@ export class PonySpaMode implements GameMode {
         }),
       );
       applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
+    this.scene.add(buildCosyFraming({ seed: 304, camX: 0, camZ: 14, side: 11, fenceReturns: false, hay: true }));
     }
   }
 

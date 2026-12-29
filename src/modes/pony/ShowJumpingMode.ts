@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { L, t } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
-import { applyCosyAtmosphere, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
+import { applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
 import { getFaluRedPlankTextures, getRusticWoodTextures } from "../shared/proceduralTextures";
 import { buildFlowerBox, buildFlowerPlanterBox, buildPennantGarland, buildWildflowerMeadow, createArenaSandMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
@@ -116,6 +116,7 @@ export class ShowJumpingMode implements GameMode {
         }),
       );
       applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
+    this.scene.add(buildCosyFraming({ seed: 302, camX: 0, camZ: 12.5, side: 11.5, fenceReturns: true, hay: true }));
     }
   }
 
@@ -139,7 +140,7 @@ export class ShowJumpingMode implements GameMode {
     this.scene.add(this.fx.group);
 
     // Outer photorealistic pasture meadow
-    const meadow = buildCosyGround({ size: 540, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "rect", minX: -9, maxX: 9, minZ: -110, maxZ: 21, feather: 1.6 }] });
+    const meadow = buildCosyGround({ size: 540, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "rect", minX: -7.6, maxX: 7.6, minZ: -110, maxZ: 3.5, feather: 1.8 }] });
     meadow.position.set(0, 0, -44);
     meadow.receiveShadow = true;
     this.scene.add(meadow);

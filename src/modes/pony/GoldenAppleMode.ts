@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { L, t } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
-import { applyCosyAtmosphere, buildCosyGround, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
+import { applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
 import { getRusticWoodTextures } from "../shared/proceduralTextures";
 import { buildFlowerPlanterBox, buildOrchardCrateCluster, buildOrganicDeciduousTree, buildPennantGarland, buildWildflowerMeadow } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
@@ -115,6 +115,7 @@ export class GoldenAppleMode implements GameMode {
         }),
       );
       applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
+    this.scene.add(buildCosyFraming({ seed: 305, camX: 0, camZ: 14.4, side: 11, fenceReturns: false, hay: true }));
     }
   }
 
