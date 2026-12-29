@@ -235,6 +235,7 @@ namespace HqCourseArchDetail
 		TArray<TObjectPtr<UActorComponent>>* Parts = nullptr;
 
 		FMeshBuf Gravel;
+		HqCourseArch::FPathAudit PathAudit;
 		FMeshBuf DarkTimber;
 		FMeshBuf Timber;
 		FMeshBuf Lip;
@@ -489,40 +490,102 @@ namespace HqCourseArchDetail
 		const int32 Bias = Hole.Course == TEXT("autumn-ridge") ? 4 : 0;
 		const float Side = (RightWater + Bias < LeftWater) ? 1.0f : -1.0f;
 
+		// Omit cart path on short par 3s (<140 m) where a continuous road looks cluttered or nonsensical.
+		if (HoleDist < 140.0f)
+		{
+			Ctx.PathAudit.OmitReason = TEXT("short_hole");
+			return;
+		}
+
+		// Build one smooth, low-curvature path from sparse control points (every 35 m) — zero sine waves, zero per-sample jags.
+		const float CtrlStep = 35.0f;
+		const int32 NumCtrl = FMath::Max(3, FMath::CeilToInt((HoleDist + 16.0f) / CtrlStep) + 1);
+		TArray<float> CtrlAlong;
+		TArray<float> CtrlLat;
+		CtrlAlong.SetNum(NumCtrl);
+		CtrlLat.SetNum(NumCtrl);
+		int32 BlockedCtrl = 0;
+		int32 WetCtrl = 0;
+		for (int32 C = 0; C < NumCtrl; ++C)
+		{
+			const float Frac = (float)C / (float)(NumCtrl - 1);
+			const float Along = FMath::Lerp(-6.0f, HoleDist + 10.0f, Frac);
+			CtrlAlong[C] = Along;
+			float ChosenLat = -1.0f;
+			// Pass 1: prefer dry ground cleanly outside fairway/green/bunkers/tee
+			for (float TryLat = 14.0f; TryLat <= 62.0f; TryLat += 2.0f)
+			{
+				const FVector2f P = Tee + Fwd * Along + Right * (Side * TryLat);
+				const FHqHole::FSurfaceSample S = Sample(Hole, P.X, P.Y);
+				const float Y = Hole.HeightAt(P.X, P.Y);
+				if (S.Fairway >= 3.2f && S.Green >= 1.25f && S.Bunker >= 1.15f && S.Tee >= 2.2f && S.Water >= 1.06f && Y > Hole.WaterLevel + 0.25f)
+				{
+					ChosenLat = TryLat;
+					break;
+				}
+			}
+			// Pass 2: allow short bridgeable water crossing (deck is built below) as long as playable surfaces are clear
+			if (ChosenLat < 0.0f)
+			{
+				for (float TryLat = 14.0f; TryLat <= 62.0f; TryLat += 2.0f)
+				{
+					const FVector2f P = Tee + Fwd * Along + Right * (Side * TryLat);
+					const FHqHole::FSurfaceSample S = Sample(Hole, P.X, P.Y);
+					if (S.Fairway >= 3.0f && S.Green >= 1.22f && S.Bunker >= 1.12f && S.Tee >= 2.0f)
+					{
+						ChosenLat = TryLat;
+						WetCtrl++;
+						break;
+					}
+				}
+			}
+			if (ChosenLat < 0.0f)
+			{
+				BlockedCtrl++;
+				ChosenLat = 28.0f;
+			}
+			CtrlLat[C] = ChosenLat;
+		}
+		// Omit if >35% of control points are over water or blocked by playable surfaces.
+		if (BlockedCtrl * 3 > NumCtrl || WetCtrl * 3 > NumCtrl)
+		{
+			Ctx.PathAudit.OmitReason = (WetCtrl * 3 > NumCtrl) ? TEXT("excess_water") : TEXT("blocked_play");
+			return;
+		}
+
+		// Smooth control points first, then sample densely along a smooth cubic curve.
+		for (int32 Pass = 0; Pass < 4; ++Pass)
+		{
+			const TArray<float> Prev = CtrlLat;
+			for (int32 C = 1; C + 1 < NumCtrl; ++C)
+			{
+				CtrlLat[C] = Prev[C - 1] * 0.25f + Prev[C] * 0.5f + Prev[C + 1] * 0.25f;
+			}
+		}
+
 		const float Spacing = 2.0f;
 		const int32 Num = FMath::FloorToInt32((HoleDist + 16.0f) / Spacing) + 1;
 		TArray<float> Lateral;
 		Lateral.SetNum(Num);
 		for (int32 I = 0; I < Num; ++I)
 		{
-			const float Along = -8.0f + I * Spacing;
-			const float NearBlend = FMath::SmoothStep(10.0f, 75.0f, Along);
-			const float BaseLat = FMath::Lerp(9.6f, 15.2f, NearBlend);
-			float Lat = BaseLat + 2.6f * FMath::Sin(Along * 0.058f + Hole.Number * 1.7f) + 0.9f * FMath::Sin(Along * 0.137f);
-			Lat = FMath::Clamp(Lat, 8.2f, 19.5f);
-			for (int32 Push = 0; Push < 22; ++Push)
-			{
-				const FVector2f P = Tee + Fwd * Along + Right * (Side * Lat);
-				const FHqHole::FSurfaceSample S = Sample(Hole, P.X, P.Y);
-				if (S.Fairway >= 1.8f && S.Green >= 1.14f && S.Bunker >= 1.10f && S.Tee >= 1.4f)
-				{
-					break;
-				}
-				Lat += 0.9f;
-			}
-			Lateral[I] = Lat;
+			const float Along = -6.0f + I * Spacing;
+			const float U = FMath::Clamp((Along - CtrlAlong[0]) / FMath::Max(1.0f, CtrlAlong.Last() - CtrlAlong[0]), 0.0f, 1.0f);
+			const float FIdx = U * (float)(NumCtrl - 1);
+			const int32 K1 = FMath::Clamp(FMath::FloorToInt(FIdx), 0, NumCtrl - 2);
+			const int32 K0 = FMath::Max(0, K1 - 1);
+			const int32 K2 = FMath::Min(NumCtrl - 1, K1 + 1);
+			const int32 K3 = FMath::Min(NumCtrl - 1, K1 + 2);
+			const float T = FIdx - (float)K1;
+			// Catmull-Rom interpolation for C1-smooth low-curvature spline
+			const float T2 = T * T;
+			const float T3 = T2 * T;
+			const float P0 = CtrlLat[K0], P1 = CtrlLat[K1], P2 = CtrlLat[K2], P3 = CtrlLat[K3];
+			Lateral[I] = 0.5f * ((2.0f * P1) + (-P0 + P2) * T + (2.0f * P0 - 5.0f * P1 + 4.0f * P2 - P3) * T2 + (-P0 + 3.0f * P1 - 3.0f * P2 + P3) * T3);
 		}
 
-		// Widen detours, then smooth them.
-		const TArray<float> Raw = Lateral;
-		for (int32 I = 0; I < Num; ++I)
-		{
-			for (int32 K = FMath::Max(0, I - 4); K <= FMath::Min(Num - 1, I + 4); ++K)
-			{
-				Lateral[I] = FMath::Max(Lateral[I], Raw[K]);
-			}
-		}
-		for (int32 Pass = 0; Pass < 8; ++Pass)
+		// Extra low-pass smoothing so the spline has gentle, natural curves.
+		for (int32 Pass = 0; Pass < 16; ++Pass)
 		{
 			const TArray<float> Prev = Lateral;
 			for (int32 I = 1; I + 1 < Num; ++I)
@@ -530,14 +593,88 @@ namespace HqCourseArchDetail
 				Lateral[I] = Prev[I - 1] * 0.25f + Prev[I] * 0.5f + Prev[I + 1] * 0.25f;
 			}
 		}
+		// If smoothing pulled any sample inward toward a dogleg/bunker edge, gently nudge outward and re-smooth once.
+		for (int32 I = 0; I < Num; ++I)
+		{
+			const float Along = -6.0f + I * Spacing;
+			for (int32 Step = 0; Step < 28; ++Step)
+			{
+				const FVector2f P = Tee + Fwd * Along + Right * (Side * Lateral[I]);
+				const FHqHole::FSurfaceSample S = Sample(Hole, P.X, P.Y);
+				if (S.Fairway >= 2.2f && S.Green >= 1.16f && S.Bunker >= 1.08f) break;
+				Lateral[I] += 1.5f;
+			}
+		}
+		// Enforce gentle outward-preserving slope envelope so path never kinks sharply
+		const float MaxStepLat = 0.28f * Spacing;
+		for (int32 Sweep = 0; Sweep < 3; ++Sweep)
+		{
+			for (int32 I = 1; I < Num; ++I)
+				if (Lateral[I] < Lateral[I - 1] - MaxStepLat) Lateral[I] = Lateral[I - 1] - MaxStepLat;
+			for (int32 I = Num - 2; I >= 0; --I)
+				if (Lateral[I] < Lateral[I + 1] - MaxStepLat) Lateral[I] = Lateral[I + 1] - MaxStepLat;
+		}
+		for (int32 Pass = 0; Pass < 18; ++Pass)
+		{
+			const TArray<float> Prev = Lateral;
+			for (int32 I = 1; I + 1 < Num; ++I)
+			{
+				Lateral[I] = Prev[I - 1] * 0.25f + Prev[I] * 0.5f + Prev[I + 1] * 0.25f;
+			}
+		}
+		// Validate final smoothed path does not invade fairway/bunkers/green or climb extreme cliffs.
+		int32 SteepCount = 0;
+		int32 PlayableHits = 0;
+		float PrevGroundY = 0.0f;
+		for (int32 I = 0; I < Num; ++I)
+		{
+			const float Along = -6.0f + I * Spacing;
+			const FVector2f P = Tee + Fwd * Along + Right * (Side * Lateral[I]);
+			const FHqHole::FSurfaceSample S = Sample(Hole, P.X, P.Y);
+			if (S.Fairway < 1.2f || S.Green < 1.08f || S.Bunker < 1.02f)
+			{
+				PlayableHits++;
+			}
+			const float GY = Hole.HeightAt(P.X, P.Y);
+			if (I > 0 && FMath::Abs(GY - PrevGroundY) / Spacing > 0.28f)
+			{
+				SteepCount++;
+			}
+			PrevGroundY = GY;
+		}
+		if (PlayableHits > 8)
+		{
+			Ctx.PathAudit.OmitReason = TEXT("crosses_playable");
+			return;
+		}
+		if (SteepCount * 4 > Num)
+		{
+			Ctx.PathAudit.OmitReason = TEXT("too_steep");
+			return;
+		}
 
 		TArray<FPathPoint> Path;
 		Path.SetNum(Num);
+		float TotalPathLen = 0.0f;
 		for (int32 I = 0; I < Num; ++I)
 		{
-			Path[I].Along = -8.0f + I * Spacing;
+			Path[I].Along = -6.0f + I * Spacing;
 			Path[I].P = Tee + Fwd * Path[I].Along + Right * (Side * Lateral[I]);
+			if (I > 0) TotalPathLen += (Path[I].P - Path[I - 1].P).Size();
 		}
+		float MaxDeg10m = 0.0f;
+		const int32 Step10 = FMath::Max(1, FMath::RoundToInt(10.0f / Spacing));
+		for (int32 I = Step10; I + Step10 < Num; ++I)
+		{
+			const FVector2f A = (Path[I].P - Path[I - Step10].P).GetSafeNormal();
+			const FVector2f B = (Path[I + Step10].P - Path[I].P).GetSafeNormal();
+			const float Deg = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector2f::DotProduct(A, B), -1.0f, 1.0f)));
+			MaxDeg10m = FMath::Max(MaxDeg10m, Deg);
+		}
+		Ctx.PathAudit.bEmitted = true;
+		Ctx.PathAudit.LengthM = TotalPathLen;
+		Ctx.PathAudit.MaxDegPer10m = MaxDeg10m;
+		Ctx.PathAudit.Points = Num;
 
 		TArray<bool> RawWet;
 		RawWet.SetNum(Num);
@@ -578,7 +715,7 @@ namespace HqCourseArchDetail
 		}
 
 		// Crowned gravel ribbon.
-		const float Offsets[5] = { -1.90f, -1.35f, 0.0f, 1.35f, 1.90f };
+		const float Offsets[5] = { -1.65f, -1.25f, 0.0f, 1.25f, 1.65f };
 		const float Heights[5] = { -0.15f, 0.065f, 0.135f, 0.065f, -0.15f };
 		FMeshBuf& Gravel = Ctx.Gravel;
 		for (int32 I = 0; I < Num; ++I)
@@ -776,40 +913,30 @@ namespace HqCourseArchDetail
 
 		FRandomStream Rng(Hole.Number * 7919 + 11);
 		FMeshBuf& Lip = Ctx.Lip;
-		const int32 MaxSegments = FMath::Min(Segments.Num(), 1750);
-		for (int32 I = 0; I < MaxSegments; ++I)
+		// Clean manicured grass bunker lips: terrain itself already sculpts smooth recessed bunker bowls.
+		// Only wild links/heathland courses get light outer rough fescue well outside the sand edge (never ragged brown walls or weeds in sand).
+		if (bWild)
 		{
-			const FSegment& Seg = Segments[I];
-			auto Profile = [&Hole](const FVector2f& P, const FVector2f& Out, FVector& Turf, FVector& Edge, FVector& Bottom)
+			const int32 MaxSegments = FMath::Min(Segments.Num(), 1750);
+			for (int32 I = 0; I < MaxSegments; ++I)
 			{
-				const FVector2f Back = P + Out * 0.38f;
-				const float BackY = GroundY(Hole, Back.X, Back.Y);
-				const float RimY = FMath::Max(GroundY(Hole, P.X, P.Y), BackY - 0.05f);
-				Turf = ToU(Back, BackY + 0.03f);
-				Edge = ToU(P - Out * 0.18f, RimY + 0.16f);
-				Bottom = ToU(P + Out * 0.08f, RimY - 0.62f);
-			};
-			FVector TurfA, EdgeA, BottomA, TurfB, EdgeB, BottomB;
-			Profile(Seg.A, Seg.OutA, TurfA, EdgeA, BottomA);
-			Profile(Seg.B, Seg.OutB, TurfB, EdgeB, BottomB);
-			const FVector Inward = -DirU((Seg.OutA + Seg.OutB).GetSafeNormal());
-			Lip.Quad(TurfA, TurfB, EdgeB, EdgeA, FVector::UpVector);
-			Lip.Quad(EdgeA, EdgeB, BottomB, BottomA, Inward);
-
-			const int32 Tufts = StochasticCount(Rate * (Seg.B - Seg.A).Size(), Rng);
-			for (int32 K = 0; K < Tufts; ++K)
-			{
-				const float T = Rng.FRand();
-				const FVector2f Out = FMath::Lerp(Seg.OutA, Seg.OutB, T).GetSafeNormal();
-				const FVector2f Q = FMath::Lerp(Seg.A, Seg.B, T) + Out * Rng.FRandRange(0.12f, 0.55f);
-				const FHqHole::FSurfaceSample S = Sample(Hole, Q.X, Q.Y);
-				if (S.Green > 1.04f && S.Tee > 0.2f && S.Fairway > 0.0f)
+				const FSegment& Seg = Segments[I];
+				const int32 Tufts = StochasticCount(Rate * 0.35f * (Seg.B - Seg.A).Size(), Rng);
+				for (int32 K = 0; K < Tufts; ++K)
 				{
-					AddSprig(Ctx.LipGrass, 1800, Q, GroundY(Hole, Q.X, Q.Y) - 0.02f,
-						0.42f * Rng.FRandRange(1.0f, 2.2f), Rng.FRandRange(0.8f, 1.2f), Rng);
+					const float T = Rng.FRand();
+					const FVector2f Out = FMath::Lerp(Seg.OutA, Seg.OutB, T).GetSafeNormal();
+					const FVector2f Q = FMath::Lerp(Seg.A, Seg.B, T) + Out * Rng.FRandRange(0.65f, 1.35f);
+					const FHqHole::FSurfaceSample S = Sample(Hole, Q.X, Q.Y);
+					if (S.Bunker > 1.25f && S.Green > 1.15f && S.Tee > 1.0f && S.Fairway > 0.8f)
+					{
+						AddSprig(Ctx.LipGrass, 900, Q, GroundY(Hole, Q.X, Q.Y) - 0.02f,
+							0.32f * Rng.FRandRange(0.8f, 1.4f), Rng.FRandRange(0.8f, 1.1f), Rng);
+					}
 				}
 			}
 		}
+		(void)Lip;
 	}
 
 	// ---------------------------------------------------------------------------------------------
@@ -1274,7 +1401,7 @@ namespace HqCourseArch
 		return RawY + FMath::Max(0.0f, Ridge) * MaxLift * RingT;
 	}
 
-	void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent>>& HoleParts)
+	void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent>>& HoleParts, FPathAudit* OutPathAudit)
 	{
 		if (!Owner || !IsEnabledFor(Hole)) return;
 
@@ -1290,6 +1417,7 @@ namespace HqCourseArch
 		HqCourseArchDetail::BuildForegroundFraming(Ctx);
 
 		HqCourseArchDetail::SpawnMesh(Ctx, Ctx.Gravel, TEXT("/Game/SW/M_GravelPath.M_GravelPath"));
+		if (OutPathAudit) *OutPathAudit = Ctx.PathAudit;
 		HqCourseArchDetail::SpawnMesh(Ctx, Ctx.DarkTimber, TEXT("/Game/SW/M_DarkTimber.M_DarkTimber"));
 		HqCourseArchDetail::SpawnMesh(Ctx, Ctx.Timber, TEXT("/Game/SW/M_Timber.M_Timber"));
 		HqCourseArchDetail::SpawnMesh(Ctx, Ctx.Lip, TEXT("/Game/SW/M_DarkForestFloor.M_DarkForestFloor"));

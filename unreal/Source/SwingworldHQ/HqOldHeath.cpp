@@ -147,11 +147,16 @@ namespace
 			const FString Name = Base->GetName().ToLower();
 			if (Name.Contains(TEXT("bark")) || Name.Contains(TEXT("trunk")) || Name.Contains(TEXT("wood"))) continue;
 			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, Owner);
-			MID->SetVectorParameterValue(TEXT("Color"), Tint);
-			MID->SetVectorParameterValue(TEXT("Tint"), Tint);
-			MID->SetVectorParameterValue(TEXT("BaseColorTint"), Tint);
-			MID->SetVectorParameterValue(TEXT("AlbedoTint"), Tint);
-			MID->SetVectorParameterValue(TEXT("FoliageColor"), Tint);
+			MID->SetScalarParameterValue(TEXT("Tint BaseColor"), 0.52f);
+			MID->SetVectorParameterValue(TEXT("BaseColor Tint"), Tint);
+			MID->SetVectorParameterValue(TEXT("BaseColor Tint Leaves"), Tint);
+			MID->SetScalarParameterValue(TEXT("Tint Translucency"), 0.30f);
+			MID->SetVectorParameterValue(TEXT("Translucency Tint"), Tint * 0.80f);
+			MID->SetVectorParameterValue(TEXT("Translucency Tint Leaves"), Tint * 0.80f);
+			MID->SetScalarParameterValue(TEXT("AO Strength"), 1.55f);
+			MID->SetScalarParameterValue(TEXT("AO Min"), 0.14f);
+			MID->SetScalarParameterValue(TEXT("Roughness Leaves Strength"), 0.93f);
+			MID->SetScalarParameterValue(TEXT("Specular Leaves"), 0.15f);
 			Comp->SetMaterial(i, MID);
 		}
 	}
@@ -546,9 +551,9 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 						const float Ang = Dice.FRandRange(0.f, UE_TWO_PI);
 						const float Rad = Dice.FRandRange(3.f, 24.f);
 						const FVector2D P = Tee2D + Fwd * (GroveCenters[gi][0] + FMath::Cos(Ang) * Rad) + Right * (GroveCenters[gi][1] + FMath::Sin(Ang) * Rad);
+						if (!Hole.IsClearOfPlayable(P.X, P.Y, 20.f) || Hole.IsInsideLandmarkExclusion(P.X, P.Y, 8.f)) continue;
 						float Fw, Gr, Bk, Te, Wa;
 						if (SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa) && (Fw < 14.f || Gr < 2.0f || Te < 18.f || Wa < 1.3f)) continue;
-						if (Hole.IsInsideLandmarkExclusion(P.X, P.Y, 6.f)) continue;
 						const float Y = Hole.HeightAt(P.X, P.Y);
 						if (Y < Hole.WaterLevel + 0.5f) continue;
 						const float S = (Dice.FRandRange(12.f, 21.f) * 100.f) / PMeshH;
@@ -634,6 +639,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			Comp->SetMobility(EComponentMobility::Static);
 			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Comp->SetSkinnedAsset(SK);
+			Comp->SetBoundsScale(1.85f);
 			Comp->SetCastShadow(PS.bShadow);
 			Comp->SetCullDistances(0, (int32)(PS.CullM * 100.f));
 			Comp->RegisterComponent();
@@ -663,6 +669,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 					P = Tee2D + Fwd * FwdM + Right * LatM;
 				}
 				if (Hole.IsInsideLandmarkExclusion(P.X, P.Y, 2.5f)) continue;
+				if (PS.MinH >= 3.0f && !Hole.IsClearOfPlayable(P.X, P.Y, 18.f)) continue;
 				float Fw, Gr, Bk, Te, Wa;
 				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
 				if (Fw < PS.MinFw || Te < 2.5f || Gr < 1.25f || Bk < 1.12f || Wa < 1.06f) continue;

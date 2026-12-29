@@ -25,6 +25,7 @@
 // ============================================================================
 
 import type { CourseField } from "./courseTerrain";
+import { teeSpot } from "./courseTees";
 import type { CourseThemeId } from "./courseTypes";
 import type { TreeObstacleSpec } from "./treeObstacles";
 
@@ -409,19 +410,36 @@ const layouts = new WeakMap<CourseField, SetPieceLayout>();
 export function placeSetPieces(field: CourseField): SetPieceLayout {
   let layout = layouts.get(field);
   if (!layout) {
-    layout = makeLayout(field);
+    const pieces = setPiecesOf(field.theme, field.hole.holeNumber);
+    layout = { pieces, teeRise: 0, teeLook: null, pillars: [], arches: [], obstacles: [] };
     layouts.set(field, layout);
+    if (pieces.length > 0) fillLayout(field, layout);
   }
   return layout;
 }
 
-function makeLayout(field: CourseField): SetPieceLayout {
-  const pieces = setPiecesOf(field.theme, field.hole.holeNumber);
-  const layout: SetPieceLayout = { pieces, teeRise: 0, teeLook: null, pillars: [], arches: [], obstacles: [] };
-  if (pieces.length === 0) return layout;
+function fillLayout(field: CourseField, layout: SetPieceLayout): SetPieceLayout {
+  const pieces = layout.pieces;
   const { hole, bounds, samples } = field;
   const [teeX, teeZ] = hole.teePos;
+  const [pinX, pinZ] = field.pinPos;
   const seed = hole.holeNumber * 7.13;
+  const allTeeRays = (["white", "yellow", "blue", "red", "orange"] as const).map((tid) => {
+    const s = teeSpot(field, tid);
+    const dx = pinX - s.x, dz = pinZ - s.z;
+    const L = Math.hypot(dx, dz) || 1;
+    const ux = dx / L, uz = dz / L;
+    return { x: s.x, z: s.z, ux, uz, cx: s.x - ux * 6.2, cz: s.z - uz * 6.2, L };
+  });
+  const clearOfAllTeeLines = (x: number, z: number, r: number): boolean => {
+    for (const t of allTeeRays) {
+      if (Math.hypot(x - t.cx, z - t.cz) < r + 8.5) return false;
+      const along = (x - t.x) * t.ux + (z - t.z) * t.uz;
+      const lat = (x - t.x) * (-t.uz) + (z - t.z) * t.ux;
+      if (along > -3 && along < Math.min(140, t.L - 20) && Math.abs(lat) < r + 2.5) return false;
+    }
+    return true;
+  };
 
   /** The line of play at t (0 tee, 1 green): the point, and the unit vector across the hole to its right. */
   const lineAt = (t: number): { x: number; z: number; rx: number; rz: number; heading: number } => {
@@ -439,6 +457,7 @@ function makeLayout(field: CourseField): SetPieceLayout {
   const free = (x: number, z: number, radius: number): boolean => {
     if (x < bounds.minX + radius || x > bounds.maxX - radius || z < bounds.minZ + radius || z > bounds.maxZ - radius) return false;
     if (Math.hypot(x - teeX, z - teeZ) < radius + 30) return false;
+    if (!clearOfAllTeeLines(x, z, radius)) return false;
     if ((field.greenNormDist(x, z) - 1) * hole.greenRadius < radius + 7) return false;
     const surf = field.sampleSurface(x, z);
     if (surf === "water" || surf === "bunker" || surf === "green" || surf === "tee") return false;

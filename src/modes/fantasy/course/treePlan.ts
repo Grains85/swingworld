@@ -20,6 +20,7 @@ import type { CourseThemeId } from "./courseTypes";
 import type { GroundMetrics } from "./realistic/groundData";
 import type { TreeObstacleSpec } from "./treeObstacles";
 import { placeSetPieces } from "./holeSetPieces";
+import { teeSpot } from "./courseTees";
 
 export type TreeKind = "oak" | "maple" | "birch" | "spruce" | "palm" | "spire" | "candy";
 export type ShrubKind = "shrub" | "bush";
@@ -446,6 +447,23 @@ export function planTrees(field: CourseField): TreePlan {
 function makePlan(field: CourseField): TreePlan {
   const profile = treeProfileOf(field.theme);
   const plan: TreePlan = { profile, trees: [], strategicTrees: [], shrubs: [], obstacles: [], roughM2: 0, cover: 0 };
+  const [pinXAll, pinZAll] = field.pinPos;
+  const allTeeRays = (["white", "yellow", "blue", "red", "orange"] as const).map((tid) => {
+    const s = teeSpot(field, tid);
+    const dx = pinXAll - s.x, dz = pinZAll - s.z;
+    const L = Math.hypot(dx, dz) || 1;
+    const ux = dx / L, uz = dz / L;
+    return { x: s.x, z: s.z, ux, uz, cx: s.x - ux * 6.2, cz: s.z - uz * 6.2, L };
+  });
+  const clearOfAllTeeLines = (x: number, z: number, r: number): boolean => {
+    for (const t of allTeeRays) {
+      if (Math.hypot(x - t.cx, z - t.cz) < r + 8.5) return false;
+      const along = (x - t.x) * t.ux + (z - t.z) * t.uz;
+      const lat = (x - t.x) * (-t.uz) + (z - t.z) * t.ux;
+      if (along > -3 && along < Math.min(140, t.L - 20) && Math.abs(lat) < r + 2.5) return false;
+    }
+    return true;
+  };
   const appendStrategicTrees = () => {
     if (!hole.strategicTrees || hole.strategicTrees.length === 0) return;
     const [tx, tz] = hole.teePos;
@@ -465,6 +483,7 @@ function makePlan(field: CourseField): TreePlan {
       const height = Math.max(9, Math.min(28, st.height));
       const slim = mappedKind === "spruce" ? 0.92 : 1.08;
       const crownRadius = CROWN_RATIO[mappedKind] * height * slim;
+      if (!clearOfAllTeeLines(st.x, st.z, crownRadius * slim)) continue;
       const pt: PlannedTree = {
         x: st.x, y, z: st.z, kind: mappedKind, height, crownRadius, slim,
         rotY: (hole.holeNumber * 1.73 + idx * 2.17) % (Math.PI * 2), lean: 0.02, tint: 0.55, dice: 0.5, veteran: true,
@@ -525,6 +544,7 @@ function makePlan(field: CourseField): TreePlan {
   };
   let crownM2 = 0;
   const stand = (t: PlannedTree): void => {
+    if (!clearOfAllTeeLines(t.x, t.z, t.crownRadius * t.slim)) return;
     plan.trees.push(t);
     const key = gkey(Math.floor(t.x / CELL), Math.floor(t.z / CELL));
     const list = grid.get(key);
