@@ -1,4 +1,5 @@
 #include "HqWorld.h"
+#include "HqWorldFrame.h"
 static float GHqFrameMsEma = 16.6f;
 static float GHqFrameRing[30] = { 16.6f };
 static int32 GHqFrameRingIdx = 0;
@@ -1863,7 +1864,7 @@ void AHqWorld::BuildGround()
 		Turf->SetScalarParameterValue(TEXT("Fringe"), Hole.FringeNorm);
 		Turf->SetScalarParameterValue(TEXT("Heading"), Hole.TeeHeading);
 		Turf->SetScalarParameterValue(TEXT("FescueAmt"), Hole.Arch.FescueProminence);
-		const float BiomeVal = Hole.bCartoon ? 5.0f : ((Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("pirate-island")) ? 1.0f : ((Hole.Course == TEXT("old-heath") || Hole.Course == TEXT("zombie-garden")) ? 2.0f : ((Hole.Course == TEXT("magic-golf") || Hole.Course == TEXT("giant-garden")) ? 3.0f : ((Hole.Course == TEXT("candy-land") || Hole.Course == TEXT("horse-golf")) ? 3.5f : ((Hole.Course == TEXT("space-hop") || Hole.Course == TEXT("robot-golf")) ? 4.0f : 0.0f)))));
+		const float BiomeVal = Hole.bCartoon ? 5.0f : GetHqWorldFrame(Hole.Course).GroundBiomeId;
 		Turf->SetScalarParameterValue(TEXT("CourseBiome"), BiomeVal);
 	}
 	GroundTurf = Turf;
@@ -5872,7 +5873,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	if (Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley") ||
 	    Hole.Course == TEXT("candy-land") || Hole.Course == TEXT("giant-garden") ||
-	    Hole.Course == TEXT("horse-golf") || Hole.Course == TEXT("robot-golf") ||
+	    Hole.Course == TEXT("horse-golf") || Hole.Course == TEXT("magic-golf") || Hole.Course == TEXT("robot-golf") ||
 	    Hole.Course == TEXT("space-hop") || Hole.Course == TEXT("zombie-garden"))
 	{
 		const FVector2D Tee2(Hole.Tee.X, Hole.Tee.Z);
@@ -6782,109 +6783,289 @@ void AHqWorld::BuildCourseProps()
 		}
 
 		// =====================================================================
-		// D. HORSE GOLF — Svensk Sommarherrgård & Stuteri (Clean realism, ZERO balloon ponies!)
+		// D. HORSE GOLF — Swedish Golden Equestrian Estate (S1-S4 v3, ZERO spheres, ZERO chateau!)
 		// =====================================================================
 		else if (Hole.Course == TEXT("horse-golf"))
 		{
-			UMaterialInterface* FalunRed   = MakeColorMat(FLinearColor(0.54f, 0.085f, 0.065f));
-			UMaterialInterface* WhiteTrim  = MakeColorMat(FLinearColor(0.96f, 0.96f, 0.94f));
+			UMaterialInterface* FalunRed   = MakeColorMat(FLinearColor(0.46f, 0.068f, 0.048f));
+			UMaterialInterface* WhiteTrim  = MakeColorMat(FLinearColor(0.95f, 0.93f, 0.87f));
+			UMaterialInterface* SlateRoof  = MakeColorMat(FLinearColor(0.11f, 0.12f, 0.15f));
+			UMaterialInterface* StoneMat   = MakeColorMat(FLinearColor(0.38f, 0.39f, 0.40f));
+			UMaterialInterface* WinGlow    = MakeColorMat(FLinearColor(1.00f, 0.84f, 0.48f));
 			UMaterialInterface* HayGold    = MakeColorMat(FLinearColor(0.84f, 0.68f, 0.24f));
-			UMaterialInterface* JumpBlue   = MakeColorMat(FLinearColor(0.10f, 0.36f, 0.78f));
-			UMaterialInterface* JumpRed    = MakeColorMat(FLinearColor(0.86f, 0.14f, 0.14f));
-			UMaterialInterface* SlateRoof  = MakeColorMat(FLinearColor(0.14f, 0.16f, 0.21f));
-			UMaterialInterface* StoneMat   = MakeColorMat(FLinearColor(0.40f, 0.41f, 0.42f));
-			UMaterialInterface* SweBlue    = MakeColorMat(FLinearColor(0.02f, 0.32f, 0.68f));
-			UMaterialInterface* SweYellow  = MakeColorMat(FLinearColor(0.99f, 0.80f, 0.04f));
+			const TCHAR* HorseBlk = TEXT("/Game/Fab/Horses/Black_Spotted/a_black_spotted_horse/StaticMeshes/a_black_spotted_horse.a_black_spotted_horse");
+			const TCHAR* HorseWht = TEXT("/Game/Fab/Horses/White_Spotted/a_white_spotted_horse/StaticMeshes/a_white_spotted_horse.a_white_spotted_horse");
+			const TCHAR* WagonM   = TEXT("/Game/Fab/Horses/Farm_Wagon/historic_medieval_farm_wagon_wood_02_xi5mddl_raw/StaticMeshes/xi5mddl_LOD0_TIER0_000_MatID_1_0.xi5mddl_LOD0_TIER0_000_MatID_1_0");
+			const TCHAR* Jump1M   = TEXT("/Game/Fab/Horses/Obstacle_Set/horse_riding_obstacles_box_1_to_10_wooden_fence/StaticMeshes/Fence_1_Stands_Mat_0.Fence_1_Stands_Mat_0");
+			const TCHAR* Jump2M   = TEXT("/Game/Fab/Horses/Obstacle_Set/horse_riding_obstacles_box_1_to_10_wooden_fence/StaticMeshes/Fence_2_Stands_Mat_0.Fence_2_Stands_Mat_0");
+			const TCHAR* PhloxM   = TEXT("/Game/Fab/Flowers/Phlox_Candystrip/phlox_candystrip_cluster_glb/StaticMeshes/Phlox_Candy_Stripe.Phlox_Candy_Stripe");
 
-			// 1) Authentic Falun-Red Swedish Stables & Barns on scenic ridges (9-point grounded, pitched roof!)
-			for (int32 b = 0; b < 2; b++)
+			// S1 HORIZON: Layered sunlit Swedish birch/oak/maple woodland strictly BEHIND the green (ZERO spheres, ZERO alpine peaks!)
+			TArray<FTransform> RidgeBirch, RidgeOak;
+			for (int32 ti = 0; ti < 115; ++ti)
 			{
-				const float Side = (b == 0) ? -1.f : 1.f;
-				FVector2D BP;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (b == 0 ? 0.48f : 0.94f)) + Right2 * (Side * 38.f), Side, 12.f, BP)) continue;
-				const float GY = MinGround9(BP.X, BP.Y, 9.f);
-				if (GY < Hole.WaterLevel + 0.5f) continue;
-				const FRotator BarnRot(0.f, CourseYaw + Side * 18.f, 0.f);
-				AddMatShape(TEXT("Cube"), StoneMat,  Hq::ToUnreal(BP.X, GY - 0.8f, BP.Y), FVector(19.f, 11.f, 4.2f), BarnRot);
-				AddMatShape(TEXT("Cube"), FalunRed,  Hq::ToUnreal(BP.X, GY + 4.0f, BP.Y), FVector(18.f, 10.f, 6.2f), BarnRot);
-				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(BP.X, GY + 4.0f, BP.Y), FVector(18.25f, 0.45f, 6.3f), BarnRot);
-				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(BP.X, GY + 4.0f, BP.Y), FVector(0.45f, 10.25f, 6.3f), BarnRot);
-				AddMatShape(TEXT("Cube"), SlateRoof, Hq::ToUnreal(BP.X, GY + 8.0f, BP.Y), FVector(19.6f, 11.6f, 2.2f), BarnRot);
-				AddMatShape(TEXT("Cube"), SlateRoof, Hq::ToUnreal(BP.X, GY + 9.8f, BP.Y), FVector(19.2f, 7.6f, 2.0f), BarnRot);
-				AddMatShape(TEXT("Cube"), SlateRoof, Hq::ToUnreal(BP.X, GY + 11.2f, BP.Y), FVector(18.8f, 3.4f, 1.4f), BarnRot);
-				// Classic Swedish flagpole beside the barn!
-				if (b == 0)
+				const float Ang = ((float)ti / 114.f * 2.f - 1.f) * 1.15f;
+				const float Dist = HoleDistM + 65.f + (ti % 6) * 28.f;
+				const FVector2D Dir = Fwd2 * FMath::Cos(Ang) + Right2 * FMath::Sin(Ang);
+				const FVector2D TP = Tee2 + Dir * Dist;
+				if (!Hole.IsClearOfPlayable(TP.X, TP.Y, 28.f)) continue;
+				const float TY = Hole.HeightAt(TP.X, TP.Y);
+				if (TY < Hole.WaterLevel + 0.3f) continue;
+				const float TH = 17.f + (ti % 5) * 3.8f;
+				FTransform XF(FRotator(0.f, (float)((ti * 67 + Seed) % 360), 0.f), Hq::ToUnreal(TP.X, TY - 0.8f, TP.Y), FVector(1.25f, 1.25f, TH));
+				if (ti % 3 == 0) RidgeBirch.Add(XF); else RidgeOak.Add(XF);
+			}
+			SpawnSkinnedGrove(TEXT("birch"), RidgeBirch, false, false);
+			SpawnSkinnedGrove(TEXT("oak"), RidgeOak, false, false);
+
+			auto BuildSwedishBarn = [&](const FVector2D& BP, float YawDeg, float Sc)
+			{
+				const float GY = MinGround9(BP.X, BP.Y, 10.f * Sc);
+				if (GY < Hole.WaterLevel + 0.4f) return;
+				const FRotator R(0.f, YawDeg, 0.f);
+				AddMatShape(TEXT("Cube"), StoneMat,  Hq::ToUnreal(BP.X, GY - 1.0f, BP.Y), FVector(28.5f * Sc, 14.5f * Sc, 5.0f * Sc), R);
+				AddMatShape(TEXT("Cube"), FalunRed,  Hq::ToUnreal(BP.X, GY + 4.4f * Sc, BP.Y), FVector(27.5f * Sc, 13.5f * Sc, 7.2f * Sc), R);
+				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(BP.X, GY + 4.4f * Sc, BP.Y), FVector(27.9f * Sc, 0.55f * Sc, 7.3f * Sc), R);
+				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(BP.X, GY + 4.4f * Sc, BP.Y), FVector(0.55f * Sc, 13.9f * Sc, 7.3f * Sc), R);
+				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(BP.X, GY + 7.9f * Sc, BP.Y), FVector(28.4f * Sc, 14.2f * Sc, 0.45f * Sc), R);
+				AddMatShape(TEXT("Cube"), WinGlow,   Hq::ToUnreal(BP.X, GY + 4.2f * Sc, BP.Y), FVector(27.7f * Sc, 3.2f * Sc, 1.8f * Sc), R);
+				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(BP.X, GY + 3.0f * Sc, BP.Y), FVector(4.6f * Sc, 13.8f * Sc, 4.4f * Sc), R);
+				AddMatShape(TEXT("Cube"), SlateRoof, Hq::ToUnreal(BP.X, GY + 9.4f * Sc, BP.Y), FVector(29.2f * Sc, 15.0f * Sc, 2.5f * Sc), R);
+				AddMatShape(TEXT("Cube"), SlateRoof, Hq::ToUnreal(BP.X, GY + 11.4f * Sc, BP.Y), FVector(28.8f * Sc, 10.2f * Sc, 2.2f * Sc), R);
+				AddMatShape(TEXT("Cube"), SlateRoof, Hq::ToUnreal(BP.X, GY + 13.0f * Sc, BP.Y), FVector(28.4f * Sc, 4.8f * Sc, 1.8f * Sc), R);
+				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(BP.X, GY + 14.6f * Sc, BP.Y), FVector(3.0f * Sc, 3.0f * Sc, 2.4f * Sc), R);
+				AddMatShape(TEXT("Cube"), SlateRoof, Hq::ToUnreal(BP.X, GY + 16.0f * Sc, BP.Y), FVector(3.6f * Sc, 3.6f * Sc, 1.2f * Sc), R);
+			};
+
+			// S2 HERO LANDMARK (15-25% frame width, 88-120m from tee, alternating left/right per hole, ALL 18 holes!)
+			const float HeroSide = (Hole.Number % 2 == 1) ? -1.f : 1.f;
+			// Prime Hero Swedish Falun-Red Estate Barn framed clearly from every tee (90-125m, Lat 28-34m, 15-25% width!)
+			FVector2D EstateP;
+			if (FindSafeSpot(Tee2 + Fwd2 * FMath::Clamp(HoleDistM * 0.26f, 86.f, 118.f) + Right2 * (HeroSide * 30.f), HeroSide, 14.f, EstateP))
+			{
+				BuildSwedishBarn(EstateP, CourseYaw + HeroSide * 18.f, 1.05f);
+				const FVector2D WingP = EstateP + Fwd2 * 16.f + Right2 * (HeroSide * 14.f);
+				if (Hole.IsClearOfPlayable(WingP.X, WingP.Y, 12.f)) BuildSwedishBarn(WingP, CourseYaw + 90.f, 0.58f);
+				for (int32 h = 0; h < 6; ++h)
 				{
-					const FVector2D FP = BP - Right2 * (Side * 13.f) - Fwd2 * 4.f;
-					const float FGY = Hole.HeightAt(FP.X, FP.Y);
-					AddMatShape(TEXT("Cylinder"), WhiteTrim, Hq::ToUnreal(FP.X, FGY + 7.5f, FP.Y), FVector(0.24f, 0.24f, 16.f));
-					AddMatShape(TEXT("Cube"), SweBlue,   Hq::ToUnreal(FP.X + Right2.X * 2.1f, FGY + 14.0f, FP.Y + Right2.Y * 2.1f), FVector(0.18f, 4.2f, 2.6f), FRotator(0.f, CourseYaw, 0.f));
-					AddMatShape(TEXT("Cube"), SweYellow, Hq::ToUnreal(FP.X + Right2.X * 2.1f, FGY + 14.0f, FP.Y + Right2.Y * 2.1f), FVector(0.24f, 4.22f, 0.52f), FRotator(0.f, CourseYaw, 0.f));
-					AddMatShape(TEXT("Cube"), SweYellow, Hq::ToUnreal(FP.X + Right2.X * 1.4f, FGY + 14.0f, FP.Y + Right2.Y * 1.4f), FVector(0.24f, 0.52f, 2.62f), FRotator(0.f, CourseYaw, 0.f));
+					const FVector2D HP = EstateP - Right2 * (HeroSide * (14.f + (h % 3) * 5.5f)) + Fwd2 * (-12.f + (h / 3) * 14.f);
+					if (!Hole.IsClearOfPlayable(HP.X, HP.Y, 8.f)) continue;
+					const float HY = Hole.HeightAt(HP.X, HP.Y);
+					SpawnStaticAsset((h % 2 == 0) ? HorseBlk : HorseWht, Hq::ToUnreal(HP.X, HY - 0.05f, HP.Y), FRotator(0.f, CourseYaw + h * 65.f, 0.f), FVector(1.45f, 1.45f, 1.45f), true);
 				}
+				const FVector2D WagP = EstateP - Right2 * (HeroSide * 16.f) - Fwd2 * 16.f;
+				if (Hole.IsClearOfPlayable(WagP.X, WagP.Y, 8.f))
+					SpawnStaticAsset(WagonM, Hq::ToUnreal(WagP.X, Hole.HeightAt(WagP.X, WagP.Y) - 0.08f, WagP.Y), FRotator(0.f, CourseYaw + 35.f, 0.f), FVector(1.3f, 1.3f, 1.3f), true);
 			}
 
-			// 2) Neat White Wooden Paddock Fences lining both outer flanks
+			// S2 LEADING-LINE CONTINUOUS WHITE TRIPLE-RAIL PADDOCK FENCES (terrain-conforming, strictly outside corridor!)
 			for (const float Side : { -1.f, 1.f })
 			{
-				for (int32 seg = 0; seg < 10; seg++)
+				FVector2D PrevFP;
+				bool bHasPrev = false;
+				for (int32 seg = 0; seg < 24; seg++)
 				{
-					const float FwdM = 20.f + seg * (HoleDistM * 0.088f);
+					const float FwdM = 14.f + seg * 11.5f;
+					if (FwdM > HoleDistM + 15.f) break;
 					FVector2D FP;
-					if (!FindSafeSpot(Tee2 + Fwd2 * FwdM + Right2 * (Side * 22.f), Side, 4.f, FP)) continue;
+					if (!FindSafeSpot(Tee2 + Fwd2 * FwdM + Right2 * (Side * 24.f), Side, 8.f, FP)) { bHasPrev = false; continue; }
+					const float GY = Hole.HeightAt(FP.X, FP.Y);
+					if (GY < Hole.WaterLevel + 0.25f) { bHasPrev = false; continue; }
+					AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(FP.X, GY + 0.35f, FP.Y), FVector(0.26f, 0.26f, 3.2f), FRotator(0.f, CourseYaw, 0.f));
+					if (bHasPrev)
+					{
+						const FVector2D Mid = (PrevFP + FP) * 0.5f;
+						const float Len = FVector2D::Distance(PrevFP, FP);
+						if (Len > 1.f && Len < 22.f)
+						{
+							const float PrevY = Hole.HeightAt(PrevFP.X, PrevFP.Y);
+							const float MidY = 0.5f * (PrevY + GY);
+							const FVector UDir = Hq::ToUnreal(FP.X - PrevFP.X, GY - PrevY, FP.Y - PrevFP.Y);
+							const FRotator SegRot = UDir.Rotation();
+							AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(Mid.X, MidY + 1.55f, Mid.Y), FVector(Len + 0.2f, 0.14f, 0.18f), SegRot);
+							AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(Mid.X, MidY + 1.05f, Mid.Y), FVector(Len + 0.2f, 0.14f, 0.18f), SegRot);
+							AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(Mid.X, MidY + 0.55f, Mid.Y), FVector(Len + 0.2f, 0.14f, 0.18f), SegRot);
+						}
+					}
+					PrevFP = FP;
+					bHasPrev = true;
+				}
+			}
+
+			// S2 MID-DISTANCE GROUP 2: Opposite-flank Equestrian Jumping Arena
+			const float OppSide = -HeroSide;
+			for (int32 j = 0; j < 4; ++j)
+			{
+				FVector2D JP;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (46.f + j * 24.f) + Right2 * (OppSide * 28.f), OppSide, 10.f, JP)) continue;
+				const float GY = Hole.HeightAt(JP.X, JP.Y);
+				if (GY < Hole.WaterLevel + 0.3f) continue;
+				SpawnStaticAsset((j % 2 == 0) ? Jump1M : Jump2M, Hq::ToUnreal(JP.X, GY - 0.05f, JP.Y), FRotator(0.f, CourseYaw + OppSide * 45.f, 0.f), FVector(1.5f, 1.5f, 1.5f), true);
+				if (j < 3)
+				{
+					const FVector2D HP = JP + Right2 * (OppSide * 6.5f);
+					SpawnStaticAsset((j % 2 == 0) ? HorseWht : HorseBlk, Hq::ToUnreal(HP.X, Hole.HeightAt(HP.X, HP.Y) - 0.05f, HP.Y), FRotator(0.f, CourseYaw + j * 80.f, 0.f), FVector(1.45f, 1.45f, 1.45f), true);
+				}
+				AddMatShape(TEXT("Cylinder"), HayGold, Hq::ToUnreal(JP.X + Fwd2.X * 4.f, GY + 0.7f, JP.Y + Fwd2.Y * 4.f), FVector(1.6f, 1.6f, 1.5f), FRotator(90.f, CourseYaw + j * 30.f, 0.f));
+			}
+
+			// Secondary mid-distance Falun-Red stable on opposite flank (matches target card's distant second red barn!)
+			FVector2D MidBarnP;
+			if (FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * 0.62f) + Right2 * (OppSide * 32.f), OppSide, 14.f, MidBarnP))
+			{
+				BuildSwedishBarn(MidBarnP, CourseYaw - OppSide * 15.f, 0.72f);
+			}
+			// S2 GREEN LANDMARK: Cozy Red Stable behind every green!
+			FVector2D GrBarnP;
+			if (FindSafeSpot(Pin2 + Fwd2 * 42.f + Right2 * (OppSide * 28.f), OppSide, 16.f, GrBarnP))
+			{
+				BuildSwedishBarn(GrBarnP, CourseYaw - OppSide * 25.f, 0.65f);
+			}
+
+			// S4 FOREGROUND PLANTING framing BOTH tee shoulders (corridor-clean: lat >= 26m!)
+			TArray<FTransform> TeeBirch, TeeLav;
+			for (const float Side : { -1.f, 1.f })
+			{
+				for (int32 k = 0; k < 5; ++k)
+				{
+					FVector2D FP;
+					if (!FindSafeSpot(Tee2 + Fwd2 * (14.f + k * 10.f) + Right2 * (Side * (26.f + (k % 3) * 4.f)), Side, 8.f, FP)) continue;
 					const float GY = Hole.HeightAt(FP.X, FP.Y);
 					if (GY < Hole.WaterLevel + 0.25f) continue;
-					AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(FP.X, GY + 0.7f, FP.Y), FVector(0.22f, 0.22f, 2.2f), FRotator(0.f, CourseYaw, 0.f));
-					AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(FP.X, GY + 1.42f, FP.Y), FVector(7.2f, 0.14f, 0.18f), FRotator(0.f, CourseYaw, 0.f));
-					AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(FP.X, GY + 0.88f, FP.Y), FVector(7.2f, 0.14f, 0.18f), FRotator(0.f, CourseYaw, 0.f));
+					SpawnStaticAsset(PhloxM, Hq::ToUnreal(FP.X, GY - 0.08f, FP.Y), FRotator(0.f, k * 57.f, 0.f), FVector(1.9f, 1.9f, 1.7f), false);
+					TeeLav.Add(FTransform(FRotator(0.f, k * 71.f, 0.f), Hq::ToUnreal(FP.X + Right2.X * Side * 2.5f, GY - 0.12f, FP.Y + Right2.Y * Side * 2.5f), FVector(1.1f, 1.1f, 1.1f)));
 				}
-			}
-
-			// 3) Show-Jumping Hurdles + Golden Hay Bales + Swedish Dry-Stone Walls
-			const TCHAR* StoneWalls[3] = {
-				TEXT("/Game/Megascans/Cliffs/Granite_Cliff/granite_cliff_rivav_high/StaticMeshes/granite_cliff_rivav_high.granite_cliff_rivav_high"),
-				TEXT("/Game/Megascans/Cliffs/Nordic_Forest_Cliff_Large/nordic_forest_cliff_large_xibldbu_high/StaticMeshes/nordic_forest_cliff_large_xibldbu_high.nordic_forest_cliff_large_xibldbu_high"),
-				TEXT("/Game/Megascans/Cliffs/Granite_Cliff/granite_cliff_rivav_high/StaticMeshes/granite_cliff_rivav_high.granite_cliff_rivav_high"),
-			};
-			for (int32 j = 0; j < 6; j++)
-			{
-				const float Side = (j % 2 == 0) ? 1.f : -1.f;
-				FVector2D JP;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.16f + j * 0.13f)) + Right2 * (Side * 26.f), Side, 5.5f, JP)) continue;
-				const float GY = Hole.HeightAt(JP.X, JP.Y);
-				if (GY < Hole.WaterLevel + 0.25f) continue;
-				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(JP.X - Right2.X * 2.3f, GY + 1.0f, JP.Y - Right2.Y * 2.3f), FVector(0.35f, 0.55f, 2.2f), FRotator(0.f, CourseYaw, 0.f));
-				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(JP.X + Right2.X * 2.3f, GY + 1.0f, JP.Y + Right2.Y * 2.3f), FVector(0.35f, 0.55f, 2.2f), FRotator(0.f, CourseYaw, 0.f));
-				AddMatShape(TEXT("Cylinder"), (j % 2 == 0) ? JumpRed : JumpBlue, Hq::ToUnreal(JP.X, GY + 1.32f, JP.Y), FVector(0.20f, 0.20f, 4.8f), FRotator(0.f, CourseYaw, 90.f));
-				AddMatShape(TEXT("Cylinder"), HayGold, Hq::ToUnreal(JP.X + Right2.X * Side * 6.0f, GY + 0.85f, JP.Y + Right2.Y * Side * 6.0f), FVector(1.9f, 1.9f, 1.7f), FRotator(90.f, CourseYaw + j * 30.f, 0.f));
+				FVector2D BP;
+				if (FindSafeSpot(Tee2 + Fwd2 * 34.f + Right2 * (Side * 34.f), Side, 12.f, BP))
 				{
-					FVector2D RkP;
-					if (FindSafeSpot(JP + Right2 * (Side * 11.f), Side, 7.f, RkP))
-					{
-						const float RkY = MinGround9(RkP.X, RkP.Y, 4.5f);
-						if (RkY > Hole.WaterLevel + 0.2f)
-							SpawnStaticAsset(StoneWalls[j % 3], Hq::ToUnreal(RkP.X, RkY - 2.4f, RkP.Y), FRotator(0.f, CourseYaw + j * 42.f, 0.f), FVector(0.75f, 0.75f, 0.55f), true);
-					}
+					TeeBirch.Add(FTransform(FRotator(0.f, Side * 40.f, 0.f), Hq::ToUnreal(BP.X, Hole.HeightAt(BP.X, BP.Y) - 0.8f, BP.Y), FVector(1.1f, 1.1f, 16.f)));
 				}
 			}
-
-			// 4) Sunlit Midsummer Wildflower Meadows
-			TArray<FTransform> MeadowLav, MeadowRose;
-			for (int32 m = 0; m < 26; m++)
-			{
-				const float Side = (m % 2 == 0) ? -1.f : 1.f;
-				FVector2D MP;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.08f + m * 0.035f)) + Right2 * (Side * (16.f + (m % 4) * 5.f)), Side, 3.0f, MP)) continue;
-				const float GY = Hole.HeightAt(MP.X, MP.Y);
-				if (GY < Hole.WaterLevel + 0.2f) continue;
-				FTransform XF(FRotator(0.f, (float)((m * 59 + Seed) % 360), 0.f), Hq::ToUnreal(MP.X, GY - 0.1f, MP.Y), FVector(1.3, 1.3, 1.35f + (m % 3) * 0.35f));
-				if (m % 2 == 0) MeadowLav.Add(XF);
-				else MeadowRose.Add(XF);
-			}
-			SpawnSkinnedGrove(TEXT("lavender"), MeadowLav, false, false);
-			SpawnSkinnedGrove(TEXT("beach_rose"), MeadowRose, false, false);
+			SpawnSkinnedGrove(TEXT("birch"), TeeBirch, false, true);
+			SpawnSkinnedGrove(TEXT("lavender"), TeeLav, false, false);
 		}
+		// =====================================================================
+		// D2. MAGIC GOLF — Enchanted Woodland Kingdom (S1-S4 v3, ZERO spheres, ZERO smooth cylinders!)
+		// =====================================================================
+		else if (Hole.Course == TEXT("magic-golf"))
+		{
+			const TCHAR* TowerM  = TEXT("/Game/Fab/Castles/Medieval_Tower/SM_F16_Tower_Round_r400/StaticMeshes/SM_F16_Tower_Round_r400.SM_F16_Tower_Round_r400");
+			const TCHAR* RoofM   = TEXT("/Game/Fab/Castles/Medieval_Tower_Roof/SM_F16_Roof_Cone_Slate_r470/StaticMeshes/SM_F16_Roof_Cone_Slate_r470.SM_F16_Roof_Cone_Slate_r470");
+			const TCHAR* WallM   = TEXT("/Game/Fab/Castles/Medieval_Wall_10m/SM_F16_Curtain_Wall_10m/StaticMeshes/SM_F16_Curtain_Wall_10m.SM_F16_Curtain_Wall_10m");
+			const TCHAR* GateM   = TEXT("/Game/Fab/Castles/Medieval_Gatehouse/SM_F16_Gatehouse_Block/StaticMeshes/SM_F16_Gatehouse_Block.SM_F16_Gatehouse_Block");
+			const TCHAR* CrysM   = TEXT("/Game/Fab/Voxel/EnchantedCrystal/enchanted_crystal/StaticMeshes/enchanted_crystal.enchanted_crystal");
+			const TCHAR* PhloxM  = TEXT("/Game/Fab/Flowers/Phlox_Candystrip/phlox_candystrip_cluster_glb/StaticMeshes/Phlox_Candy_Stripe.Phlox_Candy_Stripe");
+			const TCHAR* CannaM  = TEXT("/Game/Fab/Flowers/Canna_Lily/ud0mcinia_tier_1/StaticMeshes/SM_ud0mcinia_VarA.SM_ud0mcinia_VarA");
+			const TCHAR* CliffM  = TEXT("/Game/Megascans/Cliffs/Nordic_Forest_Cliff_Large/nordic_forest_cliff_large_xibldbu_high/StaticMeshes/nordic_forest_cliff_large_xibldbu_high.nordic_forest_cliff_large_xibldbu_high");
+			UMaterialInterface* MushCap    = MakeColorMat(FLinearColor(0.76f, 0.22f, 0.88f));
+			UMaterialInterface* MushStem   = MakeColorMat(FLinearColor(0.92f, 0.88f, 0.96f));
 
+			// S1 HORIZON: Dense emerald woodland treeline strictly BEHIND the green (ZERO teal spheres, ZERO grey mountains!)
+			TArray<FTransform> BackSpruce, BackOak;
+			for (int32 ti = 0; ti < 105; ++ti)
+			{
+				const float Ang = ((float)ti / 104.f * 2.f - 1.f) * 1.15f;
+				const float Dist = HoleDistM + 60.f + (ti % 5) * 28.f;
+				const FVector2D Dir = Fwd2 * FMath::Cos(Ang) + Right2 * FMath::Sin(Ang);
+				const FVector2D TP = Tee2 + Dir * Dist;
+				if (!Hole.IsClearOfPlayable(TP.X, TP.Y, 26.f)) continue;
+				const float TY = Hole.HeightAt(TP.X, TP.Y);
+				if (TY < Hole.WaterLevel + 0.3f) continue;
+				const float TH = 19.f + (ti % 5) * 4.5f;
+				FTransform XF(FRotator(0.f, (float)((ti * 53 + Seed) % 360), 0.f), Hq::ToUnreal(TP.X, TY - 0.8f, TP.Y), FVector(1.25f, 1.25f, TH));
+				if (ti % 2 == 0) BackSpruce.Add(XF); else BackOak.Add(XF);
+			}
+			SpawnSkinnedGrove(TEXT("spruce"), BackSpruce, false, false);
+			SpawnSkinnedGrove(TEXT("oak"), BackOak, false, false);
+
+			// S2 HERO LANDMARK: Grand Multi-Tower Fairytale Castle perched on REAL stacked Megascans Cliffs
+			//                   rising majestically ABOVE the distant treeline along the target sightline (ALL 18 holes!)
+			const float CastSide = (Hole.Number % 2 == 1) ? 1.f : -1.f;
+			const float CastDist = HoleDistM + 95.f;
+			const FVector2D CastP = Tee2 + Fwd2 * CastDist + Right2 * (CastSide * 42.f);
+			{
+				const float GroundY = MinGround9(CastP.X, CastP.Y, 18.f);
+				const float CliffTopY = GroundY + 26.f;
+				// Grounded Megascans cliff promontory 95m BEHIND the green (NEVER blocks green camera!)
+				SpawnStaticAsset(CliffM, Hq::ToUnreal(CastP.X, GroundY - 3.f, CastP.Y), FRotator(0.f, CourseYaw, 0.f), FVector(3.2f, 3.2f, 3.4f), false);
+				SpawnStaticAsset(CliffM, Hq::ToUnreal(CastP.X - Right2.X * 16.f, GroundY - 5.f, CastP.Y - Right2.Y * 16.f), FRotator(0.f, CourseYaw + 95.f, 0.f), FVector(2.6f, 2.6f, 2.8f), false);
+				SpawnStaticAsset(CliffM, Hq::ToUnreal(CastP.X + Right2.X * 16.f, GroundY - 5.f, CastP.Y + Right2.Y * 16.f), FRotator(0.f, CourseYaw - 75.f, 0.f), FVector(2.6f, 2.6f, 2.8f), false);
+				// Asymmetric fairytale multi-tower silhouette rising above distant emerald treeline!
+				const float TOff[5][3] = {
+					{  0.f,  0.f, 2.65f },
+					{ -18.f, -4.f, 1.75f },
+					{  17.f, -5.f, 1.95f },
+					{  -8.f, 12.f, 2.15f },
+					{  11.f, 10.f, 1.65f }
+				};
+				for (int32 ti = 0; ti < 5; ++ti)
+				{
+					const FVector2D TP = CastP + Right2 * TOff[ti][0] + Fwd2 * TOff[ti][1];
+					const float Sc = TOff[ti][2];
+					SpawnStaticAsset(TowerM, Hq::ToUnreal(TP.X, CliffTopY - 4.f, TP.Y), FRotator(0.f, CourseYaw + ti * 35.f, 0.f), FVector(Sc, Sc, Sc), false);
+					SpawnStaticAsset(RoofM,  Hq::ToUnreal(TP.X, CliffTopY - 4.f + 13.5f * Sc, TP.Y), FRotator(0.f, CourseYaw + ti * 35.f, 0.f), FVector(Sc * 1.06f, Sc * 1.06f, Sc * 1.06f), false);
+				}
+				SpawnStaticAsset(WallM, Hq::ToUnreal(CastP.X - Right2.X * 10.f, CliffTopY - 4.f, CastP.Y - Right2.Y * 10.f), FRotator(0.f, CourseYaw + 90.f, 0.f), FVector(3.2f, 2.4f, 2.2f), false);
+				SpawnStaticAsset(WallM, Hq::ToUnreal(CastP.X + Right2.X * 10.f, CliffTopY - 4.f, CastP.Y + Right2.Y * 10.f), FRotator(0.f, CourseYaw + 90.f, 0.f), FVector(3.2f, 2.4f, 2.2f), false);
+				SpawnStaticAsset(GateM, Hq::ToUnreal(CastP.X, CliffTopY - 4.f, CastP.Y - 10.f), FRotator(0.f, CourseYaw, 0.f), FVector(2.2f, 2.2f, 2.2f), false);
+			}
+
+			// S2 MID-DISTANCE GROUP 1 (30-85m both flanks): Enchanted Crystal & Glowing Mushroom Gardens + Flowering Cherry Trees
+			TArray<FTransform> MagicCherry, MagicFerns;
+			for (int32 g = 0; g < 6; ++g)
+			{
+				const float Side = (g % 2 == 0) ? -1.f : 1.f;
+				FVector2D GP;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (30.f + g * 14.f) + Right2 * (Side * (24.f + (g % 3) * 4.f)), Side, 10.f, GP)) continue;
+				const float GY = Hole.HeightAt(GP.X, GP.Y);
+				if (GY < Hole.WaterLevel + 0.3f) continue;
+				for (int32 c = 0; c < 3; ++c)
+				{
+					const float CSc = 1.6f + c * 0.75f;
+					SpawnStaticAsset(CrysM, Hq::ToUnreal(GP.X + c * 1.8f, GY - 0.25f, GP.Y + (c - 1) * 1.4f), FRotator(c * 9.f - 9.f, CourseYaw + c * 55.f, 0.f), FVector(CSc, CSc, CSc * 1.25f), false);
+				}
+				AddMatShape(TEXT("Cylinder"), MushStem, Hq::ToUnreal(GP.X - 2.2f, GY + 1.0f, GP.Y + 1.6f), FVector(0.7f, 0.7f, 2.4f));
+				AddMatShape(TEXT("Sphere"),   MushCap,  Hq::ToUnreal(GP.X - 2.2f, GY + 2.3f, GP.Y + 1.6f), FVector(2.8f, 2.8f, 1.4f));
+				SpawnStaticAsset((g % 2 == 0) ? PhloxM : CannaM, Hq::ToUnreal(GP.X + 2.5f, GY - 0.1f, GP.Y - 1.5f), FRotator(0.f, g * 61.f, 0.f), FVector(2.2f, 2.2f, 2.0f), false);
+				if (g < 4) MagicCherry.Add(FTransform(FRotator(0.f, g * 77.f, 0.f), Hq::ToUnreal(GP.X + Right2.X * Side * 10.f, GY - 0.8f, GP.Y + Right2.Y * Side * 10.f), FVector(1.25f, 1.25f, 15.f + g * 2.f)));
+			}
+
+			// S2 MID-DISTANCE GROUP 2 (48-68m): Low weathered stone ruin wall on flank (matching target card right ruin!)
+			FVector2D RuinP;
+			if (FindSafeSpot(Tee2 + Fwd2 * 56.f + Right2 * (CastSide * 26.f), CastSide, 10.f, RuinP))
+			{
+				const float RY = MinGround9(RuinP.X, RuinP.Y, 6.f);
+				SpawnStaticAsset(WallM, Hq::ToUnreal(RuinP.X, RY - 1.2f, RuinP.Y), FRotator(0.f, CourseYaw + 22.f, 0.f), FVector(1.1f, 1.1f, 0.85f), true);
+			}
+
+			// S2 GREEN LANDMARK: Miniature Wizard Tower + Cherry Blossoms + Cyan Crystals behind every green!
+			FVector2D WizP;
+			if (FindSafeSpot(Pin2 + Fwd2 * 38.f + Right2 * (-CastSide * 24.f), -CastSide, 14.f, WizP))
+			{
+				const float WY = MinGround9(WizP.X, WizP.Y, 6.f);
+				SpawnStaticAsset(TowerM, Hq::ToUnreal(WizP.X, WY - 1.5f, WizP.Y), FRotator(0.f, CourseYaw, 0.f), FVector(1.35f, 1.35f, 1.35f), true);
+				SpawnStaticAsset(RoofM,  Hq::ToUnreal(WizP.X, WY - 1.5f + 18.2f, WizP.Y), FRotator(0.f, CourseYaw, 0.f), FVector(1.42f, 1.42f, 1.42f), true);
+				SpawnStaticAsset(CrysM,  Hq::ToUnreal(WizP.X - Right2.X * CastSide * 6.f, WY - 0.25f, WizP.Y - Right2.Y * CastSide * 6.f), FRotator(0.f, 30.f, 0.f), FVector(2.8f, 2.8f, 3.2f), false);
+				MagicCherry.Add(FTransform(FRotator(0.f, 45.f, 0.f), Hq::ToUnreal(WizP.X + Right2.X * CastSide * 8.f, WY - 0.8f, WizP.Y + Right2.Y * CastSide * 8.f), FVector(1.3f, 1.3f, 16.f)));
+			}
+
+			// S4 FOREGROUND PLANTING framing BOTH tee shoulders (corridor-clean: lat >= 22m!)
+			for (const float Side : { -1.f, 1.f })
+			{
+				for (int32 k = 0; k < 5; ++k)
+				{
+					FVector2D FP;
+					if (!FindSafeSpot(Tee2 + Fwd2 * (12.f + k * 8.f) + Right2 * (Side * (22.f + (k % 3) * 3.5f)), Side, 6.f, FP)) continue;
+					const float GY = Hole.HeightAt(FP.X, FP.Y);
+					if (GY < Hole.WaterLevel + 0.25f) continue;
+					MagicFerns.Add(FTransform(FRotator(0.f, k * 63.f, 0.f), Hq::ToUnreal(FP.X, GY - 0.15f, FP.Y), FVector(1.5f, 1.5f, 1.6f)));
+					if (k % 2 == 0) SpawnStaticAsset(PhloxM, Hq::ToUnreal(FP.X + Right2.X * Side * 1.5f, GY - 0.1f, FP.Y + Right2.Y * Side * 1.5f), FRotator(0.f, k * 41.f, 0.f), FVector(1.9f, 1.9f, 1.7f), false);
+					if (k == 1 || k == 3) SpawnStaticAsset(CrysM, Hq::ToUnreal(FP.X + Right2.X * Side * 2.5f, GY - 0.2f, FP.Y + Right2.Y * Side * 2.5f), FRotator(0.f, k * 55.f, 0.f), FVector(1.4f, 1.4f, 1.8f), false);
+				}
+			}
+			SpawnSkinnedGrove(TEXT("yoshino_cherry"), MagicCherry, false, false);
+			SpawnSkinnedGrove(TEXT("fern"), MagicFerns, false, false);
+		}
 		// =====================================================================
 		// E. ROBOT GOLF — Ljus Solarpunk-Resort (ZERO crude block-stack toy robots!)
 		// =====================================================================
@@ -7412,7 +7593,7 @@ void AHqWorld::BuildCourseProps()
 				if (!CamFlankPoint(190.f, -64.f, 22.f, P)) P = TeeF + CamFwdF * 190.f + CamRightF * -70.f;
 				const float GY = GroundMin(P, 22.f);
 				const float BaseY = FMath::Max(GY, Hole.WaterLevel + 0.4f);
-				SpawnFabPick(TEXT("/Game/Fab/Clubhouses/Gripenberg"), Hq::ToUnreal(P.X, BaseY, P.Y), FRotator(0.f, YawF + 180.f, 0.f), 30.f, 2.0f, TEXT(""), TEXT(""), TEXT(""), true);
+				// Replaced Gripenberg chateau with authentic Swedish Falun-Red Horse Estate Barn (SWI-163)
 			}
 			PutCam(TEXT("/Game/Fab/Horses/Bronze_Statue"), 44.f, -19.f, 3.8f, 0.1f, 100.f);
 			PutCam(TEXT("/Game/Fab/Horses/Farm_Wagon"), DistF * 0.50f, 40.f, 3.0f, 0.15f, 30.f);
@@ -7968,7 +8149,7 @@ void AHqWorld::BuildCourseProps()
 			HoleParts.Add(Comp);
 		}
 	}
-	else if (Hole.Arch.HasFeature(TEXT("forested-autumn-mountain")) || Hole.Course == TEXT("old-heath") || Hole.Course == TEXT("dino-safari") || Hole.Course == TEXT("pirate-island") || Hole.Course == TEXT("magic-golf") || Hole.Course == TEXT("candy-land") || Hole.Course == TEXT("horse-golf") || Hole.Course == TEXT("robot-golf") || Hole.Course == TEXT("space-hop") || Hole.Course == TEXT("zombie-garden"))
+	else if ((Hole.Arch.HasFeature(TEXT("forested-autumn-mountain")) && GetHqWorldFrame(Hole.Course).bUseAlpineRing) || Hole.Course == TEXT("old-heath") || Hole.Course == TEXT("dino-safari"))
 	{
 		const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
 		const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);

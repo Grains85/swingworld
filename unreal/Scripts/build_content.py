@@ -239,8 +239,8 @@ float isSciFi   = smoothstep(3.75, 3.95, CourseBiome) * (1.0 - smoothstep(4.2, 4
 float3 roughBase = lerp(float3(0.026, 0.054, 0.013), float3(0.038, 0.058, 0.015), Autumn);
 roughBase = lerp(roughBase, float3(0.036, 0.060, 0.015), isCoast);
 roughBase = lerp(roughBase, float3(0.022, 0.046, 0.015), isHeath);
-roughBase = lerp(roughBase, float3(0.016, 0.052, 0.020), isEnchant);
-roughBase = lerp(roughBase, float3(0.032, 0.064, 0.018), isMeadow);
+roughBase = lerp(roughBase, float3(0.024, 0.068, 0.022), isEnchant);
+roughBase = lerp(roughBase, float3(0.040, 0.082, 0.020), isMeadow);
 roughBase = lerp(roughBase, float3(0.022, 0.042, 0.048), isSciFi);
 float3 cRough = roughBase * lerp(float3(1, 1, 1), roughTex, 0.88);
 
@@ -256,14 +256,14 @@ float3 cSemi = lerp(roughBase * 1.16, float3(0.036, 0.066, 0.015), 0.35) * lerp(
 // Rich organic macro grass variation + CRISP GSPro-grade mowing stripes (+-9% contrast!)
 float midTurf = 0.96 + 0.08 * sin(xz.x * 0.31 - xz.y * 0.27 + wander * 1.4) * cos(xz.x * 0.22 + xz.y * 0.35);
 float macroTurf = (0.88 + 0.22 * smoothstep(-0.55, 0.55, sin(xz.x * 0.062 + xz.y * 0.047) * cos(xz.x * 0.041 - xz.y * 0.068) + wander * 0.45)) * midTurf;
-float3 stripeTint = lerp(float3(0.945, 0.952, 0.938), float3(1.055, 1.052, 1.022), stripe);
+float3 stripeTint = lerp(float3(0.925, 0.938, 0.920), float3(1.075, 1.068, 1.032), stripe);
 
 // Warm sunlit championship olive-emerald fairway (NEVER flat neon green!) with per-course hue
 float3 fairBase = float3(0.044, 0.088, 0.018);
 fairBase = lerp(fairBase, float3(0.056, 0.096, 0.019), isCoast);
 fairBase = lerp(fairBase, float3(0.038, 0.076, 0.020), isHeath);
-fairBase = lerp(fairBase, float3(0.028, 0.084, 0.026), isEnchant);
-fairBase = lerp(fairBase, float3(0.052, 0.098, 0.024), isMeadow);
+fairBase = lerp(fairBase, float3(0.042, 0.112, 0.028), isEnchant);
+fairBase = lerp(fairBase, float3(0.062, 0.116, 0.024), isMeadow);
 fairBase = lerp(fairBase, float3(0.030, 0.082, 0.046), isSciFi);
 float3 fairAut = fairBase * float3(1.06, 0.95, 0.94);
 
@@ -283,18 +283,19 @@ float sandRipple = 0.88 + 0.20 * sin(xz.x * 0.68 + xz.y * 0.54 + wander * 3.0);
 float3 cSand = float3(0.21, 0.165, 0.105) * lerp(float3(1, 1, 1), sd * 0.45 + sdFine * 0.55, 0.92) * rake * sandRipple;
 float3 cSandWall = float3(0.13, 0.10, 0.065) * lerp(float3(1, 1, 1), sd, 0.82);
 // Organic sweeping coastal fescue & Scottish heather drifts
-float strawDrift = smoothstep(0.32, 0.80, 0.5 + 0.5 * sin(xz.x * 0.085 + wander * 2.1) * cos(xz.y * 0.078 - wander * 1.7)); float strawEdge = smoothstep(6.5, 18.0, fairway) * strawDrift * (0.14 + 0.24 * max(isHeath, Autumn)) * (1.0 - wWood) * (1.0 - wTee) * (1.0 - wFair) * (1.0 - wSemi); float strawBoost = saturate(wStraw * 0.75 + strawEdge);
+float isLushWorld = max(isEnchant, max(isMeadow, isSciFi)); float strawDrift = smoothstep(0.32, 0.80, 0.5 + 0.5 * sin(xz.x * 0.085 + wander * 2.1) * cos(xz.y * 0.078 - wander * 1.7)); float strawEdge = smoothstep(6.5, 18.0, fairway) * strawDrift * (0.16 + 0.28 * max(isHeath, Autumn)) * (1.0 - isLushWorld) * (1.0 - wWood) * (1.0 - wTee) * (1.0 - wFair) * (1.0 - wSemi); float strawBoost = saturate(wStraw * 0.72 * (1.0 - isLushWorld * 0.92) + strawEdge);
 float heatherSweep = smoothstep(0.08, 0.58, 0.42 + 0.38 * sin(xz.x * 0.065 - xz.y * 0.052 + wander * 1.8) * cos(xz.x * 0.048 + xz.y * 0.072)) * (1.0 - wFair) * (1.0 - wTee) * (1.0 - wGreen) * (1.0 - wSand) * (1.0 - wSemi) * (1.0 - wWood * 0.6);
-float wHeathFinal = lerp(wHeather * 0.42, saturate(max(wHeather, heatherSweep) * 0.88), isHeath);
+float wHeathFinal = lerp(wHeather * 0.42 * (1.0 - isLushWorld), saturate(max(wHeather, heatherSweep) * 0.88), isHeath);
 float3 c = lerp(cRough, cStraw, strawBoost);
 c = lerp(c, cHeather, wHeathFinal);
-c = lerp(c, cWood, wWood);
+float3 cWoodLush = lerp(cWood, roughBase * 0.68, isLushWorld * 0.88); c = lerp(c, cWoodLush, wWood);
 c = lerp(c, cSemi, wSemi);
 c = lerp(c, cFair, wFair);
 c = lerp(c, cSemi * 0.87, wFringe);
-float swTeeRing = smoothstep(0.06, 0.36, wTee) * (1.0 - smoothstep(0.68, 0.96, wTee));
-c = lerp(c, cSemi * 0.76, swTeeRing * 0.55);
-c = lerp(c, cTee * (1.14 + 0.08 * swTeeMow), wTee);
+float wTeeTight = smoothstep(0.32, 0.72, wTee);
+float swTeeRing = smoothstep(0.14, 0.36, wTee) * (1.0 - wTeeTight);
+c = lerp(c, cSemi * 0.68, swTeeRing * 0.82);
+c = lerp(c, cTee * (1.10 + 0.09 * swTeeMow), wTeeTight);
 c = lerp(c, cGreen, wGreen);
 // Restrained organic tone variation (kills patchy blotchy noise!)
 c *= 1.0 + clamp(wander, -0.35, 0.35) * lerp(0.18, 0.09, max(max(wFair, wGreen), wTee));
@@ -305,7 +306,7 @@ c = lerp(c, cPathEdge, wPathEdge * 0.60);
 c = lerp(c, cPath, wPath);
 c = lerp(c, lerp(cSand, cSandWall, wSandInnerWall * 0.55), wSand);
 // Slope-dependent layered granite/slate cliff rock (coastal cliffs expose at ~26 deg, highlands at ~28 deg, alpine at ~32 deg)
-float cliffStart = lerp(0.84, lerp(0.90, 0.88, isHeath), max(isCoast, isHeath));
+float cliffStart = lerp(lerp(0.84, 0.56, isLushWorld), lerp(0.90, 0.88, isHeath), max(isCoast, isHeath));
 float cliffFull = cliffStart - 0.26;
 float cliffMask = smoothstep(cliffStart, cliffFull, saturate(Up.z)) * (1.0 - max(wFair, max(wGreen, max(wSand, wTee))));
 float strata = 0.5 + 0.5 * sin(xz.x * 0.16 + xz.y * 0.12 + sin(xz.x * 0.045) * 3.2 + wander * 2.2);

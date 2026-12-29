@@ -72,8 +72,15 @@ function makeViews(field, head) {
   ];
 }
 
+const jobsArg = process.argv.find((a) => a.startsWith("--jobs="))?.slice(7) ?? "";
+const warmupArg = Number(process.argv.find((a) => a.startsWith("--warmup="))?.split("=")[1] ?? "0");
 const jobs = [];
-if (preset === "part_bc_verify") {
+if (jobsArg) {
+  for (const spec of jobsArg.split(";").filter(Boolean)) {
+    const [course, holeStr, style, viewsStr] = spec.split(":");
+    jobs.push({ course, holeNum: Number(holeStr), style, views: (viewsStr || "tee,fly2,green").split(","), ...(warmupArg ? { warmupMs: warmupArg } : {}) });
+  }
+} else if (preset === "part_bc_verify") {
   for (const style of ["host", "sommar", "block", "tecknat"]) {
     jobs.push({ course: "autumn-ridge", holeNum: 1, style, views: ["tee"] });
   }
