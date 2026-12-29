@@ -34,6 +34,18 @@ struct FHqVoxelMobInit
 	uint32 Kind = 0;
 };
 
+struct FHqVoxelQuad
+{
+	float X = 0.f, Y = 0.f, Z = 0.f;
+	float Su = 1.f, Sv = 1.f;
+	uint8 R = 255, G = 255, B = 255, DirFlags = 2;
+	uint8 Ao0 = 255, Ao1 = 255, Ao2 = 255, Ao3 = 255;
+};
+
+struct FHqVoxelChunk
+{
+	TArray<FHqVoxelQuad> Quads;
+};
 struct FHqVoxelPacket
 {
 	FString Key;
@@ -41,8 +53,6 @@ struct FHqVoxelPacket
 	FString StageId;
 	FString Title;
 	FString Mechanic;
-	bool bWorldBuilt = false;
-	FString Biome;
 	FVector3f Sun = FVector3f(0.35f, 0.85f, 0.39f);
 	FLinearColor SkyTop = FLinearColor(0.09f, 0.47f, 0.90f, 1.f);
 	FLinearColor SkyHorizon = FLinearColor(0.65f, 0.88f, 1.0f, 1.f);
@@ -52,6 +62,7 @@ struct FHqVoxelPacket
 	TArray<FHqVoxelPal> Palette;
 	TArray<FHqVoxelItem> Voxels;
 	TArray<FHqVoxelMobInit> Mobs;
+	TArray<FHqVoxelChunk> Chunks;
 
 	static bool IsVoxelPacket(const TArray<uint8>& Bytes);
 	bool Read(const TArray<uint8>& Bytes, FString& Error);

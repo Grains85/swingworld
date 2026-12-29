@@ -5,6 +5,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "ProceduralMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Engine/SkeletalMesh.h"
@@ -68,7 +69,7 @@ bool FHqVoxelPacket::Read(const TArray<uint8>& Bytes, FString& Error)
 	uint32 JsonLen = 0;
 	FMemory::Memcpy(&Version, Bytes.GetData() + 4, 4);
 	FMemory::Memcpy(&JsonLen, Bytes.GetData() + 8, 4);
-	if (Version != 1)
+	if (Version != 1 && Version != 2)
 	{
 		Error = TEXT("unsupported BKVX version");
 		return false;
@@ -94,10 +95,6 @@ bool FHqVoxelPacket::Read(const TArray<uint8>& Bytes, FString& Error)
 	O->TryGetStringField(TEXT("stageId"), StageId);
 	O->TryGetStringField(TEXT("title"), Title);
 	O->TryGetStringField(TEXT("mechanic"), Mechanic);
-	bWorldBuilt = false;
-	O->TryGetBoolField(TEXT("worldBuilt"), bWorldBuilt);
-	Biome.Empty();
-	O->TryGetStringField(TEXT("biome"), Biome);
 	Sun = ReadVec3f(O, TEXT("sun"), FVector3f(0.35f, 0.85f, 0.39f));
 	Tee = ReadVec3f(O, TEXT("tee"), FVector3f(0.f, 0.25f, 0.f));
 	Target = ReadVec3f(O, TEXT("target"), FVector3f(0.f, 8.f, -72.f));
@@ -174,6 +171,39 @@ bool FHqVoxelPacket::Read(const TArray<uint8>& Bytes, FString& Error)
 		FMemory::Memcpy(&M.Scale, Bytes.GetData() + Off + 20, 4);
 		FMemory::Memcpy(&M.Kind, Bytes.GetData() + Off + 24, 4);
 		Off += 28;
+	}
+
+	Chunks.Reset();
+	if (Version >= 2 && Off + 4 <= Bytes.Num())
+	{
+		uint32 ChunkCount = 0;
+		FMemory::Memcpy(&ChunkCount, Bytes.GetData() + Off, 4);
+		Off += 4;
+		Chunks.Reserve((int32)FMath::Min<uint32>(ChunkCount, 512));
+		for (uint32 C = 0; C < ChunkCount; C++)
+		{
+			if (Off + 4 > Bytes.Num()) { Error = TEXT("BKVX chunk header truncated"); return false; }
+			uint32 QuadCount = 0;
+			FMemory::Memcpy(&QuadCount, Bytes.GetData() + Off, 4);
+			Off += 4;
+			if (Off + (int64)QuadCount * 28 > Bytes.Num()) { Error = TEXT("BKVX chunk quad payload truncated"); return false; }
+			FHqVoxelChunk Chunk;
+			Chunk.Quads.SetNumUninitialized((int32)QuadCount);
+			for (uint32 Q = 0; Q < QuadCount; Q++)
+			{
+				FHqVoxelQuad& Dst = Chunk.Quads[(int32)Q];
+				const uint8* Src = Bytes.GetData() + Off;
+				FMemory::Memcpy(&Dst.X, Src, 4);
+				FMemory::Memcpy(&Dst.Y, Src + 4, 4);
+				FMemory::Memcpy(&Dst.Z, Src + 8, 4);
+				FMemory::Memcpy(&Dst.Su, Src + 12, 4);
+				FMemory::Memcpy(&Dst.Sv, Src + 16, 4);
+				Dst.R = Src[20]; Dst.G = Src[21]; Dst.B = Src[22]; Dst.DirFlags = Src[23];
+				Dst.Ao0 = Src[24]; Dst.Ao1 = Src[25]; Dst.Ao2 = Src[26]; Dst.Ao3 = Src[27];
+				Off += 28;
+			}
+			Chunks.Add(MoveTemp(Chunk));
+		}
 	}
 
 	return true;
@@ -335,11 +365,16 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		const int32 MatId = Pair.Key;
 		const FHqVoxelPal Pal = Packet.Palette.IsValidIndex(MatId) ? Packet.Palette[MatId] : FHqVoxelPal();
 		const bool bGlow = Pal.Emissive >= 0.45f;
-		float Ch = 0.08f;
-		if (MatId == 0 || MatId == 1 || MatId == 10 || MatId == 11 || (MatId >= 32 && MatId <= 34) || (MatId >= 60 && MatId <= 64)) Ch = 0.30f;
-		else if (MatId == 8 || MatId == 9 || MatId == 69 || MatId == 70) Ch = 0.55f;
-		else if (MatId == 14 || MatId == 50 || MatId == 55 || MatId == 75 || MatId == 76 || MatId == 77) Ch = 0.95f;
-		UMaterialInstanceDynamic* DynMat = MakeMat(Pal.Color, bGlow, Ch, !Packet.bWorldBuilt);
+		auto MatChannelForId = [](int32 Id) -> float {
+			switch (Id) {
+				case 0: case 1: case 10: case 11: case 32: case 33: case 34: case 58: case 59: case 60: case 62: return 0.30f; // grass & foliage
+				case 8: case 9: case 61: case 67: case 68: return 0.52f; // wood, planks & timber
+				case 16: case 17: case 22: case 23: case 30: case 69: case 70: return 0.76f; // roof shingles, brick & TNT
+				case 13: case 14: case 29: case 66: case 75: case 76: case 77: return 0.94f; // snow, ice & clouds
+				default: return 0.08f; // dressed stone, granite, cobble & sandstone
+			}
+		};
+		UMaterialInstanceDynamic* DynMat = MakeMat(Pal.Color, bGlow, MatChannelForId(MatId), false);
 		UInstancedStaticMeshComponent* ISM = MakeISM(CubeMesh, DynMat, !bGlow);
 		ISM->AddInstances(Pair.Value, false, false);
 		MatISMs.Add(MatId, ISM);
@@ -351,28 +386,129 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		}
 	}
 
-	// 1B. Lush Striped Emerald Voxel Fairway & Rolling Meadow Backdrop (only for legacy levels without their own biome world!)
+	// 1A. Build static chunked visible-face terrain/architecture meshes (BKVX v2)
+	if (Packet.Chunks.Num() > 0)
+	{
+		static const float FaceBasis[6][9] = {
+			{  1, 0, 0,  0, 0,-1,  0, 1, 0 },
+			{ -1, 0, 0,  0, 0, 1,  0, 1, 0 },
+			{  0, 1, 0,  1, 0, 0,  0, 0,-1 },
+			{  0,-1, 0,  1, 0, 0,  0, 0, 1 },
+			{  0, 0, 1,  1, 0, 0,  0, 1, 0 },
+			{  0, 0,-1, -1, 0, 0,  0, 1, 0 },
+		};
+		UMaterialInterface* ChunkVtxMat = nullptr;
+		if (VoxelMat)
+		{
+			UMaterialInstanceDynamic* ChunkDyn = UMaterialInstanceDynamic::Create(VoxelMat, World);
+			ChunkDyn->SetVectorParameterValue(TEXT("Tint"), FLinearColor::White);
+			ChunkDyn->SetScalarParameterValue(TEXT("MatChannel"), -1.0f); // read per-vertex matId from VertexColor.A!
+			ChunkVtxMat = ChunkDyn;
+		}
+		UMaterialInterface* FarChunkMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_VoxelVertexColor.M_VoxelVertexColor"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!ChunkVtxMat) ChunkVtxMat = FarChunkMat;
+		if (!ChunkVtxMat) ChunkVtxMat = BasicMat;
+		UMaterialInterface* ChunkWaterMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_Water.M_Water"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!ChunkWaterMat) ChunkWaterMat = ChunkVtxMat;
+		UMaterialInterface* ChunkGlowMat = GlowMat ? GlowMat : ChunkVtxMat;
+
+		for (int32 CI = 0; CI < Packet.Chunks.Num(); CI++)
+		{
+			const FHqVoxelChunk& Chunk = Packet.Chunks[CI];
+			if (Chunk.Quads.Num() == 0) continue;
+			UProceduralMeshComponent* PMC = NewObject<UProceduralMeshComponent>(World);
+			PMC->SetupAttachment(World->GetRootComponent());
+			PMC->SetMobility(EComponentMobility::Static);
+			PMC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			const FHqVoxelQuad& Q0 = Chunk.Quads[0];
+			const FHqVoxelQuad& QM = Chunk.Quads[Chunk.Quads.Num() / 2];
+			const float DistFromTee = FMath::Min(
+				FMath::Sqrt(FMath::Square(Q0.X - Packet.Tee.X) + FMath::Square(Q0.Z - Packet.Tee.Z)),
+				FMath::Sqrt(FMath::Square(QM.X - Packet.Tee.X) + FMath::Square(QM.Z - Packet.Tee.Z)));
+			const bool bIsFarOrCoarse = (Q0.Su >= 1.5f || Q0.Sv >= 1.5f || DistFromTee > 85.f);
+			const bool bCastChunkShadow = (!bIsFarOrCoarse && DistFromTee < 75.f);
+			PMC->SetCastShadow(bCastChunkShadow);
+			PMC->bAffectDistanceFieldLighting = false;
+			PMC->bUseAsyncCooking = false;
+
+			TArray<FVector> Verts[3];
+			TArray<int32> Tris[3];
+			TArray<FVector> Norms[3];
+			TArray<FVector2D> UVs[3];
+			TArray<FColor> Colors[3];
+			const TArray<FProcMeshTangent> EmptyTangents;
+
+			for (const FHqVoxelQuad& Q : Chunk.Quads)
+			{
+				const int32 Dir = FMath::Clamp((int32)(Q.DirFlags & 7), 0, 5);
+				const int32 Bucket = (Q.DirFlags & 16) ? 2 : ((Q.DirFlags & 8) ? 1 : 0);
+				const float* B = FaceBasis[Dir];
+				const float HSu = Q.Su * 0.5f, HSv = Q.Sv * 0.5f;
+				const float Ux = B[3] * HSu, Uy = B[4] * HSu, Uz = B[5] * HSu;
+				const float Vx = B[6] * HSv, Vy = B[7] * HSv, Vz = B[8] * HSv;
+
+				const FVector P0 = Hq::ToUnreal(Q.X - Ux - Vx, Q.Y - Uy - Vy, Q.Z - Uz - Vz);
+				const FVector P1 = Hq::ToUnreal(Q.X + Ux - Vx, Q.Y + Uy - Vy, Q.Z + Uz - Vz);
+				const FVector P2 = Hq::ToUnreal(Q.X + Ux + Vx, Q.Y + Uy + Vy, Q.Z + Uz + Vz);
+				const FVector P3 = Hq::ToUnreal(Q.X - Ux + Vx, Q.Y - Uy + Vy, Q.Z - Uz + Vz);
+				const FVector N = Hq::Direction(FVector3f(B[0], B[1], B[2])).GetSafeNormal();
+				const bool bFlipWind = FVector::DotProduct(FVector::CrossProduct(P2 - P0, P1 - P0), N) > 0.f;
+
+				// Projector-ready shared voxel lighting parity with Web (commit 9bb9b4a): luminous faceShade + sky-blue shadow fill + soft AO floor
+				const float Shade = (Dir == 2) ? 1.07f : (Dir == 3) ? 0.82f : ((Dir == 0 || Dir == 4) ? 0.99f : 0.90f);
+				const FLinearColor SkyTint = (Dir == 1 || Dir == 5) ? FLinearColor(0.95f, 0.98f, 1.05f, 1.f) : ((Dir == 3) ? FLinearColor(0.94f, 1.03f, 0.92f, 1.f) : FLinearColor(1.02f, 1.00f, 0.97f, 1.f));
+				const FLinearColor BaseCol = FLinearColor::FromSRGBColor(FColor(Q.R, Q.G, Q.B, 255)) * Shade * SkyTint;
+				const float Aos[4] = { FMath::Lerp(0.74f, 1.f, Q.Ao0 / 255.f), FMath::Lerp(0.74f, 1.f, Q.Ao1 / 255.f), FMath::Lerp(0.74f, 1.f, Q.Ao2 / 255.f), FMath::Lerp(0.74f, 1.f, Q.Ao3 / 255.f) };
+
+				const int32 VBase = Verts[Bucket].Num();
+				Verts[Bucket].Add(P0); Verts[Bucket].Add(P1); Verts[Bucket].Add(P2); Verts[Bucket].Add(P3);
+				for (int32 K = 0; K < 4; K++)
+				{
+					Norms[Bucket].Add(N);
+					float QuadCh = 0.08f; // dressed stone / rock / path
+					if (Q.R > 210 && Q.G > 215 && Q.B > 215) QuadCh = 0.94f; // snow / clouds
+					else if ((int32)Q.G > (int32)Q.R + 12 && (int32)Q.G > (int32)Q.B + 12) QuadCh = 0.30f; // organic grass & foliage
+					else if ((int32)Q.R > (int32)Q.G + 35 && (int32)Q.R > (int32)Q.B + 35) QuadCh = 0.76f; // terracotta / clay roof tiles
+					else if ((int32)Q.R > (int32)Q.B + 28 && (int32)Q.G > (int32)Q.B + 14 && Q.R < 185) QuadCh = 0.52f; // wood / timber
+					FColor VC = FLinearColor(BaseCol.R * Aos[K], BaseCol.G * Aos[K], BaseCol.B * Aos[K], 1.f).ToFColor(true);
+					VC.A = (uint8)FMath::Clamp(FMath::RoundToInt(QuadCh * 255.f), 0, 255);
+					Colors[Bucket].Add(VC);
+				}
+				const float TU = FMath::Clamp(FMath::RoundToFloat(Q.Su), 1.f, 2.f);
+				const float TV = FMath::Clamp(FMath::RoundToFloat(Q.Sv), 1.f, 2.f);
+				UVs[Bucket].Add(FVector2D(0, 0)); UVs[Bucket].Add(FVector2D(TU, 0)); UVs[Bucket].Add(FVector2D(TU, TV)); UVs[Bucket].Add(FVector2D(0, TV));
+				if (bFlipWind)
+				{
+					Tris[Bucket].Add(VBase); Tris[Bucket].Add(VBase + 1); Tris[Bucket].Add(VBase + 2);
+					Tris[Bucket].Add(VBase); Tris[Bucket].Add(VBase + 2); Tris[Bucket].Add(VBase + 3);
+				}
+				else
+				{
+					Tris[Bucket].Add(VBase); Tris[Bucket].Add(VBase + 2); Tris[Bucket].Add(VBase + 1);
+					Tris[Bucket].Add(VBase); Tris[Bucket].Add(VBase + 3); Tris[Bucket].Add(VBase + 2);
+				}
+			}
+
+			UMaterialInterface* SecMats[3] = { (bIsFarOrCoarse && FarChunkMat) ? FarChunkMat : ChunkVtxMat, ChunkWaterMat, ChunkGlowMat };
+			for (int32 B = 0; B < 3; B++)
+			{
+				if (Verts[B].Num() == 0) continue;
+				PMC->CreateMeshSection(B, Verts[B], Tris[B], Norms[B], UVs[B], Colors[B], EmptyTangents, false);
+				PMC->SetMaterial(B, SecMats[B]);
+			}
+			PMC->RegisterComponent();
+			OutParts.Add(PMC);
+		}
+	}
+
+	// 1B. Lush Striped Emerald Voxel Fairway & Rolling Meadow Backdrop (matches magical Blockkaos cards!)
 	const bool bIsStory = Packet.Mode.Equals(TEXT("story"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/story/"));
 	const bool bIsBomb = Packet.Mode.Equals(TEXT("bomb"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/bomb/"));
 	const bool bIsRange = Packet.Mode.Equals(TEXT("range"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/range/"));
 	const bool bZombieRange = Packet.Mechanic.Contains(TEXT("zombie"), ESearchCase::IgnoreCase);
 	const float TargetZ = FMath::Min(-72.f, Packet.Target.Z);
 
-	if (Packet.bWorldBuilt)
-	{
-		if (Packet.Biome.Equals(TEXT("alpine-clearing"), ESearchCase::IgnoreCase))
-		{
-			SpawnVoxelSkel(
-				TEXT("/Game/Fab/Voxel/Pets/Bunny/Bunny/SkeletalMeshes/Bunny.Bunny"),
-				TEXT("/Game/Fab/Voxel/Pets/Bunny/Bunny/SkeletalMeshes/BunnyJump.BunnyJump"),
-				-15.5f, 0.f, -12.f, 1.4f, 55.f, 0.02f);
-			SpawnVoxelSkel(
-				TEXT("/Game/Fab/Voxel/Pets/Chick/Chick/SkeletalMeshes/Chick.Chick"),
-				TEXT("/Game/Fab/Voxel/Pets/Chick/Chick/SkeletalMeshes/ChickJump.ChickJump"),
-				15.5f, 0.f, -14.f, 1.25f, -65.f, 0.02f);
-		}
-	}
-	else
+	if (Packet.Chunks.Num() == 0)
 	{
 		// Pass 3 non-fluorescent natural moss/emerald/olive PBR voxel grass (MatChannel 0.30 grass, 0.08 stone/earth)
 		UInstancedStaticMeshComponent* StripeLightISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(50, 80, 38)), false, 0.30f, false), false);
@@ -425,7 +561,8 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		LanternISM->AddInstances(LT, false, false);
 	}
 
-	// 1C. Real Imported Unreal HQ PBR Voxel Landmarks framing Story, Bomb & Range!
+	// 1C. Legacy PBR Voxel Landmarks (ONLY for non-chunked fallback scenes — BKVX v2 worlds author their own landmarks!)
+	if (Packet.Chunks.Num() == 0)
 	{
 		// Wooden voxel fence lining the tee flanks (X = +-17m)
 		for (int32 f = 0; f < 5; f++)
@@ -716,10 +853,15 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		DefaultCamPos = Hq::ToUnreal(0.0, 19.0, 6.0);
 		DefaultCamLook = Hq::ToUnreal(Packet.Target.X, 4.0, Packet.Target.Z);
 	}
+	else if (Packet.Key.Contains(TEXT("bomb-01-cabin")))
+	{
+		DefaultCamPos = Hq::ToUnreal(-7.8, Packet.Tee.Y + 6.1, Packet.Tee.Z + 10.0);
+		DefaultCamLook = Hq::ToUnreal(0.8, 7.4, -60.0);
+	}
 	else
 	{
-		DefaultCamPos = Hq::ToUnreal(Packet.Tee.X, 7.2, Packet.Tee.Z + 13.5);
-		DefaultCamLook = Hq::ToUnreal(Packet.Target.X, Packet.Target.Y * 0.75f + 2.0f, Packet.Target.Z);
+		DefaultCamPos = Hq::ToUnreal(Packet.Tee.X, Packet.Tee.Y + 6.4, Packet.Tee.Z + 14.5);
+		DefaultCamLook = Hq::ToUnreal(Packet.Target.X, Packet.Target.Y + 1.5, Packet.Target.Z);
 	}
 
 	bActive = true;

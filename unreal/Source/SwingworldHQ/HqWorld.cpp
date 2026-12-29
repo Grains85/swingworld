@@ -931,28 +931,49 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	Hole.Tee = Packet.Tee;
 	Hole.Pin = Packet.Target;
 
-	// Bright midday sun (high 56 deg elevation) + crisp saturated sky for Johan's projector!
-	const FVector SunDirU = Hq::Direction(Packet.Sun).GetSafeNormal();
+	// Bright cheerful cerulean midday sky + warm upper-left sun + luminous SkyLight fill (projector-ready, ZERO dark shade!)
+	if (Water) { Water->SetVisibility(false); Water->SetHiddenInGame(true); }
 	if (SunLight)
 	{
-		SunLight->SetWorldRotation((-SunDirU).Rotation());
-		SunLight->SetIntensity(8.2f);
-		SunLight->SetLightColor(FLinearColor(1.0f, 0.98f, 0.94f));
+		SunLight->SetWorldRotation(FRotator(-48.f, 38.f, 0.f));
+		SunLight->SetIntensity(12.2f);
+		SunLight->bUseTemperature = true;
+		SunLight->Temperature = 5500.f;
+		SunLight->SetLightColor(FLinearColor(1.0f, 0.97f, 0.90f));
+		SunLight->DynamicShadowCascades = 2;
+		SunLight->DynamicShadowDistanceMovableLight = 14000.f;
+		SunLight->ContactShadowLength = 0.08f;
 	}
 	if (SkyAtmo)
 	{
-		SkyAtmo->RayleighScatteringScale = 0.032f;
-		SkyAtmo->MieScatteringScale = 0.0036f;
+		SkyAtmo->RayleighScattering = FLinearColor(0.06f, 0.30f, 1.0f, 1.f);
+		SkyAtmo->RayleighScatteringScale = 0.048f;
+		SkyAtmo->MieScatteringScale = 0.0010f;
+		SkyAtmo->SkyLuminanceFactor = FLinearColor(0.62f, 1.15f, 2.05f, 1.f);
+		SkyAtmo->GroundAlbedo = FColor(72, 132, 62, 255);
+		SkyAtmo->AerialPespectiveViewDistanceScale = 0.24f;
 		SkyAtmo->MarkRenderStateDirty();
+	}
+	if (SkyLight)
+	{
+		SkyLight->SetIntensity(1.35f);
+		SkyLight->IndirectLightingIntensity = 1.10f;
+		SkyLight->SetLightColor(FLinearColor(0.88f, 0.94f, 1.0f));
+		SkyLight->RecaptureSky();
 	}
 	if (HeightFog)
 	{
-		HeightFog->FogDensity = 0.00022f;
-		HeightFog->FogHeightFalloff = 0.12f;
-		HeightFog->StartDistance = 45000.f;
-		HeightFog->FogMaxOpacity = 0.22f;
-		HeightFog->FogInscatteringLuminance = Packet.Fog;
+		HeightFog->FogDensity = 0.00030f;
+		HeightFog->FogHeightFalloff = 0.16f;
+		HeightFog->StartDistance = 12000.f;
+		HeightFog->FogMaxOpacity = 0.24f;
+		HeightFog->FogInscatteringLuminance = FLinearColor(0.45f, 0.74f, 1.0f, 1.f);
 		HeightFog->MarkRenderStateDirty();
+	}
+	if (PostProcess)
+	{
+		PostProcess->Settings.bOverride_AutoExposureBias = true;
+		PostProcess->Settings.AutoExposureBias = 0.24f;
 	}
 
 	if (CloudComp) { CloudComp->SetVisibility(false); CloudComp->SetHiddenInGame(true); }
