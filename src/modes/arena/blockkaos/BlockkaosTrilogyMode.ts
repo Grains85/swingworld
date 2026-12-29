@@ -1696,8 +1696,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const isStory = this.trilogyMode === "story";
     // Hide Launch Monitor waiting badge in play when menu is closed
     if (typeof document !== "undefined") {
-      document.querySelectorAll<HTMLElement>(".hw-badge, #hw-badge, [data-hw-badge]").forEach((el) => {
-        el.style.display = (this.menuOpen || isDebug) ? "" : "none";
+      document.querySelectorAll<HTMLElement>("button[data-state], .hw-badge, #hw-badge").forEach((el) => {
+        if ((el.getAttribute("aria-label") || "").includes("Launch Monitor") || (el.textContent || "").includes("Launch Monitor")) {
+          el.style.display = (this.menuOpen || isDebug) ? "" : "none";
+        }
       });
     }
     const modePills: Array<{ id: TrilogyModeId; label: string }> = [
@@ -1710,7 +1712,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       : "";
     const menuBtn = "<button data-bk-menu style='padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.86);color:#fff;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.34);'>☰ " + (this.menuOpen ? L("Stäng", "Close") : L("Meny", "Menu")) + "</button>";
     const topStrip = isStory
-      ? "<div style='display:flex;align-items:center;pointer-events:auto;'>" + menuBtn + "</div>"
+      ? ""
       : "<div style='display:flex;align-items:center;gap:8px;pointer-events:auto;background:rgba(14,24,38,0.84);padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);'>" +
         "<button data-bk-prev style='padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;cursor:pointer;'>◀</button>" +
         "<span style='color:#fff;font-weight:800;font-size:13px;padding:0 4px;'>" + (this.stageIndex + 1) + "/" + this.spec.stageCount + " · " + L(this.spec.titleSv, this.spec.titleEn) + "</span>" +

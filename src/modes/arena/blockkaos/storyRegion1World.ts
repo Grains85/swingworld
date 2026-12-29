@@ -205,7 +205,7 @@ export function region1GroundY(x: number, z: number): number {
     [-185, -110, 105, 130, 82],  // West Emerald Crag
     [175, -135, 115, 140, 88],   // East Sunlit Ridge
     [-160, -320, 125, 145, 96],  // NW Waterfall Peak
-    [190, -340, 130, 145, 94],   // NE Citadel Range
+    [265, -410, 135, 145, 92],   // NE Citadel Range
   ];
   let midPeaks = 0;
   for (const [px, pz, rx, rz, ph] of peaksL2) {
@@ -215,8 +215,8 @@ export function region1GroundY(x: number, z: number): number {
   // Layer 3: 3 distant soaring snow-capped alpine massifs in blue distance haze (155-205m)
   const peaksL3: Array<[number, number, number, number, number]> = [
     [-260, -520, 190, 185, 165], // Far NW Alpine Spire
-    [20, -580, 210, 190, 178],   // Far North Crown Massif
-    [280, -510, 195, 185, 160],  // Far NE Glacier Ridge
+    [-110, -620, 190, 180, 135], // Far NW Layered Blue Hills
+    [310, -560, 195, 185, 148],  // Far NE Glacier Ridge
   ];
   let farPeaks = 0;
   for (const [px, pz, rx, rz, ph] of peaksL3) {
@@ -273,9 +273,15 @@ export function region1GroundY(x: number, z: number): number {
   }
 
   // Subtle voxel terrace stepping on hillsides for crisp WoW/Minecraft terraced slopes
-  if (sideDist > 6 && sideDist < 55 && rDist > rWidth + 4) {
+  // Smooth sunlit meadow in Tee 3 foreground (z < -185) — no straight terrace steps!
+  if (z >= -185 && sideDist > 6 && sideDist < 55 && rDist > rWidth + 4) {
     const terraced = Math.round(h * 0.5) * 2.0;
     h = lerp(h, terraced, 0.14);
+  }
+  if (z <= -192 && z >= -262 && x >= -58 && x <= 40) {
+    const meadowY = 18.6 + (-235 - z) * 0.022 + Math.sin(x * 0.06) * 0.35 + Math.cos(z * 0.05) * 0.25;
+    const mBlend = (1 - smoothstep(28, 52, Math.abs(x + 8))) * (1 - smoothstep(24, 38, Math.abs(z + 226)));
+    h = lerp(h, meadowY, mBlend * 0.92);
   }
 
   return h;
@@ -321,7 +327,7 @@ function isInFlightOrRoadCorridor(x: number, z: number, pad = 9.5): boolean {
   // Keep Tee 3 hillside & full castle approach wide open (zero dark left block!)
   if (x >= -6 && x <= 48 && z >= -260 && z <= -212) return true;
   // Keep Tee 3 diagonal hero vista [-12,-206] -> Castle [18,-282] AND left sunlit countryside open!
-  if (z <= -195 && z >= -295 && x >= -48 && x <= 26) return true;
+  if (z <= -185 && z >= -340 && x >= -135 && x <= 46) return true;
   // Keep Tee 2 riverside overlook [20,-104] -> Bridge [-20,-150] & Waterfall [-56,-168] 100% open!
   if (z <= -96 && z >= -176 && Math.abs(x - lerp(20, -48, clamp((-102 - z) / 68, 0, 1))) < 22) return true;
   if (x >= -38 && x <= 14 && z >= -158 && z <= -100) return true;
@@ -618,7 +624,6 @@ function buildHeroStructures(vol: VoxelVolume): void {
     [-6, -16], [8, -16], [-5, -34], [12, -34],
     [-8, -52], [14, -52], [-10, -70], [16, -70],
     [-26, -134], [-13, -134], [-26, -166], [-13, -166],
-    [4, -252], [33, -252],
   ]) {
     buildLanternPost(vol, lx, lz);
   }
@@ -1104,7 +1109,7 @@ function emitHeightfieldRing(
       // Color by altitude, slope & biome
       let topHex: number;
       const inDesert = wx > 110 && wz < -370;
-      const inVolcano = Math.hypot(wx - -42, wz - -650) < 125;
+      const inVolcano = Math.hypot(wx - -340, wz - -640) < 115;
       if (inVolcano) {
         topHex = h > 112 ? 0x2c2930 : h > 72 ? 0x3f3a44 : 0x564e58;
       } else if (inDesert) {
@@ -1225,8 +1230,8 @@ function buildHorizonLandmarksAndClouds(): VoxelChunkData[] {
   }
 
   // 3. ACT 4 — GOLDEN DESERT PYRAMID (190, -495): Gleaming stepped sandstone & gold pyramid!
-  const pyX = 190;
-  const pyZ = -495;
+  const pyX = 365;
+  const pyZ = -520;
   const pyY = region1GroundY(pyX, pyZ) - 8;
   for (let t = 0; t < 11; t++) {
     const hw = 42 - t * 3.6;
@@ -1241,9 +1246,9 @@ function buildHorizonLandmarksAndClouds(): VoxelChunkData[] {
   }
 
   // 4. ACT 5 — SMOKING VOLCANO / DRAGON CITADEL (-42, -650): Colossal dark cone, lava rivers & smoke!
-  const vx = -42;
-  const vz = -650;
-  const vy = Math.round(region1GroundY(-42, -650)) - 12;
+  const vx = -340;
+  const vz = -640;
+  const vy = Math.round(region1GroundY(-340, -640)) - 12;
   for (let t = 0; t < 24; t++) {
     const r = Math.max(18, 72 - t * 2.2);
     vol.fillEllipsoid(vx, vy + t * 5, vz, r, 4.5, r, [0x302b36, 0x3e3744, 0x26222c], CHUNK_MAT_OPAQUE, 10);
@@ -1265,17 +1270,17 @@ function buildHorizonLandmarksAndClouds(): VoxelChunkData[] {
   const clouds: Array<[number, number, number, number, number]> = [
     [-160, 126, -120, 26, 15],
     [135, 132, -90, 28, 16],
-    [-40, 138, -240, 32, 18],
-    [180, 128, -280, 30, 16],
-    [-220, 142, -340, 34, 18],
-    [40, 146, -420, 36, 18],
+    [-145, 162, -380, 34, 18],
+    [210, 158, -360, 30, 16],
+    [-250, 168, -460, 36, 18],
+    [85, 178, -520, 32, 16],
     [-110, 124, 40, 24, 14],
     [110, 128, 60, 26, 15],
   ];
   for (const [cx, cy, cz, rx, rz] of clouds) {
-    vol.fillEllipsoid(cx, cy, cz, rx, 5.5, rz, [0xffffff, 0xf2f7ff, 0xe8f1fc], CHUNK_MAT_OPAQUE, 4);
-    vol.fillEllipsoid(cx - rx * 0.45, cy + 3.2, cz + 2, rx * 0.55, 4.5, rz * 0.65, [0xffffff, 0xf6faff], CHUNK_MAT_OPAQUE, 4);
-    vol.fillEllipsoid(cx + rx * 0.42, cy + 2.6, cz - 2, rx * 0.5, 4.2, rz * 0.6, [0xffffff, 0xf4f9ff], CHUNK_MAT_OPAQUE, 4);
+    vol.fillEllipsoid(cx, cy, cz, rx, 5.0, rz, [0xf6fbff, 0xedf6ff], CHUNK_MAT_EMISSIVE, 2);
+    vol.fillEllipsoid(cx - rx * 0.42, cy + 3.2, cz + 2, rx * 0.55, 4.2, rz * 0.65, [0xffffff, 0xf8fcff], CHUNK_MAT_EMISSIVE, 2);
+    vol.fillEllipsoid(cx + rx * 0.40, cy + 2.6, cz - 2, rx * 0.5, 4.0, rz * 0.6, [0xffffff, 0xf6fbff], CHUNK_MAT_EMISSIVE, 2);
   }
 
   return vol.extractChunks("horizon3m", 260);
