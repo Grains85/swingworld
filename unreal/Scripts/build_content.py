@@ -68,7 +68,7 @@ def pictures():
             tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN1)
             tex.set_editor_property("filter", unreal.TextureFilter.TF_TRILINEAR)
             try:
-                tex.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0.0, 0.0, 0.0, 0.44))
+                tex.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0.0, 0.0, 0.0, 0.33 if name == "T_fescue_tuft_A" else 0.44))
             except Exception as e:
                 unreal.log_warning("[HQ] alpha_coverage_thresholds unavailable for %s: %s" % (name, e))
         elif kind == "packed":
@@ -491,15 +491,48 @@ if (isCartoon > 0.01)
     float cStone = CanopyOn * smoothstep(0.62, 0.70, cStoneN) * cStoneBand * swAut * (1.0 - wTee) * saturate(1.0 - cPx * 2.0);
     float3 cStoneC = lerp(float3(0.070, 0.068, 0.060), float3(0.20, 0.19, 0.17), SW_N(cP / 0.3 + 47.0));
     c = lerp(c, cStoneC, cStone * 0.85);
-    // v12 p3: ground under all fescue = straw-brown #685A3A..#7D6C46, never green; blends over 1 m into the first cut
-    float uEdge = fairway + (SW_N(xz / 3.0 + 5.5) - 0.5) * 0.6;
-    float uRough = smoothstep(2.0, 3.0, uEdge) * swAut;
+    // v12 p4: autumn grassland ground under the rough. Olive/ochre palette driven by shared world noise,
+    // luminance detail from the rough grass texture (not sand). Tufts use the same noise in C++.
+    float2 p4Dir = float2(0.80, 0.60);
+    float2 p4Along = float2(-0.60, 0.80);
+    float p4Clump = SW_N(xz / 0.8 + 3.3) * 0.6 + SW_N(xz / 0.45 + 8.1) * 0.4;
+    float p4Patch = SW_N(xz / 5.0 + 14.2) * 0.65 + SW_N(xz / 3.4 + 2.7) * 0.35;
+    float p4Drift = SW_N(float2(dot(xz, p4Dir) / 5.5, dot(xz, p4Along) / 18.0) + 5.5);
+    float p4Sel = saturate(p4Patch * 0.62 + p4Drift * 0.38);
+    float3 p4Dry = float3(0.2346, 0.2159, 0.0409);
+    float3 p4Och = float3(0.3564, 0.1981, 0.0356);
+    float3 p4Liv = float3(0.1413, 0.1714, 0.0319);
+    float3 p4Rus = float3(0.2502, 0.1046, 0.0262);
+    float3 p4Tha = float3(0.0999, 0.0612, 0.0212);
+    float3 p4Pal = p4Dry;
+    p4Pal = lerp(p4Pal, p4Och, smoothstep(0.30, 0.40, p4Sel));
+    p4Pal = lerp(p4Pal, p4Liv, smoothstep(0.55, 0.64, p4Sel));
+    p4Pal = lerp(p4Pal, p4Rus, smoothstep(0.76, 0.84, p4Sel));
+    p4Pal = lerp(p4Pal, p4Tha, smoothstep(0.93, 0.97, p4Sel));
+    float p4Lum = dot(roughTex, float3(0.299, 0.587, 0.114));
+    p4Pal *= lerp(1.0, p4Lum, 0.70);
+    p4Pal *= 1.0 + (p4Clump - 0.5) * 0.44;
+    // broad green rough patches, ~30 % near the fairway: ordinary green rough
+    float p4GN = SW_N(xz / 9.0 + 31.0) * 0.6 + SW_N(xz / 4.5 + 19.0) * 0.4;
+    float p4NearFw = 1.0 - smoothstep(8.0, 24.0, fairway);
+    float p4GreenPatch = smoothstep(0.50, 0.60, p4GN) * lerp(0.25, 1.0, p4NearFw);
+    p4Pal = lerp(p4Pal, cRough * 1.15, p4GreenPatch);
+    // first 2-4 m beyond the first cut: mostly living olive, irregular boundary +/-1.5 m
+    float p4CutN = (SW_N(xz / 4.0 + 6.0) - 0.5) * 3.0;
+    float p4NearCut = 1.0 - smoothstep(2.0, 4.0, fairway - 3.0 - p4CutN);
+    p4Pal = lerp(p4Pal, p4Liv * lerp(1.0, p4Lum, 0.6) * (1.0 + (p4Clump - 0.5) * 0.3), p4NearCut * 0.85);
+    // 3-8 m from trees (canopy shade as proxy): rust + thatch
+    float p4Tree = smoothstep(0.30, 0.62, shade);
+    p4Pal = lerp(p4Pal, lerp(p4Rus, p4Tha, smoothstep(0.55, 0.8, shade)), p4Tree * 0.7 * (1.0 - p4GreenPatch));
+    // 2-5 m from water: olive green
+    float p4Water = (1.0 - smoothstep(1.30, 1.75, water)) * smoothstep(1.04, 1.14, water);
+    p4Pal = lerp(p4Pal, p4Liv * lerp(1.0, p4Lum, 0.6), p4Water * 0.8);
+    p4Pal *= P4Gain;
+    float uEdge = fairway + (SW_N(xz / 3.0 + 5.5) - 0.5) * 1.2;
+    float uRough = smoothstep(2.4, 3.4, uEdge) * swAut;
     uRough *= smoothstep(1.30, 1.55, bunker) * smoothstep(1.14 + Fringe * 1.25, 1.30 + Fringe * 1.25, green) * smoothstep(2.6, 3.2, tee);
-    uRough *= smoothstep(1.05, 1.25, water) * (1.0 - wPath);
-    float uVar = SW_N(xz / 6.0 + 21.0) * 0.6 + SW_N(xz / 1.7 + 23.0) * 0.4;
-    float3 uStraw = lerp(float3(0.1384, 0.1022, 0.0423), float3(0.2051, 0.1500, 0.0612), uVar);
-    uStraw *= 0.85 + 0.3 * SW_N(xz / 14.0 + 27.0);
-    c = lerp(c, uStraw, uRough);
+    uRough *= smoothstep(1.02, 1.10, water) * (1.0 - wPath);
+    c = lerp(c, p4Pal, uRough);
 
     // Warm granular ivory-tan championship bunker sand (zero white plaster, zero moulded inner rim, zero dark halo!)
     float swRake = (SW_N(xz / 0.07 + 2.0) - 0.5) * 0.9 * saturate(1.0 - swPx * 10.0);
@@ -625,6 +658,7 @@ def ground(tex):
         "FescueAmt": (value("FescueAmt", 0.68, 300), ""),
         "CanopyGain": (value("CanopyGain", 1.0, 380), ""),
         "CanopyOn": (value("CanopyOn", 0.0, 440), ""),
+        "P4Gain": (value("P4Gain", 0.62, 460), ""),
         "CanopyContrast": (value("CanopyContrast", 1.0, 400), ""),
         "CanopyRelief": (value("CanopyRelief", 1.0, 420), ""),
         "CourseBiome": (value("CourseBiome", 0.0, 360), ""),
@@ -692,7 +726,7 @@ def build_fescue_tuft_meshes():
                     u = i / NU
                     x = (u - 0.5) * w * (1.0 + 0.12 * v)
                     curve = 6.0 * v * v * (0.3 + abs(u - 0.5))  * (1 if k % 2 == 0 else -1)
-                    verts.append((dx * x + nx * curve, dy * x + ny * curve, -6.0 + (h + 6.0) * v))
+                    verts.append((dx * x + nx * curve, dy * x + ny * curve, -14.0 + (h + 14.0) * v))
                     au = cx * 0.5 + MG + u * (0.5 - 2 * MG)
                     # root (v=0) at bottom of cell = high V; tip at top of cell = low V
                     av = (cy + 1) * 0.5 - MG - v * (0.5 - 2 * MG)
@@ -1027,8 +1061,14 @@ return float3(dx, dy, 0.0);
         """
 // v12 p3: tuft atlas UVs are baked per mesh. Plain base colour = texture x per-instance tint (0.9-1.1).
 float4 t = Texture2DSample(Strip, StripSampler, Uv);
-float3 mul = (Amount > 0.5) ? float3(R, G, B) : float3(1.0, 1.0, 1.0);
-return t.rgb * mul * 0.62; // p3 adjust: sunlit average was ~216,186,117 vs #B09A66
+// v12 p4: per-instance palette (linear) chosen by the same world noise as the ground.
+float3 pal = (Amount > 0.5) ? float3(R, G, B) : float3(0.30, 0.22, 0.04);
+float lum = dot(t.rgb, float3(0.299, 0.587, 0.114));
+float3 col = pal * (lum / 0.30);
+// root third darkened 35 %. Imported Uv.y = 1 at the root.
+float root = smoothstep(0.62, 1.0, Uv.y);
+col *= lerp(1.0, 0.65, root);
+return col;
 """,
         {"Strip": (strip_tex, ""), **uv, **own_g, **tint_inputs(grass, 0)},
         3,
@@ -1041,13 +1081,15 @@ return t.rgb * mul * 0.62; // p3 adjust: sunlit average was ~216,186,117 vs #B09
 float al = Texture2DSample(Strip, StripSampler, Uv).a;
 float d = length(WP - Cam) / 100.0;
 // dithered fade out beyond 220 m
-float fade = 1.0 - smoothstep(145.0, 160.0, d);
+float fade = 1.0 - smoothstep(60.0, 80.0, d);
 float2 pix = floor(Px);
 float dn = frac(52.9829189 * frac(dot(pix, float2(0.06711056, 0.00583715))));
 return al - 0.001 - (1.0 - fade) - (dn - 0.5) * 0.0 - step(fade, dn) * step(0.0001, 1.0 - fade);
 """, {"Strip": (strip_tex, ""), **uv, "Own": own_g["Own"], "Cam": (cam, ""), "WP": (wp, ""), "Px": (node(grass, unreal.MaterialExpressionScreenPosition, -1200, 760), "")}, 1, 620), P.MP_OPACITY_MASK)
     # A2: world-space normal straight up so blades take the same light as the ground
-    plug(node(grass, unreal.MaterialExpressionConstant3Vector, -700, 80, constant=unreal.LinearColor(0.0, 0.0, 1.0, 0.0)), P.MP_NORMAL)
+    # p4: normals 70 % terrain (approximated by world up) + 30 % card normal
+    card_n = node(grass, unreal.MaterialExpressionVertexNormalWS, -700, 20)
+    plug(code(grass, "return normalize(lerp(CN, float3(0.0, 0.0, 1.0), 0.70));", {"CN": (card_n, "")}, 3, 60), P.MP_NORMAL)
     plug(code(grass, "return lerp(0.78, 1.0, saturate(Uv.y));", uv, 1, 240), P.MP_AMBIENT_OCCLUSION)
     number(grass, 0.90, P.MP_ROUGHNESS, 120)
     number(grass, 0.10, P.MP_SPECULAR, 180)

@@ -2790,6 +2790,8 @@ void AHqWorld::BuildPlants()
 	{
 		const FString& Name = Hole.PlantNames[Kind];
 		const bool bLow = Name == TEXT("shrub") || Name == TEXT("bush");
+		// p4: the bright magenta bush on Autumn Ridge tee view goes
+		if (Hole.Course == TEXT("autumn-ridge") && !Hole.bCartoon && !Hole.bBlock && Name == TEXT("bush")) continue;
 
 		// Priority 0: True Unreal HQ PBR Voxel Foliage for Block style & Block courses!
 		if (bVoxelFoliage)
@@ -9583,46 +9585,53 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			const float Y = Hole.HeightAt(X, Z);
 			if (Y < Hole.WaterLevel - 0.03f) continue;
 
-			// SM_FescueClump blades are 34-56 cm: base rough 10-25 cm, ~14 % seed heads 30-55 cm
-			const bool bSeedHead = Dice.FRand() < 0.24f;
 			const float DistC = FMath::Sqrt((X - Cx) * (X - Cx) + (Z - Cz) * (Z - Cz));
-			// Distant fields: fewer but much wider clumps so the mass still reads at 60-250 m
-			const float FarW = FMath::Lerp(1.f, 1.9f, FMath::SmoothStep(45.f, 140.f, DistC));
-			// 15-55 cm: taller clumps so hillsides keep a silhouette
-			// A2: mesh blades are 25-60 cm and 3-6 mm wide; keep XY scale near 1 so blades stay thin
-			// Combine: thin new clumps only within 25 m; v9 mass (v9 scales) beyond
-			if (DistC > 160.f) continue; // v12 p3: beyond 160 m only the straw ground
-			// dithered density fades between rings
+			if (DistC > 80.f) continue; // v12 p4: none beyond 80 m
+
+			// shared world noise, same formulas as M_Ground p4
+			const float P4Clump = Noise(X / 0.8f + 3.3f, Z / 0.8f + 3.3f) * 0.6f + Noise(X / 0.45f + 8.1f, Z / 0.45f + 8.1f) * 0.4f;
+			const float P4Patch = Noise(X / 5.0f + 14.2f, Z / 5.0f + 14.2f) * 0.65f + Noise(X / 3.4f + 2.7f, Z / 3.4f + 2.7f) * 0.35f;
+			const float P4Drift = Noise((X * 0.80f + Z * 0.60f) / 5.5f + 5.5f, (-X * 0.60f + Z * 0.80f) / 18.0f + 5.5f);
+			const float P4Sel = FMath::Clamp(P4Patch * 0.62f + P4Drift * 0.38f, 0.f, 1.f);
+			const float P4GN = Noise(X / 9.0f + 31.0f, Z / 9.0f + 31.0f) * 0.6f + Noise(X / 4.5f + 19.0f, Z / 4.5f + 19.0f) * 0.4f;
+			// green patches: no tufts
+			if (P4GN > 0.56f && Dice.FRand() > 0.15f) continue;
+			// density follows clump noise: high in clumps, sparse between
+			const float ClumpKeep = FMath::Lerp(0.35f, 1.f, FMath::SmoothStep(0.30f, 0.70f, P4Clump));
+			if (Dice.FRand() > ClumpKeep) continue;
+
 			float Keep = 1.f;
-			if (DistC > 22.f && DistC < 28.f) Keep = FMath::Lerp(1.f, 0.5f, FMath::SmoothStep(22.f, 28.f, DistC));
-			if (DistC > 150.f) Keep *= 1.f - FMath::SmoothStep(150.f, 160.f, DistC);
+			if (DistC > 60.f) Keep *= 1.f - FMath::SmoothStep(60.f, 80.f, DistC);
 			if (Keep < 1.f && Dice.FRand() > Keep) continue;
-			const float RingScale = DistC < 25.f ? 1.f : (DistC < 60.f ? 1.3f : 1.8f);
-			const float Sz = Dice.FRandRange(0.8f, 1.2f) * RingScale;
-			const float Sxy = RingScale * 1.25f * Dice.FRandRange(0.9f, 1.1f); // p3 adjust: close gaps
-			const FTransform Xf(
-				FRotator(0.f, Dice.FRand() * 360.f, 0.f),
-				Hq::ToUnreal(X, HqCourseArch::DrawnGroundHeight(Hole, X, Z), Z),
-				FVector(Sxy, Sxy, Sz));
+			// mesh is ~0.82 m wide and ~0.64 m tall; target width 0.45-0.75, height 0.35-0.6
+			float FarShrink = 1.f;
+			if (DistC > 60.f) FarShrink = FMath::Lerp(1.f, 0.7f, FMath::SmoothStep(60.f, 80.f, DistC));
+			const float Sxy = FMath::Lerp(0.55f, 0.90f, Dice.FRand()) * FarShrink;
+			const float Sz = FMath::Lerp(0.55f, 0.92f, Dice.FRand()) * FarShrink;
+			const FVector Loc = Hq::ToUnreal(X, HqCourseArch::DrawnGroundHeight(Hole, X, Z) - 0.08f, Z); // sink deeper
+			const FTransform Xf(FRotator(0.f, Dice.FRand() * 360.f, 0.f), Loc, FVector(Sxy, Sxy, Sz));
 			const int32 Cell = FMath::Clamp(FMath::FloorToInt(Dice.FRand() * 4.f), 0, 3);
 			if (Cell == 0) Where.Add(Xf);
 			else if (Cell == 1) WhereB.Add(Xf);
 			else if (Cell == 2) WhereC.Add(Xf);
 			else WhereFar.Add(Xf);
 
-			// brightness 0.85-1.08; 15 % greener tufts in 10-25 m patches
-			const float PN = Noise(X / 16.f + 3.f, Z / 16.f + 9.f) * 0.65f + Noise(X / 10.f + 1.f, Z / 10.f + 5.f) * 0.35f;
-			FVector3f Tint(1.f, 1.f, 1.f);
-			if (Hole.bAutumn && PN > 0.62f && Dice.FRand() < 0.5f) Tint = FVector3f(0.90f, 1.00f, 0.78f);
-			Tint *= Dice.FRandRange(0.85f, 1.08f);
+			// tuft palette: ochre 40 %, olive straw 30 %, amber 20 %, olive 10 % by the same selector
+			auto SS = [](float A, float B, float V) { const float T = FMath::Clamp((V - A) / (B - A), 0.f, 1.f); return T * T * (3.f - 2.f * T); };
+			FVector3f Pal(0.4508f, 0.2582f, 0.0482f); // ochre #B38B3E
+			Pal = FMath::Lerp(Pal, FVector3f(0.2874f, 0.2789f, 0.0409f), SS(0.34f, 0.46f, P4Sel)); // olive straw
+			Pal = FMath::Lerp(Pal, FVector3f(0.3185f, 0.1144f, 0.0222f), SS(0.66f, 0.76f, P4Sel)); // amber
+			Pal = FMath::Lerp(Pal, FVector3f(0.1683f, 0.2159f, 0.0409f), SS(0.88f, 0.94f, P4Sel)); // olive
+			Pal *= Dice.FRandRange(0.90f, 1.08f);
 			TArray<float>& TT = (Cell == 0 ? Tints : (Cell == 1 ? TintsB : (Cell == 2 ? TintsC : TintsFar)));
-			TT.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
+			TT.Append({ Pal.X, Pal.Y, Pal.Z, 1.f });
 		}
 	};
 
-	FillRing(0.f, 25.f, 0.447f); // 5 tufts/m2
-	FillRing(25.f, 60.f, 0.632f); // 2.5/m2
-	FillRing(60.f, 160.f, 1.118f); // 0.8/m2
+	FillRing(0.f, 25.f, 0.408f); // 6/m2 candidates
+	FillRing(25.f, 50.f, 0.577f); // 3/m2
+	FillRing(50.f, 80.f, 1.0f); // 1/m2
+ // 0.8/m2
 
 	auto Put = [](UHierarchicalInstancedStaticMeshComponent* C, const TArray<FTransform>& W, const TArray<float>& Tn)
 	{
