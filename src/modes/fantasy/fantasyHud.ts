@@ -600,35 +600,28 @@ export class FantasyHud {
       dock.classList.toggle("fg-bd-open", isKidsMode() && this.ballDataExpanded);
       set(dock, "top", px(top));
 
-      if (map) {
-        const wrap = map.querySelector<HTMLElement>(".gmm-canvas-wrap");
-        if (wrap) {
-          // leave room for at least a useful number of Ball Data rows on short screens
+      if (this.dockGridEl && !isKidsMode()) {
+        // Primary values span the whole grid. Secondary and putting rows
+        // use different heights and spans. Measure the actual row bottoms.
+        const grid = this.dockGridEl;
+        const start = grid.getBoundingClientRect().top;
+        const ends = [...grid.querySelectorAll<HTMLElement>(".fg-vtile")].map((tile) =>
+          Math.ceil(tile.getBoundingClientRect().bottom - start + grid.scrollTop));
+        const needed = Math.max(0, ...ends) + 2;
+        const wrap = map?.querySelector<HTMLElement>(".gmm-canvas-wrap");
+        if (wrap && visible(map) && wrap.offsetHeight > 0) {
           const chrome = map.offsetHeight - wrap.offsetHeight;
-          const reserve = this.ballDataExpanded ? (this.lastShot ? 46 + 3 * 54 : 46 + 76) : 56;
-          const maxWrap = Math.max(90, H - 12 - top - reserve - 8 - chrome);
-          set(wrap, "max-height", px(maxWrap));
+          const available = H - start - needed - chrome - 32;
+          // Leave a useful map below the data even on short screens.
+          const ideal = Math.min(H * 0.44, wrap.offsetWidth * 1.25);
+          set(wrap, "max-height", px(Math.max(120, Math.min(ideal, available))));
         }
-      }
-      if (this.dockGridEl) {
-        const bar = this.dockGridEl.getBoundingClientRect().top;
-        const start = bar > 0 && this.ballDataExpanded ? bar : top + 46;
-        const tile = this.dockGridEl.querySelector<HTMLElement>(".fg-vtile");
-        const rowH = tile ? tile.getBoundingClientRect().height : 54;
-        const rows = Math.ceil(this.dockGridEl.querySelectorAll(".fg-vtile").length / 2);
-        if (map && visible(map) && rows > 0 && rowH > 10) {
-          const wrap = map.querySelector<HTMLElement>(".gmm-canvas-wrap");
-          const room = map.getBoundingClientRect().top - 8 - start;
-          if (wrap && room < rows * rowH - 1) {
-            const short = rows * rowH - room;
-            const h = wrap.getBoundingClientRect().height;
-            set(wrap, "max-height", px(Math.max(90, h - short - 2)));
-          }
-        }
-        const bottom = visible(map) ? map.getBoundingClientRect().top - 8 : H - 12;
-        let maxH = Math.max(30, bottom - start);
-        if (rowH > 10 && maxH < rows * rowH) maxH = Math.max(rowH, Math.floor((maxH + 1) / rowH) * rowH);
-        set(this.dockGridEl, "max-height", px(maxH));
+        const bottom = visible(map) ? map.getBoundingClientRect().top - 12 : H - 12;
+        const available = Math.floor(bottom - start);
+        const complete = ends.filter((end) => end + 2 <= available);
+        const limit = needed <= available ? needed : Math.max(40, ...complete) + 2;
+        set(grid, "max-height", px(limit));
+        set(grid, "overflow-y", "auto");
       }
       if (this.dockSettingsEl) {
         const d = dock.getBoundingClientRect();
@@ -753,7 +746,9 @@ export class FantasyHud {
     }
     const aim = this.root.querySelector<HTMLElement>(".fg-aim-arrows");
     if (aim) {
-      set(aim, "left", px((left + right) / 2));
+      const half = aim.offsetWidth / 2 + 8;
+      const centre = right - left >= 2 * half ? Math.max(left + half, Math.min(W / 2, right - half)) : (left + right) / 2;
+      set(aim, "left", px(centre));
       set(aim, "bottom", px(Math.max(18, bottom + 4)));
       // Keep the aiming arrows clear of the putting panel, which widens in Kids mode.
       if (visible(putt) && visible(aim)) {

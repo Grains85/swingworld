@@ -729,6 +729,10 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   for (let d = 0; d <= total; d += 2) marks.push(alongLine(line, d));
   const yaw0 = Math.atan2(viewLook[0], viewLook[2]);
   const pit0 = Math.asin(clamp(viewLook[1], -1, 1));
+  const asp = aspect > 0.2 ? aspect : 16 / 9;
+  const aerial = flyVerticalFov(66.5, asp);
+  const vertical = Math.tan(aerial * Math.PI / 360);
+  const horizontal = vertical * asp;
   const yawGoal: number[] = [], pitGoal: number[] = [];
   let m = 0, prevYaw = yaw0;
   for (let i = 0; i <= nExt; i++) {
@@ -744,10 +748,16 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     const [yp, pp] = angles(c, pin);
     const toPin = smoother((t - T * 0.55) / Math.max(0.1, T * 0.45));
     const blend = smoother(t / 1.6);
-    const y = ya + wrap(yp - ya) * (0.18 + 0.82 * toPin);
+    // Keep the flag near the central 40% of the projected picture
+    // without pushing the approaching fairway beyond the opposite edge.
+    const bend = wrap(yp - ya);
+    const shift = Math.sign(bend) * clamp(Math.abs(bend) - Math.atan(0.4 * horizontal), 0, Math.atan(0.7 * horizontal));
+    const y = ya + shift + wrap(bend - shift) * toPin;
     prevYaw += wrap(yaw0 + wrap(y - yaw0) * blend - prevYaw);
     yawGoal.push(prevYaw);
-    pitGoal.push(lerp(pit0, lerp(pa, pp, toPin), blend));
+    // Place the landing area below centre, retaining a view over the crest.
+    const cruisePitch = pa + Math.atan(0.35 * vertical);
+    pitGoal.push(lerp(pit0, lerp(cruisePitch, pp, toPin), blend));
   }
 
   const rateLimit = (goal: number[], degPerS: number): number[] => {
@@ -769,8 +779,6 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   const flightS = flightFrames * H;
   const step120 = nExt / flightFrames;
 
-  const asp = aspect > 0.2 ? aspect : 16 / 9;
-  const aerial = flyVerticalFov(66.5, asp);
   const green = flyVerticalFov(58, asp);
   const teeH = flyHorizontalFov(start.fov, asp);
   const short = Math.hypot(ball.x - pinX, ball.z - pinZ) < 200;

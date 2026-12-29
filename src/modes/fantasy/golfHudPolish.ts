@@ -239,4 +239,6 @@ export const GOLF_HUD_POLISH_CSS = [
 "body.fg-golf.fg-golf-kids .fg-col-right.fg-bd-open .fg-vtile[data-tier=q]{height:30px!important;}",
 "body.fg-golf.fg-golf-kids .fg-col-right.fg-bd-open{overflow:hidden;}",
 "body.fg-golf.fg-golf-kids:has(.fg-col-right.fg-bd-open) .fg-comment{display:none!important;}",
+"body.fg-golf:not(.fg-golf-kids) .gmm-card{width:clamp(220px,17.4vw,300px);}",
+"body.fg-golf:not(.fg-golf-kids) .gmm-canvas-wrap{height:auto;aspect-ratio:236/347;}",
 ]).join("\n");
