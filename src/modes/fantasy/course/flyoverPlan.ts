@@ -193,7 +193,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   const latLen = Math.hypot(latX, latZ) || 1;
   const lx = latX / latLen, lz = latZ / latLen;
 
-  const step = straight < 220 ? 40 : 70;
+  const step = straight < 220 ? 55 : 90;
   for (let d = Math.max(lead + 30, step); d < total - 48; d += step) {
     const q = alongLine(line, d);
     const u = d <= swingStart ? 0 : smoother((d - swingStart) / Math.max(1, (total - 32) - swingStart));
@@ -202,17 +202,6 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     if (Math.hypot(x - pinX, z - pinZ) < 28) continue;
     const y = corridorTop(g, obs, x, z) + 12;
     controls.push([x, Math.max(y, start.py + 2, greenY + 13), z]);
-  }
-  // One point before F, on the same side, still outside 28 m.
-  {
-    const d = Math.max(swingStart, total - 70);
-    const q = alongLine(line, d);
-    const u = smoother((d - swingStart) / Math.max(1, (total - 32) - swingStart));
-    let x = q.x + lx * latLen * Math.max(u, 0.85);
-    let z = q.z + lz * latLen * Math.max(u, 0.85);
-    const rr = Math.hypot(x - pinX, z - pinZ);
-    if (rr < 30) { x = pinX + (x - pinX) / (rr || 1) * 34; z = pinZ + (z - pinZ) / (rr || 1) * 34; }
-    controls.push([x, Math.max(greenY + 14, corridorTop(g, obs, x, z) + 8), z]);
   }
   controls.push(F);
 
@@ -234,7 +223,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     const my = splineSecond(u, pts.map((p) => p[1]), view[1] * tanScale);
     const mz = splineSecond(u, pts.map((p) => p[2]), view[2] * tanScale);
     const dense: V3[] = [];
-    const steps = Math.max(40, Math.ceil(u[u.length - 1] / 0.5));
+    const steps = Math.max(80, Math.ceil(u[u.length - 1] / 0.1));
     for (let i = 0; i <= steps; i++) {
       const q = u[u.length - 1] * i / steps;
       dense.push([splineEval(u, pts.map((p) => p[0]), mx, q), splineEval(u, pts.map((p) => p[1]), my, q), splineEval(u, pts.map((p) => p[2]), mz, q)]);
@@ -261,7 +250,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   };
 
   // Raise control points, never individual samples, then refit the C2 spline.
-  for (let pass = 0; pass < (process.env.FLY_NOLIFT ? 0 : 6); pass++) {
+  for (let pass = 0; pass < 8; pass++) {
     const probe = build(controls);
     const deficit = new Array<number>(controls.length).fill(0);
     const cumC = [0];
@@ -274,7 +263,6 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
       if (fracEnd > 0.82) continue;
       if (Math.hypot(q[0] - p0[0], q[2] - p0[2]) < 14) continue;
       const need = corridorTop(g, obs, q[0], q[2]) + 12;
-      if (process.env.FLY_PLAN_DEBUG && i % 40 === 0) console.log("PROBE", i, q.map(v=>+v.toFixed(1)), "need", +need.toFixed(1));
       if (q[1] + 0.05 < need) {
         changed = true;
         // nearest control point along the path
@@ -288,11 +276,9 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
         }
       }
     }
-    if (process.env.FLY_PLAN_DEBUG) console.log("LIFTDBG", pass, deficit.map(v=>+v.toFixed(1)), controls.map(c=>c.map(v=>+v.toFixed(1))));
     for (let k = 1; k < controls.length - 1; k++) controls[k][1] += deficit[k];
     if (!changed) break;
   }
-  if (process.env.FLY_PLAN_DEBUG) console.log("CTRL", JSON.stringify(controls.map(c=>c.map(v=>+v.toFixed(1)))), "view", view.map(v=>+v.toFixed(3)));
   const built = build(controls);
   const pts = built.pts;
   const ds = built.cum[1] - built.cum[0] || 0.5;
@@ -340,8 +326,6 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   }
 
   const { Tr, Td, T } = prof;
-  const flightFrames = Math.max(2, Math.round(T / H));
-  const flightS = flightFrames * H;
   const holdN = Math.round(1.0 / H);
 
   const sOf = (t: number): number => {
@@ -369,12 +353,27 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     return out;
   };
 
-  const n120 = Math.max(2, Math.round(flightS * 120));
+  const sigma = 0.25;
+  const pad = 0.40;
+  const dt120 = 1 / 120;
+  const padN = Math.round(pad * 120);
+  const coreN = Math.max(2, Math.round(T * 120));
+  const nExt = padN + coreN + padN;
   const raw: V3[] = [];
   const looks: V3[] = [];
-  const look0: V3 = [start.lx, start.ly, start.lz];
-  for (let i = 0; i <= n120; i++) {
-    const t = Math.min(T, (i / n120) * T);
+  const look0: V3 = [p0[0] + view[0] * 60, p0[1] + view[1] * 60, p0[2] + view[2] * 60];
+  for (let i = 0; i <= nExt; i++) {
+    const t = -pad + i * dt120;
+    if (t <= 0) {
+      raw.push([...p0]);
+      looks.push([...look0]);
+      continue;
+    }
+    if (t >= T) {
+      raw.push([...F]);
+      looks.push([...pin]);
+      continue;
+    }
     const sArc = sOf(t);
     raw.push(cubicAt(pts, sArc, ds));
     const ahead = alongLine(line, Math.min(total, Math.max(0, (sArc / Math.max(L, 1)) * total + 60)));
@@ -384,15 +383,11 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     const blend = smoother(t / 1.6);
     looks.push([lerp(look0[0], goal[0], blend), lerp(look0[1], goal[1], blend), lerp(look0[2], goal[2], blend)]);
   }
-  raw[0] = [...p0];
-  raw[raw.length - 1] = [...F];
-  looks[0] = [...look0];
 
   const gauss = (arr: V3[], sigmaS: number): V3[] => {
-    const dt = flightS / n120;
-    const rad = Math.max(1, Math.ceil(sigmaS * 3 / dt));
+    const rad = Math.max(1, Math.ceil(sigmaS * 3 / dt120));
     const ker: number[] = [];
-    for (let k = -rad; k <= rad; k++) ker.push(Math.exp(-0.5 * (k * dt / sigmaS) ** 2));
+    for (let k = -rad; k <= rad; k++) ker.push(Math.exp(-0.5 * (k * dt120 / sigmaS) ** 2));
     const at = (i: number): V3 => i < 0 ? arr[0] : i >= arr.length ? arr[arr.length - 1] : arr[i];
     const out: V3[] = [];
     for (let i = 0; i < arr.length; i++) {
@@ -404,39 +399,23 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
       }
       out.push([sx / sw, sy / sw, sz / sw]);
     }
-    out[0] = [...arr[0]];
-    out[out.length - 1] = [...arr[arr.length - 1]];
     return out;
   };
-  const smoothPos = gauss(raw, 0.30);
-  const smoothLook = gauss(looks, 0.30);
-  const pinEnds = (arr: V3[], first: V3, last: V3 | null) => {
-    const n = arr.length;
-    const d0: V3 = [first[0] - arr[0][0], first[1] - arr[0][1], first[2] - arr[0][2]];
-    const d1: V3 | null = last ? [last[0] - arr[n - 1][0], last[1] - arr[n - 1][1], last[2] - arr[n - 1][2]] : null;
-    const span = Math.max(2, Math.round(0.8 * n120 / Math.max(flightS, 0.1)));
-    for (let i = 0; i < n; i++) {
-      const w0 = i >= span ? 0 : 0.5 * (1 + Math.cos(Math.PI * i / span));
-      const w1 = (n - 1 - i) >= span ? 0 : 0.5 * (1 + Math.cos(Math.PI * (n - 1 - i) / span));
-      for (let c = 0; c < 3; c++) {
-        arr[i][c] += d0[c] * w0;
-        if (d1) arr[i][c] += d1[c] * w1;
-      }
-    }
-    arr[0] = [...first];
-    if (last) arr[n - 1] = [...last];
-  };
-  pinEnds(smoothPos, p0, F);
-  pinEnds(smoothLook, look0, null);
+  const smoothPos = gauss(raw, sigma);
+  const smoothLook = gauss(looks, sigma);
 
+  const extS = nExt * dt120;
+  const flightFrames = Math.max(2, Math.round(extS / H));
+  const flightS = flightFrames * H;
   const pos: V3[] = [];
   const dirs: V3[] = [];
-  const step120 = n120 / flightFrames;
+  const step120 = nExt / flightFrames;
   for (let i = 0; i <= flightFrames; i++) {
-    const f = Math.min(n120, i * step120);
-    const i0 = Math.min(n120 - 1, Math.floor(f));
+    const f = Math.min(nExt, i * step120);
+    const i0 = Math.min(nExt - 1, Math.floor(f));
     const k = f - i0;
     const sample = (arr: V3[]): V3 => {
+      if (Math.abs(k) < 1e-8) return [...arr[Math.min(i0, arr.length - 1)]] as V3;
       const pA = arr[Math.max(0, i0 - 1)], pB = arr[i0], pC = arr[Math.min(arr.length - 1, i0 + 1)], pD = arr[Math.min(arr.length - 1, i0 + 2)];
       const o: V3 = [0, 0, 0];
       for (let q = 0; q < 3; q++) {
@@ -445,17 +424,10 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
       }
       return o;
     };
-    const q = Math.abs(k) < 1e-6 ? [...smoothPos[i0]] as V3 : sample(smoothPos);
-    const lk = Math.abs(k) < 1e-6 ? [...smoothLook[i0]] as V3 : sample(smoothLook);
-    pos.push(q);
-    dirs.push(vnorm(vsub(lk, q)));
+    pos.push(sample(smoothPos));
+    dirs.push(vnorm(vsub(sample(smoothLook), pos[pos.length - 1])));
   }
-  pos[0] = [...p0];
-  pos[pos.length - 1] = [...F];
-  dirs[0] = [...view];
-  const endDir = vnorm(vsub(pin, F));
-  dirs[dirs.length - 1] = endDir;
-  for (let k = 0; k < holdN; k++) { pos.push([...F]); dirs.push([...endDir]); }
+  for (let k = 0; k < holdN; k++) { pos.push([...pos[pos.length - 1]]); dirs.push([...dirs[dirs.length - 1]]); }
 
   const asp = aspect > 0.2 ? aspect : 16 / 9;
   const aerial = flyVerticalFov(66.5, asp);
@@ -474,7 +446,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   return {
     pos, dir: dirs, fov,
     flightS, holdS: holdN * H,
-    rampDownAt: Math.max(0, flightS - Td * (flightS / Math.max(T, 1e-6))),
+    rampDownAt: Math.max(0, pad + (T - Td)),
     legS: flightS,
     cruise: v,
     length: L,
