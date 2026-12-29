@@ -400,8 +400,8 @@ if (isCartoon > 0.01)
     float swPondFld = (1.0 - smoothstep(1.05, 1.9, water)) * smoothstep(1.02, 1.18, water) * (1.0 - wTee);
     float swFescueBand = saturate(max(swFieldIn * swFieldM, swPondFld));
     float3 swLawnRough = lerp(float3(0.030, 0.064, 0.016), float3(0.048, 0.076, 0.020), swMacro);
-    float3 swDryGrass  = lerp(float3(0.105, 0.100, 0.034), float3(0.175, 0.150, 0.052), smoothstep(0.22, 0.78, swDrift * 0.55 + swClump * 0.45));
-    float3 swA = lerp(swLawnRough, swDryGrass, swFescueBand * 0.88);
+    float3 swDryGrass  = lerp(float3(0.046, 0.062, 0.020), float3(0.096, 0.080, 0.028), smoothstep(0.22, 0.78, swDrift * 0.55 + swClump * 0.45)); // A: olive/ochre, not yellow sand
+    float3 swA = lerp(swLawnRough, swDryGrass, swFescueBand * 0.58);
     // v8: forest floor leaf litter driven by canopy (shade), soft-edged, ochre/copper leaves over soil
     float swCanopy = smoothstep(0.42, 0.86, shade + wander * 0.22) * wWood * (1.0 - wLip) * (1.0 - wSemi) * (1.0 - wFair) * (1.0 - wTee) * (1.0 - wGreen);
     float swLitterN = SW_N(xz / 1.6 + swWarp * 2.0) * 0.55 + SW_N(xz / 0.45 + 3.7) * 0.45;
