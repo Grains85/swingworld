@@ -280,10 +280,14 @@ function addTree(b: Buf, kind: TreeKind, x: number, y: number, z: number, r: num
   const birch = kind === "birch";
   // an oak or a birch: 13 to 18 m (it was 10 to 13)
   const hgt = (6 + Math.floor(r * 4)) * u;
-  const leaf: RGB = birch ? [0.42, 0.62, 0.26] : shade(C_LEAF, 0.9 + r * 0.25);
-  b.box(x, y, z, u * 0.9, hgt, u * 0.9, birch ? [0.86, 0.86, 0.8] : C_LOG);
+  const leaf: RGB = birch ? [0.42, 0.62, 0.26] : shade(C_LEAF, 1.06 + r * 0.22);
+  b.box(x, y, z, u * 0.9, hgt, u * 0.9, birch ? [0.86, 0.86, 0.8] : [0.49, 0.36, 0.21]);
   b.box(x, y + hgt - u, z, u * 6, u * 2.4, u * 6, leaf, shade(leaf, 1.12), true);
   b.box(x, y + hgt + u * 1.4, z, u * 3.6, u * 1.6, u * 3.6, leaf, shade(leaf, 1.15));
+  // Vary the crown silhouette without another draw call or a wider footprint.
+  const side = r < 0.5 ? -1 : 1;
+  b.box(x + side * u * 1.8, y + hgt - 1.7 * u, z + u, 2.4 * u, u, 2.8 * u, shade(leaf, 0.94));
+  b.box(x - side * u, y + hgt + 2.85 * u, z - u * 0.5, 1.6 * u, u * (0.5 + r), 2.4 * u, shade(leaf, 1.14));
 }
 
 /** A village house in its own coordinates (door towards +z), 1 unit = 1 m. */

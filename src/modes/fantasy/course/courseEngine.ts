@@ -987,12 +987,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
         if (y <= this.field.waterLevel || Math.abs(y - ballY) > 0.85) continue;
         const foot = new THREE.Mesh(this.teeFoot, this.footPaint);
         const cap = new THREE.Mesh(this.teeCap, this.capPaint(tee.id));
-        // Keep the tee colour readable without competing with the ball.
-        const scale = this.field.block ? 0.84 : 1;
-        foot.position.set(x, y + 0.04 * scale, z);
-        foot.scale.setScalar(scale);
-        cap.scale.setScalar(scale);
-        cap.position.set(x, y + 0.21 * scale, z);
+        foot.position.set(x, y + 0.04, z);
+        cap.position.set(x, y + 0.21, z);
         foot.castShadow = cap.castShadow = true;
         this.forwardTees.add(foot, cap);
       }
