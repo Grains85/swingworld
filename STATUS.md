@@ -4,7 +4,7 @@
 
 ## On main
 Implemented: 14 courses x 18 holes x 4 styles, Unreal rendering, mini-games, central click-to-aim (all but Driving Range), Blockkaos Bomb and Boss Battle first versions, mini-golf Solskensparken (reviewed 8.6), horse game theme (8.0-8.7), Dart, Bullseye, cartoon zombies.
-B-06, B-07, B-09 and B-11 pass locally (test:players, ballDynamics, five consecutive clickCap runs, i18n). Gate placement awaits visual verification. B-14 partial. Both horse modes passed five times idle and five times with Unreal, full active suite 4/5. See TESTING.md.
+B-06, B-07, B-09 and B-11 pass locally (test:players, ballDynamics, five consecutive clickCap runs, i18n). Block Valley 6 blue tee. Gate was 5 m ahead (previous failure printed negative distance behind). R1 and R2 placed it 108 m ahead, crowding the aiming line. R3 puts it 41 m behind. Matched browser frames scored 5.5 vs 8.0 with no new structural obstruction (reviews/gate). Under 9, visual approval pending. B-14 partial. Both horse modes passed five times idle and five times with Unreal, full active suite 4/5. See TESTING.md.
 Earlier hole 1 scores: Block Kingdom 7.5, Block Valley 7.1, Dino Safari 6.7, Autumn Ridge Sommar 6.6 / Block 6.3 / Tecknat 6.1, Giant Garden 6.4, Pirate Island 6.2, Old Heath 6.1, Magic Golf 5.9, Candy Land 5.8, Cliff Coast 5.6, Horse 5.4, Robot 5.3, Zombie 5.1, Space Hop 5.0.
 
 ## Unmerged branches (all partially implemented)

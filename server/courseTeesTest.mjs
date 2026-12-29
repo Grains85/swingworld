@@ -70,7 +70,7 @@ for (const [id, [file, name]] of Object.entries(COURSES)) {
       for (const a of f.standing().arches) {
         const behind = (t.x - (a.ax + a.bx) / 2) * t.tx + (t.z - (a.az + a.bz) / 2) * t.tz;
         const off = Math.abs((t.x - (a.ax + a.bx) / 2) * t.tz - (t.z - (a.az + a.bz) / 2) * t.tx);
-        assert.ok(behind < -8 || behind > 15 || off > 25, `${at}: a gate stands ${behind.toFixed(0)} m behind ${t.id}`);
+        assert.ok(behind < -8 || behind > 15 || off > 25, `${at}: a gate stands ${Math.abs(behind).toFixed(0)} m ${behind < 0 ? "ahead of" : "behind"} ${t.id}`);
       }
       if (!t.bench) continue;
       assert.equal(f.sampleSurface(t.x, t.z), "tee", `${at}: ${t.id}'s box is mown as a tee`);
