@@ -45,7 +45,7 @@ assert.ok(rootEn.tagline.includes("Choose your adventure"), "Root tagline should
 const rootChoicesEn = new Map(rootEn.choices.map((c) => [c.id, c]));
 assert.equal(rootChoicesEn.get("pony-world")?.name, "Horses");
 assert.equal(rootChoicesEn.get("sports")?.name, "Sports");
-assert.equal(rootChoicesEn.get("blocks")?.name, "Block Chaos");
+assert.equal(rootChoicesEn.get("blocks")?.name, "Blockkaos");
 assert.equal(rootChoicesEn.get("robot-zombie")?.name, "Robots & Zombies");
 assert.equal(new Map(presentGroup(present, "sports").choices.map((c) => [c.id, c])).get("dart")?.name, "Dart");
 
