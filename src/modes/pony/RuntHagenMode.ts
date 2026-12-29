@@ -1,3 +1,4 @@
+import { isKidsMode } from "../../core/playerProfile";
 import * as THREE from "three";
 import { L, t } from "../../i18n/index";
 import type { HorseAssets } from "../../core/assets";
@@ -147,7 +148,7 @@ export class RuntHagenMode implements GameMode {
     const firstCp = this.activeCheckpoint();
     const stageMeta = STAGES[firstCp.stage];
     const lapPrefix = this.lap > 1 ? `Varv ${this.lap} · ` : "";
-    this.ctx.setHint(lapPrefix + stageMeta.introHint);
+    this.ctx.setHint(isKidsMode() ? L("🐴 Rid genom porten!", "🐴 Ride the gate!") : lapPrefix + stageMeta.introHint);
   }
 
   private attachSaddle(): void {

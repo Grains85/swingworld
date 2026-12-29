@@ -1053,7 +1053,7 @@ export class BowlingMode implements GameMode, HqSource {
     this.ctx.setChoice(null);
     this.ctx.showResults(false);
     this.ctx.showStats(null);
-    this.ctx.setHint(L("Fäll käglorna!", "Knock them down!"));
+    this.ctx.setHint(L("🎳 Fäll käglorna!", "🎳 Knock them down!"));
     this.drawBanner(
       this.modeTitle(),
       this.modeLine(),

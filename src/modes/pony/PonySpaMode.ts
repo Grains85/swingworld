@@ -549,7 +549,7 @@ export class PonySpaMode implements GameMode {
     this.spawnHorse();
     this.setupReady();
     this.phase = "ready";
-    this.ctx.setHint(L("Pyssla om ponnyn!", "Pamper the pony!"));
+    this.ctx.setHint(L("💖 Pyssla om ponnyn!", "💖 Pamper the pony!"));
   }
 
   gates(): { ready: boolean; shot: boolean } {

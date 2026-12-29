@@ -112,7 +112,7 @@ export class TrainMode implements GameMode {
   }
 
   private prompt() {
-    this.hud.setHint(L("Slå golfbollen genom svärmen!", "Hit the golf ball through the swarm!"));
+    this.hud.setHint(L("🤖 Träffa robotarna!", "🤖 Hit the robots!"));
   }
 
   /** Shift + click: the ball is played to the spot under the mouse. */

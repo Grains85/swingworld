@@ -536,7 +536,7 @@ export class WorldMenu {
       this.heroKicker.classList.remove("hidden");
       this.heroKicker.textContent = view.name.toUpperCase();
     }
-    this.heroTitle.textContent = choice.name.toUpperCase();
+    if (getPlayerProfile() !== "kids") this.heroTitle.textContent = choice.name.toUpperCase();
     this.heroSub.textContent = choice.tagline ?? view.tagline ?? "";
   }
 

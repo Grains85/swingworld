@@ -736,7 +736,7 @@ export class RailShooterMode implements GameMode {
     this.rushSpan = span;
     this.ball.visible = false;
     this.ballShadow.visible = false;
-    this.ctx.setHint(L("Full fart mot nästa station …", "Full speed to the next station …"));
+    this.ctx.setHint(L("🤖 Träffa roboten!", "🤖 Hit the robot!"));
   }
 
   private beginAim(): void {

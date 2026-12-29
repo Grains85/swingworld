@@ -964,7 +964,7 @@ export class BubbleShooterMode implements GameMode {
     }
     this.ctx.setHint(
       this.kids()
-        ? L("Slå bollen mot bubblor i samma färg!", "Hit the ball at bubbles of the same colour!")
+        ? L("🫧 Matcha färger!", "🫧 Match colours!")
         : L("Sikta på bubblor i bollens färg · tre eller fler spricker", "Aim at bubbles of the ball's colour · three or more pop"),
     );
   }

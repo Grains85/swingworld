@@ -535,7 +535,7 @@ export class ShowJumpingMode implements GameMode {
     this.spawnHorse();
     this.positionForObstacle(0);
     this.phase = "ready";
-    this.ctx.setHint(L("Hoppa över hindret!", "Jump the fence!"));
+    this.ctx.setHint(L("🐴 Hoppa över!", "🐴 Jump over!"));
   }
 
   gates(): { ready: boolean; shot: boolean } {

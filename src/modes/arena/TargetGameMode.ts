@@ -251,7 +251,7 @@ export class TargetGameMode implements GameMode, HqSource {
     const party = getParty();
     const who = party.count > 1 ? (party.players[party.active]?.name ?? "") + ": " : "";
     const p = this.players[party.active];
-    if (p.targetM === null) this.ctx.setHint(who + L("Slå ditt bästa slag! Där bollen stannar hamnar din måltavla.", "Hit your best shot! Your target goes where the ball stops."));
+    if (p.targetM === null) this.ctx.setHint(who + L("🎯 Slå ut tavlan!", "🎯 Hit the target!"));
     else this.ctx.setHint(who + L(`Träffa tavlan ${Math.round(p.targetM)} m bort · boll ${p.balls + 1} av ${BULLSEYE_BALLS}`, `Hit the target ${Math.round(p.targetM)} m out · ball ${p.balls + 1} of ${BULLSEYE_BALLS}`));
   }
 

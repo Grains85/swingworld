@@ -258,7 +258,7 @@ export class DuckPondMode implements GameMode {
   }
   private status() {
     this.hud.textContent =
-      L("ANDJAKTEN", "DUCK POND") + "    •    " +
+      L("🦆 Träffa en anka!", "🦆 Hit a duck!") + "  ·  " +
       this.score +
       " p    /    " +
       (total - this.shots) +

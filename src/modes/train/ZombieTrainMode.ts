@@ -397,7 +397,7 @@ export class ZombieTrainMode implements GameMode {
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.ctx.setHint(L("Zombiefältet! Väck sömniga zombier till dansfest (5 slag)", "Zombie Field! Wake up sleepy zombies for a dance party (5 shots)"));
+    this.ctx.setHint(L("🧟 Väck zombierna!", "🧟 Wake the zombies!"));
   }
 
   private resetBall(): void {
