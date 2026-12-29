@@ -303,6 +303,22 @@ namespace HqCourseArchDetail
 		}
 	}
 
+	/** The tuft mesh whose UVs fit the 2x2 atlas in M_Grass. Any other mesh shows loose scraps of the atlas. */
+	static UStaticMesh* LoadGrassTuft()
+	{
+		return LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueTuftA.SM_FescueTuftA"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+
+	/** Adds tufts in the green of the rough round them (M_Grass reads R, G, B, Amount per instance). */
+	static void AddGrassTufts(const FContext& Ctx, UHierarchicalInstancedStaticMeshComponent* Comp, const TArray<FTransform>& Xfs)
+	{
+		const bool bAutumn = Ctx.Hole && Ctx.Hole->bAutumn;
+		const TArray<float> Tint = { bAutumn ? 0.034f : 0.026f, bAutumn ? 0.072f : 0.066f, bAutumn ? 0.017f : 0.015f, 1.0f };
+		const TArray<int32> Ids = Comp->AddInstances(Xfs, true, false);
+		for (const int32 Id : Ids) Comp->SetCustomData(Id, MakeArrayView(Tint.GetData(), 4), false);
+		Comp->MarkRenderStateDirty();
+	}
+
 	static void SpawnFoliage(const FContext& Ctx, const TArray<FSprig>& Sprigs, const TCHAR* SkeletalPath,
 		const TCHAR* FallbackMaterialPath, int32 CullEndCm)
 	{
@@ -348,7 +364,8 @@ namespace HqCourseArchDetail
 			return;
 		}
 
-		UStaticMesh* Grass = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_Grass.SM_Grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		UStaticMesh* Tuft = FCString::Strstr(FallbackMaterialPath, TEXT("M_Grass")) ? LoadGrassTuft() : nullptr;
+		UStaticMesh* Grass = Tuft ? Tuft : LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_Grass.SM_Grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!Grass)
 		{
 			return;
@@ -367,8 +384,18 @@ namespace HqCourseArchDetail
 		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Comp->SetCanEverAffectNavigation(false);
 		Comp->SetCullDistances(CullEndCm * 3 / 4, CullEndCm);
-		Comp->RegisterComponent();
-		Comp->AddInstances(Xfs, false, false);
+		if (Tuft)
+		{
+			Comp->NumCustomDataFloats = 4;
+			Comp->bEvaluateWorldPositionOffset = false; // (as PlaceGrass: the sway is not made for these UVs)
+			Comp->RegisterComponent();
+			AddGrassTufts(Ctx, Comp, Xfs);
+		}
+		else
+		{
+			Comp->RegisterComponent();
+			Comp->AddInstances(Xfs, false, false);
+		}
 		Ctx.Parts->Add(Comp);
 	}
 
@@ -731,29 +758,39 @@ namespace HqCourseArchDetail
 			Ramp(I, I + 1);
 		}
 
-		// Crowned gravel ribbon.
-		const float Offsets[5] = { -1.65f, -1.25f, 0.0f, 1.25f, 1.65f };
-		const float Heights[5] = { -0.15f, 0.065f, 0.135f, 0.065f, -0.15f };
+		// Crowned gravel ribbon. The ground is drawn in triangles about 1 m across, so the ribbon is laid on
+		// it every 0.5 m along and about 0.6 m across: with the 2 m path points alone, humps between them
+		// rose through the gravel and cut the path into pieces.
+		constexpr int32 Cols = 7;
+		constexpr int32 Sub = 4;
+		const float Offsets[Cols] = { -1.65f, -1.25f, -0.625f, 0.0f, 0.625f, 1.25f, 1.65f };
+		const float Heights[Cols] = { -0.15f, 0.065f, 0.11f, 0.135f, 0.11f, 0.065f, -0.15f };
+		const int32 Rows = (Num - 1) * Sub + 1;
 		FMeshBuf& Gravel = Ctx.Gravel;
-		for (int32 I = 0; I < Num; ++I)
+		for (int32 R = 0; R < Rows; ++R)
 		{
-			const FPathPoint& Pt = Path[I];
-			const float Lift = Pt.DeckY - Pt.Ground;
-			for (int32 J = 0; J < 5; ++J)
+			const int32 I0 = R / Sub;
+			const int32 I1 = FMath::Min(I0 + 1, Num - 1);
+			const float T = (float)(R % Sub) / (float)Sub;
+			const FVector2f Mid = FMath::Lerp(Path[I0].P, Path[I1].P, T);
+			const FVector2f Outer = FMath::Lerp(Path[I0].Outer, Path[I1].Outer, T).GetSafeNormal();
+			const float Lift = FMath::Lerp(Path[I0].DeckY - Path[I0].Ground, Path[I1].DeckY - Path[I1].Ground, T);
+			const float Along = FMath::Lerp(Path[I0].Along, Path[I1].Along, T);
+			for (int32 J = 0; J < Cols; ++J)
 			{
-				const FVector2f Q = Pt.P + Pt.Outer * Offsets[J];
-				const bool bEdge = J == 0 || J == 4;
+				const FVector2f Q = Mid + Outer * Offsets[J];
+				const bool bEdge = J == 0 || J == Cols - 1;
 				const float Y = GroundY(Hole, Q.X, Q.Y) + Heights[J] + (bEdge ? 0.0f : Lift);
 				Gravel.Verts.Add(ToU(Q, Y));
-				Gravel.UVs.Add(FVector2D(Offsets[J] / 2.0f, Pt.Along / 2.0f));
+				Gravel.UVs.Add(FVector2D(Offsets[J] / 2.0f, Along / 2.0f));
 			}
 		}
-		for (int32 I = 0; I < Num; ++I)
+		for (int32 R = 0; R < Rows; ++R)
 		{
-			for (int32 J = 0; J < 5; ++J)
+			for (int32 J = 0; J < Cols; ++J)
 			{
-				const FVector Tangent = Gravel.Verts[FMath::Min(I + 1, Num - 1) * 5 + J] - Gravel.Verts[FMath::Max(I - 1, 0) * 5 + J];
-				const FVector Across = Gravel.Verts[I * 5 + FMath::Min(J + 1, 4)] - Gravel.Verts[I * 5 + FMath::Max(J - 1, 0)];
+				const FVector Tangent = Gravel.Verts[FMath::Min(R + 1, Rows - 1) * Cols + J] - Gravel.Verts[FMath::Max(R - 1, 0) * Cols + J];
+				const FVector Across = Gravel.Verts[R * Cols + FMath::Min(J + 1, Cols - 1)] - Gravel.Verts[R * Cols + FMath::Max(J - 1, 0)];
 				FVector N = FVector::CrossProduct(Tangent, Across).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
 				if (N.Z < 0.0)
 				{
@@ -768,12 +805,15 @@ namespace HqCourseArchDetail
 			{
 				continue;
 			}
-			for (int32 J = 0; J < 4; ++J)
+			for (int32 R = I * Sub; R < (I + 1) * Sub; ++R)
 			{
-				const int32 A = I * 5 + J;
-				const int32 B = A + 5;
-				Gravel.IndexedTri(A, B, B + 1, FVector::UpVector);
-				Gravel.IndexedTri(A, B + 1, A + 1, FVector::UpVector);
+				for (int32 J = 0; J + 1 < Cols; ++J)
+				{
+					const int32 A = R * Cols + J;
+					const int32 B = A + Cols;
+					Gravel.IndexedTri(A, B, B + 1, FVector::UpVector);
+					Gravel.IndexedTri(A, B + 1, A + 1, FVector::UpVector);
+				}
 			}
 		}
 
@@ -957,7 +997,7 @@ namespace HqCourseArchDetail
 		// rooted on the lip and leaning slightly over the sand.
 		if (!bWild && Hole.Course == TEXT("autumn-ridge") && !Hole.bCartoon && !Hole.bBlock)
 		{
-			UStaticMesh* Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueClump.SM_FescueClump"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			UStaticMesh* Clump = LoadGrassTuft();
 			if (Clump)
 			{
 				const double MeshH = FMath::Max(1.0, Clump->GetBounds().BoxExtent.Z * 2.0);
@@ -990,8 +1030,10 @@ namespace HqCourseArchDetail
 					Comp->SetCanEverAffectNavigation(false);
 					Comp->SetCastShadow(false);
 					Comp->SetCullDistances(6000, 9000);
+					Comp->NumCustomDataFloats = 4;
+					Comp->bEvaluateWorldPositionOffset = false;
 					Comp->RegisterComponent();
-					Comp->AddInstances(Blades, false, false);
+					AddGrassTufts(Ctx, Comp, Blades);
 					Ctx.Parts->Add(Comp);
 				}
 			}

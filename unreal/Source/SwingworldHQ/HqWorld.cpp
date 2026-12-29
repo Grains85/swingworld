@@ -946,7 +946,7 @@ void AHqWorld::ClearHole()
 	bSkyRecaptured = false;
 	SettleFrames = 0;
 	bShownSent = false;
-	GrassAt = FVector(1e9, 1e9, 1e9);
+	GrassAt = GrassBall = GrassBallSeen = FVector(1e9, 1e9, 1e9);
 	if (Ball) Ball->SetWorldLocation(FVector(0, 0, -100000));
 	if (TeePeg) TeePeg->SetWorldLocation(FVector(0, 0, -100000));
 	if (Water) Water->SetWorldLocation(FVector(0, 0, -100000));
@@ -1041,7 +1041,7 @@ void AHqWorld::BuildHole()
 	ResetTrail();
 	Frames.Reset();
 	bClockSet = false;
-	GrassAt = FVector(1e9, 1e9, 1e9);
+	GrassAt = GrassBall = GrassBallSeen = FVector(1e9, 1e9, 1e9);
 
 	const bool bDino = (Hole.Course == TEXT("dino-safari"));
 	const bool bPirate = (Hole.Course == TEXT("pirate-island"));
@@ -1345,8 +1345,8 @@ void AHqWorld::BuildHole()
 		if (Hole.bAutumn)
 		{
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Strength"), 0.90f);
-			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Brightness"), 0.90f);
-			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Saturation"), 0.82f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Brightness"), 0.96f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Saturation"), 1.15f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Health"), 0.72f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Overall Color Variation"), 0.68f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Random Color Variation"), 0.78f);
@@ -2464,7 +2464,7 @@ namespace
 			};
 			SeasonCol1 = S1[VariantIdx % 4];
 			SeasonCol2 = S2[VariantIdx % 4];
-			BaseTint = FLinearColor(0.70f, 0.50f, 0.18f, 1.f); AoStrength = 1.78f;
+			BaseTint = FLinearColor(0.70f, 0.50f, 0.18f, 1.f); AoStrength = 1.38f;
 			TransTint = FLinearColor(1.05f, 0.52f, 0.08f, 1.f);
 			TintBaseWeight = 0.42f;
 		}
@@ -2501,7 +2501,7 @@ namespace
 			BaseTint = S1[Slot] * 1.18f;
 			TransTint = S1[Slot] * 1.25f;
 			TintBaseWeight = 0.55f;
-			AoStrength = 1.85f;
+			AoStrength = 1.38f;
 		}
 		else if (Species == TEXT("birch") || Species == TEXT("ginkgo"))
 		{
@@ -2519,7 +2519,7 @@ namespace
 			};
 			SeasonCol1 = S1[VariantIdx % 4];
 			SeasonCol2 = S2[VariantIdx % 4];
-			BaseTint = FLinearColor(0.74f, 0.56f, 0.14f, 1.f); AoStrength = 1.75f;
+			BaseTint = FLinearColor(0.74f, 0.56f, 0.14f, 1.f); AoStrength = 1.38f;
 			TransTint = FLinearColor(1.15f, 0.76f, 0.12f, 1.f);
 			TintBaseWeight = 0.40f;
 		}
@@ -2595,7 +2595,8 @@ namespace
 				Mid->SetVectorParameterValue(TEXT("Translucency Tint"), TransTint);
 				Mid->SetVectorParameterValue(TEXT("Translucency Tint Leaves"), TransTint);
 				Mid->SetScalarParameterValue(TEXT("AO Strength"), AoStrength);
-				Mid->SetScalarParameterValue(TEXT("AO Min"), bConifer ? 0.24f : 0.06f);
+				// (0.06 turned crown interiors black, so crowns broke up into loose bright leaves)
+				Mid->SetScalarParameterValue(TEXT("AO Min"), bConifer ? 0.24f : 0.14f);
 				Mid->SetScalarParameterValue(TEXT("Roughness Leaves Strength"), FMath::Max(RoughStrength, 0.93f));
 				Mid->SetScalarParameterValue(TEXT("Specular Leaves"), 0.15f);
 				Mid->SetVectorParameterValue(TEXT("BaseColor Tint Leaf Backside"), BaseTint);
@@ -6878,6 +6879,24 @@ void AHqWorld::BuildCourseProps()
 		{
 			TArray<FTransform> FescueXF, ReedXF, FernXF, HeatherXF, OakShrubXF, SpindleXF, BeechXF, SaplingXF;
 			const float WLevel = Hole.WaterLevel;
+			// Lowest drawn ground under a plant's foot. Taken where the plant really stands (after any jitter
+			// or offset), so that nothing hangs in the air on a slope.
+			auto RootY = [&](const FVector2D& At, float FootM) -> float
+			{
+				float Y = HqCourseArch::DrawnGroundHeight(Hole, At.X, At.Y);
+				Y = FMath::Min(Y, HqCourseArch::DrawnGroundHeight(Hole, At.X + FootM, At.Y));
+				Y = FMath::Min(Y, HqCourseArch::DrawnGroundHeight(Hole, At.X - FootM, At.Y));
+				Y = FMath::Min(Y, HqCourseArch::DrawnGroundHeight(Hole, At.X, At.Y + FootM));
+				return FMath::Min(Y, HqCourseArch::DrawnGroundHeight(Hole, At.X, At.Y - FootM));
+			};
+			// Undergrowth belongs to the woods: alone on an open slope it reads as misplaced.
+			auto InWoods = [&](const FVector2D& At) -> bool
+			{
+				const int32 Res = Hole.SurfaceRes;
+				const float U = (At.X - Hole.MinX) / Hole.Width, V = (At.Y - Hole.MinZ) / Hole.Depth;
+				if (Res <= 0 || U <= 0.f || V <= 0.f || U >= 1.f || V >= 1.f) return true;
+				return Hole.SurfaceB[(FMath::FloorToInt(V * Res) * Res + FMath::FloorToInt(U * Res)) * 4] > 17; // forest cover 0.1
+			};
 
 			// (A) POND SHORELINE: Continuous 1.5-3.5m belt of dense golden dry_reed + bulrush + golden fescue (ZERO bare lawn touching water!)
 			for (float along = 14.f; along < HoleDistM + 30.f; along += 3.8f)
@@ -6894,7 +6913,7 @@ void AHqWorld::BuildCourseProps()
 					const float Jz = (((H >> 8) & 255) / 255.f - 0.5f) * 1.8f;
 					const float Yaw = (float)(H % 360);
 					const float Sc = 0.72f + ((H >> 16) & 63) / 63.f * 0.58f;
-					const FVector Pos = Hq::ToUnreal(P.X + Jx, GY - 0.14f, P.Y + Jz);
+					const FVector Pos = Hq::ToUnreal(P.X + Jx, RootY(FVector2D(P.X + Jx, P.Y + Jz), 0.25f) - 0.08f, P.Y + Jz);
 					if (AboveW < 0.48f)
 					{
 						if ((H & 3) == 0) ReedXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Pos, FVector(Sc * 1.15f, Sc * 1.15f, Sc * 1.35f)));
@@ -6926,7 +6945,9 @@ void AHqWorld::BuildCourseProps()
 						const float Jz = (((H >> 8) & 255) / 255.f - 0.5f) * 2.4f;
 						const float Yaw = (float)(H % 360);
 						const float Sc = 0.78f + ((H >> 16) & 63) / 63.f * 0.62f;
-						const FVector Pos = Hq::ToUnreal(P.X + Jx, GY - 0.12f, P.Y + Jz);
+						const FVector2D At(P.X + Jx, P.Y + Jz);
+						if (!InWoods(At)) continue;
+						const FVector Pos = Hq::ToUnreal(At.X, RootY(At, 0.3f) - 0.08f, At.Y);
 						FescueXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Pos, FVector(Sc * 1.40f, Sc * 1.40f, Sc * 0.52f)));
 						if ((H % 3) == 0) FernXF.Add(FTransform(FRotator(0.f, Yaw + 30.f, 0.f), Pos, FVector(Sc * 1.10f, Sc * 1.10f, Sc * 1.05f)));
 						else if ((H % 5) == 0) HeatherXF.Add(FTransform(FRotator(0.f, Yaw + 70.f, 0.f), Pos, FVector(Sc * 1.25f, Sc * 1.25f, Sc * 0.90f)));
@@ -6946,12 +6967,13 @@ void AHqWorld::BuildCourseProps()
 				if (GY < WLevel + 0.4f) continue;
 				const float Yaw = (float)((gi * 73 + Seed) % 360);
 				const float Sc = 0.85f + (gi % 4) * 0.18f;
-				OakShrubXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Hq::ToUnreal(P.X, GY - 0.35f, P.Y), FVector(Sc * 1.45f, Sc * 1.45f, 3.2f + (gi % 3) * 1.2f)));
-				if (gi % 2 == 0) SpindleXF.Add(FTransform(FRotator(0.f, Yaw + 40.f, 0.f), Hq::ToUnreal(P.X + Right2.X * 2.2f, GY - 0.25f, P.Y + Right2.Y * 2.2f), FVector(Sc * 1.45f, Sc * 1.45f, Sc * 1.35f)));
-				if (gi % 2 == 1) SaplingXF.Add(FTransform(FRotator(0.f, Yaw + 90.f, 0.f), Hq::ToUnreal(P.X - Fwd2.X * 2.5f, GY - 0.35f, P.Y - Fwd2.Y * 2.5f), FVector(Sc * 1.15f, Sc * 1.15f, 5.5f + (gi % 3) * 2.2f)));
+				const FVector2D SpP = P + Right2 * 2.2f, SaP = P - Fwd2 * 2.5f;
+				OakShrubXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Hq::ToUnreal(P.X, RootY(P, 0.6f) - 0.25f, P.Y), FVector(Sc * 1.45f, Sc * 1.45f, 3.2f + (gi % 3) * 1.2f)));
+				if (gi % 2 == 0) SpindleXF.Add(FTransform(FRotator(0.f, Yaw + 40.f, 0.f), Hq::ToUnreal(SpP.X, RootY(SpP, 0.4f) - 0.15f, SpP.Y), FVector(Sc * 1.45f, Sc * 1.45f, Sc * 1.35f)));
+				if (gi % 2 == 1) SaplingXF.Add(FTransform(FRotator(0.f, Yaw + 90.f, 0.f), Hq::ToUnreal(SaP.X, RootY(SaP, 0.6f) - 0.25f, SaP.Y), FVector(Sc * 1.15f, Sc * 1.15f, 5.5f + (gi % 3) * 2.2f)));
 				if (Dist >= 32.f && (gi % 2 == 0))
 				{
-					BeechXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Hq::ToUnreal(P.X, GY - 0.8f, P.Y), FVector(1.22f, 1.22f, 16.f + (gi % 4) * 3.5f)));
+					BeechXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Hq::ToUnreal(P.X, RootY(P, 0.8f) - 0.6f, P.Y), FVector(1.22f, 1.22f, 16.f + (gi % 4) * 3.5f)));
 				}
 			}
 			for (int32 si = 0; si < 90; ++si)
@@ -6963,14 +6985,17 @@ void AHqWorld::BuildCourseProps()
 				if (!Hole.IsClearOfPlayable(P.X, P.Y, 16.f)) continue;
 				const float GY = Hole.HeightAt(P.X, P.Y);
 				if (GY < WLevel + 0.5f) continue;
+				const bool bBeech = Side < 0.f && LatMag >= 46.f && (si % 2 == 0);
+				if (!bBeech && !InWoods(P)) continue; // (at the foot of its own beech, or in the woods)
 				const float Yaw = (float)((si * 89 + Seed) % 360);
 				const float Sc = 0.85f + (si % 4) * 0.16f;
-				OakShrubXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Hq::ToUnreal(P.X, GY - 0.35f, P.Y), FVector(Sc * 1.40f, Sc * 1.40f, 3.0f + (si % 3) * 1.1f)));
-				if (si % 2 == 0) SpindleXF.Add(FTransform(FRotator(0.f, Yaw + 55.f, 0.f), Hq::ToUnreal(P.X + Fwd2.X * 2.5f, GY - 0.25f, P.Y + Fwd2.Y * 2.5f), FVector(Sc * 1.35f, Sc * 1.35f, Sc * 1.25f)));
-				if (si % 3 == 0) SaplingXF.Add(FTransform(FRotator(0.f, Yaw + 110.f, 0.f), Hq::ToUnreal(P.X, GY - 0.35f, P.Y), FVector(1.1f, 1.1f, 6.f + (si % 3) * 2.f)));
-				if (Side < 0.f && LatMag >= 46.f && (si % 2 == 0))
+				const FVector2D SpP = P + Fwd2 * 2.5f;
+				OakShrubXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Hq::ToUnreal(P.X, RootY(P, 0.6f) - 0.25f, P.Y), FVector(Sc * 1.40f, Sc * 1.40f, 3.0f + (si % 3) * 1.1f)));
+				if (si % 2 == 0) SpindleXF.Add(FTransform(FRotator(0.f, Yaw + 55.f, 0.f), Hq::ToUnreal(SpP.X, RootY(SpP, 0.4f) - 0.15f, SpP.Y), FVector(Sc * 1.35f, Sc * 1.35f, Sc * 1.25f)));
+				if (si % 3 == 0) SaplingXF.Add(FTransform(FRotator(0.f, Yaw + 110.f, 0.f), Hq::ToUnreal(P.X, RootY(P, 0.6f) - 0.25f, P.Y), FVector(1.1f, 1.1f, 6.f + (si % 3) * 2.f)));
+				if (bBeech)
 				{
-					BeechXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Hq::ToUnreal(P.X, GY - 0.8f, P.Y), FVector(1.18f, 1.18f, 15.f + (si % 4) * 3.5f)));
+					BeechXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Hq::ToUnreal(P.X, RootY(P, 0.8f) - 0.6f, P.Y), FVector(1.18f, 1.18f, 15.f + (si % 4) * 3.5f)));
 				}
 			}
 
@@ -9504,6 +9529,9 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 
 	const float Cx = (float)(Round.Y / 100.0);
 	const float Cz = (float)(-Round.X / 100.0);
+	// The resting ball: no tufts on it, and only short ones close by (see FillRing).
+	const float BallX = (float)(GrassBall.Y / 100.0);
+	const float BallZ = (float)(-GrassBall.X / 100.0);
 	FRandomStream Dice(Hole.Number * 977 + 5);
 
 	TArray<FTransform> Where, WhereB, WhereC, WhereFar;
@@ -9520,7 +9548,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		auto H = [](float A, float B) { const float V = FMath::Sin(A * 127.1f + B * 311.7f) * 43758.5453f; return V - FMath::FloorToFloat(V); };
 		return FMath::Lerp(FMath::Lerp(H(IX, IZ), H(IX + 1.f, IZ), FX), FMath::Lerp(H(IX, IZ + 1.f), H(IX + 1.f, IZ + 1.f), FX), FZ);
 	};
-	auto EvalField = [&](float X, float Z, float& OutDensity, float& OutHeightScale) -> bool
+	auto EvalField = [&](float X, float Z, float& OutDensity, float& OutHeightScale, float& OutFairway) -> bool
 	{
 		const float U = (X - Hole.MinX) / Hole.Width;
 		const float V = (Z - Hole.MinZ) / Hole.Depth;
@@ -9562,7 +9590,8 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		if (WaVal < 1.9f && Tee > 3.0f) D = FMath::Max(D, FMath::SmoothStep(1.02f, 1.18f, WaVal) * FMath::Max(Field, Patch * 0.9f));
 		if (D < 0.05f) return false;
 		OutDensity = D;
-		OutHeightScale = FMath::Lerp(0.55f, 1.f, Group) * FMath::Lerp(0.30f, 1.f, FMath::SmoothStep(0.15f, 1.15f, Fairway));
+		OutHeightScale = FMath::Lerp(0.55f, 1.f, Group) * FMath::Lerp(0.50f, 1.f, FMath::SmoothStep(3.0f, 6.5f, Fairway)); // grows up gradually from the first cut
+		OutFairway = Fairway;
 		return true;
 	};
 
@@ -9576,11 +9605,14 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			const float BaseZ = Cz + Gz * StepM;
 			const float R2 = (BaseX - Cx) * (BaseX - Cx) + (BaseZ - Cz) * (BaseZ - Cz);
 			if (R2 < MinR * MinR || R2 > MaxR * MaxR) continue;
-			const float X = BaseX + Dice.FRandRange(-StepM * 0.48f, StepM * 0.48f);
-			const float Z = BaseZ + Dice.FRandRange(-StepM * 0.48f, StepM * 0.48f);
-			float Dens = 0.f, HScale = 1.f;
-			if (!EvalField(X, Z, Dens, HScale)) continue;
-			if (Dens < 0.20f && Dice.FRand() > Dens / 0.20f) continue; // p5: keep density everywhere in the zone
+			const float X = BaseX + Dice.FRandRange(-StepM * 0.85f, StepM * 0.85f); // wide enough that no grid shows
+			const float Z = BaseZ + Dice.FRandRange(-StepM * 0.85f, StepM * 0.85f);
+			float Dens = 0.f, HScale = 1.f, Fairway = 0.f;
+			if (!EvalField(X, Z, Dens, HScale, Fairway)) continue;
+			// Thick groups with thinner, shorter grass between them, never an even carpet of equal clumps
+			if (Dice.FRand() > FMath::Lerp(0.30f, 1.f, FMath::Min(Dens, 1.f))) continue;
+			const float BallD = FMath::Sqrt((X - BallX) * (X - BallX) + (Z - BallZ) * (Z - BallZ));
+			if (BallD < 0.7f) continue;
 
 			const float Y = Hole.HeightAt(X, Z);
 			if (Y < Hole.WaterLevel - 0.03f) continue;
@@ -9593,10 +9625,15 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			const float P5Patch = Noise(X / 5.0f + 14.2f, Z / 5.0f + 14.2f) * 0.65f + Noise(X / 3.4f + 2.7f, Z / 3.4f + 2.7f) * 0.35f;
 			const float P5Drift = Noise((X * 0.80f + Z * 0.60f) / 6.0f + 5.5f, (-X * 0.60f + Z * 0.80f) / 18.0f + 5.5f);
 			const float P5Sel = FMath::Clamp(P5Patch * 0.6f + P5Drift * 0.4f, 0.f, 1.f);
-			FVector3f Pal(0.079f, 0.079f, 0.020f);
-			Pal = FMath::Lerp(Pal, FVector3f(0.096f, 0.070f, 0.019f), SS(0.36f, 0.64f, P5Sel));
-			Pal = FMath::Lerp(Pal, FVector3f(0.054f, 0.075f, 0.0165f), SS(0.62f, 0.88f, P5Sel));
-			Pal = FMath::Lerp(Pal, FVector3f(0.041f, 0.031f, 0.012f), SS(0.90f, 0.99f, P5Sel) * 0.6f);
+			// Summer has no p5 ground: there the tufts stay green, a little drier in the drifts.
+			const FVector3f Liv = Hole.bAutumn ? FVector3f(0.034f, 0.072f, 0.017f) : FVector3f(0.026f, 0.066f, 0.015f);
+			const FVector3f Dry = Hole.bAutumn ? FVector3f(0.058f, 0.076f, 0.020f) : FVector3f(0.040f, 0.072f, 0.018f);
+			const FVector3f Och = Hole.bAutumn ? FVector3f(0.090f, 0.074f, 0.021f) : FVector3f(0.066f, 0.078f, 0.022f);
+			FVector3f Pal = FMath::Lerp(Liv, Dry, SS(0.42f, 0.62f, P5Sel));
+			Pal = FMath::Lerp(Pal, Och, SS(0.56f, 0.76f, P5Sel) * 0.8f);
+			if (Hole.bAutumn) Pal = FMath::Lerp(Pal, FVector3f(0.041f, 0.031f, 0.012f), SS(0.90f, 0.99f, P5Sel) * 0.6f);
+			const float P5CutN = (Noise(X / 4.0f + 6.0f, Z / 4.0f + 6.0f) - 0.5f) * 3.0f;
+			Pal = FMath::Lerp(Pal, Liv, (1.f - SS(2.0f, 4.5f, Fairway - 3.0f - P5CutN)) * 0.8f);
 
 			float Keep = 1.f;
 			if (DistC > 60.f) Keep *= 1.f - FMath::SmoothStep(60.f, 80.f, DistC);
@@ -9606,8 +9643,15 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			if (VarN < 0.25f && Dice.FRand() > 0.7f) continue;
 			float FarShrink = 1.f;
 			if (DistC > 60.f) FarShrink = FMath::Lerp(1.f, 0.7f, FMath::SmoothStep(60.f, 80.f, DistC));
-			const float Sxy = FMath::Lerp(0.55f, 0.90f, Dice.FRand()) * FarShrink;
-			const float Sz = FMath::Lerp(0.55f, 0.92f, Dice.FRand()) * FarShrink;
+			float Sxy = FMath::Lerp(0.55f, 0.90f, Dice.FRand()) * FarShrink * FMath::Lerp(0.75f, 1.f, HScale);
+			float Sz = FMath::Lerp(0.55f, 0.92f, Dice.FRand()) * FarShrink * HScale;
+			if (BallD < 3.f)
+			{
+				// Tips stay under a line rising 0.30 m per metre from the ball, so it is seen from every side
+				// (the tallest tuft mesh is 0.70 m and is rooted 0.08 m down).
+				Sz = FMath::Min(Sz, (0.30f * (BallD - 0.35f) + 0.08f) / 0.70f);
+				Sxy = FMath::Min(Sxy, Sz * 1.4f);
+			}
 			const FVector Loc = Hq::ToUnreal(X, HqCourseArch::DrawnGroundHeight(Hole, X, Z) - 0.08f, Z);
 			const FTransform Xf(FRotator(0.f, Dice.FRand() * 360.f, 0.f), Loc, FVector(Sxy, Sxy, Sz));
 			const int32 Cell = FMath::Clamp(FMath::FloorToInt(Dice.FRand() * 4.f), 0, 3);
@@ -10148,8 +10192,40 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 	CamComp->SetAspectRatio((float)Aspect);
 	CamComp->SetFieldOfView((float)FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(B.Fov * 0.5)) * Aspect)));
 
-	Ball->SetWorldLocation(BallAt);
+	// The game sets the ball on its own smooth height field; the drawn ground is that field in flat
+	// triangles about a metre across, which can stand higher and cut the ball in two. Drawing only: lift
+	// the picture of the ball until it touches the drawn ground. Never in the cup, over water or on voxels.
+	FVector DrawnBall = BallAt;
+	if (Hole.SurfaceRes > 0 && !Hole.bBlock && !VoxelEngine.IsActive() && FVector::DistSquaredXY(BallAt, Hq::ToUnreal(Hole.Pin)) > FMath::Square(25.0))
+	{
+		const float Gx = (float)(BallAt.Y / 100.0), Gz = (float)(-BallAt.X / 100.0);
+		const float GroundM = HqCourseArch::DrawnGroundHeight(Hole, Gx, Gz);
+		if (GroundM > Hole.WaterLevel)
+		{
+			const float SlopeX = (HqCourseArch::DrawnGroundHeight(Hole, Gx + 0.1f, Gz) - HqCourseArch::DrawnGroundHeight(Hole, Gx - 0.1f, Gz)) / 0.2f;
+			const float SlopeZ = (HqCourseArch::DrawnGroundHeight(Hole, Gx, Gz + 0.1f) - HqCourseArch::DrawnGroundHeight(Hole, Gx, Gz - 0.1f)) / 0.2f;
+			const double Lift = GroundM * 100.0 + B.BallR * FMath::Min(FMath::Sqrt(1.f + SlopeX * SlopeX + SlopeZ * SlopeZ), 1.8f) - BallAt.Z;
+			if (Lift > 0.0 && Lift < 35.0) DrawnBall.Z += Lift;
+		}
+	}
+	Ball->SetWorldLocation(DrawnBall);
 	Ball->SetWorldScale3D(FVector(B.BallR / 50.0));
+	// A ball that has come to rest in or by the rough: lay the grass anew with room round it.
+	if (!B.bFlying)
+	{
+		const double RestNow = FPlatformTime::Seconds();
+		if (FVector::DistSquaredXY(BallAt, GrassBallSeen) > 1.0)
+		{
+			GrassBallSeen = BallAt;
+			GrassBallSince = RestNow;
+		}
+		else if (RestNow - GrassBallSince > 0.1 && FVector::DistSquaredXY(BallAt, GrassBall) > FMath::Square(30.0))
+		{
+			GrassBall = BallAt;
+			FHqHole::FSurfaceSample Lie;
+			if (!Hole.SampleSurface((float)(BallAt.Y / 100.0), (float)(-BallAt.X / 100.0), Lie) || Lie.Fairway > 0.5f) GrassAt = FVector(1e9, 1e9, 1e9);
+		}
+	}
 	if (TeePeg)
 	{
 		const bool bOnTee = !B.bFlying && ((StrokeNum <= 1 && (LieName.IsEmpty() || LieName.Equals(TEXT("tee"), ESearchCase::IgnoreCase))) || (StrokeNum == 0 && FVector::DistSquaredXY(BallAt, Hq::ToUnreal(Hole.Tee)) < FMath::Square(500.0)));

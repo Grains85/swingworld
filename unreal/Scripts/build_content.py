@@ -237,7 +237,7 @@ float isMeadow  = smoothstep(3.25, 3.45, CourseBiome) * (1.0 - smoothstep(3.65, 
 float isSciFi   = smoothstep(3.75, 3.95, CourseBiome) * (1.0 - smoothstep(4.2, 4.5, CourseBiome));
 
 // GSPro/OPCD-grade warm sunlit olive-emerald rough + distinct darker first-cut + golden-ochre fescue edge!
-float3 roughBase = lerp(float3(0.026, 0.054, 0.013), float3(0.038, 0.058, 0.015), Autumn);
+float3 roughBase = lerp(float3(0.020, 0.056, 0.012), float3(0.028, 0.060, 0.015), Autumn);
 roughBase = lerp(roughBase, float3(0.036, 0.060, 0.015), isCoast);
 roughBase = lerp(roughBase, float3(0.022, 0.046, 0.015), isHeath);
 roughBase = lerp(roughBase, float3(0.022, 0.056, 0.016), isEnchant);
@@ -252,27 +252,28 @@ float3 heathAutumn = lerp(float3(0.088, 0.076, 0.030), float3(0.122, 0.042, 0.07
 float3 cHeather = lerp(heathSummer, heathAutumn, Autumn) * lerp(float3(1, 1, 1), fs, 0.78);
 
 // Clearly distinct darker first-cut semi-rough collar framing every fairway & green
-float3 cSemi = lerp(roughBase * 1.16, float3(0.036, 0.066, 0.015), 0.35) * lerp(float3(1, 1, 1), roughTex, 0.76);
+float3 cSemi = lerp(roughBase * 1.16, float3(0.028, 0.068, 0.015), 0.35) * lerp(float3(1, 1, 1), roughTex, 0.76);
 
 // Rich organic macro grass variation + CRISP GSPro-grade mowing stripes (+-9% contrast!)
 float midTurf = 0.96 + 0.08 * sin(xz.x * 0.31 - xz.y * 0.27 + wander * 1.4) * cos(xz.x * 0.22 + xz.y * 0.35);
 float macroTurf = (0.88 + 0.22 * smoothstep(-0.55, 0.55, sin(xz.x * 0.062 + xz.y * 0.047) * cos(xz.x * 0.041 - xz.y * 0.068) + wander * 0.45)) * midTurf;
 float3 stripeTint = lerp(float3(0.946, 0.955, 0.942), float3(1.054, 1.048, 1.022), stripe);
 
-// Warm sunlit championship olive-emerald fairway (NEVER flat neon green!) with per-course hue
-float3 fairBase = float3(0.044, 0.088, 0.018);
-fairBase = lerp(fairBase, float3(0.056, 0.096, 0.019), isCoast);
-fairBase = lerp(fairBase, float3(0.038, 0.076, 0.020), isHeath);
+// Rich green fairway with per-course hue. The midday sun multiplies red by ~1.18x more than green,
+// so red/green albedo above ~0.42 reads as a yellow cast on screen; keep luminance, not red, for brightness.
+float3 fairBase = float3(0.030, 0.090, 0.018);
+fairBase = lerp(fairBase, float3(0.040, 0.097, 0.018), isCoast);
+fairBase = lerp(fairBase, float3(0.032, 0.080, 0.020), isHeath);
 fairBase = lerp(fairBase, float3(0.036, 0.088, 0.020), isEnchant);
-fairBase = lerp(fairBase, float3(0.054, 0.094, 0.018), isMeadow);
+fairBase = lerp(fairBase, float3(0.040, 0.095, 0.018), isMeadow);
 fairBase = lerp(fairBase, float3(0.030, 0.082, 0.046), isSciFi);
-float3 fairAut = fairBase * float3(1.06, 0.95, 0.94);
+float3 fairAut = fairBase * float3(1.04, 0.96, 0.98);
 
 // Directional terrain hillshade relief so fairway undulations & mounds read with real light & shade!
 float hillShade = 0.76 + 0.38 * saturate(dot(Up, normalize(float3(0.46, -0.34, 0.82))));
 float3 cFair = lerp(fairBase, fairAut, Autumn) * lerp(float3(1, 1, 1), turfTex, 0.84) * stripeTint * macroTurf * hillShade;
 float3 cTee  = lerp(fairBase * 1.08, fairAut * 1.08, Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.55 + fwBlade * 0.45, 0.74) * lerp(0.91, 1.09, swTeeMow) * hillShade;
-float3 cGreen = lerp(float3(0.048, 0.106, 0.022), float3(0.049, 0.098, 0.021), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.5 + fwBlade * 0.5, 0.64) * lerp(0.94, 1.06, fine) * (0.95 + 0.10 * macroTurf) * hillShade;
+float3 cGreen = lerp(float3(0.039, 0.114, 0.024), float3(0.040, 0.108, 0.023), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.5 + fwBlade * 0.5, 0.64) * lerp(0.94, 1.06, fine) * (0.95 + 0.10 * macroTurf) * hillShade;
 // Deep mossy forest floor (Summer) & blazing crimson-copper-gold fallen maple/birch leaf carpet (Autumn)
 float3 autumnLeaf = lerp(float3(0.068, 0.052, 0.028), float3(0.105, 0.074, 0.034), smoothstep(0.20, 0.80, 0.5 + wander));
 float3 cWood = lerp(fo * float3(0.24, 0.42, 0.18), fo * autumnLeaf, Autumn);
@@ -302,7 +303,7 @@ c = lerp(c, cGreen, wGreen);
 c *= 1.0 + clamp(wander, -0.35, 0.35) * lerp(0.18, 0.09, max(max(wFair, wGreen), wTee));
 c *= lerp(1.0, 0.80, smoothstep(0.25, 0.85, shade) * (1.0 - wFair * 0.65));
 float3 shoreCol = lerp(float3(0.105, 0.074, 0.038), float3(0.34, 0.28, 0.18) * lerp(float3(1,1,1), sd, 0.65), isCoast); c = lerp(c, shoreCol, wMud * lerp(0.85, 0.96, isCoast));
-c = lerp(c, cSemi * 0.54, wLip * 0.88);
+c = lerp(c, cSemi * 0.82, wLip * 0.88);
 c = lerp(c, cRough * 0.86, wPathEdge * 0.35);
 c = lerp(c, cRough * 0.80, wPath * 0.28);
 c = lerp(c, lerp(cSand, cSandWall, wSandInnerWall * 0.82), wSand);
@@ -496,11 +497,13 @@ if (isCartoon > 0.01)
     // Measured: linear albedo 0.18 grey displays sRGB (186,173,164) = linear (0.491,0.418,0.371).
     // Midday tee light multiplies albedo by about (2.73, 2.32, 2.06) per channel.
     // Inverse: albedo_linear = lin(target_sRGB) / (2.73, 2.32, 2.06).
-    // Final average linear albedos for the autumn rough (texture normalised by its mean):
-    //   50 % dry olive   #80773A -> (0.079, 0.079, 0.020)
-    //   25 % brown-ochre #8C7038 -> (0.096, 0.070, 0.019)
-    //   20 % olive green #6B7434 -> (0.054, 0.075, 0.0165)
-    //    5 % thatch      #5E4C2C -> (0.041, 0.031, 0.012)
+    // Linear albedos for the autumn rough (texture normalised by its mean). Green leads, as on main;
+    // dry olive and ochre are drifts. R close to G shows as brown under this light.
+    //   mostly  rich green  (0.034, 0.072, 0.017)
+    //   drifts  dry olive   (0.058, 0.076, 0.020)
+    //   accents ochre       (0.090, 0.074, 0.021)
+    //   rare    thatch      (0.041, 0.031, 0.012)
+    // AHqWorld::PlaceGrass repeats these colours, thresholds and noise: change both together.
     // Tufts: ground colour at the root x 1.12, tips at most x 1.35, atlas as luminance only.
     // Use this table for the other 13 courses.
     // =====================================================================
@@ -510,14 +513,14 @@ if (isCartoon > 0.01)
     float p5Patch = SW_N(xz / 5.0 + 14.2) * 0.65 + SW_N(xz / 3.4 + 2.7) * 0.35;
     float p5Drift = SW_N(float2(dot(xz, p5Dir) / 6.0, dot(xz, p5Along) / 18.0) + 5.5);
     float p5Sel = saturate(p5Patch * 0.6 + p5Drift * 0.4);
-    float3 p5Dry = float3(0.079, 0.079, 0.020);
-    float3 p5Och = float3(0.096, 0.070, 0.019);
-    float3 p5Liv = float3(0.054, 0.075, 0.0165);
+    float3 p5Liv = float3(0.034, 0.072, 0.017);
+    float3 p5Dry = float3(0.058, 0.076, 0.020);
+    float3 p5Och = float3(0.090, 0.074, 0.021);
     float3 p5Tha = float3(0.041, 0.031, 0.012);
-    // wide smooth transitions (>= 40 % of the patch size)
-    float3 p5Pal = p5Dry;
-    p5Pal = lerp(p5Pal, p5Och, smoothstep(0.36, 0.64, p5Sel));
-    p5Pal = lerp(p5Pal, p5Liv, smoothstep(0.62, 0.88, p5Sel));
+    // wide smooth transitions
+    float3 p5Pal = p5Liv;
+    p5Pal = lerp(p5Pal, p5Dry, smoothstep(0.42, 0.62, p5Sel));
+    p5Pal = lerp(p5Pal, p5Och, smoothstep(0.56, 0.76, p5Sel) * 0.8);
     p5Pal = lerp(p5Pal, p5Tha, smoothstep(0.90, 0.99, p5Sel) * 0.6);
     float p5Lum = dot(roughTex, float3(0.299, 0.587, 0.114));
     p5Pal *= lerp(1.0, p5Lum, 0.55);
@@ -529,7 +532,7 @@ if (isCartoon > 0.01)
     p5Pal = lerp(p5Pal, p5Liv * lerp(1.0, p5Lum, 0.5), p5NearCut * 0.8);
     // near trees: thatch, softly
     float p5Tree = smoothstep(0.35, 0.75, shade);
-    p5Pal = lerp(p5Pal, p5Tha * 1.15, p5Tree * 0.5);
+    p5Pal = lerp(p5Pal, p5Tha * 1.15, p5Tree * 0.35);
     // near water: olive green
     float p5Water = (1.0 - smoothstep(1.30, 1.75, water)) * smoothstep(1.04, 1.14, water);
     p5Pal = lerp(p5Pal, p5Liv, p5Water * 0.7);
@@ -946,7 +949,8 @@ def plants(tex):
     leafy = dict(shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE, two_sided=True)
 
     # Photorealistic matte foliage with 3D canopy interior AO and restrained warm backlit translucency (zero milky glow)
-    leaf = material("M_Leaf", blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.28, **leafy)
+    # (the clip value must stay next to the 0.44 alpha-coverage threshold in pictures(): a lower one fattens leaves in the far mips into blocks)
+    leaf = material("M_Leaf", blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.42, **leafy)
     sample = node(leaf, unreal.MaterialExpressionTextureSampleParameter2D, -950, -320, parameter_name="Albedo", texture=tex["T_oak_2_A"])
     own_leaf = node(leaf, unreal.MaterialExpressionPerInstanceRandom, -950, 260)
     world_pos = node(leaf, unreal.MaterialExpressionWorldPosition, -950, 340)
@@ -982,7 +986,7 @@ float3 warmVar = lerp(float3(0.92, 1.03, 0.94), float3(1.09, 0.96, 0.86), frac(O
 float crownDepth = lerp(0.54, 1.04, AO);
 float3 outCol = tinted * lumVar * warmVar * crownDepth;
 float luma = dot(outCol, float3(0.2126, 0.7152, 0.0722));
-return max(lerp(float3(luma, luma, luma), outCol, 0.88), 0.0);
+return max(lerp(float3(luma, luma, luma), outCol, 1.20), 0.0);
 """,
         {"Tex": (sample, "RGB"), "Own": (own_leaf, ""), "AO": (canopy_ao, ""), **tint_inputs(leaf, -40)},
         3,
@@ -1068,7 +1072,7 @@ return float3(dx, dy, 0.0);
 float4 t = Texture2DSample(Strip, StripSampler, Uv);
 // v12 p4: per-instance palette (linear) chosen by the same world noise as the ground.
 // v12 p5: pal = ground colour at the tuft (linear). Atlas is luminance only, normalised to ~1.
-float3 pal = (Amount > 0.5) ? float3(R, G, B) : float3(0.079, 0.079, 0.020);
+float3 pal = (Amount > 0.5) ? float3(R, G, B) : float3(0.046, 0.074, 0.018);
 float lum = dot(t.rgb, float3(0.299, 0.587, 0.114));
 float ln = clamp(lum / 0.30, 0.55, 1.45);
 // Imported Uv.y = 1 at the root: root x 1.12, tips x 1.35

@@ -248,6 +248,10 @@ private:
 	int32 FpsFrames = 0;
 	double AloneSince = 0.0;
 	FVector GrassAt = FVector(1e9, 1e9, 1e9);
+	/** The resting ball the rough is thinned round (drawing only), and the wait that tells it is at rest. */
+	FVector GrassBall = FVector(1e9, 1e9, 1e9);
+	FVector GrassBallSeen = FVector(1e9, 1e9, 1e9);
+	double GrassBallSince = 0.0;
 	/** Ball-trail bookkeeping (ShowFrame). */
 	void ResetTrail();
 	void UpdateTrail(const FHqFrame& A, const FHqFrame& B, const FVector& BallAt, float DeltaSeconds);
