@@ -145,18 +145,40 @@ function giantBerry(p: THREE.Object3D, x: number, z: number, s: number): THREE.G
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   p.add(g);
-  ball(g, 0.55 * s, 0xe3122f, [0, 0.62 * s, 0], [1, 1.15, 1]);
+  // profile: pointed at the bottom, round shoulders at the top
+  const prof: [number, number][] = [[0.001, 0], [0.16, 0.05], [0.34, 0.2], [0.5, 0.42], [0.6, 0.66], [0.62, 0.86], [0.56, 1.02], [0.4, 1.12], [0.001, 1.16]];
+  const lathe = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r * s, y * s)), 28);
+  add(g, lathe, std(0xdc0f2c, 0.45), [0, 0, 0]);
+  const radiusAt = (y: number) => {
+    for (let i = 1; i < prof.length; i++) {
+      if (y <= prof[i][1]) {
+        const [r0, y0] = prof[i - 1];
+        const [r1, y1] = prof[i];
+        return r0 + ((r1 - r0) * (y - y0)) / Math.max(1e-6, y1 - y0);
+      }
+    }
+    return 0;
+  };
   const r = rng(Math.round(x * 10 + 50));
-  for (let i = 0; i < 26; i++) {
-    const a = r() * TAU;
-    const y = 0.25 + r() * 0.8;
-    const rr = Math.sqrt(Math.max(0, 1 - ((y - 0.62) / 0.66) ** 2)) * 0.55;
-    ball(g, 0.035 * s, 0xffd93a, [Math.sin(a) * rr * s, y * s, Math.cos(a) * rr * s]);
+  for (let row = 0; row < 7; row++) {
+    const y = 0.12 + row * 0.14;
+    const rr = radiusAt(y);
+    const n = Math.max(4, Math.round(rr * 16));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + row * 0.45 + r() * 0.1;
+      const seed = ball(g, 0.045 * s, 0xffe04a, [Math.sin(a) * rr * s * 0.99, y * s, Math.cos(a) * rr * s * 0.99], [1, 1.5, 0.6]);
+      seed.lookAt(seed.position.clone().multiply(new THREE.Vector3(2, 0, 2)).add(g.position));
+    }
   }
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU;
-    ball(g, 0.2 * s, 0x1f9a32, [Math.sin(a) * 0.16 * s, 1.24 * s, Math.cos(a) * 0.16 * s], [0.55, 0.18, 1.1]).rotation.y = -a;
+  // leaf crown: pointed leaves spreading out and a short stalk
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU;
+    const leaf = cone(g, 0.13 * s, 0.62 * s, i % 2 ? 0x1f9a32 : 0x2cb53c, [Math.sin(a) * 0.24 * s, 1.14 * s, Math.cos(a) * 0.24 * s], 5);
+    leaf.rotation.z = -Math.sin(a) * 1.25;
+    leaf.rotation.x = Math.cos(a) * 1.25;
+    leaf.scale.set(1, 1, 0.35);
   }
+  tube(g, 0.035 * s, 0.05 * s, 0.3 * s, 0x3a8a2a, [0, 1.28 * s, 0], 8);
   return g;
 }
 
@@ -486,16 +508,17 @@ function puffinCoast(k: SunKit): void {
   const sand = std(0xf0d79a, 0.95);
   patch(k, -9.5, -5, 3.2, 6, sand, 0.008);
   patch(k, 8.5, -3.5, 3.5, 5, sand, 0.008);
-  // the big puffin on its rock, right of the far bend, turned to the tee
-  const pf = group(k, 6.3, -8.6, -0.3, 1.8);
-  puffin(pf, 1.75);
+  // the big puffin on its rock, behind the green on the right, turned to the tee
+  // (the tee camera looks left toward the quay, so the old [6.3, -8.6] was off the right edge)
+  const pf = group(k, 3.1, -17.6, 0.15, 1.8);
+  puffin(pf, 1.45);
   // red postbox and parcels by the tee's left
   postbox(group(k, -6.9, -3.4, 0.4, 0.6));
   const pk = group(k, -7.4, -5.2, 0.2);
   parcel(pk, 0, 0, 0, 0.8, 0xc98a4a);
   parcel(pk, 0.1, 0.6, 0, 0.62, 0xe0a85a, 0.4);
   parcel(pk, 0.85, 0, 0.2, 0.55, 0xd8201a, -0.3);
-  const pk2 = group(k, 6.2, -4.2, -0.3);
+  const pk2 = group(k, 5.6, -3.6, -0.3);
   parcel(pk2, 0, 0, 0, 0.9, 0xc98a4a);
   parcel(pk2, 0.9, 0, 0.1, 0.6, 0x2a78d8, 0.3);
   // coastal rocks
@@ -633,7 +656,7 @@ function rocket(p: THREE.Object3D, s: number): void {
 
 function launchPad(k: SunKit): void {
   // concrete pad with hazard stripes behind the green
-  const pad = patch(k, 2.4, -20.5, 5.2, 3.6, std(0x8d939c, 0.9), 0.006);
+  const pad = patch(k, -3.4, -20.7, 4.6, 3.4, std(0x8d939c, 0.9), 0.006);
   void pad;
   const stripe = canvasTexture(128, 32, (c) => {
     c.fillStyle = "#ffc414";
@@ -649,10 +672,10 @@ function launchPad(k: SunKit): void {
     }
   });
   stripe.repeat.set(4, 1);
-  const band = add(k.group, new THREE.PlaneGeometry(9, 0.6), std(0xffffff, 0.8, { map: stripe }), [2.4, GROUND_Y + 0.012, -17.6]);
+  const band = add(k.group, new THREE.PlaneGeometry(9, 0.6), std(0xffffff, 0.8, { map: stripe }), [-3.4, GROUND_Y + 0.012, -17.9]);
   band.rotation.x = -Math.PI / 2;
   band.castShadow = false;
-  rocket(group(k, 0.2, -20.4, 0, 2.2), 1.45);
+  rocket(group(k, -3.6, -20.6, 0, 2.2), 1.3);
   // gantry tower
   const tw = group(k, 5.6, -20.8, 0, 1);
   const steel = 0xd8dde6;
@@ -789,14 +812,39 @@ function dragonFalls(k: SunKit): void {
     const m = add(k.group, new THREE.DodecahedronGeometry(1, 0), std(0x8a8074, 0.95), [x, GROUND_Y + 4.6 + r() * 0.6, -22.2]);
     m.scale.set(1.4, 1.0, 1.2);
   }
-  // waterfall: layered cyan sheets and foam, into a pool
-  const fall = std(0x3fd0ff, 0.2, { transparent: true, opacity: 0.92 });
-  for (let i = 0; i < 4; i++) box(k.group, [2.6 - i * 0.15, 4.6, 0.08], i % 2 ? 0x7fe4ff : 0x3fd0ff, [-0.4 + (i - 1.5) * 0.12, GROUND_Y + 2.6, -20.6 + i * 0.06]).material = i % 2 ? std(0x9fecff, 0.2) : fall;
-  for (let i = 0; i < 6; i++) box(k.group, [0.12, 4.2, 0.04], 0xf2fbff, [-1.5 + i * 0.45, GROUND_Y + 2.5, -20.45]);
+  // waterfall: a wide sheet of blue water with white streaks and foam, into a broad pool
+  const W = 6.4;
+  box(k.group, [W + 0.5, 5.2, 0.3], 0x2f7fd0, [-0.4, GROUND_Y + 2.6, -20.75]);
+  const fallTex = canvasTexture(256, 256, (c) => {
+    const grd = c.createLinearGradient(0, 0, 0, 256);
+    grd.addColorStop(0, "#bff0ff");
+    grd.addColorStop(0.3, "#3fbdf5");
+    grd.addColorStop(1, "#1f8fe0");
+    c.fillStyle = grd;
+    c.fillRect(0, 0, 256, 256);
+    const rr = rng(5);
+    for (let i = 0; i < 70; i++) {
+      const x = rr() * 256;
+      c.strokeStyle = rr() > 0.5 ? "rgba(255,255,255,0.85)" : "rgba(225,248,255,0.55)";
+      c.lineWidth = 2 + rr() * 5;
+      const y0 = rr() * 120;
+      c.beginPath();
+      c.moveTo(x, y0);
+      c.lineTo(x + (rr() - 0.5) * 6, y0 + 80 + rr() * 120);
+      c.stroke();
+    }
+  });
+  fallTex.wrapT = THREE.RepeatWrapping;
+  const sheet = add(k.group, new THREE.PlaneGeometry(W, 5.0), new THREE.MeshBasicMaterial({ map: fallTex }), [-0.4, GROUND_Y + 2.55, -20.55]);
+  sheet.castShadow = false;
+  k.ticks.push((_c, t) => {
+    fallTex.offset.y = (t * 0.9) % 1;
+  });
   const pool = waterMat(0x12a8e0, 0x0868a8);
-  patch(k, -0.4, -19.2, 3.2, 1.6, pool, 0.01);
-  for (let i = 0; i < 16; i++) ball(k.group, 0.18 + r() * 0.14, 0xf2fbff, [-2.2 + i * 0.24, GROUND_Y + 0.12, -19.4 + (r() - 0.5) * 0.6], [1, 0.6, 1]);
-  for (const x of [-2.4, 1.6]) rock(k.group, x, -19.8, 0.8, 0x6a6258);
+  patch(k, -0.4, -18.9, 5.2, 2.0, pool, 0.01);
+  for (let i = 0; i < 34; i++) ball(k.group, 0.2 + r() * 0.2, 0xf6fdff, [-0.4 - W / 2 + (i / 33) * W + (r() - 0.5) * 0.2, GROUND_Y + 0.14, -19.6 + (r() - 0.5) * 0.9], [1.2, 0.6, 1]);
+  for (let i = 0; i < 10; i++) ball(k.group, 0.25 + r() * 0.2, 0xe8f8ff, [-0.4 - W / 2 + r() * W, GROUND_Y + 0.5 + r() * 0.5, -20.3], [1, 0.8, 0.6]);
+  for (const x of [-4.4, 3.6]) rock(k.group, x, -19.4, 0.9, 0x6a6258);
   // treasure
   const tr = group(k, -6.8, -15.6, 0.5, 1.2);
   box(tr, [1.6, 0.8, 1.0], 0x8a4a1a, [0, 0.4, 0]);
@@ -815,7 +863,172 @@ function dragonFalls(k: SunKit): void {
   for (const [x, z] of [[-9.5, -9], [9.8, -8], [-9.8, -18]] as const) bush(group(k, x, z), 0, 0, 1.8, 0x1f8a3a);
 }
 
+
+// ---- ground around the lane and the distant layer, one per biome ------------------------------
+
+function groundTex(base: string, draw: (c: CanvasRenderingContext2D, r: () => number) => void, seed: number): THREE.MeshStandardMaterial {
+  const tex = canvasTexture(256, 256, (c) => {
+    c.fillStyle = base;
+    c.fillRect(0, 0, 256, 256);
+    draw(c, rng(seed));
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(0.25, 0.25);
+  return std(0xffffff, 0.95, { map: tex });
+}
+
+function speckle(colors: string[], n: number, size: number) {
+  return (c: CanvasRenderingContext2D, r: () => number) => {
+    for (let i = 0; i < n; i++) {
+      c.fillStyle = colors[Math.floor(r() * colors.length)];
+      c.beginPath();
+      c.ellipse(r() * 256, r() * 256, size * (0.5 + r()), size * (0.4 + r() * 0.6), r() * 3, 0, TAU);
+      c.fill();
+    }
+  };
+}
+
+/** Lawn replaced by the biome's own ground: a big disc under and around the hole. */
+function biomeGround(k: SunKit, number: number): void {
+  let mat: THREE.Material;
+  switch (number) {
+    case 1: mat = groundTex("#4f9a34", speckle(["#5aa83a", "#448a2c", "#6bb544"], 900, 3), 1); break;
+    case 2: mat = groundTex("#e8c46a", speckle(["#f0d080", "#dcb45a", "#f6dc98", "#d8aa4a"], 1200, 2.5), 2); break;
+    case 3: mat = groundTex("#b98a52", (c, r) => { // harbour decking planks
+      for (let y = 0; y < 256; y += 32) {
+        c.fillStyle = ["#c2925a", "#b07e48", "#c99a60"][Math.floor(r() * 3)];
+        c.fillRect(0, y, 256, 30);
+        c.fillStyle = "#7a5228";
+        c.fillRect(0, y + 30, 256, 2);
+        c.fillRect(r() * 256, y, 2, 30);
+      }
+    }, 3); break;
+    case 4: mat = groundTex("#f4a6cf", speckle(["#f8bcd9", "#ee92c2", "#ffd1e6", "#ffffff"], 700, 3), 4); break;
+    case 5: mat = groundTex("#ecd49a", speckle(["#f4e0ae", "#e0c488", "#d8d2c4", "#8a8d92"], 1100, 2.6), 5); break;
+    case 6: mat = groundTex("#b9ab96", (c, r) => { // cobbles
+      for (let y = 0; y < 256; y += 22) for (let x = 0; x < 256; x += 28) {
+        c.fillStyle = ["#c4b6a0", "#ab9c86", "#cfc2ac"][Math.floor(r() * 3)];
+        c.beginPath();
+        c.ellipse(x + ((y / 22) % 2) * 14 + 13, y + 10, 12, 9, 0, 0, TAU);
+        c.fill();
+      }
+    }, 6); break;
+    case 7: mat = groundTex("#8e949e", (c, r) => { // concrete slabs
+      speckle(["#969ca6", "#868c96", "#9ca2ac"], 600, 2)(c, r);
+      c.strokeStyle = "#6c727c";
+      c.lineWidth = 3;
+      for (let i = 0; i <= 256; i += 64) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 256); c.stroke(); c.beginPath(); c.moveTo(0, i); c.lineTo(256, i); c.stroke(); }
+    }, 7); break;
+    case 8: mat = groundTex("#6aa83e", speckle(["#74b446", "#5e9a36", "#86c050"], 800, 3), 8); break;
+    default: mat = groundTex("#6f8a4a", speckle(["#7a9450", "#8d8a7a", "#647e40", "#9a968a"], 1000, 3), 9); break;
+  }
+  const m = patch(k, 0, -9, 34, 30, mat, 0.002);
+  m.receiveShadow = true;
+}
+
+function hill(k: SunKit, x: number, z: number, rx: number, h: number, c: number): void {
+  const m = ball(k.group, 1, c, [x, GROUND_Y - 0.2, z], [rx, h, rx * 0.6]);
+  m.castShadow = false;
+}
+
+function distant(k: SunKit, number: number): void {
+  const Z = -46;
+  const r = rng(number * 7 + 3);
+  switch (number) {
+    case 1: { // strawberry fields rolling away, a red barn
+      hill(k, -30, Z, 26, 5, 0x3f9a36);
+      hill(k, 20, Z - 4, 30, 6, 0x49a83a);
+      for (let i = 0; i < 60; i++) ball(k.group, 0.45, 0xe3122f, [-40 + r() * 80, GROUND_Y + 0.6 + r() * 1.6, -34 - r() * 6], [1, 1.2, 1]);
+      const barn = group(k, -14, -38);
+      box(barn, [6, 3.6, 4], 0xc8202a, [0, 1.8, 0]);
+      gable(barn, 6.6, 2.2, 4.2, 0x8a1a20, [0, 3.6, 0]);
+      break;
+    }
+    case 2: { // golden dunes
+      for (const [x, rx, h, c] of [[-34, 24, 7, 0xe6bc5a], [-8, 26, 9, 0xf0ca6a], [22, 28, 7.5, 0xe2b654], [44, 20, 6, 0xedc666]] as const) hill(k, x, Z - 2, rx, h, c);
+      break;
+    }
+    case 3: { // sea horizon with harbour boats
+      patch(k, 0, -44, 90, 16, waterMat(0x0d6fc8, 0x084a96), 0.003);
+      for (const [x, c] of [[-18, 0xe8232b], [-4, 0xf4f4f0], [12, 0x1f5fd0], [26, 0xffb414]] as const) {
+        const b = group(k, x, -36 - r() * 4);
+        ball(b, 2.2, c, [0, 0.4, 0], [1, 0.4, 0.45]);
+        box(b, [1.6, 1.2, 1], 0xfff6e0, [0, 1.2, 0]);
+        tube(b, 0.08, 0.08, 4, 0x6b4a2a, [0.4, 2.4, 0], 6);
+      }
+      break;
+    }
+    case 4: { // candy hills and lollipops
+      for (const [x, rx, h, c] of [[-36, 22, 7, 0xff8fc4], [-12, 24, 9, 0xb98cff], [14, 22, 7, 0xffb0d4], [38, 22, 8, 0x9ad8ff]] as const) hill(k, x, Z - 2, rx, h, c);
+      for (const [x, c] of [[-24, 0xff3f7a], [-2, 0x7a4cff], [20, 0xffa020], [32, 0x3fcf6a]] as const) {
+        const g = group(k, x, -36);
+        tube(g, 0.18, 0.18, 6, 0xfff6e0, [0, 3, 0], 8);
+        const l = add(g, new THREE.CylinderGeometry(1.8, 1.8, 0.5, 28), std(c, 0.4), [0, 6.4, 0]);
+        l.rotation.x = Math.PI / 2;
+      }
+      break;
+    }
+    case 5: { // open sea to the horizon, a sail and skerries
+      patch(k, 0, -42, 95, 18, waterMat(0x0a6fc4, 0x06427f), 0.003);
+      for (const [x, s] of [[-22, 2.4], [16, 1.8], [30, 2.8]] as const) {
+        const m = add(k.group, new THREE.DodecahedronGeometry(s, 0), std(0x7d8086, 0.95), [x, GROUND_Y + s * 0.25, -34]);
+        m.scale.set(1.6, 0.6, 1);
+      }
+      const sail = group(k, -6, -36);
+      ball(sail, 2, 0xf4f4f0, [0, 0.3, 0], [1, 0.3, 0.4]);
+      const tri = new THREE.Shape();
+      tri.moveTo(0, 0); tri.lineTo(0, 4.5); tri.lineTo(2.6, 0); tri.closePath();
+      add(sail, new THREE.ShapeGeometry(tri), std(0xffffff, 0.8, { side: THREE.DoubleSide }), [0.1, 0.6, 0]);
+      break;
+    }
+    case 6: { // village roofs and a church spire
+      for (let i = 0; i < 9; i++) {
+        const x = -36 + i * 9 + r() * 2;
+        const w = 4 + r() * 2;
+        const g = group(k, x, -37 - r() * 3, (r() - 0.5) * 0.4);
+        box(g, [w, 3, w * 0.8], [0xf3d39a, 0xf7e0b0, 0xf0c8a0][i % 3], [0, 1.5, 0]);
+        gable(g, w * 1.2, w * 0.55, w * 0.95, [0xb5522a, 0xc96520, 0x9a4520][i % 3], [0, 3, 0]);
+      }
+      const ch = group(k, 4, -40);
+      box(ch, [3, 6, 3], 0xf4efe2, [0, 3, 0]);
+      cone(ch, 2.2, 4.5, 0x3a6a5a, [0, 8.2, 0], 4).rotation.y = Math.PI / 4;
+      break;
+    }
+    case 7: { // dusk-free blue sky with planets and distant launch towers
+      for (const [x, y, rr, c] of [[-26, 13, 4.5, 0xff8a2a], [24, 16, 3.2, 0x8f7cff], [36, 9, 2, 0x7fe08a]] as const) {
+        const pl = ball(k.group, rr, c, [x, y, -60]);
+        pl.castShadow = false;
+        if (c === 0xff8a2a) { const rg = ring(k.group, rr * 1.5, rr * 0.12, 0xffd27a, [x, y, -60]); rg.rotation.x = Math.PI / 2 - 0.4; }
+      }
+      for (const x of [-14, 12]) {
+        const tw = group(k, x, -38);
+        for (const [dx, dz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) box(tw, [0.18, 12, 0.18], 0xd8dde6, [dx, 6, dz]);
+        for (let y = 1.5; y < 12; y += 1.8) box(tw, [1.8, 0.12, 0.12], 0xe8232b, [0, y, 0.8]);
+      }
+      break;
+    }
+    case 8: { // the river winding away between green banks
+      const river = patch(k, 2, -40, 60, 7, waterMat(0x0f86cc, 0x075a9a), 0.003);
+      river.rotation.z = 0.08;
+      hill(k, -30, Z - 6, 26, 4, 0x3f9a3a);
+      hill(k, 30, Z - 6, 28, 4.5, 0x49a83a);
+      break;
+    }
+    default: { // mountain cliffs
+      for (let i = 0; i < 14; i++) {
+        const x = -52 + i * 8;
+        const h = 9 + r() * 9;
+        const m = add(k.group, new THREE.ConeGeometry(6 + r() * 3, h, 5), std(i % 2 ? 0x7d7468 : 0x6a6258, 0.95), [x, GROUND_Y + h / 2 - 0.5, Z - 6 - r() * 6]);
+        m.rotation.y = r() * 3;
+        cone(k.group, 2.2, h * 0.25, 0xf2f4f8, [x, GROUND_Y + h * 0.86, m.position.z], 5);
+      }
+    }
+  }
+}
+
 export function buildBiome(k: SunKit, number: number): void {
+  biomeGround(k, number);
+  distant(k, number);
   switch (number) {
     case 1: strawberryField(k); break;
     case 2: dalaDunes(k); break;

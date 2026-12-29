@@ -63,7 +63,7 @@ const DESIGN: readonly Design[] = [
     islands: [["strawberry", [[-0.8, -4.3], [0.7, -4.3], [1.1, -5.2], [0.6, -6.1], [0, -6.6], [-0.8, -6.1], [-1.1, -5.2]]]],
     route: [[0, 0], [-1.8, -5.5], [-1.5, -7.5], [0, -9.3]],
     colors: [0x32c957, 0xe72d48, 0xffcc16, 0x853dd3],
-    landmark: { kind: "chef", at: [4.6, -8.6], radius: 1.6, facing: -160 },
+    landmark: { kind: "chef", at: [3.5, -11.6], radius: 1.6, facing: -160 },
   },
   {
     id: "sun-dala-dunes",
@@ -90,7 +90,7 @@ const DESIGN: readonly Design[] = [
     ],
     route: [[0, 0], [-0.35, -4.8], [-2.15, -6.4], [-2.4, -8.1], [-0.55, -8.1], [1.15, -11.6]],
     colors: [0x17b982, 0xf27516, 0xffce00, 0xdb8a19],
-    landmark: { kind: "bee", at: [6.3, -8.4], radius: 1.5, facing: -160 },
+    landmark: { kind: "bee", at: [6.4, -12.2], radius: 1.5, facing: -160 },
   },
   {
     id: "sun-jelly-jackpot",
@@ -106,7 +106,7 @@ const DESIGN: readonly Design[] = [
     ],
     route: [[0, 0], [-1.5, -4], [-2.4, -5.9], [-3.9, -7.1], [-4.4, -8.4], [-4.6, -10.1], [-3.6, -12.4]],
     colors: [0x14b9ae, 0x732ad6, 0xff337c, 0xffac12],
-    landmark: { kind: "jelly", at: [3.9, -7.6], radius: 1.7, facing: -170 },
+    landmark: { kind: "jelly", at: [3.4, -11.0], radius: 1.7, facing: -170 },
   },
   {
     id: "sun-puffin-post",

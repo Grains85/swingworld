@@ -730,7 +730,8 @@ export class MiniGolfMode implements GameMode, HqSource {
       const roll = this.phase === "roll";
       const back = roll ? 4.5 : 4.35;
       const ground = b.state === "loop" ? 0 : b.y;
-      at.set(b.x - Math.sin(this.lead) * back, ground + (roll ? 2.7 : 2.42), b.z + Math.cos(this.lead) * back);
+      const side = !roll && h.id === "sun-rocket-ribbon" ? -3.2 : 0;
+      at.set(b.x - Math.sin(this.lead) * back + Math.cos(this.lead) * side, ground + (roll ? 2.7 : 2.42), b.z + Math.cos(this.lead) * back + Math.sin(this.lead) * side);
       look.set(b.x + Math.sin(this.lead) * (roll ? 2.7 : 3.45), ground + (roll ? 0.28 : 0.48), b.z - Math.cos(this.lead) * (roll ? 2.7 : 3.45));
       k = this.phaseT < 0.8 && this.phase === "aim" ? 3.4 : 5.5;
     }

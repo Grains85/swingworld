@@ -146,17 +146,17 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
   // (Sunshine Park: a clear midday blue sky with a few soft clouds)
   const blueTex = canvasTexture(1024, 512, (c) => {
     const g = c.createLinearGradient(0, 0, 0, 512);
-    g.addColorStop(0, "#1f78e0");
-    g.addColorStop(0.42, "#4aa3f2");
-    g.addColorStop(0.5, "#9fd0fb");
-    g.addColorStop(0.56, "#b9defc");
-    g.addColorStop(1, "#b9defc");
+    g.addColorStop(0, "#0b55c8");
+    g.addColorStop(0.4, "#1470dc");
+    g.addColorStop(0.62, "#2a86e8");
+    g.addColorStop(0.78, "#4a9cee");
+    g.addColorStop(1, "#62acf0");
     c.fillStyle = g;
     c.fillRect(0, 0, 1024, 512);
     const r = rng(77);
     for (let i = 0; i < 16; i++) {
       const x = r() * 1024;
-      const y = 120 + r() * 110;
+      const y = 250 + r() * 120;
       const s = 18 + r() * 26;
       c.fillStyle = "rgba(255,255,255,0.92)";
       for (let j = 0; j < 5; j++) {
@@ -353,7 +353,7 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
     dome.material.map = bright ? blueTex : skyTex;
   dome.material.needsUpdate = true;
   dome.material.color.setRGB(bright ? 1 : 1.25, bright ? 1 : 1.22, bright ? 1 : 1.2);
-    fog.color.setHex(bright ? 0xc4e4fa : 0xd8ca9e);
+    fog.color.setHex(bright ? 0x8cc4f2 : 0xd8ca9e);
     ground.material.color.setHex(bright ? 0xc6dc9c : 0xb9c08c);
     sun.target.position.set(cx, 0, cz);
     sun.position.copy(bright ? NOON : SUN).multiplyScalar(40).add(sun.target.position);
@@ -393,7 +393,7 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     };
     const shade = new THREE.Color();
-    scatter(tufts, TUFTS, 0.27, 5, () => 0.6 + r() * 0.8, () => shade.setHSL(0.2 + r() * 0.08, 0.5, 0.62 + r() * 0.3), false);
+    scatter(tufts, bright ? 0 : TUFTS, 0.27, 5, () => 0.6 + r() * 0.8, () => shade.setHSL(0.2 + r() * 0.08, 0.5, 0.62 + r() * 0.3), false);
     scatter(lupins, bright ? 0 : FLOWERS, 0.42, 5, () => 0.95 + r() * 0.7, () => LUPIN[Math.floor(r() * LUPIN.length)], true);
     scatter(daisies, bright ? Math.round(FLOWERS * 0.3) : FLOWERS, 0.36, 5, () => 0.8 + r() * 0.6, () => DAISY[Math.floor(r() * DAISY.length)], true);
 

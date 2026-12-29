@@ -303,9 +303,26 @@ function drawMovers(k: SunKit): void {
     if (o.style === "ferry") {
       // a little ferry built on the moving deck: hull stripe, cabin, funnel, lifebuoy
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      box(inner, [len + 0.04, 0.1, 0.4], 0x1450b8, [x, 0.2, z]);
+      // hull: dark blue sides with a white rubbing strake and a red boot stripe, bow and stern caps
+      box(inner, [len + 0.1, 0.2, 0.46], 0x123f9e, [x, 0.12, z]);
+      box(inner, [len + 0.12, 0.04, 0.48], 0xf6f6f2, [x, 0.2, z]);
+      box(inner, [len + 0.12, 0.04, 0.48], 0xd8201a, [x, 0.04, z]);
+      for (const sd of [-1, 1]) {
+        const bow = cone(inner, 0.23, 0.36, 0x123f9e, [x + sd * (len / 2 + 0.2), 0.12, z], 4);
+        bow.rotation.z = -sd * Math.PI / 2;
+        bow.rotation.y = Math.PI / 4;
+      }
       box(inner, [0.62, 0.42, 0.3], 0xfff6e0, [x - 0.2, 0.52, z]);
-      box(inner, [0.66, 0.06, 0.34], 0xe8232b, [x - 0.2, 0.76, z]);
+      box(inner, [0.7, 0.07, 0.38], 0xe8232b, [x - 0.2, 0.77, z]);
+      // wheelhouse on top of the cabin, with windows
+      box(inner, [0.34, 0.26, 0.28], 0xfff6e0, [x - 0.26, 0.93, z]);
+      box(inner, [0.28, 0.12, 0.3], 0x2a8fe0, [x - 0.26, 0.95, z]);
+      box(inner, [0.4, 0.04, 0.34], 0x1c3f8a, [x - 0.26, 1.08, z]);
+      // railings along the deck edges
+      for (const sd of [-1, 1]) {
+        box(inner, [len, 0.025, 0.025], 0xf6f6f2, [x, 0.5, z + sd * 0.2]);
+        for (let i = 0; i <= 4; i++) box(inner, [0.025, 0.2, 0.025], 0xf6f6f2, [x - len / 2 + (len * i) / 4, 0.4, z + sd * 0.2]);
+      }
       for (const dx of [-0.38, -0.2, -0.02]) box(inner, [0.1, 0.14, 0.32], 0x3fb8ff, [x + dx, 0.56, z]);
       tube(inner, 0.07, 0.08, 0.36, 0xe8232b, [x + 0.36, 0.5, z], 12);
       tube(inner, 0.075, 0.075, 0.08, 0x1c1c22, [x + 0.36, 0.7, z], 12);
