@@ -260,9 +260,9 @@ export class KidsEnchantedGarden {
       {
         const sx = 1920 * .74, sy = 1080 * .05;
         const sunLight = q.createRadialGradient(sx, sy, 0, sx, sy, 1080 * .275);
-        sunLight.addColorStop(0, "rgba(255,242,163,.92)");
-        sunLight.addColorStop(.22, "rgba(255,242,163,.72)");
-        sunLight.addColorStop(.55, "rgba(255,242,163,.34)");
+        sunLight.addColorStop(0, "rgba(255,242,163,.72)");
+        sunLight.addColorStop(.22, "rgba(255,242,163,.55)");
+        sunLight.addColorStop(.55, "rgba(255,242,163,.27)");
         sunLight.addColorStop(1, "rgba(255,242,163,0)");
         q.save(); q.globalCompositeOperation = "screen";
         q.fillStyle = sunLight; q.fillRect(0,0,1920,1080);
@@ -436,12 +436,20 @@ export class KidsEnchantedGarden {
         "float redGloss = smoothstep(0.20, 0.65, min(outgoingLight.g, outgoingLight.b));",
         "outgoingLight = mix(redBase * redShade, vec3(1.0, 0.72, 0.66), redGloss * 0.45);",
         "outgoingLight += vec3(0.10, 0.075, 0.015) * smoothstep(0.55, 0.95, redDir);",
+...(rough < 0.3 ? [
         "float redRim = pow(1.0 - abs(normalize(normal).z), 2.2) * smoothstep(-0.1, 0.7, normalize(normal).x * 0.7 + normalize(normal).y * 0.7);",
         "outgoingLight = mix(outgoingLight, vec3(1.0, 0.72, 0.28), redRim * 0.72);",
+ ] : []),
+        ...(rough === 0.32 ? [
+        "float railTop = abs(normalize(normal).y);",
+        "float railFront = abs(normalize(normal).z);",
+        "float railLight = mix(0.88, 1.08, smoothstep(0.10, 0.90, max(railTop, railFront * 0.72)));",
+        "outgoingLight = vec3(0.72, 0.012, 0.014) * railLight;",
+        ] : []),
         "#include <opaque_fragment>"
       ].join("\n"));
     };
-    m.customProgramCacheKey = () => "kids-deep-red-r16j";
+    m.customProgramCacheKey = () => rough < 0.3 ? "kids-deep-red-mushroom-r16j" : "kids-deep-red-rail-r16j";
     this.mats.set(key, m);
     return m;
   }
@@ -619,7 +627,7 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
     const cream = this.mat(0xc8c9c5, 0.32);
     cream.emissive.set(0x000000);
     const rivetWhite = this.mat(0xf4f7fa, .38);
-    const borderHighlight = new THREE.MeshBasicMaterial({ color: 0xff7965, toneMapped: false, fog: false });
+    const borderHighlight = new THREE.MeshBasicMaterial({ color: 0xe83c35, toneMapped: false, fog: false });
     for (const s of [-1, 1]) {
       const shift = (s < 0 ? 0 : 0.012) + rr(-0.006, 0.006);
       const curveAmount = [0, 0.018, -0.018][layout];
@@ -915,7 +923,7 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
     ];
     const ml = mushroomLayouts[layout].map((v) => [...v]);
     if (stop.n === 6) ml[1] = [0.975, 0.640, 0.20];
-    if (stop.n === 12) ml[0] = [0.035, 0.675, 0.225];
+    if (stop.n === 12) ml[0] = [0.045, 0.700, 0.20];
     if (stop.n === 0) ml[0] = [0.065, 0.665, 0.28];
     mushroom(ml[0][0], ml[0][1], ml[0][2], "kids-mushroom-left");
     mushroom(ml[1][0], ml[1][1], ml[1][2], "kids-mushroom-right");
@@ -1026,13 +1034,14 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
         sx.fillStyle = "#FFFFFF";
         sx.fillRect(0, k * 16, 512, 16);
       }
-      const shellMat = new THREE.MeshBasicMaterial({ color: 0xf56800, map: texture(shellTexture[0]), toneMapped: false, fog: false });
+      const shellMat = new THREE.MeshBasicMaterial({ color: stop.n === 6 ? 0xb96545 : 0xf56800, map: texture(shellTexture[0]), toneMapped: false, fog: false });
       shellMat.onBeforeCompile = (shader) => {
         shader.vertexShader = "varying vec3 vShellN;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvShellN = normal;");
         shader.fragmentShader = "varying vec3 vShellN;\n" + shader.fragmentShader.replace("#include <opaque_fragment>",
-          "vec3 shellN = normalize(vShellN);\nshellN.x *= -1.0;\nfloat shellL = dot(shellN, normalize(vec3(0.65, 0.65, 0.4)));\noutgoingLight *= mix(vec3(0.48, 0.40, 0.43), vec3(1.03), smoothstep(-0.45, 0.55, shellL));\nfloat shellRim = pow(1.0 - abs(shellN.z), 2.0) * smoothstep(-0.1, 0.7, shellN.x * 0.7 + shellN.y * 0.7);\noutgoingLight = mix(outgoingLight, vec3(1.0, 0.78, 0.30), shellRim * 0.78);\n#include <opaque_fragment>");
+          "vec3 shellN = normalize(vShellN);\nshellN.x *= -1.0;\nfloat shellL = dot(shellN, normalize(vec3(0.65, 0.65, 0.4)));\noutgoingLight *= mix(vec3(0.48, 0.40, 0.43), vec3(1.03), smoothstep(-0.45, 0.55, shellL));\nfloat shellRim = pow(1.0 - abs(shellN.z), 2.0) * smoothstep(-0.1, 0.7, shellN.x * 0.7 + shellN.y * 0.7);\n"+ (stop.n === 6 ? "outgoingLight = mix(outgoingLight, vec3(0.48, 0.20, 0.10), shellRim * 0.30);" : "outgoingLight = mix(outgoingLight, vec3(1.0, 0.78, 0.30), shellRim * 0.78);") + "\n#include <opaque_fragment>");
       };
-      shellMat.customProgramCacheKey = () => "kids-snail-orange-r16j";
+      const snailKey = stop.n === 6 ? "kids-snail-terracotta-r16j" : "kids-snail-orange-r16j";
+      shellMat.customProgramCacheKey = () => snailKey;
       const shellGeo = new THREE.SphereGeometry(1, 48, 32);
       const shell = owned(put(o, shellGeo, shellMat, -0.15, 0.91, 0, 0.88, 0.88, 0.53));
       shell.userData.noMerge = true; shell.userData.ownedMaterial = true;
@@ -1042,7 +1051,7 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
           const t = k / 80, a = t * Math.PI * 4.2, r = 0.04 + t * 0.77;
           pts.push(new THREE.Vector3(-0.15 + Math.cos(a) * r, 0.91 + Math.sin(a) * r, s * (0.54 * Math.sqrt(Math.max(0.08, 1 - (r / 0.93) ** 2)) + 0.02)));
         }
-        tubeBetween(o, pts, 0.085, 0xffb34b);
+        tubeBetween(o, pts, 0.085, stop.n === 6 ? 0xd49a78 : 0xffb34b);
       }
       // two separate eye stalks, both turned toward the target
       for (const s of [-1, 1]) {
@@ -1301,9 +1310,9 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
         o.rotation.y = -0.12;
         o.position.z = -18;
         // choose a depth where the bottom of the requested snail bounds rests on the lawn
-        o.position.z = ground(0.80, 0.625).z;
-        frameObject(o, 0.80, 0.490, 0.27);
-        const base = ground(0.80, 0.625);
+        o.position.z = ground(0.83, 0.680).z;
+        frameObject(o, 0.83, 0.560, 0.24);
+        const base = ground(0.83, 0.680);
         shadow(base, 2.9, 0.85);
       }
     }
@@ -1320,7 +1329,7 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
         }
         o.rotation.z = -0.62;
         o.position.z = -15;
-        frameObject(o, .174, .505, .190);
+        frameObject(o, .157, .490, .190);
         // rest the lowest point of the tilted can directly on the lawn
         G.updateMatrixWorld(true);
         {
@@ -1342,9 +1351,9 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
         const sp = project(spout);
         shadow(new THREE.Vector3(o.position.x + .15, 0, o.position.z), 1.6, .75);
 
-        const foot = ground(.296, .650);
+        const foot = ground(.255, .635);
         const fd = -foot.z;
-        const fx = .296, fy = Math.max(.548, sp.y + .072);
+        const fx = .255, fy = Math.max(.540, sp.y + .075);
         const flower = sub("kids-big-yellow-flower", at(fx, fy, fd), 2 * tan * fd * 0.01);
         tubeBetween(G, [foot, at(fx - .006, (fy + .705) * .5, fd).add(new THREE.Vector3(-.08, 0, 0)), at(fx, fy, fd)], .13, 0x3b922c);
         leafBetweenLocal(flower, new THREE.Vector3(0, -7.2, 0), new THREE.Vector3(-5.4, -4.0, 0), 0);
@@ -1516,10 +1525,69 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
           if (first) { mesh.userData.ownedMaterial = true; first = false; }
         }
       });
-      const leaf = o.children[0] as THREE.Mesh;
-      leaf.scale.x *= 1.65;
-      leaf.material = this.leafMats[2] ?? leaf.material;
-      frameObject(o, .115, .755, .19);
+      o.children[0].removeFromParent();
+      const genericStem = o.children[0] as THREE.Mesh;
+      genericStem.removeFromParent();
+      genericStem.geometry.dispose();
+      const bug = o.children.find((c) => !(c as THREE.Mesh).isMesh)!;
+      bug.name = "kids-stop1-ladybird-body";
+      bug.position.set(0, 0, 0);
+      bug.rotation.set(0, 0, .06);
+
+      const shape = new THREE.Shape();
+      shape.moveTo(-1.45, -.90);
+      shape.bezierCurveTo(-1.20, -.10, .10, -.05, 1.55, -.35);
+      shape.bezierCurveTo(1.20, -1.30, -.40, -1.50, -1.45, -.90);
+      const geo = new THREE.ShapeGeometry(shape, 24);
+      const mat = new THREE.MeshBasicMaterial({ color: 0x4fc536, side: THREE.DoubleSide, toneMapped: false, fog: false });
+      const leaf = owned(put(o, geo, mat, 0, 0, -.20));
+      leaf.userData.noMerge = true; leaf.userData.ownedMaterial = true;
+      tubeBetween(o, [new THREE.Vector3(-1.45, -.90, -.16), new THREE.Vector3(0, -.77, -.16), new THREE.Vector3(1.50, -.37, -.16)], .035, 0x32a32c);
+      // dew drops on the broad leaf
+      ball(o, 0xeafff5, 1.02, -.67, -.10, .075, .095, .04);
+      ball(o, 0xeafff5, -.95, -.88, -.10, .055, .070, .035);
+
+      // Size the ladybird itself; the broad leaf stays directly beneath its feet.
+      const support = o.children.filter((c) => c !== bug);
+      for (const c of support) o.remove(c);
+      o.position.copy(at(.122, .735, 10));
+      frameObject(o, .122, .735, .14);
+      for (const c of support) o.add(c);
+
+      // This close foreground character is drawn in front of the blurred corner leaves.
+      const copies = new Map<THREE.Material, THREE.Material>();
+      const uniqueMaterials = new Set<THREE.Material>();
+      o.traverse((c) => {
+        const mesh = c as THREE.Mesh;
+        if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+        mesh.userData.noMerge = true;
+        mesh.castShadow = false;
+        const original = mesh.material;
+        const unique = mesh.userData.ownedMaterial;
+        mesh.userData.ownedMaterial = false;
+        if (unique) uniqueMaterials.add(original);
+        let top = copies.get(original);
+        if (!top) {
+          top = original.clone();
+          top.onBeforeCompile = original.onBeforeCompile;
+          top.customProgramCacheKey = original.customProgramCacheKey.bind(original);
+          top.transparent = true;
+          top.depthWrite = true;
+          copies.set(original, top);
+          mesh.userData.ownedMaterial = true;
+        }
+        mesh.material = top;
+        mesh.renderOrder = bug === mesh.parent ? 42 : 40;
+      });
+      for (const original of uniqueMaterials) original.dispose();
+      // Bring the foreground group closer along the camera rays so the lawn cannot cut through it.
+      o.updateMatrixWorld(true);
+      {
+        const factor = .72;
+        const cameraLocal = new THREE.Vector3(0, 3.5, 0);
+        o.position.sub(cameraLocal).multiplyScalar(factor).add(cameraLocal);
+        o.scale.multiplyScalar(factor);
+      }
       shadow(base, 1.6, .65);
     }
 
