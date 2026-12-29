@@ -613,6 +613,7 @@ export type HqFrame = {
     totalStrokes: number;
     toPar: number;
   };
+  fade?: number;
   /** World-locked markers Unreal HQ draws on its own rendered frame (game axes, metres). */
   markers?: {
     pin?: { x: number; y: number; z: number; baseY: number; distText: string; elevText: string; elevDir: number };

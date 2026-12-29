@@ -1,5 +1,5 @@
 import { describeLandform } from "./courseLandform";
-import { buildFlyover, startFlyoverState, skipFlyover, advanceFlyover, flyoverPose, type FlyoverState } from "./flyoverPath";
+import { buildFlyover, startFlyoverState, skipFlyover, advanceFlyover, flyoverPose, flyoverFade, type FlyoverState } from "./flyoverPath";
 import { smartAimHeading } from "./smartAim";
 import { contactTurf, spinFromLaunch, stepVelocity, touchesGround } from "../../../physics/flight";
 import { CartoonBlades } from "./cartoonTurf";
@@ -1636,6 +1636,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
       lieCarryPct,
       slopeUpDeg,
       slopeRightDeg,
+      teeX: this.teeOf(this.session.activePlayerIndex).spot.x,
+      teeZ: this.teeOf(this.session.activePlayerIndex).spot.z,
+      teeCss: TEE_INFO[this.teeOf(this.session.activePlayerIndex).id].css,
     });
   }
 
@@ -3976,6 +3979,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
         toPar,
       },
       markers: this.hqMarkers(),
+      fade: Math.round(flyoverFade(this.flyover) * 1000) / 1000,
     };
   }
 
