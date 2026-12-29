@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { applyBallOffsetToCamera } from "../../core/ballOffset";
+import { spotUnderClick } from "./clickAim";
 
 /** What in the picture lies under the mouse (for shift + click, which plays the ball there). */
 
@@ -36,52 +37,13 @@ export function groundUnderPointer(
   ball: { x: number; z: number },
   opts: { ground?: number | ((x: number, z: number) => number); reach?: number; solids?: THREE.Object3D[] } = {},
 ): ClickSpot {
+  // One shared aiming function decides the spot (clickAim.spotUnderClick).
   const { ground = 0, reach = 120, solids } = opts;
   const heightAt = typeof ground === "number" ? () => ground : ground;
-  const { origin, direction } = pointerRay(event, camera).ray;
-  const p = new THREE.Vector3();
-  let far = 600;
-  let found = false;
-  if (typeof ground === "number") {
-    const t = direction.y < -1e-5 ? (ground - origin.y) / direction.y : -1;
-    if (t > 0) {
-      far = t;
-      found = true;
-    }
-  } else {
-    let last = 0;
-    for (let t = 0.5; t < 600 && !found; t += 0.5) {
-      p.copy(direction).multiplyScalar(t).add(origin);
-      if (p.y > heightAt(p.x, p.z)) {
-        last = t;
-        continue;
-      }
-      let hi = t;
-      for (let i = 0; i < 10; i++) {
-        const mid = (last + hi) / 2;
-        p.copy(direction).multiplyScalar(mid).add(origin);
-        if (p.y > heightAt(p.x, p.z)) last = mid;
-        else hi = mid;
-      }
-      far = hi;
-      found = true;
-    }
-  }
-  if (solids) {
-    const hit = firstSeen(caster, solids);
-    if (hit && (!found || hit.distance < far)) far = hit.distance;
-  }
-  p.copy(direction).multiplyScalar(far).add(origin);
-  let dx = p.x - ball.x;
-  let dz = p.z - ball.z;
-  const dist = Math.hypot(dx, dz);
-  if (dist > reach) {
-    dx *= reach / dist;
-    dz *= reach / dist;
-  }
-  const x = ball.x + dx;
-  const z = ball.z + dz;
-  return { x, y: heightAt(x, z), z };
+  const spot = spotUnderClick(event, camera, { ground, reach, surfaces: solids, ball });
+  // something standing in front of the ground means the ground it stands on
+  if (spot.onObject) return { x: spot.x, y: heightAt(spot.x, spot.z), z: spot.z };
+  return { x: spot.x, y: spot.y, z: spot.z };
 }
 
 /** In front of a goal: the spot on the ground, or, from the goal line on, the point of the goal's plane. */
