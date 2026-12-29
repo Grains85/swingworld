@@ -241,6 +241,10 @@ export function buildSunlitMeadow025(
       } else if (d <= hw + 1.5) {
         vol.fillWorldBox(x, g - 0.2, z, x + STEP, g + 0.08, z + STEP, ROUGH, CHUNK_MAT_OPAQUE, 1);
       }
+      // The castle path (x ~16..18) lies outside the fairway strip, so paint it on whatever ground is there.
+      if ((onPath || hedge) && d > hw) {
+        vol.fillWorldBox(x, g - 0.05, z, x + STEP, g + 0.16, z + STEP, onPath ? 0xd2b27a : 0x3f7a32, CHUNK_MAT_OPAQUE, 1);
+      }
     }
   }
   // 2. Sides: fine grass tufts, rounded shrubs and grouped 0.25 m flower clusters (no crate-like cubes).
@@ -587,9 +591,11 @@ export function appendSlimeKingVoxels(b: HeroVoxelSink, bx: number, baseY: numbe
         let mat: number = HM.GRASS_BRIGHT;
         if (front) {
           const ax = Math.abs(x);
-          if (fy > 6.6 && fy < 13.0 && ax > 0.7 && ax < 6.0) {
-            mat = HM.SNOW;
-            if (fy > 7.6 && fy < 11.8 && ax > 2.0 && ax < 4.6) mat = HM.OBSIDIAN;
+          if (fy > 6.2 && fy < 13.4 && ax > 0.5 && ax < 6.6) {
+            mat = HM.SNOW; // big white eyes
+            if (fy > 8.4 && fy < 11.2 && ax > 2.6 && ax < 4.4) mat = HM.OBSIDIAN; // small pupil
+          } else if (fy > 2.2 && fy < 6.0 && ax < 6.2) {
+            mat = HM.SNOW; // lighter face below the eyes
           } else if (fy > 3.2 && fy < 5.0 && ax < 3.2) {
             mat = HM.OBSIDIAN;
           } else if (fy > 4.6 && fy < 6.2 && ax >= 3.0 && ax < 4.8) {
@@ -598,11 +604,9 @@ export function appendSlimeKingVoxels(b: HeroVoxelSink, bx: number, baseY: numbe
             mat = HM.OBSIDIAN;
           }
           // dark outline around the face: ring around the eyes and a line under the mouth
-          if (mat === HM.GRASS_BRIGHT) {
-            const eyeRing = fy > 5.9 && fy < 13.7 && ax > 0.2 && ax < 6.7 && !(fy > 6.6 && fy < 13.0 && ax < 6.0);
-            const mouthUnder = fy > 2.5 && fy < 3.2 && ax < 4.0;
-            if (eyeRing || mouthUnder) mat = HM.OBSIDIAN;
-          }
+          if (fy > 3.4 && fy < 4.6 && ax < 2.6) mat = HM.OBSIDIAN; // small mouth
+          // cloak edges showing at the front sides
+          if (mat === HM.GRASS_BRIGHT && ax > hw * 0.62 && fy < 9.0) mat = 24;
         }
         const face = front && mat !== HM.GRASS_BRIGHT;
         // Royal cloak on the back and lower sides so the king reads as a dressed character, not a green blob.

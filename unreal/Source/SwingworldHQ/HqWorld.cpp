@@ -390,8 +390,9 @@ void AHqWorld::Hear(const FString& Text)
 			const double CapFps = FpsTime > 0.0 ? (double)FpsFrames / FpsTime : 0.0;
 			static IConsoleVariable* MaxFpsCVar = IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"));
 			static IConsoleVariable* VSyncCVar = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync"));
-			UE_LOG(LogHq, Display, TEXT("CAPTURE_FPS: %.1f over %d frames file=%s tMaxFPS=%.0f vsync=%d"), CapFps, FpsFrames, *File,
-				MaxFpsCVar ? MaxFpsCVar->GetFloat() : -1.f, VSyncCVar ? VSyncCVar->GetInt() : -1);
+			UE_LOG(LogHq, Display, TEXT("CAPTURE_FPS: %.1f over %d frames file=%s tMaxFPS=%.0f vsync=%d Game=%.2fms Render=%.2fms GPU=%.2fms"), CapFps, FpsFrames, *File,
+				MaxFpsCVar ? MaxFpsCVar->GetFloat() : -1.f, VSyncCVar ? VSyncCVar->GetInt() : -1,
+				FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
 			FpsTime = 0.0;
 			FpsFrames = 0;
 		}

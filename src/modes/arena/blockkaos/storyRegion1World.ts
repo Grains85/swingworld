@@ -1030,20 +1030,16 @@ function emitHeightfieldRing(
       } else if (h >= 94) {
         topHex = 0xeef3f8; // snow caps stay
       } else if (h >= 64) {
-        topHex = 0x9a9286; // warm grey stone, not cyan
+        topHex = 0x9c958a; // one stone tone
       } else if (h >= 42) {
-        topHex = 0x8a8478;
+        topHex = 0x9c958a;
       } else {
         const f = noise2D(wx * 0.025, wz * 0.025, 521);
         topHex = f > 0.5 ? 0x468f5c : 0x3b7f52;
       }
 
       // Distant peaks: calm horizontal rock strata (bands every ~12 m) instead of an empty white face
-      if (h >= 42 && !inVolcano && !inDesert) {
-        const band = Math.floor((h + noise2D(wx * 0.012, wz * 0.012, 77) * 9) / 12) % 3;
-        if (band === 0) topHex = h >= 94 ? 0xdfe6ee : h >= 64 ? 0x8c8478 : 0x7d776c;
-        else if (band === 1) topHex = h >= 94 ? 0xf4f7fb : h >= 64 ? 0xa9a193 : 0x9a9386;
-      }
+      // Story ch1: no horizontal strata bands; one stone tone, snow only on the caps.
       const [tr, tg, tb] = varyHexColor(topHex, ix, Math.round(h), iz, h >= 42 ? 4 : 10, 3);
       // Top face (+Y)
       const aoT = maxDrop > step * 2 ? 236 : 255;
@@ -1068,8 +1064,7 @@ function emitHeightfieldRing(
                 : h >= 64
                   ? 0x8e877b
                   : 0x7f796e;
-          const sideBand = h >= 42 && !inVolcano && !inDesert && Math.floor((nbH + span * 0.5 + noise2D(wx * 0.012, wz * 0.012, 77) * 9) / 12) % 3 === 0;
-          const [sr, sg, sb] = varyHexColor(sideBand ? 0x6f695f : sideHex, ix + dir, Math.round(h), iz, h >= 42 ? 4 : 12, 3);
+          const [sr, sg, sb] = varyHexColor(sideHex, ix + dir, Math.round(h), iz, h >= 42 ? 3 : 8, 3);
           st.push(
             wx + ox,
             nbH + span * 0.5,

@@ -595,7 +595,9 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 			// M_VoxelGrass replaces vertex colour with emerald and stamps a +-9% per-0.5 m block tone (lawn grid);
 			// story lawns keep their own warm vertex colours on the soft-seam material instead.
 			UMaterialInterface* StoryWaterMat = bStoryChunks ? ChunkVtxMat : ChunkWaterMat;
-			UMaterialInterface* StoryGrassMat = bStoryChunks && FarChunkMat ? FarChunkMat : VoxelGrassMat;
+			// Story lawn uses the same M_VoxelGrass as the Bomb L01 lawn (saturated green). The soft-seam
+			// vertex material made it dull olive and showed the block grid more.
+			UMaterialInterface* StoryGrassMat = VoxelGrassMat;
 			UMaterialInterface* SecMats[5] = { (bIsFarOrCoarse && FarChunkMat) ? FarChunkMat : ChunkVtxMat, StoryWaterMat, ChunkGlowMat, StoryGrassMat, VoxelPathMat };
 			for (int32 B = 0; B < 5; B++)
 			{
