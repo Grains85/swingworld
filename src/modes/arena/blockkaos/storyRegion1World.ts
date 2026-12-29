@@ -1323,7 +1323,7 @@ function buildDestructibleTargetsAndBoss(b: VoxelBuilder): void {
   // Extra destructible target stacks along valley & keep for rich blockkaos smashing
   for (const [tx, tz] of [
     [-8, -43], [16, -43], [-28, -148], [-12, -148],
-    [4, -270], [32, -270], [6, -278], [30, -278],
+    [-4, -262], [42, -262], [-6, -270], [44, -270],
   ]) {
     const ty = region1GroundY(tx, tz);
     for (let dy = 0; dy < 4; dy++) {
@@ -1504,9 +1504,9 @@ export function buildRegion1StoryStage(stageIndex: number): VoxelSceneSpec {
   b.addMob(MobKind.VILLAGER, -3, region1GroundY(-3, -55), -55, { patrolR: 2.5, scale: 1.15 });
   b.addMob(MobKind.VILLAGER, 11, region1GroundY(11, -61), -61, { patrolR: 3.0, scale: 1.15 });
   b.addMob(MobKind.VILLAGER, 3, region1GroundY(3, -68), -68, { patrolR: 2.5, scale: 1.1 });
-  b.addMob(MobKind.SLIME, 11, 20.0, -264, { patrolR: 3.0, scale: 1.35 });
-  b.addMob(MobKind.SLIME, 25, 20.0, -264, { patrolR: 3.0, scale: 1.35 });
-  b.addMob(MobKind.SLIME, 18, 20.0, -274, { patrolR: 2.5, scale: 1.45 });
+  b.addMob(MobKind.SLIME, -6, 20.0, -258, { patrolR: 3.0, scale: 1.35 });
+  b.addMob(MobKind.SLIME, 43, 20.0, -258, { patrolR: 3.0, scale: 1.35 });
+  b.addMob(MobKind.SLIME, 44, 20.0, -252, { patrolR: 2.5, scale: 1.45 });
   // Cheering villagers for Unreal (mob channel): parked below the world until their place is cleared, then they jump.
   for (const [vx, vz] of [[-1.2, -24], [-3.4, -28], [9.2, -24], [11.4, -28], [1.0, -21], [7.2, -21]]) b.addMob(MobKind.VILLAGER, vx, -300, vz, { patrolR: 0, scale: 1.6 });
   for (const [vx, vz] of [[-23, -143], [-17, -145], [-22.5, -156], [-17.5, -158], [-20, -140]]) b.addMob(MobKind.VILLAGER, vx, -300, vz, { patrolR: 0, scale: 1.6 });

@@ -1901,7 +1901,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       // instance colour multiplies the grass palette colour (0x5ad442); compensate so the body renders as lime (180,235,70)
       const base = new THREE.Color(0x5ad442);
       const want = new THREE.Color().setRGB(180 / 255, 235 / 255, 70 / 255, THREE.SRGBColorSpace);
-      const lime = new THREE.Color(want.r / base.r, want.g / base.g, want.b / base.b);
+      const lime = new THREE.Color((want.r / base.r) * 1.25, (want.g / base.g) * 1.22, (want.b / base.b) * 1.2);
       let tinted = false;
       for (const [vIdx, k] of bossMesh.voxelToInst) {
         if (this.spec.voxels[vIdx]?.tag === 'p3-boss') { bossMesh.mesh.setColorAt(k, lime); tinted = true; }

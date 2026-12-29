@@ -591,6 +591,12 @@ export function appendSlimeKingVoxels(b: HeroVoxelSink, bx: number, baseY: numbe
           } else if (fy > 5.6 && fy < 6.8 && ax >= 4.4 && ax < 5.6) {
             mat = HM.OBSIDIAN;
           }
+          // dark outline around the face: ring around the eyes and a line under the mouth
+          if (mat === HM.GRASS_BRIGHT) {
+            const eyeRing = fy > 5.9 && fy < 13.7 && ax > 0.2 && ax < 6.7 && !(fy > 6.6 && fy < 13.0 && ax < 6.0);
+            const mouthUnder = fy > 2.5 && fy < 3.2 && ax < 4.0;
+            if (eyeRing || mouthUnder) mat = HM.OBSIDIAN;
+          }
         }
         const face = front && mat !== HM.GRASS_BRIGHT;
         b.add(bx + x, baseY + fy, bz + z + (face ? S * 0.3 : 0), S * 0.99, S * 0.99, S * 0.99, mat, HF_DESTR | HF_BOSS, "p3-boss");
@@ -611,11 +617,11 @@ export function appendSlimeKingVoxels(b: HeroVoxelSink, bx: number, baseY: numbe
   }
   // ONE connected gold crown: solid band seated into the head top + 5 prongs growing out of the band
   const kTop = radiusAt(bodyTop - 1.2);
-  const cRx = R0 * kTop * 0.92;
-  const cRz = D0 * kTop * 0.92;
+  const cRx = R0 * kTop * 1.15;
+  const cRz = D0 * kTop * 1.15;
   const cy0 = baseY + bodyTop - 1.4;
   const C = 0.5;
-  const bandH = 2.0;
+  const bandH = 2.6;
   for (let y = 0; y < bandH; y += C) {
     for (let x = -cRx - C; x <= cRx + C; x += C) {
       for (let z = -cRz - C; z <= cRz + C; z += C) {
@@ -629,7 +635,7 @@ export function appendSlimeKingVoxels(b: HeroVoxelSink, bx: number, baseY: numbe
   for (const ang of prongAngles) {
     const px = Math.sin(ang) * cRx * 0.98;
     const pz = Math.cos(ang) * cRz * 0.98;
-    const ph = ang === 0 ? 3.4 : Math.abs(ang) < 1 ? 2.4 : 2.9;
+    const ph = ang === 0 ? 5.0 : Math.abs(ang) < 1 ? 3.6 : 4.3;
     for (let y = bandH - C; y < bandH + ph; y += C) {
       const taper = 0.75 - 0.45 * ((y - bandH) / ph);
       const w = Math.max(C, taper);
