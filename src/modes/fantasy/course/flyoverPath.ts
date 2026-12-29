@@ -2136,8 +2136,11 @@ function buildPlannedFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
         if (prof.time[mid] <= t) lo = mid; else hi = mid;
       }
       const spanT = prof.time[hi] - prof.time[lo] || 1;
-      const u = (t - prof.time[lo]) / spanT;
-      return Math.min(len, (lo + u) * step);
+      // Constant acceleration inside the segment, so speed is continuous across knots.
+      const tau = t - prof.time[lo];
+      const va = prof.v[lo], vb = prof.v[hi];
+      const acc = (vb - va) / spanT;
+      return Math.min(len, lo * step + va * tau + 0.5 * acc * tau * tau);
     };
     const d0 = flight.dir[flight.dir.length - 1];
     const d1 = dirOf(start);
