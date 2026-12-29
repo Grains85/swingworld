@@ -1077,7 +1077,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     c.width = 64;
     c.height = 64;
     const g = c.getContext("2d");
-    if (!g) return null;
+    if (!g || typeof g.strokeRect !== "function") return null;
     g.fillStyle = "#f4f4f4";
     g.fillRect(0, 0, 64, 64);
     for (let y = 0; y < 64; y += 4) {
@@ -1116,7 +1116,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const hor = new THREE.Color(horizonHex);
     const mid = top.clone().lerp(hor, 0.45);
     const warm = hor.clone().lerp(new THREE.Color(0xfff2d6), 0.32);
-    const grad = g.createLinearGradient(0, 0, 0, 256);
+    const grad = typeof g.createLinearGradient === "function" ? g.createLinearGradient(0, 0, 0, 256) : null;
+    if (!grad || typeof grad.addColorStop !== "function") return;
     grad.addColorStop(0.0, "#" + top.getHexString());
     grad.addColorStop(0.32, "#" + mid.getHexString());
     grad.addColorStop(0.47, "#" + hor.getHexString());
