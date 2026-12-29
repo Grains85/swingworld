@@ -67,20 +67,36 @@ function kidsGardenBackdropsPlugin(): Plugin {
     }
     return JSON.stringify(out);
   };
+  const toyIndex = (theme: string): string => {
+    const file = path.resolve(process.cwd(), "public/kids", theme, "stage.webp");
+    if (!fs.existsSync(file)) return "{}";
+    if (fs.statSync(file).size >= 3_000_000) {
+      console.warn("Skipping kids " + theme + " backdrop: it must be smaller than 3 MB");
+      return "{}";
+    }
+    return JSON.stringify({ file: "stage.webp", laneIncluded: true });
+  };
   let isBuild = false;
   return {
     name: "kids-garden-backdrops",
     configResolved(config) { isBuild = config.command === "build"; },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        if ((req.url || "").split("?")[0] !== "/kids/garden/index.json") { next(); return; }
+        const url = (req.url || "").split("?")[0];
+        const toy = /^\/kids\/(robot|crystal|bullseye)\/index\.json$/.exec(url);
+        if (url !== "/kids/garden/index.json" && !toy) { next(); return; }
         res.setHeader("Content-Type", "application/json");
         res.setHeader("Cache-Control", "no-cache");
-        res.end(index());
+        res.end(toy ? toyIndex(toy[1]) : index());
       });
     },
     generateBundle() {
-      if (isBuild) this.emitFile({ type: "asset", fileName: "kids/garden/index.json", source: index() });
+      if (isBuild) {
+        this.emitFile({ type: "asset", fileName: "kids/garden/index.json", source: index() });
+        for (const theme of ["robot", "crystal", "bullseye"]) {
+          this.emitFile({ type: "asset", fileName: "kids/" + theme + "/index.json", source: toyIndex(theme) });
+        }
+      }
     },
   };
 }

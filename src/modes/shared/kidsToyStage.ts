@@ -59,6 +59,8 @@ export class KidsToyStage {
   private aimedAt = -1;
   private disposed = false;
   readonly theme: ToyTheme;
+  private renderedBackdrop: THREE.Mesh | null = null;
+  private renderedTexture: THREE.Texture | null = null;
 
   constructor(theme: ToyTheme) {
     this.theme = theme;
@@ -70,6 +72,65 @@ export class KidsToyStage {
     this.scene.userData.__aaaPost = post;
     window.addEventListener(KIDS_RESULT_EVENT, this.onResult);
     window.addEventListener("pointerdown", this.onPointer, true);
+    void this.loadRenderedBackdrop();
+  }
+
+  private async loadRenderedBackdrop(): Promise<void> {
+    const base = (import.meta.env?.BASE_URL || "/") + "kids/" + this.theme + "/";
+    let url = "";
+    try {
+      const r = await fetch(base + "index.json", { cache: "no-cache" });
+      if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) return;
+      const info = await r.json() as { file?: string; laneIncluded?: boolean };
+      if (info?.file !== "stage.webp" || this.disposed) return;
+      const response = await fetch(base + info.file);
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const blob = await response.blob();
+      if (blob.size >= 3_000_000) throw new Error("image must be smaller than 3 MB");
+      if (this.disposed) return;
+      url = URL.createObjectURL(blob);
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      if (this.disposed) return;
+      const texture = new THREE.Texture(image);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.repeat.set(1, 1);
+      texture.needsUpdate = true;
+      this.renderedTexture = texture;
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+        map: texture, toneMapped: false, fog: false, depthWrite: false, depthTest: false,
+      }));
+      mesh.name = "kids-" + this.theme + "-rendered-backdrop";
+      mesh.userData.laneIncluded = true;
+      mesh.frustumCulled = false;
+      mesh.raycast = () => {};
+      mesh.renderOrder = -1000;
+      this.renderedBackdrop = mesh;
+      this.scene.add(mesh);
+    } catch (error) {
+      if (!this.disposed) console.warn("Kids " + this.theme + " backdrop could not be loaded", error);
+    } finally {
+      if (url) URL.revokeObjectURL(url);
+    }
+  }
+
+  private applyRenderedBackdrop(): void {
+    const mesh = this.renderedBackdrop, texture = this.renderedTexture;
+    if (!mesh || !texture) return;
+    const image = texture.image as HTMLImageElement;
+    const ia = image.naturalWidth / image.naturalHeight;
+    const aspect = this.camera.aspect;
+    if (aspect > ia) { const k = ia / aspect; texture.repeat.set(1, k); texture.offset.set(0, (1 - k) / 2); }
+    else { const k = aspect / ia; texture.repeat.set(k, 1); texture.offset.set((1 - k) / 2, 0); }
+    const depth = 180;
+    mesh.position.copy(this.camera.localToWorld(new THREE.Vector3(0, 0, -depth)));
+    mesh.quaternion.copy(this.camera.quaternion);
+    mesh.scale.set(this.unit(depth) * aspect, this.unit(depth), 1);
+    const keep = new Set<THREE.Object3D>([
+      this.hero, this.cheer, this.ball, this.guides, this.aimMark, this.heroShadow, this.ballShadow, this.reward,
+    ]);
+    for (const child of this.world.children) if (!keep.has(child)) child.visible = false;
   }
 
   private readonly onResult = (e: Event): void => {
@@ -336,6 +397,7 @@ export class KidsToyStage {
 
   private tree(p: THREE.Object3D, x: number, y: number, h: number, color: number): void {
     const g = this.stand(p, x, y, 3, h);
+    g.name = "kids-tree";
     this.shadow(g, 0, 0, 1.0, .7);
     this.mesh(g, "cyl", 0xb8773d, 0, .8, 0, .20, 1.6, .20);
     this.mesh(g, "sphere", color, 0, 2.0, 0, 1.0, 1.05, .85);
@@ -348,6 +410,7 @@ export class KidsToyStage {
 
   private flower(p: THREE.Object3D, x: number, y: number, h: number, color: number): void {
     const g = this.stand(p, x, y, 2, h);
+    g.name = "kids-flower";
     this.shadow(g, 0, 0, .65, .4);
     this.tube(g, [new THREE.Vector3(0, 0, 0), new THREE.Vector3(-.08, .7, 0), new THREE.Vector3(0, 1.35, 0)], .07, 0x219b38);
     const l = this.mesh(g, "sphere", 0x28a83e, -.28, .52, 0, .40, .15, .12); l.rotation.z = -.5;
@@ -483,6 +546,7 @@ export class KidsToyStage {
     g.position.z = -100;
     g.userData.ownGeometry = true;
     g.renderOrder = -10;
+    g.name = "kids-toy-ground-and-lane";
     this.world.add(g);
 
     // low, separate toy bricks follow both edges and lead the eye to the target
@@ -527,7 +591,7 @@ export class KidsToyStage {
     ]) {
       const depth = 75;
       const pos = this.at(.5 + x / (2 * 65 * Math.tan(THREE.MathUtils.degToRad(25)) * this.camera.aspect / 75 * 75), .43, depth);
-      this.mesh(w, "sphere", c, pos.x, y - 3, pos.z, sx, sy, 12);
+      this.mesh(w, "sphere", c, pos.x, y - 3, pos.z, sx, sy, 12).name = "kids-hill";
     }
     this.tree(w, .075, .49, .25, 0x19a66b);
     this.tree(w, .275, .475, .15, 0x29b85c);
@@ -539,6 +603,7 @@ export class KidsToyStage {
     // big clockwork gears on the left
     {
       const g = this.stand(w, .155, .625, 4.5, .36 * 19 / 29);
+      g.name = "kids-clockwork-gears";
       this.shadow(g, 0, .1, 2.4, 1.0);
       this.mesh(g, "box", 0x347ee8, 0, .20, -.1, 3.4, .4, 1.25);
       this.mesh(g, "box", 0x347ee8, 0, 1.25, -.38, .55, 2.1, .45);
@@ -549,6 +614,7 @@ export class KidsToyStage {
     // tower of toy blocks and a rainbow arch on the right
     {
       const g = this.stand(w, .855, .61, 4.6, .35 * 22 / 32);
+      g.name = "kids-block-tower-rainbow";
       this.shadow(g, 0, 0, 2.3, 1.0);
       const rainbow = [0xf34f5b, 0xffa52d, 0xffdc42, 0x27bdb3, 0x427fe5];
       rainbow.forEach((c, i) => {
@@ -568,6 +634,7 @@ export class KidsToyStage {
       [.265, .49, .085, 0xf45e83, 0xb83d70],
     ]) {
       const g = this.stand(w, x, y, 3.25, h);
+      g.name = "kids-background-robot";
       this.shadow(g, 0, 0, 1, .65);
       const r = this.robot(g, body, accent);
       const phase = x * 10;
@@ -576,6 +643,7 @@ export class KidsToyStage {
     // foreground play groups
     {
       const g = this.stand(w, .112, .895, 2.5, .185);
+      g.name = "kids-foreground-blocks-left";
       this.shadow(g, 0, 0, 2.1, 1.1);
       this.block(g, 0x347fe5, -.55, 0, 0, 1.65, 3, .22);
       this.block(g, 0xffc928, 1.15, 0, .30, 1.25, 0, -.15);
@@ -583,6 +651,7 @@ export class KidsToyStage {
     }
     {
       const g = this.stand(w, .845, .855, 2.5, .21);
+      g.name = "kids-foreground-robot";
       this.shadow(g, 0, 0, 1.8, 1);
       const r = this.robot(g, 0x20b9c7, 0x276fd0, true);
       r.scale.setScalar(.77);
@@ -591,12 +660,14 @@ export class KidsToyStage {
     }
     {
       const g = this.stand(w, .735, .66, 1.8, .12);
+      g.name = "kids-blocks-right";
       this.shadow(g, 0, 0, 1.1, .7);
       this.block(g, 0xff8a32, -.35, 0, 0, 1.0, 0, .2);
       this.block(g, 0x26b8b0, .70, 0, .15, .78, 2, -.2);
     }
     {
       const g = this.stand(w, .275, .68, 1.6, .105);
+      g.name = "kids-block-left";
       this.shadow(g, 0, 0, 1, .6);
       this.block(g, 0x9a5ce5, 0, 0, 0, 1.1, 0, .18);
     }
@@ -605,6 +676,7 @@ export class KidsToyStage {
     // small blocks in the near right foreground
     {
       const g = this.stand(w, .935, .925, 2, .13);
+      g.name = "kids-foreground-block-right";
       this.shadow(g, 0, 0, .9, .6);
       this.block(g, 0xf34f69, 0, 0, 0, 1.45, 2, -.18);
     }
@@ -865,6 +937,7 @@ export class KidsToyStage {
     };
     const cliff = (x: number, base: number, depth: number, width: number, height: number, seed: number, palette: readonly number[] = sand, tilt = 0): THREE.Group => {
       const g = frame(x, base, depth);
+      g.name = "kids-crater-wall";
       g.rotateZ(tilt);
       const dx = width / 2;
       // uneven sandstone terraces with grass growing along the sunny top
@@ -906,6 +979,7 @@ export class KidsToyStage {
         const x = X(xx);
         const swapped = s > 0 ? (kind === "cyan" ? "magenta" : "cyan") : kind;
         const g = this.stand(w, x, yy, 2, hh);
+        g.name = "kids-crystal-cluster";
         this.shadow(g, 0, 0, 1.05, .55);
         this.mesh(g, "sphere", s < 0 ? 0xd99d62 : 0xe1a96d, 0, .05, 0, 1.12, .22, .65);
         this.gem(g, swapped, 0, 0, 0, .43, 2);
@@ -920,6 +994,7 @@ export class KidsToyStage {
     // a small waterfall on the distant right-hand rim
     {
       const fall = frame(.675, .475, 55);
+      fall.name = "kids-waterfall";
       this.mesh(fall, "box", 0x55cce3, 0, .055, 0, .026, .12, .008, "flat");
       for (const dx of [-.007, .006]) this.mesh(fall, "box", 0xb5e8e8, dx, .055, .006, .004, .115, .004, "flat");
       this.mesh(fall, "sphere", 0x35bfd7, 0, -.008, .02, .045, .012, .015, "flat");
@@ -931,6 +1006,7 @@ export class KidsToyStage {
       [.29, .36, .025, "magenta"], [.70, .34, .026, "cyan"],
     ] as const) {
       const g = frame(x, y, 22);
+      g.name = "kids-floating-crystal";
       this.gem(g, kind, 0, 0, 0, size * .32, size);
       const base = g.position.clone();
       this.animations.push((t) => {
@@ -1121,6 +1197,7 @@ export class KidsToyStage {
     }
     this.ballShadow.visible = this.ball.visible && state.flight === null;
 
+    this.applyRenderedBackdrop();
     const mapping = renderer.toneMapping;
     const target = renderer.getRenderTarget();
     renderer.toneMapping = THREE.NoToneMapping;
@@ -1160,6 +1237,14 @@ export class KidsToyStage {
   dispose(): void {
     if (this.disposed) return;
     this.clearWorld();
+    if (this.renderedBackdrop) {
+      this.renderedBackdrop.removeFromParent();
+      this.renderedBackdrop.geometry.dispose();
+      (this.renderedBackdrop.material as THREE.Material).dispose();
+    }
+    this.renderedTexture?.dispose();
+    this.renderedBackdrop = null;
+    this.renderedTexture = null;
     this.disposed = true;
     window.removeEventListener(KIDS_RESULT_EVENT, this.onResult);
     window.removeEventListener("pointerdown", this.onPointer, true);
