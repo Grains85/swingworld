@@ -1863,9 +1863,9 @@ export class GardenAdventureMode implements GameMode {
       sc.width = sc.height = 128;
       const sx = sc.getContext("2d")!;
       const grad = sx.createRadialGradient(64, 64, 2, 64, 64, 64);
-      grad.addColorStop(0, "rgba(5,30,18,.82)");
-      grad.addColorStop(0.5, "rgba(5,30,18,.50)");
-      grad.addColorStop(1, "rgba(5,30,18,0)");
+      grad.addColorStop(0, "rgba(12,48,30,.48)");
+      grad.addColorStop(0.5, "rgba(12,48,30,.26)");
+      grad.addColorStop(1, "rgba(12,48,30,0)");
       sx.fillStyle = grad; sx.fillRect(0, 0, 128, 128);
       (sh.material as THREE.MeshBasicMaterial).dispose();
       sh.material = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false, toneMapped: false, fog: false });
@@ -1890,9 +1890,9 @@ export class GardenAdventureMode implements GameMode {
     this.kidsRim.target.position.copy(p).add(new THREE.Vector3(0, jump ? 1.5 : 4, 0));
     this.kidsRim.target.updateMatrixWorld();
     if (this.kidsShadow && lead && on) {
-      this.kidsShadow.position.copy(p).addScaledVector(right, -0.48).addScaledVector(fwd, -0.30);
+      this.kidsShadow.position.copy(p).addScaledVector(right, -0.18).addScaledVector(fwd, -0.05);
       this.kidsShadow.position.y = p.y + 0.025;
-      this.kidsShadow.scale.set(1.85 * lead.group.scale.x / 1.4, 1.25 * lead.group.scale.x / 1.4, 1);
+      this.kidsShadow.scale.set(1.45 * lead.group.scale.x / 1.4, 0.85 * lead.group.scale.x / 1.4, 1);
     }
   }
 
@@ -2055,7 +2055,7 @@ export class GardenAdventureMode implements GameMode {
           }
           const saved = this.kidsLightSaved.get(l)!;
           if ((l as THREE.DirectionalLight).isDirectionalLight) {
-            l.color.set(0xffffff);
+            l.color.set(0xfff1ad);
             l.intensity = saved.intensity * 0.95;
             // R15: warm light from the upper right, with soft shadows
             const dl = l as THREE.DirectionalLight;

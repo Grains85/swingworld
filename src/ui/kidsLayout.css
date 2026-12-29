@@ -1439,3 +1439,41 @@ body.kph-on[data-profile="kids"].kids-balldata-open .gf-frame .shot-stats:empty:
   content: "Ingen balldata ännu. Slå ett slag!";
   display: block; color: #fff; font: 700 2.4vh/1.4 var(--kids-font, sans-serif);
 }
+
+
+/* R16i: picture-only instructions and separate progress faces in the kids Garden. */
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal {
+  top: 3.5vh; height: 7vh; width: auto; min-width: 0; max-width: none;
+  padding: 0; gap: 0; border: 0; background: none; box-shadow: none; border-radius: 0;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal-ico {
+  width: 27vh; height: 7vh; flex: 0 0 27vh; gap: 3vh; justify-content: center;
+  filter: drop-shadow(0 .3vh .35vh rgba(16,33,29,.35));
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-pic-part {
+  width: 7vh; height: 7vh; flex: 0 0 7vh;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-pic-arrow {
+  display: inline-flex; width: 7vh; height: 7vh; flex: 0 0 7vh;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal-txt { display: none; }
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog {
+  top: 4.25vh; right: 3vh; height: 5.5vh; min-width: 0; padding: 0; gap: 1.2vh;
+  background: none; border: 0; border-radius: 0; box-shadow: none;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog .kph-slot {
+  display: inline-flex; width: 5.5vh; height: 5.5vh; min-width: 0; min-height: 0;
+  flex: 0 0 5.5vh; background: none; box-shadow: none; border-radius: 0;
+  filter: drop-shadow(0 .25vh .3vh rgba(16,33,29,.3));
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog .kph-slot.on {
+  filter: drop-shadow(0 0 .5vh rgba(255,230,120,.65));
+}
+body.kph-celebrating[data-profile="kids"][data-mode-kind="minigame"][data-mode="garden-adventure"] .topbar > button[data-back] {
+  opacity: .65 !important; transition: opacity .15s;
+}
+
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog .kph-slot.on,
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog .kph-slot.earned {
+  background: none; box-shadow: none; animation: none;
+}

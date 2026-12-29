@@ -59,6 +59,33 @@ function svg(name: IconName, filled = true): string {
 type ModeSpec = { icon: IconName; goal: string; progress: IconName; slots: number; ring?: [number, number, number]; praise: string };
 
 // One table: game id -> goal icon, short Swedish goal (max 3 words), progress icon, progress count, target ring [x, y, px], praise.
+
+/** Picture-only Garden instructions and progress. */
+function gardenPicture(kind: "ball" | "arrow" | "zombie"): string {
+  const open = '<svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true">';
+  if (kind === "ball") return open +
+    '<circle cx="50" cy="50" r="43" fill="#FFFFFF" stroke="#302052" stroke-width="4"/>' +
+    '<circle cx="35" cy="33" r="5" fill="#DCE5E8"/><circle cx="55" cy="29" r="5" fill="#DCE5E8"/>' +
+    '<circle cx="68" cy="45" r="5" fill="#DCE5E8"/><circle cx="47" cy="51" r="5" fill="#DCE5E8"/>' +
+    '<circle cx="28" cy="57" r="5" fill="#DCE5E8"/><circle cx="60" cy="69" r="5" fill="#DCE5E8"/></svg>';
+  if (kind === "arrow") return open +
+    '<path d="M8 35H54V14L94 50L54 86V65H8Z" fill="#FFD438" stroke="#FFFFFF" stroke-width="7" stroke-linejoin="round"/>' +
+    '<path d="M8 35H54V14L94 50L54 86V65H8Z" fill="none" stroke="#302052" stroke-width="3" stroke-linejoin="round"/></svg>';
+  return open + gardenFace(true, true) + "</svg>";
+}
+function gardenFace(on: boolean, target = false): string {
+  const face = on ? "#79DC87" : "#399F79";
+  return '<path d="M17 45C17 18 32 8 50 8S83 18 83 45V72C83 88 70 94 50 94S17 88 17 72Z" fill="' + face + '" stroke="#FFFFFF" stroke-width="9" stroke-linejoin="round"/>' +
+    '<path d="M17 45C17 18 32 8 50 8S83 18 83 45V72C83 88 70 94 50 94S17 88 17 72Z" fill="none" stroke="#302052" stroke-width="3" stroke-linejoin="round"/>' +
+    '<circle cx="36" cy="32" r="10" fill="#FFFFFF" stroke="#302052" stroke-width="3"/><circle cx="64" cy="32" r="10" fill="#FFFFFF" stroke="#302052" stroke-width="3"/>' +
+    '<circle cx="37" cy="33" r="4.5" fill="#302052"/><circle cx="63" cy="33" r="4.5" fill="#302052"/>' +
+    '<path d="M35 47Q50 59 65 47" fill="none" stroke="#302052" stroke-width="4" stroke-linecap="round"/>' +
+    (target
+      ? '<circle cx="50" cy="75" r="16" fill="#FFCB29" stroke="#302052" stroke-width="3"/><circle cx="50" cy="75" r="10" fill="#FFFDF2"/><circle cx="50" cy="75" r="5" fill="#F23B42"/>'
+      : (on ? '<path d="M50 60l4.6 9.2 10.2 1.5-7.4 7.2 1.8 10.1L50 83.2 40.8 88l1.8-10.1-7.4-7.2 10.2-1.5Z" fill="#FFD438" stroke="#FFFFFF" stroke-width="2.5" stroke-linejoin="round"/>'
+            : '<circle cx="29" cy="45" r="6" fill="#6CD4A0"/><circle cx="71" cy="45" r="6" fill="#6CD4A0"/>'));
+}
+
 const SPECS: Record<string, ModeSpec> = {
   "goal-shots": { icon: "football", goal: "Gör mål!", progress: "football", slots: 5, ring: [0.5, 0.36, 290], praise: "MÅL!" },
   bowling: { icon: "pin", goal: "Fäll käglorna!", progress: "pin", slots: 5, ring: [0.5, 0.42, 280], praise: "STRIKE!" },
@@ -341,7 +368,7 @@ class KidsPlayHud {
         if (gardenFlight && bigStar) {
           const slot = gardenFlight;
           slot.classList.remove("on");
-          slot.innerHTML = slotSvg(spec.progress, false);
+          slot.innerHTML = '<svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true">' + gardenFace(false) + '</svg>';
           const dest = slot.getBoundingClientRect();
           const dx = dest.left + dest.width / 2 - sx;
           const dy = dest.top + dest.height / 2 - sy;
@@ -374,7 +401,12 @@ class KidsPlayHud {
   private renderProgress(): void {
     const spec = this.spec();
     let html = "";
-    for (let i = 0; i < spec.slots; i++) html += '<span class="kph-slot' + (i < this.filled ? " on" : "") + '">' + slotSvg(this.mode === "garden-adventure" && i < this.filled ? "star" : spec.progress, i < this.filled) + "</span>";
+    for (let i = 0; i < spec.slots; i++) {
+      const icon = this.mode === "garden-adventure"
+        ? '<svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true">' + gardenFace(i < this.filled) + '</svg>'
+        : slotSvg(spec.progress, i < this.filled);
+      html += '<span class="kph-slot' + (i < this.filled ? " on" : "") + '">' + icon + "</span>";
+    }
     this.progEl.innerHTML = html;
   }
 
@@ -402,7 +434,7 @@ class KidsPlayHud {
       this.mode = mode;
       this.filled = 0;
       this.goalIcon.innerHTML = mode === "garden-adventure"
-        ? '<span class="kph-pic-part">' + svg("ball") + '</span><svg class="kph-pic-arrow" viewBox="0 0 40 40" aria-hidden="true"><path d="M5 20h25M20 9l12 11-12 11" fill="none" stroke="#202044" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="kph-pic-part">' + svg("zombie") + "</span>"
+        ? '<span class="kph-pic-part">' + gardenPicture("ball") + '</span><span class="kph-pic-arrow">' + gardenPicture("arrow") + '</span><span class="kph-pic-part">' + gardenPicture("zombie") + "</span>"
         : svg(this.spec().icon);
       this.renderProgress();
       const ring = this.spec().ring;
