@@ -241,7 +241,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   let F = makeF(1, 25);
   let best = Infinity;
   for (const side of [-1, 1]) {
-    for (const deg of [20, 25, 30]) {
+    for (const deg of [0, 20, 25, 30]) {
       const cand = makeF(side, deg);
       const clear = cand[1] - corridorTop(g, obs, cand[0], cand[2]);
       let gap = 80;
@@ -252,6 +252,24 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
       }
       if (score < best) { best = score; F = cand; }
     }
+  }
+
+  {
+    const lms = obs.filter((o) => o.landmark && o.top - g.sampleHeight(o.x, o.z) >= 18);
+    let flank = false;
+    for (let i = 0; i < lms.length && !flank; i++) {
+      for (let k = i + 1; k < lms.length; k++) {
+        const A = lms[i], B = lms[k];
+        if (Math.hypot(A.x - B.x, A.z - B.z) > 60) continue;
+        const dA = Math.hypot(A.x - pinX, A.z - pinZ), dB = Math.hypot(B.x - pinX, B.z - pinZ);
+        if (dA > 70 || dB > 70) continue;
+        // Opposite sides of the approach line.
+        const sideA = (A.x - pinX) * (-az) - (A.z - pinZ) * (-ax);
+        const sideB = (B.x - pinX) * (-az) - (B.z - pinZ) * (-ax);
+        if (sideA * sideB < 0 && Math.hypot(A.x - B.x, A.z - B.z) > A.r + B.r + 8) flank = true;
+      }
+    }
+    if (flank) F = makeF(1, 0);
   }
 
   // Sideways swing spread over the last 40 % of the hole, at least 120 m, or the whole hole when short.
@@ -381,11 +399,18 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
       return { o, i, s: baseD[i], e, R: o.r + KEEP + 0.75, dist };
     });
   const active = new Set(items.filter((it) => it.dist < it.o.r + KEEP));
+  // A tall landmark flanking the arrival: keep the gap partner in the same cluster decision.
+  for (const it of items) {
+    if (active.has(it) || !it.o.landmark) continue;
+    for (const a of active) {
+      if (Math.abs(it.s - a.s) < 30 && Math.hypot(it.o.x - a.o.x, it.o.z - a.o.z) < 50) { active.add(it); break; }
+    }
+  }
 
   type Plateau = { a: number; b: number; c: number };
   const solve = (): Plateau[] => {
     const list = [...active]
-      .filter((it) => it.s - it.R >= 60 && it.s + it.R <= BD - 40)
+      .filter((it) => it.s + it.R >= 60 && it.s <= BD - 6)
       .sort((p, q) => (p.s - p.R) - (q.s - q.R));
     const clusters: Item[][] = [];
     let end = -Infinity;
@@ -399,7 +424,16 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     for (const cluster of clusters) {
       const members = [...cluster].sort((p, q) => q.o.top - p.o.top);
       while (members.length) {
-        const cands = [0, ...members.flatMap((m) => [m.e - m.R, m.e + m.R])]
+        const gaps: number[] = [];
+        for (let ia = 0; ia < members.length; ia++) {
+          for (let ib = ia + 1; ib < members.length; ib++) {
+            const A = members[ia], B = members[ib];
+            const lo = Math.min(A.e, B.e), hi = Math.max(A.e, B.e);
+            const clear = hi - lo - A.R - B.R;
+            if (clear > 1 && A.dist < A.o.r + KEEP + 6 && B.dist < B.o.r + KEEP + 6) gaps.push((lo + A.R + hi - B.R) / 2);
+          }
+        }
+        const cands = [0, ...gaps, ...members.flatMap((m) => [m.e - m.R, m.e + m.R])]
           .filter((c) => !members.some((m) => c > m.e - m.R + 1e-6 && c < m.e + m.R - 1e-6));
         let pick: number | null = null, cost = Infinity;
         for (const c of cands) {
@@ -409,7 +443,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
             worst = Math.max(worst, offLine(base[m.i][0] + n[0] * c, base[m.i][2] + n[1] * c));
           }
           if (Math.abs(c) > 0.5 && worst > MAX_OFF) continue;
-          const k = Math.abs(c) + 0.5 * worst + (prev * c < 0 ? 15 : 0);
+          const k = Math.abs(c) + 0.5 * worst + (prev * c < 0 ? 15 : 0) - (gaps.includes(c) ? 40 : 0);
           if (k < cost) { cost = k; pick = c; }
         }
         if (pick !== null) {
