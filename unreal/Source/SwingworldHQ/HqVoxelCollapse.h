@@ -24,6 +24,7 @@ struct FHqCollapseCube
 	FVector Size = FVector::OneVector;
 	int32 Mat = 0;
 	bool bKeep = false;
+	bool bBurst = false;
 	float Release = 0.f;
 	FVector Vel = FVector::ZeroVector;     // game m/s at release
 	FVector Spin = FVector::ZeroVector;    // deg/s (pitch, yaw, roll)

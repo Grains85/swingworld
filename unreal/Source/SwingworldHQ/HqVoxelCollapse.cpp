@@ -56,7 +56,10 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 				const float F = ((H & 0xffff) / 65535.f);
 				Top -= F * 0.9f;
 			}
-			if (C.Start.Y <= Top && C.Start.Y >= K.Min.Y) { C.bKeep = true; break; }
+			// the chimney box keeps only the chimney's own stone, not roof shingles crossing it
+			if (!K.bRaggedTop && K.Max.Y > 8.f && !(C.Mat == 3 || C.Mat == 4 || C.Mat == 38)) continue;
+			const float KeepY = (K.bRaggedTop && K.Max.X < 0.f) ? C.Start.Y + C.Size.Y * 0.5f - 0.6f : C.Start.Y;
+			if (KeepY <= Top && C.Start.Y >= K.Min.Y) { C.bKeep = true; break; }
 		}
 	}
 	// Connectivity: a kept cube above the plinth must have a kept cube directly below it (within 0.35 m).
@@ -114,6 +117,35 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 		C.Spin = FVector(Rng.FRandRange(-70.f, 70.f), Rng.FRandRange(-60.f, 60.f), Rng.FRandRange(-70.f, 70.f));
 	}
 
+	// Lower centre wall (door + nearest windows, ~6 m wide) bursts outwards toward the camera.
+	{
+		float FrontZ = -1e9f;
+		for (const FHqCollapseCube& C : Cubes) FrontZ = FMath::Max(FrontZ, C.Start.Z);
+		TArray<int32> Cand;
+		for (int32 I = 0; I < Cubes.Num(); I++)
+		{
+			const FHqCollapseCube& C = Cubes[I];
+			if (C.bKeep) continue;
+			const float Bottom = C.Start.Y - C.Size.Y * 0.5f;
+			if (FMath::Abs(C.Start.X - BlastPoint.X) > 3.6f) continue;
+			if (Bottom < PlinthTop - 0.05f || C.Start.Y > PlinthTop + 4.6f) continue;
+			if (C.Start.Z < FrontZ - 7.5f) continue;
+			Cand.Add(I);
+		}
+		int32 N = 0;
+		for (int32 I : Cand)
+		{
+			if (N >= 120) break;
+			FHqCollapseCube& C = Cubes[I];
+			C.bBurst = true;
+			N++;
+			const float Side = (C.Start.X - BlastPoint.X) / 3.2f;
+			C.Release = Rng.FRandRange(0.03f, 0.12f);
+			C.Vel = FVector(Side * Rng.FRandRange(2.f, 5.f) + Rng.FRandRange(-0.8f, 0.8f), Rng.FRandRange(3.f, 7.f), Rng.FRandRange(7.f, 12.f));
+			C.Spin = FVector(Rng.FRandRange(-240.f, 240.f), Rng.FRandRange(-160.f, 160.f), Rng.FRandRange(-200.f, 200.f));
+		}
+		UE_LOG(LogTemp, Display, TEXT("VOXEL_BURST: candidates=%d burst=%d frontZ=%.1f"), Cand.Num(), N, FrontZ);
+	}
 	{
 		float MaxRel = 0.f;
 		for (const FHqCollapseCube& C : Cubes) if (!C.bKeep) MaxRel = FMath::Max(MaxRel, C.Release);
@@ -142,6 +174,35 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 		int32 IX, IZ; CellIdx(C.Start.X, C.Start.Z, IX, IZ);
 		Grid[IX * GH + IZ] = FMath::Max(Grid[IX * GH + IZ], (float)(C.Start.Y + C.Size.Y * 0.5f));
 	}
+	TArray<uint8> Blocked; Blocked.Init(0, GW * GH);
+	for (const FHqCollapseCube& C : Cubes)
+	{
+		if (!C.bKeep || C.Start.Y - C.Size.Y * 0.5f <= PlinthTop + 0.05f) continue;
+		int32 IX, IZ; CellIdx(C.Start.X, C.Start.Z, IX, IZ);
+		const int32 M = 1 + FMath::CeilToInt(FMath::Max(C.Size.X, C.Size.Z) * 0.5f);
+		for (int32 DX = -M; DX <= M; DX++) for (int32 DZ = -M; DZ <= M; DZ++)
+		{
+			const int32 NX = IX + DX, NZ = IZ + DZ;
+			if (NX >= 0 && NZ >= 0 && NX < GW && NZ < GH) Blocked[NX * GH + NZ] = 1;
+		}
+	}
+	auto NearestFree = [&](int32& IX, int32& IZ)
+	{
+		if (!Blocked[IX * GH + IZ]) return;
+		for (int32 R = 1; R < 30; R++)
+		{
+			int32 BX = -1, BZ = -1; float BD = 1e9f;
+			for (int32 DX = -R; DX <= R; DX++) for (int32 DZ = -R; DZ <= R; DZ++)
+			{
+				if (FMath::Max(FMath::Abs(DX), FMath::Abs(DZ)) != R) continue;
+				const int32 NX = IX + DX, NZ = IZ + DZ;
+				if (NX < 0 || NZ < 0 || NX >= GW || NZ >= GH || Blocked[NX * GH + NZ]) continue;
+				const float D = DX * DX + DZ * DZ + Grid[NX * GH + NZ] * 0.5f;
+				if (D < BD) { BD = D; BX = NX; BZ = NZ; }
+			}
+			if (BX >= 0) { IX = BX; IZ = BZ; return; }
+		}
+	};
 
 	// Landing order: simulate by time. Compute landing time iteratively per cube in order of release,
 	// but landing depends on grid at landing time, so process events in landing order.
@@ -168,6 +229,13 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 			const FVector P = PosAt(C, T - C.Release);
 			const float Bottom = P.Y - C.Size.Y * 0.5f;
 			int32 IX, IZ; CellIdx(P.X, P.Z, IX, IZ);
+			if (Blocked[IX * GH + IZ])
+			{
+				// kept parts (chimney, turret stub, back corner) never collect rubble
+				const float H0 = Grid[IX * GH + IZ];
+				if (Bottom > H0) continue;
+				NearestFree(IX, IZ);
+			}
 			float H = Grid[IX * GH + IZ];
 			if (Bottom > H) continue;
 			// land
@@ -185,9 +253,10 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 				{
 					const int32 NX = IX + DX[K], NZ = IZ + DZ[K];
 					if (NX < 0 || NZ < 0 || NX >= GW || NZ >= GH) continue;
+					if (Blocked[NX * GH + NZ]) continue;
 					if (Grid[NX * GH + NZ] < Best) { Best = Grid[NX * GH + NZ]; BX = NX; BZ = NZ; }
 				}
-				if ((Here - Best <= 1.2f && Here <= PlinthTop + 5.0f) || (BX == IX && BZ == IZ)) break;
+				if ((Here - Best <= 1.2f && Here <= PlinthTop + 4.6f) || (BX == IX && BZ == IZ)) break;
 				Grid[IX * GH + IZ] -= C.Size.Y;
 				IX = BX; IZ = BZ;
 				Grid[IX * GH + IZ] += C.Size.Y;
@@ -212,9 +281,19 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 		int32 NRest = 0, NHigh = 0; float MaxRel = 0.f, MaxRest = -1e9f;
 		for (const FHqCollapseCube& C : Cubes) { if (C.bKeep) continue; NRest++; MaxRel = FMath::Max(MaxRel, C.Release); if (C.LandTime >= 12.f) NHigh++; MaxRest = FMath::Max(MaxRest, C.RestTime); }
 		UE_LOG(LogTemp, Display, TEXT("VOXEL_COLUMN_SIM: falling=%d neverLanded=%d maxRelease=%.2f maxRest=%.2f"), NRest, NHigh, MaxRel, MaxRest);
+		float HiTop = -1e9f; FVector HiP = FVector::ZeroVector; int32 HiMat = -1;
+		for (const FHqCollapseCube& C : Cubes) { if (C.bKeep) continue; const float Top = C.RestPos.Y + C.Size.Y * 0.5f; if (Top > HiTop) { HiTop = Top; HiP = C.RestPos; HiMat = C.Mat; } }
+		UE_LOG(LogTemp, Display, TEXT("VOXEL_COLUMN_REST: highestNonKeptTop=%.2f abovePlinth=%.2f at=(%.1f,%.1f,%.1f) mat=%d plinth=%.2f"), HiTop, HiTop - PlinthTop, HiP.X, HiP.Y, HiP.Z, HiMat, PlinthTop);
 	}
 	PeakHeight = 0.f;
 	for (float H : Grid) PeakHeight = FMath::Max(PeakHeight, H);
+	for (const FHqCollapseCube& C : Cubes)
+	{
+		const FVector P = C.bKeep ? C.Start : C.RestPos;
+		if ((P.X > 5.f && P.X < 14.f && P.Z > -66.f && P.Z < -56.f) || (P.X > -18.f && P.X < -8.f && P.Z > -66.f && P.Z < -55.f))
+			if (P.Y > 3.5f) UE_LOG(LogTemp, Display, TEXT("VOXEL_NEAR keep=%d pos=(%.1f,%.1f,%.1f) start=(%.1f,%.1f,%.1f) size=(%.1f,%.1f,%.1f) mat=%d rest=%.2f"), C.bKeep?1:0, P.X,P.Y,P.Z, C.Start.X,C.Start.Y,C.Start.Z, C.Size.X,C.Size.Y,C.Size.Z, C.Mat, C.RestTime);
+	}
+
 }
 
 void FHqVoxelCollapse::Evaluate(const FHqCollapseCube& C, float T, FVector& OutPos, FRotator& OutRot) const

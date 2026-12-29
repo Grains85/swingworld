@@ -1049,7 +1049,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	FxISM[1] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 132, 24)), true), false);    // fireball
 	FxISM[2] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 214, 90)), true), false);    // sparks
 	FxISM[3] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(214, 189, 145)), false), false);     // warm beige dust
-	FxISM[4] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(0xEE, 0xDC, 0xB6)), true), false);  // dust: unlit soft beige
+	FxISM[4] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(0xD2, 0xBE, 0x98)), true), false);  // dust: unlit warm beige
 	FxISM[5] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(34, 26, 20)), false), false);     // crater/scorch
 
 	// 4. Default crisp tee camera for instant viewing & -HqShot captures
@@ -1420,7 +1420,7 @@ void FHqVoxelEngine::StartColumnFall()
 	if (StageId == TEXT("bomb-01-cabin"))
 	{
 		// left stone turret stub up to ~3 m (ragged top), chimney lower 2/3, right back corner ~3 m
-		FHqCollapseKeepBox T; T.Min = FVector(-16.5f, 0.f, -64.6f); T.Max = FVector(-10.3f, 3.4f, -57.2f); T.bRaggedTop = true; Keep.Add(T);
+		FHqCollapseKeepBox T; T.Min = FVector(-16.5f, 0.f, -64.6f); T.Max = FVector(-10.3f, 5.4f, -57.2f); T.bRaggedTop = true; Keep.Add(T);
 		const float ChimTop = 0.4f + (24.5f - 0.4f) * 2.f / 3.f;
 		FHqCollapseKeepBox C; C.Min = FVector(7.4f, 0.f, -63.6f); C.Max = FVector(11.4f, ChimTop, -59.3f); Keep.Add(C);
 		FHqCollapseKeepBox K; K.Min = FVector(7.6f, 0.f, -66.6f); K.Max = FVector(12.2f, 3.3f, -63.2f); K.bRaggedTop = true; Keep.Add(K);
@@ -1850,46 +1850,39 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 				if (Cnt > 0) BombU = Sum / Cnt;
 			}
 			FRandomStream R(771);
-			// Flash: ~60 cubes 0.35-0.8 m, white-yellow centre, orange outside; ~5 m diameter by 0.15 s, gone by 0.35 s.
-			for (int32 I = 0; I < 100; I++)
+			// Fireball: core (region 0), orange shell (region 1), dark red rim (region 2). Placed analytically in Sync.
+			auto Ball = [&](int32 Type, int32 Count, float R0, float R1, float S0, float S1)
 			{
-				const bool bCore = I < 36;
-				const float Az = R.FRandRange(0.f, UE_TWO_PI), El = R.FRandRange(-0.6f, 1.0f);
-				const float Rr = bCore ? R.FRandRange(0.f, 70.f) : R.FRandRange(60.f, 150.f);
-				const FVector Dir(FMath::Cos(Az) * FMath::Cos(El), FMath::Sin(Az) * FMath::Cos(El), FMath::Sin(El));
-				const float Spd = bCore ? R.FRandRange(350.f, 800.f) : R.FRandRange(1000.f, 1700.f);
-				Add(bCore ? 0 : 1, BombU + Dir * Rr, Dir * Spd, R.FRandRange(0.35f, 0.8f), 0.35f);
-				Fx.Last().Rot = FRotator(R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f));
-			}
-			// Fire: region 1, <= 0.5 m, gone within 0.45 s.
-			for (int32 I = 0; I < 26; I++)
+				for (int32 I = 0; I < Count; I++)
+				{
+					const float Az = R.FRandRange(0.f, UE_TWO_PI), El = R.FRandRange(-0.9f, 1.0f);
+					FVector Dir(FMath::Cos(Az) * FMath::Cos(El), FMath::Sin(El) * 0.8f, FMath::Sin(Az) * FMath::Cos(El));
+					Dir.X = -(FMath::Abs(Dir.X) * 0.9f + 0.1f); // bulge out of the facade toward the camera (game +Z = unreal -X)
+					Dir.Normalize();
+					const FVector Off = Dir * R.FRandRange(R0, R1);
+					Add(Type, BombU, FVector::ZeroVector, R.FRandRange(S0, S1), 2.f);
+					Fx.Last().Scale3 = Off; // direction offset (unit-ish), unreal axes
+					Fx.Last().Birth = R.FRandRange(0.f, 1.f);
+					Fx.Last().Rot = FRotator(R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f));
+				}
+			};
+			if (FxISM[2]) if (UMaterialInstanceDynamic* M2 = Cast<UMaterialInstanceDynamic>(FxISM[2]->GetMaterial(0))) M2->SetVectorParameterValue(TEXT("Tint"), FLinearColor::FromSRGBColor(FColor(150, 42, 22)));
+			Ball(0, 40, 0.f, 0.45f, 0.7f, 1.2f);
+			Ball(1, 70, 0.45f, 0.85f, 0.8f, 1.5f);
+			Ball(2, 30, 0.8f, 1.0f, 0.6f, 1.1f);
+			// Dust: small warm beige cubes <= 0.6 m, low along the front, thinning upward, gone by 1.8 s.
+			for (int32 I = 0; I < 150; I++)
 			{
-				const float Az = R.FRandRange(0.f, UE_TWO_PI), El = R.FRandRange(-0.2f, 1.2f);
-				const float Spd = R.FRandRange(500.f, 1100.f);
-				Add(1, BombU + FVector(0, 0, 30.f), FVector(FMath::Cos(Az) * FMath::Cos(El) * Spd, FMath::Sin(Az) * FMath::Cos(El) * Spd, FMath::Sin(El) * Spd + 100.f), R.FRandRange(0.3f, 0.5f), R.FRandRange(0.36f, 0.45f));
-			}
-			// Sparks: thin streaks, short lived.
-			for (int32 I = 0; I < 70; I++)
-			{
-				const float Az = R.FRandRange(0.f, UE_TWO_PI), El = R.FRandRange(-0.1f, 1.3f);
-				const float Spd = R.FRandRange(1200.f, 2600.f);
-				const FVector V(FMath::Cos(Az) * FMath::Cos(El) * Spd, FMath::Sin(Az) * FMath::Cos(El) * Spd, FMath::Sin(El) * Spd);
-				Add(2, BombU, V, R.FRandRange(0.08f, 0.14f), R.FRandRange(0.18f, 0.40f));
-				Fx.Last().Scale3 = FVector(R.FRandRange(0.5f, 1.4f), 0.09f, 0.09f);
-				Fx.Last().Rot = V.Rotation();
-			}
-			// Dust: ~200 unlit soft beige cubes 0.3-0.9 m, low (0.5-3 m) along the front, gone by 1.8 s.
-			for (int32 I = 0; I < 200; I++)
-			{
-				const float GX = R.FRandRange(-13.5f, 13.5f);
-				const float GZ = R.FRandRange(-55.5f, -47.5f);
+				const float GX = R.FRandRange(-14.f, 14.f);
+				const float GZ = R.FRandRange(-55.5f, -46.5f);
 				const float Birth = R.FRandRange(0.08f, 0.7f);
-				const float GY = R.FRandRange(0.5f, 1.6f);
-				const float Rise = R.FRandRange(0.6f, 1.8f);
+				const float Up = FMath::Pow(R.FRand(), 1.8f);
+				const float GY = 0.4f + Up * 2.6f;
+				const float Rise = R.FRandRange(0.4f, 1.4f);
 				const float Life = FMath::Max(0.4f, 1.8f - Birth);
 				const FVector P = Hq::ToUnreal(GX, GY, GZ);
 				const FVector V = Hq::ToUnreal(R.FRandRange(-0.8f, 0.8f), Rise / Life * 1.2f, R.FRandRange(0.3f, 1.4f));
-				Add(4, P, V, R.FRandRange(0.3f, 0.9f), Life);
+				Add(4, P, V, R.FRandRange(0.14f, 0.42f) * (1.f - 0.4f * Up), Life);
 				Fx.Last().Birth = Birth;
 				Fx.Last().Life = 0.f;
 			}
@@ -2352,12 +2345,22 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 			if (T < 0.f) break;
 			FVector Sc(D.Scale);
 			const bool bNewLook = StageId.StartsWith(TEXT("bomb-")) && !MechanicName.Contains(TEXT("500"));
-			if (D.Region == 0 && bNewLook)
+			if ((D.Region == 0 || D.Region == 1 || D.Region == 2) && bNewLook)
 			{
-				if (T > 0.35f) continue;
-				const float Grow = 0.9f + 0.9f * FMath::Clamp(T / 0.15f, 0.f, 1.f);
-				const float Shrink = T < 0.18f ? 1.f : FMath::Clamp((0.35f - T) / 0.17f, 0.f, 1.f);
-				Sc *= Grow * Shrink;
+				// 0.05 s core ~3 m; 0.25 s fireball 7-9 m; 0.45 s breaks into warm dark smoke rising, gone ~1.6 s
+				if (T > 1.6f) continue;
+				const float Grow = FMath::Clamp(T / 0.25f, 0.f, 1.f);
+				const float Radius = D.Region == 0 ? 70.f + 150.f * Grow : (D.Region == 1 ? 110.f + 360.f * Grow : 150.f + 400.f * Grow);
+				const float Smoke = FMath::Clamp((T - 0.36f) / 1.24f, 0.f, 1.f);
+				FVector Off = D.Scale3 * Radius;
+				Off.Z += Smoke * (120.f + 160.f * D.Birth);
+				Off.X += Smoke * (D.Birth - 0.5f) * 120.f;
+				const float SizeK = (0.55f + 0.45f * FMath::Clamp(T / 0.08f, 0.f, 1.f)) * (T < 0.36f ? 1.f : FMath::Clamp(1.f - Smoke * 1.05f, 0.f, 1.f));
+				if (T > 0.36f && D.Region == 0 && D.Birth > 0.5f) continue; // core breaks up first
+				Sc = FVector(D.Scale * SizeK * (T > 0.36f ? 0.8f : 1.f));
+				if (Sc.GetMax() < 0.03f) continue;
+				FT[T > 0.42f ? 4 : D.Region].Add(FTransform(D.Rot + FRotator(T * 40.f, T * 30.f, 0.f), (FlashPosU - FVector(0.f, 0.f, 100.f)) + Off, Sc));
+				continue;
 			}
 			else if (D.Region == 0)
 			{
