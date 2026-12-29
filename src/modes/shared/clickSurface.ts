@@ -97,7 +97,7 @@ function mostlyUpward(g: THREE.BufferGeometry): boolean {
 // ---- triangle acceleration, cached per geometry
 
 type Node = { min: number[]; max: number[]; l: number; r: number; s: number; e: number };
-type Tree = { nodes: Node[]; tris: Uint32Array; version: number; index: THREE.BufferAttribute | null };
+type Tree = { nodes: Node[]; tris: Uint32Array; version: number; index: THREE.BufferAttribute | null; position?: THREE.BufferAttribute | THREE.InterleavedBufferAttribute; array?: unknown; indexVersion?: number };
 
 const trees = new WeakMap<THREE.BufferGeometry, Tree>();
 
@@ -188,13 +188,14 @@ function buildTree(g: THREE.BufferGeometry): Tree {
   };
   if (n) build(0, n);
   const version = (p as THREE.BufferAttribute).version ?? 0;
-  return { nodes, tris, version, index: g.index };
+  return { nodes, tris, version, index: g.index, position: p, array: p.array, indexVersion: g.index?.version ?? 0 };
 }
 
 function treeOf(g: THREE.BufferGeometry): Tree {
   let t = trees.get(g);
   const p = g.attributes.position as THREE.BufferAttribute;
-  if (!t || t.index !== g.index || t.version !== (p.version ?? 0) || t.tris.length !== triangleCount(g)) {
+  if (!t || t.index !== g.index || t.version !== (p.version ?? 0) || t.tris.length !== triangleCount(g) ||
+      t.position !== p || t.array !== p.array || t.indexVersion !== (g.index?.version ?? 0)) {
     t = buildTree(g);
     trees.set(g, t);
   }
@@ -887,4 +888,22 @@ export function pickSolids(solids: THREE.Object3D[]): THREE.Object3D[] {
     });
   }
   return out;
+}
+
+/** The exact first intersection with a course's terrain mesh, using the shared cached triangle tree. */
+export function terrainClickHits(mesh: THREE.Mesh, rc: THREE.Raycaster): THREE.Intersection[] {
+  if (!mesh.layers.test(rc.layers)) return [];
+  const out: THREE.Intersection[] = [];
+  castMesh(mesh, rc, out);
+  return out;
+}
+
+/** Build the terrain's triangle tree before the first click. */
+export function prepareTerrainClicks(mesh: THREE.Mesh): void {
+  prepareMesh(mesh);
+}
+
+/** Drop a terrain's triangle tree when its hole or look is removed. */
+export function forgetTerrainClicks(mesh: THREE.Mesh): void {
+  trees.delete(mesh.geometry);
 }
