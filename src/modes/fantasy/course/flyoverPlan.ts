@@ -556,7 +556,6 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   pts[0] = [...p0];
   pts[pts.length - 1] = [...F];
   const ds = ds3;
-  if (process.env.FLY_P) { for (let i = 0; i < pts.length; i += 4) console.log("pt", (i*ds).toFixed(1), pts[i].map(v=>v.toFixed(1)).join(" ")); }
   const L = L3;
 
   // Continuous pacing: centre = 6 + 0.022 * 3D path length, allowed ±30 %.
@@ -581,7 +580,6 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     prof = buildProfile((lo + hi) / 2);
   }
   const T = prof.T;
-  if (process.env.FLY_P) console.log("prof", "L", L.toFixed(1), "T", T.toFixed(2), "target", target.toFixed(2), "vmin", Math.min(...prof.v.slice(1,-1)).toFixed(2), "vmax", Math.max(...prof.v).toFixed(1));
   const times = prof.time;
   let rampStart = T;
   for (let i = 0; i < times.length; i++) {
@@ -623,49 +621,86 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   const coreN = Math.max(2, Math.round(T * 120));
   const nExt = padN + coreN + padEndN;
   const raw: V3[] = [];
-  const looks: V3[] = [];
-  const look0: V3 = [p0[0] + viewLook[0] * 60, p0[1] + viewLook[1] * 60, p0[2] + viewLook[2] * 60];
   for (let i = 0; i <= nExt; i++) {
     const t = -pad + i * dt120;
-    if (t <= 0) {
-      raw.push([...p0]);
-      looks.push([...look0]);
-      continue;
+    raw.push(t <= 0 ? [...p0] : t >= T ? [...F] : cubicAt(pts, sOf(t), ds));
+  }
+  const gauss1 = (a: number[]): number[] => {
+    const n = a.length, rad = Math.ceil(sigma * 3 / dt120);
+    const at = (i: number) =>
+      i < 0 ? 2 * a[0] - a[Math.min(n - 1, -i)]
+      : i >= n ? 2 * a[n - 1] - a[Math.max(0, 2 * (n - 1) - i)]
+      : a[i];
+    return a.map((_, i) => {
+      let sum = 0, sw = 0;
+      for (let k = -rad; k <= rad; k++) {
+        const w = Math.exp(-0.5 * (k * dt120 / sigma) ** 2);
+        sum += at(i + k) * w; sw += w;
+      }
+      return sum / sw;
+    });
+  };
+  const gauss3 = (arr: V3[]): V3[] => {
+    const rad = Math.ceil(sigma * 3 / dt120);
+    return arr.map((_, i) => {
+      const acc: V3 = [0, 0, 0];
+      let sw = 0;
+      for (let k = -rad; k <= rad; k++) {
+        const q = arr[clamp(i + k, 0, arr.length - 1)];
+        const w = Math.exp(-0.5 * (k * dt120 / sigma) ** 2);
+        acc[0] += q[0] * w; acc[1] += q[1] * w; acc[2] += q[2] * w; sw += w;
+      }
+      return [acc[0] / sw, acc[1] / sw, acc[2] / sw];
+    });
+  };
+  const smoothPos = gauss3(raw);
+
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+  const angles = (from: V3, to: V3): [number, number] => {
+    const v = vsub(to, from);
+    return [Math.atan2(v[0], v[2]), Math.atan2(v[1], Math.hypot(v[0], v[2]))];
+  };
+  const marks: { x: number; z: number }[] = [];
+  for (let d = 0; d <= total; d += 2) marks.push(alongLine(line, d));
+  const yaw0 = Math.atan2(viewLook[0], viewLook[2]);
+  const pit0 = Math.asin(clamp(viewLook[1], -1, 1));
+  const yawGoal: number[] = [], pitGoal: number[] = [];
+  let m = 0, prevYaw = yaw0;
+  for (let i = 0; i <= nExt; i++) {
+    const t = -pad + i * dt120, c = smoothPos[i];
+    let bm = m, bDist = Infinity;
+    for (let k = m; k < Math.min(marks.length, m + 40); k++) {
+      const q = Math.hypot(marks[k].x - c[0], marks[k].z - c[2]);
+      if (q < bDist) { bDist = q; bm = k; }
     }
-    if (t >= T) {
-      raw.push([...F]);
-      looks.push([...pin]);
-      continue;
-    }
-    const sArc = sOf(t);
-    raw.push(cubicAt(pts, sArc, ds));
-    const ahead = alongLine(line, Math.min(total, Math.max(0, (sArc / Math.max(L, 1)) * total + 60)));
-    const lookAhead: V3 = [ahead.x, surface(g, ahead.x, ahead.z) + 1.5, ahead.z];
+    m = bm;
+    const a = alongLine(line, Math.min(total, m * 2 + 70));
+    const [ya, pa] = angles(c, [a.x, surface(g, a.x, a.z) + 1.5, a.z]);
+    const [yp, pp] = angles(c, pin);
     const toPin = smoother((t - T * 0.55) / Math.max(0.1, T * 0.45));
-    const goal: V3 = [lerp(lookAhead[0], pin[0], toPin), lerp(lookAhead[1], pin[1], toPin), lerp(lookAhead[2], pin[2], toPin)];
     const blend = smoother(t / 1.6);
-    looks.push([lerp(look0[0], goal[0], blend), lerp(look0[1], goal[1], blend), lerp(look0[2], goal[2], blend)]);
+    const y = ya + wrap(yp - ya) * toPin;
+    prevYaw += wrap(yaw0 + wrap(y - yaw0) * blend - prevYaw);
+    yawGoal.push(prevYaw);
+    pitGoal.push(lerp(pit0, lerp(pa, pp, toPin), blend));
   }
 
-  const gauss = (arr: V3[], sigmaS: number): V3[] => {
-    const rad = Math.max(1, Math.ceil(sigmaS * 3 / dt120));
-    const ker: number[] = [];
-    for (let k = -rad; k <= rad; k++) ker.push(Math.exp(-0.5 * (k * dt120 / sigmaS) ** 2));
-    const at = (i: number): V3 => i < 0 ? arr[0] : i >= arr.length ? arr[arr.length - 1] : arr[i];
-    const out: V3[] = [];
-    for (let i = 0; i < arr.length; i++) {
-      let sx = 0, sy = 0, sz = 0, sw = 0;
-      for (let k = -rad; k <= rad; k++) {
-        const q = at(i + k);
-        const w = ker[k + rad];
-        sx += q[0] * w; sy += q[1] * w; sz += q[2] * w; sw += w;
-      }
-      out.push([sx / sw, sy / sw, sz / sw]);
-    }
-    return out;
+  const rateLimit = (goal: number[], degPerS: number): number[] => {
+    const n = goal.length, first = goal[0], last = goal[n - 1];
+    const i0 = padN, i1 = n - 1 - padEndN;
+    const w = Math.max(degPerS * Math.PI / 180, 1.02 * Math.abs(last - first) / (Math.max(1, i1 - i0) * dt120));
+    const step = w * dt120;
+    const cone = goal.map((v, i) => {
+      const aa = Math.max(0, i - i0) * step, bb = Math.max(0, i1 - i) * step;
+      return clamp(v, Math.max(first - aa, last - bb), Math.min(first + aa, last + bb));
+    });
+    const f = [...cone], r = [...cone];
+    for (let i = 1; i < n; i++) f[i] = clamp(cone[i], f[i - 1] - step, f[i - 1] + step);
+    for (let i = n - 2; i >= 0; i--) r[i] = clamp(cone[i], r[i + 1] - step, r[i + 1] + step);
+    return f.map((v, i) => (v + r[i]) / 2);
   };
-  const smoothPos = gauss(raw, sigma);
-  const smoothLook = gauss(looks, sigma);
+  const yaw = gauss1(rateLimit(yawGoal, 30));
+  const pit = gauss1(rateLimit(pitGoal, 12));
 
   const extS = nExt * dt120;
   const flightFrames = Math.max(2, Math.round(extS / H));
@@ -677,18 +712,9 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     const f = Math.min(nExt, i * step120);
     const i0 = Math.min(nExt - 1, Math.floor(f));
     const k = f - i0;
-    const sample = (arr: V3[]): V3 => {
-      if (Math.abs(k) < 1e-8) return [...arr[Math.min(i0, arr.length - 1)]] as V3;
-      const pA = arr[Math.max(0, i0 - 1)], pB = arr[i0], pC = arr[Math.min(arr.length - 1, i0 + 1)], pD = arr[Math.min(arr.length - 1, i0 + 2)];
-      const o: V3 = [0, 0, 0];
-      for (let q = 0; q < 3; q++) {
-        const k2 = k * k, k3 = k2 * k;
-        o[q] = 0.5 * ((2 * pB[q]) + (-pA[q] + pC[q]) * k + (2 * pA[q] - 5 * pB[q] + 4 * pC[q] - pD[q]) * k2 + (-pA[q] + 3 * pB[q] - 3 * pC[q] + pD[q]) * k3);
-      }
-      return o;
-    };
-    pos.push(sample(smoothPos));
-    dirs.push(vnorm(vsub(sample(smoothLook), pos[pos.length - 1])));
+    pos.push(cubicAt(smoothPos, f, 1));
+    const yv = lerp(yaw[i0], yaw[Math.min(yaw.length - 1, i0 + 1)], k), pv = lerp(pit[i0], pit[Math.min(pit.length - 1, i0 + 1)], k);
+    dirs.push([Math.sin(yv) * Math.cos(pv), Math.sin(pv), Math.cos(yv) * Math.cos(pv)]);
   }
   for (let k = 0; k < holdN; k++) { pos.push([...pos[pos.length - 1]]); dirs.push([...dirs[dirs.length - 1]]); }
 
