@@ -3,8 +3,7 @@ name: CI
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
+  push: {}
 
 permissions:
   contents: read
@@ -42,6 +41,30 @@ jobs:
             npm run "$s"
             echo "::endgroup::"
           done
+
+  regression-tests:
+    name: Course and input regressions
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Keep the timed click checks isolated from the build. Run the entire
+      # suite even on failure so one bad course cannot hide another regression.
+      - name: Run eight regression suites
+        run: |
+          set -euo pipefail
+          failed=0
+          for test in clickCap allGamesClick ballDynamics blockWorld fantasyGolf i18n realisticDetail smartAim; do
+            echo "::group::${test}Test"
+            node --experimental-strip-types "server/${test}Test.mjs" || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
 
   asset-guard:
     name: Open-Source Asset Guard
