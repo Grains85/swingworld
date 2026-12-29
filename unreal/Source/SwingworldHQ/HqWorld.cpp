@@ -2148,6 +2148,29 @@ namespace
 		else if (Species == TEXT("shrub"))   Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Bracken_Fern/Plant_Bracken_Fern_01/Plant_Bracken_Fern_01_A.Plant_Bracken_Fern_01_A"));
 		else if (Species == TEXT("bush"))    Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Heather/Shrub_Heather_01/Shrub_Heather_01_A.Shrub_Heather_01_A"));
 		else if (Species == TEXT("bulrush")) Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Bulrush/Plant_Bulrush_01/Plant_Common_Bulrush_01_A.Plant_Common_Bulrush_01_A"));
+		else if (Species == TEXT("dry_reed"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Dry_Common_Reeds/Plant_Dry_Common_Reeds_01/Plant_Dry_Common_Reed_A.Plant_Dry_Common_Reed_A"));
+		}
+		else if (Species == TEXT("spindle"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_European_Spindle/Shrub_European_Spindle_01/Shrub_European_Spindle_01_A.Shrub_European_Spindle_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_European_Spindle/Shrub_European_Spindle_01/Shrub_European_Spindle_01_B.Shrub_European_Spindle_01_B"));
+		}
+		else if (Species == TEXT("oak_shrub"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Huckleberry_Oak/Shrub_Huckleberry_Oak_01/Shrub_Huckleberry_Oak_01_A.Shrub_Huckleberry_Oak_01_A"));
+		}
+		else if (Species == TEXT("willow_shrub"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Arroyo_Willow/Shrub_Arroyo_Willow_01/Shrub_Arroyo_Willow_01_A.Shrub_Arroyo_Willow_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Arroyo_Willow/Shrub_Arroyo_Willow_01/Shrub_Arroyo_Willow_01_B.Shrub_Arroyo_Willow_01_B"));
+		}
+		else if (Species == TEXT("beech"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_European_Beech/Tree_European_Beech_01/Tree_European_Beech_01_A.Tree_European_Beech_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_European_Beech/Tree_European_Beech_01/Tree_European_Beech_01_B.Tree_European_Beech_01_B"));
+		}
 		else if (Species == TEXT("fern"))    Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Bracken_Fern/Plant_Bracken_Fern_01/Plant_Bracken_Fern_01_A.Plant_Bracken_Fern_01_A"));
 		else if (Species == TEXT("aleppo"))
 		{
@@ -5873,7 +5896,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	if (Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley") ||
 	    Hole.Course == TEXT("candy-land") || Hole.Course == TEXT("giant-garden") ||
-	    Hole.Course == TEXT("horse-golf") || Hole.Course == TEXT("magic-golf") || Hole.Course == TEXT("robot-golf") ||
+	    Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("horse-golf") || Hole.Course == TEXT("magic-golf") || Hole.Course == TEXT("robot-golf") ||
 	    Hole.Course == TEXT("space-hop") || Hole.Course == TEXT("zombie-garden"))
 	{
 		const FVector2D Tee2(Hole.Tee.X, Hole.Tee.Z);
@@ -6782,6 +6805,118 @@ void AHqWorld::BuildCourseProps()
 			}
 		}
 
+		// =====================================================================
+		// 0. AUTUMN RIDGE — GSPro/OPCD Vertical-Slice Naturalization (Golden Fescue Belt, Dense Pond Reeds, 3-Tier Forest Wall!)
+		// =====================================================================
+		else if (Hole.Course == TEXT("autumn-ridge") && !Hole.bCartoon && !Hole.bBlock)
+		{
+			TArray<FTransform> FescueXF, ReedXF, FernXF, HeatherXF, OakShrubXF, SpindleXF, BeechXF, SaplingXF;
+			const float WLevel = Hole.WaterLevel;
+
+			// (A) POND SHORELINE: Continuous 1.5-3.5m belt of dense golden dry_reed + bulrush + golden fescue (ZERO bare lawn touching water!)
+			for (float along = 14.f; along < HoleDistM + 30.f; along += 3.8f)
+			{
+				for (float lat = -70.f; lat <= 70.f; lat += 3.8f)
+				{
+					const FVector2D P = Tee2 + Fwd2 * along + Right2 * lat;
+					const float GY = Hole.HeightAt(P.X, P.Y);
+					const float AboveW = GY - WLevel;
+					if (AboveW < -0.18f || AboveW > 1.85f) continue;
+					if (!Hole.IsClearOfPlayable(P.X, P.Y, 1.8f)) continue;
+					const uint32 H = HashCombine(GetTypeHash((int32)(P.X * 10)), GetTypeHash((int32)(P.Y * 10)));
+					const float Jx = ((H & 255) / 255.f - 0.5f) * 1.8f;
+					const float Jz = (((H >> 8) & 255) / 255.f - 0.5f) * 1.8f;
+					const float Yaw = (float)(H % 360);
+					const float Sc = 0.72f + ((H >> 16) & 63) / 63.f * 0.58f;
+					const FVector Pos = Hq::ToUnreal(P.X + Jx, GY - 0.14f, P.Y + Jz);
+					if (AboveW < 0.48f)
+					{
+						if ((H & 3) == 0) ReedXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Pos, FVector(Sc * 1.15f, Sc * 1.15f, Sc * 1.35f)));
+						else FescueXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Pos, FVector(Sc * 1.25f, Sc * 1.25f, Sc * 1.05f)));
+					}
+					else
+					{
+						FescueXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Pos, FVector(Sc * 1.35f, Sc * 1.35f, Sc * 0.58f)));
+						if ((H & 3) == 1) HeatherXF.Add(FTransform(FRotator(0.f, Yaw + 45.f, 0.f), Pos, FVector(Sc * 1.15f, Sc * 1.15f, Sc * 0.85f)));
+					}
+				}
+			}
+
+			// (B) FAIRWAY OUTER-EDGE GOLDEN FESCUE & LEFT/RIGHT EMBANKMENT NATURALIZATION (65-75% coverage on outer rough slopes!)
+			for (float along = 20.f; along < HoleDistM + 55.f; along += 6.2f)
+			{
+				for (const float Side : { -1.f, 1.f })
+				{
+					for (float latMag = 18.f; latMag <= 58.f; latMag += 5.5f)
+					{
+						const FVector2D P = Tee2 + Fwd2 * along + Right2 * (Side * latMag);
+						if (!Hole.IsClearOfPlayable(P.X, P.Y, 4.5f)) continue;
+						const float GY = Hole.HeightAt(P.X, P.Y);
+						if (GY < WLevel + 0.55f) continue;
+						const float Drift = FMath::Sin(P.X * 0.085f + P.Y * 0.062f) * FMath::Cos(P.X * 0.051f - P.Y * 0.077f);
+						if (Drift < -0.24f) continue;
+						const uint32 H = HashCombine(GetTypeHash((int32)(P.X * 7)), GetTypeHash((int32)(P.Y * 7)));
+						const float Jx = ((H & 255) / 255.f - 0.5f) * 2.4f;
+						const float Jz = (((H >> 8) & 255) / 255.f - 0.5f) * 2.4f;
+						const float Yaw = (float)(H % 360);
+						const float Sc = 0.78f + ((H >> 16) & 63) / 63.f * 0.62f;
+						const FVector Pos = Hq::ToUnreal(P.X + Jx, GY - 0.12f, P.Y + Jz);
+						FescueXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Pos, FVector(Sc * 1.40f, Sc * 1.40f, Sc * 0.52f)));
+						if ((H % 3) == 0) FernXF.Add(FTransform(FRotator(0.f, Yaw + 30.f, 0.f), Pos, FVector(Sc * 1.10f, Sc * 1.10f, Sc * 1.05f)));
+						else if ((H % 5) == 0) HeatherXF.Add(FTransform(FRotator(0.f, Yaw + 70.f, 0.f), Pos, FVector(Sc * 1.25f, Sc * 1.25f, Sc * 0.90f)));
+					}
+				}
+			}
+
+			// (C) 3-TIER LAYERED AUTUMN FOREST WALL: Close the bald hill behind H1 Green AND bare left hillside!
+			for (int32 gi = 0; gi < 68; ++gi)
+			{
+				const float Ang = ((float)gi / 67.f * 2.f - 1.f) * 1.18f;
+				const float Dist = 24.f + (gi % 5) * 10.5f;
+				const FVector2D Dir = Fwd2 * FMath::Cos(Ang) + Right2 * FMath::Sin(Ang);
+				const FVector2D P = Pin2 + Dir * Dist;
+				if (!Hole.IsClearOfPlayable(P.X, P.Y, 12.f)) continue;
+				const float GY = Hole.HeightAt(P.X, P.Y);
+				if (GY < WLevel + 0.4f) continue;
+				const float Yaw = (float)((gi * 73 + Seed) % 360);
+				const float Sc = 0.85f + (gi % 4) * 0.18f;
+				OakShrubXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Hq::ToUnreal(P.X, GY - 0.35f, P.Y), FVector(Sc * 1.45f, Sc * 1.45f, 3.2f + (gi % 3) * 1.2f)));
+				if (gi % 2 == 0) SpindleXF.Add(FTransform(FRotator(0.f, Yaw + 40.f, 0.f), Hq::ToUnreal(P.X + Right2.X * 2.2f, GY - 0.25f, P.Y + Right2.Y * 2.2f), FVector(Sc * 1.45f, Sc * 1.45f, Sc * 1.35f)));
+				if (gi % 2 == 1) SaplingXF.Add(FTransform(FRotator(0.f, Yaw + 90.f, 0.f), Hq::ToUnreal(P.X - Fwd2.X * 2.5f, GY - 0.35f, P.Y - Fwd2.Y * 2.5f), FVector(Sc * 1.15f, Sc * 1.15f, 5.5f + (gi % 3) * 2.2f)));
+				if (Dist >= 32.f && (gi % 2 == 0))
+				{
+					BeechXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Hq::ToUnreal(P.X, GY - 0.8f, P.Y), FVector(1.22f, 1.22f, 16.f + (gi % 4) * 3.5f)));
+				}
+			}
+			for (int32 si = 0; si < 90; ++si)
+			{
+				const float Side = (si % 3 == 0) ? 1.f : -1.f;
+				const float Along = 36.f + (float)si * ((HoleDistM - 20.f) / 90.f);
+				const float LatMag = (Side < 0.f) ? (38.f + (si % 4) * 9.f) : (34.f + (si % 4) * 8.f);
+				const FVector2D P = Tee2 + Fwd2 * Along + Right2 * (Side * LatMag);
+				if (!Hole.IsClearOfPlayable(P.X, P.Y, 16.f)) continue;
+				const float GY = Hole.HeightAt(P.X, P.Y);
+				if (GY < WLevel + 0.5f) continue;
+				const float Yaw = (float)((si * 89 + Seed) % 360);
+				const float Sc = 0.85f + (si % 4) * 0.16f;
+				OakShrubXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Hq::ToUnreal(P.X, GY - 0.35f, P.Y), FVector(Sc * 1.40f, Sc * 1.40f, 3.0f + (si % 3) * 1.1f)));
+				if (si % 2 == 0) SpindleXF.Add(FTransform(FRotator(0.f, Yaw + 55.f, 0.f), Hq::ToUnreal(P.X + Fwd2.X * 2.5f, GY - 0.25f, P.Y + Fwd2.Y * 2.5f), FVector(Sc * 1.35f, Sc * 1.35f, Sc * 1.25f)));
+				if (si % 3 == 0) SaplingXF.Add(FTransform(FRotator(0.f, Yaw + 110.f, 0.f), Hq::ToUnreal(P.X, GY - 0.35f, P.Y), FVector(1.1f, 1.1f, 6.f + (si % 3) * 2.f)));
+				if (Side < 0.f && LatMag >= 46.f && (si % 2 == 0))
+				{
+					BeechXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Hq::ToUnreal(P.X, GY - 0.8f, P.Y), FVector(1.18f, 1.18f, 15.f + (si % 4) * 3.5f)));
+				}
+			}
+
+			SpawnSkinnedGrove(TEXT("bulrush"),   FescueXF,   false, false);
+			SpawnSkinnedGrove(TEXT("bulrush"),   ReedXF,     false, false);
+			SpawnSkinnedGrove(TEXT("fern"),      FernXF,     false, false);
+			SpawnSkinnedGrove(TEXT("heather"),   HeatherXF,  false, false);
+			SpawnSkinnedGrove(TEXT("sapling"),   OakShrubXF, false, false);
+			SpawnSkinnedGrove(TEXT("heather"),   SpindleXF,  false, false);
+			SpawnSkinnedGrove(TEXT("sapling"),   SaplingXF,  false, false);
+			SpawnSkinnedGrove(TEXT("maple"),     BeechXF,    false, true);
+		}
 		// =====================================================================
 		// D. HORSE GOLF — Swedish Golden Equestrian Estate (S1-S4 v3, ZERO spheres, ZERO chateau!)
 		// =====================================================================

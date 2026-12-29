@@ -192,7 +192,7 @@ float wSemi = 1.0 - smoothstep(0.95, 2.55, fairway + wander * 0.38);
 float wSand = 1.0 - smoothstep(0.96, 1.00, bunker);
 float wSandInnerWall = (1.0 - smoothstep(0.88, 0.98, bunker)) * (1.0 - (1.0 - smoothstep(0.82, 0.91, bunker)));
 float wLip = (1.0 - smoothstep(1.00, 1.18, bunker)) * (1.0 - wSand);
-float wWood = smoothstep(0.32, 0.92, shade + wander * 0.55) * (1.0 - wSemi) * (1.0 - wFringe) * (1.0 - wTee);
+float wWood = smoothstep(0.18, 0.72, shade + wander * 0.42) * (1.0 - wSemi) * (1.0 - wFringe) * (1.0 - wTee) * (1.0 - wFair);
 float edgeWarp = sin(xz.x * 0.19 + xz.y * 0.14) * 3.1 + cos(xz.x * 0.43 - xz.y * 0.37) * 1.55 + wander * 5.4;
 float fescuePatch = smoothstep(0.32, 0.84, 0.52 + 0.32 * sin(xz.x * 0.055 + xz.y * 0.042 + wander * 1.6) + 0.22 * cos(xz.x * 0.11 - xz.y * 0.085));
 float wStraw = smoothstep(4.2, 14.5, fairway + edgeWarp * 0.65) * fescuePatch * (1.0 - wWood) * (1.0 - wTee) * (1.0 - wFair) * (1.0 - wSemi) * lerp(0.16, 0.72, FescueAmt);
@@ -268,20 +268,20 @@ fairBase = lerp(fairBase, float3(0.030, 0.082, 0.046), isSciFi);
 float3 fairAut = fairBase * float3(1.06, 0.95, 0.94);
 
 // Directional terrain hillshade relief so fairway undulations & mounds read with real light & shade!
-float hillShade = 0.82 + 0.32 * saturate(dot(Up, normalize(float3(0.46, -0.34, 0.82))));
+float hillShade = 0.76 + 0.38 * saturate(dot(Up, normalize(float3(0.46, -0.34, 0.82))));
 float3 cFair = lerp(fairBase, fairAut, Autumn) * lerp(float3(1, 1, 1), turfTex, 0.84) * stripeTint * macroTurf * hillShade;
 float3 cTee  = lerp(fairBase * 1.08, fairAut * 1.08, Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.55 + fwBlade * 0.45, 0.74) * lerp(0.91, 1.09, swTeeMow) * hillShade;
 float3 cGreen = lerp(float3(0.054, 0.118, 0.025), float3(0.056, 0.110, 0.024), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.5 + fwBlade * 0.5, 0.64) * lerp(0.94, 1.06, fine) * (0.95 + 0.10 * macroTurf) * hillShade;
 // Deep mossy forest floor (Summer) & blazing crimson-copper-gold fallen maple/birch leaf carpet (Autumn)
-float3 autumnLeaf = lerp(float3(0.76, 0.22, 0.05), float3(0.88, 0.48, 0.08), smoothstep(0.25, 0.75, 0.5 + wander));
+float3 autumnLeaf = lerp(float3(0.34, 0.14, 0.045), float3(0.54, 0.26, 0.065), smoothstep(0.20, 0.80, 0.5 + wander));
 float3 cWood = lerp(fo * float3(0.24, 0.42, 0.18), fo * autumnLeaf, Autumn);
 // Warm crushed-granite gravel cart path
-float3 cPath = float3(0.26, 0.24, 0.22) * lerp(float3(1, 1, 1), sd * 0.55 + sdFine * 0.45, 0.60) * lerp(0.95, 1.05, fine);
-float3 cPathEdge = float3(0.09, 0.072, 0.045) * lerp(float3(1, 1, 1), roughTex, 0.60);
+float3 cPath = float3(0.135, 0.118, 0.095) * lerp(float3(1, 1, 1), sd * 0.55 + sdFine * 0.45, 0.72) * lerp(0.94, 1.06, fine);
+float3 cPathEdge = float3(0.062, 0.048, 0.028) * lerp(float3(1, 1, 1), roughTex, 0.65);
 // Natural warm ivory-tan granular championship bunker sand (never blown-out flat white under midday sun!)
 float sandRipple = 0.88 + 0.20 * sin(xz.x * 0.68 + xz.y * 0.54 + wander * 3.0);
-float3 cSand = float3(0.21, 0.165, 0.105) * lerp(float3(1, 1, 1), sd * 0.45 + sdFine * 0.55, 0.92) * rake * sandRipple;
-float3 cSandWall = float3(0.13, 0.10, 0.065) * lerp(float3(1, 1, 1), sd, 0.82);
+float3 cSand = float3(0.235, 0.190, 0.128) * lerp(float3(1, 1, 1), sd * 0.40 + sdFine * 0.60, 0.94) * rake * sandRipple;
+float3 cSandWall = float3(0.072, 0.054, 0.034) * lerp(float3(1, 1, 1), sd, 0.86);
 // Organic sweeping coastal fescue & Scottish heather drifts
 float isLushWorld = max(isEnchant, max(isMeadow, isSciFi)); float strawDrift = smoothstep(0.32, 0.80, 0.5 + 0.5 * sin(xz.x * 0.085 + wander * 2.1) * cos(xz.y * 0.078 - wander * 1.7)); float strawEdge = smoothstep(6.5, 18.0, fairway) * strawDrift * (0.16 + 0.28 * max(isHeath, Autumn)) * (1.0 - isLushWorld) * (1.0 - wWood) * (1.0 - wTee) * (1.0 - wFair) * (1.0 - wSemi); float strawBoost = saturate(wStraw * 0.72 * (1.0 - isLushWorld * 0.92) + strawEdge);
 float heatherSweep = smoothstep(0.08, 0.58, 0.42 + 0.38 * sin(xz.x * 0.065 - xz.y * 0.052 + wander * 1.8) * cos(xz.x * 0.048 + xz.y * 0.072)) * (1.0 - wFair) * (1.0 - wTee) * (1.0 - wGreen) * (1.0 - wSand) * (1.0 - wSemi) * (1.0 - wWood * 0.6);
@@ -291,7 +291,7 @@ c = lerp(c, cHeather, wHeathFinal);
 float3 cWoodLush = lerp(cWood, roughBase * 0.68, isLushWorld * 0.88); c = lerp(c, cWoodLush, wWood);
 c = lerp(c, cSemi, wSemi);
 c = lerp(c, cFair, wFair);
-c = lerp(c, cSemi * 0.87, wFringe);
+c = lerp(c, cFair * 0.90, wFringe);
 float wTeeTight = smoothstep(0.20, 0.76, wTee);
 float swTeeRing = smoothstep(0.14, 0.36, wTee) * (1.0 - wTeeTight);
 c = lerp(c, cSemi * 0.82, swTeeRing * 0.45);
@@ -301,10 +301,10 @@ c = lerp(c, cGreen, wGreen);
 c *= 1.0 + clamp(wander, -0.35, 0.35) * lerp(0.18, 0.09, max(max(wFair, wGreen), wTee));
 c *= lerp(1.0, 0.80, smoothstep(0.25, 0.85, shade) * (1.0 - wFair * 0.65));
 float3 shoreCol = lerp(float3(0.036, 0.030, 0.020), float3(0.34, 0.28, 0.18) * lerp(float3(1,1,1), sd, 0.65), isCoast); c = lerp(c, shoreCol, wMud * lerp(0.85, 0.96, isCoast));
-c = lerp(c, cSemi * 0.90, wLip);
+c = lerp(c, cSemi * 0.54, wLip * 0.88);
 c = lerp(c, cPathEdge, wPathEdge * 0.60);
 c = lerp(c, cPath, wPath);
-c = lerp(c, lerp(cSand, cSandWall, wSandInnerWall * 0.55), wSand);
+c = lerp(c, lerp(cSand, cSandWall, wSandInnerWall * 0.82), wSand);
 // Slope-dependent layered granite/slate cliff rock (coastal cliffs expose at ~26 deg, highlands at ~28 deg, alpine at ~32 deg)
 float cliffStart = lerp(lerp(0.84, 0.56, isLushWorld), lerp(0.90, 0.88, isHeath), max(isCoast, isHeath));
 float cliffFull = cliffStart - 0.26;
@@ -748,6 +748,7 @@ float swell = 0.5 + 0.5 * sin(p.x * 0.045 + p.y * 0.062 + Time * 0.48) * cos(p.x
 float3 lakeDeep = lerp(float3(0.002, 0.014, 0.022), float3(0.002, 0.012, 0.030), Autumn);
 float3 lakeRefl = lerp(float3(0.028, 0.072, 0.135), float3(0.044, 0.068, 0.125), Autumn);
 float3 lakeCol = lerp(lakeDeep, lakeRefl, saturate(fresnel * 0.34 + 0.04));
+lakeCol *= 0.68;
 
 // Pass 3 R2: Zero-banding wind-chopped deep Atlantic Ocean (3 non-parallel domain-warped octaves + intermittent broken whitecaps!)
 float swPx = max(length(ddx(p)), length(ddy(p)));
