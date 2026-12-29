@@ -6,6 +6,7 @@ import { awayFrom, blockGeometry, canvasTexture, rng, shapeOf } from "./build";
 import { GROUND_Y } from "./park";
 import { SUN_MILL, sunshineMillAngle, sunshineSails } from "./sunshine";
 import type { IslandStyle, LandmarkKind, SunLook } from "./sunshine";
+import { buildBiome } from "./sunshineBiome";
 
 const TAU = Math.PI * 2;
 
@@ -165,13 +166,23 @@ function drawPipes(k: SunKit): void {
     const pts = p.path.map((q) => new THREE.Vector3(q[0], q[1] + 0.17, q[2]));
     const curve = new THREE.CurvePath<THREE.Vector3>();
     for (let i = 1; i < pts.length; i++) curve.add(new THREE.LineCurve3(pts[i - 1], pts[i]));
-    const glass = std(k.look.accent, 0.1, { transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide });
+    const glass = std(k.look.accent, 0.25, { transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide, emissive: k.look.accent, emissiveIntensity: 0.12 });
     add(k.group, new THREE.TubeGeometry(curve, 160, 0.23, 20), glass).castShadow = false;
+    // saturated rings and opaque collars so the tube reads as a tube
+    const len = curve.getLength();
+    for (let d = 0.6; d < len - 0.4; d += 0.9) {
+      const pt = curve.getPointAt(d / len);
+      const tan = curve.getTangentAt(d / len);
+      const hoop = ring(k.group, 0.25, 0.045, 0xfff1d6, [pt.x, pt.y, pt.z]);
+      hoop.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tan);
+    }
     for (const q of pts) ball(k.group, 0.07, k.look.accent, [q.x, q.y + 0.22, q.z]);
     for (const q of [p.path[0], p.path[p.path.length - 1]]) {
       // flat ring: the mouth's catch circle; upright ring: the pipe's end
       ring(k.group, p.r, 0.035, k.look.accent, [q[0], 0.025, q[2]]).rotation.x = Math.PI / 2;
-      ring(k.group, 0.24, 0.045, k.look.accent, [q[0], 0.19, q[2]]);
+      ring(k.group, 0.24, 0.06, 0xfff1d6, [q[0], 0.19, q[2]]);
+      const collar = tube(k.group, 0.28, 0.28, 0.12, k.look.accent, [q[0], 0.19, q[2]]);
+      collar.rotation.x = Math.PI / 2;
     }
   }
 }
@@ -496,7 +507,7 @@ function scenery(k: SunKit, number: number): void {
   const [x0, x1, z0, z1] = [Math.min(...xs) - 3, Math.max(...xs) + 3, Math.min(...zs) - 3, Math.max(...zs)];
   const cols = [k.look.accent, k.look.other, k.look.wall, 0xffffff];
   let n = 0;
-  for (let tries = 0; tries < 600 && n < 18; tries++) {
+  for (let tries = 0; tries < 600 && n < 5; tries++) {
     const x = x0 + r() * (x1 - x0);
     const z = z0 + r() * (z1 - z0);
     const d = awayFrom(k.hole, x, z);
@@ -558,4 +569,5 @@ export function buildSunshine(k: SunKit, number: number): void {
   const s = radius * 1.25;
   k.open.push([[at[0] - s, at[1] - s], [at[0] + s, at[1] - s], [at[0] + s, at[1] + s], [at[0] - s, at[1] + s]]);
   scenery(k, number);
+  buildBiome(k, number);
 }

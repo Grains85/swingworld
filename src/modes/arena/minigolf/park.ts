@@ -258,6 +258,8 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
       const x = cx + Math.cos(a) * (d + (b.x1 - b.x0) / 2);
       const z = cz + Math.sin(a) * (d + (b.z1 - b.z0) / 2);
       if (!allowed(h, x, z, Math.min(8, g.kind.near * 0.75))) continue;
+      // (Sunshine: the trees step back behind the hole so a strip of blue sky shows over it)
+      if (h.id in SUNSHINE_LOOKS && z < b.z0 + 1 && Math.abs(x - cx) < 26) continue;
       const k = placed % n;
       const size = g.kind.size[0] + (g.kind.size[1] - g.kind.size[0]) * r();
       m.compose(v.set(x, GROUND_Y - 0.04, z), q.setFromAxisAngle(up, r() * 6.28), s.set(size * (0.9 + r() * 0.2), size, size * (0.9 + r() * 0.2)));
@@ -335,7 +337,10 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
     cam.near = 5;
     cam.far = 75;
     cam.updateProjectionMatrix();
-    groves.forEach((g) => plant(g, h));
+    groves.forEach((g) => {
+      for (const mesh of g.meshes) mesh.castShadow = !bright && g.kind.near < 40;
+      plant(g, h);
+    });
 
     const r = rng(17 + Math.round(h.cup[1] * 100));
     const scatter = (mesh: THREE.InstancedMesh, count: number, near: number, spread: number, size: () => number, colour: (() => THREE.Color) | null, clump: boolean) => {
@@ -363,8 +368,8 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
     };
     const shade = new THREE.Color();
     scatter(tufts, TUFTS, 0.27, 5, () => 0.6 + r() * 0.8, () => shade.setHSL(0.2 + r() * 0.08, 0.5, 0.62 + r() * 0.3), false);
-    scatter(lupins, FLOWERS, 0.42, 5, () => 0.95 + r() * 0.7, () => LUPIN[Math.floor(r() * LUPIN.length)], true);
-    scatter(daisies, FLOWERS, 0.36, 5, () => 0.8 + r() * 0.6, () => DAISY[Math.floor(r() * DAISY.length)], true);
+    scatter(lupins, bright ? 0 : FLOWERS, 0.42, 5, () => 0.95 + r() * 0.7, () => LUPIN[Math.floor(r() * LUPIN.length)], true);
+    scatter(daisies, bright ? Math.round(FLOWERS * 0.3) : FLOWERS, 0.36, 5, () => 0.8 + r() * 0.6, () => DAISY[Math.floor(r() * DAISY.length)], true);
 
     // the lamp posts: a row down either side
     let nb = 0;
@@ -392,6 +397,9 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
         }
       }
     }
+    if (bright) nb = np = 0;
+    line.length = bright ? 0 : line.length;
+    motes.visible = !bright;
     bulbs.count = nb;
     posts.count = caps.count = np;
     bulbs.instanceMatrix.needsUpdate = posts.instanceMatrix.needsUpdate = caps.instanceMatrix.needsUpdate = true;

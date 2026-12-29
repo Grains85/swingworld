@@ -252,6 +252,11 @@ export class MiniGolfMode implements GameMode, HqSource {
     this.stage = buildHoleStage(this.hole, i + 1);
     this.scene.add(this.stage.group);
     this.park.setHole(this.hole, this.stage.open);
+    // (Sunshine Park: less bloom and a richer, deeper picture; the classic course keeps its own)
+    const sunny = this.hole.id.startsWith("sun-");
+    this.scene.userData.__aaaPost = sunny
+      ? { bloomStrength: 0.1, bloomRadius: 0.4, bloomThreshold: 1.2, vignetteStrength: 0.12, contrast: 1.08, saturation: 1.32, warmHighlights: 0.05, coolShadows: 0.05 }
+      : { bloomStrength: 0.3, bloomRadius: 0.5, bloomThreshold: 0.95, vignetteStrength: 0.2, contrast: 1.05, saturation: 1.1, warmHighlights: 0.3, coolShadows: 0.2 };
     this.clock = 0;
     this.spare = 0;
     this.sl.fill(0);

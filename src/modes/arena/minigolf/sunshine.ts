@@ -63,7 +63,7 @@ const DESIGN: readonly Design[] = [
     islands: [["strawberry", [[-0.8, -4.3], [0.7, -4.3], [1.1, -5.2], [0.6, -6.1], [0, -6.6], [-0.8, -6.1], [-1.1, -5.2]]]],
     route: [[0, 0], [-1.8, -5.5], [-1.5, -7.5], [0, -9.3]],
     colors: [0x32c957, 0xe72d48, 0xffcc16, 0x853dd3],
-    landmark: { kind: "chef", at: [5.4, -7], radius: 1.5, facing: -135 },
+    landmark: { kind: "chef", at: [4.9, -8.2], radius: 1.7, facing: -150 },
   },
   {
     id: "sun-dala-dunes",
@@ -75,7 +75,7 @@ const DESIGN: readonly Design[] = [
     slopes: [{ type: "hump", height: 0.3, polygon: rect(-0.2, 2.8, -5.8, -8.4) }],
     route: [[0, 0], [-1, -6.5], [-0.5, -9], [2, -10], [4.2, -10]],
     colors: [0x49c63d, 0x1758cd, 0xef3927, 0xffb414],
-    landmark: { kind: "dala", at: [-4.3, -7], radius: 1.7, facing: 115 },
+    landmark: { kind: "dala", at: [-4.6, -7.4], radius: 1.8, facing: 165 },
   },
   {
     id: "sun-honeycomb-harbour",
@@ -90,7 +90,7 @@ const DESIGN: readonly Design[] = [
     ],
     route: [[0, 0], [-0.35, -4.8], [-2.15, -6.4], [-2.4, -8.1], [-0.55, -8.1], [1.15, -11.6]],
     colors: [0x17b982, 0xf27516, 0xffce00, 0xdb8a19],
-    landmark: { kind: "bee", at: [6.8, -6.5], radius: 1.4, facing: -90 },
+    landmark: { kind: "bee", at: [6.6, -7.2], radius: 1.6, facing: -140 },
   },
   {
     id: "sun-jelly-jackpot",
@@ -106,7 +106,7 @@ const DESIGN: readonly Design[] = [
     ],
     route: [[0, 0], [-1.5, -4], [-2.4, -5.9], [-3.9, -7.1], [-4.4, -8.4], [-4.6, -10.1], [-3.6, -12.4]],
     colors: [0x14b9ae, 0x732ad6, 0xff337c, 0xffac12],
-    landmark: { kind: "jelly", at: [4.4, -5], radius: 1.5, facing: -100 },
+    landmark: { kind: "jelly", at: [4.3, -6.4], radius: 1.8, facing: -160 },
   },
   {
     id: "sun-puffin-post",
@@ -120,7 +120,7 @@ const DESIGN: readonly Design[] = [
     pipes: [{ entry: [1.65, -3.8], radius: 0.33, exit: [-2, -13.5], dir: [1, 0], base: 0.85, keep: 0.42 }],
     route: [[0, 0], [-1.2, -3], [-4.1, -3.6], [-3.8, -5.5], [-3.8, -10.3], [-4, -13.5], [-2.8, -14.25], [-1.2, -14.25], [1.8, -13.5]],
     colors: [0x3bcb50, 0xfa5136, 0xff9215, 0x008fe9],
-    landmark: { kind: "puffin", at: [4.8, -8], radius: 1.3, facing: -110 },
+    landmark: { kind: "puffin", at: [-7.6, -8.6], radius: 1.25, facing: 150 },
   },
   {
     id: "sun-cinnamon-mill",
@@ -137,7 +137,7 @@ const DESIGN: readonly Design[] = [
     sand: [[[-2.8, -10], [-1.6, -9.5], [-1.5, -11.5], [-2.6, -12]]],
     route: [[0, 0], [1.7, -4.5], [1.9, -6.7], [2, -8.4], [1.2, -11], [-0.7, -13.3]],
     colors: [0x46c93b, 0xa94d18, 0xff352b, 0xf7ae23],
-    landmark: { kind: "baker", at: [-5.8, -10], radius: 1.5, facing: 105 },
+    landmark: { kind: "baker", at: [-5.6, -9.2], radius: 1.25, facing: 150 },
   },
   {
     id: "sun-rocket-ribbon",
@@ -155,7 +155,7 @@ const DESIGN: readonly Design[] = [
     loop: { x: 1.8, z: -7.6, half: 0.32, radius: 1.2, shift: 0.72, base: 1.55, keep: 0.43 },
     route: [[0, 0], [-1.7, -3.5], [-1.9, -4.8], [-3.5, -5.1], [-4.5, -6.5], [-4.5, -10], [-3.2, -12.1], [0, -12.2], [2.3, -12.3], [2.52, -15]],
     colors: [0x19c6a0, 0x243cdb, 0xff7015, 0xf8c121],
-    landmark: { kind: "bunny", at: [6.1, -7.5], radius: 1.4, facing: -100 },
+    landmark: { kind: "bunny", at: [-7.6, -6.2], radius: 1.2, facing: 150 },
   },
   {
     id: "sun-otter-canal",
@@ -169,7 +169,7 @@ const DESIGN: readonly Design[] = [
     sand: [rect(4.8, 5.9, -11.4, -12.5)],
     route: [[0, 0], [0.3, -4.8], [0.95, -6.3], [0.95, -9.7], [1.2, -11.7], [3.9, -12.5], [4.1, -14.2], [5.1, -15.5]],
     colors: [0x51ca35, 0xe83438, 0xff9514, 0x007fe6],
-    landmark: { kind: "otter", at: [-2.1, -10], radius: 1.5, facing: 90 },
+    landmark: { kind: "otter", at: [8.9, -6.4], radius: 1.35, facing: -150 },
   },
   {
     id: "sun-dragon-falls",
@@ -188,7 +188,7 @@ const DESIGN: readonly Design[] = [
     sand: [[[1.1, -9.9], [2.3, -9.9], [1.7, -10.8], [1.1, -10.8]]],
     route: [[0, 0], [-0.9, -3.9], [-3.9, -4.3], [-5, -5.5], [-5, -9.5], [-4.5, -11.5], [-3.2, -11.9], [-0.6, -11.9], [0.4, -13.35], [4.65, -13.45], [4.35, -16.5]],
     colors: [0x26c852, 0x7633cc, 0xffb900, 0x009eeb],
-    landmark: { kind: "dragon", at: [8.1, -14.8], radius: 1.6, facing: -115 },
+    landmark: { kind: "dragon", at: [7.6, -14.2], radius: 2.1, facing: -155 },
   },
 ];
 

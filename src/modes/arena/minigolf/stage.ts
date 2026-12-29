@@ -295,7 +295,7 @@ export function buildHoleStage(hole: Hole, number: number): HoleStage {
   const inLane = (x: number, z: number) => hole.outlines.some((o) => Math.min(...o.map((p) => p[0])) - 0.35 < x && Math.max(...o.map((p) => p[0])) + 0.35 > x && Math.min(...o.map((p) => p[1])) - 0.35 < z && Math.max(...o.map((p) => p[1])) + 0.35 > z);
 
   // ---- felt: mown in squares, a sheen when seen along it, a hole where the cup is
-  const feltMat = new THREE.MeshPhysicalMaterial({ map: feltTexture(), roughness: 0.92, sheen: 0.55, sheenRoughness: 0.5, sheenColor: new THREE.Color(look.felt2).lerp(new THREE.Color(0xffffff), 0.35), envMapIntensity: 0.7 });
+  const feltMat = new THREE.MeshPhysicalMaterial({ map: feltTexture(), roughness: sunny ? 0.97 : 0.92, sheen: sunny ? 0.12 : 0.55, sheenRoughness: 0.5, sheenColor: new THREE.Color(look.felt2).lerp(new THREE.Color(0xffffff), sunny ? 0.1 : 0.35), envMapIntensity: sunny ? 0.25 : 0.7 });
   if (feltMat.map) feltMat.map.repeat.set(0.55, 0.55);
   feltMat.onBeforeCompile = (s) => {
     s.uniforms.uCup = { value: new THREE.Vector3(hole.cup[0], hole.cup[1], CUP_R) };
@@ -394,7 +394,7 @@ export function buildHoleStage(hole: Hole, number: number): HoleStage {
     c.arc(128, 128, 26, 0, TAU);
     c.stroke();
   });
-  const tee = mesh(new THREE.PlaneGeometry(1.3, 1.3), std(0xffffff, 0.8, { map: matTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), [0, hole.height(0, 0, 0) + 0.006, 0], group, false);
+  const tee = mesh(new THREE.PlaneGeometry(1.3, 1.3), std(sunny ? 0x8e9a92 : 0xffffff, sunny ? 0.95 : 0.8, { map: matTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), [0, hole.height(0, 0, 0) + 0.006, 0], group, false);
   tee.rotation.x = -Math.PI / 2;
   tee.receiveShadow = true;
 
@@ -949,7 +949,7 @@ export function buildHoleStage(hole: Hole, number: number): HoleStage {
 
   // a warm pool of light at the cup, seen from the tee
   if (glowMap && hole.id !== "volcano") {
-    const m = mesh(new THREE.PlaneGeometry(1.9, 1.9), new THREE.MeshBasicMaterial({ map: glowMap, color: 0xffe9a0, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending }), [hole.cup[0], cy + 0.03, hole.cup[1]], group, false);
+    const m = mesh(new THREE.PlaneGeometry(1.9, 1.9), new THREE.MeshBasicMaterial({ map: glowMap, color: 0xffe9a0, transparent: true, opacity: sunny ? 0.05 : 0.16, depthWrite: false, blending: THREE.AdditiveBlending }), [hole.cup[0], cy + 0.03, hole.cup[1]], group, false);
     m.rotation.x = -Math.PI / 2;
   }
 
