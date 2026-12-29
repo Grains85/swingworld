@@ -224,7 +224,7 @@ private:
 	// Lodge blast effects: flash, fireball, sparks, smoke, dust, crater (voxel cubes)
 	UInstancedStaticMeshComponent* FxISM[6] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
 	UInstancedStaticMeshComponent* FlameISM[4] = { nullptr, nullptr, nullptr, nullptr };
-	UInstancedStaticMeshComponent* SoftISM[4] = { nullptr, nullptr, nullptr, nullptr };
+	UInstancedStaticMeshComponent* SoftISM[7] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
 	bool bKidsBlast = false;
 	TArray<FHqVoxelDebris> Fx; // Region: 0 flash, 1 fire, 2 spark, 3 smoke, 4 dust, 5 crater
 
