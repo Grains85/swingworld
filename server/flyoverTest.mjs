@@ -1,0 +1,240 @@
+// Hole flyover (key O): the camera path sampled every frame at 60 fps on every hole of every course,
+// from the back tee and from the forward tees. Run: node server/flyoverTest.mjs [--verbose]
+import { registerHooks } from "node:module";
+registerHooks({ resolve(id, context, next) { return next(id.startsWith(".") && !/\.\w+$/.test(id) ? id + ".ts" : id, context); } });
+const R = process.cwd() + "/";
+const { CourseField } = await import(R + "src/modes/fantasy/course/courseTerrain.ts");
+const { teeSpot } = await import(R + "src/modes/fantasy/course/courseTees.ts");
+const FP = await import(R + "src/modes/fantasy/course/flyoverPath.ts");
+const { planTrees } = await import(R + "src/modes/fantasy/course/treePlan.ts");
+const { placeSetPieces } = await import(R + "src/modes/fantasy/course/holeSetPieces.ts");
+
+const COURSES = {
+  "autumn-ridge": ["AutumnRidgeMode", "AUTUMN_RIDGE_HOLES"],
+  "magic-golf": ["MagicGolfMode", "MAGIC_GOLF_HOLES"],
+  "dino-safari": ["DinoSafariMode", "DINO_SAFARI_HOLES"],
+  "pirate-island": ["PirateIslandMode", "PIRATE_ISLAND_HOLES"],
+  "horse-golf": ["HorseGolfMode", "HORSE_GOLF_HOLES"],
+  "zombie-garden": ["ZombieGardenMode", "ZOMBIE_GARDEN_HOLES"],
+  "robot-golf": ["RobotGolfMode", "ROBOT_GOLF_HOLES"],
+  "cliff-coast": ["CliffCoastMode", "CLIFF_COAST_HOLES"],
+  "old-heath": ["OldHeathMode", "OLD_HEATH_HOLES"],
+  "space-hop": ["SpaceHopMode", "SPACE_HOP_HOLES"],
+  "candy-land": ["CandyLandMode", "CANDY_LAND_HOLES"],
+  "giant-garden": ["GiantGardenMode", "GIANT_GARDEN_HOLES"],
+  "block-valley": ["BlockValleyMode", "BLOCK_VALLEY_HOLES"],
+  "block-kingdom": ["BlockKingdomMode", "BLOCK_KINGDOM_HOLES"],
+};
+const FPS = 60, DT = 1 / FPS;
+const ASPECTS = [16 / 9, 16 / 10];
+const verbose = process.argv.includes("--verbose");
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const norm = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const P = (p) => [p.px, p.py, p.pz];
+const L = (p) => [p.lx, p.ly, p.lz];
+const dir = (p) => norm(sub(L(p), P(p)));
+const ang = (a, b) => Math.acos(Math.min(1, Math.max(-1, dot(a, b)))) * 180 / Math.PI;
+const poseDiff = (a, b) => Math.max(...["px", "py", "pz", "lx", "ly", "lz", "fov"].map((k) => Math.abs(a[k] - b[k])));
+
+/** Is the pin card's anchor (2.65 m over the cup) inside the picture, with a margin? Returns the worst normalised offset. */
+function pinScreen(pose, pin, aspect) {
+  const f = dir(pose);
+  const r = norm(cross(f, [0, 1, 0]));
+  const u = cross(r, f);
+  const v = sub(pin, P(pose));
+  const z = dot(v, f);
+  if (z <= 0.5) return { inside: false, off: 99, behind: true };
+  const tv = Math.tan((pose.fov * Math.PI) / 360);
+  const nx = dot(v, r) / (z * tv * aspect);
+  const ny = dot(v, u) / (z * tv);
+  // card hangs above the anchor: allow the anchor down to -0.85, and up to 0.55 (card above it)
+  const inside = Math.abs(nx) <= 0.86 && ny <= 0.55 && ny >= -0.86;
+  return { inside, off: Math.max(Math.abs(nx) / 0.86, ny > 0 ? ny / 0.55 : -ny / 0.86), behind: false };
+}
+
+function teeView(field, spot) {
+  const [pinX, pinZ] = field.pinPos;
+  const dx = pinX - spot.x, dz = pinZ - spot.z;
+  const d = Math.hypot(dx, dz) || 1;
+  const dirX = dx / d, dirZ = dz / d;
+  const back = 6.2;
+  const camX = spot.x - dirX * back, camZ = spot.z - dirZ * back;
+  const ballY = field.sampleHeight(spot.x, spot.z) + 0.16;
+  const groundAtCam = Math.max(field.waterLevel, field.sampleHeight(camX, camZ));
+  const camY = Math.max(ballY + 3.55, groundAtCam + 1.5);
+  const lookDist = Math.min(68, Math.max(16, d * 0.38));
+  const lookX = spot.x + dirX * lookDist, lookZ = spot.z + dirZ * lookDist;
+  const pitch = Math.atan2(camY - ballY, back);
+  const sight = camY - (back + lookDist) * Math.tan(pitch - 0.285);
+  return { px: camX, py: camY, pz: camZ, lx: lookX, ly: sight, lz: lookZ, fov: 50 };
+}
+
+function obstaclesOf(field) {
+  const out = [];
+  try {
+    const plan = planTrees(field);
+    for (const t of [...plan.trees, ...plan.strategicTrees]) out.push({ x: t.x, z: t.z, y: t.y, h: t.height, r: t.crownRadius * (t.slim ?? 1), kind: "tree" });
+  } catch (e) { /* no plan */ }
+  try {
+    const sp = placeSetPieces(field);
+    for (const p of sp.pillars) out.push({ x: p.x, z: p.z, y: p.y, h: p.height, r: p.radius, kind: "setpiece" });
+  } catch (e) { /* none */ }
+  return out;
+}
+
+const stats = {
+  runs: 0, frames: 0,
+  maxStep: 0, maxLookStepDeg: 0, maxSpeed: 0, maxAccel: 0, maxTurn: 0, maxTurnAccel: 0,
+  minGround: Infinity, minObstacle: Infinity, obstacleHits: 0, groundHits: 0,
+  endMismatch: 0, startMismatch: 0,
+  pinOutFrames: 0, pinRunsOut: 0, pinOutCruise: 0,
+  skipOvershoot: 0, skipMaxOvershoot: 0,
+  doglegMax: 0, doglegBad: 0,
+  treeRuns: 0,
+};
+const worst = {};
+const note = (k, v, where) => { if (!worst[k] || v > worst[k].v) worst[k] = { v, where }; };
+const fails = [];
+
+function sampleRun(st, untilDone = true) {
+  const poses = [FP.flyoverPose(st)];
+  let guard = 0;
+  while (!st.done && guard++ < 60 * 60) {
+    FP.advanceFlyover(st, DT);
+    poses.push(FP.flyoverPose(st));
+  }
+  return poses;
+}
+
+function analyse(poses, field, obs, pin, where, opts = {}) {
+  stats.frames += poses.length;
+  const speeds = [], turns = [];
+  for (let i = 1; i < poses.length; i++) {
+    const a = poses[i - 1], b = poses[i];
+    const step = Math.hypot(b.px - a.px, b.py - a.py, b.pz - a.pz);
+    const ls = ang(dir(a), dir(b));
+    speeds.push(step / DT);
+    turns.push(ls / DT);
+    if (step > stats.maxStep) { stats.maxStep = step; }
+    note("step", step, where + " f" + i);
+    note("lookStep", ls, where + " f" + i);
+    stats.maxLookStepDeg = Math.max(stats.maxLookStepDeg, ls);
+  }
+  for (let i = 1; i < speeds.length; i++) {
+    const acc = Math.abs(speeds[i] - speeds[i - 1]) / DT;
+    note("accel", acc, where + " f" + (i + 1));
+    stats.maxAccel = Math.max(stats.maxAccel, acc);
+    const ta = Math.abs(turns[i] - turns[i - 1]) / DT;
+    note("turnAccel", ta, where + " f" + (i + 1));
+    stats.maxTurnAccel = Math.max(stats.maxTurnAccel, ta);
+  }
+  stats.maxSpeed = Math.max(stats.maxSpeed, ...speeds);
+  stats.maxTurn = Math.max(stats.maxTurn, ...turns);
+  let pinOut = false;
+  for (let i = 0; i < poses.length; i++) {
+    const p = poses[i];
+    const g = field.sampleHeight(p.px, p.pz);
+    const clear = p.py - Math.max(g, field.waterLevel);
+    if (clear < stats.minGround) { stats.minGround = clear; }
+    if (clear < 1.0) { stats.groundHits++; if (stats.groundHits < 6) fails.push(`${where} f${i}: camera ${clear.toFixed(2)} m over ground`); }
+    const nearEnd = Math.min(Math.hypot(p.px - poses[0].px, p.py - poses[0].py, p.pz - poses[0].pz), Math.hypot(p.px - poses[poses.length-1].px, p.py - poses[poses.length-1].py, p.pz - poses[poses.length-1].pz));
+    if (nearEnd < 12) continue;
+    for (const o of obs) {
+      const dxz = Math.hypot(o.x - p.px, o.z - p.pz);
+      if (dxz < o.r + 1.5) {
+        const c = p.py - (o.y + o.h);
+        if (c < stats.minObstacle) stats.minObstacle = c;
+        if (c < 1.0) { stats.obstacleHits++; if (stats.obstacleHits < 100000) fails.push(`${where} f${i}: camera ${c.toFixed(1)} m vs ${o.kind} top (${o.h.toFixed(0)} m tall)`); break; }
+      }
+    }
+    if (i > 0 && i < poses.length - 1) {
+      let out = false;
+      for (const asp of ASPECTS) if (!pinScreen(p, pin, asp).inside) out = true;
+      if (out) { stats.pinOutFrames++; pinOut = true; }
+    }
+  }
+  if (pinOut) { stats.pinRunsOut++; if (verbose) console.log("pin out:", where); }
+}
+
+for (const [theme, [file, name]] of Object.entries(COURSES)) {
+  const holes = (await import(R + `src/modes/fantasy/${file}.ts`))[name];
+  for (const hole of holes) {
+    const field = new CourseField(hole, theme);
+    const obs = obstaclesOf(field);
+    if (obs.length) stats.treeRuns++;
+    const [pinX, pinZ] = field.pinPos;
+    const pin = [pinX, field.sampleHeight(pinX, pinZ) + 2.65, pinZ];
+    const tees = [];
+    for (const id of ["white", "yellow", "red", "orange"]) {
+      const s = teeSpot(field, id);
+      if (!tees.some((t) => Math.hypot(t.s.x - s.x, t.s.z - s.z) < 1)) tees.push({ id, s });
+    }
+    for (const { id, s } of tees) {
+      const where = `${theme} h${hole.holeNumber} ${id}`;
+      const start = teeView(field, s);
+      const ball = { x: s.x, z: s.z };
+      const plan = FP.buildFlyover(start, field, ball, hole.distanceM);
+      const st = FP.startFlyoverState(plan);
+      const poses = sampleRun(st);
+      stats.runs++;
+      if (poseDiff(poses[0], start) > 1e-6) { stats.startMismatch++; fails.push(where + ": first pose differs from start"); }
+      if (poseDiff(poses[poses.length - 1], start) > 1e-6) { stats.endMismatch++; fails.push(where + ": last pose differs from start"); }
+      analyse(poses, field, obs, pin, where);
+
+      // dogleg: during the cruise the camera should stay near the centre line between ball and green
+      const S = field.samples;
+      const sBall = FP.alongOf(field, s.x, s.z);
+      const iB = Math.round(sBall * (S.length - 1));
+      let bend = 0;
+      {
+        const a = S[iB], b = S[S.length - 1];
+        const chord = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        for (let i = iB; i < S.length; i++) bend = Math.max(bend, Math.abs((S[i].x - a.x) * (b.z - a.z) - (S[i].z - a.z) * (b.x - a.x)) / chord);
+      }
+      if (bend > 25) {
+        const t0 = plan.introS, t1 = plan.introS + plan.cruiseS;
+        let maxOff = 0;
+        for (let t = t0 + 0.3 * (t1 - t0); t <= t1; t += DT) {
+          const p = FP.plannedPose(plan, t);
+          let d = Infinity;
+          for (let i = iB; i < S.length; i++) d = Math.min(d, Math.hypot(S[i].x - p.px, S[i].z - p.pz));
+          maxOff = Math.max(maxOff, d);
+        }
+        stats.doglegMax = Math.max(stats.doglegMax, maxOff);
+        if (maxOff > Math.max(30, hole.fairwayWidth ?? 30)) { stats.doglegBad++; fails.push(`${where}: cruise ${maxOff.toFixed(0)} m off the centre line on a dogleg (bend ${bend.toFixed(0)} m)`); }
+      }
+
+      // skip at several moments: returns to the start without overshooting past it
+      const dur = FP.flyoverDuration(plan);
+      for (const frac of [0.03, 0.1, 0.2, 0.35, 0.5, 0.7, 0.85, 0.97]) {
+        const st2 = FP.startFlyoverState(plan);
+        const tSkip = dur * frac;
+        while (st2.t < tSkip) { FP.advanceFlyover(st2, DT); }
+        const before = FP.flyoverPose(st2);
+        FP.skipFlyover(st2);
+        const rp = [before];
+        let guard = 0;
+        while (!st2.done && guard++ < 3600) { FP.advanceFlyover(st2, DT); rp.push(FP.flyoverPose(st2)); }
+        const w = `${where} skip@${frac}`;
+        if (poseDiff(rp[rp.length - 1], start) > 1e-6) fails.push(w + ": did not end on the start view");
+        // continuity at the skip: first step after skip vs last step before
+        analyse(rp, field, obs, pin, w);
+        // overshoot: does the return pass beyond the start, away from where it came from?
+        const from = P(before), S0 = P(start);
+        const axis = norm(sub(S0, from));
+        let over = 0;
+        for (const p of rp) over = Math.max(over, dot(sub(P(p), S0), axis));
+        if (over > 0.5) { stats.skipOvershoot++; fails.push(`${w}: return overshoots the start by ${over.toFixed(1)} m`); }
+        stats.skipMaxOvershoot = Math.max(stats.skipMaxOvershoot, over);
+      }
+    }
+  }
+}
+
+console.log(JSON.stringify(stats, null, 1));
+console.log("worst", JSON.stringify(worst, null, 1));
+console.log("fails", fails.length);
+for (const f of fails.filter(f=>f.includes("vs")).filter((f,i,a)=>a.findIndex(g=>g.split(" f")[0]===f.split(" f")[0])===i)) console.log("  ", f);
