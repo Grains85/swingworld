@@ -14,7 +14,7 @@ import { VOXEL_FLAG_DESTRUCTIBLE, VOXEL_FLAG_GLOW, VoxelMat, type VoxelBlock, ty
 
 /** Adult targets are modestly larger than the original layout; kids targets much larger. */
 export const BOMB_TARGET_SCALE_ADULT = 1.2;
-export const BOMB_TARGET_SCALE_KIDS = 1.7;
+export const BOMB_TARGET_SCALE_KIDS = 1.5;
 
 export function bombTargetScale(kids: boolean = isKidsMode()): number {
   return kids ? BOMB_TARGET_SCALE_KIDS : BOMB_TARGET_SCALE_ADULT;
@@ -183,12 +183,12 @@ function lowerGlobe(spec: VoxelSceneSpec, kids: boolean, start: number): void {
   spec.targetPos = [spec.targetPos[0], spec.targetPos[1] + dy, spec.targetPos[2] + dz];
   const z = spec.targetPos[2];
   spec.voxels.push(block(0, desired * 0.5 + 0.3, z, kids ? 16 : 12, desired + 0.6, kids ? 12 : 9, VoxelMat.CRYSTAL_CYAN, "globe-pedestal", VOXEL_FLAG_GLOW));
-  const half = (Math.max(...globe.map((v) => v.x + v.sx * 0.5)) - Math.min(...globe.map((v) => v.x - v.sx * 0.5))) * 0.5;
+  const half = (Math.max(...globe.map((v) => v.x + v.sx * 0.5)) - Math.min(...globe.map((v) => v.x - v.sx * 0.5))) * 0.5 * 0.72;
   // Low side batteries make the planet reachable from a modest angle without covering it.
   for (const side of [-1, 1]) {
     for (let k = 0; k < 3; k++) {
       const h = 7 - k * 1.5;
-      spec.voxels.push(block(side * (half + 1.6 + k * 3), h * 0.5, z + 2, 3, h, 3, k === 1 ? VoxelMat.GOLD : VoxelMat.CRYSTAL_MAGENTA, "globe-wing"));
+      spec.voxels.push(block(side * (half + 1.6 + k * 3), h * 0.5, z + 16, 3, h, 3, k === 1 ? VoxelMat.GOLD : VoxelMat.CRYSTAL_MAGENTA, "globe-wing"));
     }
   }
   if (spec.epicCamLook) spec.epicCamLook = [...spec.targetPos];
@@ -204,7 +204,16 @@ export function applyBombTargetScale(spec: VoxelSceneSpec, s: number, kids: bool
   const adultCap = spec.stageId === "bomb-10-downtown" || spec.stageId === "bomb-11-glacier-citadel";
   const effective = !kids && adultCap ? 1.12 : s;
   spec.targetScale = effective;
+  // Arena walls surround a large crowd: keep their footprint and raise them moderately,
+  // while the mobs themselves grow fully.
+  const arenaWalls = spec.mechanic === "mobs-blast-500"
+    ? spec.voxels.filter((v) => (v.flags & VOXEL_FLAG_DESTRUCTIBLE) !== 0).map((v) => ({ v, orig: { ...v } }))
+    : [];
   if (Math.abs(effective - 1) > 1e-6) scaleClusters(spec, effective);
+  for (const { v, orig } of arenaWalls) {
+    const vertical = kids ? 1.5 : 1.2;
+    Object.assign(v, orig, { y: orig.y * vertical, sy: orig.sy * vertical });
+  }
 
   if (spec.mechanic === "tnt-globe-500") {
     lowerGlobe(spec, kids, contentStart);
