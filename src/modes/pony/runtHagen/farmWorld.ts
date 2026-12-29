@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { getRusticWoodTextures } from "../../shared/proceduralTextures";
 import { createArenaSandMaterial } from "../ponyScenery";
-import { COSY, cosyStd, rectOutside, scatterCosyDetails, applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyWoodland, type GroundPatch } from "../forest/cosyKit";
+import { buildCosyLandscape, COSY, cosyStd, rectOutside, scatterCosyDetails, applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyWoodland, type GroundPatch } from "../forest/cosyKit";
 import { buildFlowerBox, buildFlowerPlanterBox, buildOrganicDeciduousTree, buildPennantGarland } from "../ponyScenery";
 import {
   BRIDGE_CENTER,
@@ -915,6 +915,22 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
 
   applyCosyAtmosphere(scene, { fogNear: 120, fogFar: 420 });
   scene.add(buildCosyFraming({ seed: 307, camX: 0, camZ: 28, side: 11, fenceReturns: true }));
+  // Structural cosy landscape shared with Hopptavling, kept well away from the riding route.
+  {
+    const route = ROUTE_POINTS;
+    const nearRoute = (x: number, z: number) => {
+      for (let i = 0; i < route.length; i++) {
+        const a = route[i];
+        const b = route[(i + 1) % route.length];
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const l2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l2));
+        if (Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t)) < 15) return true;
+      }
+      return Math.hypot(x - POND_CENTER.x, z - POND_CENTER.z) < POND_RADIUS + 8;
+    };
+    scene.add(buildCosyLandscape({ seed: 516, camZ: 28, sideX: 40, farAhead: 150, keepOut: nearRoute }).group);
+  }
 
   return {
     streamMaterial,

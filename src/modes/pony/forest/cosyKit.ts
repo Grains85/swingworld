@@ -915,3 +915,104 @@ export function buildCosyHeroTree(kind: "birch" | "oak", scale = 2.2): THREE.Gro
   t.scale.setScalar(scale);
   return t;
 }
+
+
+export type CosyLandscapeOptions = {
+  seed?: number;
+  /** Camera ground position (the landscape is laid out relative to it). */
+  camX?: number;
+  camZ: number;
+  /** Lateral centre of the side banks (distance from the play axis). */
+  sideX?: number;
+  /** How far behind the camera the side banks start, and how far ahead they run. */
+  backZ?: number;
+  length?: number;
+  bankHeight?: number;
+  /** Distance ahead of the camera where the wooded hillside closes the view. */
+  farAhead?: number;
+  farHeight?: number;
+  treeSpacing?: number;
+  treeScale?: number;
+  heroes?: boolean;
+  canopy?: boolean;
+  heroScale?: number;
+  keepOut?: KeepOut;
+};
+
+/**
+ * Shared structural cosy landscape (from the Hopptavling proof): banks and wooded hills 3-10 m
+ * high on both sides outside the play area, a softer wooded hillside closing the far end, big
+ * foreground birch/oak trees at the frame edges and crown-only canopy lobes across the top corners.
+ * Everything sits outside the play corridor; the play surface is untouched.
+ */
+export function buildCosyLandscape(opts: CosyLandscapeOptions): { group: THREE.Group; heightAt: (x: number, z: number) => number } {
+  const camX = opts.camX ?? 0;
+  const camZ = opts.camZ;
+  const sideX = opts.sideX ?? 27;
+  const back = opts.backZ ?? 17;
+  const length = opts.length ?? 140;
+  const bh = opts.bankHeight ?? 5.5;
+  const farAhead = opts.farAhead ?? 133;
+  const farH = opts.farHeight ?? 7.5;
+  const hills: ReliefHill[] = [];
+  for (let d = -back; d <= length; d += 13) {
+    const z = camZ - d;
+    const wob = Math.sin(z * 0.21) * 2.5;
+    hills.push({ x: camX - sideX + wob, z, r: 15, h: bh + 2.2 * Math.sin(z * 0.13 + 1) ** 2, sz: 1.25 });
+    hills.push({ x: camX + sideX + 1 - wob, z: z - 6, r: 15, h: bh + 2.2 * Math.cos(z * 0.11) ** 2, sz: 1.25 });
+  }
+  const farZ = camZ - farAhead;
+  for (let x = -60; x <= 60; x += 14) {
+    hills.push({ x: camX + x, z: farZ - Math.abs(x) * 0.08, r: 20, h: (Math.abs(x) < 10 ? farH * 0.43 : farH) + 2.5 * Math.sin(x * 0.17) ** 2, sz: 1.1 });
+  }
+  for (let x = -70; x <= 70; x += 16) {
+    hills.push({ x: camX + x, z: farZ - 37, r: 26, h: farH * 1.7, sz: 1.0 });
+  }
+  const relief = buildCosyRelief({
+    hills,
+    seed: opts.seed ?? 501,
+    area: { minX: camX - 170, maxX: camX + 170, minZ: farZ - 100, maxZ: camZ + 45 },
+    treeSpacing: opts.treeSpacing ?? 5.4,
+    treeScale: opts.treeScale ?? 1.0,
+    keepOut: opts.keepOut,
+  });
+  const g = relief.group;
+  const heroScale = opts.heroScale ?? 1;
+  if (opts.heroes !== false) {
+    const hero: [number, number, "birch" | "oak", number][] = [
+      [-10.4, -1.6, "birch", 2.7],
+      [10.8, -2.6, "birch", 2.7],
+      [-12.5, -14.1, "oak", 2.4],
+      [12.8, -16.1, "birch", 2.6],
+      [-9.6, 7.4, "birch", 2.3],
+      [10.0, 8.4, "birch", 2.4],
+    ];
+    for (const [hx, dz, kind, sc] of hero) {
+      const x = camX + hx;
+      const z = camZ + dz;
+      if (opts.keepOut?.(x, z)) continue;
+      const t = buildCosyHeroTree(kind, sc * heroScale);
+      t.traverse((o) => { o.castShadow = false; });
+      t.position.set(x, relief.heightAt(x, z) - 0.15, z);
+      g.add(t);
+    }
+  }
+  if (opts.canopy !== false) {
+    // crown-only lobes hanging in front of the camera, across the top corners
+    const overhang: [number, number, number, number][] = [
+      [-7.4, 0.4, -9.1, 2.3],
+      [7.6, 0.6, -9.6, 2.4],
+      [-4.9, 1.6, -7.1, 2.0],
+      [5.1, 1.8, -7.6, 2.1],
+    ];
+    for (const [ox, oy, dz, os] of overhang) {
+      const lobe = buildCosyHeroTree("birch", os * 0.55 * heroScale);
+      lobe.children[0].visible = false; // crown only: hides the trunk and its bark marks
+      lobe.traverse((o) => { o.castShadow = false; });
+      lobe.position.set(camX + ox, oy, camZ + dz);
+      g.add(lobe);
+    }
+  }
+  g.name = "CosyLandscape";
+  return { group: g, heightAt: relief.heightAt };
+}

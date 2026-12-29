@@ -6,7 +6,7 @@ import {
   buildFaluBarn,
   buildWildflowerMeadow,
 } from "./ponyScenery";
-import { applyCosyAtmosphere, buildCosyFraming, buildCosyFence, buildCosyGate, buildCosyGround, buildCosyWoodland, buildCosyBush, mulberry32, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
+import { buildCosyLandscape, applyCosyAtmosphere, buildCosyFraming, buildCosyFence, buildCosyGate, buildCosyGround, buildCosyWoodland, buildCosyBush, mulberry32, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
 
 export const TEE = new THREE.Vector3(0, 0, 8.4);
 export const PADDOCK = { minX: -16, maxX: 16, minZ: -20, maxZ: 6.2 };
@@ -178,6 +178,8 @@ export class PaddockWorld {
 
     applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
     this.scene.add(buildCosyFraming({ seed: 306, camX: 0, camZ: 12.8, side: 12.5, fenceReturns: false }));
+    // Structural cosy landscape shared with Hopptavling: side banks, wooded hillside, foreground trees and canopy.
+    this.scene.add(buildCosyLandscape({ seed: 515, camZ: 12.8, sideX: 30 }).group);
   }
 
   burstDust(at: THREE.Vector3): void {

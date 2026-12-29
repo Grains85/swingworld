@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { L } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
-import { applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
+import { buildCosyLandscape, applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
 import { buildFlowerBox, buildFlowerPlanterBox, buildPennantGarland, buildWildflowerMeadow, createArenaSandMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
@@ -99,6 +99,8 @@ export class KnattecupenMode implements GameMode {
       );
       applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
     this.scene.add(buildCosyFraming({ seed: 301, camX: 0, camZ: 12.2, side: 10.5, fenceReturns: true, hay: true }));
+    // Structural cosy landscape shared with Hopptavling: side banks, wooded hillside, foreground trees and canopy.
+    this.scene.add(buildCosyLandscape({ seed: 511, camZ: 11.3, sideX: 26 }).group);
     }
   }
 
@@ -121,7 +123,7 @@ export class KnattecupenMode implements GameMode {
     this.scene.add(sun);
     this.scene.add(this.fx.group);
 
-    const ground = buildCosyGround({ size: 420, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "rect", minX: -6.2, maxX: 6.2, minZ: -92, maxZ: 3.5, feather: 1.8 }] });
+    const ground = buildCosyGround({ size: 420, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "circle", x: 0, z: -24, r: 27, feather: 2.2, color: 0xefc27e }, { kind: "circle", x: 0, z: -24, r: 21, feather: 1.6, color: 0x7ed957 }] });
     ground.position.set(0, 0, -35);
     ground.receiveShadow = true;
     this.scene.add(ground);
@@ -193,7 +195,7 @@ export class KnattecupenMode implements GameMode {
     }
     this.obstacles = [];
 
-    const postMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+    const postMat = new THREE.MeshStandardMaterial({ color: 0xff7ac3, roughness: 0.5 }); // low colourful kids posts
     const redMat = new THREE.MeshStandardMaterial({ color: 0xe03d34, roughness: 0.45 });
     const blueMat = new THREE.MeshStandardMaterial({ color: 0x2f79d8, roughness: 0.45 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xf4c542, roughness: 0.4 });

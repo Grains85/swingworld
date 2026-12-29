@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { L, t } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
-import { applyCosyAtmosphere, buildCosyFraming, buildCosyFence, buildCosyGround, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
+import { buildCosyLandscape, applyCosyAtmosphere, buildCosyFraming, buildCosyFence, buildCosyGround, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
 import { getRusticWoodTextures, getSoftGlowTexture, getStoneCourtyardTextures } from "../shared/proceduralTextures";
 import { buildFaluBarn, buildFlowerBox, buildFlowerPlanterBox, buildSpaPergolaArch, buildWildflowerMeadow, createArenaSandMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
@@ -109,6 +109,8 @@ export class PonySpaMode implements GameMode {
       );
       applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
     this.scene.add(buildCosyFraming({ seed: 304, camX: 0, camZ: 14, side: 11, fenceReturns: false, hay: true }));
+    // Structural cosy landscape shared with Hopptavling: side banks, wooded hillside, foreground trees and canopy.
+    this.scene.add(buildCosyLandscape({ seed: 513, camZ: 15.8, sideX: 28 }).group);
     }
   }
 

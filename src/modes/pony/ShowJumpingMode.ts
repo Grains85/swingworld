@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { L, t } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
-import { mulberry32, buildCosyBush, applyCosyAtmosphere, buildCosyFraming, buildCosyRelief, buildCosyHeroTree, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
+import { mulberry32, buildCosyBush, applyCosyAtmosphere, buildCosyFraming, buildCosyLandscape, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
 import { getFaluRedPlankTextures, getRusticWoodTextures } from "../shared/proceduralTextures";
 import { buildFlowerBox, buildFlowerPlanterBox, buildPennantGarland, buildWildflowerMeadow, createArenaSandMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
@@ -120,59 +120,8 @@ export class ShowJumpingMode implements GameMode {
     // Structural cosy landscape: banks and wooded hills rising right outside the arena on both sides,
     // a wooded hillside closing the far end, and big foreground trees framing the top corners.
     {
-      const hills = [];
-      for (let z = 22; z >= -120; z -= 13) {
-        const wob = Math.sin(z * 0.21) * 2.5;
-        hills.push({ x: -27 + wob, z, r: 15, h: 5.5 + 2.2 * Math.sin(z * 0.13 + 1) ** 2, sz: 1.25 });
-        hills.push({ x: 28 - wob, z: z - 6, r: 15, h: 5.5 + 2.2 * Math.cos(z * 0.11) ** 2, sz: 1.25 });
-      }
-      for (let x = -60; x <= 60; x += 14) {
-        hills.push({ x, z: -128 - Math.abs(x) * 0.08, r: 20, h: (Math.abs(x) < 10 ? 3.2 : 7.5) + 2.5 * Math.sin(x * 0.17) ** 2, sz: 1.1 });
-      }
-      for (let x = -70; x <= 70; x += 16) {
-        hills.push({ x, z: -165, r: 26, h: 13, sz: 1.0 });
-      }
-      const relief = buildCosyRelief({
-        hills,
-        seed: 501,
-        area: { minX: -170, maxX: 170, minZ: -230, maxZ: 50 },
-        treeSpacing: 5.4,
-        treeScale: 1.0,
-      });
+      const relief = buildCosyLandscape({ seed: 501, camZ: 5.1 });
       this.scene.add(relief.group);
-      // Big near-camera trees: trunks at the frame edges, crowns running out of the top corners
-      // and reaching inward over the upper frame like Horse Forest Walk.
-      const hero: [number, number, "birch" | "oak", number][] = [
-        [-10.4, 3.5, "birch", 2.7],
-        [10.8, 2.5, "birch", 2.7],
-        [-12.5, -9, "oak", 2.4],
-        [12.8, -11, "birch", 2.6],
-        [-9.6, 12.5, "birch", 2.3],
-        [10.0, 13.5, "birch", 2.4],
-      ];
-      for (const [hx, hz, kind, sc] of hero) {
-        const t = buildCosyHeroTree(kind, sc);
-        t.traverse((o) => { o.castShadow = false; });
-        t.position.set(hx, relief.heightAt(hx, hz) - 0.15, hz);
-        this.scene.add(t);
-      }
-      // canopy hanging in front of the camera (z≈5.1) inside the horizontal view cone; y is the
-      // group origin, the crown sits ~5 m (scaled) above it
-      // canopy hanging in front of the camera (z≈5.1) inside the horizontal view cone; y is the
-      // group origin, the crown sits ~5 m (scaled) above it
-      const overhang: [number, number, number, number][] = [
-        [-7.4, 0.4, -4.0, 2.3],
-        [7.6, 0.6, -4.5, 2.4],
-        [-4.9, 1.6, -2.0, 2.0],
-        [5.1, 1.8, -2.5, 2.1],
-      ];
-      for (const [ox, oy, oz, os] of overhang) {
-        const lobe = buildCosyHeroTree("birch", os * 0.55);
-        lobe.children[0].visible = false; // crown only: hides the trunk and its bark marks
-        lobe.traverse((o) => { o.castShadow = false; });
-        lobe.position.set(ox, oy, oz);
-        this.scene.add(lobe);
-      }
       // foreground clusters at the lower corners: bushes, boulders and flowers
       const fg = scatterCosyDetails({
         seed: 77,
