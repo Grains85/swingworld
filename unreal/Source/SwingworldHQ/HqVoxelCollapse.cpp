@@ -567,7 +567,7 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 			if (I < 0) break;
 			const float Side = J % 2 == 0 ? -1.f : 1.f;
 			float X, Z;
-			if (J < 5) { X = Side < 0 ? Q.FRandRange(-13.f, -5.f) : Q.FRandRange(5.f, 11.f); Z = Q.FRandRange(-49.7f, -48.2f); }
+			if (J < 5) { X = Side < 0 ? Q.FRandRange(-13.f, -5.5f) : Q.FRandRange(5.5f, 12.f); Z = Q.FRandRange(-46.5f, -43.5f); } // scattered on the foreground grass, off the path
 			else if (J < 38) { X = Side < 0 ? Q.FRandRange(-20.f, -14.5f) : Q.FRandRange(11.6f, 15.5f); Z = Q.FRandRange(-68.f, -50.8f); }
 			else { X = Q.FRandRange(-14.f, 12.f); Z = Q.FRandRange(-70.f, -68.4f); }
 			FSlot S;
@@ -859,6 +859,9 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 						const float Extra[4] = { 6.f, -8.f, 10.f, -5.f };
 						const float Yaw[4] = { 14.f, -10.f, 12.f, -16.f };
 						K.LandQ = FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(54.f + Extra[S % 4])) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(Yaw[S % 4]));
+						// outer left/right slabs: tip 23 deg further outward so they lean on the pile instead of standing on edge
+						if (S == 0) K.LandQ = FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(-30.f)) * FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(50.f)) * K.LandQ;
+						if (S == 3) K.LandQ = FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(-45.f)) * K.LandQ;
 						const float SX[4] = { -14.5f, -10.0f, 10.5f, 14.8f };
 						const float SZ[4] = { -57.5f, -54.8f, -55.2f, -58.0f };
 						TX = SX[S % 4]; TZ = SZ[S % 4]; Sup = 0.5f;

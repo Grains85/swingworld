@@ -1058,7 +1058,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	FlameISM[3] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(0x5A, 0x50, 0x48)), true), false);
 	{
 		UMaterialInterface* Soft = SphereMesh ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_BlastSoft.M_BlastSoft"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
-		const FColor SoftColors[7] = { FColor(0xFF, 0xF8, 0xDF), FColor(0xFF, 0xD0, 0x52), FColor(0xFF, 0x81, 0x26), FColor(0xDB, 0x49, 0x20), FColor(0xE6, 0xD2, 0xAC), FColor(0xA2, 0x8B, 0x70), FColor(0x82, 0x75, 0x67) };
+		const FColor SoftColors[7] = { FColor(0xFF, 0xF8, 0xDF), FColor(0xFF, 0xD0, 0x52), FColor(0xFF, 0x81, 0x26), FColor(0xDB, 0x49, 0x20), FColor(0xD9, 0xC6, 0xA0), FColor(0xA2, 0x8B, 0x70), FColor(0x82, 0x75, 0x67) };
 		for (int32 I = 0; I < 7; I++)
 		{
 			SoftISM[I] = nullptr;
@@ -1066,7 +1066,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Soft, World);
 			M->SetVectorParameterValue(TEXT("Tint"), FLinearColor::FromSRGBColor(SoftColors[I]));
 			const bool bDust = I >= 4;
-			M->SetScalarParameterValue(TEXT("Glow"), bDust ? 0.95f : (I == 0 ? 4.0f : (I == 1 ? 3.0f : (I == 2 ? 2.4f : 1.9f))));
+			M->SetScalarParameterValue(TEXT("Glow"), bDust ? 1.45f : (I == 0 ? 4.0f : (I == 1 ? 3.0f : (I == 2 ? 2.4f : 1.9f))));
 			M->SetScalarParameterValue(TEXT("Opacity"), bDust ? 0.f : 0.92f);
 			SoftISM[I] = MakeISM(SphereMesh, M, false);
 			SoftISM[I]->SetTranslucentSortPriority(bDust ? -2 : (3 - I));
@@ -2081,7 +2081,7 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 			PL->SetupAttachment(FlashOwner->GetRootComponent());
 			PL->SetWorldLocation(FlashPosU + FVector(0.f, 250.f, 150.f));
 			PL->SetLightColor(FLinearColor::FromSRGBColor(FColor(0xFF, 0xAD, 0x52)));
-			PL->SetAttenuationRadius(StageId == TEXT("bomb-01-cabin") ? 520.f : 1400.f);
+			PL->SetAttenuationRadius(StageId == TEXT("bomb-01-cabin") ? 1300.f : 1400.f);
 			PL->SetCastShadows(false);
 			PL->RegisterComponent();
 			FlashLight = PL;
@@ -2093,10 +2093,10 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 			{
 				// short warm light: peak at 0.035 s, gone by 0.20 s
 				const float Up = FMath::Clamp(BlastClock / 0.035f, 0.f, 1.f);
-				const float Down = 1.f - FMath::Clamp((BlastClock - 0.035f) / 0.165f, 0.f, 1.f);
+				const float Down = 1.f - FMath::Clamp((BlastClock - 0.035f) / 0.30f, 0.f, 1.f);
 				K = Up * Down * Down;
 			}
-			FlashLight->SetIntensity((StageId == TEXT("bomb-01-cabin") ? 260000.f : 900000.f) * K);
+			FlashLight->SetIntensity((StageId == TEXT("bomb-01-cabin") ? 420000.f : 900000.f) * K);
 			FlashLight->SetVisibility(K > 0.f);
 		}
 	}
@@ -2568,7 +2568,7 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 		if (StageId == TEXT("bomb-01-cabin") && T >= 0.f && SoftISM[0])
 		{
 			auto Sm = [](float X) { X = FMath::Clamp(X, 0.f, 1.f); return X * X * (3.f - 2.f * X); };
-			const float FireScale = 2.4f; // r1b fire (1.6) about 1.5x larger
+			const float FireScale = 2.4f * 1.8f; // r1g fire 1.8x larger
 			// FlashPosU = unreal (-(bombZ+1), bombX, bombY)
 			const FVector BC(FlashPosU.Y / 100.f, FlashPosU.Z / 100.f, -FlashPosU.X / 100.f - 1.0f);
 			// white-hot flash 0-0.045 s, radius 0.25 -> 1.4 m (scaled)
@@ -2582,16 +2582,16 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 					M->SetScalarParameterValue(TEXT("Opacity"), 0.95f * FMath::Max(0.f, Fade));
 			}
 			// three overlapping irregular lobes 0.03-0.32 s (central fire gone by 0.32 s)
-			if (T >= 0.03f && T < 0.32f)
+			if (T >= 0.03f && T < 0.40f)
 			{
 				const float K = FMath::Clamp((T - 0.03f) / 0.12f, 0.f, 1.f);
-				const float Fade = 1.f - Sm((T - 0.20f) / 0.12f);
+				const float Fade = 1.f - Sm((T - 0.24f) / 0.16f);
 				const FVector Off[3] = { FVector(-0.9f, 0.5f, 0.5f), FVector(0.8f, 0.1f, 0.9f), FVector(0.1f, 1.2f, 0.2f) };
 				const float Sz[3] = { 1.35f, 1.1f, 1.5f };
 				for (int32 L = 0; L < 3; L++)
 				{
 					const float Grow = FMath::Lerp(0.55f, 1.f, FMath::Sqrt(K)) * Fade;
-					const FVector C = BC + Off[L] * (0.6f + 1.2f * K) + FVector(0.f, 0.4f, 0.5f);
+					const FVector C = BC + Off[L] * (0.6f + 1.2f * K) + FVector(0.f, 0.4f + 1.6f * K, 0.5f);
 					const float D = Sz[L] * FireScale * Grow;
 					Soft[1 + L].Add(FTransform(FRotator(L * 31.f, L * 47.f, L * 19.f), Hq::ToUnreal(C.X, C.Y, C.Z), FVector(D * 1.5f, D * 2.f, D * 1.7f)));
 					// a smaller irregular companion lobe
@@ -2603,6 +2603,27 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 						M->SetScalarParameterValue(TEXT("Opacity"), 0.9f * Fade);
 			}
 		}
+		// small glowing embers inside the dust, 0.22-0.8 s
+		if (StageId == TEXT("bomb-01-cabin") && T >= 0.22f && T < 0.8f && SoftISM[2])
+		{
+			auto Sm = [](float X) { X = FMath::Clamp(X, 0.f, 1.f); return X * X * (3.f - 2.f * X); };
+			FRandomStream ER(3311);
+			const FVector BC(FlashPosU.Y / 100.f, FlashPosU.Z / 100.f, -FlashPosU.X / 100.f - 1.0f);
+			const float Fade = (T < 0.3f ? Sm((T - 0.22f) / 0.08f) : 1.f) * (1.f - Sm((T - 0.6f) / 0.2f));
+			for (int32 I = 0; I < 26; I++)
+			{
+				const float X = ER.FRandRange(-5.f, 5.f), Y = ER.FRandRange(0.6f, 4.5f), Z = ER.FRandRange(0.5f, 3.5f);
+				const float Vx = ER.FRandRange(-1.2f, 1.2f), Vy = ER.FRandRange(0.8f, 2.4f);
+				const float Sz = ER.FRandRange(0.16f, 0.34f);
+				const float Age = T - 0.22f;
+				const float D = Sz * FMath::Max(0.02f, Fade) * (0.75f + 0.25f * FMath::Sin(T * 40.f + I));
+				const FVector C = BC + FVector(X + Vx * Age, Y + Vy * Age, Z + 0.6f * Age);
+				Soft[I % 3 == 0 ? 1 : 2].Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(C.X, C.Y, C.Z), FVector(D)));
+			}
+			for (int32 I = 1; I < 3; I++)
+				if (UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(SoftISM[I]->GetMaterial(0)))
+					M->SetScalarParameterValue(TEXT("Opacity"), 0.95f);
+		}
 		// warm dust (part 3): low ground puffs, masonry dust, landing puffs. Gone by 2.8 s.
 		if (StageId == TEXT("bomb-01-cabin") && T >= 0.f && SoftISM[4])
 		{
@@ -2610,7 +2631,7 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 			FRandomStream DR(7717);
 			const FVector BC(FlashPosU.Y / 100.f, FlashPosU.Z / 100.f, -FlashPosU.X / 100.f - 1.0f);
 			// low puffs rolling outward, 0.04-1.3 s, 4-8 m/s (3x denser)
-			for (int32 I = 0; I < 72; I++)
+			for (int32 I = 0; I < 72; I++) if (I < 0)
 			{
 				const float Az = DR.FRandRange(-0.1f, 1.1f) * PI;
 				const float Spd = DR.FRandRange(4.f, 8.f);
@@ -2631,16 +2652,17 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 			{
 				const float X = DR.FRandRange(-8.f, 8.f);
 				const float Y = DR.FRandRange(0.8f, 4.5f);
-				const float Z = DR.FRandRange(0.5f, 4.5f);
+				const float Z = DR.FRandRange(0.0f, 2.6f);
 				const float Full = DR.FRandRange(1.8f, 3.4f);
 				const float Delay = DR.FRandRange(0.f, 0.35f);
 				const int32 Col = 4;
 				const float Age = T - 0.15f - Delay;
 				if (Age <= 0.f || T >= 2.2f) continue;
 				const float Grow = Sm(Age / 0.6f);
-				const float Fade = 1.f - Sm((T - 1.3f) / 0.9f);
-				const FVector C = BC + FVector(X * (0.7f + 0.3f * Grow), Y + 0.8f * Age, Z + 1.2f * Age);
-				const float D = Full * (0.35f + 0.65f * Grow) * FMath::Max(0.02f, Fade);
+				const float Fade = 1.f - Sm((T - 1.1f) / 0.7f);
+				FVector C = BC + FVector(X * (0.7f + 0.45f * Grow) + 0.3f * FMath::Sin(Age * 3.f + I), Y + 1.3f * Age + 0.4f * Grow, Z + 0.35f * Age);
+				C.Z = FMath::Min((float)C.Z, -52.0f);
+				const float D = Full * 1.15f * (0.35f + 0.65f * Grow) * FMath::Max(0.02f, Fade);
 				Soft[Col].Add(FTransform(FRotator(I * 23.f, I * 41.f, 0.f), Hq::ToUnreal(C.X, C.Y, C.Z), FVector(D * 1.2f, D, D * 1.1f)));
 			}
 			// small puffs where heavy chunks land
@@ -2658,10 +2680,25 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 					Soft[4].Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(C.X, FMath::Max((float)C.Y, 0.6f), C.Z), FVector(D * 1.2f, D * 0.9f, D)));
 				}
 			}
+			// a few small smoke wisps rising from the pile, 1.6-3.4 s
+			if (T > 1.6f && T < 3.4f)
+			{
+				FRandomStream WR(915);
+				for (int32 I = 0; I < 7; I++)
+				{
+					const float X = WR.FRandRange(-9.f, 8.f), Z = WR.FRandRange(-60.f, -55.f);
+					const float Ph = WR.FRandRange(0.f, 1.f);
+					const float Age = T - 1.6f;
+					const float Life = Sm((Age + Ph * 0.3f) / 0.5f) * (1.f - Sm((Age - 1.0f) / 0.8f));
+					const float D = (1.3f + 0.7f * Ph) * FMath::Max(0.02f, Life);
+					const float Y = 5.0f + Age * 1.3f + Ph;
+					Soft[4].Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(X + 0.4f * FMath::Sin(Age * 2.f + I), Y, Z), FVector(D * 0.8f, D * 1.6f, D * 0.8f)));
+				}
+			}
 			for (int32 I = 4; I < 7; I++)
 				if (SoftISM[I]) if (UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(SoftISM[I]->GetMaterial(0)))
 				{
-					const float Op = T < 0.8f ? 0.55f : FMath::Lerp(0.55f, 0.25f, Sm((T - 0.8f) / 1.2f));
+					const float Op = T < 0.8f ? 0.5f : FMath::Lerp(0.5f, 0.3f, Sm((T - 0.8f) / 1.2f));
 					M->SetScalarParameterValue(TEXT("Opacity"), Op);
 				}
 		}
