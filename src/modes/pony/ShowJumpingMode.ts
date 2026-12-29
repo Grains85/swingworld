@@ -1,10 +1,9 @@
 import * as THREE from "three";
 import { L, t } from "../../i18n/index";
-import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
-import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
+import { AaaFxSystem } from "../shared/aaaVisuals";
+import { mulberry32, buildCosyBush, applyCosyAtmosphere, buildCosyFraming, buildCosyLandscape, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
 import { getFaluRedPlankTextures, getRusticWoodTextures } from "../shared/proceduralTextures";
-import { buildFlowerBox, buildFlowerPlanterBox, buildPennantGarland, buildSpectatorStand, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
-import { buildSwedishCountryside } from "./swedishCountryside";
+import { buildFlowerBox, buildFlowerPlanterBox, buildPennantGarland, buildWildflowerMeadow, createArenaSandMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -57,10 +56,7 @@ export class ShowJumpingMode implements GameMode {
   readonly id = "hopptavling" as const;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.1, 650);
-  private readonly aaa = createAaaSceneHandle(this.scene, "countryside-golden");
-  private atmosphere: AtmosphereHandle | null = null;
   private readonly fx = new AaaFxSystem(90);
-  private countryside: CountrysideHandle | null = null;
 
   private readonly assets: HorseAssets;
   private readonly audio: GameAudio;
@@ -98,11 +94,74 @@ export class ShowJumpingMode implements GameMode {
     this.audio = audio;
     this.ctx = ctx;
     this.buildArena();
+    // Shared cosy horse look from Horse Forest Walk: woodland frame, bushes, flower clumps and animals.
+    {
+      const wood = buildCosyWoodland({
+        seed: 164,
+        minX: -150,
+        maxX: 150,
+        minZ: -220,
+        maxZ: 60,
+        spacing: 6.4,
+        keepOut: () => true,
+        animals: [{ kind: "rabbit", x: -22, z: -4, faceYaw: 1.0 }, { kind: "fox", x: 27, z: -50, faceYaw: -2.0 }],
+      });
+      this.scene.add(wood.group);
+      this.scene.add(
+        scatterCosyDetails({
+          seed: 214,
+          count: 120,
+          area: { minX: -60, maxX: 60, minZ: -130, maxZ: 30 },
+          keepOut: () => true,
+        }),
+      );
+      applyCosyAtmosphere(this.scene, { fogNear: 90, fogFar: 300 });
+    this.scene.add(buildCosyFraming({ seed: 302, camX: 0, camZ: 12.5, side: 11.5, fenceReturns: true, hay: true }));
+    // Structural cosy landscape: banks and wooded hills rising right outside the arena on both sides,
+    // a wooded hillside closing the far end, and big foreground trees framing the top corners.
+    {
+      const relief = buildCosyLandscape({ seed: 501, camZ: 5.1 });
+      this.scene.add(relief.group);
+      // foreground clusters at the lower corners: bushes, boulders and flowers
+      const fg = scatterCosyDetails({
+        seed: 77,
+        count: 40,
+        area: { minX: -22, maxX: 22, minZ: -2, maxZ: 16 },
+        keepOut: (x: number) => Math.abs(x) < 8.2,
+        bushes: 0.4,
+        rocks: 0.3,
+        groundY: relief.heightAt,
+      });
+      this.scene.add(fg);
+      // chunky foreground clusters at the lower corners, on the grass beside the sandy lane
+      {
+        const rr = mulberry32(4242);
+        const spots: [number, number][] = [[-6.8, -7], [-7.4, -12], [6.9, -7.5], [7.4, -13], [-8.4, -17], [8.6, -18]];
+        for (const [sx, sz] of spots) {
+          const bush = buildCosyBush(rr);
+          bush.position.set(sx, relief.heightAt(sx, sz), sz);
+          bush.scale.setScalar(1.15);
+          this.scene.add(bush);
+          const bush2 = buildCosyBush(rr);
+          bush2.position.set(sx + (sx < 0 ? -1.4 : 1.4), relief.heightAt(sx, sz), sz + 1.6);
+          bush2.scale.setScalar(0.9);
+          this.scene.add(bush2);
+        }
+        for (const [rx, rz, rs] of [[-7.6, 3.6, 1.3], [-11.8, -0.5, 1.6], [7.8, 3.2, 1.2], [12.0, -1.0, 1.7], [-8.0, -7, 1.1], [8.2, -7.5, 1.2]] as const) {
+          const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85, 0), cosyStd(0x7d8791, 0.88));
+          rock.position.set(rx, relief.heightAt(rx, rz) + 0.3 * rs, rz);
+          rock.scale.set(rs * 1.2, rs * 0.75, rs);
+          rock.rotation.y = rx;
+          rock.castShadow = true;
+          this.scene.add(rock);
+        }
+      }
+    }
+    }
   }
 
   private buildArena(): void {
     this.scene.background = new THREE.Color(0x7cc8f8);
-    this.scene.fog = new THREE.Fog(0xd6e6dc, 320, 980);
 
     this.scene.add(new THREE.HemisphereLight(0xf8fcff, 0x569644, 1.2));
     const sun = new THREE.DirectionalLight(0xfff3d4, 1.55);
@@ -118,30 +177,10 @@ export class ShowJumpingMode implements GameMode {
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     this.scene.add(sun);
-    this.atmosphere = createAtmosphere(this.scene, "sunny-countryside", { radius: 460, horizonY: -12 });
-    this.countryside = buildCountrysideBackdrop({
-      includeTrees: false,
-      radius: 66,
-    });
-    this.scene.add(
-      buildSwedishCountryside({
-        centerX: 0,
-        centerZ: -44,
-        flatRadius: 50,
-        lake: { x: 66, z: -122, rx: 40, rz: 18, rot: 0.25 },
-        frameTrees: 12,
-        shelter: { x: -54, z: -70, rot: 0.4 },
-        seed: 9,
-      }),
-    );
-    this.scene.add(this.countryside.group, this.fx.group);
+    this.scene.add(this.fx.group);
 
     // Outer photorealistic pasture meadow
-    const meadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(540, 540),
-      createPastureGroundMaterial(44, 44),
-    );
-    meadow.rotation.x = -Math.PI / 2;
+    const meadow = buildCosyGround({ size: 540, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "rect", minX: -7.4, maxX: 7.4, minZ: -110, maxZ: -8, feather: 1.6, color: 0xefc27e }, { kind: "path", points: [{ x: 0, z: -10 }, { x: 0.6, z: 4 }, { x: -0.4, z: 12 }, { x: 0, z: 26 }], halfWidth: 3.9, feather: 1.5, color: 0xefc27e }] });
     meadow.position.set(0, 0, -44);
     meadow.receiveShadow = true;
     this.scene.add(meadow);
@@ -166,10 +205,11 @@ export class ShowJumpingMode implements GameMode {
     sand.rotation.x = -Math.PI / 2;
     sand.position.set(0, 0.012, -44);
     sand.receiveShadow = true;
+    sand.visible = false; // sand is painted softly into the cosy ground instead
     this.scene.add(sand);
 
     // White arena rails + festive bunting poles
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xfaf8f2, roughness: 0.55 });
+    const railMat = cosyStd(COSY.fenceRail, 0.82);
     const buntingColors = [0xff5964, 0xffd23f, 0x3bceac, 0x4ea8de, 0xf77fbe];
     for (const side of [-1, 1]) {
       for (let z = 14; z >= -104; z -= 6) {
@@ -179,7 +219,7 @@ export class ShowJumpingMode implements GameMode {
         this.scene.add(post);
 
         // Little triangular bunting flag on every second post
-        if (Math.abs(z) % 12 === 2) {
+        if (Math.abs(z) % 36 === 2) {
           const flag = new THREE.Mesh(
             new THREE.ConeGeometry(0.28, 0.5, 3),
             new THREE.MeshStandardMaterial({
@@ -209,16 +249,16 @@ export class ShowJumpingMode implements GameMode {
     const standWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf7f3ea, roughness: 0.65 });
     const standRoofMat = new THREE.MeshStandardMaterial({ color: 0x3b3531, roughness: 0.82 });
     void standBackMat; void standWhiteMat; void standRoofMat;
-    for (let i = 0; i < 3; i++) {
-      const gz = -8 - i * 32;
-      const pav = buildSpectatorStand({ length: 12.0, seed: 30 + i * 7, facing: -1 });
+    for (let i = 0; i < 2; i++) {
+      const gz = -8 - i * 40;
+      const pav = buildCosyStandFromOpts({ length: 12.0, seed: 30 + i * 7, facing: -1 });
       pav.position.set(14.8, 0, gz);
       this.scene.add(pav);
     }
-    const leftPav = buildSpectatorStand({ length: 12.0, seed: 91, facing: 1 });
+    const leftPav = buildCosyStandFromOpts({ length: 12.0, seed: 91, facing: 1 });
     leftPav.position.set(-14.8, 0, -24);
     this.scene.add(leftPav);
-    for (let z = 0; z >= -64; z -= 10) {
+    for (let z = 0; z >= -64; z -= 20) {
       for (const side of [-1, 1]) {
         const planter = buildFlowerPlanterBox(Math.abs(z) + (side > 0 ? 5 : 2));
         planter.position.set(side * 9.0, 0, z);
@@ -242,9 +282,11 @@ export class ShowJumpingMode implements GameMode {
     );
 
     // Festive Swedish equestrian bunting garlands along the arena rails
-    for (let z = 4; z >= -52; z -= 14) {
-      this.scene.add(buildPennantGarland(-10.2, z, -10.2, z - 14, 2.55, 0.42));
-      this.scene.add(buildPennantGarland(10.2, z, 10.2, z - 14, 2.55, 0.42));
+    for (const z of [-8, -40]) {
+      this.scene.add(buildPennantGarland(-10.2, z, -10.2, z - 12, 2.55, 0.42));
+    }
+    for (const z of [-8, -48]) {
+      this.scene.add(buildPennantGarland(10.2, z, 10.2, z - 12, 2.55, 0.42));
     }
     this.scene.add(this.teeMat, this.readyRing, this.tee, this.ball, this.trail.line);
   }
@@ -461,7 +503,7 @@ export class ShowJumpingMode implements GameMode {
     this.trail.clear();
 
     if (this.horse) {
-      this.horse.position.set(obs.x - 1.55, 0, teeZ + 0.55);
+      this.horse.position.set(obs.x - 2.3, 0, teeZ - 2.2); // fully visible above the bottom HUD
       this.horse.root.position.copy(this.horse.position);
       this.horse.root.rotation.set(0, Math.atan2(obs.x - this.horse.position.x, obs.z - this.horse.position.z), 0);
       this.horse.play("Idle");
@@ -592,7 +634,6 @@ export class ShowJumpingMode implements GameMode {
   }
 
   update(dt: number): void {
-    this.countryside?.update(dt);
     this.fx.update(dt);
     this.clock += dt;
     this.horse?.update(dt);
@@ -709,7 +750,7 @@ export class ShowJumpingMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
-    this.aaa.ensure(renderer);
+    cosyRender(renderer, this.scene);
     renderer.render(this.scene, this.camera);
   }
 
@@ -719,13 +760,15 @@ export class ShowJumpingMode implements GameMode {
   }
 
   dispose(): void {
-    this.atmosphere?.dispose();
-    this.atmosphere = null;
-    this.aaa.dispose();
     this.fx.dispose();
     this.clearSparkles();
     this.horse?.dispose();
     this.horse = null;
     disposeObject3D(this.scene);
   }
+}
+
+/** Cosy wooden stand using the old spectator-stand call shape. */
+function buildCosyStandFromOpts(opts: { length?: number; seed?: number; facing?: 1 | -1 } = {}): THREE.Group {
+  return buildCosyStand(Math.min(opts.length ?? 9, 9), opts.facing ?? -1);
 }

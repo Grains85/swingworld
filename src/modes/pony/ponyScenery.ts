@@ -1007,6 +1007,8 @@ export function buildWildflowerMeadow(opts: {
   maxZ: number;
   excludeRect?: { minX: number; maxX: number; minZ: number; maxZ: number };
   seed?: number;
+  /** Flat discs nearer than this z read as stray golf balls; skip them (near the camera). */
+  dropAboveZ?: number;
 }): THREE.Group {
   const rand = seeded(opts.seed ?? 99);
   const g = new THREE.Group();
@@ -1054,6 +1056,7 @@ export function buildWildflowerMeadow(opts: {
     }
     const ex = opts.excludeRect;
     if (ex && x > ex.minX && x < ex.maxX && z > ex.minZ && z < ex.maxZ) continue;
+    if (opts.dropAboveZ !== undefined && z > opts.dropAboveZ) continue;
 
     const scale = 0.7 + rand() * 0.75;
     dummy.position.set(x, 0.032 + rand() * 0.025, z);

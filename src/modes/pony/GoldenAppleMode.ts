@@ -1,10 +1,9 @@
 import * as THREE from "three";
 import { L, t } from "../../i18n/index";
-import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
-import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
+import { AaaFxSystem } from "../shared/aaaVisuals";
+import { buildCosyLandscape, applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
 import { getRusticWoodTextures } from "../shared/proceduralTextures";
-import { buildFlowerPlanterBox, buildOrchardCrateCluster, buildOrganicDeciduousTree, buildPennantGarland, buildWildflowerMeadow, createPastureGroundMaterial } from "./ponyScenery";
-import { buildSwedishCountryside } from "./swedishCountryside";
+import { buildFlowerPlanterBox, buildOrchardCrateCluster, buildOrganicDeciduousTree, buildPennantGarland, buildWildflowerMeadow } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -58,10 +57,7 @@ export class GoldenAppleMode implements GameMode {
   readonly id = "guldapplejakt" as const;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 650);
-  private readonly aaa = createAaaSceneHandle(this.scene, "countryside-golden");
-  private atmosphere: AtmosphereHandle | null = null;
   private readonly fx = new AaaFxSystem(90);
-  private countryside: CountrysideHandle | null = null;
 
   private readonly assets: HorseAssets;
   private readonly audio: GameAudio;
@@ -97,11 +93,36 @@ export class GoldenAppleMode implements GameMode {
     this.audio = audio;
     this.ctx = ctx;
     this.buildOrchard();
+    // Shared cosy horse look from Horse Forest Walk: woodland frame, bushes, flower clumps and animals.
+    {
+      const wood = buildCosyWoodland({
+        seed: 167,
+        minX: -150,
+        maxX: 150,
+        minZ: -220,
+        maxZ: 60,
+        spacing: 6.4,
+        keepOut: (x, z) => (x > -26 && x < 26 && z > -56 && z < 22),
+        animals: [{ kind: "rabbit", x: -24, z: 4, faceYaw: 1.2 }, { kind: "deer", x: 30, z: -40, faceYaw: -1.8 }],
+      });
+      this.scene.add(wood.group);
+      this.scene.add(
+        scatterCosyDetails({
+          seed: 217,
+          count: 120,
+          area: { minX: -60, maxX: 60, minZ: -130, maxZ: 30 },
+          keepOut: (x, z) => (x > -26 && x < 26 && z > -56 && z < 22),
+        }),
+      );
+      applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
+    this.scene.add(buildCosyFraming({ seed: 305, camX: 0, camZ: 14.4, side: 11, fenceReturns: false, hay: true }));
+    // Structural cosy landscape shared with Hopptavling: side banks, wooded hillside, foreground trees and canopy.
+    this.scene.add(buildCosyLandscape({ seed: 514, camZ: 14.4, sideX: 30 }).group);
+    }
   }
 
   private buildOrchard(): void {
     this.scene.background = new THREE.Color(0x80ccf9);
-    this.scene.fog = new THREE.Fog(0xd6e6dc, 320, 980);
 
     this.scene.add(new THREE.HemisphereLight(0xfffdf2, 0x4f913d, 1.25));
     const sun = new THREE.DirectionalLight(0xfff0c8, 1.55);
@@ -117,30 +138,10 @@ export class GoldenAppleMode implements GameMode {
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     this.scene.add(sun);
-    this.atmosphere = createAtmosphere(this.scene, "sunny-countryside", { radius: 460, horizonY: -12 });
-    this.countryside = buildCountrysideBackdrop({
-      includeTrees: false,
-      radius: 60,
-    });
-    this.scene.add(
-      buildSwedishCountryside({
-        centerX: 0,
-        centerZ: -25,
-        flatRadius: 40,
-        lake: { x: 50, z: -92, rx: 36, rz: 17, rot: 0.25 },
-        frameTrees: 12,
-        shelter: { x: -44, z: -52, rot: 0.5 },
-        seed: 3,
-      }),
-    );
-    this.scene.add(this.countryside.group, this.fx.group);
+    this.scene.add(this.fx.group);
 
     // Sunlit photorealistic orchard pasture
-    const grass = new THREE.Mesh(
-      new THREE.PlaneGeometry(420, 420),
-      createPastureGroundMaterial(42, 42),
-    );
-    grass.rotation.x = -Math.PI / 2;
+    const grass = buildCosyGround({ size: 420, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "path", points: [{ x: 0, z: 9 }, { x: -1.5, z: -4 }, { x: 1.5, z: -16 }, { x: 0, z: -30 }], halfWidth: 1.2, feather: 0.8 }] });
     grass.position.set(0, 0, -25);
     grass.receiveShadow = true;
     this.scene.add(grass);
@@ -229,6 +230,25 @@ export class GoldenAppleMode implements GameMode {
     const { group: g } = buildOrganicDeciduousTree("apple", seed);
     g.position.set(x, 0, z);
     g.scale.setScalar(1.08);
+    // Bright midday apple-green crowns instead of the dark realistic foliage.
+    const bright = [0x4cc93f, 0x6ad84a, 0x3fb84a];
+    let li = 0;
+    g.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mm of mats) {
+        const sm = mm as THREE.MeshStandardMaterial;
+        if (!sm.color) continue;
+        const c = sm.color;
+        if (c.g > c.r && c.g > c.b && c.g < 0.45) {
+          const clone = sm.clone();
+          clone.color.setHex(bright[li++ % bright.length]);
+          if (clone.map) clone.map = null;
+          mesh.material = clone;
+        }
+      }
+    });
     this.scene.add(g);
     this.targets.push({
       group: g,
@@ -563,7 +583,6 @@ export class GoldenAppleMode implements GameMode {
   }
 
   update(dt: number): void {
-    this.countryside?.update(dt);
     this.fx.update(dt);
     this.clock += dt;
     this.horse?.update(dt);
@@ -706,7 +725,7 @@ export class GoldenAppleMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
-    this.aaa.ensure(renderer);
+    cosyRender(renderer, this.scene);
     renderer.render(this.scene, this.camera);
   }
 
@@ -716,9 +735,6 @@ export class GoldenAppleMode implements GameMode {
   }
 
   dispose(): void {
-    this.atmosphere?.dispose();
-    this.atmosphere = null;
-    this.aaa.dispose();
     this.fx.dispose();
     this.clearTreats();
     this.clearHearts();
@@ -729,3 +745,4 @@ export class GoldenAppleMode implements GameMode {
     disposeObject3D(this.scene);
   }
 }
+
