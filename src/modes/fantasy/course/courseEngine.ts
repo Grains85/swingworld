@@ -1894,8 +1894,10 @@ export class FantasyCourseMode implements GameMode, HqSource {
     type Tried = { ballSpeedMs: number; launchAngle: number; heading: number; missM: number; along: number; side: number; lost: boolean; wet: boolean };
     const baseHeading = Math.atan2(dx, -dz);
     const good = Math.max(0.3, dist * 0.004);
-    const searchStart = performance.now();
-    const overBudget = (): boolean => performance.now() - searchStart > 700;
+    const searchStart = this.clickShotAt || performance.now();
+    // Hard cap: the shot leaves at most CLICK_CAP_MS after the click. Stop searching a little early so
+    // the launch itself still lands inside the cap, and hand back the best shot found so far.
+    const overBudget = (): boolean => performance.now() - searchStart > FantasyCourseMode.CLICK_CAP_MS - 150;
 
     // one trial flight; the caller yields after each, so the search can be spread over frames
     const tried: Tried[] = [];
@@ -1912,11 +1914,13 @@ export class FantasyCourseMode implements GameMode, HqSource {
       if (toWater) {
         const out = { ballSpeedMs, launchAngle, heading, along, side, wet: rest.wet, lost: false, missM: rest.wet ? Math.hypot(along - dist, side) : 1e6 + Math.hypot(along - dist, side) };
         if (!full) tried.push(out);
+        this.noteClickBest(out);
         return out;
       }
       // (a ball in the water or off the course has not reached anything)
       const out = { ballSpeedMs, launchAngle, heading, along, side, wet: rest.wet, lost: rest.lost, missM: rest.lost ? 1e6 + Math.abs(along - dist) : Math.hypot(along - dist, side) };
       if (!full) tried.push(out);
+      this.noteClickBest(out);
       return out;
     };
 
@@ -2065,7 +2069,17 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   /** A click shot whose search is still running, spread over frames so no frame stalls. */
-  private pendingClickShot: { tx: number; tz: number; it: Generator<void, { ballSpeedMs: number; launchAngle: number; heading: number; missM: number }, void> } | null = null;
+  private pendingClickShot: { tx: number; tz: number; it: Generator<void, { ballSpeedMs: number; launchAngle: number; heading: number; missM: number }, void>; timer: ReturnType<typeof setTimeout> | null } | null = null;
+  /** Click to launch is never longer than this (ms). */
+  static readonly CLICK_CAP_MS = 700;
+  private clickShotAt = 0;
+  private clickBest: { ballSpeedMs: number; launchAngle: number; heading: number; missM: number; lost: boolean; wet: boolean } | null = null;
+  private clickBestDry: { ballSpeedMs: number; launchAngle: number; heading: number; missM: number } | null = null;
+
+  private noteClickBest(r: { ballSpeedMs: number; launchAngle: number; heading: number; missM: number; lost: boolean; wet: boolean }): void {
+    if (!this.clickBest || r.missM < this.clickBest.missM) this.clickBest = r;
+    if (!r.lost && !r.wet && (!this.clickBestDry || r.missM < this.clickBestDry.missM)) this.clickBestDry = r;
+  }
 
   /** Longest slice of click-shot search per frame (ms). */
   private static readonly CLICK_SLICE_MS = 6;
@@ -2075,9 +2089,13 @@ export class FantasyCourseMode implements GameMode, HqSource {
     if (!p) return;
     const t0 = performance.now();
     for (;;) {
+      if (performance.now() - this.clickShotAt >= FantasyCourseMode.CLICK_CAP_MS - 120) {
+        this.launchBestClickShot();
+        return;
+      }
       const r = p.it.next();
       if (r.done) {
-        this.pendingClickShot = null;
+        this.clearPendingClickShot();
         this.playClickShot(r.value);
         return;
       }
@@ -2085,14 +2103,37 @@ export class FantasyCourseMode implements GameMode, HqSource {
     }
   }
 
+  private clearPendingClickShot(): void {
+    if (this.pendingClickShot?.timer) clearTimeout(this.pendingClickShot.timer);
+    this.pendingClickShot = null;
+  }
+
+  /** The cap is reached: play the best shot found so far (a dry one when the best ended in water or out of bounds). */
+  private launchBestClickShot(): void {
+    const p = this.pendingClickShot;
+    if (!p) return;
+    this.clearPendingClickShot();
+    const b = this.clickBest;
+    const pick = b && (b.lost || b.wet) && this.clickBestDry ? this.clickBestDry : b;
+    const dx = p.tx - this.ballPos.x;
+    const dz = p.tz - this.ballPos.z;
+    const dist = Math.hypot(dx, dz);
+    this.playClickShot(pick ?? { ballSpeedMs: Math.min(90, Math.max(8, dist * 0.45)), launchAngle: 0.3, heading: Math.atan2(dx, -dz), missM: Infinity });
+  }
+
   /** Play a shot that comes to rest at a spot on the course (a click with the mouse, or a keyboard shot at a clicked spot). */
   private shootAt(tx: number, tz: number): void {
     if (this.inFlight || Math.hypot(tx - this.ballPos.x, tz - this.ballPos.z) < 0.3) return;
     // The search tries many flights; it runs in short slices over the next frames so the click never
     // stalls the game, and the shot is played as soon as the search is done.
-    this.pendingClickShot = null;
+    this.clearPendingClickShot();
+    this.clickShotAt = performance.now();
+    this.clickBest = null;
+    this.clickBestDry = null;
     const it = this.shotToReachSteps(tx, tz);
-    this.pendingClickShot = { tx, tz, it };
+    // even if frames stall, the cap timer launches the best shot found
+    const timer = setTimeout(() => this.launchBestClickShot(), FantasyCourseMode.CLICK_CAP_MS - 120);
+    this.pendingClickShot = { tx, tz, it, timer };
     if (this.clickLog) this.clickLog.launched = true;
     this.advanceClickShot(FantasyCourseMode.CLICK_SLICE_MS);
   }
