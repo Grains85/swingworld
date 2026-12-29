@@ -1065,12 +1065,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         g.fillRect(x, y, 4, 4);
       }
     }
-    g.strokeStyle = "rgba(255,255,255,0.28)";
-    g.lineWidth = 3;
-    g.strokeRect(2.5, 2.5, 59, 59);
-    g.strokeStyle = "rgba(20,28,40,0.16)";
+    g.strokeStyle = "rgba(255,255,255,0.18)";
     g.lineWidth = 2;
-    g.strokeRect(1, 1, 62, 62);
+    g.strokeRect(2, 2, 60, 60);
+    g.strokeStyle = "rgba(20,28,40,0.06)";
+    g.lineWidth = 1.5;
+    g.strokeRect(0.75, 0.75, 62.5, 62.5);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     this.voxelTex = tex;

@@ -241,35 +241,45 @@ interface MountainLayerSpec {
 }
 
 export function addAtmosphericMountainLayer(b: VoxelBuilder, spec: MountainLayerSpec): void {
-  const stepX = spec.colWidth;
-  const freq = spec.ridgeFreq ?? 0.015;
-  for (let x = -spec.xSpan; x <= spec.xSpan; x += stepX) {
-    const n1 = fbm2D(x * freq + 11.3, spec.zCenter * 0.01, spec.seed, 4);
-    const n2 = Math.abs(Math.sin(x * 0.018 + spec.seed * 0.7));
-    const ridge = Math.pow(clamp(n1 * 0.78 + n2 * 0.34, 0, 1), 1.25);
-    const h = quantize(lerp(spec.minH, spec.maxH, ridge), 2.0);
-    if (h < 3) continue;
+  // Build genuine tapered stepped mountain peaks & ridges (ZERO vertical barcode columns!)
+  const peakCount = Math.max(7, Math.round((spec.xSpan * 2) / (spec.colWidth * 4.2)));
+  for (let i = 0; i < peakCount; i++) {
+    const frac = (i + 0.5) / peakCount;
+    const baseX = lerp(-spec.xSpan, spec.xSpan, frac) + (noise2D(i * 3.7, spec.seed, spec.seed + 11) - 0.5) * spec.colWidth * 2.5;
+    const zOff = (noise2D(i * 2.3, spec.seed + 5, spec.seed + 29) - 0.5) * spec.zSpread;
+    const baseZ = spec.zCenter + zOff;
+    const nH = fbm2D(baseX * (spec.ridgeFreq ?? 0.014) + 7.1, baseZ * 0.01, spec.seed, 3);
+    const peakH = quantize(lerp(spec.minH, spec.maxH, Math.pow(clamp(nH * 1.15, 0, 1), 1.05)), 2.0);
+    const baseW = spec.colWidth * (5.2 + noise2D(i * 1.9, 4.3, spec.seed) * 3.8);
+    const baseD = baseW * 0.58;
+    const tiers = Math.max(7, Math.min(12, Math.round(peakH / 6.5)));
+    const skew = (noise2D(i * 5.1, 2.1, spec.seed) - 0.5) * baseW * 0.24;
 
-    const zOff = (noise2D(x * 0.025, spec.seed, spec.seed + 31) - 0.5) * spec.zSpread;
-    const z = spec.zCenter + zOff;
-    const depth = stepX * (1.35 + noise2D(x * 0.04, 1.7, spec.seed) * 0.8);
+    for (let t = 0; t < tiers; t++) {
+      const tf = t / tiers;
+      const th = peakH / tiers;
+      const y = spec.baseY + t * th + th * 0.5;
+      // Smooth concave-to-convex mountain shoulder taper
+      const taper = Math.pow(1 - tf, 0.88);
+      const w = Math.max(spec.colWidth * 0.9, baseW * taper);
+      const d = Math.max(spec.colWidth * 0.7, baseD * taper);
+      const x = baseX + skew * tf;
+      const z = baseZ - d * 0.06 * tf;
 
-    // Build stepped silhouette column: lower slope + upper slope + optional snow/volcanic cap
-    const lowerH = Math.max(2, h * 0.58);
-    const upperH = Math.max(2, h - lowerH);
-    b.add(x, spec.baseY + lowerH * 0.5, z, stepX * 1.06, lowerH, depth * 1.15, spec.bodyMat, VOXEL_FLAG_STATIC_PROP);
-    b.add(x, spec.baseY + lowerH + upperH * 0.5, z - depth * 0.08, stepX * 0.92, upperH, depth * 0.82, spec.upperMat, VOXEL_FLAG_STATIC_PROP);
-
-    if (spec.capMat !== undefined && h >= (spec.capThreshold ?? spec.maxH * 0.68)) {
-      const capH = Math.max(2.0, (h - (spec.capThreshold ?? spec.maxH * 0.68)) * 0.52 + 2.2);
-      b.add(x, spec.baseY + h + capH * 0.25, z - depth * 0.12, stepX * 0.78, capH, depth * 0.65, spec.capMat, VOXEL_FLAG_STATIC_PROP);
+      let mat = spec.bodyMat;
+      if (spec.capMat !== undefined && y >= spec.baseY + (spec.capThreshold ?? spec.maxH * 0.64)) {
+        mat = spec.capMat;
+      } else if (tf > 0.48) {
+        mat = spec.upperMat;
+      }
+      b.add(x, y, z, w, th + 0.35, d, mat, VOXEL_FLAG_STATIC_PROP);
     }
   }
 }
 
 export function addVoxelClouds(b: VoxelBuilder, count: number, minY: number, maxY: number, zMin: number, zMax: number, warmTint = false): void {
-  const topMat = warmTint ? VoxelMat.SMOKE_WARM : VoxelMat.CLOUD_TOP;
-  const botMat = warmTint ? VoxelMat.ASH_LIGHT : VoxelMat.CLOUD_SHADOW;
+  const topMat = VoxelMat.CLOUD_TOP;
+  const botMat = warmTint ? VoxelMat.SMOKE_WARM : VoxelMat.CLOUD_SHADOW;
   for (let i = 0; i < count; i++) {
     const cx = lerp(-180, 180, (i + 0.5) / count) + (b.rand() - 0.5) * 28;
     const cy = lerp(minY, maxY, b.rand());
@@ -370,7 +380,7 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): void {
       }
 
       const colH = Math.max(1.2, h + 3.5);
-      const underMat: VoxelMatId = h > 8.5 ? VoxelMat.GRANITE_COOL : h > 4.0 ? VoxelMat.DIRT : VoxelMat.SOIL_RICH;
+      const underMat: VoxelMatId = h > 13.0 ? VoxelMat.GRANITE_COOL : h > 4.5 ? VoxelMat.GRASS_DEEP : VoxelMat.SOIL_RICH;
 
       // Top cap material: pale earth path, wet bank, or varied lush meadow grass
       let topMat: VoxelMatId;
@@ -378,8 +388,8 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): void {
         topMat = n > 0.52 ? VoxelMat.PATH_PALE : VoxelMat.PATH_EARTH;
       } else if (creek.dist < 4.4 && h <= 0.5) {
         topMat = n > 0.5 ? VoxelMat.GRANITE_WET : VoxelMat.GRANITE_COOL;
-      } else if (h > 13.5) {
-        topMat = n > 0.45 ? VoxelMat.GRANITE_LIGHT : VoxelMat.GRANITE_COOL;
+      } else if (h > 17.5) {
+        topMat = n > 0.55 ? VoxelMat.PINE_DARK : VoxelMat.GRASS_MOSS;
       } else if (n < 0.26) {
         topMat = VoxelMat.GRASS_DEEP;
       } else if (n < 0.56) {
@@ -404,8 +414,8 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): void {
       const h = l1TerrainHeight(x, z);
       const n = noise2D(x * 0.08, z * 0.08, 709);
       const colH = Math.max(2.0, h + 4.0);
-      const topMat = h > 16 ? VoxelMat.GRANITE_COOL : n > 0.5 ? VoxelMat.GRASS_DEEP : VoxelMat.PINE_DARK;
-      b.add(x, h - colH * 0.5, z, outerCell + 0.12, colH, outerCell + 0.12, VoxelMat.GRANITE_COOL, VOXEL_FLAG_STATIC_PROP);
+      const topMat = n > 0.55 ? VoxelMat.PINE_MID : n > 0.25 ? VoxelMat.GRASS_DEEP : VoxelMat.PINE_DARK;
+      b.add(x, h - colH * 0.5, z, outerCell + 0.12, colH, outerCell + 0.12, VoxelMat.GRASS_DEEP, VOXEL_FLAG_STATIC_PROP);
       b.add(x, h + 0.25, z, outerCell + 0.14, 0.65, outerCell + 0.14, topMat, VOXEL_FLAG_STATIC_PROP);
     }
   }
@@ -542,47 +552,47 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): void {
 
   // 5. Three-Layer Atmospheric Alpine Mountain Panorama (z = -135..-255)
   addAtmosphericMountainLayer(b, {
-    zCenter: -142,
-    zSpread: 18,
-    xSpan: 175,
+    zCenter: -145,
+    zSpread: 16,
+    xSpan: 185,
     colWidth: 7.5,
-    baseY: -4,
-    minH: 14,
-    maxH: 36,
+    baseY: -2,
+    minH: 22,
+    maxH: 44,
     seed: 201,
-    bodyMat: VoxelMat.MTN_NEAR_GREEN,
-    upperMat: VoxelMat.GRANITE_COOL,
-    ridgeFreq: 0.018,
+    bodyMat: VoxelMat.PINE_DARK,
+    upperMat: VoxelMat.MTN_NEAR_GREEN,
+    ridgeFreq: 0.016,
   });
   addAtmosphericMountainLayer(b, {
-    zCenter: -188,
-    zSpread: 22,
-    xSpan: 220,
+    zCenter: -192,
+    zSpread: 20,
+    xSpan: 235,
     colWidth: 9.5,
-    baseY: -6,
-    minH: 26,
-    maxH: 64,
+    baseY: -4,
+    minH: 38,
+    maxH: 78,
     seed: 202,
     bodyMat: VoxelMat.MTN_MID_BLUE,
     upperMat: VoxelMat.MTN_FAR_BLUE,
     capMat: VoxelMat.MTN_SNOW_WARM,
-    capThreshold: 46,
-    ridgeFreq: 0.014,
+    capThreshold: 54,
+    ridgeFreq: 0.013,
   });
   addAtmosphericMountainLayer(b, {
-    zCenter: -238,
-    zSpread: 24,
-    xSpan: 260,
+    zCenter: -245,
+    zSpread: 22,
+    xSpan: 280,
     colWidth: 11.5,
-    baseY: -8,
-    minH: 38,
-    maxH: 92,
+    baseY: -6,
+    minH: 56,
+    maxH: 114,
     seed: 203,
     bodyMat: VoxelMat.MTN_FAR_BLUE,
     upperMat: VoxelMat.MTN_FAR_BLUE,
     capMat: VoxelMat.MTN_SNOW_WARM,
-    capThreshold: 60,
-    ridgeFreq: 0.011,
+    capThreshold: 74,
+    ridgeFreq: 0.010,
   });
 
   // 6. Sunlit Cumulus Clouds & Tee Mat
@@ -879,13 +889,6 @@ export function buildLevel08GraniteGorgeWorld(b: VoxelBuilder): void {
 export function buildLevel08DamTarget(b: VoxelBuilder): [number, number, number] {
   const D = VOXEL_FLAG_DESTRUCTIBLE;
   const cz = -68;
-  const graniteTones: VoxelMatId[] = [
-    VoxelMat.GRANITE_LIGHT,
-    VoxelMat.GRANITE_COOL,
-    VoxelMat.STONE,
-    VoxelMat.SLATE_BLUE,
-    VoxelMat.COBBLE,
-  ];
 
   // 1. Tapered, shallow-curved masonry gravity dam (span x=-24..+24, height y=-1..18.5)
   const courses = 13;
@@ -913,15 +916,22 @@ export function buildLevel08DamTarget(b: VoxelBuilder): [number, number, number]
         (row === 3 || row === 6) &&
         (Math.abs(x) < 1.5 || Math.abs(Math.abs(x) - 8) < 1.5 || Math.abs(Math.abs(x) - 16) < 1.5);
 
+      const nBlock = noise2D(x * 0.22 + row * 1.7, row * 0.55, 888);
       const mat: VoxelMatId = isTnt
         ? row === 3
           ? VoxelMat.TNT_CORE
           : VoxelMat.TNT
         : isSeam
-          ? VoxelMat.GRANITE_WET
+          ? VoxelMat.SLATE_BLUE
           : row === courses - 1
             ? VoxelMat.SANDSTONE_WARM
-            : graniteTones[Math.abs(Math.round(x) * 3 + row * 7) % graniteTones.length];
+            : row <= 1 && nBlock < 0.45
+              ? VoxelMat.GRANITE_WET
+              : nBlock < 0.34
+                ? VoxelMat.GRANITE_COOL
+                : nBlock < 0.72
+                  ? VoxelMat.STONE
+                  : VoxelMat.GRANITE_LIGHT;
 
       const depth = 4.2 - row * 0.16;
       b.add(
@@ -996,9 +1006,9 @@ export function buildLevel08DamTarget(b: VoxelBuilder): [number, number, number]
     // TNT cap beacon on tower
     b.add(tx, 27.2, cz + 0.5, 2.2, 1.8, 2.2, VoxelMat.TNT, D | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW, side < 0 ? "dam-l" : "dam-r");
   }
-  // Timber crane arm on right crest
-  b.add(8.5, 21.8, cz + 0.8, 0.8, 5.2, 0.8, VoxelMat.TIMBER_DARK, D, "dam");
-  b.add(5.5, 24.2, cz + 0.8, 7.2, 0.7, 0.7, VoxelMat.TIMBER_WARM, D, "dam");
+  // Timber crane arm anchored directly into the right control tower
+  b.add(14.0, 23.6, cz + 0.5, 5.2, 0.75, 0.75, VoxelMat.TIMBER_WARM, D, "dam-r");
+  b.add(12.2, 22.1, cz + 0.5, 0.55, 2.8, 0.55, VoxelMat.TIMBER_DARK, D, "dam-r");
 
   return [0, 8.5, cz];
 }
@@ -1185,15 +1195,20 @@ export function buildLevel13VolcanicCalderaWorld(b: VoxelBuilder): void {
     addBasaltColumnCluster(b, cx, by, cz, 6 + (i % 5), 5.5 + b.rand() * 11.5);
   }
 
-  // 4. Two Glowing Cliffside Lava Falls pouring down the caldera walls
+  // 4. Two Glowing Cliffside Lava Falls carved into dark basalt channels on the caldera walls
   for (const [lx, lz] of [
-    [-46, -98],
-    [48, -94],
+    [-44, -96],
+    [46, -92],
   ] as const) {
+    const sign = lx < 0 ? -1 : 1;
     for (let k = 0; k < 10; k++) {
       const wy = -0.5 + k * 1.9;
+      const px = lx + sign * k * 0.45;
+      const pz = lz - k * 0.35;
+      // Dark rock backing chute so the lava fall flows OUT of the cliff, never floating
+      b.add(px + sign * 1.2, wy, pz - 1.1, 5.4, 2.2, 2.8, VoxelMat.BASALT, VOXEL_FLAG_STATIC_PROP);
       const mat = k % 3 === 0 ? VoxelMat.LAVA_HOT : VoxelMat.LAVA;
-      b.add(lx * (1 - k * 0.01), wy, lz + k * 0.35, 3.2, 2.1, 1.4, mat, VOXEL_FLAG_STATIC_PROP | VOXEL_FLAG_GLOW);
+      b.add(px, wy, pz + 0.25, 2.6, 2.05, 1.1, mat, VOXEL_FLAG_STATIC_PROP | VOXEL_FLAG_GLOW);
     }
   }
 
@@ -1234,107 +1249,105 @@ export function buildLevel13VolcanicCalderaWorld(b: VoxelBuilder): void {
 export function buildLevel13ObsidianBaseTarget(b: VoxelBuilder): [number, number, number] {
   const D = VOXEL_FLAG_DESTRUCTIBLE;
 
-  // 1. Stepped coursed basalt & obsidian curtain wall with arched gate (z = -66)
+  // 1. Monumental coursed basalt & obsidian curtain wall with vertical buttresses & arched magma gate (z = -66)
   for (let row = 0; row < 6; row++) {
     const y = 0.85 + row * 1.45;
-    for (let ix = -8; ix <= 8; ix++) {
-      // Crenellations on top row
+    for (let ix = -9; ix <= 9; ix++) {
+      // Stepped battlements on top row
       if (row === 5 && Math.abs(ix) % 2 === 1) continue;
-      // Glowing arched gate in center
-      const isGate = Math.abs(ix) <= 1 && row <= 2;
+      // Arched gatehouse opening in center
+      const isGate = (Math.abs(ix) <= 1 && row <= 2) || (ix === 0 && row === 3);
       if (isGate) {
         if (row === 0 && ix === 0) {
-          b.add(0, 1.4, -66, 2.2, 2.2, 2.2, VoxelMat.TNT_CORE, D | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW, "bunker");
+          b.add(0, 1.4, -66, 2.4, 2.4, 2.4, VoxelMat.TNT_CORE, D | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW, "bunker");
         }
         continue;
       }
-      const isTnt = row === 2 && (Math.abs(ix) === 3 || Math.abs(ix) === 6);
-      const isRune = row === 3 && Math.abs(ix) === 4;
+      const isButtress = Math.abs(ix) === 2 || Math.abs(ix) === 6 || Math.abs(ix) === 9;
+      const isTnt = row === 2 && (Math.abs(ix) === 4 || Math.abs(ix) === 7);
+      const isSlit = row === 3 && Math.abs(ix) === 4;
       const mat: VoxelMatId = isTnt
         ? VoxelMat.TNT
-        : isRune
+        : isSlit
           ? VoxelMat.LAVA_HOT
           : row === 5
             ? VoxelMat.BASALT_CAP
-            : (ix + row) % 2 === 0
-              ? VoxelMat.OBSIDIAN
-              : VoxelMat.BASALT_LIGHT;
+            : isButtress
+              ? VoxelMat.BASALT_LIGHT
+              : row === 0
+                ? VoxelMat.BASALT
+                : VoxelMat.OBSIDIAN;
+      const depth = isButtress ? 3.2 : 2.2;
       b.add(
-        ix * 1.65,
+        ix * 1.55,
         y,
-        -66,
-        1.6,
-        1.4,
-        2.2,
+        -66 + (isButtress ? 0.45 : 0),
+        1.52,
+        1.42,
+        depth,
         mat,
-        D | (isTnt ? VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW : isRune ? VOXEL_FLAG_GLOW : 0),
+        D | (isTnt ? VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW : isSlit ? VOXEL_FLAG_GLOW : 0),
         "bunker",
       );
     }
   }
 
-  // 2. Twin crenellated flanking bastion towers (x = ±14.5, z = -78)
+  // 2. Twin fortified obsidian bastion towers with vertical ribs & glowing arrow-slits (x = +-14.5, z = -76)
   for (const side of [-1, 1]) {
     const tx = side * 14.5;
-    const tz = -78;
-    for (let row = 0; row < 9; row++) {
-      const y = 0.9 + row * 1.65;
-      const w = row < 2 ? 7.2 : row === 8 ? 6.8 : 5.8;
-      const isTnt = row === 4;
-      const isBeacon = row === 7;
-      const mat: VoxelMatId = isTnt
-        ? VoxelMat.TNT
-        : isBeacon
-          ? VoxelMat.LAVA_HOT
-          : row % 2 === 0
-            ? VoxelMat.OBSIDIAN
-            : VoxelMat.BASALT_LIGHT;
-      b.add(
-        tx,
-        y,
-        tz,
-        w,
-        1.58,
-        w,
-        mat,
-        D | (isTnt ? VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW : isBeacon ? VOXEL_FLAG_GLOW : 0),
-        "bunker",
-      );
+    const tz = -76;
+    for (let row = 0; row < 10; row++) {
+      const y = 0.85 + row * 1.55;
+      const w = row < 2 ? 7.6 : row === 9 ? 7.2 : 6.0;
+      const bodyMat: VoxelMatId = row === 0 || row === 1 ? VoxelMat.BASALT : row === 9 ? VoxelMat.BASALT_CAP : VoxelMat.OBSIDIAN;
+      b.add(tx, y, tz, w, 1.52, w, bodyMat, D, "bunker");
+      // Vertical sunlit corner ribs so tower silhouettes read like real stone architecture
+      if (row >= 2 && row <= 8) {
+        for (const cx of [-1, 1]) {
+          b.add(tx + cx * (w * 0.48), y, tz + w * 0.46, 1.0, 1.52, 1.0, VoxelMat.BASALT_LIGHT, D, "bunker");
+        }
+      }
+      // Glowing vertical magma slit window on front face
+      if (row === 5 || row === 6) {
+        b.add(tx, y, tz + w * 0.52, 1.1, 1.48, 0.45, VoxelMat.LAVA_HOT, D | VOXEL_FLAG_GLOW, "bunker");
+      }
+      // Embedded TNT charge halfway up
+      if (row === 3) {
+        b.add(tx, y, tz + w * 0.52, 1.8, 1.5, 0.8, VoxelMat.TNT, D | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW, "bunker");
+      }
     }
-    // Crown brazier on top
-    b.add(tx, 16.2, tz, 3.2, 1.8, 3.2, VoxelMat.LAVA_STREAK, D | VOXEL_FLAG_GLOW, "bunker");
+    // Crenellated corner merlons + glowing rooftop brazier
+    for (const mx of [-2.8, 0, 2.8]) {
+      b.add(tx + mx, 16.6, tz + 2.8, 1.35, 1.4, 1.35, VoxelMat.BASALT_CAP, D, "bunker");
+    }
+    b.add(tx, 16.9, tz, 2.4, 1.4, 2.4, VoxelMat.LAVA_HOT, D | VOXEL_FLAG_GLOW, "bunker");
   }
 
-  // 3. Monumental central obsidian keep (x = 0, z = -82, height 21m)
-  for (let row = 0; row < 11; row++) {
-    const y = 0.95 + row * 1.75;
-    const w = row < 3 ? 11.2 : row < 7 ? 9.4 : 7.6;
-    const isTnt = row === 3 || row === 6 || row === 9;
-    const isRune = row === 5 || row === 8;
-    const mat: VoxelMatId = isTnt
-      ? row === 6
-        ? VoxelMat.TNT_CORE
-        : VoxelMat.TNT
-      : isRune
-        ? VoxelMat.LAVA_HOT
-        : row % 2 === 0
-          ? VoxelMat.OBSIDIAN
-          : VoxelMat.BASALT_CAP;
-    b.add(
-      0,
-      y,
-      -82,
-      w,
-      1.68,
-      w * 0.88,
-      mat,
-      D | (isTnt ? VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW : isRune ? VOXEL_FLAG_GLOW : 0),
-      "core",
-    );
+  // 3. Towering central obsidian citadel keep (x = 0, z = -82, height 23m)
+  for (let row = 0; row < 12; row++) {
+    const y = 0.9 + row * 1.7;
+    const w = row < 3 ? 11.4 : row < 8 ? 9.2 : 7.2;
+    const mat: VoxelMatId = row < 2 ? VoxelMat.BASALT : row === 11 ? VoxelMat.BASALT_CAP : VoxelMat.OBSIDIAN;
+    b.add(0, y, -82, w, 1.66, w * 0.86, mat, D, "core");
+    // Stepped vertical pilasters on front face
+    for (const px of [-w * 0.44, -w * 0.18, w * 0.18, w * 0.44]) {
+      b.add(px, y, -82 + w * 0.44, 0.95, 1.66, 0.85, VoxelMat.BASALT_LIGHT, D, "core");
+    }
+    // Glowing magma forge core windows & TNT weak points
+    if (row === 4 || row === 5 || row === 8) {
+      b.add(0, y, -82 + w * 0.46, 1.7, 1.55, 0.7, row === 5 ? VoxelMat.TNT_CORE : VoxelMat.LAVA_HOT, D | (row === 5 ? VOXEL_FLAG_TNT : 0) | VOXEL_FLAG_GLOW, "core");
+    }
+    if (row === 6) {
+      for (const sx of [-2.8, 2.8]) {
+        b.add(sx, y, -82 + w * 0.46, 1.7, 1.55, 0.8, VoxelMat.TNT, D | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW, "core");
+      }
+    }
   }
-  // Spired keep crown
-  b.add(0, 21.0, -82, 4.4, 2.4, 4.4, VoxelMat.TNT_CORE, D | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW, "core");
+  // Crown battlements & central magma spire
+  for (const mx of [-3.0, 0, 3.0]) {
+    b.add(mx, 21.8, -82 + 2.8, 1.35, 1.6, 1.35, VoxelMat.BASALT_CAP, D, "core");
+  }
+  b.add(0, 22.8, -82, 3.6, 2.4, 3.6, VoxelMat.TNT_CORE, D | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW, "core");
 
   return [0, 9.5, -75];
 }
-
