@@ -591,8 +591,13 @@ export class FantasyHud {
         set(dock, "left", px(mr ? mr.right + 14 : 190));
         set(dock, "right", "auto");
         set(dock, "bottom", "auto");
-        top = mr ? Math.round(mr.top + (this.ballDataExpanded ? 0 : (mr.height - (dock.getBoundingClientRect().height || 64)) / 2)) : 18;
+        top = mr ? Math.round(this.ballDataExpanded ? mr.bottom + 12 : mr.top + (mr.height - (dock.getBoundingClientRect().height || 64)) / 2) : 18;
+      } else {
+        // back from Kids: drop the inline left placement so the adult panel sits at the right edge again
+        set(dock, "left", "auto");
+        set(dock, "right", "");
       }
+      dock.classList.toggle("fg-bd-open", isKidsMode() && this.ballDataExpanded);
       set(dock, "top", px(top));
 
       if (map) {
@@ -634,6 +639,46 @@ export class FantasyHud {
         set(this.dockSettingsEl, "max-height", px(Math.max(120, H - top - 12)));
       }
       dock.classList.toggle("collapsed", !this.ballDataExpanded);
+      if (isKidsMode() && this.ballDataExpanded) {
+        // Opened kids Ball Data: from under its button down to the aim arrows, never into them.
+        const arrows = [...document.querySelectorAll<HTMLElement>(".fg-aim-btn")].filter((a) => visible(a));
+        const arrowTop = arrows.length ? Math.min(...arrows.map((a) => a.getBoundingClientRect().top)) : H - 12;
+        const dTop = dock.getBoundingClientRect().top;
+        const room = Math.max(120, arrowTop - 12 - dTop);
+        set(dock, "max-height", px(room));
+        if (this.dockGridEl) {
+          const head = dock.querySelector<HTMLElement>(".fg-dock-bar");
+          set(this.dockGridEl, "max-height", px(Math.max(60, room - (head ? head.getBoundingClientRect().height : 44) - 4)));
+          set(this.dockGridEl, "overflow-y", "auto");
+        }
+      } else {
+        set(dock, "max-height", "");
+      }
+      // Reserved zones: the kids instruction banner and the call-out move right of an open Ball Data panel.
+      const zoneRight = isKidsMode() && this.ballDataExpanded ? dock.getBoundingClientRect().right + 12 : 0;
+      // Adult: the call-out stays between the player strip and the hole card.
+      const callout = this.root.querySelector<HTMLElement>(".fg-callout");
+      if (!isKidsMode() && callout) {
+        set(callout, "left", "");
+        const chip = this.root.querySelector<HTMLElement>(".fg-player-strip");
+        const card = this.root.querySelector<HTMLElement>(".fg-hole-card");
+        const lo = chip && visible(chip) ? chip.getBoundingClientRect().right + 10 : 12;
+        const hi = card && visible(card) ? card.getBoundingClientRect().left - 10 : W - 12;
+        const cw = callout.getBoundingClientRect().width;
+        if (hi - lo >= cw) {
+          const cx = Math.min(Math.max(W / 2, lo + cw / 2), hi - cw / 2);
+          if (Math.abs(cx - W / 2) > 0.5) set(callout, "left", px(cx));
+        }
+      }
+      for (const el of [this.kidsGuideEl, callout]) {
+        if (!isKidsMode()) continue;
+        if (!el) continue;
+        if (zoneRight > 0) {
+          set(el, "left", px(Math.max(W / 2, zoneRight + (el.getBoundingClientRect().width || 0) / 2)));
+        } else {
+          set(el, "left", "");
+        }
+      }
     }
 
     // Bottom: club/hand on the left, minimap on the right; global bars in between.
