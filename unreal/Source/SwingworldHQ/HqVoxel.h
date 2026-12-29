@@ -77,6 +77,10 @@ struct FHqVoxelDebris
 	float Scale = 0.6f;
 	float Life = 0.f;
 	float MaxLife = 1.8f;
+	int32 MatId = -1;
+	FVector Scale3 = FVector(0.6f);
+	float Grav = 2200.f;
+	bool bSettled = false;
 };
 
 struct FHqVoxelShockwave
@@ -133,6 +137,15 @@ private:
 	void SpawnExplosion(const FVector& PosU, float RadiusM, float Power, const FString& Kind);
 	void SyncMobsISM();
 	void SyncDebrisAndShockwavesISM();
+	void LaunchBlock(int32 VIdx, const FVector& CenterU, bool bCollapse);
+	void CollapseUnsupported();
+	TArray<FHqVoxelItem> BuiltVoxels;
+	TMap<int32, UInstancedStaticMeshComponent*> DebrisMatISMs;
+	TObjectPtr<UStaticMesh> DebrisCubeMesh = nullptr;
+	AHqWorld* OwnerWorld = nullptr;
+	int32 LaunchedBlocks = 0;
+	FVector3f BlastTarget = FVector3f(0.f, 3.2f, -46.2f);
+	bool bCollapseDone = false;
 
 	bool bActive = false;
 	FVector DefaultCamPos = FVector(-1250.0, 0.0, 620.0);

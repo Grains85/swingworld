@@ -521,13 +521,13 @@ function l1TerrainHeight(x: number, z: number): number {
 
   const leftRise = x < -16 ? Math.pow((-x - 16) / 38, 1.75) * 11.5 : 0;
   const rightRise = x > 24 ? Math.pow((x - 24) / 34, 1.75) * 10.5 : 0;
-  const wfD = Math.hypot((x - 33) / 13, (z + 86) / 11);
-  const wfBluff = wfD < 1.3 ? (1 - smoothstep(wfD / 1.3)) * 16.0 : 0;
+
+  const wfBluff = 0; // grey arch mound removed; stepped cliff built explicitly
   const backSlope = z < -76 ? Math.pow((-z - 76) / 28, 1.35) * 4.5 * (0.4 + 0.6 * clamp(Math.abs(x) / 38, 0, 1)) : 0;
 
   const roll =
-    (fbm2D(x * 0.036, z * 0.036, 101, 3) - 0.48) * 3.0 +
-    (noise2D(x * 0.09, z * 0.09, 207) - 0.5) * 0.75;
+    (fbm2D(x * 0.030, z * 0.030, 101, 3) - 0.48) * 1.6 +
+    (noise2D(x * 0.09, z * 0.09, 207) - 0.5) * 0.35;
   const creekCut = creek.dist < 5.0 ? (1 - smoothstep((creek.dist - 2.2) / 2.8)) * 2.1 : 0;
 
   const raw = leftRise + rightRise + wfBluff + backSlope + roll;
@@ -600,25 +600,30 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
       }
     }
   }
-  for (let y = 0; y <= 13.5; y += 0.5) {
-    const zWf = -82 + (13.5 - y) * 0.52;
-    const width = 3.6 + (13.5 - y) * 0.20;
-    for (let dx = -width; dx <= width; dx += 0.5) {
-      const foam = y < 2.5 || Math.abs(dx) > width - 0.7 || hash3i(Math.round(dx * 2), Math.round(y * 2), 9, 77) > 0.6;
-      nearVol.setCellHex(Math.round((30.5 + dx) * 2), Math.round(y * 2), Math.round(zWf * 2), foam ? 0xf4fcff : 0x4cc8f6, CHUNK_MAT_WATER, 8, 2);
-    }
-  }
-  stampSmokePlume(nearVol, 29.0, 1.0, -73.5, 3, -1.2, 1.0, 0xeef9ff);
-  // Rocky cliff mass BEHIND the waterfall, joined to the bluff on both sides (no detached arch)
-  for (let x = 21; x <= 41; x += 0.5) {
-    for (let z = -90; z <= -80; z += 0.5) {
+  // Stepped brown-grey rock cliff with grass on top; waterfall runs down its FACE
+  for (let x = 19; x <= 43; x += 0.5) {
+    for (let z = -92; z <= -79; z += 0.5) {
       const side = Math.abs(x - 30.5);
-      const top = 15.5 - Math.max(0, side - 6) * 0.55 + (noise2D(x * 0.3, z * 0.3, 88) - 0.5) * 1.5;
-      const base = Math.min(l1TerrainHeight(x, z), 1.0);
+      const terrace = Math.floor((z + 92) / 3.0); // steps back as it rises
+      let top = 4.0 + terrace * 3.2 - Math.max(0, side - 7) * 0.7;
+      top += (noise2D(x * 0.25, z * 0.25, 88) - 0.5) * 1.2;
+      if (side < 4.2 && z > -84) top = Math.min(top, 3.0 + (z + 92) * 0.2); // notch where water leaves the top
+      const base = Math.min(l1TerrainHeight(x, z), 0.5);
       for (let y = base; y <= top; y += 0.5) {
         const n = hash3i(Math.round(x * 2), Math.round(y * 2), Math.round(z * 2), 41);
-        nearVol.setCellHex(Math.round(x * 2), Math.round(y * 2), Math.round(z * 2), n > 0.6 ? 0x8a9098 : n > 0.3 ? 0x767d86 : 0x666d76, CHUNK_MAT_OPAQUE, 10, 3);
+        const isTop = y + 0.5 > top;
+        const hex = isTop && !(side < 4.2 && z > -84) ? (n > 0.5 ? 0x5fae36 : 0x4f9a2e) : n > 0.66 ? 0x8a7d6c : n > 0.33 ? 0x776b5c : 0x655a4e;
+        nearVol.setCellHex(Math.round(x * 2), Math.round(y * 2), Math.round(z * 2), hex, CHUNK_MAT_OPAQUE, 10, 3);
       }
+    }
+  }
+  // water sheet on the front face, from the notch down to the pool
+  for (let y = 0; y <= 12.5; y += 0.5) {
+    const zFace = -78.6;
+    const width = 3.2 + (12.5 - y) * 0.12;
+    for (let dx = -width; dx <= width; dx += 0.5) {
+      const foam = y < 1.5 || Math.abs(dx) > width - 0.6 || hash3i(Math.round(dx * 2), Math.round(y * 2), 9, 77) > 0.62;
+      nearVol.setCellHex(Math.round((30.5 + dx) * 2), Math.round(y * 2), Math.round(zFace * 2), foam ? 0xf4fcff : 0x4cc8f6, CHUNK_MAT_WATER, 8, 2);
     }
   }
 
@@ -633,15 +638,18 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
   }
 
   // Arched timber footbridge
-  for (let dx = -4.5; dx <= 4.5; dx += 0.5) {
-    const archY = 1.3 + Math.cos((dx / 4.5) * Math.PI * 0.5) * 1.3;
-    for (let dz = -1.5; dz <= 1.5; dz += 0.5) {
-      nearVol.setCellHex(Math.round((21.0 + dx) * 2), Math.round(archY * 2), Math.round((-39 + dz) * 2), 0x8f5b2e, CHUNK_MAT_OPAQUE, 10, 4);
-      if (Math.abs(dz) >= 1.4 && Math.abs(dx) % 2 < 0.6) {
-        nearVol.setCellHex(Math.round((21.0 + dx) * 2), Math.round((archY + 0.5) * 2), Math.round((-39 + dz) * 2), 0x6e4320, CHUNK_MAT_OPAQUE, 8, 3);
-        nearVol.setCellHex(Math.round((21.0 + dx) * 2), Math.round((archY + 1.0) * 2), Math.round((-39 + dz) * 2), 0x6e4320, CHUNK_MAT_OPAQUE, 8, 3);
+  for (let dx = -5.5; dx <= 5.5; dx += 0.5) {
+    const archY = 1.6 + Math.cos((dx / 5.5) * Math.PI * 0.5) * 1.2;
+    for (let dz = -2.0; dz <= 2.0; dz += 0.5) {
+      nearVol.setCellHex(Math.round((24.0 + dx) * 2), Math.round(archY * 2), Math.round((-30 + dz) * 2), Math.abs(dz) < 1.6 ? 0xa8703a : 0x8f5b2e, CHUNK_MAT_OPAQUE, 10, 4);
+      nearVol.setCellHex(Math.round((24.0 + dx) * 2), Math.round((archY - 0.5) * 2), Math.round((-30 + dz) * 2), 0x7a4a26, CHUNK_MAT_OPAQUE, 10, 4);
+    }
+    if (Math.abs(dx) % 2 < 0.6) {
+      for (const dz of [-2.0, 2.0]) {
+        for (const hy of [0.5, 1.0, 1.5]) nearVol.setCellHex(Math.round((24.0 + dx) * 2), Math.round((archY + hy) * 2), Math.round((-30 + dz) * 2), 0x6e4320, CHUNK_MAT_OPAQUE, 8, 3);
       }
     }
+    for (const dz of [-2.0, 2.0]) nearVol.setCellHex(Math.round((24.0 + dx) * 2), Math.round((archY + 1.8) * 2), Math.round((-30 + dz) * 2), 0x8a5528, CHUNK_MAT_OPAQUE, 8, 3);
   }
 
   // Varied alpine forest (keeping the waterfall at x=30 and upper mountain skyline open!)
@@ -702,14 +710,17 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
     1,
     6,
   );
-  for (let i = 0; i < 64; i++) {
-    const mx = (hash2(i, 3, 99) - 0.5) * 200;
-    const mz = -90 - hash2(i, 7, 99) * 66;
+  for (let i = 0; i < 150; i++) {
+    const mx = (hash2(i, 3, 99) - 0.5) * 230;
+    const mz = -88 - hash2(i, 7, 99) * 70;
     const dist = clamp((-mz - 84) / 92, 0, 1);
     const ridge = 1 - 0.18 * Math.exp(-(mx * mx) / (70 * 70));
     const my = (7 + dist * 20) * ridge + fbm2D(mx * 0.016, mz * 0.016, 419, 3) * 16 + Math.sin(mx * 0.045 + 1.2) * 3.5 - 3;
     if (my > 28) continue;
-    stampSpruce(midVol, mx, my - 0.5, mz, 4 + hash2(i, 11, 99) * 4, 700 + i);
+    const size = hash2(i, 11, 99);
+    const th = size < 0.34 ? 9 : size < 0.72 ? 13 : 18;
+    if (size > 0.82) stampBirch(midVol, mx, my - 0.5, mz, th * 0.7, 700 + i);
+    else stampSpruce(midVol, mx, my - 0.5, mz, th, 700 + i);
   }
   // Layer 2: blue-green ridges behind the wooded hills
   const ridgeVol = new VoxelVolume(2.0);
@@ -759,27 +770,27 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
 
   const cloudVol = new VoxelVolume(1.0);
   const stampFluffy = (cx: number, cy: number, cz: number, rx: number, ry: number) => {
-    const lobes: [number, number, number, number][] = [
-      [0, 0, rx, ry],
-      [-rx * 0.55, -ry * 0.05, rx * 0.55, ry * 0.7],
-      [rx * 0.55, -ry * 0.02, rx * 0.52, ry * 0.66],
-      [-rx * 0.2, ry * 0.55, rx * 0.42, ry * 0.62],
-      [rx * 0.22, ry * 0.42, rx * 0.36, ry * 0.52],
+    const lobes: [number, number, number, number, number][] = [
+      [0, 0.15, 0, rx * 0.62, ry],
+      [-rx * 0.62, -0.05, rx * 0.15, rx * 0.46, ry * 0.72],
+      [rx * 0.58, 0.0, -rx * 0.12, rx * 0.42, ry * 0.66],
+      [-rx * 0.22, 0.62, rx * 0.05, rx * 0.36, ry * 0.7],
+      [rx * 0.24, 0.5, -rx * 0.08, rx * 0.3, ry * 0.6],
     ];
-    const base = cy - ry * 0.35;
-    for (const [lx, ly, lrx, lry] of lobes) {
+    const base = cy - ry * 0.45;
+    for (const [lx, ly, lz, lrx, lry] of lobes) {
       for (let x = Math.floor(cx + lx - lrx); x <= Math.ceil(cx + lx + lrx); x++) {
         for (let y = Math.floor(cy + ly - lry); y <= Math.ceil(cy + ly + lry); y++) {
-          for (let z = Math.floor(cz - rx * 0.6); z <= Math.ceil(cz + rx * 0.6); z++) {
-            if (y < base) continue; // flat base
-            const dx = (x - (cx + lx)) / lrx, dy = (y - (cy + ly)) / lry, dz = (z - cz) / (rx * 0.6);
-            if (dx * dx + dy * dy + dz * dz <= 1.0) cloudVol.setCellHex(x, y, z, y <= base + 1 ? 0xd6e2f2 : 0xfffdf6);
+          for (let z = Math.floor(cz + lz - lrx * 0.7); z <= Math.ceil(cz + lz + lrx * 0.7); z++) {
+            if (y < base) continue;
+            const dx = (x - (cx + lx)) / lrx, dy = (y - (cy + ly)) / lry, dz = (z - (cz + lz)) / (lrx * 0.7);
+            const n = hash3i(x, y, z, 17);
+            if (dx * dx + dy * dy + dz * dz <= 1.0 + (n - 0.5) * 0.25) cloudVol.setCellHex(x, y, z, y <= base + 1 ? 0xe3ebf6 : 0xfffdf6);
           }
         }
       }
     }
   };
-  // Varied cumulus: different heights, sizes and depths (nearer = lower and larger)
   stampFluffy(-118, 58, -170, 20, 11);
   stampFluffy(-58, 76, -230, 12, 8);
   stampFluffy(-8, 52, -150, 26, 13);
@@ -947,7 +958,7 @@ export function buildLevel01TimberCabinTarget(b: VoxelBuilder): [number, number,
   b.add(9.4, 1.1 + 17 * 1.36, cz - 1.5, 2.95, 0.62, 2.95, VoxelMat.STONE_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-chimney");
 
   // 8. TRUE ROUND RED POWDER BARREL (12-stave cylindrical profile, bulging waist, circular forged-iron bands & curved burning fuse!)
-  const kz = cz + 13.8;
+  const kz = cz + 16.4;
   // Circular stone plinth
   b.add(0, 0.25, kz, 4.6, 0.50, 4.6, VoxelMat.GRANITE_LIGHT, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt-pad");
   b.add(0, 0.25, kz, 5.2, 0.50, 3.4, VoxelMat.GRANITE_LIGHT, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt-pad");

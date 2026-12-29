@@ -229,6 +229,10 @@ void FHqVoxelEngine::Reset()
 	Debris.Reset();
 	Shockwaves.Reset();
 	Fireworks.Reset();
+	DebrisMatISMs.Reset();
+	BuiltVoxels.Reset();
+	LaunchedBlocks = 0;
+	bCollapseDone = false;
 }
 
 void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray<TObjectPtr<UActorComponent>>& OutParts)
@@ -344,6 +348,10 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 
 	// 1. Group playable destructible voxel instances by palette material
 	const int32 VCount = Packet.Voxels.Num();
+	BuiltVoxels = Packet.Voxels;
+	BlastTarget = Packet.Target;
+	DebrisCubeMesh = CubeMesh;
+	OwnerWorld = World;
 	VoxelMatByIndex.SetNum(VCount);
 	VoxelInstByIndex.SetNum(VCount);
 	VoxelAlive.Init(true, VCount);
@@ -1090,6 +1098,7 @@ void FHqVoxelEngine::ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj)
 			(*EO)->TryGetStringField(TEXT("kind"), Kind);
 			SpawnExplosion(PosU, RadiusM, Power, Kind);
 		}
+		if (ExpArr->Num() > 0) CollapseUnsupported();
 	}
 
 	const TArray<TSharedPtr<FJsonValue>>* MobArr = nullptr;
@@ -1124,6 +1133,7 @@ void FHqVoxelEngine::RemoveVoxelIndices(const TArray<int32>& Indices)
 	{
 		if (!VoxelAlive.IsValidIndex(VIdx) || !VoxelAlive[VIdx]) continue;
 		VoxelAlive[VIdx] = false;
+		LaunchBlock(VIdx, Hq::ToUnreal(BlastTarget.X, BlastTarget.Y, BlastTarget.Z), false);
 		const int32 MatId = VoxelMatByIndex[VIdx];
 		const int32 InstIdx = VoxelInstByIndex[VIdx];
 		if (UInstancedStaticMeshComponent** Found = MatISMs.Find(MatId))
@@ -1141,6 +1151,95 @@ void FHqVoxelEngine::RemoveVoxelIndices(const TArray<int32>& Indices)
 	}
 }
 
+
+void FHqVoxelEngine::LaunchBlock(int32 VIdx, const FVector& CenterU, bool bCollapse)
+{
+	if (!BuiltVoxels.IsValidIndex(VIdx) || LaunchedBlocks >= 420) return;
+	const FHqVoxelItem& V = BuiltVoxels[VIdx];
+	const int32 MatId = (int32)V.Mat;
+	if (!DebrisMatISMs.Contains(MatId))
+	{
+		if (!OwnerWorld || !DebrisCubeMesh) return;
+		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(OwnerWorld);
+		C->SetupAttachment(OwnerWorld->GetRootComponent());
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetStaticMesh(DebrisCubeMesh);
+		if (UInstancedStaticMeshComponent** Src = MatISMs.Find(MatId)) if (*Src) C->SetMaterial(0, (*Src)->GetMaterial(0));
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(false);
+		C->RegisterComponent();
+		DebrisMatISMs.Add(MatId, C);
+	}
+	const FVector PosU = Hq::ToUnreal(V.X, V.Y, V.Z);
+	const FVector SizeU(V.Sz, V.Sx, V.Sy);
+	const float MaxS = FMath::Max3(V.Sx, V.Sy, V.Sz);
+	const int32 Parts = MaxS > 2.2f ? 3 : (MaxS > 1.3f ? 2 : 1);
+	for (int32 P = 0; P < Parts && LaunchedBlocks < 420; P++)
+	{
+		FHqVoxelDebris D;
+		D.MatId = MatId;
+		D.Pos = PosU + (Parts > 1 ? FVector(FMath::FRandRange(-40.f, 40.f), FMath::FRandRange(-40.f, 40.f), FMath::FRandRange(-20.f, 30.f)) : FVector::ZeroVector);
+		FVector Out = PosU - CenterU; Out.Z = 0.f;
+		if (Out.SizeSquared() < 1.f) Out = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f);
+		Out.Normalize();
+		const FVector ToCam(-1.f, 0.f, 0.f);
+		const FVector Dir = (Out * 0.55f + ToCam * 0.75f).GetSafeNormal();
+		if (bCollapse)
+		{
+			D.Vel = Dir * FMath::FRandRange(80.f, 320.f) + FVector(0, 0, FMath::FRandRange(-60.f, 120.f));
+			D.Grav = 5200.f;
+		}
+		else
+		{
+			const float Spd = FMath::FRandRange(700.f, 1900.f);
+			D.Vel = Dir * Spd + FVector(0, 0, FMath::FRandRange(900.f, 2100.f));
+			D.Grav = 2400.f;
+		}
+		D.Rot = FRotator(FMath::FRandRange(0.f, 360.f), FMath::FRandRange(0.f, 360.f), 0.f);
+		D.Spin = FRotator(FMath::FRandRange(-380.f, 380.f), FMath::FRandRange(-380.f, 380.f), FMath::FRandRange(-300.f, 300.f));
+		const float Shrink = Parts == 1 ? 1.f : (P == 0 ? 0.72f : 0.5f);
+		D.Scale3 = SizeU * Shrink;
+		D.Scale = FMath::Max3((float)D.Scale3.X, (float)D.Scale3.Y, (float)D.Scale3.Z);
+		D.MaxLife = 60.f;
+		Debris.Add(D);
+		LaunchedBlocks++;
+	}
+}
+
+void FHqVoxelEngine::CollapseUnsupported()
+{
+	if (bCollapseDone || BuiltVoxels.Num() == 0) return;
+	bCollapseDone = true;
+	TArray<int32> Fall;
+	for (int32 I = 0; I < BuiltVoxels.Num(); I++)
+	{
+		if (!VoxelAlive.IsValidIndex(I) || !VoxelAlive[I]) continue;
+		const FHqVoxelItem& V = BuiltVoxels[I];
+		if (FMath::Abs(V.X - BlastTarget.X) > 14.f || FMath::Abs(V.Z - BlastTarget.Z) > 16.f) continue;
+		if (V.Y < BlastTarget.Y + 2.2f) continue;
+		Fall.Add(I);
+	}
+	// hide them, then launch as collapsing chunks
+	{
+		TSet<UInstancedStaticMeshComponent*> Dirty;
+		const FTransform Hidden(FRotator::ZeroRotator, FVector(0, 0, -100000.0), FVector::ZeroVector);
+		for (int32 VIdx : Fall)
+		{
+			VoxelAlive[VIdx] = false;
+			const int32 MatId = VoxelMatByIndex[VIdx];
+			const int32 InstIdx = VoxelInstByIndex[VIdx];
+			if (UInstancedStaticMeshComponent** Found = MatISMs.Find(MatId))
+			{
+				if (*Found) { (*Found)->UpdateInstanceTransform(InstIdx, Hidden, false, false, false); Dirty.Add(*Found); }
+			}
+		}
+		for (UInstancedStaticMeshComponent* ISM : Dirty) ISM->MarkRenderStateDirty();
+	}
+	const FVector CenterU = Hq::ToUnreal(BlastTarget.X, BlastTarget.Y, BlastTarget.Z);
+	for (int32 VIdx : Fall) LaunchBlock(VIdx, CenterU, true);
+	UE_LOG(LogTemp, Display, TEXT("VOXEL_BLAST: launched=%d collapsed=%d"), LaunchedBlocks, Fall.Num());
+}
+
 void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Power, const FString& Kind)
 {
 	FHqVoxelShockwave Sw;
@@ -1149,7 +1248,7 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 	Sw.MaxLife = Kind == TEXT("mob") ? 0.85f : 0.48f;
 	Shockwaves.Add(Sw);
 
-	const int32 SpawnN = Kind == TEXT("mob") ? 140 : (Kind == TEXT("tnt") ? 45 : 28);
+	const int32 SpawnN = Kind == TEXT("mob") ? 60 : 6;
 	for (int32 I = 0; I < SpawnN; I++)
 	{
 		if (Debris.Num() >= 1200) Debris.RemoveAt(0);
@@ -1214,15 +1313,28 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 				Debris.RemoveAtSwap(I);
 				continue;
 			}
-			D.Vel.Z -= 2200.f * Dt;
+			if (D.bSettled) continue;
+			D.Vel.Z -= D.Grav * Dt;
 			D.Pos += D.Vel * Dt;
 			D.Rot += D.Spin * Dt;
-			if (D.Pos.Z < D.Scale * 50.f)
+			const float HalfH = (D.MatId >= 0 ? (float)D.Scale3.Z : D.Scale) * 50.f;
+			const float GroundZ = HalfH + 20.f + (D.MatId >= 0 ? 50.f : 0.f);
+			if (D.Pos.Z < GroundZ)
 			{
-				D.Pos.Z = D.Scale * 50.f;
-				D.Vel.Z = -D.Vel.Z * 0.42f;
-				D.Vel.X *= 0.78f;
-				D.Vel.Y *= 0.78f;
+				D.Pos.Z = GroundZ;
+				if (D.MatId >= 0 && FMath::Abs(D.Vel.Z) < 380.f)
+				{
+					D.bSettled = true;
+					D.Vel = FVector::ZeroVector;
+					D.Rot = FRotator(0.f, D.Rot.Yaw, 0.f);
+				}
+				else
+				{
+					D.Vel.Z = -D.Vel.Z * 0.32f;
+					D.Vel.X *= 0.6f;
+					D.Vel.Y *= 0.6f;
+					D.Spin *= 0.5f;
+				}
 			}
 		}
 	}
@@ -1324,10 +1436,25 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 			Tr.Reserve(Debris.Num());
 			for (const FHqVoxelDebris& D : Debris)
 			{
+				if (D.MatId >= 0) continue;
 				const float Fade = 1.f - FMath::Clamp((D.Life - D.MaxLife * 0.65f) / (D.MaxLife * 0.35f), 0.f, 1.f);
 				Tr.Add(FTransform(D.Rot, D.Pos, FVector(D.Scale * Fade)));
 			}
 			DebrisISM->AddInstances(Tr, false, false);
+		}
+	}
+	{
+		TMap<int32, TArray<FTransform>> ByMat;
+		for (const FHqVoxelDebris& D : Debris)
+		{
+			if (D.MatId < 0) continue;
+			ByMat.FindOrAdd(D.MatId).Add(FTransform(D.Rot, D.Pos, D.Scale3));
+		}
+		for (TPair<int32, UInstancedStaticMeshComponent*>& P : DebrisMatISMs)
+		{
+			if (!P.Value) continue;
+			P.Value->ClearInstances();
+			if (TArray<FTransform>* L = ByMat.Find(P.Key)) P.Value->AddInstances(*L, false, false);
 		}
 	}
 	if (ShockwaveISM)
