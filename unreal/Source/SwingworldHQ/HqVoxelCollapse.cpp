@@ -783,8 +783,7 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 					const float D = Dx * Dx + Dz * Dz;
 					if (D < BD) { BD = D; Best = K; }
 				}
-				// keep each roof piece small (about 2 m across): only cubes near its seed join the chunk
-				if (FMath::Abs(Cubes[I].Start.X - Seeds[Best].X) <= 1.25f && FMath::Abs(Cubes[I].Start.Z - Seeds[Best].Z) <= 1.35f) Groups[Best].Add(I);
+				Groups[Best].Add(I);
 			}
 			// Walls: chunks around front corners, window frames and side walls.
 			const FVector Anchors[9] = {
@@ -805,7 +804,7 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 					const float Dist = FMath::Sqrt(D.X * D.X * 1.0f + D.Y * D.Y * 0.8f + D.Z * D.Z * 1.3f);
 					if (Dist < BD) { BD = Dist; Best = K; }
 				}
-				if (Best >= 0 && BD < 1.35f) WGroups[Best].Add(I);
+				if (Best >= 0 && BD < 2.3f) WGroups[Best].Add(I);
 			}
 			auto MakeChunk = [&](TArray<int32>& Members, bool bRoof)
 			{
@@ -823,45 +822,46 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 			for (auto& Grp : Groups) MakeChunk(Grp, true);
 			for (auto& Grp : WGroups) MakeChunk(Grp, false);
 
-			// Survivors: three roof chunks stay connected and lie on the pile.
-			int32 Surv = 0;
-			for (int32 CI = 0; CI < Chunks.Num() && Surv < 3; CI++)
+			// Survivors: one big roof piece on the right and one smaller on the left, both resting on the pile.
 			{
-				FHqBlastChunk& K = Chunks[CI];
-				if (!K.bRoof) continue;
-				if (Surv == 1 && CI < 3) continue; // spread survivors out
-				K.bSurvive = true; Surv++;
-			}
-			const FVector SurvPos[3] = { FVector(-6.2f, 0.f, -55.5f), FVector(4.6f, 0.f, -57.5f), FVector(-1.2f, 0.f, -62.5f) };
-			int32 SJ = 0;
-			for (FHqBlastChunk& K : Chunks)
-			{
-				if (!K.bSurvive) continue;
-				const float Yaw = W.FRandRange(-40.f, 40.f);
-				const float Tilt = W.FRandRange(12.f, 28.f) * (W.FRand() < 0.5f ? -1.f : 1.f);
-				K.LandQ = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(Tilt)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(Yaw));
-				// flatten: roof pieces lie nearly flat, so tip them toward horizontal
-				FVector Low = FVector(0, 1e9f, 0);
-				float MinY = 1e9f, MaxY = -1e9f;
-				for (int32 I : K.Members)
+				int32 RightC = -1, LeftC = -1;
+				for (int32 CI = 0; CI < Chunks.Num(); CI++)
 				{
-					const FVector L = K.LandQ.RotateVector(Cubes[I].ChunkLocal);
-					MinY = FMath::Min(MinY, (float)L.Y); MaxY = FMath::Max(MaxY, (float)L.Y);
+					const FHqBlastChunk& K = Chunks[CI];
+					if (!K.bRoof) continue;
+					if (RightC < 0 || K.Pivot0.X > Chunks[RightC].Pivot0.X) RightC = CI;
+					if (LeftC < 0 || K.Pivot0.X < Chunks[LeftC].Pivot0.X) LeftC = CI;
 				}
-				(void)Low;
-				const FVector SP = SurvPos[SJ++];
-				// pile surface height approximation from field: use 3.2 m average near the top
-				const float Surf = PlinthTop + (SJ == 3 ? 3.0f : 4.2f);
-				K.LandPivot = FVector(SP.X, Surf - MinY + 0.1f, SP.Z);
-				for (int32 I : K.Members)
+				if (RightC >= 0) Chunks[RightC].bSurvive = true;
+				if (LeftC >= 0 && LeftC != RightC) Chunks[LeftC].bSurvive = true;
+				for (int32 CI = 0; CI < Chunks.Num(); CI++)
 				{
-					FHqCollapseCube& C = Cubes[I];
-					C.Fate = 0;
-					C.bLoose = false;
-					C.RestSize = C.Size;
-					C.ChunkRestQ = K.LandQ;
-					C.RestPos = K.LandPivot + K.LandQ.RotateVector(C.ChunkLocal);
-					C.RestRot = GameToUnrealRot(K.LandQ);
+					FHqBlastChunk& K = Chunks[CI];
+					if (!K.bSurvive) continue;
+					const bool bRight = CI == RightC;
+					// Lie the roof slope down: rotate so the piece rests tilted on the rubble, not standing.
+					const float Yaw = bRight ? W.FRandRange(-15.f, 15.f) : W.FRandRange(-25.f, 25.f);
+					K.LandQ = FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(Yaw));
+					float MinY = 1e9f;
+					for (int32 I : K.Members)
+					{
+						const FVector L = K.LandQ.RotateVector(Cubes[I].ChunkLocal);
+						MinY = FMath::Min(MinY, (float)(L.Y - Cubes[I].Size.Y * 0.5f));
+					}
+					// pile surface under the piece: right mound ~4.5 m, left mound ~6 m, sink slightly in
+					const float Surf = PlinthTop + (bRight ? 3.3f : 4.0f);
+					const FVector SP = bRight ? FVector(4.2f, 0.f, -57.0f) : FVector(-6.0f, 0.f, -55.8f);
+					K.LandPivot = FVector(SP.X, Surf - MinY - 0.35f, SP.Z);
+					for (int32 I : K.Members)
+					{
+						FHqCollapseCube& C = Cubes[I];
+						C.Fate = 0;
+						C.bLoose = false;
+						C.RestSize = C.Size;
+						C.ChunkRestQ = K.LandQ;
+						C.RestPos = K.LandPivot + K.LandQ.RotateVector(C.ChunkLocal);
+						C.RestRot = GameToUnrealRot(K.LandQ);
+					}
 				}
 			}
 
@@ -1015,6 +1015,46 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 				}
 				C.Spin *= 0.45f;
 			}
+			// Front wall and porch pieces are thrown outward toward the camera at 0.10-0.40 s.
+			int32 Thrown = 0;
+			for (FHqBlastChunk& K : Chunks)
+			{
+				if (K.bRoof || K.bSurvive || K.Pivot0.Z < -55.5f) continue;
+				K.Release = W.FRandRange(0.10f, 0.22f);
+				const float Side = K.Pivot0.X >= BlastPoint.X ? 1.f : -1.f;
+				K.Vel = FVector(Side * W.FRandRange(1.5f, 3.5f), W.FRandRange(2.5f, 4.5f), W.FRandRange(6.f, 9.f));
+				K.AngVel = W.FRandRange(60.f, 120.f) * Side;
+				const float Drop = FMath::Max(0.6f, (float)(K.Pivot0.Y - K.LandPivot.Y));
+				K.LandTime = FMath::Min(2.3f, K.Release + (-K.Vel.Y + FMath::Sqrt(K.Vel.Y * K.Vel.Y + 2.f * 18.f * Drop)) / 18.f);
+				Thrown++;
+			}
+			for (int32 I : LooseC)
+			{
+				FHqCollapseCube& C = Cubes[I];
+				if (C.bKeep || C.ChunkId >= 0) continue;
+				const float Bottom = C.Start.Y - C.Size.Y * 0.5f;
+				if (C.Start.Z < -53.5f || Bottom < PlinthTop - 0.05f || C.Start.Y > PlinthTop + 6.5f) continue;
+				if (FMath::Abs(C.Start.X - BlastPoint.X) > 7.5f) continue;
+				C.Mode = 1;
+				C.T0 = W.FRandRange(0.10f, 0.28f);
+				C.LaunchTime = C.T0;
+				C.P0 = C.Start;
+				const float Side = (C.Start.X - BlastPoint.X) / 4.f;
+				C.V0 = FVector(Side * W.FRandRange(1.5f, 4.f), W.FRandRange(2.f, 6.f), W.FRandRange(6.f, 11.f));
+				if (C.Fate == 0)
+				{
+					// retained: solve the arc so it lands on its rest position (no snap)
+					C.Flight = W.FRandRange(0.9f, 1.4f);
+					C.LandTime = C.LaunchTime + C.Flight;
+					const FVector D = C.RestPos - C.P0;
+					C.V0 = D / C.Flight; C.V0.Y += 0.5f * 18.f * C.Flight;
+					C.V0.Z = FMath::Max((float)C.V0.Z, W.FRandRange(4.f, 7.f));
+					C.RestTime = FMath::Clamp(C.LandTime + 0.4f, 1.4f, 2.4f);
+				}
+				else if (C.Fate == 3) C.RemoveTime = FMath::Max(C.RemoveTime, 1.2f);
+				Thrown++;
+			}
+			UE_LOG(LogTemp, Display, TEXT("VOXEL_FRONTTHROW: thrown=%d"), Thrown);
 			int32 NSurv = 0; for (const FHqBlastChunk& K : Chunks) if (K.bSurvive) NSurv++;
 			UE_LOG(LogTemp, Display, TEXT("VOXEL_CHUNKS: chunks=%d survive=%d fast=%d medium=%d slow=%d loose=%d"), Chunks.Num(), NSurv, Fast, Med, Slow, LooseC.Num());
 		}

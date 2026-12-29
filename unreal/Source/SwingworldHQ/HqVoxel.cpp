@@ -2447,8 +2447,8 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 					const float Life = FMath::Clamp((D.MaxLife - D.Birth) , 0.2f, 0.33f);
 					const float Fade = 1.f - FMath::Clamp((Age - Life * 0.55f) / (Life * 0.45f + 0.02f), 0.f, 1.f);
 					const float End = 1.f - FMath::Clamp((T - 0.30f) / 0.05f, 0.f, 1.f);
-					const float Len = D.Scale3.X * 0.07f; // 0.15-0.65 m trail
-					const float Thick = 0.035f + 0.035f * D.Birth;
+					const float Len = D.Scale3.X * 0.07f * 1.8f; // longer trails so they read at ~22 m
+					const float Thick = 0.11f + 0.06f * D.Birth;
 					FT[2].Add(FTransform(D.Rot, P, FVector(Len, Thick, Thick) * Fade * End));
 					continue;
 				}
@@ -2568,24 +2568,24 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 		if (StageId == TEXT("bomb-01-cabin") && T >= 0.f && SoftISM[0])
 		{
 			auto Sm = [](float X) { X = FMath::Clamp(X, 0.f, 1.f); return X * X * (3.f - 2.f * X); };
-			const float FireScale = 1.6f; // Astra's sizes scaled up for our ~22 m camera distance
+			const float FireScale = 2.6f; // ~2x the first r1 pass: core about 3-4 m, reaching the porch roof
 			// FlashPosU = unreal (-(bombZ+1), bombX, bombY)
 			const FVector BC(FlashPosU.Y / 100.f, FlashPosU.Z / 100.f, -FlashPosU.X / 100.f - 1.0f);
 			// white-hot flash 0-0.045 s, radius 0.25 -> 1.4 m (scaled)
-			if (T < 0.05f)
+			if (T < 0.075f)
 			{
 				const float K = FMath::Clamp(T / 0.045f, 0.f, 1.f);
 				const float Rad = FMath::Lerp(0.25f, 1.4f, FMath::Sqrt(K)) * FireScale * 1.15f;
-				const float Fade = T < 0.032f ? 1.f : 1.f - (T - 0.032f) / 0.018f;
+				const float Fade = T < 0.045f ? 1.f : 1.f - (T - 0.045f) / 0.03f;
 				Soft[0].Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(BC.X, BC.Y + 0.3f, BC.Z + 0.6f), FVector(Rad * 2.f * FMath::Max(0.05f, Fade))));
 				if (UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(SoftISM[0]->GetMaterial(0)))
 					M->SetScalarParameterValue(TEXT("Opacity"), 0.95f * FMath::Max(0.f, Fade));
 			}
-			// three overlapping irregular lobes 0.03-0.18 s
-			if (T >= 0.03f && T < 0.19f)
+			// three overlapping irregular lobes 0.03-0.32 s (central fire gone by 0.32 s)
+			if (T >= 0.03f && T < 0.32f)
 			{
-				const float K = FMath::Clamp((T - 0.03f) / 0.09f, 0.f, 1.f);
-				const float Fade = 1.f - Sm((T - 0.12f) / 0.07f);
+				const float K = FMath::Clamp((T - 0.03f) / 0.12f, 0.f, 1.f);
+				const float Fade = 1.f - Sm((T - 0.20f) / 0.12f);
 				const FVector Off[3] = { FVector(-0.9f, 0.5f, 0.5f), FVector(0.8f, 0.1f, 0.9f), FVector(0.1f, 1.2f, 0.2f) };
 				const float Sz[3] = { 1.35f, 1.1f, 1.5f };
 				for (int32 L = 0; L < 3; L++)
@@ -2602,6 +2602,67 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 					if (UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(SoftISM[I]->GetMaterial(0)))
 						M->SetScalarParameterValue(TEXT("Opacity"), 0.9f * Fade);
 			}
+		}
+		// warm dust (part 3): low ground puffs, masonry dust, landing puffs. Gone by 2.8 s.
+		if (StageId == TEXT("bomb-01-cabin") && T >= 0.f && SoftISM[4])
+		{
+			auto Sm = [](float X) { X = FMath::Clamp(X, 0.f, 1.f); return X * X * (3.f - 2.f * X); };
+			FRandomStream DR(7717);
+			const FVector BC(FlashPosU.Y / 100.f, FlashPosU.Z / 100.f, -FlashPosU.X / 100.f - 1.0f);
+			// 24 low puffs rolling outward along the ground, 0.04-0.9 s, 4-8 m/s
+			for (int32 I = 0; I < 24; I++)
+			{
+				const float Az = DR.FRandRange(-0.1f, 1.1f) * PI;
+				const float Spd = DR.FRandRange(4.f, 8.f);
+				const float Sz0 = DR.FRandRange(0.8f, 1.5f);
+				const int32 Col = 4 + (I % 3);
+				if (T < 0.04f || T >= 0.9f) continue;
+				const float Age = T - 0.04f;
+				const float Grow = Sm(Age / 0.18f);
+				const float Fade = 1.f - Sm((T - 0.45f) / 0.45f);
+				const float Dist = 1.2f + Spd * Age * (1.f - 0.5f * Sm(Age / 0.8f));
+				const FVector C = BC + FVector(FMath::Cos(Az) * Dist, 0.f, FMath::Sin(Az) * Dist * 0.8f + 1.0f);
+				const float D = Sz0 * (0.5f + 1.1f * Grow) * FMath::Max(0.02f, Fade);
+				Soft[Col].Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(C.X, 0.15f + D * 0.35f, C.Z), FVector(D * 1.3f, D, D * 0.8f)));
+			}
+			// 14 masonry dust volumes, 0.15-2.2 s, growing to 1.2-2.4 m, around the facade
+			for (int32 I = 0; I < 14; I++)
+			{
+				const float X = DR.FRandRange(-8.f, 8.f);
+				const float Y = DR.FRandRange(0.8f, 4.5f);
+				const float Z = DR.FRandRange(0.5f, 4.5f);
+				const float Full = DR.FRandRange(1.2f, 2.4f);
+				const float Delay = DR.FRandRange(0.f, 0.35f);
+				const int32 Col = 4 + (I % 3);
+				const float Age = T - 0.15f - Delay;
+				if (Age <= 0.f || T >= 2.2f) continue;
+				const float Grow = Sm(Age / 0.6f);
+				const float Fade = 1.f - Sm((T - 1.3f) / 0.9f);
+				const FVector C = BC + FVector(X * (0.7f + 0.3f * Grow), Y + 0.8f * Age, Z + 1.2f * Age);
+				const float D = Full * (0.35f + 0.65f * Grow) * FMath::Max(0.02f, Fade);
+				Soft[Col].Add(FTransform(FRotator(I * 23.f, I * 41.f, 0.f), Hq::ToUnreal(C.X, C.Y, C.Z), FVector(D * 1.2f, D, D * 1.1f)));
+			}
+			// small puffs where heavy chunks land
+			for (const FHqBlastChunk& K : Column.Chunks)
+			{
+				const float L = K.LandTime;
+				if (T < L || T > L + 1.0f || T > 2.8f) continue;
+				const float Age = T - L;
+				for (int32 J = 0; J < 5; J++)
+				{
+					const float Ang = J * 1.2566f + K.Pivot0.X;
+					const float Fade = 1.f - Sm(Age / 1.0f);
+					const float D = (0.6f + 1.2f * Sm(Age / 0.4f)) * FMath::Max(0.02f, Fade);
+					const FVector C = K.LandPivot + FVector(FMath::Cos(Ang) * (1.2f + 2.f * Age), 0.3f + 0.6f * Age, FMath::Sin(Ang) * (1.f + 1.5f * Age));
+					Soft[4 + (J % 3)].Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(C.X, FMath::Max((float)C.Y, 0.6f), C.Z), FVector(D * 1.2f, D * 0.9f, D)));
+				}
+			}
+			for (int32 I = 4; I < 7; I++)
+				if (SoftISM[I]) if (UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(SoftISM[I]->GetMaterial(0)))
+				{
+					const float Op = T < 0.6f ? 0.42f : FMath::Lerp(0.42f, 0.22f, Sm((T - 0.6f) / 1.2f));
+					M->SetScalarParameterValue(TEXT("Opacity"), Op);
+				}
 		}
 		for (int32 I = 0; I < 7; I++)
 		{
