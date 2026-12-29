@@ -813,7 +813,9 @@ function buildHeroStructures(vol: VoxelVolume): void {
       const streak = noise2D(wx * 0.16, wy * 0.12, 77) > 0.62;
       const n = noise2D(wx * 0.7, wy * 0.25);
       const foamBand = wy < 4.0 && n > 0.35;
-      const col = lip || edge || foamBand ? 0xf2fcff : streak ? 0xd8f6ff : n > 0.5 ? 0x6fd8f6 : 0x4cc8f0;
+      // Calm vertical flow: colour depends on height only (lighter toward the base), white lip and foam at the foot.
+      const col = lip || foamBand || wy < 2.5 ? 0xf2fcff : wy < 8 ? 0xbfeefa : wy > 40 ? 0x5fcff2 : 0x4cc8f0;
+      void edge; void streak;
       // step the sheet slightly forward as it drops so it stays in front of the stepped cliff
       const zf = wy < 23 ? fallFrontZ + 0.4 : wy < 40 ? fallFrontZ - 3.0 : fallFrontZ - 6.4;
       vol.fillWorldBox(wx, wy, zf - 0.5, wx + 0.52, wy + 0.52, zf + 0.5, col, CHUNK_MAT_WATER, 6);
@@ -1040,8 +1042,8 @@ function emitHeightfieldRing(
       } else if (h >= 42) {
         topHex = 0x9c958a;
       } else {
-        const f = noise2D(wx * 0.025, wz * 0.025, 521);
-        topHex = f > 0.5 ? 0x468f5c : 0x3b7f52;
+        const f = noise2D(wx * 0.02, wz * 0.02, 521) * 0.6 + noise2D(wx * 0.07, wz * 0.07, 522) * 0.4;
+        topHex = f > 0.62 ? 0x4f9a52 : f > 0.45 ? 0x468f4a : 0x3f8446;
       }
 
       // Distant peaks: calm horizontal rock strata (bands every ~12 m) instead of an empty white face
@@ -1074,7 +1076,8 @@ function emitHeightfieldRing(
           // Story ch1: side faces of mountain steps only slightly darker than tops, so terraces do not read as stripes.
           // Story ch1: alternate light/dark per terrace level so the larger steps read as clear bands.
           const lvl = Math.round(h / (step * 2.2));
-          const band = h >= 30 && !inVolcano && !inDesert ? (lvl % 2 === 0 ? 255 : 196) : (h >= 30 ? 238 : 205);
+          // Only the high rock mountains get alternating bands; green hills keep soft step sides (dark bands read as contours).
+          const band = h >= 42 && !inVolcano && !inDesert ? (lvl % 2 === 0 ? 255 : 196) : (h >= 30 ? 236 : 205);
           const sideAo = band;
           st.push(
             wx + ox,
@@ -1496,7 +1499,7 @@ export function buildRegion1StoryStage(stageIndex: number): VoxelSceneSpec {
           b.add(
             sx + dx * 0.92, sy + 0.5 + dy * 0.92, sz + dz * 0.92,
             0.9, 0.9, 0.9,
-            dy === sh - 1 ? VoxelMat.BRICK_RED : VoxelMat.STONE,
+            dy === sh - 1 ? (sz < -120 ? VoxelMat.WOOD : VoxelMat.BRICK_RED) : VoxelMat.STONE,
             VOXEL_FLAG_DESTRUCTIBLE,
             "p-tower",
           );
@@ -1567,26 +1570,53 @@ export function buildRegion1StoryStage(stageIndex: number): VoxelSceneSpec {
     const side = i % 2 === 0 ? -1 : 1;
     b.add(-23.6 + i * 1.2, 7.6 - (i % 3) * 0.25, -150 + side * 2.9, 1.0, 0.22, 2.6, VoxelMat.WOOD, 0, 'bk-plank');
   }
-  // small open belfry above the gate roof (roof top ~17.5): the rung bell is hoisted up into it (lift 12 m)
-  for (const px of [-0.4, 8.4]) {
-    for (const pz of [-44.6, -41.4]) {
-      for (let py = 17.4; py <= 25.6; py += 0.8) b.add(px, py, pz, 0.7, 0.8, 0.7, VoxelMat.WOOD, 0, 'belfry');
+  // Stone bell tower above the gate roof (roof top ~17.5): masonry corner piers, stone balustrade,
+  // open arched sides, a gold bell hanging inside, blue hip roof. The rung bell is hoisted up into it.
+  {
+    const x0 = -1.2, x1 = 9.2, z0 = -45.4, z1 = -40.6;
+    // floor slab
+    for (let px = x0; px <= x1; px += 0.8) for (let pz = z0; pz <= z1; pz += 0.8) b.add(px, 17.6, pz, 0.8, 0.6, 0.8, VoxelMat.STONE, 0, 'belfry');
+    // corner piers
+    for (const px of [x0 + 0.4, x1 - 0.4]) for (const pz of [z0 + 0.4, z1 - 0.4]) {
+      for (let py = 18.0; py <= 25.2; py += 0.8) b.add(px, py, pz, 1.2, 0.8, 1.2, VoxelMat.STONE, 0, 'belfry');
     }
-    for (let pz = -44.6; pz <= -41.4; pz += 0.8) b.add(px, 25.8, pz, 0.7, 0.6, 0.8, VoxelMat.WOOD, 0, 'belfry');
-  }
-  for (const pz of [-44.6, -41.4]) for (let px = -0.4; px <= 8.4; px += 0.8) b.add(px, 26.3, pz, 0.8, 0.5, 0.7, VoxelMat.WOOD, 0, 'belfry');
-  for (let px = -1.2; px <= 9.2; px += 0.8) {
-    const k = 1 - Math.abs(px - 4) / 5.6;
-    for (let pz = -45.4; pz <= -40.6; pz += 0.8) b.add(px, 26.8 + k * 1.6, pz, 0.8, 0.4, 0.8, VoxelMat.BANNER_BLUE, 0, 'belfry');
+    // balustrade: low stone rail around the floor with small openings
+    for (let px = x0; px <= x1; px += 0.8) for (const pz of [z0, z1]) {
+      b.add(px, 18.3, pz, 0.8, 0.8, 0.5, VoxelMat.STONE, 0, 'belfry');
+      if (Math.round((px - x0) / 0.8) % 2 === 0) b.add(px, 19.1, pz, 0.4, 0.8, 0.4, VoxelMat.COBBLE, 0, 'belfry');
+      b.add(px, 19.9, pz, 0.8, 0.4, 0.6, VoxelMat.STONE_DARK, 0, 'belfry');
+    }
+    for (let pz = z0; pz <= z1; pz += 0.8) for (const px of [x0, x1]) {
+      b.add(px, 18.3, pz, 0.5, 0.8, 0.8, VoxelMat.STONE, 0, 'belfry');
+      b.add(px, 19.9, pz, 0.6, 0.4, 0.8, VoxelMat.STONE_DARK, 0, 'belfry');
+    }
+    // lintels across the open sides, just under the roof
+    for (let px = x0; px <= x1; px += 0.8) for (const pz of [z0 + 0.4, z1 - 0.4]) b.add(px, 25.4, pz, 0.8, 0.6, 0.8, VoxelMat.STONE_DARK, 0, 'belfry');
+    for (let pz = z0; pz <= z1; pz += 0.8) for (const px of [x0 + 0.4, x1 - 0.4]) b.add(px, 25.4, pz, 0.8, 0.6, 0.8, VoxelMat.STONE_DARK, 0, 'belfry');
+    // gold bell hanging in the tower (visible before the hoist; the hoisted bell arrives here too)
+    for (let py = 22.6; py <= 24.2; py += 0.6) {
+      const r = 0.7 + (24.2 - py) * 0.45;
+      for (let px = 4 - r; px <= 4 + r; px += 0.5) for (let pz = -43 - r; pz <= -43 + r; pz += 0.5) {
+        if (Math.hypot(px - 4, pz + 43) <= r) b.add(px, py, pz, 0.5, 0.6, 0.5, VoxelMat.GOLD, 0, 'belfry');
+      }
+    }
+    b.add(4, 24.8, -43, 0.3, 0.8, 0.3, VoxelMat.WOOD, 0, 'belfry');
+    // blue hip roof with eaves
+    for (let layer = 0; layer < 4; layer++) {
+      const inset = layer * 0.9;
+      for (let px = x0 - 0.6 + inset; px <= x1 + 0.6 - inset; px += 0.8) for (let pz = z0 - 0.6 + inset; pz <= z1 + 0.6 - inset; pz += 0.8) {
+        b.add(px, 26.0 + layer * 0.6, pz, 0.8, 0.6, 0.8, VoxelMat.BANNER_BLUE, 0, 'belfry');
+      }
+    }
   }
   // village bunting across the opened gate (after the bell)
   for (let i = 0; i < 10; i++) {
     const col = [VoxelMat.BANNER_GOLD, VoxelMat.BANNER_RED, VoxelMat.BANNER_BLUE][i % 3];
     b.add(-1.5 + i * 1.2, -300, -40.2, 0.7, 0.9, 0.12, col, 0, 'rp-bunting');
   }
-  // castle banners: dark before victory, bright after (parked below until then)
+  // castle banners: red with gold trim before victory, blue after, bright after (parked below until then)
   for (const [bx, by, bz] of [[-1, 29, -263.6], [37, 29, -263.6], [-1, 34, -292.6], [37, 34, -292.6], [18, 41, -297.8]]) {
-    for (let dy = 0; dy < 11; dy += 1.0) b.add(bx, by - 5 + dy, bz, 3.4, 1.0, 0.5, VoxelMat.OBSIDIAN, 0, 'bn-dark');
+    for (let dy = 0; dy < 11; dy += 1.0) b.add(bx, by - 5 + dy, bz, 3.0, 1.0, 0.5, dy < 1 || dy >= 10 ? VoxelMat.BANNER_GOLD : VoxelMat.BANNER_RED, 0, 'bn-dark');
     for (let dy = 0; dy < 11; dy += 1.0) b.add(bx, -300, bz, 3.4, 1.0, 0.5, dy < 1 ? VoxelMat.BANNER_GOLD : VoxelMat.BANNER_BLUE, 0, 'bn-bright');
   }
   // slime cubes for the king's burst, parked below

@@ -247,49 +247,34 @@ export function buildSunlitMeadow025(
       }
     }
   }
-  // 2. Sides: fine grass tufts, rounded shrubs and grouped 0.25 m flower clusters (no crate-like cubes).
-  const flowerCols = [0xfff1f6, 0xff6f91, 0xb58cff, 0xfff1f6, 0x8fd0ff, 0xffd86b];
-  const tuftCols = [0x3f9e32, 0x4fb53c, 0x358c2c, 0x5cc446];
-  const shrubCols = [0x2f8a30, 0x3a9c38, 0x287a2a];
-  let idx = 0;
-  for (let z = zMin; z <= zMax; z += 1.3) {
-    for (let x = xMin; x <= xMax; x += 1.3) {
-      idx++;
-      const jx = x + Math.sin(idx * 12.7) * 0.5;
-      const jz = z + Math.cos(idx * 19.3) * 0.5;
-      const d = Math.abs(jx - centre(jz)) - halfWidth(jz);
-      if (d < 1.8) continue;
-      const g = topAt(jx, jz) + 0.05;
-      const h = (idx * 37) % 100;
-      if (d > 5 && h < 14) {
-        const r = 0.9 + (h % 3) * 0.25;
-        vol.fillEllipsoid(jx, g + 0.55, jz, r, 0.7 + (h % 2) * 0.2, r, shrubCols, CHUNK_MAT_FOLIAGE, 5, 0.85);
-      } else if (h < 70 && idx % 3 !== 0) {
-        // Story ch1: scattered single tufts read as loose debris on the castle lawn. Keep only every
-        // third cell, and make it a small grouped clump with a flower, so the lawn stays clean.
+  // 2. Castle lawn: no scattered tufts, blossoms or stones (they read as loose debris).
+  // A few deliberate flower beds and round shrubs along both sides of the castle path instead.
+  const bedCols = [0xfff1f6, 0xff6f91, 0xb58cff, 0xffd86b, 0x8fd0ff];
+  let bed = 0;
+  for (let z = -214; z >= -258; z -= 7.5) {
+    const pt = Math.max(0, Math.min(1, (z - -228) / (-264 - -228)));
+    const pathX = 16 + pt * 2;
+    for (const side of [-1, 1]) {
+      bed++;
+      const bx = pathX + side * 6.2;
+      const g = topAt(bx, z) + 0.05;
+      if (bed % 3 === 0) {
+        // round shrub
+        vol.fillEllipsoid(bx, g + 0.7, z, 1.3, 0.9, 1.3, [0x2f8a30, 0x3a9c38, 0x287a2a], CHUNK_MAT_FOLIAGE, 5, 0.9);
         continue;
-      } else if (h < 70) {
-        const gc = tuftCols[idx % tuftCols.length];
-        const th = 0.5 + (h % 3) * 0.25;
-        vol.fillWorldBox(jx - 0.125, g, jz - 0.125, jx + 0.125, g + th, jz + 0.125, gc, CHUNK_MAT_FOLIAGE, 3);
-        vol.fillWorldBox(jx + 0.25, g, jz + 0.125, jx + 0.5, g + th * 0.7, jz + 0.375, gc, CHUNK_MAT_FOLIAGE, 3);
-        vol.fillWorldBox(jx - 0.5, g, jz + 0.25, jx - 0.25, g + th * 0.8, jz + 0.5, gc, CHUNK_MAT_FOLIAGE, 3);
-        const fc2 = flowerCols[idx % flowerCols.length];
-        vol.fillWorldBox(jx - 0.125, g + th, jz - 0.125, jx + 0.125, g + th + 0.25, jz + 0.125, fc2, CHUNK_MAT_OPAQUE, 2);
-      } else if (h < 93) {
-        // grouped cluster: 4-6 tiny 0.25 m blossoms of one colour, with short stems
-        const fc = flowerCols[Math.floor(Math.abs(jx * 0.21 + jz * 0.13)) % flowerCols.length];
-        const offs: Array<[number, number]> = [[0, 0], [0.5, 0.25], [-0.5, 0.25], [0.25, -0.5], [-0.25, 0.5], [0.75, -0.25]];
-        const n = 4 + (h % 3);
-        for (let k = 0; k < n; k++) {
-          const [ox, oz] = offs[k];
-          const sh = 0.35 + ((k * 7 + h) % 3) * 0.1;
-          vol.fillWorldBox(jx + ox - 0.125, g, jz + oz - 0.125, jx + ox, g + sh, jz + oz, 0x3d9a32, CHUNK_MAT_FOLIAGE, 2);
-          vol.fillWorldBox(jx + ox - 0.125, g + sh, jz + oz - 0.125, jx + ox + 0.125, g + sh + 0.25, jz + oz + 0.125, fc, CHUNK_MAT_OPAQUE, 2);
+      }
+      // flower bed: low green hedge border around a 3 x 2 m bed of grouped blossoms
+      const col = bedCols[bed % bedCols.length];
+      for (let ox = -1.6; ox <= 1.6; ox += 0.25) {
+        for (let oz = -1.1; oz <= 1.1; oz += 0.25) {
+          const edge = Math.abs(ox) > 1.3 || Math.abs(oz) > 0.85;
+          if (edge) {
+            vol.fillWorldBox(bx + ox, g, z + oz, bx + ox + 0.25, g + 0.35, z + oz + 0.25, 0x2f7d2c, CHUNK_MAT_FOLIAGE, 2);
+          } else if ((Math.round(ox * 4) + Math.round(oz * 4)) % 2 === 0) {
+            vol.fillWorldBox(bx + ox, g, z + oz, bx + ox + 0.25, g + 0.3, z + oz + 0.25, 0x3d9a32, CHUNK_MAT_FOLIAGE, 2);
+            vol.fillWorldBox(bx + ox, g + 0.3, z + oz, bx + ox + 0.25, g + 0.55, z + oz + 0.25, col, CHUNK_MAT_OPAQUE, 2);
+          }
         }
-      } else {
-        vol.fillWorldBox(jx - 0.4, g - 0.1, jz - 0.3, jx + 0.4, g + 0.3, jz + 0.3, 0x9a9a90, CHUNK_MAT_OPAQUE, 3);
-        vol.fillWorldBox(jx - 0.25, g + 0.25, jz - 0.2, jx + 0.2, g + 0.4, jz + 0.2, 0x4fae3c, CHUNK_MAT_FOLIAGE, 3);
       }
     }
   }
