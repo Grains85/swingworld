@@ -114,7 +114,7 @@ function decorateIsland(g: THREE.Object3D, style: IslandStyle, poly: readonly P[
 function drawWater(k: SunKit): void {
   if (!k.hole.water.length) return;
   const tex = canvasTexture(256, 256, (c) => {
-    c.fillStyle = "#" + k.look.other.toString(16).padStart(6, "0");
+    c.fillStyle = "#" + (k.hole.id === "sun-otter-canal" ? 0x0a5fc0 : k.look.other).toString(16).padStart(6, "0");
     c.fillRect(0, 0, 256, 256);
     c.strokeStyle = "rgba(220,250,255,0.55)";
     c.lineWidth = 5;
@@ -472,28 +472,35 @@ function landmark(kind: LandmarkKind, k: SunKit): THREE.Group {
       break;
     }
     case "otter": {
-      box(g, [1.9, 0.45, 0.85], 0x0fc4c4, [0, 0.45, 0]);
-      cone(g, 0.43, 0.5, 0x0fc4c4, [1.2, 0.45, 0], 4).rotation.z = -Math.PI / 2;
-      box(g, [0.75, 0.5, 0.65], 0xffffff, [-0.45, 0.92, 0]);
-      tube(g, 0.12, 0.12, 0.6, 0xe8232b, [-0.6, 1.45, 0]);
-      tube(g, 0.24, 0.3, 0.55, 0x8a4f22, [0.35, 0.93, 0]);
-      ball(g, 0.3, 0x9a5c2a, [0.35, 1.45, 0]);
-      ball(g, 0.19, 0xf2cf9c, [0.35, 1.37, 0.2], [1.2, 0.8, 0.8]);
-      ball(g, 0.055, 0x1a100c, [0.35, 1.43, 0.37]);
-      const face = new THREE.Group();
-      face.position.x = 0.35;
-      g.add(face);
-      eyes(face, 0.11, 1.55, 0.25, 0.055);
-      tube(g, 0.24, 0.26, 0.14, 0x14285c, [0.35, 1.76, 0]);
-      ball(g, 0.06, 0xffc414, [0.35, 1.76, 0.26]);
-      for (const x of [-0.45, 0.5]) {
-        const wheel = new THREE.Group();
-        wheel.position.set(x, 0.42, 0.5);
-        g.add(wheel);
-        ring(wheel, 0.36, 0.06, 0xe8232b, [0, 0, 0]);
-        for (let i = 0; i < 4; i++) box(wheel, [0.72, 0.07, 0.06], 0xe8232b, [0, 0, 0]).rotation.z = (i / 4) * Math.PI;
-        k.ticks.push((_c, t) => (wheel.rotation.z = t * 1.2));
+      // a big otter sitting up on a grey rock, holding a fish: brown fur, cream muzzle and belly, thick tail
+      const fur = 0x8a5528;
+      const dark = 0x5e3717;
+      const perch = ball(g, 0.62, 0x8d8f92, [0, 0.3, 0], [1.5, 0.7, 1.2]);
+
+      const b = new THREE.Group();
+      b.position.y = 0.5;
+      g.add(b);
+      ball(b, 0.6, fur, [0, 0.7, 0], [0.95, 1.25, 0.85]);
+      ball(b, 0.42, 0xd9b27a, [0, 0.6, 0.36], [0.85, 1.1, 0.5]);
+      const tail = ball(b, 0.2, dark, [0.62, 0.12, -0.5], [0.9, 0.55, 2.6]);
+      tail.rotation.y = -0.7;
+      for (const sd of [-1, 1]) ball(b, 0.2, dark, [sd * 0.48, 0.08, 0.25], [1, 0.45, 1.6]);
+      ball(b, 0.46, fur, [0, 1.78, 0.06], [1.1, 0.95, 1]);
+      for (const sd of [-1, 1]) ball(b, 0.13, dark, [sd * 0.38, 2.12, -0.02]);
+      ball(b, 0.27, 0xe6c898, [0, 1.64, 0.4], [1.3, 0.8, 0.8]);
+      ball(b, 0.09, 0x1a100c, [0, 1.73, 0.64]);
+      eyes(b, 0.19, 1.9, 0.4, 0.09);
+      for (const sd of [-1, 1]) {
+        for (let w = -1; w <= 1; w++) {
+          const whisk = box(b, [0.34, 0.015, 0.015], 0xf4efe2, [sd * 0.36, 1.64 + w * 0.05, 0.52]);
+          whisk.rotation.z = sd * w * 0.25;
+        }
+        const arm = ball(b, 0.16, fur, [sd * 0.34, 1.0, 0.44], [0.8, 1.4, 0.8]);
+        arm.rotation.x = -0.6;
       }
+      const fish = ball(b, 0.2, 0x9fc4d8, [0, 1.06, 0.64], [1.9, 0.7, 0.6]);
+      fish.rotation.z = 0.2;
+      cone(b, 0.14, 0.24, 0x7fa8c0, [0.44, 1.12, 0.64], 4).rotation.z = -Math.PI / 2;
       break;
     }
     case "dragon": {

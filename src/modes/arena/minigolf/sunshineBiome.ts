@@ -510,8 +510,8 @@ function puffinCoast(k: SunKit): void {
   patch(k, 8.5, -3.5, 3.5, 5, sand, 0.008);
   // the big puffin on its rock, behind the green on the right, turned to the tee
   // (the tee camera looks left toward the quay, so the old [6.3, -8.6] was off the right edge)
-  const pf = group(k, 3.1, -17.6, 0.15, 1.8);
-  puffin(pf, 1.45);
+  const pf = group(k, 1.3, -18.4, 0.15, 1.6);
+  puffin(pf, 1.25);
   // red postbox and parcels by the tee's left
   postbox(group(k, -6.9, -3.4, 0.4, 0.6));
   const pk = group(k, -7.4, -5.2, 0.2);
@@ -677,10 +677,10 @@ function launchPad(k: SunKit): void {
   band.castShadow = false;
   rocket(group(k, -3.6, -20.6, 0, 2.2), 1.3);
   // gantry tower
-  const tw = group(k, 5.6, -20.8, 0, 1);
+  const tw = group(k, 4.6, -22.5, 0, 1);
   const steel = 0xd8dde6;
-  for (const [x, z] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) box(tw, [0.1, 7.2, 0.1], steel, [x, 3.6, z]);
-  for (let y = 0.8; y < 7.2; y += 1.1) {
+  for (const [x, z] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) box(tw, [0.1, 5.6, 0.1], steel, [x, 2.8, z]);
+  for (let y = 0.8; y < 5.6; y += 1.1) {
     box(tw, [1.1, 0.07, 0.07], 0xe8232b, [0, y, 0.5]);
     box(tw, [1.1, 0.07, 0.07], 0xe8232b, [0, y, -0.5]);
     box(tw, [0.07, 0.07, 1.1], 0xe8232b, [0.5, y, 0]);
@@ -752,7 +752,7 @@ function ferryLook(k: SunKit): void {
 
 function otterCanal(k: SunKit): void {
   ferryLook(k);
-  const water = waterMat(0x0f8fd0, 0x075a9a);
+  const water = waterMat(0x0a63c4, 0x053a86);
   // canal continuing past the hole's own water, left and right banks
   patch(k, 3.7, -19.5, 1.6, 3.2, water, 0.006);
   patch(k, -4.6, -9.5, 1.5, 7.5, water, 0.006);
@@ -841,7 +841,7 @@ function dragonFalls(k: SunKit): void {
     fallTex.offset.y = (t * 0.9) % 1;
   });
   const pool = waterMat(0x12a8e0, 0x0868a8);
-  patch(k, -0.4, -18.9, 5.2, 2.0, pool, 0.01);
+  patch(k, -0.4, -18.6, 7.2, 2.8, pool, 0.01);
   for (let i = 0; i < 34; i++) ball(k.group, 0.2 + r() * 0.2, 0xf6fdff, [-0.4 - W / 2 + (i / 33) * W + (r() - 0.5) * 0.2, GROUND_Y + 0.14, -19.6 + (r() - 0.5) * 0.9], [1.2, 0.6, 1]);
   for (let i = 0; i < 10; i++) ball(k.group, 0.25 + r() * 0.2, 0xe8f8ff, [-0.4 - W / 2 + r() * W, GROUND_Y + 0.5 + r() * 0.5, -20.3], [1, 0.8, 0.6]);
   for (const x of [-4.4, 3.6]) rock(k.group, x, -19.4, 0.9, 0x6a6258);

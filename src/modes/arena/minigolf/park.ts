@@ -154,10 +154,10 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
     c.fillStyle = g;
     c.fillRect(0, 0, 1024, 512);
     const r = rng(77);
-    for (let i = 0; i < 16; i++) {
-      const x = r() * 1024;
-      const y = 250 + r() * 120;
-      const s = 18 + r() * 26;
+    for (let i = 0; i < 9; i++) {
+      const x = (i + 0.5) * (1024 / 9) + (r() - 0.5) * 40;
+      const y = 262 + r() * 96;
+      const s = 11 + r() * 9;
       c.fillStyle = "rgba(255,255,255,0.92)";
       for (let j = 0; j < 5; j++) {
         c.beginPath();
