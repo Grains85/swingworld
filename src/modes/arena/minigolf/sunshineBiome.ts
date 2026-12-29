@@ -656,7 +656,7 @@ function rocket(p: THREE.Object3D, s: number): void {
 
 function launchPad(k: SunKit): void {
   // concrete pad with hazard stripes behind the green
-  const pad = patch(k, -3.4, -20.7, 4.6, 3.4, std(0x8d939c, 0.9), 0.006);
+  const pad = patch(k, -3.4, -20.7, 4.6, 3.4, std(0x3a3f9e, 0.8), 0.006);
   void pad;
   const stripe = canvasTexture(128, 32, (c) => {
     c.fillStyle = "#ffc414";
@@ -687,16 +687,31 @@ function launchPad(k: SunKit): void {
     box(tw, [0.07, 0.07, 1.1], 0xe8232b, [-0.5, y, 0]);
   }
   box(tw, [1.8, 0.12, 0.5], steel, [-1.2, 5.2, 0]);
+  // concentric launch-pad rings on the indigo ground, and clusters of moon rocks
+  for (const [x, z, rr] of [[-7.2, -4.5, 2.2], [7.4, -5.5, 2.0], [0.5, -19.5, 2.6]] as const) {
+    if (awayFrom(k.hole, x, z) < rr * 0.4) continue;
+    for (const [rad, col] of [[rr, 0xf2f4ff], [rr * 0.62, 0xffc414]] as const) {
+      const rg = add(k.group, new THREE.RingGeometry(rad - 0.12, rad, 40), std(col, 0.8), [x, GROUND_Y + 0.014, z]);
+      rg.rotation.x = -Math.PI / 2;
+      rg.castShadow = false;
+    }
+  }
+  for (const [x, z] of [[-9.5, -2.5], [9.2, -2.8], [-10, -12.5], [10.2, -9]] as const) {
+    if (awayFrom(k.hole, x, z) < 1.2) continue;
+    rock(k.group, x, z, 0.55, 0xb8bcc8);
+    rock(k.group, x + 0.8, z + 0.4, 0.35, 0xa4a8b6);
+    rock(k.group, x - 0.6, z + 0.5, 0.28, 0xc8ccd6);
+  }
   // planets and stars on poles, mission-control dishes
   const planet = group(k, -8.6, -9.5, 0, 1);
-  tube(planet, 0.06, 0.08, 2.6, 0xd8dde6, [0, 1.3, 0], 8);
-  ball(planet, 0.9, 0xff8a2a, [0, 3.3, 0]);
-  const pr = ring(planet, 1.35, 0.1, 0xffd27a, [0, 3.3, 0]);
+  tube(planet, 0.06, 0.08, 1.7, 0xd8dde6, [0, 0.85, 0], 8);
+  ball(planet, 0.68, 0xff8a2a, [0, 2.3, 0]);
+  const pr = ring(planet, 1.02, 0.08, 0xffd27a, [0, 2.3, 0]);
   pr.rotation.x = Math.PI / 2 - 0.35;
   const planet2 = group(k, 8.6, -13.5, 0, 1);
-  tube(planet2, 0.06, 0.08, 2.2, 0xd8dde6, [0, 1.1, 0], 8);
-  ball(planet2, 0.75, 0x3f6bff, [0, 2.8, 0]);
-  ball(planet2, 0.2, 0x7fe08a, [0.3, 3.0, 0.6]);
+  tube(planet2, 0.06, 0.08, 1.5, 0xd8dde6, [0, 0.75, 0], 8);
+  ball(planet2, 0.56, 0x3f6bff, [0, 2.0, 0]);
+  ball(planet2, 0.15, 0x7fe08a, [0.22, 2.15, 0.45]);
   const dish = group(k, -8.2, -15.5, 0.6, 1.2);
   tube(dish, 0.12, 0.16, 1.4, 0xd8dde6, [0, 0.7, 0], 10);
   const d = add(dish, new THREE.SphereGeometry(1.1, 24, 12, 0, TAU, 0, Math.PI / 2.6), std(0xf4f4f0, 0.4, { side: THREE.DoubleSide }), [0, 1.6, 0]);
@@ -715,36 +730,6 @@ function launchPad(k: SunKit): void {
 
 // ---- hole 8: otter canal ---------------------------------------------------------------------
 
-function otter(p: THREE.Object3D, s: number): void {
-  const g = new THREE.Group();
-  g.scale.setScalar(s);
-  p.add(g);
-  const fur = 0x8a5528;
-  const dark = 0x6b3f1c;
-  rock(g, 0, 0, 0.8, 0x8d8f92);
-  const b = new THREE.Group();
-  b.position.y = 0.75;
-  g.add(b);
-  ball(b, 0.62, fur, [0, 0.75, 0], [0.9, 1.25, 0.85]);
-  ball(b, 0.45, 0xd9b27a, [0, 0.65, 0.36], [0.8, 1.1, 0.5]);
-  const tail = ball(b, 0.22, dark, [0.55, 0.18, -0.55], [0.8, 0.6, 2.4]);
-  tail.rotation.y = -0.6;
-  for (const sd of [-1, 1]) ball(b, 0.2, dark, [sd * 0.5, 0.12, 0.2], [1, 0.5, 1.5]);
-  ball(b, 0.46, fur, [0, 1.85, 0.05]);
-  for (const sd of [-1, 1]) ball(b, 0.13, dark, [sd * 0.36, 2.2, -0.02]);
-  ball(b, 0.26, 0xe6c898, [0, 1.72, 0.38], [1.25, 0.8, 0.8]);
-  ball(b, 0.09, 0x1a100c, [0, 1.8, 0.62]);
-  eyes(b, 0.19, 1.98, 0.38, 0.09);
-  for (const sd of [-1, 1]) {
-    const arm = ball(b, 0.16, fur, [sd * 0.36, 1.05, 0.42], [0.8, 1.4, 0.8]);
-    arm.rotation.x = -0.6;
-  }
-  // a silver fish held in its paws
-  const fish = ball(b, 0.2, 0x9fc4d8, [0, 1.1, 0.62], [1.8, 0.7, 0.6]);
-  fish.rotation.z = 0.2;
-  cone(b, 0.14, 0.24, 0x7fa8c0, [0.42, 1.15, 0.62], 4).rotation.z = -Math.PI / 2;
-}
-
 function ferryLook(k: SunKit): void {
   // The ferry mover is drawn in sunshineStage; here the canal banks.
   void k;
@@ -758,8 +743,22 @@ function otterCanal(k: SunKit): void {
   // a wide band of blue canal along the left of the lane, from the foreground to the back
   patch(k, -5.6, -8.5, 3.4, 11, water, 0.006);
   patch(k, 10.4, -12, 2.6, 8, water, 0.006);
-  const ot = group(k, -5.0, -12.6, 0.45, 1.6);
-  otter(ot, 1.45);
+  // timber boathouse on the left bank (one otter only, the landmark on the right)
+  const bh = group(k, -8.6, -12.2, 0.5, 2.2);
+  box(bh, [3.0, 1.9, 2.4], 0xb5762f, [0, 0.95, 0]);
+  for (let i = 0; i < 6; i++) box(bh, [0.06, 1.9, 2.42], 0x8a5524, [-1.25 + i * 0.5, 0.95, 0]);
+  const roofL = box(bh, [1.9, 0.12, 2.8], 0xc8202a, [-0.72, 2.35, 0]);
+  roofL.rotation.z = 0.62;
+  const roofR = box(bh, [1.9, 0.12, 2.8], 0xa81a22, [0.72, 2.35, 0]);
+  roofR.rotation.z = -0.62;
+  box(bh, [1.2, 1.3, 0.06], 0x3a2412, [0, 0.65, 1.22]);
+  box(bh, [0.5, 0.5, 0.06], 0x9fd8f5, [1.0, 1.25, 1.22]);
+  // mooring posts along the near bank
+  for (const [x, z] of [[-3.0, -1.6], [-3.2, -4.2], [7.6, -3.2]] as const) {
+    if (awayFrom(k.hole, x, z) < 0.4) continue;
+    tube(k.group, 0.12, 0.14, 1.1, 0x6b3f1c, [x, GROUND_Y + 0.55, z], 8);
+    tube(k.group, 0.16, 0.16, 0.08, 0xf4efe2, [x, GROUND_Y + 1.1, z], 8);
+  }
   // timber piles and reeds along the banks
   for (let z = -3; z > -16; z -= 1.8) {
     if (awayFrom(k.hole, -2.9, z) > 0.3) piling(k.group, -2.9, z, 0.9);
@@ -915,9 +914,9 @@ function biomeGround(k: SunKit, number: number): void {
         c.fill();
       }
     }, 6); break;
-    case 7: mat = groundTex("#8e949e", (c, r) => { // concrete slabs
-      speckle(["#969ca6", "#868c96", "#9ca2ac"], 600, 2)(c, r);
-      c.strokeStyle = "#6c727c";
+    case 7: mat = groundTex("#3b3f96", (c, r) => { // indigo launch-pad slabs
+      speckle(["#444aa6", "#343a8a", "#4c52b0"], 600, 2)(c, r);
+      c.strokeStyle = "#262a6e";
       c.lineWidth = 3;
       for (let i = 0; i <= 256; i += 64) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 256); c.stroke(); c.beginPath(); c.moveTo(0, i); c.lineTo(256, i); c.stroke(); }
     }, 7); break;
