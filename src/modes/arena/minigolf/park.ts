@@ -365,6 +365,15 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
     cam.updateProjectionMatrix();
     groves.forEach((g) => {
       for (const mesh of g.meshes) mesh.castShadow = !bright && g.kind.near < 40;
+      // (Sunshine: the dark realistic park trees at the frame edges clash with the toy style;
+      // the biome draws its own rounded toy trees at the sides instead)
+      if (bright) {
+        for (const mesh of g.meshes) {
+          mesh.count = 0;
+          mesh.instanceMatrix.needsUpdate = true;
+        }
+        return;
+      }
       plant(g, h);
     });
 

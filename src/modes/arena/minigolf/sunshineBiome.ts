@@ -755,8 +755,9 @@ function otterCanal(k: SunKit): void {
   const water = waterMat(0x0a63c4, 0x053a86);
   // canal continuing past the hole's own water, left and right banks
   patch(k, 3.7, -19.5, 1.6, 3.2, water, 0.006);
-  patch(k, -4.6, -9.5, 1.5, 7.5, water, 0.006);
-  patch(k, 9.6, -12, 1.6, 7, water, 0.006);
+  // a wide band of blue canal along the left of the lane, from the foreground to the back
+  patch(k, -5.6, -8.5, 3.4, 11, water, 0.006);
+  patch(k, 10.4, -12, 2.6, 8, water, 0.006);
   const ot = group(k, -5.0, -12.6, 0.45, 1.6);
   otter(ot, 1.45);
   // timber piles and reeds along the banks
@@ -1027,9 +1028,42 @@ function distant(k: SunKit, number: number): void {
   }
 }
 
+
+/** Rounded toy trees at the left and right edges, in place of the park's realistic foliage. */
+function toyTrees(k: SunKit, number: number): void {
+  const leafSets: Record<number, number[]> = {
+    1: [0x3fae3a, 0x55c244],
+    2: [0x6fbf3a, 0x8fd04a],
+    3: [0x3fae3a, 0x2f9a4a],
+    4: [0xf27fc0, 0x6fd0f0, 0xffd24a],
+    5: [0x3fae3a, 0x55c244],
+    6: [0x3fae3a, 0x55c244],
+    7: [0x3fae3a, 0x4fc0d8],
+    8: [0x3fae3a, 0x55c244],
+    9: [0x2f9a4a, 0x3fae3a],
+  };
+  const leaves = leafSets[number] ?? [0x3fae3a];
+  const spots: [number, number, number][] = [
+    [-11.5, -1.5, 1.5], [-13.5, -8, 1.9], [-12, -15.5, 1.7], [-15, -23, 2.2],
+    [11.5, -2, 1.5], [13.5, -8.5, 1.9], [12, -16, 1.7], [15, -23, 2.2],
+  ];
+  spots.forEach(([x, z, s], i) => {
+    if (awayFrom(k.hole, x, z) < 2.2) return;
+    const lm = k.look.landmark;
+    if (lm && Math.hypot(lm.at[0] - x, lm.at[1] - z) < lm.radius + 2.4 * s) return;
+    const g = group(k, x, z);
+    tube(g, 0.16 * s, 0.24 * s, 1.6 * s, 0x9a5a2c, [0, 0.8 * s, 0], 8);
+    const c = leaves[i % leaves.length];
+    ball(g, 1.15 * s, c, [0, 2.25 * s, 0], [1, 0.92, 1]);
+    ball(g, 0.75 * s, c, [0.7 * s, 1.85 * s, 0.15 * s]);
+    ball(g, 0.7 * s, c, [-0.65 * s, 1.9 * s, -0.1 * s]);
+  });
+}
+
 export function buildBiome(k: SunKit, number: number): void {
   biomeGround(k, number);
   distant(k, number);
+  toyTrees(k, number);
   switch (number) {
     case 1: strawberryField(k); break;
     case 2: dalaDunes(k); break;
