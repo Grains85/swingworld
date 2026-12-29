@@ -373,6 +373,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				case 0: case 1: case 10: case 11: case 32: case 33: case 34: case 58: case 59: case 60: case 62: return 0.30f; // grass & foliage
 				case 8: case 9: case 61: case 67: case 68: return 0.52f; // wood, planks & timber
 				case 16: case 17: case 22: case 23: case 30: case 69: case 70: return 0.76f; // roof shingles, brick & TNT
+				case 78: return 0.30f; // lime slime: soft grass band, no stone strata
 				case 13: case 14: case 29: case 66: case 75: case 76: case 77: return 0.94f; // snow, ice & clouds
 				default: return 0.08f; // dressed stone, granite, cobble & sandstone
 			}
