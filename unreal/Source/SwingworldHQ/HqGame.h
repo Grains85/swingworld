@@ -52,7 +52,7 @@ private:
 
 	/** GSPro-grade marker card: opaque obsidian fill, crisp anti-aliased white frame, soft shadow, tapered white needle (SDF texture built at the card's own pixel size). */
 	float EnsurePinCard(int32 CardW, int32 CardH, float Radius, float Border, float PtrH, float PtrHalfW, float Pad, bool bPointer);
-	void DrawPinCard(float CardLeft, float CardTop, float CardW, float CardH, float S, bool bPointer, bool bPointerUp, float Alpha);
+	void DrawPinCard(float CardLeft, float CardTop, float CardW, float CardH, float S, bool bPointer, bool bPointerUp, float Alpha, float DrawScale = 1.f);
 	void EnsurePinTriangles();
 	void DrawPinTriangle(float Cx, float Cy, float Size, bool bUp, const FLinearColor& Colour);
 

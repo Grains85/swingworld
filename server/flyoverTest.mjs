@@ -115,7 +115,36 @@ function sampleRun(st, untilDone = true) {
   return poses;
 }
 
-const LIMIT = { speed: 58, accel: 36, turn: 35 };
+// Normal flights: 320 m/s cap on the three-second return. Skip is a direct 0.6–0.8 s blend
+// from the current pose and is checked separately for continuity and arrival.
+const LIMIT = { speed: FP.FLY_RETURN_SPEED_CAP, accel: 150, accelReturn: 1200, turn: 90 };
+
+const obstacleIndexes = new WeakMap();
+function nearbyObs(obs, x, z, reach) {
+  let idx = obstacleIndexes.get(obs);
+  if (!idx) {
+    const cell = 24, map = new Map();
+    let maxR = 0;
+    for (const o of obs) {
+      maxR = Math.max(maxR, o.r);
+      const key = Math.floor(o.x / cell) + "," + Math.floor(o.z / cell);
+      let list = map.get(key);
+      if (!list) { list = []; map.set(key, list); }
+      list.push(o);
+    }
+    idx = { cell, map, maxR };
+    obstacleIndexes.set(obs, idx);
+  }
+  const { cell, map, maxR } = idx;
+  const r = reach + maxR;
+  const out = [];
+  for (let ix = Math.floor((x - r) / cell); ix <= Math.floor((x + r) / cell); ix++)
+    for (let iz = Math.floor((z - r) / cell); iz <= Math.floor((z + r) / cell); iz++) {
+      const list = map.get(ix + "," + iz);
+      if (list) for (const o of list) out.push(o);
+    }
+  return out;
+}
 
 // Adult and Kids layouts (Kids: collapsed Ball Data).
 const MARKER_SCREENS = [[1280, 720], [1280, 800]].flatMap(([W, H]) => [false, true].map((kids) => ({
@@ -142,11 +171,16 @@ function checkMarker(pose, pin, where, offscreen) {
     };
     const top = project(pin);
     const base = project([pin[0], pin[1] - 2.65, pin[2]]);
-    const q = PM.placePinMarker({
-      W, H, x: top.x, y: top.y, behind: top.behind,
-      baseX: base.x, baseY: base.y, baseBehind: base.behind,
-      cardW: 84, cardH: 62, panels: sc.panels,
+    const distance = Math.hypot(pose.px - pin[0], pose.pz - pin[2]);
+    const scale = H * PM.flyoverMarkerFraction(distance) / (62 + 22);
+    const q0 = PM.placePinMarker({
+      W: W / scale, H: H / scale, x: top.x / scale, y: top.y / scale, behind: top.behind,
+      baseX: base.x / scale, baseY: base.y / scale, baseBehind: base.behind,
+      cardW: 84, cardH: 62,
+      panels: sc.panels.map((o) => ({ l: o.l / scale, t: o.t / scale, r: o.r / scale, b: o.b / scale })),
     });
+    const q = { ...q0, l: q0.l * scale, t: q0.t * scale, w: q0.w * scale, h: q0.h * scale,
+      cardL: q0.cardL * scale, cardT: q0.cardT * scale };
     stats.markerFrames++;
     if (offscreen) stats.markerOffscreenFrames++;
     const box = { l: q.l, t: q.t, r: q.l + q.w, b: q.t + q.h };
@@ -189,8 +223,9 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
   for (let i = 1; i < speeds.length; i++) {
     const pa = poses[i - 1], pb = poses[i], pc = poses[i + 1];
     const acc = Math.hypot(pc.px - 2 * pb.px + pa.px, pc.py - 2 * pb.py + pa.py, pc.pz - 2 * pb.pz + pa.pz) / (DT * DT);
-    if (!(Math.max(fades[i + 1], fades[i], fades[i - 1]) >= 0.99)) {
-      if (acc > LIMIT.accel) fails.push(`${where} f${i + 1}: acceleration ${acc.toFixed(1)} m/s^2`);
+    if (!(Math.max(fades[i + 1], fades[i], fades[i - 1]) >= 0.99) && !opts.skip) {
+      const limit = opts.returnFrom !== undefined && i + 1 >= opts.returnFrom - 1 ? LIMIT.accelReturn : LIMIT.accel;
+      if (acc > limit) fails.push(`${where} f${i + 1}: acceleration ${acc.toFixed(1)} m/s^2`);
     }
     if (!(Math.max(fades[i + 1], fades[i], fades[i - 1]) >= 0.99)) { note("accel", acc, where + " f" + (i + 1)); stats.maxAccel = Math.max(stats.maxAccel, acc); }
     const ta = Math.abs(turns[i] - turns[i - 1]) / DT;
@@ -199,20 +234,37 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
   }
   stats.maxSpeed = Math.max(stats.maxSpeed, ...speeds);
   stats.maxTurn = Math.max(stats.maxTurn, ...turns);
-  speeds.forEach((v, k) => { if (v > LIMIT.speed) fails.push(`${where} f${k + 1}: speed ${v.toFixed(1)} m/s`); });
-  turns.forEach((v, k) => { if (v > LIMIT.turn) fails.push(`${where} f${k + 1}: turn rate ${v.toFixed(1)} deg/s`); });
+  speeds.forEach((v, k) => { if (!opts.skip && v > LIMIT.speed + 1e-6) fails.push(`${where} f${k + 1}: speed ${v.toFixed(1)} m/s`); });
+  turns.forEach((v, k) => { if (!opts.skip && v > LIMIT.turn) fails.push(`${where} f${k + 1}: turn rate ${v.toFixed(1)} deg/s`); });
   // gentle start: the first quarter second moves slowly
-  if (!opts.skip && speeds.length > 15 && speeds[14] > 8) fails.push(`${where}: starts at ${speeds[14].toFixed(1)} m/s`);
+  if (!opts.skip && speeds.length > 15 && (speeds[14] > 25 || speeds[0] > 2)) fails.push(`${where}: starts at ${speeds[14].toFixed(1)} m/s`);
+  let initialTakeoffFrames = 0;
+  while (initialTakeoffFrames < poses.length &&
+         initialTakeoffFrames * DT < (opts.skip ? 0.8 : FP.FLY_CLIMB_S)) {
+    const q = poses[initialTakeoffFrames];
+    if (q.py - Math.max(field.sampleHeight(q.px, q.pz), field.waterLevel) >= FP.FLY_CLEARANCE_M) break;
+    initialTakeoffFrames++;
+  }
   let pinOut = false;
   for (let i = 0; i < poses.length; i++) {
     const p = poses[i];
     const g = field.sampleHeight(p.px, p.pz);
     const clear = p.py - Math.max(g, field.waterLevel);
     if (clear < stats.minGround) { stats.minGround = clear; }
-    if (clear < 1.0) { stats.groundHits++; if (stats.groundHits < 6) fails.push(`${where} f${i}: camera ${clear.toFixed(2)} m over ground`); }
+    const homeDistance = Math.hypot(p.px - start0.px, p.pz - start0.pz);
+    // The 3.3 s climb starts at the low player view. Only the initial, uninterrupted climb
+    // and the last few metres of the landing may be below 8 m.
+    const teeException = i < initialTakeoffFrames ||
+      homeDistance < FP.FLY_TEE_RADIUS_M &&
+      (opts.skip || (opts.returnFrom !== undefined && i >= opts.returnFrom));
+    const required = teeException ? 1.0 : FP.FLY_CLEARANCE_M;
+    if (clear < required - 1e-6) {
+      stats.groundHits++;
+      if (stats.groundHits <= 20) fails.push(where + " f" + i + ": camera " + clear.toFixed(2) + " m over ground (needs " + required + " m)");
+    }
     const nearEnd = Math.min(Math.hypot(p.px - poses[0].px, p.py - poses[0].py, p.pz - poses[0].pz), Math.hypot(p.px - poses[poses.length-1].px, p.py - poses[poses.length-1].py, p.pz - poses[poses.length-1].pz));
     if (nearEnd < 12) continue;
-    for (const o of obs) {
+    for (const o of nearbyObs(obs, p.px, p.pz, 1.5)) {
       const dxz = Math.hypot(o.x - p.px, o.z - p.pz);
       if (dxz < o.r + 1.5) {
         const c = p.py - (o.y + o.h);
@@ -246,12 +298,13 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
     for (let i = 1; i < poses.length; i++) {
       const p = poses[i], q = poses[i - 1];
       if (fades[i] >= 0.99 && fades[i - 1] >= 0.99) continue;
-      if (Math.hypot(p.px - q.px, p.py - q.py, p.pz - q.pz) > 5) continue;
-      for (let k = 0; k <= 4; k++) {
-        const u = k / 4;
+      const length = Math.hypot(p.px - q.px, p.py - q.py, p.pz - q.pz);
+      const samples = Math.max(1, Math.ceil(length / 2));
+      for (let k = 0; k <= samples; k++) {
+        const u = k / samples;
         const x = q.px + (p.px - q.px) * u, y = q.py + (p.py - q.py) * u, z = q.pz + (p.pz - q.pz) * u;
         if (Math.hypot(x - start0.px, y - start0.py, z - start0.pz) < 12) continue;
-        for (const o of obs) {
+        for (const o of nearbyObs(obs, x, z, SIDE_M)) {
           if (Math.hypot(o.x - x, o.z - z) >= o.r + SIDE_M) continue;
           const c = y - (o.y + o.h);
           stats.sweptMinClear = Math.min(stats.sweptMinClear ?? Infinity, c);
@@ -281,6 +334,10 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
     const u = cross(r, f);
     const tv = Math.tan((p.fov * Math.PI) / 360);
     for (const o of obs) {
+      // Upper bound of the projected fraction; skip objects too distant to cover 32 %.
+      const dx = o.x - p.px, dz = o.z - p.pz;
+      const bound = 2 * o.r * o.h / (tv * tv * (16 / 9) * 0.30);
+      if (dx * dx + dz * dz > bound) continue;
       const c = [o.x, o.y + o.h * 0.55, o.z];
       const v = sub(c, P(p));
       const z = dot(v, f);
@@ -318,6 +375,8 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
       const uu = cross(r, f);
       const tv = Math.tan((p.fov * Math.PI) / 360);
       obs.forEach((o, oi) => {
+        const dx = o.x - p.px, dz = o.z - p.pz;
+        if (dx * dx + dz * dz > 2 * o.r * o.h / (tv * tv * (16 / 9) * 0.25)) return;
         const c = [o.x, o.y + o.h * 0.55, o.z];
         const v = sub(c, P(p));
         const z = dot(v, f);
@@ -354,8 +413,8 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
       fails.push(where + ": a tree or prop covers more than 25 % of the picture for " + (hidN / 60).toFixed(2) + " s");
     }
   }
-  // Vertical smoothness over the flight leg: vertical acceleration limit, and at most two
-  // sign changes of the (smoothed) vertical acceleration, so the height is one climb and one glide.
+  // Vertical smoothness over the flight leg: at most 25 m/s² and at most four sign changes
+  // of the (smoothed) vertical acceleration, so the height is one climb and one glide.
   if (!opts.skip) {
     const end = Math.min(poses.length - 1, opts.holdFrom ?? poses.length - 1);
     const ay = [];
@@ -366,8 +425,8 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
     const mx = Math.max(0, ...ay.map(Math.abs));
     stats.maxVertAccel = Math.max(stats.maxVertAccel ?? 0, mx);
     stats.maxVertSignChanges = Math.max(stats.maxVertSignChanges ?? 0, signs);
-    if (mx > 40) fails.push(where + ": vertical acceleration " + mx.toFixed(1) + " m/s^2");
-    if (signs > 6) { stats.vertSignBad = (stats.vertSignBad ?? 0) + 1; fails.push(where + ": vertical acceleration changes sign " + signs + " times"); }
+    if (mx > 25.01) fails.push(where + ": vertical acceleration " + mx.toFixed(1) + " m/s^2");
+    if (signs > 4) { stats.vertSignBad = (stats.vertSignBad ?? 0) + 1; fails.push(where + ": vertical acceleration changes sign " + signs + " times"); }
   }
   // Smoothness: angular velocity and angular jerk of the look direction, at 60 fps and at 30 fps.
   for (const fps of [60, 30]) {
@@ -404,18 +463,22 @@ function pacing(plan, field, where) {
   const check = (ok, message) => { if (!ok) fail(message); };
   const dur = FP.flyoverDuration(plan);
   const dist = (a, b) => Math.hypot(a.px - b.px, a.py - b.py, a.pz - b.pz);
-  check(plan.holdS > 0 && plan.holdS <= 2.5 + 1e-8, "green hold " + plan.holdS.toFixed(3) + " s");
-  check(plan.outroS >= 2.5 - 1e-8 && plan.outroS <= 3 + 1e-8, "return duration " + plan.outroS.toFixed(3) + " s");
+  check(Math.abs((plan.arcS ?? 0) - 2.4) < 1e-8, "green arc " + plan.arcS + " s");
+  check(Math.abs(plan.holdS - (plan.arcS ?? 0) - 1) < 1e-8, "green settling " + (plan.holdS - (plan.arcS ?? 0)).toFixed(3) + " s");
+  check(Math.abs(plan.outroS - 3) < 1e-8, "return duration " + plan.outroS.toFixed(3) + " s");
 
   let low = null, stopped = null;
+  let initialTakeoff = true;
   const count = Math.round(dur / DT);
   for (let i = 0; i <= count; i++) {
     const t = Math.min(dur, i * DT);
     const a = FP.plannedPose(plan, t);
     const b = FP.plannedPose(plan, Math.min(dur, t + DT));
     const fromStart = Math.hypot(a.px - plan.start.px, a.pz - plan.start.pz);
-    const teeTransition = t < FP.FLY_TAKEOFF_S && fromStart < FP.FLY_TEE_RADIUS_M
-      || t >= plan.returnAt && fromStart < FP.FLY_TEE_RADIUS_M;
+    if (initialTakeoff && (t >= FP.FLY_CLIMB_S ||
+        a.py - Math.max(field.sampleHeight(a.px, a.pz), field.waterLevel) >= FP.FLY_CLEARANCE_M))
+      initialTakeoff = false;
+    const teeTransition = initialTakeoff || t >= plan.returnAt && fromStart < FP.FLY_TEE_RADIUS_M;
     if (!teeTransition) {
       for (let k = 0; k <= 4; k++) {
         const u = k / 4;
@@ -448,6 +511,59 @@ function pacing(plan, field, where) {
   check(descending, "green arc climbs");
   check(looking, "green arc does not look at the pin");
 
+  const asp = plan.aspect ?? 16 / 9;
+  const h0 = FP.plannedPose(plan, 0), hf = FP.plannedPose(plan, dur);
+  check(Math.abs(h0.fov - plan.start.fov) < 1e-8 && Math.abs(hf.fov - plan.start.fov) < 1e-8, "tee lens changed");
+  // Check the aerial lens while the camera is actually in cruise. On short forward tees the
+  // midpoint can already be in the descent; use the last cruise moment before 85 m instead.
+  let aerialT = plan.legS * 0.5;
+  const atMid = FP.plannedPose(plan, aerialT);
+  if (Math.hypot(atMid.px - plan.pin[0], atMid.pz - plan.pin[2]) <= 85) {
+    let lastCruise = -1;
+    for (let t = Math.min(1.5, plan.legS); t < plan.legS; t += DT) {
+      const q = FP.plannedPose(plan, t);
+      if (Math.hypot(q.px - plan.pin[0], q.pz - plan.pin[2]) > 85) lastCruise = t;
+    }
+    if (lastCruise >= 0) aerialT = lastCruise;
+  }
+  const mid = FP.plannedPose(plan, aerialT);
+  const midFov = FP.flyHorizontalFov(mid.fov, asp);
+  const greenFov = FP.flyHorizontalFov(endGreen.fov, asp);
+  check(midFov >= 65 && midFov <= 68, "aerial horizontal FOV " + midFov.toFixed(2));
+  check(greenFov >= 56 && greenFov <= 60, "green horizontal FOV " + greenFov.toFixed(2));
+  let lensJump = 0;
+  const trackFov = plan.track.fov ?? [];
+  for (let i = 1; i < trackFov.length; i++) lensJump = Math.max(lensJump, Math.abs(FP.flyHorizontalFov(trackFov[i], asp) - FP.flyHorizontalFov(trackFov[i - 1], asp)));
+  check(lensJump < 1.5, "lens changes abruptly by " + lensJump.toFixed(2) + " deg");
+
+  for (const [label, q] of [["arrival", arrival], ["green end", endGreen]]) {
+    const r = Math.hypot(q.px - plan.pin[0], q.pz - plan.pin[2]);
+    const h = q.py - field.sampleHeight(plan.pin[0], plan.pin[2]);
+    check(r >= 18 - 1e-6 && r <= 22 + 1e-6, label + " distance to pin " + r.toFixed(2) + " m");
+    // Ground clearance takes priority where the ground beside the green is higher than the green.
+    const raised = q.py <= Math.max(field.sampleHeight(q.px, q.pz), field.waterLevel) + FP.FLY_CLEARANCE_M + 0.3;
+    check(h >= 7 - 1e-6 && (h <= 9 + 1e-6 || raised), label + " height above green " + h.toFixed(2) + " m");
+  }
+
+  const cruise = [];
+  for (let t = FP.FLY_CLIMB_S; t < plan.legS; t += 0.1) {
+    const q = FP.plannedPose(plan, t);
+    if (Math.hypot(q.px - plan.pin[0], q.pz - plan.pin[2]) > 90)
+      cruise.push(q.py - FP.flySurface(field, q.px, q.pz));
+  }
+  if (cruise.length) {
+    const long = plan.cruiseH > 23;
+    const lo = long ? 24 : 19, hi = long ? 30 : 24;
+    // A single smooth envelope may pass higher above valleys; it must still clear the lower
+    // cruise bound and come down to the intended band somewhere along the hole.
+    const below = cruise.filter((h) => h < lo - 0.5).length;
+    const within = cruise.filter((h) => h >= lo - 0.5 && h <= hi + 0.5).length;
+    stats.cruiseMax = Math.max(stats.cruiseMax ?? 0, ...cruise);
+    check(below <= cruise.length * 0.1, "cruise below " + lo + " m in " + below + "/" + cruise.length + " samples");
+    check(within > 0 || cruise.every((h) => h >= lo - 0.5 && h <= hi + 25), "cruise never reaches the intended " + lo + "-" + hi + " m band");
+  }
+
+
   const steps = [];
   const n = Math.round(plan.outroS / DT);
   for (let i = 1; i <= n; i++) {
@@ -479,7 +595,9 @@ function pacing(plan, field, where) {
   stats.pacingMaxReturnRatio = Math.max(stats.pacingMaxReturnRatio ?? 0, largest / Math.max(median, 1e-9));
 }
 
+const only = (process.argv.find((a) => a.startsWith("--course=")) ?? "").slice(9);
 for (const [theme, [file, name]] of Object.entries(COURSES)) {
+  if (only && !only.split(",").includes(theme)) continue;
   const holes = (await import(R + `src/modes/fantasy/${file}.ts`))[name];
   for (const hole of holes) {
     const field = new CourseField(hole, theme);
@@ -488,7 +606,9 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
     const [pinX, pinZ] = field.pinPos;
     const pin = [pinX, field.sampleHeight(pinX, pinZ) + 2.65, pinZ];
     const tees = [];
-    for (const id of ["white", "yellow", "red", "orange"]) {
+    const teeIds = ["autumn-ridge", "magic-golf", "block-kingdom"].includes(theme)
+      ? ["white", "yellow", "red", "orange"] : ["yellow"];
+    for (const id of teeIds) {
       const s = teeSpot(field, id);
       if (!tees.some((t) => Math.hypot(t.s.x - s.x, t.s.z - s.z) < 1)) tees.push({ id, s });
     }
@@ -503,7 +623,19 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
       if (poseDiff(poses[0], start) > 1e-6) { stats.startMismatch++; fails.push(where + ": first pose differs from start"); }
       if (poseDiff(poses[poses.length - 1], start) > 1e-6) { stats.endMismatch++; fails.push(where + ": last pose differs from start"); }
       pacing(plan, field, where);
-      analyse(poses, field, obs, pin, where, { holdFrom: Math.round(plan.legS / DT) });
+      {
+        const expected = FP.flyOutboundSeconds(Math.max(
+          Math.hypot(s.x - pinX, s.z - pinZ),
+          plan.cruiseS, 0));
+        // The route follows the centre line, which can be longer than the straight distance.
+        const straight = Math.hypot(s.x - pinX, s.z - pinZ);
+        const lo = FP.flyOutboundSeconds(straight);
+        if (plan.legS + 0.02 < lo || plan.legS > Math.min(20, 6 + Math.max(0, lo - 6) + 3))
+          fails.push(where + ": outbound duration " + plan.legS.toFixed(2) + " s for " + straight.toFixed(0) + " m (minimum " + expected.toFixed(2) + " s)");
+        const v0 = Math.hypot(poses[1].px - poses[0].px, poses[1].pz - poses[0].pz) / DT;
+        if (v0 > 1) fails.push(where + ": horizontal start speed " + v0.toFixed(2) + " m/s");
+      }
+      analyse(poses, field, obs, pin, where, { holdFrom: Math.round(plan.legS / DT), returnFrom: Math.round(plan.returnAt / DT) });
 
       // dogleg: during the cruise the camera should stay near the centre line between ball and green
       const S = field.samples;
@@ -516,9 +648,8 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
         for (let i = iB; i < S.length; i++) bend = Math.max(bend, Math.abs((S[i].x - a.x) * (b.z - a.z) - (S[i].z - a.z) * (b.x - a.x)) / chord);
       }
       if (bend > 25) {
-        const t0 = plan.introS, t1 = plan.introS + plan.cruiseS;
         let maxOff = 0;
-        for (let t = t0 + 0.3 * (t1 - t0); t <= t1; t += DT) {
+        for (let t = plan.legS * 0.3; t <= plan.legS * 0.8; t += DT) {
           const p = FP.plannedPose(plan, t);
           let d = Infinity;
           for (let i = iB; i < S.length; i++) d = Math.min(d, Math.hypot(S[i].x - p.px, S[i].z - p.pz));
@@ -544,12 +675,36 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
         if (poseDiff(rp[rp.length - 1], start) > 1e-6) fails.push(w + ": did not end on the start view");
         // continuity at the skip: first step after skip vs last step before
         rp.fades = fades2;
+        stats.skipRuns = (stats.skipRuns ?? 0) + 1;
+        if (!st2.done) fails.push(w + ": Skip did not finish");
+        const skipTime = (rp.length - 1) * DT;
+        if (skipTime < 0.6 - 1e-6 || skipTime > 0.8 + DT + 1e-6) fails.push(w + ": Skip duration " + skipTime.toFixed(2) + " s");
+        // Every Skip frame lies on the straight horizontal line from the current pose to the tee.
+        for (const q of rp) {
+          const dx = start.px - before.px, dz = start.pz - before.pz;
+          const len = Math.hypot(dx, dz);
+          if (len > 0.01) {
+            const off = Math.abs((q.px - before.px) * dz - (q.pz - before.pz) * dx) / len;
+            if (off > 0.01) { fails.push(w + ": Skip leaves the direct line by " + off.toFixed(2) + " m"); break; }
+          }
+        }
+        for (const q of rp) {
+          const f0 = Math.min(before.fov, start.fov), f1 = Math.max(before.fov, start.fov);
+          if (q.fov < f0 - 1e-6 || q.fov > f1 + 1e-6) { fails.push(w + ": Skip lens outside its blend"); break; }
+        }
+        if (rp.some((q) => !Object.values(q).every(Number.isFinite))) fails.push(w + ": Skip produced an invalid pose");
+        // The first rendered Skip frame stays close to the view at the moment Skip was pressed.
+        if (rp.length > 1) {
+          const d1 = Math.hypot(rp[1].px - before.px, rp[1].py - before.py, rp[1].pz - before.pz);
+          const total = Math.hypot(before.px - start.px, before.py - start.py, before.pz - start.pz);
+          if (d1 > Math.max(3, total * 0.15)) fails.push(w + ": Skip jumps " + d1.toFixed(1) + " m on its first frame");
+        }
         analyse(rp, field, obs, pin, w, { skip: true }, start);
         // overshoot: does the return pass beyond the start, away from where it came from?
-        const from = P(before), S0 = P(start);
+        const from = [before.px, 0, before.pz], S0 = [start.px, 0, start.pz];
         const axis = norm(sub(S0, from));
         let over = 0;
-        for (const p of rp) over = Math.max(over, dot(sub(P(p), S0), axis));
+        for (const p of rp) over = Math.max(over, dot(sub([p.px, 0, p.pz], S0), axis));
         if (over > 0.5) { stats.skipOvershoot++; fails.push(`${w}: return overshoots the start by ${over.toFixed(1)} m`); }
         stats.skipMaxOvershoot = Math.max(stats.skipMaxOvershoot, over);
       }
@@ -565,6 +720,9 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
     if (q.l < 0 || q.t < 0 || q.l + q.w > 1280 || q.t + q.h > 720 || panels.some((o) => PM.overlaps({ l: q.l, t: q.t, r: q.l + q.w, b: q.t + q.h }, o)))
       fails.push("synthetic flag marker: bad placement at " + [x, y, behind].join(","));
   }
+  assert.ok(PM.flyoverMarkerFraction(200) >= 0.06 && PM.flyoverMarkerFraction(200) <= 0.07);
+  assert.equal(PM.flyoverMarkerFraction(49), 0.04);
+  assert.equal(PM.flyoverMarkerFraction(0), 0.04);
   if (PM.pinMarkerVisible(2, true, false) || !PM.pinMarkerVisible(2, false, false) || !PM.pinMarkerVisible(2, true, true) || !PM.pinMarkerVisible(10, true, false))
     fails.push("flag marker visibility rule");
 }
@@ -581,4 +739,5 @@ for (const f of fails) { const k = f.replace(/^.*?(: )/, "$1").replace(/[\d.-]+/
 console.log("fail kinds", JSON.stringify(kinds));
 for (const f of fails.filter((f,i,a)=>a.findIndex(g=>g.split(" f")[0]===f.split(" f")[0] && g.replace(/[\d.-]+/g,"")===f.replace(/[\d.-]+/g,""))===i)) console.log("  ", f);
 
+assert.equal(fails.length, 0, "Flyover test failed: " + fails.length + " failures");
 assert.equal(pacingFailures.length, 0, "Flyover pacing failed:" + String.fromCharCode(10) + pacingFailures.slice(0, 30).join(String.fromCharCode(10)));

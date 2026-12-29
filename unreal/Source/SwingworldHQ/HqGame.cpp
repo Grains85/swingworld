@@ -798,7 +798,7 @@ float AHqHud::EnsurePinCard(int32 CardW, int32 CardH, float Radius, float Border
 	return (float)IPad;
 }
 
-void AHqHud::DrawPinCard(float CardLeft, float CardTop, float CardW, float CardH, float S, bool bPointer, bool bPointerUp, float Alpha)
+void AHqHud::DrawPinCard(float CardLeft, float CardTop, float CardW, float CardH, float S, bool bPointer, bool bPointerUp, float Alpha, float DrawScale)
 {
 	const float Radius = FMath::Min(9.f * S, CardH * 0.22f);
 	const float Border = FMath::Max(2.f, 3.f * S);
@@ -809,9 +809,9 @@ void AHqHud::DrawPinCard(float CardLeft, float CardTop, float CardW, float CardH
 	const float IPad = EnsurePinCard(IW, IH, Radius, Border, PtrH, PtrHalfW, Pad, bPointer);
 	UTexture2D* Tex = bPointer ? PinCardTex.Get() : AimCardTex.Get();
 	if (!Tex) return;
-	const float DrawW = (float)Tex->GetSizeX(), DrawH = (float)Tex->GetSizeY();
-	const float X = FMath::RoundToFloat(CardLeft) - IPad;
-	const float PtrSpan = bPointer ? FMath::CeilToFloat(PtrH) : 0.f;
+	const float DrawW = (float)Tex->GetSizeX() * DrawScale, DrawH = (float)Tex->GetSizeY() * DrawScale;
+	const float X = FMath::RoundToFloat(CardLeft) - IPad * DrawScale;
+	const float PtrSpan = (bPointer ? FMath::CeilToFloat(PtrH) : 0.f) * DrawScale;
 	const FLinearColor Tint(1.f, 1.f, 1.f, Alpha);
 	if (bPointer && bPointerUp)
 	{
@@ -875,7 +875,7 @@ void AHqHud::DrawWorldMarkers(float W, float H, float U)
 {
 	if (!World || !Canvas) return;
 	// CSS pixels of the web UI are points; the canvas is in backing pixels.
-	const float S = U;
+	float S = U;
 
 	// ---- click-to-aim landing point (premium golf: warm-white dot, thin champagne ring, soft ripple) ----
 	if (World->bAimMark)
@@ -981,6 +981,25 @@ void AHqHud::DrawWorldMarkers(float W, float H, float U)
 	if (World->bPinMark)
 	{
 		const bool bElev = !World->PinMarkElev.IsEmpty();
+		float PinRefS = S, PinDrawScale = 1.f;
+		if (World->IsFlyoverActive())
+		{
+			float PinDist = 1000.f;
+			if (PlayerOwner)
+			{
+				FVector ViewAt; FRotator ViewRot;
+				PlayerOwner->GetPlayerViewPoint(ViewAt, ViewRot);
+				PinDist = (float)FVector::DistXY(ViewAt, World->PinMarkBase) / 100.f;
+			}
+			// Whole marker, including its pointer: 6.5 % of the frame, shrinking to 4 % by 50 m.
+			// Only the size changes; the marker stays fully opaque.
+			const float Near = 1.f - FMath::SmoothStep(0.f, 1.f, FMath::Clamp((PinDist - 50.f) / 10.f, 0.f, 1.f));
+			const float Fraction = FMath::Lerp(0.065f, 0.04f, Near);
+			const float Units = (bElev ? 7.f + 25.f + 4.f + 1.f + 4.f + 15.f + 6.f : 7.f + 25.f + 6.f) + 6.f + 30.f;
+			PinRefS = H * 0.065f / Units;
+			S = H * Fraction / Units;
+			PinDrawScale = S / FMath::Max(0.001f, PinRefS);
+		}
 		UFont* Font = GEngine ? GEngine->GetLargeFont() : nullptr;
 		float Dw = 0.f, Dh = 1.f, Ew = 0.f, Eh = 1.f;
 		GetTextSize(World->PinMarkDist, Dw, Dh, Font, 1.f);
@@ -994,7 +1013,7 @@ void AHqHud::DrawWorldMarkers(float W, float H, float U)
 			ElevNumW = Eh > 0.f ? Ew * ElevH / Eh : 24.f * S;
 			ElevW = ElevNumW + (World->PinMarkElevDir != 0 ? TriS + TriGap : 0.f);
 		}
-		const float Border = FMath::Max(2.f, 3.f * S);
+		const float Border = World->IsFlyoverActive() ? 3.f * S : FMath::Max(2.f, 3.f * S);
 		const float CardW = FMath::RoundToFloat(FMath::Max(80.f * S, FMath::Max(DistW, ElevW) + 2.f * Border + 24.f * S));
 		const float CardH = FMath::RoundToFloat((bElev ? 7.f + 25.f + 4.f + 1.f + 4.f + 15.f + 6.f : 7.f + 25.f + 6.f) * S + 2.f * Border);
 		const float PtrH = 30.f * S;
@@ -1177,7 +1196,9 @@ void AHqHud::DrawWorldMarkers(float W, float H, float U)
 		CardTop = FMath::RoundToFloat(CardTop);
 		CardLeft = FMath::RoundToFloat(CardLeft);
 		const float Cx = CardLeft + CardW * 0.5f;
-		DrawPinCard(CardLeft, CardTop, CardW, CardH, S, !bArrow, bPointerUp, 1.f);
+		// Cache the large flight marker and scale its texture, so shrinking does not rebuild textures.
+		const float InvPinScale = 1.f / FMath::Max(0.001f, PinDrawScale);
+		DrawPinCard(CardLeft, CardTop, CardW * InvPinScale, CardH * InvPinScale, PinRefS, !bArrow, bPointerUp, 1.f, PinDrawScale);
 		if (bArrow)
 		{
 			const float A = 10.f * S, B = 8.f * S;

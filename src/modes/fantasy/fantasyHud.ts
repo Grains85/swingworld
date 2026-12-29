@@ -11,7 +11,7 @@ import {
 } from "../../ui/ballDataPrefs";
 import { isKidsMode, onPlayerProfileChange, setPlayerProfile, getPlayerProfile } from "../../core/playerProfile";
 import { GOLF_HUD_POLISH_CSS } from "./golfHudPolish";
-import { placePinMarker, type HudRect, type PinMarkerInput } from "./course/pinMarker";
+import { placePinMarker, flyoverMarkerFraction, type HudRect, type PinMarkerInput } from "./course/pinMarker";
 import {
   formatToPar,
   type HoleOutBannerModel,
@@ -2959,6 +2959,7 @@ export class FantasyHud {
       distText: string;
       elevDir: -1 | 0 | 1;
       elevText: string;
+      flyCameraToPinM?: number;
     }) | null,
   ): void {
     const el = this.pinBeaconEl;
@@ -3001,25 +3002,51 @@ export class FantasyHud {
       this.pinCardH = Math.ceil(card.offsetHeight) || 62;
       card.style.width = "";
     }
-    const q = placePinMarker({ ...marker, cardW: this.pinCardW, cardH: this.pinCardH, panels: this.hudPanelRects() });
+    let q: ReturnType<typeof placePinMarker>;
+    let flightScale = 1;
+    if (this.flyoverActive && marker.flyCameraToPinM !== undefined) {
+      // Scale the whole element visually; keep the natural layout for placement.
+      const naturalH = this.pinCardH + 22;
+      const scale = marker.H * flyoverMarkerFraction(marker.flyCameraToPinM) / naturalH;
+      const panels = this.hudPanelRects().map((p) => ({ l: p.l / scale, t: p.t / scale, r: p.r / scale, b: p.b / scale }));
+      const small = placePinMarker({
+        ...marker, W: marker.W / scale, H: marker.H / scale,
+        x: marker.x / scale, y: marker.y / scale, baseX: marker.baseX / scale, baseY: marker.baseY / scale,
+        cardW: this.pinCardW, cardH: this.pinCardH, panels, scale: 1,
+      });
+      q = {
+        ...small, l: small.l * scale, t: small.t * scale, w: small.w * scale, h: small.h * scale,
+        cardL: small.cardL * scale, cardT: small.cardT * scale,
+        cardW: small.cardW * scale, cardH: small.cardH * scale,
+        arrowX: small.arrowX * scale, arrowY: small.arrowY * scale,
+      };
+      el.style.transformOrigin = "0 0";
+      el.style.opacity = "1";
+      flightScale = scale;
+    } else {
+      el.style.opacity = "";
+      el.style.removeProperty("--pin-scale");
+      q = placePinMarker({ ...marker, cardW: this.pinCardW, cardH: this.pinCardH, panels: this.hudPanelRects() });
+    }
+    card.style.transform = flightScale !== 1 ? "none" : "";
     el.classList.toggle("arrow", q.mode === "arrow");
     el.dataset.mode = q.mode;
-    el.style.transform = "translate(" + q.l.toFixed(1) + "px," + q.t.toFixed(1) + "px)";
-    el.style.width = q.w.toFixed(1) + "px";
-    el.style.height = q.h.toFixed(1) + "px";
-    card.style.left = (q.cardL - q.l).toFixed(1) + "px";
-    card.style.top = (q.cardT - q.t).toFixed(1) + "px";
-    card.style.width = q.cardW.toFixed(1) + "px";
+    el.style.transform = "translate(" + q.l.toFixed(1) + "px," + q.t.toFixed(1) + "px)" + (flightScale !== 1 ? " scale(" + flightScale.toFixed(4) + ")" : "");
+    el.style.width = (q.w / flightScale).toFixed(1) + "px";
+    el.style.height = (q.h / flightScale).toFixed(1) + "px";
+    card.style.left = ((q.cardL - q.l) / flightScale).toFixed(1) + "px";
+    card.style.top = ((q.cardT - q.t) / flightScale).toFixed(1) + "px";
+    card.style.width = (q.cardW / flightScale).toFixed(1) + "px";
     if (q.mode === "below") {
       ptr.style.top = "0px";
       ptr.style.clipPath = "polygon(50% 0,100% 100%,0 100%)";
     } else {
-      ptr.style.top = (q.cardH - 3).toFixed(1) + "px";
+      ptr.style.top = (q.cardH / flightScale - 3).toFixed(1) + "px";
       ptr.style.clipPath = "polygon(0 0,100% 0,50% 100%)";
     }
     if (q.mode === "arrow") {
-      dir.style.left = (q.arrowX - q.l).toFixed(1) + "px";
-      dir.style.top = (q.arrowY - q.t).toFixed(1) + "px";
+      dir.style.left = ((q.arrowX - q.l) / flightScale).toFixed(1) + "px";
+      dir.style.top = ((q.arrowY - q.t) / flightScale).toFixed(1) + "px";
       dir.style.transform = "rotate(" + q.angle.toFixed(4) + "rad)";
     }
   }

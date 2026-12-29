@@ -1,18 +1,8 @@
 // Hole flyover camera path (key O).
-//
-// The flyover starts exactly at the view the player is looking at (position, look point and lens),
-// climbs once, cruises level along the played hole from the ball towards the green, holds over the
-// green with the flag in view, and comes back along the same line, descending once onto exactly the
-// starting view. Skipping at any time glides back to the starting view without passing it.
-//
-// The whole flight is baked once, when it starts, into a table of poses every 1/60 s:
-//  - the height is one curve built from a dense, widened profile of the ground, the planned trees
-//    and the landmarks along the route, smoothed and always above that profile. Nothing is clamped
-//    per frame, so steps in the ground (voxel blocks, banks) or crown edges never kink the path;
-//  - tall landmarks beside the line are passed by routing sideways around them, not by climbing;
-//  - the view turns from the starting view onto the flag and keeps it in the picture until the
-//    return begins.
-// Everything is a pure function of time, so the path can be sampled per frame in a test.
+// The shared flight follows the centre line around tall trees, cruises at a height set by the hole,
+// descends from 85 m before the pin, circles the green for 2.4 s, settles for one second and returns
+// to exactly the player's view in three seconds. The whole flight is baked at 60 frames per second.
+// The camera never banks. Skipping blends directly from the current pose to the starting view.
 
 import { planTrees } from "./treePlan";
 import { placeSetPieces } from "./holeSetPieces";
@@ -43,6 +33,7 @@ type Track = {
   /** position and view direction every H seconds */
   pos: V3[];
   dir: V3[];
+  fov?: number[];
   h: number;
   end: FlyPose;
   begin: FlyPose;
@@ -68,13 +59,16 @@ export type FlyoverPlan = {
   /** the flight ends over the green and fades back to the starting view */
   fadeEnd: boolean;
   legS: number;
+  arcS?: number;
+  cruiseH?: number;
+  aspect?: number;
 };
 
 export type FlyoverState = {
   plan: FlyoverPlan;
   t: number;
   /** when set, the camera is returning from this pose and time */
-  ret: { from: FlyPose; at: number; dur: number; track: Track; fromT: number } | null;
+  ret: { from: FlyPose; at: number; dur: number; arc: number; landingY: number } | null;
   done: boolean;
   /** when set, a fade back to the starting view began at this time */
   fadeAt: number | null;
@@ -127,19 +121,6 @@ function slerpDir(a: V3, b: V3, w: number): V3 {
   return vnorm([a[0] * ka + b[0] * kb, a[1] * ka + b[1] * kb, a[2] * ka + b[2] * kb]);
 }
 
-function centreAt(g: FlyGround, s: number): FlySample {
-  const S = g.samples;
-  const n = S.length - 1;
-  const f = clamp01(s) * n;
-  const i = Math.min(n - 1, Math.floor(f));
-  const k = f - i;
-  let tx = lerp(S[i].tx, S[i + 1].tx, k);
-  let tz = lerp(S[i].tz, S[i + 1].tz, k);
-  const len = Math.hypot(tx, tz) || 1;
-  tx /= len; tz /= len;
-  return { x: lerp(S[i].x, S[i + 1].x, k), z: S[i].z + (S[i + 1].z - S[i].z) * k, tx, tz };
-}
-
 /** Where along the centre line (0..1) the point (x, z) lies. */
 export function alongOf(g: FlyGround, x: number, z: number): number {
   const S = g.samples;
@@ -151,28 +132,6 @@ export function alongOf(g: FlyGround, x: number, z: number): number {
   }
   return best / (S.length - 1);
 }
-
-/** Highest ground within r metres around (x, z), so the camera clears rises beside it. */
-function highGround(g: FlyGround, x: number, z: number, r: number): number {
-  let h = g.sampleHeight(x, z);
-  for (let ring = 1; ring <= 2; ring++) {
-    const rr = (r * ring) / 2;
-    for (let k = 0; k < 10; k++) {
-      const a = (k / 10) * Math.PI * 2 + ring * 0.3;
-      h = Math.max(h, g.sampleHeight(x + Math.cos(a) * rr, z + Math.sin(a) * rr));
-    }
-  }
-  return h;
-}
-
-/** Clearance above the highest nearby ground while cruising: over trees and course furniture. */
-export const CRUISE_CLEARANCE_M = 20;
-/** Seconds the camera rises where it stands at the start, and descends onto it at the end. */
-export const LIFT_S = 3.0;
-/** Clearance kept over the top of a planned tree or landmark the camera passes. */
-const OBSTACLE_CLEARANCE_M = 6;
-/** An obstacle this much taller than the cruise clearance is routed around instead of climbed over. */
-const TALL_M = 44;
 
 const obstacleCache = new WeakMap<object, FlyObstacle[]>();
 
@@ -197,106 +156,6 @@ export function flyoverObstacles(g: FlyGround): FlyObstacle[] {
   obstacleCache.set(anyG, out);
   return out;
 }
-
-/** Horizontal cruise route along the centre line, from just behind the ball to short of the green. */
-/** A finishing viewpoint in front of the green: far enough back to show the whole green,
- *  its entrance and the surrounding hazards, and low enough for the flag to stand up in the picture. */
-const finishCache = new WeakMap<object, { key: string; view: V3 | null }>();
-function finishingView(g: FlyGround, ball: { x: number; z: number }, obstacles: FlyObstacle[], from: XZ): V3 | null {
-  const key = ball.x + "," + ball.z + "," + g.pinPos[0] + "," + g.pinPos[1];
-  const cached = finishCache.get(g);
-  if (cached && cached.key === key && obstacles.length > 0) return cached.view;
-  const view = chooseFinishingView(g, ball, obstacles, from);
-  finishCache.set(g, { key, view });
-  return view;
-}
-function chooseFinishingView(g: FlyGround, ball: { x: number; z: number }, obstacles: FlyObstacle[], from: XZ): V3 | null {
-  const pinX = g.pinPos[0], pinZ = g.pinPos[1];
-  const ground = g.sampleHeight(pinX, pinZ);
-  const total = Math.hypot(ball.x - pinX, ball.z - pinZ);
-  if (total < 35) return null;
-  const f = g as unknown as Partial<CourseField>;
-  const radius = f.hole?.greenRadius ?? 14;
-  const distance = Math.min(total * 0.72, Math.max(34, Math.min(38, radius * 1.7 + 8)));
-  const height = Math.max(20, Math.min(23, distance * 0.56));
-  let bx = from.x - pinX, bz = from.z - pinZ;
-  const sPin = alongOf(g, pinX, pinZ);
-  const S = g.samples;
-  // Approach along the last part of the hole.
-  for (let i = S.length - 1; i >= 0; i--) {
-    if (i / Math.max(1, S.length - 1) > sPin + 1e-6) continue;
-    if (Math.hypot(S[i].x - pinX, S[i].z - pinZ) >= distance * 0.8) {
-      bx = S[i].x - pinX; bz = S[i].z - pinZ;
-      break;
-    }
-  }
-  const len = Math.hypot(bx, bz) || 1;
-  bx /= len; bz /= len;
-  let best: V3 | null = null, bestCost = Infinity;
-  for (const deg of [0, 12, -12, 24, -24, 36, -36]) {
-    const a = deg * Math.PI / 180;
-    const x = pinX + (bx * Math.cos(a) - bz * Math.sin(a)) * distance;
-    const z = pinZ + (bx * Math.sin(a) + bz * Math.cos(a)) * distance;
-    let y = Math.max(ground + height, highGround(g, x, z, 8) + 10);
-    for (const o of obstacles) {
-      const d = Math.hypot(o.x - x, o.z - z);
-      if (d < o.r + 15) y = Math.max(y, o.top + OBSTACLE_CLEARANCE_M);
-    }
-    // Raise the viewpoint only as much as needed to see the cup and the whole flag.
-    for (let k = 1; k < 20; k++) {
-      const u = k / 20;
-      const sx = lerp(x, pinX, u), sz = lerp(z, pinZ, u);
-      const target = ground + 0.3;
-      const required = (g.sampleHeight(sx, sz) + 1.0 - target * u) / (1 - u);
-      y = Math.max(y, required);
-      for (const o of obstacles) {
-        if (Math.hypot(o.x - sx, o.z - sz) < o.r * 0.85) {
-          y = Math.max(y, (o.top + 1 - target * u) / (1 - u));
-        }
-      }
-    }
-    const cost = Math.abs(deg) * 0.13 + Math.max(0, y - ground - height) * 1.8;
-    if (cost < bestCost) { bestCost = cost; best = [x, y, z]; }
-  }
-  return best;
-}
-
-function cruiseRoute(g: FlyGround, ball: { x: number; z: number }): XZ[] {
-  const sBall = alongOf(g, ball.x, ball.z);
-  const sPin = alongOf(g, g.pinPos[0], g.pinPos[1]);
-  // Stop along the centre line before the green, leaving room for the finishing view.
-  const finishing = finishingView(g, ball, flyoverObstacles(g), g.samples[Math.round(sBall * (g.samples.length - 1))]);
-  let sStop = sPin - 0.1;
-  if (finishing) {
-    const S = g.samples;
-    const dEnd = Math.hypot(finishing[0] - g.pinPos[0], finishing[2] - g.pinPos[1]);
-    for (let i = Math.min(S.length - 1, Math.round(sPin * (S.length - 1))); i >= 0; i--) {
-      if (Math.hypot(S[i].x - g.pinPos[0], S[i].z - g.pinPos[1]) >= dEnd + 12) {
-        sStop = i / (S.length - 1);
-        break;
-      }
-    }
-  }
-  const sEnd = Math.max(sBall + 0.02, sStop);
-  const N = 120;
-  const pts: XZ[] = [];
-  for (let i = 0; i <= N; i++) {
-    const u = i / N;
-    const p = centreAt(g, lerp(sBall, sEnd, u));
-    pts.push({ x: p.x, z: p.z });
-  }
-  // smooth the centre line a little so bends are gentle
-  for (let pass = 0; pass < 3; pass++) {
-    const next = pts.map((p) => ({ ...p }));
-    for (let i = 2; i < N - 1; i++) {
-      next[i].x = (pts[i - 2].x + 2 * pts[i - 1].x + 3 * pts[i].x + 2 * pts[i + 1].x + pts[i + 2].x) / 9;
-      next[i].z = (pts[i - 2].z + 2 * pts[i - 1].z + 3 * pts[i].z + 2 * pts[i + 1].z + pts[i + 2].z) / 9;
-    }
-    pts.splice(0, pts.length, ...next);
-  }
-  return pts;
-}
-
 function polyLength(pts: XZ[]): number[] {
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
@@ -304,84 +163,7 @@ function polyLength(pts: XZ[]): number[] {
 }
 
 
-function isTall(o: FlyObstacle): boolean {
-  return o.top - o.base > TALL_M;
-}
-
-/**
- * Sideways offsets that carry the route around tall landmarks. Returns the holes' landmarks that
- * stand on the line itself (their middle within a few metres of it), which cannot be passed beside.
- */
-function routeAroundTall(route: XZ[], obs: FlyObstacle[]): { route: XZ[]; onLine: FlyObstacle[] } {
-  const n = route.length;
-  const off = route.map(() => ({ x: 0, z: 0 }));
-  const onLine: FlyObstacle[] = [];
-  for (const o of obs) {
-    if (!isTall(o)) continue;
-    let near = 0, nearD = Infinity;
-    for (let i = 0; i < n; i++) {
-      const d = Math.hypot(route[i].x + off[i].x - o.x, route[i].z + off[i].z - o.z);
-      if (d < nearD) { nearD = d; near = i; }
-    }
-    const clear = o.r + 10;
-    if (nearD >= clear) continue;
-    const a = route[Math.max(0, near - 2)], b = route[Math.min(n - 1, near + 2)];
-    let tx = b.x - a.x, tz = b.z - a.z;
-    const tl = Math.hypot(tx, tz) || 1;
-    tx /= tl; tz /= tl;
-    const nx = -tz, nz = tx;
-    const px = route[near].x + off[near].x, pz = route[near].z + off[near].z;
-    const side = (px - o.x) * nx + (pz - o.z) * nz;
-    if (Math.hypot(o.x - route[near].x, o.z - route[near].z) < Math.max(4, o.r * 0.35)) onLine.push(o);
-    const sgn = side >= 0 ? 1 : -1;
-    const shift = clear - Math.abs(side);
-    // spread the sideways bend over a long stretch of the route (about 70 m each way)
-    let span = 2;
-    let acc = 0;
-    for (let i = near + 1; i < n && acc < 70; i++) { acc += Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z); span = i - near; }
-    span = Math.max(span, 4);
-    for (let i = 0; i < n; i++) {
-      const k = Math.abs(i - near) / span;
-      if (k >= 1) continue;
-      const w = 0.5 + 0.5 * Math.cos(Math.PI * k);
-      off[i].x += nx * sgn * shift * w;
-      off[i].z += nz * sgn * shift * w;
-    }
-  }
-  return { route: route.map((p, i) => ({ x: p.x + off[i].x, z: p.z + off[i].z })), onLine };
-}
-
-/** Height the camera needs at (x, z): above the nearby ground and above anything tall there. */
-function needAt(g: FlyGround, obs: FlyObstacle[], x: number, z: number): number {
-  let need = highGround(g, x, z, 14) + CRUISE_CLEARANCE_M;
-  for (const o of obs) {
-    const d = Math.hypot(o.x - x, o.z - z);
-    const reach = o.r + 3;
-    if (d < reach) need = Math.max(need, o.top + OBSTACLE_CLEARANCE_M);
-    else if (d < reach + 12) {
-      const w = 1 - smoother((d - reach) / 12);
-      need = Math.max(need, lerp(need, o.top + OBSTACLE_CLEARANCE_M, w));
-    }
-  }
-  return need;
-}
-
-/** Gaussian smoothing of a series, edges held. */
-
-/**
- * One height curve over the samples: a single climb from y0 up to a level cruise height that clears
- * everything along the route, then a single descent to y1. The requirement is widened and smoothed
- * first. The ends themselves are the player's own view and are left as they are; the climb has to be
- * above the requirement from `clearFrom` on, and the descent until `clearTo`.
- */
-/** First sample farther than d metres (horizontally) from `from`. */
-
 // ---------- view ----------
-
-/** Direction from pos that looks at the flag with the flag a little above the middle of the picture. */
-function lookAtPin(pos: V3, pin: V3): V3 {
-  return vnorm(vsub(pin, pos));
-}
 
 function sampleTrack(tr: Track, t: number): FlyPose {
   const f = Math.max(0, t / tr.h);
@@ -395,7 +177,9 @@ function sampleTrack(tr: Track, t: number): FlyPose {
   // Ease the lens in from the player's FOV to 43 degrees over the last two seconds of flight,
   // so the green fills more of the frame while the camera settles in front of it.
   let fov = tr.begin.fov;
-  if (tr.legS !== undefined) {
+  if (tr.fov) {
+    fov = lerp(tr.fov[i], tr.fov[i + 1], k);
+  } else if (tr.legS !== undefined) {
     // Wider lens through the flight so tall trees and landmarks beside the hole stay small in
     // frame; starts at the player's own lens and settles to 58 degrees for the green view.
     const wide = Math.max(tr.begin.fov, 66);
@@ -424,42 +208,9 @@ function smoothDirs(dirs: V3[], sigma: number, passes = 2): V3[] {
   return cur;
 }
 
-// ---------- one smooth curve from the starting view ----------
-
-const V_MAX = 50; // m/s (limit 55)
-const A_MAX = 22; // m/s^2 (limit 28)
-
-const PEAK_A = 5.7736;
-
-/** Shortest time for a rest-to-rest minimum-jerk move of length L within the speed and accel limits. */
-
 type P3 = { x: number; y: number; z: number };
 
 /** Centripetal Catmull-Rom through the points, sampled densely. */
-function catmullRom(pts: P3[], per = 12): P3[] {
-  if (pts.length < 2) return pts.map((p) => ({ ...p }));
-  const ext = [pts[0], ...pts, pts[pts.length - 1]];
-  const out: P3[] = [];
-  const tj = (ti: number, a: P3, b: P3) => ti + Math.sqrt(Math.max(1e-6, Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)));
-  for (let i = 1; i < ext.length - 2; i++) {
-    const p0 = ext[i - 1], p1 = ext[i], p2 = ext[i + 1], p3 = ext[i + 2];
-    const t0 = 0, t1 = tj(t0, p0, p1), t2 = tj(t1, p1, p2), t3 = tj(t2, p2, p3);
-    const last = i === ext.length - 3;
-    const steps = per;
-    for (let k = 0; k < steps + (last ? 1 : 0); k++) {
-      const t = t1 + ((t2 - t1) * k) / steps;
-      const mix = (a: P3, b: P3, ta: number, tb: number): P3 => {
-        const w = tb > ta ? (t - ta) / (tb - ta) : 0;
-        return { x: lerp(a.x, b.x, w), y: lerp(a.y, b.y, w), z: lerp(a.z, b.z, w) };
-      };
-      const a1 = mix(p0, p1, t0, t1), a2 = mix(p1, p2, t1, t2), a3 = mix(p2, p3, t2, t3);
-      const b1 = mix(a1, a2, t0, t2), b2 = mix(a2, a3, t1, t3);
-      out.push(mix(b1, b2, t1, t2));
-    }
-  }
-  return out;
-}
-
 function arcCum(pts: P3[]): number[] {
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y, pts[i].z - pts[i - 1].z));
@@ -490,148 +241,9 @@ function arcAt(pts: P3[], cum: number[], d: number): P3 {
 }
 
 /** Turn-rate limit (deg/s) for the view. */
-const TURN_MAX = 30;
-
-function angBetween(a: V3, b: V3): number {
-  return Math.acos(Math.min(1, Math.max(-1, vdot(a, b))));
-}
-
-/**
- * View directions along the flight: starts at the starting view, turns onto the flag, follows it,
- * and turns back to the starting view before the end. Smoothed, then limited to TURN_MAX.
- */
-function viewDirs(pos: V3[], pin: V3, d0: V3, endAtStart: boolean, holdFrom: number, holdTo: number): V3[] {
-  const n = pos.length;
-  const raw: V3[] = pos.map((p, i) => {
-    const toPin = lookAtPin(p, pin);
-    if (i >= holdFrom || holdFrom <= 1) return toPin;
-    const j = Math.min(n - 1, i + 6);
-    const k = Math.max(0, i - 2);
-    const fwd: V3 = [pos[j][0] - pos[k][0], (pos[j][1] - pos[k][1]) * 0.3, pos[j][2] - pos[k][2]];
-    if (Math.hypot(fwd[0], fwd[2]) < 0.5) return toPin;
-    const f = vnorm(fwd);
-    // early and middle flight: look along the route, so the flag sits off centre and the
-    // hole ahead (corner, landing area) stays in frame; blend onto the flag before the hold
-    const u = i / holdFrom;
-    const w = smoother((u - 0.62) / 0.36);
-    return slerpDir(f, toPin, 0.25 + 0.75 * w);
-  });
-  let dirs = smoothDirs(raw, 0.35 / H, 2);
-  const turnN = Math.round(2.4 / H);
-  dirs = dirs.map((d, i) => {
-    let q = d;
-    if (i < turnN) q = slerpDir(d, d0, 1 - smoother(i / turnN));
-    if (endAtStart && i > holdTo) {
-      const w = (i - holdTo) / Math.max(1, n - 1 - holdTo);
-      q = slerpDir(q, d0, smoother((w - 0.35) / 0.65));
-    }
-    return q;
-  });
-  void holdFrom;
-  dirs = smoothDirs(dirs, 0.15 / H, 1);
-  dirs[0] = d0;
-  if (endAtStart) dirs[n - 1] = d0;
-  // rate limit: forward and backward passes pull fast turns apart in time
-  const maxStep = (TURN_MAX * Math.PI) / 180 * H;
-  for (let pass = 0; pass < 6; pass++) {
-    let worst = 0;
-    for (let i = 1; i < n; i++) worst = Math.max(worst, angBetween(dirs[i - 1], dirs[i]));
-    if (worst <= maxStep * 1.02) break;
-    dirs = smoothDirs(dirs, 0.2 / H, 1);
-    dirs[0] = d0;
-    if (endAtStart) dirs[n - 1] = d0;
-  }
-  return dirs;
-}
-
-
-/**
- * Speed along the arc: limited by V_MAX, by lateral acceleration v^2 * curvature, and by
- * tangential acceleration. Starts and ends at rest with the acceleration easing in (jerk-limited).
- */
-type SpeedProf = { T: number; t: number[]; s: number[]; v: number[]; m: number[] };
-
-function speedProfile(pts: P3[], cum: number[]): SpeedProf {
-  const L = cum[cum.length - 1];
-  const N = Math.max(80, Math.ceil(L / 0.75));
-  const ds = L / N;
-  const P: P3[] = [];
-  for (let i = 0; i <= N; i++) P.push(arcAt(pts, cum, i * ds));
-  const v = new Array<number>(N + 1).fill(V_MAX);
-  const A_LAT = 15;
-  for (let i = 2; i < N - 1; i++) {
-    const a = P[i - 2], b = P[i], c = P[i + 2];
-    const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
-    const wx = c.x - b.x, wy = c.y - b.y, wz = c.z - b.z;
-    const lu = Math.hypot(ux, uy, uz) || 1, lw = Math.hypot(wx, wy, wz) || 1;
-    const cosang = Math.min(1, Math.max(-1, (ux * wx + uy * wy + uz * wz) / (lu * lw)));
-    const kappa = Math.acos(cosang) / ((lu + lw) / 2);
-    if (kappa > 1e-6) v[i] = Math.min(v[i], Math.sqrt(A_LAT / kappa));
-  }
-  // spread low limits to neighbours so the limit itself changes gently
-  for (let pass = 0; pass < 6; pass++) {
-    const c = v.slice();
-    for (let i = 1; i < N; i++) v[i] = Math.min(c[i], Math.min(c[i - 1], c[i + 1]) + 0.6);
-  }
-  v[0] = 0;
-  v[N] = 0;
-  const A_T = 8;
-  for (let pass = 0; pass < 3; pass++) {
-    for (let i = 1; i <= N; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] * v[i - 1] + 2 * A_T * ds));
-    for (let i = N - 1; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * A_T * ds));
-  }
-  const t = [0];
-  for (let i = 1; i <= N; i++) {
-    const vm = (v[i] + v[i - 1]) / 2;
-    t.push(t[i - 1] + (2 * ds) / Math.max(v[i] + v[i - 1], 1e-6));
-    void vm;
-  }
-  // near rest the trapezoid overestimates time a little; fine
-  let T = t[N];
-  const s: number[] = [];
-  for (let i = 0; i <= N; i++) s.push(i * ds);
-  // stretch to at least the minimum-jerk duration for the length, and scale time so the
-  // start and end accelerate gently
-  const Tmin = Math.max(4, Math.sqrt((PEAK_A * L) / A_MAX) * 0.6);
-  if (T < Tmin) {
-    const k = Tmin / T;
-    for (let i = 0; i <= N; i++) { t[i] *= k; v[i] /= k; }
-    T = Tmin;
-  }
-  // monotone cubic (Fritsch-Carlson) tangents: smooth speed, no overshoot
-  const m = new Array<number>(N + 1).fill(0);
-  const dl: number[] = [];
-  for (let i = 0; i < N; i++) dl.push((s[i + 1] - s[i]) / Math.max(1e-9, t[i + 1] - t[i]));
-  for (let i = 1; i < N; i++) m[i] = dl[i - 1] * dl[i] <= 0 ? 0 : (dl[i - 1] + dl[i]) / 2;
-  m[0] = 0;
-  m[N] = 0;
-  for (let i = 0; i < N; i++) {
-    if (dl[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
-    const a = m[i] / dl[i], b = m[i + 1] / dl[i];
-    const q = a * a + b * b;
-    if (q > 9) { const tau = 3 / Math.sqrt(q); m[i] = tau * a * dl[i]; m[i + 1] = tau * b * dl[i]; }
-  }
-  return { T, t, s, v, m };
-}
-
-/** Arc length at time, cubic Hermite between profile samples so speed is continuous. */
-function profileAt(pr: SpeedProf, time: number): number {
-  const t = pr.t;
-  if (time <= 0) return 0;
-  if (time >= pr.T) return pr.s[pr.s.length - 1];
-  let lo = 1, hi = t.length - 1;
-  while (lo < hi) { const m = (lo + hi) >> 1; if (t[m] < time) lo = m + 1; else hi = m; }
-  const i = lo - 1;
-  const dt = t[i + 1] - t[i];
-  const u = dt > 0 ? (time - t[i]) / dt : 0;
-  
-  const u2 = u * u, u3 = u2 * u;
-  const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
-  return h00 * pr.s[i] + h10 * dt * pr.m[i] + h01 * pr.s[i + 1] + h11 * dt * pr.m[i + 1];
-}
-
 export const FLY_CLEARANCE_M = 8;
-export const FLY_TAKEOFF_S = 0.9;
+export const FLY_CLIMB_S = 3.3;
+export const FLY_TAKEOFF_S = 1.8;
 export const FLY_TEE_RADIUS_M = 8;
 /** Return crosses a whole hole in at most three seconds; forward flight keeps its own lower limit. */
 export const FLY_RETURN_SPEED_CAP = 320;
@@ -656,399 +268,833 @@ function returnEase(u: number): number {
   return lerp(RETURN_EASE[i], RETURN_EASE[i + 1], x - i);
 }
 
-export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z: number }, holeLengthM: number): FlyoverPlan {
-  void holeLengthM;
-  const obstacles = flyoverObstacles(g);
-  const pin: V3 = [g.pinPos[0], g.sampleHeight(g.pinPos[0], g.pinPos[1]) + 2.65, g.pinPos[1]];
-  const routed = routeAroundTall(cruiseRoute(g, ball), obstacles);
-  const route = routed.route;
-  let bendAmount = 0;
-  // Doglegs: drift up to 10 m towards the outside of the bend through the middle of the hole,
-  // so the turn reads as a turn instead of a straight run at the flag.
-  {
-    const pinX = g.pinPos[0], pinZ = g.pinPos[1];
-    const cx = pinX - ball.x, cz = pinZ - ball.z;
-    const cl = Math.hypot(cx, cz) || 1;
-    let bend = 0, bendSide = 0;
-    for (const q of route) {
-      const side = ((q.x - ball.x) * cz - (q.z - ball.z) * cx) / cl;
-      if (Math.abs(side) > Math.abs(bend)) { bend = side; bendSide = Math.sign(side); }
-    }
-    bendAmount = Math.abs(bend);
-    if (Math.abs(bend) > 18 && route.length > 2) {
-      const cumR = polyLength(route);
-      const totalR = cumR[cumR.length - 1] || 1;
-      const nx = cz / cl, nz = -cx / cl;
-      for (let i = 1; i < route.length; i++) {
-        const u = cumR[i] / totalR;
-        const w = Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
-        const shift = bendSide * 20 * w * w;
-        route[i] = { x: route[i].x + nx * shift, z: route[i].z + nz * shift };
-      }
-    }
-  }
-  const S0: P3 = { x: start.px, y: start.py, z: start.pz };
+/** Vertical lens angle for a horizontal field of view at the given aspect ratio. */
+export function flyVerticalFov(horizontal: number, aspect = 16 / 9): number {
+  return 2 * Math.atan(Math.tan(horizontal * Math.PI / 360) / aspect) * 180 / Math.PI;
+}
+export function flyHorizontalFov(vertical: number, aspect = 16 / 9): number {
+  return 2 * Math.atan(Math.tan(vertical * Math.PI / 360) * aspect) * 180 / Math.PI;
+}
+/** About 13 s at 340 m and 16 s at 480 m. */
+export function flyOutboundSeconds(lengthM: number): number {
+  return Math.min(20, Math.max(6, 13 + (lengthM - 340) * (3 / 140)));
+}
+export const FLY_ARC_S = 2.4;
+export const FLY_SETTLE_S = 1;
+export const FLY_AERIAL_HFOV = 66.5;
+export const FLY_GREEN_HFOV = 58;
 
-  // forward direction of the hole at the ball
-  const sBall = alongOf(g, ball.x, ball.z);
-  const c0 = centreAt(g, sBall);
-  let fx = c0.tx, fz = c0.tz;
-  {
-    const dx = g.pinPos[0] - start.px, dz = g.pinPos[1] - start.pz;
-    if (fx * dx + fz * dz < 0) { fx = -fx; fz = -fz; }
+function makeLine(input: XZ[]) {
+  const pts: XZ[] = [];
+  for (const p of input) {
+    const last = pts[pts.length - 1];
+    if (!last || Math.hypot(p.x - last.x, p.z - last.z) > 0.01) pts.push({ x: p.x, z: p.z });
   }
-  const ahead = (p: XZ) => (p.x - S0.x) * fx + (p.z - S0.z) * fz;
-
-  // first route point = first point ahead of the camera (at least 12 m ahead)
-  let i0 = 0;
-  while (i0 < route.length - 2 && ahead(route[i0]) < 12) i0++;
-  const fwd = route.slice(i0);
-
-  // horizontal curve: start, a lead point ahead in the start direction, then the route
-  const lead: XZ = { x: S0.x + fx * 6, z: S0.z + fz * 6 };
-  const horiz: XZ[] = [{ x: S0.x, z: S0.z }];
-  if (ahead(fwd[0]) > 10) horiz.push(lead);
-  for (const p of fwd) horiz.push({ x: p.x, z: p.z });
-  const finish = finishingView(g, ball, obstacles, { x: S0.x, z: S0.z });
-  if (finish) {
-    horiz.push({ x: finish[0], z: finish[2] });
-  }
-
-  // heights: cruise clears the ground and everything along the route
-  let cruise = S0.y;
-  const needs = horiz.map((p) => needAt(g, obstacles, p.x, p.z));
-  for (const v of needs) cruise = Math.max(cruise, v);
-  // Composition: doglegs and long holes cruise higher in the middle so the corner,
-  // the landing area and the hazards read before the camera turns to the green.
-  {
-    const holeLen = Math.hypot(g.pinPos[0] - ball.x, g.pinPos[1] - ball.z);
-    const mid = horiz[Math.floor(horiz.length / 2)];
-    const groundMid = g.sampleHeight(mid.x, mid.z);
-    if (bendAmount > 18) cruise = Math.max(cruise, groundMid + 40);
-    else if (holeLen > 380) cruise = Math.max(cruise, groundMid + 38);
-  }
-  const hcum = polyLength(horiz);
-  const hLen = hcum[hcum.length - 1] || 1;
-  const rise = cruise - S0.y;
-  const climbLen = Math.min(hLen * 0.45, Math.max(60, rise * 3.2));
-
-  const ctrl: P3[] = [];
-  for (let i = 0; i < horiz.length; i++) {
-    const u = hcum[i] / climbLen;
-    const y = S0.y + rise * smoother(Math.pow(Math.min(1, u), 0.5));
-    if (ctrl.length && Math.hypot(horiz[i].x - ctrl[ctrl.length - 1].x, horiz[i].z - ctrl[ctrl.length - 1].z) < 0.5 && i > 0) continue;
-    ctrl.push({ x: horiz[i].x, y: i === 0 && ctrl.length === 0 ? S0.y : Math.max(y, i === 0 ? S0.y : -Infinity), z: horiz[i].z });
-  }
-  if (finish) {
-    // Descend once, smoothly, during the last stretch; keep clear of trees and landmarks.
-    const descentLen = Math.min(hLen * 0.55, 150);
-    const finalY = Math.min(cruise, finish[1]);
-    // ctrl may have dropped duplicate points, so use each control point's distance to the end.
-    const tail = new Array<number>(ctrl.length).fill(0);
-    for (let i = ctrl.length - 2; i >= 0; i--) tail[i] = tail[i + 1] + Math.hypot(ctrl[i + 1].x - ctrl[i].x, ctrl[i + 1].z - ctrl[i].z);
-    const envelope = ctrl.map((q, i) => {
-      const w = smoother(1 - tail[i] / Math.max(1, descentLen));
-      return lerp(q.y, Math.min(q.y, finalY), w);
-    });
-    for (let i = 1; i < ctrl.length; i++) {
-      const w = smoother(1 - tail[i] / Math.max(1, descentLen));
-      if (w <= 0) continue;
-      const q = ctrl[i];
-      let safe = highGround(g, q.x, q.z, 10) + 8;
-      for (const o of obstacles) {
-        const d = Math.hypot(o.x - q.x, o.z - q.z);
-        if (d < o.r + 15) {
-          const k = d <= o.r + 5 ? 1 : 1 - smoother((d - o.r - 5) / 10);
-          safe = Math.max(safe, lerp(safe, Math.max(safe, o.top + OBSTACLE_CLEARANCE_M), k));
-        }
-      }
-      q.y = Math.min(q.y, Math.max(envelope[i], safe));
+  if (pts.length === 1) pts.push({ x: pts[0].x, z: pts[0].z - 0.01 });
+  if (!pts.length) pts.push({ x: 0, z: 0 }, { x: 0, z: -0.01 });
+  const cum = polyLength(pts);
+  const len = cum[cum.length - 1];
+  const at = (d: number): FlySample => {
+    if (d >= len) {
+      const a = pts[pts.length - 2], b = pts[pts.length - 1];
+      const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const tx = (b.x - a.x) / l, tz = (b.z - a.z) / l;
+      return { x: b.x + tx * (d - len), z: b.z + tz * (d - len), tx, tz };
     }
-    // Keep the descent from jumping at individual trees: take a widened upper envelope,
-    // then smooth it. Only the descending part is changed.
-    const lower = ctrl.map((q) => q.y);
-    const widened = lower.slice();
-    for (let i = 1; i < ctrl.length; i++) {
-      if (tail[i] > descentLen) continue;
-      for (let j = Math.max(1, i - 1); j <= Math.min(ctrl.length - 1, i + 1); j++) {
-        const dd = Math.abs(tail[i] - tail[j]);
-        if (dd <= 8) widened[i] = Math.max(widened[i], lower[j]);
-      }
-    }
-    for (let pass = 0; pass < 5; pass++) {
-      const c = widened.slice();
-      for (let i = 1; i < ctrl.length - 1; i++) {
-        if (tail[i] < descentLen) widened[i] = (c[i - 1] + 2 * c[i] + c[i + 1]) / 4;
-      }
-    }
-    for (let i = 1; i < ctrl.length; i++) ctrl[i].y = widened[i];
-  }
-  // thin control points to about one every 12 m so the spline stays gentle
-  const thin: P3[] = [ctrl[0]];
-  for (let i = 1; i < ctrl.length - 1; i++) {
-    const q = thin[thin.length - 1];
-    if (Math.hypot(ctrl[i].x - q.x, ctrl[i].y - q.y, ctrl[i].z - q.z) >= 12) thin.push(ctrl[i]);
-  }
-  thin.push(ctrl[ctrl.length - 1]);
-  let dense = catmullRom(thin, 16);
-  dense[0] = { ...S0 };
-  // round off the corners between straight spline samples (a few passes, ends fixed)
-  for (let pass = 0; pass < 40; pass++) {
-    const c = dense.map((p) => ({ ...p }));
-    for (let i = 1; i < dense.length - 1; i++) {
-      dense[i].x = c[i].x + 0.5 * ((c[i - 1].x + c[i + 1].x) / 2 - c[i].x);
-      dense[i].y = c[i].y + 0.5 * ((c[i - 1].y + c[i + 1].y) / 2 - c[i].y);
-      dense[i].z = c[i].z + 0.5 * ((c[i - 1].z + c[i + 1].z) / 2 - c[i].z);
-    }
-  }
-  if (finish) {
-    // Smoothing rounds off corners; restore clearance over obstacles on the descent.
-    // Spread each correction over neighbouring samples so it cannot create a kink.
-    const corrections: { i: number; rise: number }[] = [];
-    for (let i = 1; i < dense.length; i++) {
-      const q = dense[i];
-      let safe = g.sampleHeight(q.x, q.z) + 3;
-      for (const o of obstacles) {
-        if (Math.abs(o.x - q.x) > o.r + 4 || Math.abs(o.z - q.z) > o.r + 4) continue;
-        if (Math.hypot(o.x - q.x, o.z - q.z) < o.r + 4) safe = Math.max(safe, o.top + 3);
-      }
-      if (i > dense.length * 0.45 && q.y < safe) corrections.push({ i, rise: safe - q.y });
-    }
-    if (corrections.length) {
-      const c = dense.map((q) => q.y);
-      // Use the maximum correction in each local area.
-      const lift = new Array<number>(dense.length).fill(0);
-      const span = 48;
-      for (const k of corrections) {
-        for (let j = Math.max(1, k.i - span); j <= Math.min(dense.length - 1, k.i + span); j++) {
-          const w = 0.5 + 0.5 * Math.cos(Math.PI * Math.abs(j - k.i) / span);
-          lift[j] = Math.max(lift[j], k.rise * w);
-        }
-      }
-      for (let i = 1; i < dense.length; i++) dense[i].y = c[i] + lift[i];
-    }
-  }
-
-  // resample the smooth curve at even steps of its own arc length, so the arc-length
-  // parameter advances at the geometric speed (no ripple inside each spline piece)
-  {
-    const c0 = arcCum(dense);
-    const total0 = c0[c0.length - 1];
-    const fine: P3[] = [];
-    const M = Math.max(200, Math.ceil(total0 / 0.1));
-    for (let i = 0; i <= M; i++) fine.push(arcAt(dense, c0, (total0 * i) / M));
-    dense = fine;
-  }
-  // Local tree clearance: wherever the finished curve passes through or just over a crown,
-  // lift only that stretch (spread along the path so the curve stays smooth). The start view is fixed.
-  if (obstacles.length) {
-    const TREE_MARGIN_M = 3.6;
-    const SIDE_M = 2;
-    const need = dense.map((q, i) => {
-      if (i === 0) return q.y;
-      let y = q.y;
-      for (const o of obstacles) {
-        if (Math.abs(o.x - q.x) > o.r + SIDE_M || Math.abs(o.z - q.z) > o.r + SIDE_M) continue;
-        if (Math.hypot(o.x - q.x, o.z - q.z) < o.r + SIDE_M) y = Math.max(y, o.top + TREE_MARGIN_M);
-      }
-      return y;
-    });
-    if (need.some((y, i) => y > dense[i].y + 1e-6)) {
-      const cumT = arcCum(dense);
-      const lift = new Array<number>(dense.length).fill(0);
-      const spanM = 28;
-      for (let i = 1; i < dense.length; i++) {
-        const rise = need[i] - dense[i].y;
-        if (rise <= 1e-6) continue;
-        for (let j = 1; j < dense.length; j++) {
-          const dd = Math.abs(cumT[j] - cumT[i]);
-          if (dd >= spanM) continue;
-          const w = 0.5 + 0.5 * Math.cos(Math.PI * dd / spanM);
-          lift[j] = Math.max(lift[j], rise * w);
-        }
-      }
-      // the spread can dip under a crown between lifted samples; repeat against the spread result
-      for (let pass = 0; pass < 3; pass++) {
-        for (let i = 1; i < dense.length; i++) {
-          const short = need[i] - (dense[i].y + lift[i]);
-          if (short <= 1e-6) continue;
-          for (let j = 1; j < dense.length; j++) {
-            const dd = Math.abs(cumT[j] - cumT[i]);
-            if (dd >= spanM) continue;
-            const w = 0.5 + 0.5 * Math.cos(Math.PI * dd / spanM);
-            lift[j] = Math.max(lift[j], lift[j] + short * w);
-          }
-          lift[i] += short;
-        }
-      }
-      for (let i = 1; i < dense.length; i++) dense[i].y += lift[i];
-    }
-  }
-  const cum = arcCum(dense);
-  const L = cum[cum.length - 1];
-
-  // timing: arc-length speed profile. Scale the clock as well as the duration so the slower
-  // approved leg keeps moving all the way to the green.
-  const prof = speedProfile(dense, cum);
-  // Leave the approach while still moving and continue into the arc around the green.
-  const trim = Math.min(6, L * 0.05);
-  let cutT = prof.T;
-  if (L > 1) {
-    let lo = prof.T * 0.6, hi = prof.T;
-    for (let k = 0; k < 24; k++) {
-      const mid = (lo + hi) / 2;
-      if (profileAt(prof, mid) < L - trim) lo = mid; else hi = mid;
-    }
-    cutT = hi;
-  }
-  const legS = Math.max(1, Math.round(cutT * 1.25 / H)) * H;
-  const holdS = 144 * H; // 2.4 s, continuously moving
-  const flyHome = true;
-  const arrivePoint = arcAt(dense, cum, L > 1 ? L - trim : L);
-  const arrive: V3 = [arrivePoint.x, arrivePoint.y, arrivePoint.z];
-
-  // Descending arc around the pin, choosing the side with the clearest view.
-  const ax = arrive[0] - pin[0], az = arrive[2] - pin[2];
-  const r0 = Math.hypot(ax, az);
-  const a0 = r0 > 0.01 ? Math.atan2(az, ax) : Math.atan2(start.pz - pin[2], start.px - pin[0]);
-  const radius0 = Math.max(r0, 0);
-  const r1 = Math.max(Math.min(r0, 14), r0 * 0.66);
-  const green = (side: number, drop: number, u: number): V3 => {
-    const q = clamp01(u);
-    // positive speed throughout the arc
-    const progress = 1.2 * q - 0.2 * q * q;
-    const angle = a0 + side * (32 * Math.PI / 180) * progress * progress * (2 - progress);
-    const r = r0 < 2 ? r0 + 4 * progress : lerp(radius0, r1, progress);
-    return [pin[0] + Math.cos(angle) * r, arrive[1] - drop * progress, pin[2] + Math.sin(angle) * r];
+    let lo = 1, hi = pts.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < d) lo = m + 1; else hi = m; }
+    const i = lo - 1, a = pts[i], b = pts[lo];
+    const l = (cum[lo] - cum[i]) || 1;
+    const k = (Math.max(0, d) - cum[i]) / l;
+    return { x: lerp(a.x, b.x, k), z: lerp(a.z, b.z, k), tx: (b.x - a.x) / l, tz: (b.z - a.z) / l };
   };
-  let bestSide = 1, bestDrop = 0, bestCost = Infinity;
-  for (const side of [1, -1]) {
-    let allowedDrop = 9;
-    for (let k = 1; k <= 24; k++) {
-      const u = k / 24;
-      const q = green(side, 0, u);
-      const progress = 1.2 * u - 0.2 * u * u;
-      let safe = flySurface(g, q[0], q[2]) + 8.8;
-      for (const o of obstacles) {
-        if (Math.hypot(o.x - q[0], o.z - q[2]) < o.r + 3) safe = Math.max(safe, o.top + 3.6);
-      }
-      allowedDrop = Math.min(allowedDrop, (q[1] - safe) / progress);
+  const project = (x: number, z: number, from = 0, to = len): number => {
+    let best = from, bd = Infinity;
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (cum[i + 1] < from || cum[i] > to) continue;
+      const a = pts[i], b = pts[i + 1];
+      const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
+      let d = cum[i] + clamp01(((x - a.x) * dx + (z - a.z) * dz) / (l2 || 1)) * (cum[i + 1] - cum[i]);
+      d = Math.max(from, Math.min(to, d));
+      const k = (d - cum[i]) / ((cum[i + 1] - cum[i]) || 1);
+      const e = (a.x + dx * k - x) ** 2 + (a.z + dz * k - z) ** 2;
+      if (e < bd) { bd = e; best = d; }
     }
-    // Raise the arrival itself later if neither side is clear.
-    let cost = 0;
-    for (let k = 0; k <= 24; k += 3) {
-      const q = green(side, Math.max(0, allowedDrop), k / 24);
-      for (const o of obstacles) {
-        if (!o.landmark) continue;
-        const sightX = lerp(q[0], pin[0], 0.5), sightZ = lerp(q[2], pin[2], 0.5);
-        if (Math.hypot(o.x - sightX, o.z - sightZ) < o.r) cost += 10;
-      }
-    }
-    cost += 9 - Math.max(-20, allowedDrop);
-    if (cost < bestCost) {
-      bestCost = cost; bestSide = side; bestDrop = Math.max(0, allowedDrop);
-    }
-  }
-  const greenEnd = green(bestSide, bestDrop, 1);
-
-  // Return: one continuous arc back along the clear flight corridor to the starting view.
-  const homeDx = start.px - greenEnd[0], homeDz = start.pz - greenEnd[2];
-  const homeLen = Math.hypot(homeDx, homeDz);
-  const outroS = (homeLen > 250 ? 180 : homeLen > 120 ? 168 : 156) * H;
-  const arrivalD = L > 1 ? L - trim : L;
-  // Follow the clear outbound corridor back, blending the end of the green arc into it.
-  const returnBase: P3[] = [];
-  const samplesReturn = Math.max(160, Math.ceil(L / 2));
-  for (let k = 0; k <= samplesReturn * 2; k++) {
-    const v = k / (samplesReturn * 2);
-    const base = arcAt(dense, cum, arrivalD * (1 - v));
-    const blend = 1 - smoother(v / 0.2);
-    returnBase.push({
-      x: base.x + (greenEnd[0] - arrive[0]) * blend,
-      y: base.y + (greenEnd[1] - arrive[1]) * blend + 8 * Math.sin(Math.PI * v) ** 2,
-      z: base.z + (greenEnd[2] - arrive[2]) * blend,
-    });
-  }
-  returnBase[0] = { x: greenEnd[0], y: greenEnd[1], z: greenEnd[2] };
-  returnBase[returnBase.length - 1] = { x: start.px, y: start.py, z: start.pz };
-  // Smooth the return height into a broad rise and descent.
-  for (let pass = 0; pass < 80; pass++) {
-    const c = returnBase.map((q) => q.y);
-    for (let k = 1; k < returnBase.length - 1; k++)
-      returnBase[k].y = c[k] + 0.5 * ((c[k - 1] + c[k + 1]) / 2 - c[k]);
-  }
-  const home: P3[] = returnBase;
-  const homeCum = arcCum(home);
-  const homeArc = homeCum[homeCum.length - 1];
-
-  const total = legS + holdS + outroS;
-  const n = Math.round(total / H) + 1;
-  const returnAt = legS + holdS;
-  const pos: V3[] = [];
-  for (let i = 0; i < n; i++) {
-    const t = Math.min(total, i * H);
-    if (t < legS - 1e-8) {
-      const d = profileAt(prof, cutT * (t / legS));
-      const p = arcAt(dense, cum, d);
-      pos.push([p.x, p.y, p.z]);
-    } else if (t < returnAt - 1e-8) {
-      pos.push(green(bestSide, bestDrop, (t - legS) / holdS));
-    } else {
-      const u = clamp01((t - returnAt) / outroS);
-      const p = arcAt(home, homeCum, homeArc * returnEase(u));
-      pos.push([p.x, p.y, p.z]);
-    }
-  }
-  pos[0] = [start.px, start.py, start.pz];
-  pos[n - 1] = [start.px, start.py, start.pz];
-
-  // Final clearance over ground and water. Preserve only the fixed tee views at either end,
-  // reaching full clearance quickly after takeoff and landing only in the last few metres.
-  {
-    const deficit = pos.map((p) => Math.max(0, flySurface(g, p[0], p[2]) + FLY_CLEARANCE_M + 0.6 - p[1]));
-    let lift = deficit;
-    for (const radius of [12, 6, 6]) {
-      // The first pass widens the required lift; the following passes smooth it without
-      // lowering it below the requirement (total smoothing radius <= widening radius).
-      const c = lift;
-      const next = new Array<number>(n);
-      for (let i = 0; i < n; i++) {
-        let value = 0;
-        if (radius === 12) {
-          value = -Infinity;
-          for (let j = Math.max(0, i - radius); j <= Math.min(n - 1, i + radius); j++) value = Math.max(value, c[j]);
-        } else {
-          for (let j = -radius; j <= radius; j++) value += c[Math.max(0, Math.min(n - 1, i + j))];
-          value /= 2 * radius + 1;
-        }
-        next[i] = value;
-      }
-      lift = next;
-    }
-    for (let i = 1; i < n - 1; i++) {
-      const t = i * H;
-      const dist = Math.hypot(pos[i][0] - start.px, pos[i][2] - start.pz);
-      const w = t < returnAt
-        ? Math.max(smoother(t / FLY_TAKEOFF_S), smoother(dist / FLY_TEE_RADIUS_M))
-        : smoother(dist / FLY_TEE_RADIUS_M);
-      pos[i][1] += lift[i] * w;
-    }
-  }
-
-  const d0 = dirOf(start);
-  const iHold0 = Math.round(legS / H);
-  const iHold1 = Math.round(returnAt / H);
-  const dirs = viewDirs(pos, pin, d0, flyHome, iHold0, flyHome ? iHold1 : n - 1);
-
-  const track: Track = { pos, dir: dirs, h: H, begin: { ...start }, legS: finish ? legS : undefined, end: flyHome ? { ...start } : poseOf(pos[n - 1], dirs[n - 1], start.fov) };
-  return {
-    start: { ...start }, introS: legS, cruiseS: 0, holdS, outroS, ground: g, obstacles, track, pin,
-    returnAt, onLine: routed.onLine, cruiseY: cruise, fadeEnd: !flyHome, legS,
+    return best;
   };
+  return { len, at, project };
 }
 
-function poseOf(p: V3, d: V3, fov: number): FlyPose {
-  return { px: p[0], py: p[1], pz: p[2], lx: p[0] + d[0] * 60, ly: p[1] + d[1] * 60, lz: p[2] + d[2] * 60, fov };
+function yawPitch(yaw: number, pitch: number): V3 {
+  return [Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch), Math.cos(pitch) * Math.sin(yaw)];
+}
+function angleLerp(a: number, b: number, w: number): number {
+  let d = (b - a) % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI;
+  if (d < -Math.PI) d += 2 * Math.PI;
+  return a + d * w;
+}
+
+export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z: number }, holeLengthM: number, aspect = 16 / 9): FlyoverPlan {
+  const asp = Number.isFinite(aspect) && aspect > 0.2 ? aspect : 16 / 9;
+  const obstacles = flyoverObstacles(g);
+  const pinX = g.pinPos[0], pinZ = g.pinPos[1];
+  const greenY = g.sampleHeight(pinX, pinZ);
+  const pin: V3 = [pinX, greenY + 1.6, pinZ];
+  const field = g as unknown as Partial<CourseField>;
+  const par = field.hole?.par;
+  const fullCentre = makeLine([...g.samples, { x: pinX, z: pinZ }]);
+  const ballAlong = fullCentre.project(ball.x, ball.z);
+  // Densify and smooth the centre line; only 37 samples define the course itself.
+  const centrePts: XZ[] = [];
+  const remainingCentre = Math.max(0, fullCentre.len - ballAlong);
+  const cn = Math.max(2, Math.ceil(remainingCentre / 4));
+  for (let i = 0; i <= cn; i++) centrePts.push(fullCentre.at(ballAlong + remainingCentre * i / cn));
+  for (let pass = 0; pass < 3; pass++) {
+    const prev = centrePts.map((p) => ({ ...p }));
+    for (let i = 1; i < cn; i++) {
+      centrePts[i] = {
+        x: (prev[i - 1].x + 2 * prev[i].x + prev[i + 1].x) / 4,
+        z: (prev[i - 1].z + 2 * prev[i].z + prev[i + 1].z) / 4,
+      };
+    }
+  }
+  const centre = makeLine(centrePts);
+  const played = Math.hypot(ball.x - pinX, ball.z - pinZ);
+  const lengthM = Math.max(remainingCentre, played) || holeLengthM;
+  const long = par === 5 || lengthM >= 430;
+  const cruiseH = long ? 27 : 21.5;
+
+  // Spatial index of trees and landmarks.
+  const CELL = 32;
+  const grid = new Map<string, FlyObstacle[]>();
+  let maxRadius = 1;
+  for (const o of obstacles) {
+    maxRadius = Math.max(maxRadius, o.r);
+    const key = Math.floor(o.x / CELL) + "," + Math.floor(o.z / CELL);
+    const list = grid.get(key);
+    if (list) list.push(o); else grid.set(key, [o]);
+  }
+  const nearby = (x: number, z: number, reach: number): FlyObstacle[] => {
+    const out: FlyObstacle[] = [];
+    const r = reach + maxRadius;
+    for (let ix = Math.floor((x - r) / CELL); ix <= Math.floor((x + r) / CELL); ix++)
+      for (let iz = Math.floor((z - r) / CELL); iz <= Math.floor((z + r) / CELL); iz++) {
+        const list = grid.get(ix + "," + iz);
+        if (list) for (const o of list) out.push(o);
+      }
+    return out;
+  };
+
+  // Choose a clear arrival and a clear side for the green arc.
+  const backPoint = centre.at(Math.max(0, centre.len - 40));
+  let bx = backPoint.x - pinX, bz = backPoint.z - pinZ;
+  if (Math.hypot(bx, bz) < 1) { bx = start.px - pinX; bz = start.pz - pinZ; }
+  if (Math.hypot(bx, bz) < 1) { bx = 0; bz = 1; }
+  const baseAngle = Math.atan2(bz, bx);
+  const startPin = Math.hypot(start.px - pinX, start.pz - pinZ);
+  const tiny = startPin < 30;
+  const arrivalR = tiny ? Math.max(8, startPin * 0.8) : 21.8;
+
+  const collisionCost = (x: number, y: number, z: number): number => {
+    let c = 0;
+    for (const o of nearby(x, z, 7)) {
+      const d = Math.hypot(o.x - x, o.z - z);
+      const reach = o.r + 3.8;
+      if (d < reach + 3 && y < o.top + 3.2 && y > o.base - 5) {
+        const w = 1 - smoother((d - reach) / 3);
+        c += w * (4 + Math.min(30, o.top + 3.2 - y) * 0.25);
+      }
+    }
+    return c;
+  };
+
+  // The whole close view stays 18–22 m from the pin and 8–9 m above the green.
+  let greenTop = greenY + 8.95;
+  const greenDrop = 0.36;
+  const greenAlong = (a0: number, side: number, q: number): V3 => {
+    const angle = a0 + side * (28 * Math.PI / 180) * q;
+    const endR = Math.min(arrivalR - 0.4, 19.4);
+    const r = arrivalR + (endR - arrivalR) * q;
+    return [pinX + Math.cos(angle) * r, greenTop - greenDrop * smoother(q / 1.1), pinZ + Math.sin(angle) * r];
+  };
+  const greenPoint = (a0: number, side: number, q: number): V3 => greenAlong(a0, side, clamp01(q));
+  const settlePoint = (a0: number, side: number, q: number): V3 => greenAlong(a0, side, 1 + 0.1 * clamp01(q));
+
+  const preApproach = centre.at(Math.max(0, centre.len - 65));
+  const arriveDirX = (a0: number) => pinX + Math.cos(a0) * arrivalR - preApproach.x;
+  const arriveDirZ = (a0: number) => pinZ + Math.sin(a0) * arrivalR - preApproach.z;
+  let bestA = baseAngle, bestSide = 1, bestCost = Infinity;
+  for (const deg of [0, 12, -12, 24, -24, 36, -36, 50, -50, 65, -65, 80, -80, 100, -100]) {
+    const a0 = baseAngle + deg * Math.PI / 180;
+    for (const side of [1, -1]) {
+      let cost = Math.abs(deg) * 0.08;
+      for (let k = 0; k <= 8; k++) {
+        const p = greenPoint(a0, side, k / 8);
+        cost += collisionCost(p[0], p[1], p[2]) * 2;
+        cost += Math.max(0, flySurface(g, p[0], p[2]) + 8.45 - (greenY + 8.95)) * 80;
+      }
+      {
+        // Prefer an arc whose first motion continues in the direction of arrival.
+        const approachLen = Math.hypot(arriveDirX(a0), arriveDirZ(a0)) || 1;
+        const tx = -Math.sin(a0) * side, tz = Math.cos(a0) * side;
+        const dotIn = (tx * arriveDirX(a0) + tz * arriveDirZ(a0)) / approachLen;
+        cost += (1 - dotIn) * 5;
+      }
+      // Prefer a clear sight line to the flag.
+      for (const q of [0, 0.5, 1]) {
+        const p = greenPoint(a0, side, q);
+        for (let k = 1; k < 8; k++) {
+          const u = k / 8;
+          const x = lerp(p[0], pinX, u), z = lerp(p[2], pinZ, u), y = lerp(p[1], pin[1], u);
+          if (g.sampleHeight(x, z) > y - 0.2) cost += 4;
+          for (const o of nearby(x, z, 0)) if (Math.hypot(o.x - x, o.z - z) < o.r && o.top > y) cost += 3;
+        }
+      }
+      if (cost < bestCost) { bestCost = cost; bestA = a0; bestSide = side; }
+    }
+  }
+  for (let k = 0; k <= 48; k++) {
+    const q = greenAlong(bestA, bestSide, 1.15 * k / 48);
+    greenTop = Math.max(greenTop, flySurface(g, q[0], q[2]) + FLY_CLEARANCE_M + 0.12 + (greenTop - q[1]));
+  }
+  const arrive = greenPoint(bestA, bestSide, 0);
+
+  // Outbound centre line, joined smoothly to the player's camera and to the arrival point.
+  let endAlong = centre.len;
+  for (let d = centre.len; d >= 0; d -= 1) {
+    const p = centre.at(d);
+    if (Math.hypot(p.x - pinX, p.z - pinZ) >= arrivalR) { endAlong = d; break; }
+    endAlong = d;
+  }
+  const roughLen = Math.max(endAlong, Math.hypot(arrive[0] - start.px, arrive[2] - start.pz), 4);
+  const N = Math.max(8, Math.ceil(roughLen / 2));
+  const base: XZ[] = [];
+  const startLine = fullCentre.project(start.px, start.pz);
+  const cameraBehind = Math.max(0, ballAlong - startLine);
+  for (let i = 0; i <= N; i++) {
+    const u = i / N;
+    let c: XZ;
+    // Extend backwards so the camera behind the ball joins the centre line ahead.
+    const dd = lerp(-cameraBehind, endAlong, u);
+    if (dd < 0) {
+      const c0 = centre.at(0);
+      c = { x: c0.x + c0.tx * dd, z: c0.z + c0.tz * dd };
+    } else c = centre.at(dd);
+    const travelled = u * roughLen;
+    const left = (1 - u) * roughLen;
+    const c0 = centre.at(0);
+    const first = { x: c0.x - c0.tx * cameraBehind, z: c0.z - c0.tz * cameraBehind };
+    const join = Math.max(12, Math.min(35, roughLen * 0.3));
+    const ws = 1 - smoother(travelled / join);
+    let x = c.x + (start.px - first.x) * ws;
+    let z = c.z + (start.pz - first.z) * ws;
+    const lastC = centre.at(endAlong);
+    const we = 1 - smoother(left / Math.max(18, Math.min(55, roughLen * 0.4)));
+    x = lerp(x, x + arrive[0] - lastC.x, we);
+    z = lerp(z, z + arrive[2] - lastC.z, we);
+    base.push({ x, z });
+  }
+  base[0] = { x: start.px, z: start.pz };
+  base[N] = { x: arrive[0], z: arrive[2] };
+
+  const targetHeight = (x: number, z: number, surface = flySurface(g, x, z)): number => {
+    const d = Math.hypot(x - pinX, z - pinZ);
+    const descent = smoother((85 - d) / Math.max(1, 85 - arrivalR));
+    return lerp(surface + cruiseH, arrive[1], descent);
+  };
+
+  // Dynamic programming: pass tall trees and landmarks sideways instead of climbing over them.
+  const offsets: number[] = [];
+  for (let k = -8; k <= 8; k++) offsets.push(k * 2);
+  const M = offsets.length, mid = 8;
+  const normals: XZ[] = [];
+  for (let i = 0; i <= N; i++) {
+    const a = base[Math.max(0, i - 2)], b = base[Math.min(N, i + 2)];
+    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    normals.push({ x: -(b.z - a.z) / l, z: (b.x - a.x) / l });
+  }
+  // Solve every second point (about 4 m), then interpolate.
+  const indices: number[] = [];
+  for (let i = 0; i < N; i += 2) indices.push(i);
+  indices.push(N);
+  let dp = offsets.map((_, j) => (j === mid ? 0 : Infinity));
+  const parents: Int16Array[] = [new Int16Array(M)];
+  for (let s = 1; s < indices.length; s++) {
+    const i = indices[s];
+    const step = Math.max(0.5, Math.hypot(base[i].x - base[indices[s - 1]].x, base[i].z - base[indices[s - 1]].z));
+    const maxJump = step > 3 ? 2 : 1;
+    const next = new Array<number>(M).fill(Infinity);
+    const parr = new Int16Array(M);
+    const distStart = i / N * roughLen, distEnd = (N - i) / N * roughLen;
+    const allowed = Math.min(16, distStart * 0.35, distEnd * 0.35);
+    for (let j = 0; j < M; j++) {
+      if (Math.abs(offsets[j]) > allowed + 1e-6) continue;
+      const x = base[i].x + normals[i].x * offsets[j];
+      const z = base[i].z + normals[i].z * offsets[j];
+      const y = targetHeight(x, z);
+      const local = offsets[j] * offsets[j] * 0.006 + collisionCost(x, y, z) * 3;
+      for (let k = Math.max(0, j - maxJump); k <= Math.min(M - 1, j + maxJump); k++) {
+        const c = dp[k] + (j - k) ** 2 * 0.45 + local;
+        if (c < next[j]) { next[j] = c; parr[j] = k; }
+      }
+    }
+    // Numerical fallback; the centre is always allowed.
+    if (!next.some(Number.isFinite)) next[mid] = 0;
+    dp = next;
+    parents.push(parr);
+  }
+  const chosen = new Array<number>(indices.length).fill(mid);
+  for (let s = indices.length - 1; s > 0; s--) chosen[s - 1] = parents[s][chosen[s]];
+  let lateral = new Array<number>(N + 1).fill(0);
+  for (let s = 0; s < indices.length - 1; s++) {
+    const a = indices[s], b = indices[s + 1];
+    for (let i = a; i <= b; i++) lateral[i] = lerp(offsets[chosen[s]], offsets[chosen[s + 1]], (i - a) / (b - a));
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    const prev = lateral;
+    lateral = prev.map((v, i) => i === 0 || i === N ? 0 : (prev[i - 1] + 2 * v + prev[i + 1]) / 4);
+  }
+  const horizontal: XZ[] = base.map((p, i) => ({ x: p.x + normals[i].x * lateral[i], z: p.z + normals[i].z * lateral[i] }));
+  horizontal[0] = { x: start.px, z: start.pz };
+  horizontal[N] = { x: arrive[0], z: arrive[2] };
+  if (!tiny) {
+    const original = makeLine(horizontal);
+    const span = Math.min(40, original.len * 0.25);
+    const begin = original.len - span;
+    const a = original.at(begin);
+    const prev = original.at(Math.max(0, begin - 4)), next = original.at(begin + 4);
+    const il = Math.hypot(next.x - prev.x, next.z - prev.z) || 1;
+    const ix = (next.x - prev.x) / il, iz = (next.z - prev.z) / il;
+    const endA = greenPoint(bestA, bestSide, 0), endB = greenPoint(bestA, bestSide, 0.02);
+    const el = Math.hypot(endB[0] - endA[0], endB[2] - endA[2]) || 1;
+    const ex = (endB[0] - endA[0]) / el, ez = (endB[2] - endA[2]) / el;
+    const count = Math.max(2, Math.ceil(span / 2));
+    // Keep the beginning of the curve and use unit-normalized Hermite tangents.
+    const keep: XZ[] = [];
+    for (let d = 0; d < begin; d += 2) {
+      const q = original.at(d); keep.push({ x: q.x, z: q.z });
+    }
+    for (let k = 0; k <= count; k++) {
+      const u = k / count, u2 = u * u, u3 = u2 * u;
+      const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u;
+      const h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+      keep.push({
+        x: h00 * a.x + h10 * ix * span + h01 * arrive[0] + h11 * ex * span,
+        z: h00 * a.z + h10 * iz * span + h01 * arrive[2] + h11 * ez * span,
+      });
+    }
+    horizontal.splice(0, horizontal.length, ...keep);
+  }
+  const route = makeLine(horizontal);
+
+  // One broad height envelope: never follow individual dips or bumps in the ground.
+  const DN = Math.max(8, Math.ceil(route.len / 2));
+  const dense: P3[] = [];
+  const ground: number[] = [];
+  for (let i = 0; i <= DN; i++) {
+    const p = route.at(route.len * i / DN);
+    dense.push({ x: p.x, y: 0, z: p.z });
+    ground.push(flySurface(g, p.x, p.z));
+  }
+  const onLine: FlyObstacle[] = [];
+  const spacing = Math.max(0.01, route.len / DN);
+  const minCruise = long ? 24 : 19;
+  const descentAt = (x: number, z: number) =>
+    smoother((85 - Math.hypot(x - pinX, z - pinZ)) / Math.max(1, 85 - arrivalR));
+
+  // Start from the highest ground needed for cruise and spread it forward and backward
+  // with a limited slope. Gaussian low-pass removes the corners.
+  let env = ground.map((h) => h + Math.max(minCruise, cruiseH - 2));
+  const envSlope = 0.09;
+  for (let i = 1; i <= DN; i++) env[i] = Math.max(env[i], env[i - 1] - envSlope * spacing);
+  for (let i = DN - 1; i >= 0; i--) env[i] = Math.max(env[i], env[i + 1] - envSlope * spacing);
+
+  const sigma = 40 / spacing;
+  const kernelR = Math.ceil(sigma * 2.2);
+  const kernel: number[] = [];
+  for (let k = -kernelR; k <= kernelR; k++) kernel.push(Math.exp(-0.5 * (k / sigma) ** 2));
+  const gaussian = (values: number[], edge: "hold" | "zero"): number[] => values.map((_, i) => {
+    let sum = 0, weight = 0;
+    for (let k = -kernelR; k <= kernelR; k++) {
+      const j = i + k;
+      const w = kernel[k + kernelR];
+      const v = j < 0 || j > DN ? (edge === "zero" ? 0 : values[j < 0 ? 0 : DN]) : values[j];
+      sum += v * w;
+      weight += w;
+    }
+    return sum / weight;
+  });
+  env = gaussian(env, "hold");
+
+  for (let i = 0; i <= DN; i++) {
+    const p = dense[i];
+    p.y = lerp(env[i], arrive[1], descentAt(p.x, p.z));
+  }
+  // Lift smoothly wherever the smoothed envelope is still too low.
+  for (let pass = 0; pass < 5; pass++) {
+    const deficit = dense.map((p, i) => {
+      const d = descentAt(p.x, p.z);
+      const required = Math.max(
+        ground[i] + FLY_CLEARANCE_M + 0.3,
+        lerp(ground[i] + minCruise, arrive[1], d) * (1 - d) + (ground[i] + FLY_CLEARANCE_M + 0.3) * d,
+      );
+      return i === DN ? 0 : Math.max(0, required - p.y);
+    });
+    if (!deficit.some((v) => v > 0.01)) break;
+    // Spread the deficit, then low-pass. The widening radius exceeds the filter overlap.
+    const spreadR = kernelR;
+    const wide: number[] = new Array(DN + 1);
+    const queue: number[] = [];
+    let head = 0, right = -1;
+    for (let i = 0; i <= DN; i++) {
+      while (right < Math.min(DN, i + spreadR)) {
+        right++;
+        while (queue.length > head && deficit[queue[queue.length - 1]] <= deficit[right]) queue.pop();
+        queue.push(right);
+      }
+      while (queue[head] < i - spreadR) head++;
+      wide[i] = deficit[queue[head]];
+    }
+    const smooth = gaussian(wide, "hold");
+    for (let i = 0; i < DN; i++) dense[i].y += smooth[i];
+  }
+  dense[DN] = { x: arrive[0], y: arrive[1], z: arrive[2] };
+  for (let i = 1; i <= DN; i++) {
+    const p = dense[i];
+    for (const o of nearby(p.x, p.z, 3)) {
+      if (Math.hypot(o.x - p.x, o.z - p.z) < o.r + 2.6 && p.y < o.top + 3.4 && !onLine.includes(o)) onLine.push(o);
+    }
+  }
+  const denseCum = polyLength(dense);
+  const L = denseCum[DN];
+  const cruise = dense[Math.floor(DN / 2)].y;
+
+  // Timing: 1.5 s smooth acceleration, steady cruise, then slow down to the speed of the green arc.
+  const seconds = tiny ? 3 : flyOutboundSeconds(lengthM);
+  const legFrames = Math.round(seconds * 60);
+  const legS = legFrames * H;
+  const arcS = FLY_ARC_S, settleS = FLY_SETTLE_S;
+  const holdS = arcS + settleS;
+  const outroS = 3;
+  const returnAt = legS + holdS;
+
+  const accS = Math.min(1.5, legS * 0.25);
+  const decS = Math.min(4.0, legS * 0.4);
+  const arcLength = (() => {
+    let l = 0;
+    let a = greenPoint(bestA, bestSide, 0);
+    for (let k = 1; k <= 48; k++) {
+      const b = greenPoint(bestA, bestSide, k / 48);
+      l += vlen(vsub(b, a)); a = b;
+    }
+    return l;
+  })();
+  const endSpeed = arcLength / arcS;
+  const weighted = 0.5 * accS + (legS - accS - decS) + 0.5 * decS;
+  const cruiseSpeed = Math.max(endSpeed, (L - endSpeed * 0.5 * decS) / weighted);
+  const speeds = new Array<number>(legFrames + 1).fill(0);
+  for (let i = 0; i <= legFrames; i++) {
+    const t = i * H;
+    let v = cruiseSpeed;
+    if (t < accS) v = cruiseSpeed * smoother(t / accS);
+    else if (t > legS - decS) v = lerp(cruiseSpeed, endSpeed, smoother((t - (legS - decS)) / decS));
+    speeds[i] = v;
+  }
+  const travel = [0];
+  for (let i = 1; i <= legFrames; i++) travel.push(travel[i - 1] + (speeds[i - 1] + speeds[i]) * 0.5 * H);
+
+  const iHold0 = legFrames;
+  const iArc1 = iHold0 + Math.round(arcS / H);
+  const iHold1 = iHold0 + Math.round(holdS / H);
+  const n = iHold1 + Math.round(outroS / H) + 1;
+  const pos: V3[] = new Array(n);
+  for (let i = 0; i <= iHold0; i++) {
+    const t = i * H;
+    const d = L * travel[i] / (travel[legFrames] || 1);
+    const p = arcAt(dense, denseCum, d);
+    // Climb independently so the camera is 8 m up soon after leaving the tee.
+    const climb = smoother(t / Math.min(FLY_CLIMB_S, legS * 0.6));
+    pos[i] = [p.x, lerp(start.py, p.y, climb), p.z];
+  }
+  pos[0] = [start.px, start.py, start.pz];
+  pos[iHold0] = [...arrive];
+  {
+    let progress = 0;
+    const rate = (t: number) => (1 / arcS) * lerp(1, 0.25, smoother((t - 1.4) / 2.0));
+    for (let i = iHold0 + 1; i <= iHold1; i++) {
+      const t0 = (i - 1 - iHold0) * H, t1 = (i - iHold0) * H;
+      progress += (rate(t0) + rate(t1)) * 0.5 * H;
+      pos[i] = greenAlong(bestA, bestSide, progress);
+    }
+  }
+
+  // ---- Smooth vertical flight in time ----------------------------------------------------
+  // The envelope above clears the ground. Filter it again in time, climb into it once, and
+  // descend once towards the green.
+  const timeFilter = (values: number[], sigmaS: number): number[] => {
+    // Three box filters approximate a Gaussian and run in linear time.
+    const radius = Math.max(1, Math.round(sigmaS * 60));
+    let cur = values;
+    const len = values.length;
+    for (let pass = 0; pass < 3; pass++) {
+      const prefix = new Array<number>(len + 2 * radius + 1);
+      prefix[0] = 0;
+      for (let j = -radius; j < len + radius; j++) {
+        const k = Math.max(0, Math.min(len - 1, j));
+        prefix[j + radius + 1] = prefix[j + radius] + cur[k];
+      }
+      const next = new Array<number>(len);
+      for (let i = 0; i < len; i++) next[i] = (prefix[i + 2 * radius + 1] - prefix[i]) / (2 * radius + 1);
+      cur = next;
+    }
+    return cur;
+  };
+  const liftSmooth = (values: number[], deficit: number[], sigmaS: number): number[] => {
+    const radius = Math.max(1, Math.round(sigmaS * 60)) * 3;
+    const len = deficit.length;
+    const wide = new Array<number>(len);
+    const deque = new Int32Array(len);
+    let head = 0, tail = 0, right = -1;
+    for (let i = 0; i < len; i++) {
+      while (right < Math.min(len - 1, i + radius)) {
+        right++;
+        while (tail > head && deficit[deque[tail - 1]] <= deficit[deque[right]]) tail--;
+        deque[tail++] = right;
+      }
+      while (tail > head && deque[head] < i - radius) head++;
+      wide[i] = deficit[deque[head]];
+    }
+    const add = timeFilter(wide, sigmaS);
+    return values.map((v, i) => v + add[i]);
+  };
+
+  let descentI = iHold0;
+  for (let i = 1; i <= iHold0; i++) {
+    if (Math.hypot(pos[i][0] - pinX, pos[i][2] - pinZ) <= 85) { descentI = i; break; }
+  }
+  const climbS = Math.min(FLY_CLIMB_S, legS * 0.6);
+  {
+    const surfaces = pos.slice(0, iHold0 + 1).map((q) => flySurface(g, q[0], q[2]));
+    const rawEnv = pos.slice(0, iHold0 + 1).map((_, i) => {
+      const d = L * travel[i] / (travel[legFrames] || 1);
+      let lo = 1, hi = DN;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (denseCum[m] < d) lo = m + 1; else hi = m; }
+      const k = clamp01((d - denseCum[lo - 1]) / ((denseCum[lo] - denseCum[lo - 1]) || 1));
+      return lerp(env[lo - 1], env[lo], k);
+    });
+    const td = tiny ? 0 : Math.max(0.5, descentI * H);
+    const candidates: number[][] = [];
+    const first = timeFilter(rawEnv, 0.4);
+    candidates.push(first);
+    candidates.push(timeFilter(rawEnv, 0.9));
+
+    // Broad cruise curves: a straight slope or a single gentle bend above the terrain.
+    const cruiseIdx: number[] = [];
+    for (let i = Math.min(iHold0, Math.ceil(climbS / H)); i <= Math.min(iHold0, descentI); i += 3) cruiseIdx.push(i);
+    if (descentI > 0) cruiseIdx.push(Math.min(iHold0, descentI));
+    const a0 = rawEnv[Math.min(iHold0, Math.round(climbS / H))];
+    const a1 = rawEnv[Math.min(iHold0, descentI)];
+    const trend = a1 - a0;
+    for (const curvature of [-12, 0, 12, 24]) {
+      for (const shift of [-16, -8, 0, 8, 16]) {
+        const slope = trend + shift;
+        const shape = (i: number) => {
+          const x = i * H / Math.max(1, td);
+          const xx = Math.min(x, 1.4);
+          return slope * xx + curvature * xx * xx;
+        };
+        let offset = -Infinity;
+        for (const i of cruiseIdx) offset = Math.max(offset, surfaces[i] + minCruise + 0.35 - shape(i));
+        if (!Number.isFinite(offset)) continue;
+        // Prefer the nominal cruise height, but allow a little lower if needed for smoothness.
+        const c = rawEnv.map((_, i) => offset + shape(i));
+        candidates.push(c);
+      }
+    }
+
+    const hiCruise = long ? 30 : 24;
+    let best: number[] = [], bestScore = Infinity;
+    const consider = (c: number[], startDescent: number, endEarlier: number) => {
+      const ys = new Array<number>(iHold0 + 1);
+      const finish = legS - endEarlier;
+      for (let i = 0; i <= iHold0; i++) {
+        const t = i * H;
+        const down = smoother((t - startDescent) / Math.max(0.4, finish - startDescent));
+        const cruisePart = lerp(c[i], arrive[1], down);
+        ys[i] = lerp(start.py, cruisePart, smoother(t / climbS));
+      }
+      ys[0] = start.py;
+      ys[iHold0] = arrive[1];
+
+      let score = 0, hits = 0, below = 0, within = 0, count = 0;
+      let cleared = false;
+      let maxA = 0;
+      for (let i = 1; i <= iHold0; i++) {
+        const t = i * H;
+        const clear = ys[i] - surfaces[i];
+        if (clear >= FLY_CLEARANCE_M + 0.15) cleared = true;
+        if ((cleared || t >= climbS) && clear < FLY_CLEARANCE_M + 0.15) hits++;
+        if (i < iHold0) maxA = Math.max(maxA, Math.abs(ys[i + 1] - 2 * ys[i] + ys[i - 1]) / (H * H));
+        if (t >= FLY_CLIMB_S && Math.hypot(pos[i][0] - pinX, pos[i][2] - pinZ) > 90 && i % 3 === 0) {
+          count++;
+          if (clear < minCruise - 0.5) below++;
+          if (clear >= minCruise - 0.5 && clear <= hiCruise + 0.5) within++;
+        }
+      }
+      if (count) {
+        if (below > count * 0.1) score += 30 + 100 * below / count;
+        if (!within) score += 60;
+      }
+      score += hits * 20 + Math.max(0, maxA - 24) * 12;
+      // Measure acceleration reversals on the smoothed vertical acceleration.
+      const prefix = new Array<number>(iHold0 + 1).fill(0);
+      for (let i = 1; i < iHold0; i++) prefix[i] = (ys[i + 1] - 2 * ys[i] + ys[i - 1]) / (H * H);
+      let signs = 0, last = 0, sum = 0;
+      for (let i = 1; i <= Math.min(iHold0 - 1, 10); i++) sum += prefix[i];
+      for (let i = 1; i < iHold0; i++) {
+        const add = i + 9, rem = i - 10;
+        if (i > 1) {
+          if (add < iHold0) sum += prefix[add];
+          if (rem >= 1) sum -= prefix[rem];
+        }
+        if (i % 3 !== 0) continue;
+        const lo = Math.max(1, i - 9), hi = Math.min(iHold0 - 1, i + 9);
+        const av = sum / Math.max(1, hi - lo + 1);
+        const sg = av > 1.5 ? 1 : av < -1.5 ? -1 : 0;
+        if (sg && sg !== last) { if (last) signs++; last = sg; }
+      }
+      score += Math.max(0, signs - 4) * 25;
+      score += Math.max(0, td - startDescent) * 2;
+      // Keep the cruise close to the requested height.
+      let excess = 0;
+      for (const i of cruiseIdx) excess += Math.max(0, c[i] - surfaces[i] - cruiseH);
+      score += excess / Math.max(1, cruiseIdx.length) * 0.15;
+      if (score < bestScore) { bestScore = score; best = ys; }
+    };
+
+    for (const c of candidates) {
+      consider(c, td, 0);
+      if (bestScore < 4) break;
+    }
+    if (bestScore >= 4 && !tiny) {
+      // Large drops need a longer, gentler descent.
+      const baseCandidates = candidates.slice(0, 2).concat(
+        [candidates.reduce((bestC, c) => {
+          const mid = Math.min(iHold0, descentI);
+          return c[mid] < bestC[mid] ? c : bestC;
+        }, candidates[0])]
+      );
+      for (const earlier of [0.75, 1.5, 2.25, 3]) {
+        for (const c of baseCandidates) consider(c, Math.max(climbS, td - earlier), 0);
+      }
+      if (bestScore >= 4) {
+        for (const earlier of [1.5, 3]) for (const c of candidates.slice(2)) consider(c, Math.max(climbS, td - earlier), 0);
+      }
+    }
+    for (let i = 1; i <= iHold0; i++) pos[i][1] = best[i];
+  }
+
+  // Return: leave the settled view and join the corridor back to the tee without retracing
+  // the green arc, which would reverse the camera.
+  const settled = pos[iHold1];
+  let joinI = DN - 1;
+  while (joinI > 0 && L - denseCum[joinI] < Math.min(45, L * 0.3)) joinI--;
+  const homePts: P3[] = [];
+  {
+    const join = dense[Math.max(0, joinI)];
+    const before = dense[Math.max(0, joinI - 2)], after = dense[Math.max(0, joinI)];
+    let dx = before.x - after.x, dz = before.z - after.z;
+    const dl = Math.hypot(dx, dz) || 1;
+    dx /= dl; dz /= dl;
+    const span = Math.hypot(join.x - settled[0], join.z - settled[2]) || 1;
+    const sx = (join.x - settled[0]) / span, sz = (join.z - settled[2]) / span;
+    const count = Math.max(4, Math.ceil(span / 2));
+    for (let k = 0; k < count; k++) {
+      const u = k / count, u2 = u * u, u3 = u2 * u;
+      const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u;
+      const h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+      homePts.push({
+        x: h00 * settled[0] + h10 * sx * span + h01 * join.x + h11 * dx * span,
+        y: 0,
+        z: h00 * settled[2] + h10 * sz * span + h01 * join.z + h11 * dz * span,
+      });
+    }
+    for (let i = Math.max(0, joinI); i >= 0; i--) homePts.push({ x: dense[i].x, y: 0, z: dense[i].z });
+  }
+  for (let pass = 0; pass < 12; pass++) {
+    const prev = homePts.map((q) => ({ ...q }));
+    for (let i = 1; i < homePts.length - 1; i++) {
+      homePts[i].x = (prev[i - 1].x + 2 * prev[i].x + prev[i + 1].x) / 4;
+      homePts[i].z = (prev[i - 1].z + 2 * prev[i].z + prev[i + 1].z) / 4;
+    }
+  }
+  const homeLine = makeLine(homePts);
+  for (let i = iHold1 + 1; i < n; i++) {
+    const u = clamp01((i - iHold1) / (n - 1 - iHold1));
+    const q = homeLine.at(homeLine.len * returnEase(u));
+    pos[i] = [q.x, 0, q.z];
+  }
+  pos[n - 1] = [start.px, start.py, start.pz];
+
+  // Return height: one rise from the green and one broad descent to the tee.
+  {
+    let high = Math.max(settled[1], start.py + 10);
+    for (let i = iHold1 + 1; i < n - 1; i++) {
+      const q = pos[i];
+      if (Math.hypot(q[0] - start.px, q[2] - start.pz) < FLY_TEE_RADIUS_M - 1) continue;
+      high = Math.max(high, flySurface(g, q[0], q[2]) + 11);
+    }
+    let landingY = start.py;
+    for (let i = iHold1 + 1; i < n - 1; i++) {
+      const q = pos[i];
+      const d = Math.hypot(q[0] - start.px, q[2] - start.pz);
+      if (d >= FLY_TEE_RADIUS_M - 1 && d <= FLY_TEE_RADIUS_M + 16)
+        landingY = Math.max(landingY, flySurface(g, q[0], q[2]) + FLY_CLEARANCE_M + 0.7);
+    }
+    landingY = Math.min(high, Math.max(landingY, Math.min(high, start.py + FLY_CLEARANCE_M)));
+
+    // Locate the last frame at which the camera is still outside the low landing area.
+    const rf = n - 1 - iHold1;
+    let innerI = rf - 1;
+    while (innerI > 0 && Math.hypot(pos[iHold1 + innerI][0] - start.px, pos[iHold1 + innerI][2] - start.pz) < FLY_TEE_RADIUS_M + 1) innerI--;
+    const innerU = Math.max(0.05, innerI / rf);
+    for (let k = 1; k < rf; k++) {
+      const u = k / rf;
+      // Rise and descend as one broad curve in time.
+      const riseEnd = Math.min(0.42, innerU * 0.55);
+      let y: number;
+      if (u < riseEnd) y = lerp(settled[1], high, smoother(u / riseEnd));
+      else if (u < innerU) y = lerp(high, landingY, smoother((u - riseEnd) / (innerU - riseEnd)));
+      else y = lerp(landingY, start.py, smoother((u - innerU) / Math.max(1e-6, 1 - innerU)));
+      pos[iHold1 + k][1] = y;
+    }
+    // If descending too early passes terrain, retain more height during the middle.
+    let maxDef = 0;
+    for (let k = 1; k <= innerI; k++) {
+      const q = pos[iHold1 + k];
+      maxDef = Math.max(maxDef, flySurface(g, q[0], q[2]) + FLY_CLEARANCE_M + 0.15 - q[1]);
+    }
+    if (maxDef > 0) {
+      // Increase clearance with a broad positive bump.
+      const rf2 = n - 1 - iHold1;
+      for (let pass = 0; pass < 8 && maxDef > 0.01; pass++) {
+        const ret = pos.slice(iHold1).map((q) => q[1]);
+        const def = ret.map((y, k) => {
+          if (k === 0 || k > innerI) return 0;
+          const q = pos[iHold1 + k];
+          return Math.max(0, flySurface(g, q[0], q[2]) + FLY_CLEARANCE_M + 0.25 - y);
+        });
+        const lifted = liftSmooth(ret, def, 0.12);
+        for (let k = 1; k < rf2; k++) {
+          const u = k / rf2;
+          const w = smoother(u / 0.12) * smoother((1 - u) / Math.max(0.03, (1 - innerU)));
+          pos[iHold1 + k][1] = ret[k] + (lifted[k] - ret[k]) * w;
+        }
+        maxDef = 0;
+        for (let k = 1; k <= innerI; k++) {
+          const q = pos[iHold1 + k];
+          maxDef = Math.max(maxDef, flySurface(g, q[0], q[2]) + FLY_CLEARANCE_M + 0.15 - q[1]);
+        }
+      }
+    }
+  }
+
+  // Correct any remaining outbound clearance deficit with a broad lift.
+  {
+    let cleared = iHold0;
+    for (let i = 1; i <= iHold0; i++) {
+      if (pos[i][1] >= flySurface(g, pos[i][0], pos[i][2]) + FLY_CLEARANCE_M + 0.2) { cleared = i; break; }
+    }
+    const front = pos.slice(0, iHold0 + 1).map((q) => q[1]);
+    const def = front.map((y, i) => {
+      if (i <= cleared || i === iHold0) return 0;
+      return Math.max(0, flySurface(g, pos[i][0], pos[i][2]) + FLY_CLEARANCE_M + 0.2 - y);
+    });
+    if (def.some((v) => v > 0)) {
+      const lifted = liftSmooth(front, def, 0.2);
+      for (let i = 1; i < iHold0; i++) {
+        const w = smoother((i - cleared) * H / 0.5) * smoother((iHold0 - i) * H / 0.5);
+        pos[i][1] = front[i] + Math.min(30, lifted[i] - front[i]) * w;
+      }
+    }
+  }
+
+  // Lens and view.
+  const aerialFov = flyVerticalFov(FLY_AERIAL_HFOV, asp);
+  const greenFov = flyVerticalFov(FLY_GREEN_HFOV, asp);
+  const fovs: number[] = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = i * H;
+    if (i <= iHold0) {
+      const p = pos[i];
+      const d = Math.hypot(p[0] - pinX, p[2] - pinZ);
+      const out = lerp(start.fov, aerialFov, smoother(t / 1.5));
+      // Distance can increase briefly at the start; fade the green lens in only near the end.
+      const toGreen = smoother((85 - d) / Math.max(1, 85 - arrivalR)) * smoother(t / Math.max(1.5, legS * 0.35));
+      fovs[i] = lerp(out, greenFov, toGreen);
+    } else if (i <= iHold1) fovs[i] = greenFov;
+    else fovs[i] = lerp(greenFov, start.fov, smoother((t - returnAt) / outroS));
+  }
+  const d0 = dirOf(start);
+  const raw: V3[] = new Array(n);
+  let along = centre.project(pos[0][0], pos[0][2]);
+  let lastYaw = Math.atan2(d0[2], d0[0]);
+  for (let i = 0; i <= iHold1; i++) {
+    const p = pos[i];
+    const t = i * H;
+    along = centre.project(p[0], p[2], Math.max(0, along - 12), Math.min(centre.len, along + 25));
+    const ahead = centre.at(Math.min(centre.len + 30, along + 55));
+    let yaw = Math.atan2(ahead.z - p[2], ahead.x - p[0]);
+    if (Math.hypot(ahead.z - p[2], ahead.x - p[0]) < 0.5) yaw = lastYaw;
+    lastYaw = yaw;
+    const d = Math.hypot(p[0] - pinX, p[2] - pinZ);
+    const pinYaw = Math.atan2(pinZ - p[2], pinX - p[0]);
+    const pinPitch = Math.atan2(pin[1] - p[1], Math.max(0.01, d));
+
+    // Find the distant skyline straight ahead and put it about a quarter down from the top.
+    const tanHalf = Math.tan(fovs[i] * Math.PI / 360);
+    let horizon = 0;
+    {
+      let maxA = -Infinity;
+      for (const reach of [120, 180, 260, 360, 480]) {
+        const x = p[0] + Math.cos(yaw) * reach, z = p[2] + Math.sin(yaw) * reach;
+        const a = Math.atan2(flySurface(g, x, z) - p[1], reach);
+        maxA = Math.max(maxA, a);
+      }
+      horizon = Math.max(-0.12, Math.min(0.12, maxA));
+    }
+    // 24 % of the frame above the distant ground leaves room for sky; trees and mountains take a little.
+    const skyPitch = horizon - Math.atan(0.52 * tanHalf);
+    const toPin = smoother((100 - d) / (100 - arrivalR));
+    const blend = tiny ? 1 : toPin;
+    const y1 = angleLerp(yaw, pinYaw, blend);
+    // Keep the aerial framing while turning towards the pin, then tilt down to the flag.
+    const tilt = tiny ? 1 : smoother((70 - d) / Math.max(1, 70 - arrivalR));
+    let pitch = lerp(skyPitch, pinPitch, i >= iHold0 ? 1 : tilt);
+    if (i >= iHold0) pitch = pinPitch;
+    const desired = yawPitch(i >= iHold0 ? pinYaw : y1, pitch);
+    raw[i] = slerpDir(d0, desired, smoother(t / 1.8));
+  }
+  // Returning: hold the green view briefly, then turn back to the player's view.
+  for (let i = iHold1 + 1; i < n; i++) {
+    const u = (i - iHold1) / (n - 1 - iHold1);
+    raw[i] = slerpDir(raw[iHold1], d0, smoother((u - 0.2) / 0.75));
+  }
+  let dirs = smoothDirs(raw, 0.22 / H, 2);
+  dirs[0] = d0;
+  dirs[n - 1] = d0;
+
+  fovs[0] = start.fov;
+  fovs[n - 1] = start.fov;
+
+  const track: Track = {
+    pos, dir: dirs, fov: fovs, h: H, begin: { ...start }, legS, end: { ...start },
+  };
+  return {
+    start: { ...start }, introS: legS, cruiseS: 0, holdS, outroS, ground: g, obstacles, track, pin,
+    returnAt, onLine, cruiseY: cruise, fadeEnd: false, legS, arcS, cruiseH, aspect: asp,
+  };
 }
 
 export function flyoverDuration(plan: FlyoverPlan): number {
@@ -1068,19 +1114,32 @@ export function startFlyoverState(plan: FlyoverPlan): FlyoverState {
 
 const FADE_HALF = 0.3;
 
-/** Skip: glide straight back to the starting view in 0.35 s. No fade through black. */
+/** Skip: blend directly from the current camera pose to the tee in 0.6–0.8 s. No rewind, no black fade. */
 export function skipFlyover(st: FlyoverState): void {
   if (st.done || st.ret || st.fadeAt !== null) return;
-  const here = flyoverPose(st);
-  const tr = st.plan.track;
-  const last = Math.min(tr.pos.length - 1, Math.round((st.plan.legS + st.plan.holdS) / tr.h));
-  let best = 0, bestD = Infinity;
-  for (let i = 0; i <= last; i++) {
-    const q = tr.pos[i];
-    const d = (q[0] - here.px) ** 2 + (q[1] - here.py) ** 2 + (q[2] - here.pz) ** 2;
-    if (d < bestD) { bestD = d; best = i; }
+  const here = { ...flyoverPose(st) };
+  const to = st.plan.start;
+  const g = st.plan.ground;
+  const distance = Math.hypot(to.px - here.px, to.pz - here.pz);
+  let high = Math.max(here.py, to.py + FLY_CLEARANCE_M);
+  let landingY = to.py;
+  const steps = Math.max(40, Math.ceil(distance / 2));
+  for (let k = 1; k < steps; k++) {
+    const u = k / steps;
+    const x = lerp(here.px, to.px, u), z = lerp(here.pz, to.pz, u);
+    const remaining = (1 - u) * distance;
+    if (remaining < FLY_TEE_RADIUS_M - 1) continue;
+    let required = flySurface(g, x, z) + FLY_CLEARANCE_M + 0.6;
+    for (const o of st.plan.obstacles) {
+      if (Math.abs(o.x - x) > o.r + 3 || Math.abs(o.z - z) > o.r + 3) continue;
+      if (Math.hypot(o.x - x, o.z - z) < o.r + 3) required = Math.max(required, o.top + 3.4);
+    }
+    high = Math.max(high, required);
+    if (remaining < 24) landingY = Math.max(landingY, flySurface(g, x, z) + FLY_CLEARANCE_M + 0.6);
   }
-  st.ret = { from: here, at: st.t, dur: 0.35, track: tr, fromT: best * tr.h };
+  landingY = Math.min(landingY, high);
+  const dur = lerp(0.6, 0.8, clamp01(distance / 400));
+  st.ret = { from: here, at: st.t, dur, arc: high, landingY };
 }
 
 export function advanceFlyover(st: FlyoverState, dt: number): void {
@@ -1108,10 +1167,37 @@ export function advanceFlyover(st: FlyoverState, dt: number): void {
 
 export function flyoverPose(st: FlyoverState): FlyPose {
   if (st.ret) {
-    const u = st.ret.dur > 0 ? (st.t - st.ret.at) / st.ret.dur : 1;
-    const k = 1 - smoother(u);
-    if (st.done || k <= 1e-4) return { ...st.plan.start };
-    return plannedPose(st.plan, st.ret.fromT * k);
+    const u = clamp01((st.t - st.ret.at) / st.ret.dur);
+    if (u <= 0) return { ...st.ret.from };
+    if (st.done || u >= 1) return { ...st.plan.start };
+    const e = smoother(u);
+    const from = st.ret.from, to = st.plan.start;
+    const px = lerp(from.px, to.px, e);
+    const pz = lerp(from.pz, to.pz, e);
+    const distance = Math.hypot(to.px - from.px, to.pz - from.pz);
+    const remaining = (1 - e) * distance;
+    const high = st.ret.arc;
+    let py: number;
+    if (distance < 20) {
+      py = lerp(from.py, to.py, e);
+    } else {
+      const upper = lerp(from.py, high, smoother(e / 0.3));
+      const outer = Math.min(100, distance * 0.5);
+      const inner = FLY_TEE_RADIUS_M;
+      if (remaining >= outer) py = upper;
+      else if (remaining >= inner) {
+        // Lower towards the tee while remaining above the clearance limit.
+py = lerp(st.ret.landingY, upper, smoother((remaining - inner) / (outer - inner)));
+      } else {
+        py = lerp(to.py, st.ret.landingY, smoother(remaining / inner));
+      }
+    }
+    const d = slerpDir(dirOf(from), dirOf(to), e);
+    return {
+      px, py, pz,
+      lx: px + d[0] * 60, ly: py + d[1] * 60, lz: pz + d[2] * 60,
+      fov: lerp(from.fov, to.fov, e),
+    };
   }
   if (st.fadeAt !== null) {
     if (st.fadeCut || st.t - st.fadeAt >= FADE_HALF - 1e-9) return { ...st.plan.start };

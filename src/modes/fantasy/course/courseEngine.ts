@@ -2528,6 +2528,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       x: top.x, y: top.y, behind: top.behind,
       baseX: base.x, baseY: base.y, baseBehind: base.behind,
       distText: fmt.distText, elevDir: fmt.elevDir, elevText: fmt.elevText,
+      flyCameraToPinM: this.flyover ? Math.hypot(pinX - this.camera.position.x, pinZ - this.camera.position.z) : undefined,
     });
   }
 
@@ -3669,6 +3670,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       this.field,
       { x: this.ballPos.x, z: this.ballPos.z },
       this.field.hole.distanceM,
+      this.camera.aspect,
     );
     this.flyover = startFlyoverState(plan);
     this.flyoverReturn = {
