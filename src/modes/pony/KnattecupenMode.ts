@@ -1,9 +1,8 @@
 import * as THREE from "three";
 import { L } from "../../i18n/index";
-import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
-import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
-import { buildFlowerBox, buildFlowerPlanterBox, buildPennantGarland, buildSpectatorStand, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
-import { buildSwedishCountryside } from "./swedishCountryside";
+import { AaaFxSystem } from "../shared/aaaVisuals";
+import { buildCosyRibbon, buildCosyWornPatch, buildCosyMeadowDressing, buildCosyLandscape, applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
+import { buildFlowerBox, buildFlowerPlanterBox, buildPennantGarland, buildWildflowerMeadow, createArenaSandMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -37,10 +36,7 @@ export class KnattecupenMode implements GameMode {
   readonly id = "knattecupen" as const;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 650);
-  private readonly aaa = createAaaSceneHandle(this.scene, "countryside-golden");
-  private atmosphere: AtmosphereHandle | null = null;
   private readonly fx = new AaaFxSystem(90);
-  private countryside: CountrysideHandle | null = null;
 
   private readonly assets: HorseAssets;
   private readonly audio: GameAudio;
@@ -80,11 +76,56 @@ export class KnattecupenMode implements GameMode {
     this.audio = audio;
     this.ctx = ctx;
     this.buildArena();
+    // Shared cosy horse look from Horse Forest Walk: woodland frame, bushes, flower clumps and animals.
+    {
+      const wood = buildCosyWoodland({
+        seed: 163,
+        minX: -150,
+        maxX: 150,
+        minZ: -220,
+        maxZ: 60,
+        spacing: 6.4,
+        keepOut: (x, z) => (x > -19 && x < 19 && z > -100 && z < 24),
+        animals: [{ kind: "rabbit", x: -21, z: -6, faceYaw: 1.2 }, { kind: "deer", x: 26, z: -40, faceYaw: -1.8 }],
+      });
+      this.scene.add(wood.group);
+      this.scene.add(
+        scatterCosyDetails({
+          seed: 213,
+          count: 120,
+          area: { minX: -60, maxX: 60, minZ: -130, maxZ: 30 },
+          keepOut: (x, z) => (x > -19 && x < 19 && z > -100 && z < 24),
+        }),
+      );
+      applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
+    this.scene.add(buildCosyFraming({ seed: 301, camX: 0, camZ: 12.2, side: 10.5, fenceReturns: true, hay: true }));
+    // Structural cosy landscape shared with Hopptavling: side banks, wooded hillside, foreground trees and canopy.
+    this.scene.add(buildCosyLandscape({ seed: 511, camZ: 11.3, sideX: 25, farHeight: 9.5 }).group);
+    // Sandy path winding around the outside of the jumps, from the left foreground to the right.
+    this.scene.add(buildCosyRibbon({
+      halfWidth: 0.95,
+      feather: 0.55,
+      points: [{ x: -7.4, z: 13 }, { x: -8.2, z: 7 }, { x: -7.6, z: 1 }, { x: -9.2, z: -6 }, { x: -12.5, z: -14 }, { x: -13.5, z: -24 }, { x: -11, z: -34 }, { x: -4, z: -41 }, { x: 5, z: -41 }, { x: 11.5, z: -34 }, { x: 13.5, z: -24 }, { x: 12.5, z: -14 }, { x: 9.2, z: -6 }, { x: 7.8, z: 1 }, { x: 8.4, z: 7 }, { x: 7.2, z: 13 }],
+    }));
+    for (const [px, pz, rx, rz] of [[-5.6, 5.5, 1.5, 1.0], [5.8, 4.5, 1.6, 1.1], [-6.2, -1, 1.4, 1.0], [6.0, -3, 1.5, 1.0]] as const) {
+      this.scene.add(buildCosyWornPatch(px, pz, rx, rz));
+    }
+    this.scene.add(buildCosyMeadowDressing({
+      seed: 612,
+      bushes: [[-10.4, 2.2, 1.5], [10.6, 1.6, 1.5], [-10.8, -4.5, 1.4], [10.8, -5.5, 1.4]],
+      hay: [[-5.8, 6.4], [5.6, 7.2]],
+      troughs: [[6.4, -8.5, 0.3]],
+      clover: [[-5.2, 9.2], [5.0, 9.6], [-6.4, 0.2], [6.8, -1.5]],
+      flowerAreas: [
+        { minX: -7.2, maxX: -4.6, minZ: -6, maxZ: 10, count: 7 },
+        { minX: 4.6, maxX: 7.2, minZ: -6, maxZ: 10, count: 7 },
+      ],
+    }));
+    }
   }
 
   private buildArena(): void {
     this.scene.background = new THREE.Color(0x88c9f8);
-    this.scene.fog = new THREE.Fog(0xd6e6dc, 320, 980);
 
     this.scene.add(new THREE.HemisphereLight(0xf6fbff, 0x4b873b, 1.15));
     const sun = new THREE.DirectionalLight(0xfff2d6, 1.5);
@@ -100,29 +141,14 @@ export class KnattecupenMode implements GameMode {
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     this.scene.add(sun);
-    this.atmosphere = createAtmosphere(this.scene, "sunny-countryside", { radius: 460, horizonY: -12 });
-    this.countryside = buildCountrysideBackdrop({
-      includeTrees: false,
-      radius: 56,
-    });
-    this.scene.add(
-      buildSwedishCountryside({
-        centerX: 0,
-        centerZ: -35,
-        flatRadius: 46,
-        lake: { x: 62, z: -112, rx: 38, rz: 18, rot: 0.25 },
-        frameTrees: 12,
-        shelter: { x: -50, z: -62, rot: 0.4 },
-        seed: 5,
-      }),
-    );
-    this.scene.add(this.countryside.group, this.fx.group);
+    this.scene.add(this.fx.group);
 
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(420, 420),
-      createPastureGroundMaterial(42, 42),
-    );
-    ground.rotation.x = -Math.PI / 2;
+    const ground = buildCosyGround({ size: 420, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "circle", x: 0, z: -24, r: 27, feather: 2.2, color: 0xefc27e }, { kind: "circle", x: 0, z: -24, r: 21, feather: 1.6, color: 0x7ed957 },
+      { kind: "path", halfWidth: 1.1, feather: 0.7, points: [{ x: -6, z: 22 }, { x: -9.5, z: 15 }, { x: -8, z: 9 }, { x: -10.5, z: 3 }, { x: -12, z: -4 }] },
+      { kind: "path", halfWidth: 0.75, feather: 0.6, points: [{ x: 8, z: 22 }, { x: 10, z: 15 }, { x: 8.5, z: 8 }, { x: 11, z: 2 }, { x: 12.5, z: -5 }] },
+      { kind: "circle", x: -13, z: 13, r: 2.0, feather: 1.0 },
+      { kind: "circle", x: 14, z: 12, r: 1.8, feather: 0.9 },
+      { kind: "circle", x: -4, z: 14, r: 1.3, feather: 0.7 }] });
     ground.position.set(0, 0, -35);
     ground.receiveShadow = true;
     this.scene.add(ground);
@@ -134,9 +160,10 @@ export class KnattecupenMode implements GameMode {
     lane.rotation.x = -Math.PI / 2;
     lane.position.set(0, 0.01, -36);
     lane.receiveShadow = true;
+    lane.visible = false; // sand is painted softly into the cosy ground instead
     this.scene.add(lane);
 
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xf7f5ef, roughness: 0.6 });
+    const railMat = cosyStd(COSY.fenceRail, 0.82);
     for (const side of [-1, 1]) {
       for (let z = 12; z >= -90; z -= 6) {
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.15, 0.16), railMat);
@@ -162,6 +189,7 @@ export class KnattecupenMode implements GameMode {
         maxZ: 12,
         excludeRect: { minX: -10.5, maxX: 10.5, minZ: -80, maxZ: 14 },
         seed: 71,
+        dropAboveZ: -1,
       }),
     );
 
@@ -178,9 +206,9 @@ export class KnattecupenMode implements GameMode {
         this.scene.add(box);
       }
     }
-    const leftStand = buildSpectatorStand({ length: 12, seed: 11, facing: 1 });
+    const leftStand = buildCosyStandFromOpts({ length: 12, seed: 11, facing: 1 });
     leftStand.position.set(-14.6, 0, -14);
-    const rightStand = buildSpectatorStand({ length: 12, seed: 23, facing: -1 });
+    const rightStand = buildCosyStandFromOpts({ length: 12, seed: 23, facing: -1 });
     rightStand.position.set(14.6, 0, -14);
     this.scene.add(leftStand, rightStand);
     this.scene.add(this.readyRing, this.tee, this.ball, this.trail.line);
@@ -193,7 +221,7 @@ export class KnattecupenMode implements GameMode {
     }
     this.obstacles = [];
 
-    const postMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+    const postMat = new THREE.MeshStandardMaterial({ color: 0xff7ac3, roughness: 0.5 }); // low colourful kids posts
     const redMat = new THREE.MeshStandardMaterial({ color: 0xe03d34, roughness: 0.45 });
     const blueMat = new THREE.MeshStandardMaterial({ color: 0x2f79d8, roughness: 0.45 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xf4c542, roughness: 0.4 });
@@ -322,7 +350,7 @@ export class KnattecupenMode implements GameMode {
     this.trail.clear();
 
     if (this.horse) {
-      this.horse.position.set(obs.x - 1.6, 0, teeZ + 0.6);
+      this.horse.position.set(obs.x - 2.3, 0, teeZ - 2.2); // fully visible above the bottom HUD
       this.horse.root.position.copy(this.horse.position);
       this.horse.root.rotation.y = Math.atan2(obs.x - this.horse.position.x, obs.z - this.horse.position.z);
       this.horse.play("Idle");
@@ -420,7 +448,6 @@ export class KnattecupenMode implements GameMode {
   }
 
   update(dt: number): void {
-    this.countryside?.update(dt);
     this.fx.update(dt);
     this.horse?.update(dt);
 
@@ -517,7 +544,7 @@ export class KnattecupenMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
-    this.aaa.ensure(renderer);
+    cosyRender(renderer, this.scene);
     renderer.render(this.scene, this.camera);
   }
 
@@ -527,11 +554,13 @@ export class KnattecupenMode implements GameMode {
   }
 
   dispose(): void {
-    this.atmosphere?.dispose();
-    this.atmosphere = null;
-    this.aaa.dispose();
     this.fx.dispose();
     this.trail.dispose();
     disposeObject3D(this.scene);
   }
+}
+
+/** Cosy wooden stand using the old spectator-stand call shape. */
+function buildCosyStandFromOpts(opts: { length?: number; seed?: number; facing?: 1 | -1 } = {}): THREE.Group {
+  return buildCosyStand(Math.min(opts.length ?? 9, 9), opts.facing ?? -1);
 }

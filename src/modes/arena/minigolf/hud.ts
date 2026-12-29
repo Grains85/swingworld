@@ -2,6 +2,8 @@
 import { L, getLocale } from "../../../i18n/index";
 import { HOLES } from "./holes";
 import { parText, toPar, total, type Round } from "./round";
+import type { Hole } from "./physics";
+import type { CourseId } from "./sunshine";
 
 export type HudPlayer = { name: string; color: string; level: string };
 
@@ -9,6 +11,9 @@ const CSS = `
 .mg-hud { position: fixed; inset: 0; z-index: 11; pointer-events: none; font-family: inherit; color: #fff; --mg: clamp(8.5px, 0.92vw, 18px); }
 .mg-plate { position: absolute; left: calc(var(--mg) * 1.4); bottom: calc(var(--mg) * 1.4); width: calc(var(--mg) * 35); border-radius: calc(var(--mg) * 0.9); overflow: hidden;
   background: linear-gradient(180deg, rgba(20, 44, 34, 0.93), rgba(10, 24, 20, 0.95)); box-shadow: 0 calc(var(--mg) * 0.5) calc(var(--mg) * 2) rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(255, 233, 176, 0.3); }
+.mg-courses { display: flex; gap: calc(var(--mg) * 0.4); padding: calc(var(--mg) * 0.5) calc(var(--mg) * 1) 0; }
+.mg-courses button { all: unset; pointer-events: auto; cursor: pointer; flex: 1; text-align: center; padding: calc(var(--mg) * 0.5) 0; border-radius: 0.45em; font-size: calc(var(--mg) * 1.3); font-weight: 900; color: #fff; background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
+.mg-courses button.now { background: #ffc93f; color: #3a1d06; }
 .mg-top { display: flex; align-items: center; gap: calc(var(--mg) * 0.9); padding: calc(var(--mg) * 0.8) calc(var(--mg) * 1); }
 .mg-no { flex: none; width: calc(var(--mg) * 3.5); height: calc(var(--mg) * 3.5); display: grid; place-items: center; border-radius: 50%; font-size: calc(var(--mg) * 2.1); font-weight: 900; color: #3a1d06;
   background: radial-gradient(circle at 35% 28%, #fff4c4, #ffc93f 60%, #ee9d1c); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
@@ -56,6 +61,11 @@ const CSS = `
 .mg-rank i { min-width: 2.4em; font-style: normal; text-align: right; font-weight: 700; color: #cfe6d6; }
 .mg-rank strong { min-width: 1.6em; text-align: right; font-size: 1.35em; font-weight: 900; }
 .mg-result p { margin: calc(var(--mg) * 1.2) 0 0; font-size: calc(var(--mg) * 1.5); font-weight: 800; color: #ffe1a0; }
+.mg-actions { display: flex; gap: calc(var(--mg) * 0.8); margin-top: calc(var(--mg) * 1.4); }
+.mg-actions button { all: unset; box-sizing: border-box; flex: 1; pointer-events: auto; cursor: pointer; text-align: center; padding: calc(var(--mg) * 0.9) calc(var(--mg) * 1.1); border-radius: calc(var(--mg) * 0.7); background: #fff; color: #123a2c; font-size: calc(var(--mg) * 1.55); font-weight: 900; white-space: nowrap; }
+.mg-actions button small { display: block; font-size: 0.7em; font-weight: 700; margin-top: 0.2em; }
+.mg-actions button[data-result="again"] { background: #ffc93f; color: #3a1d06; }
+.mg-actions button:hover, .mg-actions button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; filter: brightness(1.08); }
 /* the course keeps its own card and turns: the shared frame's list and banner stand back */
 [data-mode="mini-golf"] .gf-players, [data-mode="mini-golf"] .gf-turn { display: none; }
 [data-theme="arena"][data-mode="mini-golf"] .hint { top: 14px; bottom: auto; padding: 9px 22px; border-radius: 999px; font-size: clamp(14px, 1.35vw, 26px); font-weight: 800; max-width: 50vw; }
@@ -74,8 +84,10 @@ export class MiniGolfHud {
   private plate: HTMLElement;
   private callEl: HTMLElement;
   private result: HTMLElement;
+  holes: readonly Hole[] = HOLES;
+  course: CourseId = "classic";
 
-  constructor(hooks: { onHole: (i: number) => void; onLevel: (seat: number) => void }) {
+  constructor(hooks: { onHole: (i: number) => void; onLevel: (seat: number) => void; onCourse: (c: CourseId) => void; onAgain: () => void }) {
     this.style.textContent = CSS;
     this.root.className = "mg-hud";
     this.root.innerHTML = '<div class="mg-plate"></div><div class="mg-call"></div><div class="mg-result"></div>';
@@ -86,6 +98,15 @@ export class MiniGolfHud {
       e.stopPropagation();
       if (el.dataset.hole) hooks.onHole(Number(el.dataset.hole));
       if (el.dataset.level) hooks.onLevel(Number(el.dataset.level));
+      if (el.dataset.course) hooks.onCourse(el.dataset.course === "sunshine" ? "sunshine" : "classic");
+    });
+    for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup"]) this.result.addEventListener(type, (e) => e.stopPropagation());
+    this.result.addEventListener("click", (e) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>("button");
+      e.stopPropagation();
+      if (!el || !this.result.classList.contains("show")) return;
+      if (el.dataset.result === "again") hooks.onAgain();
+      if (el.dataset.result === "switch") hooks.onCourse(this.course === "sunshine" ? "classic" : "sunshine");
     });
   }
 
@@ -100,12 +121,13 @@ export class MiniGolfHud {
   }
 
   render(round: Round, players: HudPlayer[], distM?: number): void {
-    const hole = HOLES[round.hole];
+    const holes = this.holes;
+    const hole = holes[round.hole];
     const sv = getLocale() === "sv" ? 0 : 1;
-    const pars = HOLES.map((h) => h.par);
+    const pars = holes.map((h) => h.par);
     const lines = players
       .map((p, i) => {
-        const cells = HOLES.map((h, k) => {
+        const cells = holes.map((h, k) => {
           const s = round.card[i][k];
           if (k === round.hole && !round.seats[i].done) return `<td class="live">${round.seats[i].strokes || "·"}</td>`;
           return s ? `<td><span class="${s === 1 ? "ace" : s < h.par ? "under" : s > h.par ? "over" : ""}">${s}</span></td>` : "<td></td>";
@@ -115,9 +137,11 @@ export class MiniGolfHud {
       })
       .join("");
     const distHtml = distM !== undefined ? `<div class="mg-dist">${L("KVAR", "LEFT")}<b>${distM.toFixed(1)} m</b></div>` : "";
+    const tab = (id: CourseId, label: string) => `<button type="button" data-course="${id}" class="${this.course === id ? "now" : ""}">${label}</button>`;
     this.plate.innerHTML =
+      `<div class="mg-courses">${tab("classic", L("Klassiska banan", "Classic course"))}${tab("sunshine", L("Solskensparken", "Sunshine Park"))}</div>` +
       `<div class="mg-top"><div class="mg-no">${round.hole + 1}</div><div class="mg-name">${hole.name[sv]}</div>${distHtml}<div class="mg-par">PAR<b>${hole.par}</b></div></div>` +
-      `<table class="mg-card"><thead><tr><th>${L("Hål", "Hole")}</th>${HOLES.map((h, i) => `<th class="${i === round.hole ? "now" : ""}"><button type="button" data-hole="${i}" title="${h.name[sv]}">${i + 1}</button></th>`).join("")}<th>${L("Summa", "Total")}</th></tr></thead><tbody>${lines}</tbody></table>`;
+      `<table class="mg-card"><thead><tr><th>${L("Hål", "Hole")}</th>${holes.map((h, i) => `<th class="${i === round.hole ? "now" : ""}"><button type="button" data-hole="${i}" title="${h.name[sv]}">${i + 1}</button></th>`).join("")}<th>${L("Summa", "Total")}</th></tr></thead><tbody>${lines}</tbody></table>`;
   }
 
   call(text: string, tone: "good" | "great" | "miss" = "good", sub = ""): void {
@@ -133,12 +157,16 @@ export class MiniGolfHud {
   }
 
   showResult(title: string, round: Round, players: HudPlayer[], foot: string): void {
-    const pars = HOLES.map((h) => h.par);
+    const pars = this.holes.map((h) => h.par);
     const order = players.map((p, i) => ({ p, s: total(round.card[i]), par: toPar(round.card[i], pars) })).sort((a, b) => a.s - b.s);
     this.result.innerHTML =
       `<h2>${esc(title)}</h2>` +
       order.map((o) => `<div class="mg-rank${players.length > 1 && o.s === order[0].s ? " win" : ""}"><span class="mg-dot" style="background:${o.p.color}"></span><b>${esc(o.p.name)}</b><i>${parText(o.par)}</i><strong>${o.s}</strong></div>`).join("") +
-      `<p>${esc(foot)}</p>`;
+      `<p>${esc(foot)}</p>` +
+      '<div class="mg-actions">' +
+      '<button type="button" data-result="again">' + L("Börja om", "Start again") + '</button>' +
+      '<button type="button" data-result="switch">' + L("Byt bana", "Switch course") + '<small>' + (this.course === "sunshine" ? L("Klassiska banan", "Classic course") : L("Solskensparken", "Sunshine Park")) + '</small></button>' +
+      '</div>';
     this.callEl.className = "mg-call";
     this.result.className = "mg-result show";
   }
