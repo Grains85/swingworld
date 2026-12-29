@@ -196,9 +196,13 @@ function stampFarMountainChain(
         const blend = smoothstep((-z - 90) / 65);
         return apronWater ? -2.0 : (fbm2D(x * 0.02, z * 0.02, seed + 3, 2) * 8 * blend - 1.5);
       }
-      const r1 = Math.exp(-Math.pow((z + 195) / 42, 2)) * (24 + fbm2D(x * 0.011, z * 0.011, seed + 11, 3) * 32);
-      const r2 = Math.exp(-Math.pow((z + 295) / 52, 2)) * (40 + fbm2D(x * 0.0085, z * 0.0085, seed + 37, 3) * 48);
-      const r3 = Math.exp(-Math.pow((z + 390) / 55, 2)) * (52 + fbm2D(x * 0.007, z * 0.007, seed + 71, 3) * 48);
+      // Dramatic jagged alpine ridge silhouettes with deep valley notches (NEVER a flat horizontal grey wall!)
+      const jag1 = Math.pow(Math.abs(Math.sin(x * 0.018 + seed * 0.3)), 1.6);
+      const jag2 = Math.pow(Math.abs(Math.sin(x * 0.012 - seed * 0.5 + 1.1)), 1.5);
+      const jag3 = Math.pow(Math.abs(Math.sin(x * 0.009 + seed * 0.7 + 2.2)), 1.4);
+      const r1 = Math.exp(-Math.pow((z + 195) / 38, 2)) * (10 + jag1 * 48 + fbm2D(x * 0.013, z * 0.013, seed + 11, 3) * 28);
+      const r2 = Math.exp(-Math.pow((z + 295) / 48, 2)) * (16 + jag2 * 76 + fbm2D(x * 0.009, z * 0.009, seed + 37, 3) * 36);
+      const r3 = Math.exp(-Math.pow((z + 390) / 52, 2)) * (24 + jag3 * 92 + fbm2D(x * 0.007, z * 0.007, seed + 71, 3) * 40);
       const hx = (x - peakX) / 74, hz = (z - peakZ) / 64;
       const hd = Math.hypot(hx > 0 ? hx * 1.2 : hx * 0.85, hz);
       const hero = hd < 1.25 ? peakH * Math.pow(Math.max(0, 1 - hd / 1.25), 1.4) : 0;
