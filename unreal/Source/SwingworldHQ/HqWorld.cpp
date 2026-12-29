@@ -389,7 +389,8 @@ void AHqWorld::Hear(const FString& Text)
 		const FString File = O->GetStringField(TEXT("file"));
 		if (!File.IsEmpty())
 		{
-			FScreenshotRequest::RequestScreenshot(File, false, false);
+			UE_LOG(LogTemp, Display, TEXT("[HQ_FPS] hole=%s fps=%.1f frameMs=%.2f"), *Hole.Key, 1000.f / FMath::Max(0.1f, GHqFrameMsEma), GHqFrameMsEma);
+		FScreenshotRequest::RequestScreenshot(File, false, false);
 			UE_LOG(LogHq, Display, TEXT("WS Screenshot requested: %s"), *File);
 		}
 	}
@@ -9022,8 +9023,10 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 // The picture
 // ---------------------------------------------------------------------------
 
+static float GHqFrameMsEma = 16.6f;
 void AHqWorld::Tick(float DeltaSeconds)
 {
+	if (DeltaSeconds > 0.0005f && DeltaSeconds < 0.25f) GHqFrameMsEma = GHqFrameMsEma * 0.90f + (DeltaSeconds * 1000.f) * 0.10f;
 	Super::Tick(DeltaSeconds);
 	const double Now = FPlatformTime::Seconds();
 	UpdateSplash(Now);
