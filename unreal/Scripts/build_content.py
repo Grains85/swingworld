@@ -1744,13 +1744,13 @@ return float3(sw * v * v, cos(Time * 1.5 + phase) * 3.2 * v * v, 0.0);
         "Uv": (r_uv, ""),
         "Wp": (r_wp, ""),
     }, 3, 240), P.MP_WORLD_POSITION_OFFSET)
-    done(reed)
+    done(reed, *PLANT)
 
     cattail = material("M_Cattail")
     plug(node(cattail, unreal.MaterialExpressionConstant3Vector, -400, -80, constant=unreal.LinearColor(0.085, 0.038, 0.018, 1.0)), P.MP_BASE_COLOR)
     number(cattail, 0.94, P.MP_ROUGHNESS, 40)
     number(cattail, 0.12, P.MP_SPECULAR, 100)
-    done(cattail)
+    done(cattail, *PLANT)
 
     # Drifting sunlit autumn leaves (GPU swirling breeze motion + warm backlit SSS)
     fleaf = material("M_FallingLeaf", shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE, two_sided=True)
