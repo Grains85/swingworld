@@ -968,7 +968,7 @@ export class CourseField {
       const ahead = teeDx * Math.sin(this.teeHeading) - teeDz * Math.cos(this.teeHeading);
       if (ahead > 0) {
         const aside = Math.abs(teeDx * Math.cos(this.teeHeading) + teeDz * Math.sin(this.teeHeading));
-        const dropSlope = Math.min(0, (this.hole.greenElevation - this.hole.teeElevation) / Math.max(90, this.totalLength));
+        const dropSlope = Math.min(0, (this.hole.greenElevation - this.hole.teeElevation) / Math.max(90, this.hole.distanceM));
         const slopeTerm = dropSlope < -0.025 ? Math.max(-0.34, dropSlope * 2.4) : 0.03;
         const cap = this.hole.teeElevation - 0.35 + ahead * slopeTerm;
         const startFade = smoothstep(2.2, 6.5, ahead);
