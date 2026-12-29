@@ -1353,6 +1353,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private hqMovedQueue: number[] = [];
   private hqMovedLast = new Map<number, string>();
   private hqMovedKey: string | null = null;
+  private hqHoleBuiltOnce = false;
   private hqKingWasSquashed = false;
   private hqCrownWasHidden = false;
 
@@ -1486,7 +1487,18 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const removed = this.hqRemovedQueue.length > 0 ? this.hqRemovedQueue.splice(0, 600) : undefined;
     // A new hole key makes Unreal rebuild every voxel instance, so re-send all chapter transforms.
     const hqKeyNow = this.hqKey();
-    if (hqKeyNow !== this.hqMovedKey) { this.hqMovedKey = hqKeyNow; this.hqMovedLast.clear(); }
+    if (hqKeyNow !== this.hqMovedKey) {
+      this.hqMovedKey = hqKeyNow;
+      this.hqMovedLast.clear();
+      // A new hole key rebuilds every voxel instance from the packet, which still holds voxels
+      // destroyed or removed by completed quest steps (gate doors after the bell, bridge barricade,
+      // TNT charges, crystals, king). Re-send those removals so finished steps stay finished.
+      if (this.hqHoleBuiltOnce) {
+        const V = this.spec.voxels;
+        for (let vi = 0; vi < V.length; vi++) if (!V[vi].alive && !this.hqRemovedQueue.includes(vi)) this.hqRemovedQueue.push(vi);
+      }
+      this.hqHoleBuiltOnce = true;
+    }
     this.syncChapterHq();
     const moved = this.hqMovedQueue.length > 0 ? this.hqMovedQueue.splice(0, 8 * 12000) : undefined;
     const explosions =

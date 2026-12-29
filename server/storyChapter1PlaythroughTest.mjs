@@ -26,6 +26,28 @@ function shoot(mode, x, z, speed = 0.74, loft = 0.14) {
   for (let f = 0; f < 60 * 20; f++) { mode.update(1 / 60); if (mode.phase === "ready" || mode.phase === "stageClear") return; }
   assert.fail("shot did not settle");
 }
+// Unreal rebuilds every voxel instance when the hole key changes (stage advance). Completed quest
+// steps must be re-applied: collect what the HQ frames remove, per hole key.
+function hqRemovedByKey(mode, frames = 8) {
+  const out = new Map();
+  for (let f = 0; f < frames; f++) {
+    mode.update(1 / 60);
+    const fr = mode.hqFrame();
+    const key = mode.hqKey();
+    if (!out.has(key)) out.set(key, new Set());
+    for (const i of fr.voxel?.removed ?? fr.removed ?? []) out.get(key).add(i);
+  }
+  return out;
+}
+function assertRemovedAfterKeyChange(mode, tag, profile) {
+  const idx = mode.spec.voxels.map((v, i) => (v.tag === tag ? i : -1)).filter((i) => i >= 0);
+  assert(idx.length > 0, tag + " exists");
+  assert(idx.every((i) => !mode.spec.voxels[i].alive), profile + " " + tag + " removed in game state");
+  const byKey = hqRemovedByKey(mode);
+  const sent = new Set([...byKey.values()].flatMap((s) => [...s]));
+  const missing = idx.filter((i) => !sent.has(i));
+  assert.equal(missing.length, 0, profile + " " + tag + " stays removed in Unreal after stage change (" + missing.length + " of " + idx.length + " not re-sent)");
+}
 function travel(mode, next) {
   assert.equal(mode.phase, "stageClear");
   for (let f = 0; f < 60 * 8 && mode.stageIndex !== next; f++) mode.update(1 / 60);
@@ -60,7 +82,11 @@ for (const profile of ["adult", "kids"]) {
   }
   assert.equal(mode.storyQuestProgress.region1.bellRung, true, profile + " village bell");
   counts.push(n);
+  hqRemovedByKey(mode, 4); // drain the removals sent while still at the village
+  const keyBefore = mode.hqKey();
   const t1 = travel(mode, 1);
+  assert.notEqual(mode.hqKey(), keyBefore, profile + " stage change gives a new hole key");
+  assertRemovedAfterKeyChange(mode, "p1-gate", profile);
   // bridge
   n = 0;
   for (const tgt of [T.tntLeft, T.tntRight, T.tntLeft, T.tntRight, T.tntLeft, T.tntRight]) {
@@ -74,7 +100,9 @@ for (const profile of ["adult", "kids"]) {
   assert.equal(resumed.storyQuestProgress.region1.bellRung, true, profile + " resume keeps village");
   assert(resumed.storyQuestProgress.region1.tntLeft && resumed.storyQuestProgress.region1.tntRight, profile + " resume keeps bridge");
   resumed.dispose();
+  hqRemovedByKey(mode, 4);
   const t2 = travel(mode, 2);
+  assertRemovedAfterKeyChange(mode, "p2-barricade", profile);
   // castle
   n = 0;
   for (const tgt of [T.crystalLeft, T.crystalRight]) { if (mode.phase === "stageClear") break; shoot(mode, tgt.x, tgt.z, 0.72, 0.14); n++; }
