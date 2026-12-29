@@ -83,6 +83,9 @@ struct FHqVoxelDebris
 	bool bSettled = false;
 	int32 Bounces = 0;
 	bool bBarrel = false;
+	int32 TrackId = -1;   // stable id for logging one fixed piece
+	int32 Region = 0;     // 0 front/low, 1 roof, 2 turret/chimney
+	float Birth = 0.f;    // blast clock when launched
 };
 
 struct FHqVoxelShockwave
@@ -161,6 +164,13 @@ private:
 	int32 LaunchedBlocks = 0;
 	FVector3f BlastTarget = FVector3f(0.f, 3.2f, -46.2f);
 	bool bCollapseDone = false;
+	int32 NextTrackId = 0;
+	int32 TrackIds[3] = { -1, -1, -1 };
+	FVector LodgeCenterU = FVector::ZeroVector;
+	bool bLodgeFxSpawned = false;
+	// Lodge blast effects: flash, fireball, sparks, smoke, dust, crater (voxel cubes)
+	UInstancedStaticMeshComponent* FxISM[6] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+	TArray<FHqVoxelDebris> Fx; // Region: 0 flash, 1 fire, 2 spark, 3 smoke, 4 dust, 5 crater
 
 	bool bActive = false;
 	FVector DefaultCamPos = FVector(-1250.0, 0.0, 620.0);
