@@ -701,7 +701,8 @@ function buildHeroStructures(vol: VoxelVolume): void {
   const brZ = -150;
   const brY = 8.0;
   // Grand 3-arch medieval stone bridge spanning z = -164..-136
-  vol.fillMasonryBox(brX - 5.2, brY - 1.2, brZ - 14.0, brX + 5.2, brY, brZ + 14.0, PAL_MASONRY, 10);
+  vol.fillMasonryBox(brX - 5.4, brY - 1.2, brZ - 14.5, brX + 5.4, brY - 0.3, brZ + 14.5, PAL_MASONRY, 10);
+  vol.fillWorldBox(brX - 4.5, brY - 0.3, brZ - 14.2, brX + 4.5, brY + 0.15, brZ + 14.2, 0xdda451, CHUNK_MAT_OPAQUE, 8);
   // Stone piers descending into the river bed
   for (const pz of [-162, -155, -145, -138]) {
     vol.fillMasonryBox(brX - 5.6, WATER_LEVEL - 3.0, pz - 1.4, brX + 5.6, brY - 0.8, pz + 1.4, PAL_STONE, 10);
@@ -728,34 +729,47 @@ function buildHeroStructures(vol: VoxelVolume): void {
   buildRiverBoat(vol, 55, -74, false);
   buildRiverBoat(vol, -6, -145, true);
 
-  // Towering 52m Waterfall Cascade at (-56, -168) — gleaming white & turquoise, visible right from Tee 1!
-  const wfX = -56;
-  const wfZ = -168;
-  // Massive solid stone cliff backing the waterfall (extends far left so zero sky gap ever shows)
-  vol.fillMasonryBox(wfX - 32, 0.0, wfZ - 18, wfX + 22, 68.0, wfZ - 3.5, PAL_CLIFF, 14);
-  // Wet rocky cliff flanks & protruding ledges breaking the cascade naturally
-  vol.fillMasonryBox(wfX - 24, 0.0, wfZ - 8.0, wfX - 7.5, 58.0, wfZ + 2.5, PAL_CLIFF, 14);
-  vol.fillMasonryBox(wfX + 7.5, 0.0, wfZ - 8.0, wfX + 20, 54.0, wfZ + 2.5, PAL_CLIFF, 14);
-  vol.fillMasonryBox(wfX - 9.0, 22.0, wfZ - 4.0, wfX - 4.2, 26.0, wfZ + 1.5, PAL_CLIFF, 14);
-  vol.fillMasonryBox(wfX + 3.8, 36.0, wfZ - 4.0, wfX + 9.0, 40.0, wfZ + 1.5, PAL_CLIFF, 14);
-  // Towering 62m cascading waterfall with VERTICAL whitewater ribbons & turbulent spray (no horizontal stripes!)
-  for (let wx = wfX - 7.5; wx <= wfX + 7.5; wx += 1.0) {
+  // Sunlit Emerald Falls — mossy receding terraced cliff + 22m split turquoise waterfall (Astra 9.5 recipe!)
+  const wfX = -56; const wfZ = -168;
+  const PAL_WARM_CLIFF = [0xa89d80, 0x998e72, 0xb5aa8d, 0x8a826c] as const;
+  const PAL_MOSS = [0x76b83c, 0x88cc46, 0x62a432, 0x91d943] as const;
+  // 3 receding asymmetric warm-stone terraces topped with lush emerald moss & grass shelves (opens 22%+ blue sky!)
+  vol.fillMasonryBox(wfX - 30, 0.0, wfZ - 20, wfX + 24, 24.0, wfZ - 4.0, PAL_WARM_CLIFF, 12);
+  vol.fillMasonryBox(wfX - 30, 24.0, wfZ - 20, wfX + 24, 26.0, wfZ - 3.5, PAL_MOSS, 10);
+  vol.fillMasonryBox(wfX - 26, 25.0, wfZ - 22, wfX + 18, 42.0, wfZ - 7.5, PAL_WARM_CLIFF, 12);
+  vol.fillMasonryBox(wfX - 26, 42.0, wfZ - 22, wfX + 18, 44.0, wfZ - 7.0, PAL_MOSS, 10);
+  vol.fillMasonryBox(wfX - 18, 43.0, wfZ - 24, wfX + 10, 56.0, wfZ - 11.0, PAL_WARM_CLIFF, 12);
+  vol.fillMasonryBox(wfX - 18, 56.0, wfZ - 24, wfX + 10, 58.5, wfZ - 10.5, PAL_MOSS, 10);
+  // Moss-draped rock outcrop dividing 70% main curtain from 30% secondary cascade!
+  vol.fillMasonryBox(wfX + 3.5, 4.0, wfZ - 9.0, wfX + 7.5, 38.0, wfZ - 1.5, PAL_WARM_CLIFF, 10);
+  vol.fillMasonryBox(wfX + 3.2, 37.5, wfZ - 9.2, wfX + 7.8, 40.5, wfZ - 1.2, PAL_MOSS, 10);
+  // 70% Main Turquoise Curtain (14m wide -> widening to 17m at plunge pool, stepped drops!)
+  for (let wx = wfX - 10.5; wx <= wfX + 3.5; wx += 1.0) {
     const streamPhase = Math.sin(wx * 0.85) * 0.5 + Math.cos(wx * 1.9) * 0.35;
-    for (let wy = 3.0; wy <= 64.0; wy += 1.0) {
+    for (let wy = 3.0; wy <= 56.0; wy += 1.0) {
       const n = noise2D(wx * 0.42, wy * 0.09);
-      const edgeFoam = Math.abs(wx - wfX) > 6.2;
-      const crestFoam = wy > 61.5 || wy < 6.5;
-      const verticalStreak = (n + streamPhase * 0.28) > 0.64;
-      const col = (crestFoam || edgeFoam || verticalStreak) ? 0xf0fbff : (n > 0.45 ? 0x3ecbf5 : 0x1ba2d8);
-      const zFront = wfZ - 3.0 + (wy < 22 ? (22 - wy) * 0.14 : 0) + (verticalStreak ? 0.4 : 0);
-      vol.fillWorldBox(wx, wy, zFront - 1.1, wx + 1.05, wy + 1.05, zFront + 1.1, col, CHUNK_MAT_WATER, 8);
+      const edgeFoam = wx < wfX - 9.0 || wx > wfX + 2.2;
+      const stepFoam = wy > 53.5 || wy < 7.0 || (wy > 37 && wy < 40) || (wy > 19 && wy < 22);
+      const verticalStreak = (n + streamPhase * 0.28) > 0.62;
+      const col = (stepFoam || edgeFoam || verticalStreak) ? 0xe8fdff : (n > 0.44 ? 0x61e3ef : 0x25d6c2);
+      const zFront = wfZ - 10.0 + (wy < 42 ? 3.5 : 0) + (wy < 24 ? 3.5 : 0) + (wy < 14 ? (14 - wy) * 0.16 : 0);
+      vol.fillWorldBox(wx, wy, zFront - 1.2, wx + 1.08, wy + 1.08, zFront + 1.2, col, CHUNK_MAT_WATER, 8);
     }
   }
-  // White foaming mist pool at waterfall base
-  vol.fillEllipsoid(wfX, WATER_LEVEL + 0.6, wfZ + 2.0, 9.5, 1.8, 7.5, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.88);
-  vol.fillEllipsoid(wfX - 5.0, WATER_LEVEL + 1.2, wfZ + 0.5, 4.0, 2.2, 3.8, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.78);
-  vol.fillEllipsoid(wfX + 5.5, WATER_LEVEL + 1.2, wfZ + 1.2, 4.2, 2.0, 3.6, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.78);
-
+  // 30% Secondary Cascade right of the mossy rock outcrop!
+  for (let wx = wfX + 7.5; wx <= wfX + 13.5; wx += 1.0) {
+    for (let wy = 3.0; wy <= 42.0; wy += 1.0) {
+      const n = noise2D(wx * 0.5, wy * 0.1);
+      const foam = wy > 39.5 || wy < 7.0 || (wy > 22 && wy < 25) || n > 0.64;
+      const col = foam ? 0xe8fdff : (n > 0.42 ? 0x61e3ef : 0x25d6c2);
+      const zFront = wfZ - 7.0 + (wy < 24 ? 3.2 : 0) + (wy < 12 ? (12 - wy) * 0.15 : 0);
+      vol.fillWorldBox(wx, wy, zFront - 1.1, wx + 1.08, wy + 1.08, zFront + 1.1, col, CHUNK_MAT_WATER, 8);
+    }
+  }
+  // Wide 28x20m turquoise foaming plunge pool & mist clouds at waterfall foot!
+  vol.fillEllipsoid(wfX + 1.0, WATER_LEVEL + 0.5, wfZ + 2.5, 14.0, 1.8, 9.5, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.88);
+  vol.fillEllipsoid(wfX - 6.5, WATER_LEVEL + 1.2, wfZ + 1.0, 5.2, 2.3, 4.5, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.82);
+  vol.fillEllipsoid(wfX + 9.5, WATER_LEVEL + 1.2, wfZ + 1.5, 4.8, 2.1, 4.2, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.82);
   // === 6. HILLTOP CASTLE FORTRESS — BYNS BORGTORN (x=18, z=-265..-305) ===
   const kx = 18;
   const ky = 20.0;
