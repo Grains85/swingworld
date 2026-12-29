@@ -1,287 +1,887 @@
 import * as THREE from "three";
-import { groundY, roadX } from "./journey/land";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
- * Kids Garden Adventure, R16: a miniature enchanted garden seen from a small creature's height.
- * Oversized coral edging curves along the lawn lane, huge glossy leaves fill the lower corners,
- * big spotted mushrooms, giant grass and violets stand at the sides, a log tunnel is the landmark,
- * and the forest behind becomes soft green bokeh. Built only for kids mode and hidden in adult mode.
+ * Kids Garden Adventure: a miniature enchanted garden, rebuilt at every stop of the journey.
+ * The layout is composed for the ready camera of that stop; adult mode restores the original world.
  */
+export type GardenStop = { n: number; from: THREE.Vector3; heading: THREE.Vector3 };
+
+function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  return [c, c.getContext("2d")!];
+}
+function texture(c: HTMLCanvasElement): THREE.CanvasTexture {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+function random(seed: number): () => number {
+  let s = (seed >>> 0) % 2147483646;
+  if (s <= 0) s += 2147483645;
+  return () => ((s = (s * 16807) % 2147483647) / 2147483647);
+}
+
+/** A pointed oval leaf, folded across its midrib and bent along its length, with a thin closed edge. */
+function curvedLeaf(): THREE.BufferGeometry {
+  const N = 32, M = 10;
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  const layer = (N + 1) * (M + 1);
+  for (let side = 0; side < 2; side++) {
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const w = 0.245 * Math.pow(Math.sin(Math.PI * t), 0.85) * (1.12 - 0.24 * t);
+      for (let j = 0; j <= M; j++) {
+        const u = -1 + (2 * j) / M;
+        const x = 0.14 * t * t + u * w;
+        const y = t - 0.035 * u * u * Math.sin(Math.PI * t);
+        const arch = 0.20 * Math.sin(Math.PI * t) - 0.17 * t * t;
+        const fold = -0.115 * Math.pow(Math.abs(u), 1.6) * Math.sin(Math.PI * t) + 0.012 * Math.sin(t * 22) * Math.abs(u) * Math.sin(Math.PI * t);
+        pos.push(x, y, arch + fold + (side === 0 ? 0.004 : -0.004));
+        uv.push((u + 1) / 2, t);
+      }
+    }
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) {
+    const a = i * (M + 1) + j, b = a + 1, c = a + M + 1, d = c + 1;
+    idx.push(a, b, c, b, d, c);
+    idx.push(layer + a, layer + c, layer + b, layer + b, layer + c, layer + d);
+  }
+  for (let i = 0; i < N; i++) for (const j of [0, M]) {
+    const a = i * (M + 1) + j, c = a + M + 1;
+    if (j === 0) idx.push(a, c, layer + a, c, layer + c, layer + a);
+    else idx.push(a, layer + a, c, c, layer + a, layer + c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+function grassBlade(): THREE.BufferGeometry {
+  const N = 10, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const w = 0.13 * Math.pow(1 - t, 0.8) * (0.65 + 0.7 * Math.sin(Math.PI * t * 0.8));
+    for (let j = 0; j < 3; j++) {
+      const u = j - 1;
+      pos.push(0.28 * t * t + u * w, t, 0.12 * t * t + (j === 1 ? 0.035 * (1 - t) : 0));
+      uv.push(j / 2, t);
+    }
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < 2; j++) {
+    const a = i * 3 + j;
+    idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 export class KidsEnchantedGarden {
   readonly group = new THREE.Group();
-  private built = false;
-  private hidden: { o: THREE.Object3D; v: boolean }[] = [];
+  private stopKey = "";
+  private hidden = new Map<THREE.Object3D, boolean>();
   private readonly glow: THREE.Mesh;
   private readonly bokeh: THREE.Mesh;
-
   private readonly scene: THREE.Scene;
+  private readonly shadowMat: THREE.MeshBasicMaterial;
+  private readonly mats = new Map<string, THREE.MeshPhysicalMaterial>();
+  private readonly leafGeo = curvedLeaf();
+  private readonly grassGeo = grassBlade();
+  private readonly leafMats: THREE.MeshPhysicalMaterial[];
+  private readonly sphere = new THREE.SphereGeometry(1, 24, 16);
+  private postOriginal: unknown = null;
+  private postKids: Record<string, unknown> | null = null;
+  private fogSaved: { fog: THREE.Fog | THREE.FogExp2 } | null = null;
+  /** Deterministic ready camera of the current stop, in world space. */
+  readonly stageCamera = new THREE.PerspectiveCamera(52, 16 / 9, 0.1, 700);
+
   constructor(scene: THREE.Scene) {
     this.scene = scene;
     this.group.name = "kids-enchanted-garden";
     this.group.visible = false;
     scene.add(this.group);
-    const c = document.createElement("canvas");
-    c.width = c.height = 256;
-    const x = c.getContext("2d")!;
-    const g = x.createRadialGradient(128, 128, 10, 128, 128, 128);
-    g.addColorStop(0, "rgba(255,236,150,.85)");
-    g.addColorStop(0.35, "rgba(255,214,90,.45)");
-    g.addColorStop(1, "rgba(255,200,60,0)");
-    x.fillStyle = g;
-    x.fillRect(0, 0, 256, 256);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    this.glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, fog: false }));
+
+    const [c, x] = canvas(256, 256);
+    const g = x.createRadialGradient(128, 128, 4, 128, 128, 128);
+    g.addColorStop(0, "rgba(255,214,90,.62)");
+    g.addColorStop(0.30, "rgba(255,196,55,.30)");
+    g.addColorStop(0.65, "rgba(255,184,40,.09)");
+    g.addColorStop(1, "rgba(255,184,40,0)");
+    x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+    this.glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: texture(c), transparent: true, depthWrite: false, toneMapped: false, fog: false }));
     this.glow.name = "kids-garden-glow";
-    this.glow.visible = false;
+    this.glow.renderOrder = 1;
     scene.add(this.glow);
 
-    // soft green bokeh backdrop: blurred circles of light in several greens
-    const b = document.createElement("canvas");
-    b.width = 1024; b.height = 512;
-    const y = b.getContext("2d")!;
-    const sky = y.createLinearGradient(0, 0, 0, 512);
-    sky.addColorStop(0, "#d8f58a");
-    sky.addColorStop(0.35, "#9fdf5a");
-    sky.addColorStop(1, "#4faa3c");
-    y.fillStyle = sky;
-    y.fillRect(0, 0, 1024, 512);
-    let seed = 11;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 90; i++) {
-      const px = rnd() * 1024, py = rnd() * 512, r = 18 + rnd() * 70;
-      const rg = y.createRadialGradient(px, py, r * 0.2, px, py, r);
-      const warm = rnd() > 0.55;
-      rg.addColorStop(0, warm ? "rgba(240,255,170,.55)" : "rgba(60,150,50,.45)");
-      rg.addColorStop(0.75, warm ? "rgba(220,250,140,.30)" : "rgba(70,160,55,.25)");
-      rg.addColorStop(1, "rgba(120,200,70,0)");
+    const [b, y] = canvas(1024, 512);
+    const bg = y.createLinearGradient(0, 0, 0, 512);
+    bg.addColorStop(0, "#2f7a2b");
+    bg.addColorStop(0.30, "#438f31");
+    bg.addColorStop(0.52, "#5da83a");
+    bg.addColorStop(0.75, "#367f2a");
+    bg.addColorStop(1, "#245f22");
+    y.fillStyle = bg; y.fillRect(0, 0, 1024, 512);
+    const rnd = random(11);
+    // out-of-focus leaves and tall grass behind the bokeh
+    y.save();
+    y.filter = "blur(10px)";
+    for (let i = 0; i < 75; i++) {
+      const px = rnd() * 1024, base = 560, top = 40 + rnd() * 330;
+      y.fillStyle = ["rgba(31,91,29,.55)", "rgba(84,151,43,.5)", "rgba(39,112,34,.6)", "rgba(112,171,50,.35)"][i % 4];
+      y.beginPath(); y.moveTo(px - 25, base);
+      y.quadraticCurveTo(px - 10, top + 100, px + (rnd() - 0.5) * 150, top);
+      y.quadraticCurveTo(px + 25, top + 150, px + 30, base);
+      y.fill();
+    }
+    y.restore();
+    const sun = y.createRadialGradient(930, 30, 5, 930, 30, 430);
+    sun.addColorStop(0, "rgba(190,226,100,.55)");
+    sun.addColorStop(1, "rgba(100,170,50,0)");
+    y.fillStyle = sun; y.fillRect(0, 0, 1024, 512);
+    for (let i = 0; i < 110; i++) {
+      const px = rnd() * 1024, py = 40 + rnd() * 390, r = 7 + Math.pow(rnd(), 1.6) * 39;
+      const rg = y.createRadialGradient(px, py, 0, px, py, r);
+      const a = 0.25 + rnd() * 0.48;
+      rg.addColorStop(0, "rgba(155,209,90," + (a * 0.85).toFixed(3) + ")");
+      rg.addColorStop(0.72, "rgba(155,209,90," + a.toFixed(3) + ")");
+      rg.addColorStop(1, "rgba(155,209,90,0)");
       y.fillStyle = rg;
       y.beginPath(); y.arc(px, py, r, 0, Math.PI * 2); y.fill();
     }
-    const bt = new THREE.CanvasTexture(b);
-    bt.colorSpace = THREE.SRGBColorSpace;
-    bt.wrapS = THREE.RepeatWrapping;
-    this.bokeh = new THREE.Mesh(new THREE.CylinderGeometry(150, 150, 170, 48, 1, true), new THREE.MeshBasicMaterial({ map: bt, side: THREE.BackSide, toneMapped: false, fog: false, depthWrite: false }));
+    this.bokeh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: texture(b), toneMapped: false, fog: false, depthWrite: false, depthTest: false }));
     this.bokeh.name = "kids-garden-bokeh";
-    this.bokeh.visible = false;
+    this.bokeh.renderOrder = -1000;
+    this.bokeh.frustumCulled = false;
     scene.add(this.bokeh);
+
+    const [s, z] = canvas(128, 128);
+    const sg = z.createRadialGradient(64, 64, 2, 64, 64, 64);
+    sg.addColorStop(0, "rgba(5,20,5,.88)");
+    sg.addColorStop(0.45, "rgba(5,20,5,.68)");
+    sg.addColorStop(0.75, "rgba(5,20,5,.25)");
+    sg.addColorStop(1, "rgba(5,20,5,0)");
+    z.fillStyle = sg; z.fillRect(0, 0, 128, 128);
+    this.shadowMat = new THREE.MeshBasicMaterial({ map: texture(s), transparent: true, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+
+    const leafColors = [["#2e8b2b", "#4caa35", "#6cc644"], ["#287c29", "#3e9d2f", "#5dba3b"], ["#358f2b", "#57b538", "#6cc644"]];
+    this.leafMats = leafColors.map((cols) => {
+      const [lc, l] = canvas(256, 512);
+      const lg = l.createLinearGradient(0, 0, 256, 0);
+      lg.addColorStop(0, cols[0]); lg.addColorStop(0.48, cols[1]); lg.addColorStop(0.52, cols[2]); lg.addColorStop(1, cols[0]);
+      l.fillStyle = lg; l.fillRect(0, 0, 256, 512);
+      l.strokeStyle = "rgba(28,100,29,.38)"; l.lineWidth = 5;
+      l.lineCap = "round";
+      for (let k = 0; k < 9; k++) {
+        const yy = 470 - k * 49;
+        for (const side of [-1, 1]) {
+          l.beginPath(); l.moveTo(128, yy);
+          l.quadraticCurveTo(128 + side * 60, yy - 25, 128 + side * 128, yy - 85);
+          l.stroke();
+        }
+      }
+      l.strokeStyle = "rgba(133,209,83,.85)"; l.lineWidth = 2.6;
+      for (let k = 0; k < 9; k++) {
+        const yy = 468 - k * 49;
+        for (const side of [-1, 1]) {
+          l.beginPath(); l.moveTo(128, yy);
+          l.quadraticCurveTo(128 + side * 60, yy - 25, 128 + side * 128, yy - 85);
+          l.stroke();
+        }
+      }
+      l.strokeStyle = "#8bd85a"; l.lineWidth = 7;
+      l.beginPath(); l.moveTo(128, 512); l.lineTo(128, 0); l.stroke();
+      l.strokeStyle = "rgba(36,112,30,.8)"; l.lineWidth = 2;
+      l.beginPath(); l.moveTo(133, 512); l.lineTo(130, 0); l.stroke();
+      return new THREE.MeshPhysicalMaterial({ map: texture(lc), color: 0xffffff, roughness: 0.32, clearcoat: 0.85, clearcoatRoughness: 0.2, envMapIntensity: 0.65, side: THREE.DoubleSide, fog: false });
+    });
   }
 
-  private glossy(color: number, rough = 0.28) {
-    return new THREE.MeshPhysicalMaterial({ color, roughness: rough, metalness: 0, clearcoat: 0.8, clearcoatRoughness: 0.18, envMapIntensity: 1.1 });
-  }
-
-  private build(): void {
-    if (this.built) return;
-    this.built = true;
-    const G = this.group;
-    const add = (m: THREE.Mesh, shadow = true) => { m.castShadow = shadow; m.receiveShadow = true; m.raycast = () => {}; G.add(m); return m; };
-
-    // coral garden edging, rounded, with cream rivets, curving along both sides of the lane
-    const coral = this.glossy(0xf05249, 0.32);
-    const cream = this.glossy(0xfff1cf, 0.35);
-    for (const side of [-1, 1]) {
-      const pts: THREE.Vector3[] = [];
-      for (let i = 0; i <= 24; i++) {
-        const z = 4.5 - i * 1.55;
-        const t = i / 24;
-        // wide in front, narrowing toward the zombie, with a gentle wave
-        const off = 5.0 + 9.5 * Math.pow(1 - t, 1.3) + Math.sin(t * 6.0 + (side > 0 ? 0.8 : 0)) * 0.7;
-        const x = roadX(z) + side * off;
-        pts.push(new THREE.Vector3(x, groundY(x, z) + 0.42, z));
-      }
-      const curve = new THREE.CatmullRomCurve3(pts);
-      const tube = add(new THREE.Mesh(new THREE.TubeGeometry(curve, 120, 0.62, 16, false), coral));
-      tube.scale.y = 1.15;
-      for (let i = 1; i < 22; i += 2) {
-        const p = curve.getPoint(i / 24);
-        const rivet = add(new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), cream), false);
-        rivet.position.set(p.x, p.y + 0.5, p.z);
-        rivet.scale.y = 0.55;
-      }
+  private mat(color: number, rough = 0.3): THREE.MeshPhysicalMaterial {
+    const key = color + ":" + rough;
+    let m = this.mats.get(key);
+    if (!m) {
+      m = new THREE.MeshPhysicalMaterial({ color, roughness: rough, metalness: 0, clearcoat: rough < 0.5 ? 0.8 : 0.15, clearcoatRoughness: 0.2, envMapIntensity: 0.65, fog: false });
+      this.mats.set(key, m);
     }
+    return m;
+  }
 
-    // huge glossy leaves in the lower corners
-    const leafMats = [this.glossy(0x5cc93a, 0.22), this.glossy(0x7edc45, 0.22), this.glossy(0x3fae36, 0.25)];
-    const leafShape = new THREE.Shape();
-    leafShape.moveTo(0, 0);
-    leafShape.bezierCurveTo(0.55, 0.25, 0.62, 1.25, 0, 1.9);
-    leafShape.bezierCurveTo(-0.62, 1.25, -0.55, 0.25, 0, 0);
-    const leafGeo = new THREE.ExtrudeGeometry(leafShape, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2, curveSegments: 18 });
-    const leaf = (x: number, z: number, s: number, ry: number, rz: number, rx: number, mi: number) => {
-      const m = add(new THREE.Mesh(leafGeo, leafMats[mi % 3]));
-      m.position.set(x, groundY(x, z) + 0.25, z);
-      m.rotation.set(rx, ry, rz);
-      m.scale.setScalar(s);
-      // pale midrib
-      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.035, 1.7, 0.03), this.glossy(0xc8f27a, 0.3));
-      rib.position.set(0, 0.9, 0.09);
-      rib.raycast = () => {};
-      m.add(rib);
+  /** Camera pose shared by the scenery layout; the ready camera in GardenAdventureMode uses the same pose. */
+  static pose(stop: GardenStop, camera: THREE.PerspectiveCamera, aspect: number): void {
+    const f = stop.heading.clone().setY(0).normalize();
+    camera.position.copy(stop.from).addScaledVector(f, -6.9);
+    camera.position.y = stop.from.y + 3.5;
+    camera.fov = 52;
+    camera.aspect = aspect;
+    camera.up.set(0, 1, 0);
+    const look = stop.from.clone().addScaledVector(f, 15);
+    look.y = stop.from.y + 0.55;
+    camera.lookAt(look);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+  }
+
+  private clear(): void {
+    const geos = new Set<THREE.BufferGeometry>();
+    this.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      if (m.userData.owned) geos.add(m.geometry);
+      if (m.userData.ownedMaterial) {
+        const mat = m.material as THREE.MeshBasicMaterial;
+        mat.map?.dispose(); mat.dispose();
+      }
+    });
+    for (const g of geos) g.dispose();
+    this.group.clear();
+  }
+
+  private build(stop: GardenStop, aspect: number): void {
+    this.clear();
+    const G = this.group;
+    const f = stop.heading.clone().setY(0).normalize();
+    KidsEnchantedGarden.pose(stop, this.stageCamera, aspect);
+    G.position.copy(this.stageCamera.position); G.position.y = stop.from.y;
+    G.rotation.set(0, Math.atan2(-f.x, -f.z), 0);
+    G.updateMatrixWorld(true);
+
+    // local camera: origin on the lawn below the camera, looking toward -z
+    const cam = new THREE.PerspectiveCamera(52, aspect, 0.1, 700);
+    cam.position.set(0, 3.5, 0);
+    const look = new THREE.Vector3(0, 0.55, -21.9);
+    cam.lookAt(look);
+    cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+    const tan = Math.tan(THREE.MathUtils.degToRad(26));
+    const at = (sx: number, sy: number, depth: number): THREE.Vector3 =>
+      cam.localToWorld(new THREE.Vector3((sx * 2 - 1) * tan * aspect * depth, (1 - sy * 2) * tan * depth, -depth));
+    const ground = (sx: number, sy: number): THREE.Vector3 => {
+      const p = at(sx, sy, 1);
+      const dir = p.sub(cam.position);
+      if (dir.y > -0.025) dir.y = -0.025;
+      return cam.position.clone().addScaledVector(dir, -cam.position.y / dir.y);
+    };
+    const project = (p: THREE.Vector3): { x: number; y: number } => {
+      const q = p.clone().project(cam);
+      return { x: (q.x + 1) / 2, y: (1 - q.y) / 2 };
+    };
+    /** Position at a screen x, standing on the lawn at a given depth. */
+    const side = (sx: number, depth: number): THREE.Vector3 => {
+      // horizontal position follows the camera's horizontal spread
+      return new THREE.Vector3((sx * 2 - 1) * tan * aspect * depth, 0, -depth);
+    };
+    const rnd = random(9173 + stop.n * 7717);
+    const rr = (a: number, b: number) => a + (b - a) * rnd();
+
+    const put = (parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = sx): THREE.Mesh => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z); m.scale.set(sx, sy, sz);
+      m.castShadow = true; m.receiveShadow = true;
+      parent.add(m);
       return m;
     };
-    // left corner
-    leaf(-8.6, 3.6, 4.6, 0.9, -0.75, -1.15, 0);
-    leaf(-11.0, 1.5, 4.0, 0.4, -1.1, -1.1, 1);
-    leaf(-6.4, 0.6, 3.4, 1.3, -0.45, -1.2, 2);
-    // right corner
-    leaf(5.6, 3.4, 4.6, -0.9, 0.75, -1.15, 1);
-    leaf(8.2, 1.2, 4.0, -0.4, 1.1, -1.1, 0);
-    leaf(3.6, 0.2, 3.4, -1.3, 0.45, -1.2, 2);
+    const ball = (p: THREE.Object3D, color: number, x: number, y: number, z: number, sx: number, sy = sx, sz = sx) =>
+      put(p, this.sphere, this.mat(color), x, y, z, sx, sy, sz);
+    const owned = (m: THREE.Mesh) => { m.userData.owned = true; return m; };
+    const shadowGeo = new THREE.PlaneGeometry(2, 2);
+    shadowGeo.rotateX(-Math.PI / 2);
+    const shadow = (p: THREE.Vector3, rx: number, rz: number): void => {
+      const m = put(G, shadowGeo, this.shadowMat, p.x - rx * 0.12, 0.018, p.z + rz * 0.05, rx, 1, rz);
+      m.castShadow = false; m.receiveShadow = false; m.renderOrder = 3;
+      m.userData.noMerge = true;
+    };
+    const sub = (name: string, p: THREE.Vector3, scale = 1, ry = 0): THREE.Group => {
+      const o = new THREE.Group(); o.name = name; o.position.copy(p); o.scale.setScalar(scale); o.rotation.y = ry; G.add(o); return o;
+    };
+    const tubeBetween = (p: THREE.Object3D, pts: THREE.Vector3[], r: number, color: number): THREE.Mesh =>
+      owned(put(p, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, r, 10, false), this.mat(color)));
 
-    // big red spotted mushrooms at the sides
-    const capMat = this.glossy(0xe8322f, 0.25);
-    const stemMat = this.glossy(0xfff3d6, 0.5);
-    const spotMat = this.glossy(0xfff8e6, 0.4);
-    const mushroom = (x: number, z: number, h: number, r: number) => {
-      const stem = add(new THREE.Mesh(new THREE.CylinderGeometry(r * 0.26, r * 0.36, h, 20), stemMat));
-      stem.position.set(x, groundY(x, z) + h / 2, z);
-      const cap = add(new THREE.Mesh(new THREE.SphereGeometry(r, 32, 18, 0, Math.PI * 2, 0, Math.PI * 0.55), capMat));
-      cap.position.set(x, groundY(x, z) + h, z);
-      cap.scale.y = 0.78;
-      const under = add(new THREE.Mesh(new THREE.CircleGeometry(r * 0.97, 32), this.glossy(0xf6d7a8, 0.7)), false);
+    // ---- lawn: curved mowing stripes, with real cast shadows on a separate shadow layer
+    const bend = stop.n % 2 === 0 ? 1 : -1;
+    const lawnMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+    lawnMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uGardenBend = { value: bend };
+      shader.uniforms.uGardenSeed = { value: stop.n % 7 };
+      shader.uniforms.uLawnA = { value: new THREE.Color(0x5fbf2a) };
+      shader.uniforms.uLawnB = { value: new THREE.Color(0x8adb3a) };
+      shader.vertexShader = "varying vec3 vGarden;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvGarden = position;");
+      shader.fragmentShader = "varying vec3 vGarden; uniform float uGardenBend; uniform float uGardenSeed; uniform vec3 uLawnA; uniform vec3 uLawnB;\n" +
+        shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n" + [
+          "float gd = -vGarden.z;",
+          "float gx = vGarden.x;",
+          "float gw = gd + uGardenBend * 0.16 * gx + 0.006 * gx * gx * uGardenBend + 1.1 * sin(gd * 0.16 + uGardenSeed);",
+          "float gs = sin(gw * 1.05 + 0.8);",
+          "float ga = max(0.035, fwidth(gs));",
+          "float gb = smoothstep(-ga, ga, gs);",
+          "float gn = fract(sin(dot(floor(vGarden.xz * 18.0), vec2(12.9898,78.233))) * 43758.5453);",
+          "diffuseColor.rgb = mix(uLawnA, uLawnB, gb) * (0.965 + 0.055 * gn);",
+          "float gfar = smoothstep(48.0, 105.0, gd);",
+          "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.20, 0.025), gfar);"
+        ].join("\n"));
+    };
+    lawnMat.customProgramCacheKey = () => "kids-enchanted-lawn-r16";
+    const lawnGeo = new THREE.PlaneGeometry(300, 300, 1, 1);
+    lawnGeo.rotateX(-Math.PI / 2);
+    const lawn = owned(put(G, lawnGeo, lawnMat, 0, 0, -50));
+    lawn.name = "kids-garden-lawn"; lawn.castShadow = false; lawn.userData.ownedMaterial = true; lawn.userData.noMerge = true;
+    const catcher = put(G, lawnGeo, new THREE.ShadowMaterial({ color: 0x061a05, opacity: 0.46, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 0, 0.008, -50);
+    catcher.castShadow = false; catcher.userData.noMerge = true; catcher.userData.ownedMaterial = true; catcher.renderOrder = 2;
+
+    // ---- rounded coral edging, from both foreground corners toward the back of the lawn
+    const coral = this.mat(0xf05249, 0.32);
+    const cream = this.mat(0xfff1cf, 0.32);
+    for (const s of [-1, 1]) {
+      const shift = (s < 0 ? 0 : 0.012) + rr(-0.006, 0.006);
+      const route: [number, number][] = [
+        [0.005, 1.13], [0.065, 1.00], [0.125, 0.895], [0.205, 0.805],
+        [0.255, 0.735], [0.305, 0.675], [0.355, 0.620], [0.385, 0.570],
+        [0.405, 0.525], [0.435, 0.485], [0.46, 0.452],
+      ];
+      const pts = route.map(([x, y], i) => {
+        const asym = s > 0 ? Math.sin(i * 0.75) * 0.012 : 0;
+        const sx = x + shift + asym;
+        return ground(s < 0 ? sx : 1 - sx, y);
+      });
+      const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal");
+      // swept rounded rectangle: a chunky toy garden border
+      const segs = 160, ring = 16;
+      const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const p = curve.getPoint(t);
+        const tg = curve.getTangent(t).setY(0).normalize();
+        const n = new THREE.Vector3(-tg.z, 0, tg.x);
+        const depth = Math.max(4, -p.z);
+        const size = THREE.MathUtils.clamp(depth / 22, 0.48, 1.65);
+        for (let j = 0; j <= ring; j++) {
+          const a = (j / ring) * Math.PI * 2;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          const u = Math.sign(ca) * Math.pow(Math.abs(ca), 0.55) * 0.34 * size;
+          const v = (Math.sign(sa) * Math.pow(Math.abs(sa), 0.55) * 0.30 + 0.30) * size;
+          pos.push(p.x + n.x * u, Math.max(-0.02, v), p.z + n.z * u);
+          uv.push(t, j / ring);
+        }
+      }
+      for (let i = 0; i < segs; i++) for (let j = 0; j < ring; j++) {
+        const a = i * (ring + 1) + j, b = a + ring + 1;
+        idx.push(a, a + 1, b, b, a + 1, b + 1);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx); geo.computeVertexNormals();
+      const edgeMat = coral;
+      edgeMat.side = THREE.DoubleSide;
+      const edge = owned(put(G, geo, edgeMat));
+      edge.name = s < 0 ? "kids-edging-left" : "kids-edging-right";
+      const end = curve.getPoint(1);
+      ball(G, 0xf05249, end.x, 0.3, end.z, 0.4, 0.35, 0.4);
+
+      // cream rivets on the face toward the lane, alternating with rivets on the top
+      const rivets = [0.035, 0.13, 0.23, 0.33, 0.43, 0.53, 0.63, 0.73, 0.82, 0.9];
+      rivets.forEach((t, k) => {
+        const p = curve.getPoint(t);
+        const tg = curve.getTangent(t).setY(0).normalize();
+        let n = new THREE.Vector3(-tg.z, 0, tg.x);
+        if (-n.x * s < 0) n.negate();
+        const size = THREE.MathUtils.clamp(Math.max(4, -p.z) / 22, 0.48, 1.65);
+        const top = k % 3 === 2;
+        const normal = top ? new THREE.Vector3(0, 1, 0) : n.clone().multiplyScalar(0.92).add(new THREE.Vector3(0, 0.30, 0)).normalize();
+        const r = put(G, this.sphere, cream);
+        r.name = "kids-edging-rivet";
+        if (top) r.position.copy(p).add(new THREE.Vector3(0, 0.61 * size, 0));
+        else r.position.copy(p).addScaledVector(n, 0.35 * size).add(new THREE.Vector3(0, 0.34 * size, 0));
+        r.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+        r.scale.set(0.16 * size, 0.16 * size, 0.045 * size);
+      });
+      for (let k = 0; k < 24; k++) {
+        const p = curve.getPoint((k + 0.5) / 24);
+        const size = THREE.MathUtils.clamp(Math.max(4, -p.z) / 22, 0.48, 1.65);
+        shadow(p, 0.65 * size, 0.9 * size);
+      }
+    }
+
+    // ---- leaves
+    const dew = new THREE.MeshPhysicalMaterial({ color: 0xb8efb0, roughness: 0.06, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.48, depthWrite: false, envMapIntensity: 1.2, fog: false });
+    let dewUsed = false;
+    const leafBetween = (parent: THREE.Object3D, base: THREE.Vector3, tip: THREE.Vector3, mi: number, width = 1): THREE.Mesh => {
+      const m = put(parent, this.leafGeo, this.leafMats[mi % this.leafMats.length]);
+      const dir = tip.clone().sub(base);
+      const len = dir.length();
+      const Y = dir.normalize();
+      const toward = cam.position.clone().sub(base).normalize();
+      const X = new THREE.Vector3().crossVectors(Y, toward).normalize();
+      const Z = new THREE.Vector3().crossVectors(X, Y).normalize();
+      m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+      m.position.copy(base);
+      m.scale.set(len * width, len, len);
+      return m;
+    };
+    for (const s of [-1, 1]) {
+      const X = (x: number) => s < 0 ? x : 1 - x;
+      const specs = [
+        { b: [-0.035, 0.98], t: [0.105, 0.675], d: 5.8, m: 1, w: 0.85 },
+        { b: [-0.02, 1.045], t: [0.225, 0.715], d: 5.5, m: 0, w: 1.0 },
+        { b: [0.035, 1.065], t: [0.255, 0.865], d: 5.2, m: 2, w: 0.85 },
+      ];
+      specs.forEach((sp, k) => {
+        const jit = rr(-0.004, 0.004);
+        const base = at(X(sp.b[0]), sp.b[1], sp.d);
+        const tip = at(X(sp.t[0] + jit), sp.t[1] + jit, sp.d + 0.35);
+        const leaf = leafBetween(G, base, tip, sp.m + (s > 0 ? 1 : 0), sp.w);
+        leaf.name = s < 0 ? "kids-corner-leaf-left" : "kids-corner-leaf-right";
+        leaf.castShadow = false;
+        // mirror the curvature so both sides arch inward
+        if (s > 0) leaf.scale.x *= -1;
+        if (k === 1) {
+          for (const [u, v] of [[-0.08, 0.36], [0.09, 0.57], [0.0, 0.76]]) {
+            const arch = 0.20 * Math.sin(Math.PI * v) - 0.17 * v * v;
+            const d = put(leaf, this.sphere, dew, 0.14 * v * v + u, v, arch + 0.018, 0.022, 0.027, 0.012);
+            d.castShadow = false; d.userData.noMerge = true;
+            if (!dewUsed) { d.userData.ownedMaterial = true; dewUsed = true; }
+          }
+        }
+      });
+    }
+
+    // ---- mushrooms, sized in screen space
+    const mushroom = (sx: number, baseY: number, height: number, name: string): void => {
+      const p = ground(sx, baseY);
+      const o = sub(name, p);
+      const projHeight = (h: number) => project(p).y - project(p.clone().add(new THREE.Vector3(0, h, 0))).y;
+      let h = 2;
+      for (let k = 0; k < 5; k++) h *= height / Math.max(0.001, projHeight(h));
+      o.scale.setScalar(h);
+      // face the camera
+      o.rotation.y = Math.atan2(-p.x, -p.z);
+      const stemProfile = [
+        new THREE.Vector2(0, 0), new THREE.Vector2(0.115, 0), new THREE.Vector2(0.13, 0.06),
+        new THREE.Vector2(0.105, 0.25), new THREE.Vector2(0.085, 0.48), new THREE.Vector2(0.10, 0.68), new THREE.Vector2(0, 0.68),
+      ];
+      owned(put(o, new THREE.LatheGeometry(stemProfile, 28), this.mat(0xffedc4, 0.48)));
+      const R = 0.255, cy = 0.655, H = 0.345;
+      const surface = (n: THREE.Vector3, lift = 0): THREE.Vector3 => {
+        const v = new THREE.Vector3(n.x * R, cy + n.y * H, n.z * R);
+        const normal = new THREE.Vector3(n.x / R, n.y / H, n.z / R).normalize();
+        return v.addScaledVector(normal, lift);
+      };
+      const cap = new THREE.SphereGeometry(1, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.56);
+      const cp = cap.attributes.position;
+      for (let i = 0; i < cp.count; i++) {
+        const v = surface(new THREE.Vector3(cp.getX(i), cp.getY(i), cp.getZ(i)));
+        cp.setXYZ(i, v.x, v.y, v.z);
+      }
+      cap.computeVertexNormals();
+      owned(put(o, cap, this.mat(0xe8352e, 0.27)));
+      const under = put(o, new THREE.CircleGeometry(1, 40), this.mat(0xe8c995, 0.65), 0, cy + H * Math.cos(Math.PI * 0.56), 0, R * Math.sin(Math.PI * 0.56), R * Math.sin(Math.PI * 0.56), 1);
       under.rotation.x = Math.PI / 2;
-      under.position.set(x, groundY(x, z) + h - 0.01, z);
+      owned(under);
+
+      const spots: [number, number, number][] = [
+        [0.30, -0.45, 0.15], [0.12, 2.4, 0.12], [0.65, 0.18, 0.17],
+        [0.78, -0.85, 0.14], [0.90, 0.98, 0.15], [1.20, -0.30, 0.13],
+        [1.25, 0.48, 0.11], [1.25, -1.40, 0.12], [1.30, 1.52, 0.12],
+        [0.65, 2.0, 0.14], [0.8, -2.2, 0.15], [1.15, 3.0, 0.14],
+      ];
+      const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+      for (const [th, ph, rad] of spots) {
+        const n = new THREE.Vector3(Math.sin(th) * Math.sin(ph), Math.cos(th), Math.sin(th) * Math.cos(ph)).normalize();
+        const ta = new THREE.Vector3().crossVectors(n, Math.abs(n.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize();
+        const tb = new THREE.Vector3().crossVectors(n, ta).normalize();
+        const start = pos.length / 3;
+        const rings = [0, 0.78, 1, 1];
+        const lifts = [0.010, 0.009, 0.006, -0.002];
+        const count = 24;
+        for (let a = 0; a < rings.length; a++) for (let k = 0; k <= count; k++) {
+          const ang = k / count * Math.PI * 2;
+          const r = rad * rings[a];
+          const dir = n.clone().multiplyScalar(Math.cos(r))
+            .addScaledVector(ta, Math.cos(ang) * Math.sin(r))
+            .addScaledVector(tb, Math.sin(ang) * Math.sin(r));
+          const v = surface(dir, lifts[a]);
+          pos.push(v.x, v.y, v.z); uv.push(0.5, 0.5);
+        }
+        for (let a = 0; a < rings.length - 1; a++) for (let k = 0; k < count; k++) {
+          const i0 = start + a * (count + 1) + k, i1 = i0 + 1, i2 = i0 + count + 1, i3 = i2 + 1;
+          idx.push(i0, i2, i1, i1, i2, i3);
+        }
+      }
+      const spotGeo = new THREE.BufferGeometry();
+      spotGeo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      spotGeo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      spotGeo.setIndex(idx); spotGeo.computeVertexNormals();
+      const sm = this.mat(0xfff1ce, 0.38);
+      sm.side = THREE.DoubleSide;
+      const spot = owned(put(o, spotGeo, sm));
+      spot.name = "kids-mushroom-spots";
+      shadow(p, h * 0.36, h * 0.22);
+    };
+    mushroom(0.125, 0.625, 0.30, "kids-mushroom-left");
+    mushroom(0.875, 0.625, 0.28, "kids-mushroom-right");
+    mushroom(0.025 + rr(0, 0.015), 0.535, 0.13 + rr(0, 0.025), "kids-mushroom-small-left");
+    mushroom(0.965 + rr(-0.005, 0.01), 0.535, 0.12 + rr(0, 0.025), "kids-mushroom-small-right");
+
+    // ---- landmarks
+    const logTunnel = (o: THREE.Group): void => {
+      const outer = owned(put(o, new THREE.CylinderGeometry(1, 1.04, 2.2, 40, 1, true), this.mat(0x9c6232, 0.65), 0, 1, 0));
+      outer.rotation.x = Math.PI / 2;
+      // open ends: the front rim is a ring, the inside is a dark hollow
+      const rim = owned(put(o, new THREE.RingGeometry(0.70, 1.02, 48), this.mat(0xe0ad6c, 0.6), 0, 1, 1.105));
+      (rim.material as THREE.Material).side = THREE.DoubleSide;
+      const innerMat = this.mat(0x4b2c18, 0.9); innerMat.side = THREE.DoubleSide;
+      const inner = owned(put(o, new THREE.CylinderGeometry(0.70, 0.66, 2.15, 40, 1, true), innerMat, 0, 1, 0));
+      inner.rotation.x = Math.PI / 2;
+      const back = owned(put(o, new THREE.CircleGeometry(0.67, 40), this.mat(0x171b0e, 1), 0, 1, -0.65));
+      (back.material as THREE.Material).side = THREE.DoubleSide;
+      for (const r of [0.79, 0.91]) owned(put(o, new THREE.TorusGeometry(r, 0.018, 6, 48), this.mat(0xb78045, 0.65), 0, 1, 1.12));
+      for (let k = 0; k < 15; k++) {
+        const a = k / 15 * Math.PI * 2;
+        const ridge = ball(o, k % 2 ? 0x805027 : 0xb2763c, Math.cos(a) * 1.01, 1 + Math.sin(a) * 1.01, 0, 0.075, 0.075, 1.08);
+        ridge.rotation.z = a;
+      }
       for (let k = 0; k < 9; k++) {
-        const a = k * 2.39996, e = 0.35 + (k % 3) * 0.32;
-        const spot = add(new THREE.Mesh(new THREE.SphereGeometry(r * (0.1 + (k % 2) * 0.04), 12, 8), spotMat), false);
-        spot.position.set(x + Math.cos(a) * Math.sin(e) * r * 0.98, groundY(x, z) + h + Math.cos(e) * r * 0.76, z + Math.sin(a) * Math.sin(e) * r * 0.98);
-        spot.scale.y = 0.45;
-        spot.lookAt(x, groundY(x, z) + h, z);
+        const a = 0.35 + k * 0.30;
+        ball(o, k % 2 ? 0x4eaa31 : 0x6cc644, Math.cos(a) * 0.96, 1 + Math.sin(a) * 0.98, 0.65 - (k % 3) * 0.45, 0.28, 0.13, 0.38);
+      }
+      // tiny blue mushroom growing on the moss
+      owned(put(o, new THREE.CylinderGeometry(0.06, 0.08, 0.3, 10), this.mat(0xffedc4), 0.65, 1.92, 0.45));
+      ball(o, 0x32a9d6, 0.65, 2.10, 0.45, 0.23, 0.12, 0.23);
+      o.rotation.y += 0.48;
+    };
+    const ladybird = (o: THREE.Group): void => {
+      const leaf = put(o, this.leafGeo, this.leafMats[0], -1.15, 0.05, 0);
+      const Y = new THREE.Vector3(2.15, 1.55, 0).normalize();
+      const XX = new THREE.Vector3(Y.y, -Y.x, 0);
+      const ZZ = new THREE.Vector3().crossVectors(XX, Y).normalize();
+      leaf.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(XX, Y, ZZ));
+      leaf.scale.set(2.65 * 1.5, 2.65, 2.65);
+      tubeBetween(o, [new THREE.Vector3(-0.6, 0, -0.2), new THREE.Vector3(-0.65, 0.7, -0.2), new THREE.Vector3(-0.4, 1.1, -0.2)], 0.07, 0x3b922c);
+
+      const bug = new THREE.Group();
+      bug.position.set(0.05, 1.62, 0.28); bug.rotation.z = -0.18; o.add(bug);
+      ball(bug, 0x22251e, 0, -0.05, 0, 0.78, 0.25, 0.62);
+      ball(bug, 0x30352b, 0.72, 0.10, 0.12, 0.36, 0.34, 0.38);
+      for (const s of [-1, 1]) {
+        const shell = ball(bug, 0xe8352e, -0.08, 0.25, s * 0.30, 0.76, 0.65, 0.36);
+        shell.rotation.x = s * 0.12;
+        ball(bug, 0xfff8e8, 0.82 + s * 0.13, 0.22, 0.43, 0.115, 0.13, 0.08);
+        ball(bug, 0x171d25, 0.84 + s * 0.13, 0.22, 0.505, 0.055);
+        tubeBetween(bug, [new THREE.Vector3(0.8, 0.35, s * 0.15), new THREE.Vector3(1.0, 0.65, s * 0.22), new THREE.Vector3(1.17, 0.69, s * 0.25)], 0.025, 0x25281e);
+        ball(bug, 0x25281e, 1.17, 0.69, s * 0.25, 0.05);
+        for (let k = 0; k < 3; k++) {
+          const x = -0.5 + k * 0.45;
+          tubeBetween(bug, [new THREE.Vector3(x, -0.1, s * 0.4), new THREE.Vector3(x - 0.08, -0.32, s * 0.65), new THREE.Vector3(x + 0.1, -0.43, s * 0.73)], 0.035, 0x25281e);
+        }
+      }
+      // spots on the front shell
+      for (const [x, y] of [[-0.48, 0.23], [-0.12, 0.60], [0.30, 0.30], [-0.15, 0.12], [0.23, 0.60]]) {
+        const q = 1 - ((x + 0.08) / 0.76) ** 2 - ((y - 0.25) / 0.65) ** 2;
+        const z = 0.30 + 0.36 * Math.sqrt(Math.max(0.02, q));
+        const spot = ball(bug, 0x242820, x, y, z, 0.14, 0.14, 0.045);
+        spot.lookAt(new THREE.Vector3(x * 1.4, y + 0.2, z + 1));
       }
     };
-    mushroom(roadX(-9) - 10.5, -9, 4.6, 2.5);
-    mushroom(roadX(-10) + 10.8, -10, 4.8, 2.6);
-    mushroom(roadX(-20) - 12, -20, 3.6, 1.9);
-    mushroom(roadX(-21) + 12.5, -21, 3.4, 1.8);
-
-    // giant grass blades behind, instanced and curved
-    const bladeShape = new THREE.Shape();
-    bladeShape.moveTo(-0.22, 0);
-    bladeShape.quadraticCurveTo(-0.12, 1.4, 0.35, 2.6);
-    bladeShape.quadraticCurveTo(0.12, 1.5, 0.22, 0);
-    bladeShape.closePath();
-    const bladeGeo = new THREE.ShapeGeometry(bladeShape, 8);
-    const blades = new THREE.InstancedMesh(bladeGeo, new THREE.MeshStandardMaterial({ color: 0x4fbf2e, roughness: 0.4, side: THREE.DoubleSide }), 260);
-    const d = new THREE.Object3D();
-    let n = 0;
-    for (let i = 0; i < 260; i++) {
-      const side = i % 2 ? 1 : -1;
-      const z = 6 - ((i * 7) % 40) * 0.9;
-      const off = 9.5 + ((i * 13) % 17) * 0.8;
-      const x = roadX(z) + side * off;
-      d.position.set(x, groundY(x, z) - 0.1, z);
-      d.rotation.set((Math.sin(i) * 0.15), i * 0.7, side * (0.05 + (i % 5) * 0.05));
-      const s = 1.1 + ((i * 3) % 7) * 0.18;
-      d.scale.set(s, s * (1.1 + (i % 3) * 0.2), s);
-      d.updateMatrix();
-      blades.setMatrixAt(n++, d.matrix);
-    }
-    blades.raycast = () => {};
-    blades.castShadow = true;
-    G.add(blades);
-
-    // violets: glossy leaves and five-petal flowers
-    const violetPetal = this.glossy(0x9b6cf0, 0.35);
-    const violetMid = this.glossy(0xffd84a, 0.4);
-    const violetLeaf = this.glossy(0x3f9e34, 0.3);
-    for (let i = 0; i < 14; i++) {
-      const side = i % 2 ? 1 : -1;
-      const z = 3 - Math.floor(i / 2) * 3.1;
-      const off = 7.2 + (i % 3) * 1.3;
-      const x = roadX(z) + side * off;
-      const y = groundY(x, z);
-      for (let k = 0; k < 3; k++) {
-        const lf = add(new THREE.Mesh(leafGeo, violetLeaf));
-        lf.position.set(x + (k - 1) * 0.5, y + 0.05, z + (k % 2) * 0.3);
-        lf.rotation.set(-1.2, k * 2.1, 0);
-        lf.scale.setScalar(0.55);
+    const wateringCan = (o: THREE.Group): void => {
+      const blue = this.mat(0x239fd0, 0.27);
+      const profile = [[0, 0], [0.62, 0], [0.72, 0.12], [0.73, 0.95], [0.65, 1.22], [0.43, 1.35], [0, 1.35]].map(([x, y]) => new THREE.Vector2(x, y));
+      owned(put(o, new THREE.LatheGeometry(profile, 40), blue));
+      for (const y of [0.12, 1.12]) {
+        const ring = owned(put(o, new THREE.TorusGeometry(y < 1 ? 0.72 : 0.68, 0.055, 10, 48), this.mat(0xffd45c), 0, y, 0));
+        ring.rotation.x = Math.PI / 2;
       }
-      for (let f = 0; f < 2; f++) {
-        const fx = x + (f - 0.5) * 0.9, fz = z + 0.4 + f * 0.3;
-        const fh = 1.0 + (i % 3) * 0.15;
-        for (let q = 0; q < 5; q++) {
-          const a = (q / 5) * Math.PI * 2;
-          const p = add(new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 8), violetPetal), false);
-          p.scale.set(1, 1.25, 0.35);
-          p.position.set(fx + Math.cos(a) * 0.27, y + fh + Math.sin(a) * 0.27, fz);
-          p.rotation.z = a;
+      tubeBetween(o, [new THREE.Vector3(0.55, 0.35, 0), new THREE.Vector3(1.0, 0.65, 0), new THREE.Vector3(1.35, 1.15, 0), new THREE.Vector3(1.55, 1.35, 0)], 0.14, 0x239fd0);
+      const rose = owned(put(o, new THREE.CylinderGeometry(0.32, 0.15, 0.32, 28), this.mat(0xffd45c), 1.64, 1.46, 0));
+      rose.rotation.z = -0.72;
+      tubeBetween(o, [new THREE.Vector3(-0.6, 1.05, 0), new THREE.Vector3(-1.15, 1.1, 0), new THREE.Vector3(-1.25, 0.55, 0), new THREE.Vector3(-0.65, 0.3, 0)], 0.11, 0x187fae);
+      tubeBetween(o, [new THREE.Vector3(-0.4, 1.3, 0), new THREE.Vector3(-0.35, 1.9, 0), new THREE.Vector3(0.2, 1.98, 0), new THREE.Vector3(0.4, 1.3, 0)], 0.085, 0x187fae);
+      ball(o, 0xfff1cf, 0, 0.65, 0.72, 0.25, 0.25, 0.035);
+      for (let k = 0; k < 5; k++) {
+        const a = k / 5 * Math.PI * 2;
+        ball(o, 0xf58ab5, Math.cos(a) * 0.16, 0.65 + Math.sin(a) * 0.16, 0.755, 0.11, 0.11, 0.04);
+      }
+      ball(o, 0xffd45c, 0, 0.65, 0.80, 0.08);
+      for (let k = 0; k < 3; k++) ball(o, 0x55c9ee, 1.88 + k * 0.08, 1.18 - k * 0.32, 0.04, 0.055, 0.10, 0.055);
+    };
+    const snail = (o: THREE.Group): void => {
+      ball(o, 0xf2c66d, 0, 0.22, 0, 1.25, 0.25, 0.43);
+      ball(o, 0xf2c66d, 0.95, 0.55, 0.05, 0.35, 0.57, 0.35);
+      const shell = ball(o, 0xef7d42, -0.15, 0.91, 0, 0.88, 0.88, 0.53);
+      void shell;
+      for (const s of [-1, 1]) {
+        const pts: THREE.Vector3[] = [];
+        for (let k = 0; k <= 60; k++) {
+          const t = k / 60, a = t * Math.PI * 4.2, r = 0.04 + t * 0.75;
+          pts.push(new THREE.Vector3(-0.15 + Math.cos(a) * r, 0.91 + Math.sin(a) * r, s * (0.54 * Math.sqrt(Math.max(0.08, 1 - (r / 0.93) ** 2)) + 0.015)));
         }
-        const mid = add(new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), violetMid), false);
-        mid.position.set(fx, y + fh, fz + 0.08);
+        tubeBetween(o, pts, 0.065, 0xffd27a);
       }
+      for (const s of [-1, 1]) {
+        tubeBetween(o, [new THREE.Vector3(0.95, 0.85, s * 0.17), new THREE.Vector3(1.05, 1.25, s * 0.22), new THREE.Vector3(1.16, 1.48, s * 0.25)], 0.065, 0xf2c66d);
+        ball(o, 0xfffae9, 1.17, 1.52, s * 0.25, 0.15);
+        ball(o, 0x23304a, 1.21, 1.53, s * 0.25 + 0.12, 0.075);
+      }
+      ball(o, 0xf28f79, 1.03, 0.68, 0.38, 0.10, 0.065, 0.035);
+    };
+    const builders = [logTunnel, ladybird, wateringCan, snail];
+    const names = ["log-tunnel", "ladybird", "watering-can", "snail"];
+    // consecutive stops change landmark; every fourth stop the cycle shifts
+    const variant = (((stop.n % 4) + Math.floor(stop.n / 6)) % 4 + 4) % 4;
+    const primarySide = stop.n % 8 < 4 ? -1 : 1;
+    for (let k = 0; k < 2; k++) {
+      const v = (variant + k * 2) % 4;
+      const s = k === 0 ? primarySide : -primarySide;
+      const depth = k === 0 ? rr(19, 21) : rr(25, 28);
+      const sx = k === 0 ? 0.285 + rr(-0.008, 0.008) : 0.30 + rr(-0.015, 0.015);
+      const p = side(s < 0 ? sx : 1 - sx, depth);
+      const targetH = k === 0 ? 0.19 : 0.125;
+      const o = sub("kids-landmark-" + names[v], p, 1);
+      builders[v](o);
+      if (s > 0 && v === 0) o.rotation.y -= 0.96;
+      if (s > 0 && v !== 0) o.rotation.y = 0;
+      o.updateMatrixWorld(true);
+      // bounding box in the landmark's own coordinates is the world box only before scaling;
+      // measure by projecting the local box corners after applying a unit transform
+      const inv = new THREE.Matrix4().copy(G.matrixWorld).invert();
+      const box = new THREE.Box3();
+      o.traverse((c) => {
+        const m = c as THREE.Mesh;
+        if (!m.isMesh) return;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        const bb = m.geometry.boundingBox!;
+        const matrix = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld);
+        for (let q = 0; q < 8; q++) {
+          const corner = new THREE.Vector3(q & 1 ? bb.max.x : bb.min.x, q & 2 ? bb.max.y : bb.min.y, q & 4 ? bb.max.z : bb.min.z);
+          box.expandByPoint(corner.applyMatrix4(matrix));
+        }
+      });
+      const h = Math.max(0.5, box.max.y - Math.min(0, box.min.y));
+      let scale = 1.5;
+      for (let n = 0; n < 4; n++) {
+        const ph = project(p).y - project(p.clone().add(new THREE.Vector3(0, h * scale, 0))).y;
+        scale *= targetH / Math.max(0.001, ph);
+      }
+      o.scale.setScalar(scale);
+      shadow(p, Math.max(1, (box.max.x - box.min.x) * scale * 0.62), h * scale * 0.32);
     }
 
-    // log tunnel landmark on the left, behind the edging
-    const bark = new THREE.MeshStandardMaterial({ color: 0xa8703c, roughness: 0.75 });
-    const barkDark = new THREE.MeshStandardMaterial({ color: 0x6e4422, roughness: 0.85 });
-    const inside = new THREE.MeshStandardMaterial({ color: 0x2a1a0e, roughness: 1 });
-    const lz = -15, lx = roadX(lz) - 13.5, ly = groundY(lx, lz);
-    const log = new THREE.Group();
-    const outer = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.7, 6.5, 28, 1, true), bark);
-    outer.rotation.x = Math.PI / 2;
-    const hollow = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 1.9, 6.6, 28, 1, true), inside);
-    hollow.rotation.x = Math.PI / 2;
-    const rimF = new THREE.Mesh(new THREE.RingGeometry(1.85, 2.6, 28), barkDark);
-    rimF.position.z = 3.26;
-    const rimB = rimF.clone();
-    rimB.position.z = -3.26;
-    rimB.rotation.y = Math.PI;
-    log.add(outer, hollow, rimF, rimB);
-    log.traverse((o) => { o.raycast = () => {}; o.castShadow = true; o.receiveShadow = true; });
-    log.position.set(lx, ly + 2.55, lz);
-    log.rotation.y = 0.55;
-    G.add(log);
+    // ---- giant grass, violets and rounded distant bushes
+    const grassMats = [0x2f8b2b, 0x469f2c, 0x5db936, 0x3a9630].map((c) => {
+      const m = this.mat(c, 0.42); m.side = THREE.DoubleSide; return m;
+    });
+    for (let i = 0; i < 150; i++) {
+      const s = i % 2 ? 1 : -1;
+      const depth = rr(17, 62);
+      const edge = depth < 25 ? 0.34 : depth < 40 ? 0.39 : 0.43;
+      const sx = rr(-0.04, edge);
+      const p = side(s < 0 ? sx : 1 - sx, depth);
+      const viewH = 2 * tan * depth;
+      const h = viewH * rr(0.07, 0.20) * (depth > 45 ? 1.15 : 1);
+      const m = put(G, this.grassGeo, grassMats[i % grassMats.length], p.x, -0.03, p.z, h, h, h);
+      m.rotation.set(0, rr(-0.7, 0.7), s * rr(-0.05, 0.28));
+      m.scale.x *= rnd() > 0.5 ? -1 : 1;
+    }
+    // keep the central background lower, with a band of rounded bushes
+    for (let i = 0; i < 34; i++) {
+      const sx = -0.15 + i / 33 * 1.3;
+      const depth = rr(58, 76);
+      const p = side(sx, depth);
+      const r = rr(3.0, 5.8);
+      const b = ball(G, [0x2f7a2b, 0x3c8b2d, 0x4c9c32][i % 3], p.x, r * 0.18, p.z, r * 1.5, r * 0.65, r);
+      b.castShadow = false;
+    }
 
+    const violet = (p: THREE.Vector3, h: number, color: number): void => {
+      const o = sub("kids-violet", p);
+      for (let k = 0; k < 3; k++) {
+        const a = (k - 1) * 0.95 + rr(-0.2, 0.2);
+        const tip = new THREE.Vector3(Math.sin(a) * h * 0.75, Math.cos(a) * h * 0.55, rr(-0.1, 0.1) * h);
+        leafBetweenLocal(o, new THREE.Vector3(0, 0, 0), tip, k);
+      }
+      const flower = new THREE.Group();
+      flower.position.set(0, h * 0.72, h * 0.12);
+      o.add(flower);
+      tubeBetween(o, [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, h * 0.4, 0), flower.position.clone()], h * 0.025, 0x3e922c);
+      for (let k = 0; k < 5; k++) {
+        const a = k / 5 * Math.PI * 2 + Math.PI / 2;
+        const petal = ball(flower, color, Math.cos(a) * h * 0.15, Math.sin(a) * h * 0.15, 0, h * 0.12, h * 0.16, h * 0.045);
+        petal.rotation.z = a - Math.PI / 2;
+        if (k === 2 || k === 4) petal.material = this.mat(color === 0x9254e8 ? 0x7d3fd8 : color);
+      }
+      ball(flower, 0xffd43b, 0, -h * 0.015, h * 0.05, h * 0.065);
+      shadow(p, h * 0.45, h * 0.25);
+    };
+    const leafBetweenLocal = (o: THREE.Object3D, base: THREE.Vector3, tip: THREE.Vector3, mi: number): void => {
+      const m = put(o, this.leafGeo, this.leafMats[mi % 3]);
+      const dir = tip.clone().sub(base), len = dir.length();
+      const Y = dir.normalize();
+      const X = new THREE.Vector3().crossVectors(Y, new THREE.Vector3(0, 0, 1)).normalize();
+      const Z = new THREE.Vector3().crossVectors(X, Y).normalize();
+      m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+      m.position.copy(base); m.scale.set(len * 1.5, len, len);
+    };
+    const flowerPlaces: [number, number, number][] = [
+      [0.015, 14, 0.12], [0.21, 16.5, 0.09], [0.035, 23, 0.09],
+      [0.20, 25, 0.085], [0.36, 30, 0.065], [0.25, 12.5, 0.085],
+      [0.10, 34, 0.08], [0.40, 38, 0.055],
+    ];
+    for (const s of [-1, 1]) for (const [x, d, h] of flowerPlaces) {
+      const depth = d * rr(0.95, 1.05);
+      const sx = x + rr(-0.012, 0.012);
+      const p = side(s < 0 ? sx : 1 - sx, depth);
+      violet(p, 2 * tan * depth * h, rnd() > 0.88 ? 0xb05ce0 : 0x9254e8);
+      // a smaller companion flower
+      const p2 = p.clone().add(new THREE.Vector3(s * depth * 0.025, 0, depth * 0.025));
+      violet(p2, 2 * tan * depth * h * 0.62, 0x9c62ed);
+    }
+
+    // merge opaque static geometry by material: one draw call per material
+    G.updateMatrixWorld(true);
+    const inverse = G.matrixWorld.clone().invert();
+    const batches = new Map<THREE.Material, { geos: THREE.BufferGeometry[]; meshes: THREE.Mesh[]; cast: boolean }>();
+    G.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || m.userData.noMerge || Array.isArray(m.material)) return;
+      const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", src.getAttribute("position").clone());
+      if (src.getAttribute("normal")) g.setAttribute("normal", src.getAttribute("normal").clone());
+      else { src.computeVertexNormals(); g.setAttribute("normal", src.getAttribute("normal").clone()); }
+      const count = src.getAttribute("position").count;
+      g.setAttribute("uv", src.getAttribute("uv") ? src.getAttribute("uv").clone() : new THREE.Float32BufferAttribute(new Float32Array(count * 2), 2));
+      const matrix = new THREE.Matrix4().multiplyMatrices(inverse, m.matrixWorld);
+      g.applyMatrix4(matrix);
+      if (matrix.determinant() < 0) {
+        // restore winding for mirrored leaves
+        for (const key of ["position", "normal", "uv"]) {
+          const a = g.getAttribute(key) as THREE.BufferAttribute;
+          const n = a.itemSize;
+          for (let i = 0; i < a.count; i += 3) for (let j = 0; j < n; j++) {
+            const u = (i + 1) * n + j, v = (i + 2) * n + j;
+            const tmp = a.array[u]; a.array[u] = a.array[v]; a.array[v] = tmp;
+          }
+        }
+      }
+      src.dispose();
+      let batch = batches.get(m.material);
+      if (!batch) { batch = { geos: [], meshes: [], cast: false }; batches.set(m.material, batch); }
+      batch.geos.push(g); batch.meshes.push(m); batch.cast ||= m.castShadow;
+    });
+
+    // preserve named landmark metadata for diagnostics
+    const landmarks: string[] = [];
+    G.traverse((o) => { if (o.name.startsWith("kids-landmark-")) landmarks.push(o.name); });
+    G.userData = { stop: stop.n, variant: names[variant], landmarks };
+    for (const [material, batch] of batches) {
+      const merged = mergeGeometries(batch.geos, false);
+      for (const g of batch.geos) g.dispose();
+      if (!merged) continue;
+      for (const m of batch.meshes) {
+        m.removeFromParent();
+        if (m.userData.owned) m.geometry.dispose();
+      }
+      const mesh = new THREE.Mesh(merged, material);
+      mesh.name = "kids-garden-batch";
+      mesh.castShadow = batch.cast; mesh.receiveShadow = true;
+      mesh.userData.owned = true;
+      G.add(mesh);
+    }
     G.traverse((o) => { o.raycast = () => {}; });
   }
 
   /** Show or hide the enchanted garden, hiding the realistic scenery in kids mode and restoring it after. */
-  update(kids: boolean, camera: THREE.PerspectiveCamera, lead: THREE.Object3D | null, celebrating: boolean): void {
+  update(kids: boolean, camera: THREE.PerspectiveCamera, lead: THREE.Object3D | null, celebrating: boolean, stop?: GardenStop, travelling = false): void {
     if (!kids) {
-      if (this.group.visible || this.hidden.length) {
+      if (this.group.visible || this.hidden.size || this.postKids) {
         this.group.visible = false;
         this.glow.visible = false;
         this.bokeh.visible = false;
-        for (const h of this.hidden) h.o.visible = h.v;
-        this.hidden = [];
+        for (const [o, v] of this.hidden) o.visible = v;
+        this.hidden.clear();
+        this.restoreEffects();
       }
       return;
     }
-    this.build();
-    this.group.visible = true;
-    const world = this.scene.children.find((c) => c.children.some((k) => k.name === "realistic-forest"));
-    if (world && !this.hidden.length) {
-      const keep = world.children[0];
-      const hide = (o: THREE.Object3D) => {
-        if (!o.visible) return;
-        this.hidden.push({ o, v: true });
-        o.visible = false;
-      };
-      for (const c of world.children) if (c !== keep) hide(c);
-      for (const c of this.scene.children) {
-        if (c === world || c === this.group || c === this.glow || c === this.bokeh) continue;
-        if (c.name === "kids-garden-props" || c.name === "kids-garden-disc") hide(c);
-        if ((c as THREE.Mesh).isMesh && (c as THREE.Mesh).geometry?.type === "IcosahedronGeometry" && ((c as THREE.Mesh).material as THREE.Material).type === "ShaderMaterial") hide(c);
+    if (stop) {
+      const key = [stop.n, stop.from.x.toFixed(2), stop.from.y.toFixed(2), stop.from.z.toFixed(2), stop.heading.x.toFixed(3), stop.heading.z.toFixed(3), camera.aspect.toFixed(2)].join(":");
+      if (key !== this.stopKey) {
+        this.stopKey = key;
+        this.build(stop, camera.aspect);
       }
-    } else if (world) {
-      for (const h of this.hidden) h.o.visible = false;
-      const props = this.scene.getObjectByName("kids-garden-props");
-      if (props && props.visible) { props.visible = false; }
     }
+    this.group.visible = !travelling;
+    const world = this.scene.children.find((c) => c.children.some((k) => k.name === "realistic-forest"));
+    const hide = (o: THREE.Object3D): void => {
+      if (!o.visible) return;
+      if (!this.hidden.has(o)) this.hidden.set(o, true);
+      o.visible = false;
+    };
+    if (world && !travelling) {
+      for (const c of world.children) {
+        // keep the world's lights, if any, and hide its scenery and original terrain
+        if ((c as THREE.Light).isLight) continue;
+        hide(c);
+      }
+    } else if (world && travelling) {
+      const ground = world.children[0];
+      if (ground && this.hidden.has(ground)) { ground.visible = true; this.hidden.delete(ground); }
+    }
+    for (const c of this.scene.children) {
+      if (c.name === "kids-garden-props" || c.name === "kids-garden-disc") hide(c);
+      const m = c as THREE.Mesh;
+      if (m.isMesh && m.geometry?.type === "IcosahedronGeometry" && (m.material as THREE.Material).type === "ShaderMaterial") hide(c);
+    }
+
+    // separate post settings: never change the shared preset used by adult mode
+    const post = this.scene.userData.__aaaPost as Record<string, unknown> | undefined;
+    if (post && post !== this.postKids) {
+      this.postOriginal = post;
+      this.postKids = { ...post, bloomStrength: 0, warmHighlights: 0.06, coolShadows: 0.06, vignetteStrength: 0.10, contrast: 1.06, saturation: 1.12 };
+      this.scene.userData.__aaaPost = this.postKids;
+    }
+    if (this.scene.fog) {
+      this.fogSaved = { fog: this.scene.fog as THREE.Fog | THREE.FogExp2 };
+      this.scene.fog = null;
+    }
+    this.scene.environmentIntensity = Math.min(this.scene.environmentIntensity, 0.65);
+
+    camera.updateMatrixWorld();
     this.bokeh.visible = true;
-    this.bokeh.position.set(camera.position.x, camera.position.y + 20, camera.position.z);
+    const depth = 180;
+    const h = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * depth;
+    this.bokeh.quaternion.copy(camera.quaternion);
+    this.bokeh.position.copy(camera.localToWorld(new THREE.Vector3(0, 0, -depth)));
+    this.bokeh.scale.set(h * camera.aspect * 1.04, h * 1.04, 1);
 
     // soft golden glow behind the zombie
-    const on = !!lead && lead.visible && !celebrating;
+    const on = !!lead && lead.visible && !celebrating && !travelling;
     this.glow.visible = on;
     if (lead && on) {
-      const h = ((lead.userData.kidsHeight as number | undefined) ?? 2.8) * lead.scale.y;
-      const centre = lead.position.clone().setY(lead.position.y + h * 0.52);
+      const lh = ((lead.userData.kidsHeight as number | undefined) ?? 2.8) * lead.scale.y;
+      const centre = lead.position.clone().setY(lead.position.y + lh * 0.52);
       const away = centre.clone().sub(camera.position).normalize();
-      this.glow.position.copy(centre).addScaledVector(away, h * 0.35);
+      this.glow.position.copy(centre).addScaledVector(away, lh * 0.35);
       this.glow.quaternion.copy(camera.quaternion);
-      this.glow.scale.setScalar(h * 2.1);
+      this.glow.scale.setScalar(lh * 1.55);
     }
   }
+
+  private restoreEffects(): void {
+    if (this.postKids && this.scene.userData.__aaaPost === this.postKids) this.scene.userData.__aaaPost = this.postOriginal;
+    this.postKids = null; this.postOriginal = null;
+    if (this.fogSaved) { this.scene.fog = this.fogSaved.fog; this.fogSaved = null; }
+  }
+
+  dispose(): void {
+    this.restoreEffects();
+    for (const d of [this.group, this.glow, this.bokeh]) d.removeFromParent();
+  }
 }
+

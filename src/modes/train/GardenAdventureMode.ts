@@ -29,7 +29,7 @@ import { isKidsMode } from "../../core/playerProfile";
 import { buildKidsFriendlyZombie, type KidsFriendlyZombie } from "./kidsFriendlyZombie";
 import { KidsBall } from "./kidsBall";
 import { kidsCalmFoliage } from "../fantasy/course/realistic/forest";
-import { KidsEnchantedGarden } from "./kidsEnchantedGarden";
+import { KidsEnchantedGarden, type GardenStop } from "./kidsEnchantedGarden";
 
 type Phase = "ready" | "flight" | "sparks" | "blast" | "travel" | "finale" | "away";
 
@@ -625,6 +625,11 @@ export class GardenAdventureMode implements GameMode {
     if (!isKidsMode() || !lead || !lead.group.visible || lead.stop !== this.stop.n) return null;
     const g = lead.group;
     const h = (g.userData.kidsHeight as number | undefined) ?? 2.8;
+    const bull = g.getObjectByName("kids-chest-bullseye");
+    if (bull) {
+      g.updateMatrixWorld(true);
+      return bull.getWorldPosition(new THREE.Vector3());
+    }
     // upper body / chest: 60 % of the zombie's height
     return g.position.clone().setY(g.position.y + h * g.scale.y * 0.6);
   }
@@ -1304,6 +1309,13 @@ export class GardenAdventureMode implements GameMode {
         look.y += 3.6;
         at.addScaledVector(this.heading, this.phase === "finale" ? -4.5 : -2.5);
       }
+      if (isKidsMode()) {
+        // kids: camera straight behind the ball, so ball, chevrons and zombie share the centre line
+        at.copy(this.from).addScaledVector(this.heading, -6.9);
+        at.y = this.from.y + 3.5;
+        look.copy(this.from).addScaledVector(this.heading, 15);
+        look.y = this.from.y + 0.55;
+      }
       if (this.phase === "flight" || this.phase === "sparks" || this.phase === "blast") {
         // in after the ball, close enough to see them fly
         const p = this.phase === "flight" ? this.ball.position : this.phase === "sparks" ? this.sparks.to : this.flight.to;
@@ -1329,6 +1341,14 @@ export class GardenAdventureMode implements GameMode {
   private readonly kidsThinned = new Map<THREE.InstancedMesh, { i: number; m: THREE.Matrix4 }[]>();
   private kidsSavedExposure = -1;
   private kidsRim: THREE.DirectionalLight | null = null;
+  private kidsReadyCamera = new THREE.PerspectiveCamera();
+  private kidsStageCamera(): THREE.PerspectiveCamera {
+    KidsEnchantedGarden.pose(this.kidsGardenStop(), this.kidsReadyCamera, this.camera.aspect);
+    return this.kidsReadyCamera;
+  }
+  private kidsGardenStop(): GardenStop {
+    return { n: this.stop.n, from: this.from, heading: this.heading };
+  }
   private kidsShadow: THREE.Mesh | null = null;
   private kidsEnchanted: KidsEnchantedGarden | null = null;
   private kidsLead: Sleeper | null = null;
@@ -1378,9 +1398,8 @@ export class GardenAdventureMode implements GameMode {
       if (s === lead && d) {
         s.group.visible = true;
         s.group.userData.kidsHidden = false;
-        const x = d.at.x, z = d.at.z + 4;
-        s.group.position.set(x, groundY(x, z), z);
-        // about 32 % of the frame, with the whole head below the goal banner
+        // R16: feet on the garden lawn, whole figure centred at x 50 %, y 47 %, 37 % of the frame tall
+        const art = s.group.userData.kidsFriendly as KidsFriendlyZombie | undefined;
         if (s.group.userData.kidsHeight === undefined) {
           s.group.scale.setScalar(1);
           s.group.updateMatrixWorld(true);
@@ -1388,33 +1407,26 @@ export class GardenAdventureMode implements GameMode {
           s.group.userData.kidsHeight = Math.max(1, box.max.y - s.group.position.y);
         }
         const height = s.group.userData.kidsHeight as number;
-        this.camera.updateMatrixWorld();
-        let sc = 3.2;
-        for (let k = 0; k < 3; k++) {
-          const feet = s.group.position.clone().project(this.camera);
-          const head = s.group.position.clone().setY(s.group.position.y + height * sc).project(this.camera);
-          const frac = Math.max(0.01, (head.y - feet.y) / 2);
-          sc *= 0.32 / frac;
+        const cam = this.kidsStageCamera();
+        let lo = 7.5, hi = 70;
+        const f = this.heading.clone().setY(0).normalize();
+        const base = cam.position.clone(); base.y = this.from.y;
+        const screen = (p: THREE.Vector3) => { const q = p.clone().project(cam); return { x: (q.x + 1) / 2, y: (1 - q.y) / 2 }; };
+        for (let k = 0; k < 24; k++) {
+          const mid = (lo + hi) / 2;
+          const p = base.clone().addScaledVector(f, mid);
+          if (screen(p).y > 0.655) lo = mid; else hi = mid;
+        }
+        s.group.position.copy(base).addScaledVector(f, (lo + hi) / 2);
+        const localBottom = art ? -0.015 : 0;
+        const localTop = art ? 3.032 : height;
+        let sc = 1.4;
+        for (let k = 0; k < 5; k++) {
+          const feet = screen(s.group.position.clone().add(new THREE.Vector3(0, localBottom * sc, 0)));
+          const head = screen(s.group.position.clone().add(new THREE.Vector3(0, localTop * sc, 0)));
+          sc *= 0.37 / Math.max(0.01, feet.y - head.y);
         }
         s.group.scale.setScalar(sc);
-        // R16: 39 % of the frame tall, centred at x 50 %
-        for (let k = 0; k < 3; k++) {
-          const feet = s.group.position.clone().project(this.camera);
-          const head = s.group.position.clone().setY(s.group.position.y + height * sc).project(this.camera);
-          const frac = Math.max(0.01, (head.y - feet.y) / 2);
-          sc *= 0.39 / frac;
-        }
-        s.group.scale.setScalar(sc);
-        {
-          const fwd = this.camera.getWorldDirection(new THREE.Vector3());
-          const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
-          for (let k = 0; k < 3; k++) {
-            const mid = s.group.position.clone().setY(s.group.position.y + height * sc * 0.5);
-            const dx = mid.clone().addScaledVector(right, 0.5).project(this.camera).x - mid.clone().project(this.camera).x;
-            const cx = mid.project(this.camera).x;
-            if (Math.abs(dx) > 1e-4) s.group.position.addScaledVector(right, -cx / dx * 0.5);
-          }
-        }
         // the model faces +z: turn it to the player, no sway away
         const eye = this.camera.position;
         s.group.rotation.set(0, Math.atan2(eye.x - s.group.position.x, eye.z - s.group.position.z), 0);
@@ -1679,30 +1691,18 @@ export class GardenAdventureMode implements GameMode {
     g.visible = this.phase === "ready" || this.phase === "flight";
     const cam = this.camera;
     cam.updateMatrixWorld();
-    const lead = this.kidsLead;
-    const target = lead ? lead.group.position.clone().project(cam) : new THREE.Vector3(0, 0, 0);
-    const tx = lead ? THREE.MathUtils.clamp((target.x + 1) / 2, 0.3, 0.7) : 0.5;
     for (const o of g.children) {
       const i = o.userData.chev as number;
-      // R15: three solid cream chevrons, 4 % H, at screen y 70, 60 and 51 %, from the ball to the zombie
-      const sy = [0.70, 0.60, 0.525][i];
-      const ball = this.kidsBallScreen(cam);
-      const t = (0.80 - sy) / 0.30;
-      const sx = ball + (tx - ball) * THREE.MathUtils.clamp(t, 0, 1);
-      const depth = 8 + i * 3;
+      // three solid cream chevrons along the centre line, between the ball and the zombie
+      const sy = [0.795, 0.745, 0.695][i];
+      const sx = 0.5;
+      const depth = 8 + i * 0.7;
       const viewH = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth;
       o.position.copy(cam.localToWorld(new THREE.Vector3((sx * 2 - 1) * viewH * cam.aspect / 2, (1 - sy * 2) * viewH / 2, -depth)));
       o.quaternion.copy(cam.quaternion);
-      o.scale.set(viewH * 0.04 / 1.3 * 1.0, viewH * 0.04 / 1.63, 1);
+      o.scale.set(viewH * 0.03 / 1.3, viewH * 0.03 / 1.63, 1);
       o.visible = true;
     }
-  }
-
-  private kidsBallScreen(cam: THREE.PerspectiveCamera): number {
-    const ball = this.scene.getObjectByName("kids-white-ball");
-    if (!ball) return 0.48;
-    const p = ball.getWorldPosition(new THREE.Vector3()).project(cam);
-    return THREE.MathUtils.clamp((p.x + 1) / 2, 0.3, 0.7);
   }
 
   private buildKidsProps(): void {
@@ -1786,7 +1786,7 @@ export class GardenAdventureMode implements GameMode {
     // behind the zombie, a little to the upper left, shining back toward the camera
     // in front and upper left, so the face and body that look at the player are lit
     this.kidsRim.position.set(p.x - 7, p.y + 11, p.z + 12);
-    this.kidsRim.intensity = 4.2;
+    this.kidsRim.intensity = 1.8;
     this.kidsRim.target.position.set(p.x, p.y + 4, p.z);
     this.kidsRim.target.updateMatrixWorld();
     if (this.kidsShadow) {
@@ -1807,7 +1807,7 @@ export class GardenAdventureMode implements GameMode {
       document.body.appendChild(d);
       this.kidsMiddleLight = d;
     }
-    this.kidsMiddleLight.style.display = kids ? "block" : "none";
+    this.kidsMiddleLight.style.display = "none"; // R16: no yellow-white veil over the garden
   }
 
   private restoreKidsLight(): void {
@@ -1844,7 +1844,7 @@ export class GardenAdventureMode implements GameMode {
     this.applyKidsStage();
     this.placeKidsDisc(kids);
     if (kids && !this.kidsEnchanted) this.kidsEnchanted = new KidsEnchantedGarden(this.scene);
-    if (this.kidsEnchanted) this.kidsEnchanted.update(kids, this.camera, this.kidsLead ? this.kidsLead.group : null, this.phase !== "ready");
+    if (this.kidsEnchanted) this.kidsEnchanted.update(kids, this.camera, this.kidsLead ? this.kidsLead.group : null, this.phase !== "ready", kids ? this.kidsGardenStop() : undefined, this.phase === "travel");
     if (kids && this.kidsDisc) this.kidsDisc.visible = false;
     this.thinKidsLane(kids);
     // kids: the child holding the real club is the golfer, so no extra golfer in the foreground
@@ -1860,6 +1860,13 @@ export class GardenAdventureMode implements GameMode {
     }
     if (!this.kidsBall && kids) this.kidsBall = new KidsBall(this.scene);
     this.kidsBall?.update(kids, this.ball, this.camera, this.phase === "ready", 0.15);
+    if (kids && this.kidsBall && this.phase === "ready") {
+      const cam = this.camera;
+      cam.updateMatrixWorld();
+      const local = this.kidsBall.group.position.clone().applyMatrix4(cam.matrixWorldInverse);
+      local.x = 0;
+      this.kidsBall.group.position.copy(cam.localToWorld(local));
+    }
     this.placeKidsCelebration(kids);
     this.placeKidsMiddleLight(kids);
     // kids: no crystal turret in the foreground; adult mode keeps it
@@ -1922,11 +1929,11 @@ export class GardenAdventureMode implements GameMode {
       this.placeKidsZombieLight();
       // kids: golden midday; keep the ground saturated (the AAA preset resets exposure every frame)
       if (this.kidsSavedExposure < 0) this.kidsSavedExposure = renderer.toneMappingExposure;
-      renderer.toneMappingExposure = this.kidsSavedExposure * 0.94;
+      renderer.toneMappingExposure = this.kidsSavedExposure * 0.78;
       const post = this.scene.userData.__aaaPost as { bloomStrength: number } | undefined;
       if (post && typeof post.bloomStrength === "number") {
         if (!this.kidsPostSaved) this.kidsPostSaved = { post, bloom: post.bloomStrength };
-        post.bloomStrength = this.kidsPostSaved.bloom * 0.45;
+        post.bloomStrength = 0;
       }
       this.scene.traverse((o) => {
         const l = o as THREE.Light;
@@ -1939,7 +1946,7 @@ export class GardenAdventureMode implements GameMode {
           const saved = this.kidsLightSaved.get(l)!;
           if ((l as THREE.DirectionalLight).isDirectionalLight) {
             l.color.set(0xffe49a);
-            l.intensity = saved.intensity * 1.15;
+            l.intensity = saved.intensity * 0.95;
             // R15: warm light from the upper right, with soft shadows
             const dl = l as THREE.DirectionalLight;
             if (dl === this.world.sun) {
@@ -1954,7 +1961,7 @@ export class GardenAdventureMode implements GameMode {
             const h = l as THREE.HemisphereLight;
             h.color.set(0xdff1ff);
             h.groundColor.set(0x456e52);
-            h.intensity = saved.intensity * 1.1;
+            h.intensity = saved.intensity * 0.65;
           }
         }
       });
@@ -1977,7 +1984,7 @@ export class GardenAdventureMode implements GameMode {
       }
     }
     this.world.beforeRender(renderer, this.camera);
-    if (isKidsMode() && this.kidsEnchanted) this.kidsEnchanted.update(true, this.camera, this.kidsLead ? this.kidsLead.group : null, this.phase !== "ready");
+    if (isKidsMode() && this.kidsEnchanted) this.kidsEnchanted.update(true, this.camera, this.kidsLead ? this.kidsLead.group : null, this.phase !== "ready", this.kidsGardenStop(), this.phase === "travel");
     if (isKidsMode() && this.kidsDisc) this.kidsDisc.visible = false;
     renderer.render(this.scene, this.camera);
   }
@@ -1991,6 +1998,7 @@ export class GardenAdventureMode implements GameMode {
     this.kidsMiddleLight?.remove();
     this.kidsMiddleLight = null;
     this.kidsBall?.dispose();
+    this.kidsEnchanted?.dispose();
     this.thinKidsLane(false);
     kidsCalmFoliage.value = 0;
     this.unLocale();

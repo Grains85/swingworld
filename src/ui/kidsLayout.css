@@ -1334,3 +1334,7 @@ body[data-mode="robotfaltet"] #kph .kph-ring { display: none !important; animati
 
 /* R16 Garden: no target ring behind the zombie; the soft golden glow replaces it */
 body[data-mode="garden-adventure"] #kph .kph-ring { display: none !important; animation: none; }
+
+/* R16: Garden confetti uses screen positions; keep the central figures clear */
+#kph .kph-burst.clean.garden .kph-confetti.garden,
+#kph .kph-burst.garden .kph-confetti.garden { left: 0; top: 0; }

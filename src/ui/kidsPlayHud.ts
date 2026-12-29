@@ -185,13 +185,15 @@ class KidsPlayHud {
       // same celebration component as Robotfältet: confetti, a glow behind the reward, one big reward and TRÄFF!
       let conf = "";
       const cols = ["#FF528F", "#FFD324", "#21D9D1"];
-      for (let i = 0; i < 30; i++) {
-        const a = i * 2.39996;
-        const rx = 40 + ((i * 7) % 18) * 1.2;
-        const x = Math.cos(a) * rx * 1.62;
-        const y = Math.sin(a) * (rx * 0.72);
+      for (let i = 0; i < 36; i++) {
+        // fixed screen positions in the outer side strips keep the central figures clear
+        const left = i % 2 === 0;
+        const u = ((i * 17) % 36) / 35;
+        const fx = left ? 0.025 + u * 0.30 : 0.975 - u * 0.17;
+        const fy = 0.15 + (((i * 11) % 36) / 35) * 0.80;
+        const absX = fx * W, absY = fy * H;
         const size = 1.5 + (i % 4) * 0.5;
-        conf += '<b style="left:' + x.toFixed(2) + 'vh;top:' + y.toFixed(2) + 'vh;width:' + (size * 0.65).toFixed(2) + 'vh;height:' + size.toFixed(2) + 'vh;background:' + cols[i % cols.length] + ';transform:rotate(' + (i * 47) + 'deg)"></b>';
+        conf += '<b style="left:' + (absX - sx).toFixed(2) + 'px;top:' + (absY - sy).toFixed(2) + 'px;width:' + (size * 0.65).toFixed(2) + 'vh;height:' + size.toFixed(2) + 'vh;background:' + cols[i % cols.length] + ';transform:rotate(' + (i * 47) + 'deg)"></b>';
       }
       const pts: string[] = [];
       for (let k = 0; k < 10; k++) {
