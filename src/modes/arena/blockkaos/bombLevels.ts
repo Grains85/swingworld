@@ -1,3 +1,4 @@
+import type { VoxelChunkData } from "./voxelChunkMesher";
 // ============================================================================
 // Blockkaos Bomb — 20 Escalating Voxel Demolition Levels
 // Includes Johan's signature levels:
@@ -78,16 +79,17 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
     meta.id === "bomb-08-waterfall-dam" ||
     meta.id === "bomb-13-obsidian-base";
   let biome = "";
+  let terrainChunks: VoxelChunkData[] | undefined;
 
   if (meta.id === "bomb-01-cabin") {
     biome = "alpine-clearing";
-    buildLevel01AlpineClearing(b);
+    terrainChunks = buildLevel01AlpineClearing(b);
   } else if (meta.id === "bomb-08-waterfall-dam") {
     biome = "granite-gorge";
-    buildLevel08GraniteGorgeWorld(b);
+    terrainChunks = buildLevel08GraniteGorgeWorld(b);
   } else if (meta.id === "bomb-13-obsidian-base") {
     biome = "volcanic-caldera";
-    buildLevel13VolcanicCalderaWorld(b);
+    terrainChunks = buildLevel13VolcanicCalderaWorld(b);
   } else {
     const groundMat = isIce ? VoxelMat.SNOW : isDesert ? VoxelMat.SAND : isVolcano ? VoxelMat.STONE_DARK : VoxelMat.GRASS;
     b.addGroundAndTee(190, 240, groundMat, isDesert ? VoxelMat.SANDSTONE : VoxelMat.DIRT, 0);
@@ -478,6 +480,7 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
     worldBuilt,
     biome,
     voxels: b.voxels,
+    terrainChunks,
     mobs: b.mobs,
   };
 }

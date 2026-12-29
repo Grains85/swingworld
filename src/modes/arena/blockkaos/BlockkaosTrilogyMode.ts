@@ -29,6 +29,7 @@ import {
   type VoxelSceneSpec,
 } from "./palette";
 import { encodeVoxelPacket } from "./voxelPacket";
+import { buildThreeChunkMeshes } from "./voxelChunkMesher";
 import { STORY_STAGES, buildStoryStage } from "./storyStages";
 import { BOMB_LEVELS, buildBombLevel } from "./bombLevels";
 import { applyBombTargetScale, assistKidsBombBall, bombTargetScale } from "./bombTargetScale";
@@ -164,10 +165,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       (rdr.shadowMap as { autoUpdate?: boolean; needsUpdate?: boolean }).autoUpdate = false;
     }
 
-    const hemi = new THREE.HemisphereLight(0x9bd0ff, 0x4b633c, 0.92);
+    const hemi = new THREE.HemisphereLight(0xaad8ff, 0x6c7c56, 1.08);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xffeac2, 2.65);
-    sun.position.set(64, 78, 44);
+    const sun = new THREE.DirectionalLight(0xfff0c8, 2.95);
+    sun.position.set(78, 66, 38);
     sun.target.position.set(0, 6, -56);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -182,7 +183,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.sunLight = sun;
     this.scene.add(sun);
     this.scene.add(sun.target);
-    const rim = new THREE.DirectionalLight(0x98ccff, 0.58);
+    const rim = new THREE.DirectionalLight(0x9ed2ff, 0.72);
     rim.position.set(-62, 38, -42);
     this.scene.add(rim);
 
@@ -256,7 +257,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     // Apply vivid gradient sky & atmospheric depth fog for this stage
     this.scene.background = new THREE.Color(this.spec.skyTopHex).lerp(new THREE.Color(this.spec.skyHorizonHex), 0.42);
-    this.scene.fog = new THREE.Fog(this.spec.fogHex, this.spec.worldBuilt ? 155 : 150, this.spec.worldBuilt ? 520 : 440);
+    this.scene.fog = new THREE.Fog(this.spec.fogHex, this.spec.worldBuilt ? 125 : 150, this.spec.worldBuilt ? 460 : 440);
     this.updateSkyDome(this.spec.skyTopHex, this.spec.skyHorizonHex);
 
     this.rebuildWebMeshes();
@@ -1142,6 +1143,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.instancedByMat.clear();
     this.mobBodyMesh = null;
     this.mobHeadMesh = null;
+
+    if (this.spec.terrainChunks && this.spec.terrainChunks.length > 0) {
+      const { group } = buildThreeChunkMeshes(this.spec.terrainChunks);
+      this.worldGroup.add(group);
+    }
 
     // Group voxels by material ID for minimal draw calls
     const byMat = new Map<number, number[]>();
