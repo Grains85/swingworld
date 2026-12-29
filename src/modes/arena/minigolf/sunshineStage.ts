@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { loopPoint, type Hole, type P } from "./physics";
 import { awayFrom, blockGeometry, canvasTexture, rng, shapeOf } from "./build";
 import { GROUND_Y } from "./park";
+import { SUN_MILL, sunshineMillAngle, sunshineSails } from "./sunshine";
 import type { IslandStyle, LandmarkKind, SunLook } from "./sunshine";
 
 const TAU = Math.PI * 2;
@@ -203,49 +204,69 @@ function drawLoop(k: SunKit): void {
   k.screens.push({ group: g, box: new THREE.Box3(new THREE.Vector3(l.x - 0.5, 0, l.z - 1.5), new THREE.Vector3(l.x + l.shift + 0.5, 2.6, l.z + 1.3)) });
 }
 
-/** A bakery mill over the two footings: sails turn high up, the red sail-gate fills the arch exactly while closed. */
+/** A bakery mill facing the tee. The four turning sails themselves block the opening. */
 function drawMill(k: SunKit, gate: SunLook["movers"][number]): void {
   const mill = new THREE.Group();
   k.group.add(mill);
-  for (const poly of k.hole.islands) add(mill, blockGeometry(poly, 0, 1.5), std(0xd9822b, 0.7));
-  box(mill, [3.3, 0.28, 1.6], 0x8b3a0f, [-0.45, 1.66, -7]);
-  tube(mill, 0.55, 0.85, 1.5, 0xffd783, [-0.1, 2.5, -7], 8);
-  cone(mill, 0.75, 0.75, k.look.accent, [-0.1, 3.6, -7], 8);
+  const cinnamon = std(0xc96520, 0.75);
+  for (const poly of k.hole.islands) add(mill, blockGeometry(poly, 0, 1.25), cinnamon);
+  box(mill, [3.42, 0.3, 1.66], 0x8b3a0f, [-0.45, 1.4, -7]);
+  box(mill, [3.5, 0.1, 1.74], 0xffefcc, [-0.45, 1.59, -7]);
+  tube(mill, 0.6, 1.12, 1.45, 0xffd783, [0, 2.33, -7.05], 8);
+  cone(mill, 0.83, 0.65, k.look.accent, [0, 3.36, -7.05], 8);
+  box(mill, [0.42, 0.48, 0.08], 0x7a3c12, [0.42, 2.0, -6.14]);
+
+  // Cinnamon icing along the front of the two footings.
+  for (const x of [-2.02, -0.73, 0.73, 1.12]) box(mill, [0.09, 1.22, 0.05], 0xffefcc, [x, 0.62, -6.18]);
+
   const sails = new THREE.Group();
-  sails.position.set(0, 2.95, -6.14);
+  sails.name = "sunshine-mill-sails";
+  sails.position.set(0, SUN_MILL.hub, SUN_MILL.z);
   mill.add(sails);
-  tube(sails, 0.14, 0.14, 0.2, 0xffc21a, [0, 0, 0]).rotation.x = Math.PI / 2;
+  const axle = tube(mill, 0.1, 0.1, 1.05, 0x6b3515, [0, SUN_MILL.hub, (SUN_MILL.z - 7.05) / 2]);
+  axle.rotation.x = Math.PI / 2;
+  const shape = new THREE.Shape();
+  SUN_MILL.profile.forEach(([x, r], i) => (i ? shape.lineTo(x, -r) : shape.moveTo(x, -r)));
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: SUN_MILL.depth, bevelEnabled: false });
+  geo.translate(0, 0, -SUN_MILL.depth / 2);
+  const red = std(0xe8261f, 0.65);
   for (let i = 0; i < 4; i++) {
     const s = new THREE.Group();
     s.rotation.z = (i * TAU) / 4;
     sails.add(s);
-    box(s, [0.07, 1.15, 0.05], 0x7a3c12, [0, -0.575, 0]);
-    box(s, [0.34, 0.82, 0.025], k.look.accent, [0.2, -0.7, 0]);
+    add(s, geo, red);
+    const front = SUN_MILL.depth / 2 + 0.012;
+    // Cream lattice cloth between the red edges.
+    const cloth = new THREE.Shape();
+    const inner: P[] = [[-0.16, 0.34], [0.16, 0.34], [0.35, 1.46], [0.21, 1.63], [-0.21, 1.63], [-0.35, 1.46]];
+    inner.forEach(([x, r], j) => (j ? cloth.lineTo(x, -r) : cloth.moveTo(x, -r)));
+    cloth.closePath();
+    add(s, new THREE.ShapeGeometry(cloth), std(0xfff1cf, 0.8, { side: THREE.DoubleSide }), [0, 0, front]);
+    box(s, [0.07, 1.62, 0.04], 0x7a3c12, [0, -0.88, front + 0.015]);
+    for (const r of [0.55, 0.8, 1.05, 1.3, 1.52]) {
+      const w = r <= 1.48 ? 0.16 + ((r - 0.34) / 1.12) * 0.19 : 0.3;
+      box(s, [2 * w, 0.055, 0.035], 0x8b3a0f, [0, -r, front + 0.015]);
+    }
   }
-  const face = std(0x25e05a, 0.4, { emissive: 0x25e05a, emissiveIntensity: 0.5 });
-  add(mill, new THREE.CircleGeometry(0.3, 32), face, [-1.38, 1.05, -6.17]);
-  for (const x of [-1.48, -1.28]) ball(mill, 0.04, 0x102010, [x, 1.14, -6.15]);
-  const mouth = ring(mill, 0.14, 0.025, 0x102010, [-1.38, 1.02, -6.15], Math.PI);
-  k.screens.push({ group: mill, box: new THREE.Box3(new THREE.Vector3(-2.1, 0, -7.8), new THREE.Vector3(1.2, 4, -6.1)) });
+  tube(sails, 0.24, 0.24, 0.3, 0xffc21a, [0, 0, 0.04]).rotation.x = Math.PI / 2;
+  ball(sails, 0.12, 0x8b3a0f, [0, 0, 0.2]);
 
-  const panel = new THREE.Group();
-  k.group.add(panel);
-  barBlock(panel, gate.polygon, 0.56, std(k.look.accent, 0.5));
-  const front = Math.max(...gate.polygon.map((p) => p[1])) + 0.04;
-  for (const y of [0.15, 0.31, 0.47]) box(panel, [1.22, 0.05, 0.012], 0xfff5dd, [0, y, front]);
+  const face = std(0x25e05a, 0.4, { emissive: 0x25e05a, emissiveIntensity: 0.35 });
+  add(mill, new THREE.CircleGeometry(0.3, 32), face, [-1.38, 0.78, -6.17]);
+  for (const x of [-1.48, -1.28]) ball(mill, 0.04, 0x102010, [x, 0.87, -6.15]);
+  const mouth = ring(mill, 0.14, 0.025, 0x102010, [-1.38, 0.75, -6.15], Math.PI);
+  k.screens.push({ group: mill, box: new THREE.Box3(new THREE.Vector3(-2.15, 0, -7.8), new THREE.Vector3(1.75, 3.7, -5.9)) });
+
   const m = gate.motion;
   if (m.kind !== "gate") return;
   k.ticks.push((c) => {
-    const u = ((c % m.period) + m.period) % m.period;
-    const closed = u < m.closed;
-    // (down exactly while the collider is there; otherwise always well above the ball)
-    const up = Math.max(0, Math.min(1, (u - m.closed) / 0.4, (m.period - u) / 0.4));
-    panel.position.y = closed ? 0 : 0.5 + 0.4 * up;
-    sails.rotation.z = c * 0.7;
+    sails.rotation.z = sunshineMillAngle(m, c);
+    const closed = sunshineSails(m, c).some((b) => b.ax < 90);
     face.color.setHex(closed ? 0xff3028 : 0x25e05a);
     face.emissive.copy(face.color);
     mouth.rotation.z = closed ? 0 : Math.PI;
-    mouth.position.y = closed ? 0.9 : 1.02;
+    mouth.position.y = closed ? 0.63 : 0.75;
   });
 }
 

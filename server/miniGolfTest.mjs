@@ -200,8 +200,19 @@ for (const h of HOLES) assert.deepEqual(P.tryShot(h, 0, 0, 0.07, 6.3, 1.3), P.tr
     assert.ok(done, h.id + ": can be finished");
   }
   const mill = SUNSHINE_HOLES.find((h) => h.id === "sun-cinnamon-mill");
-  assert.ok(mill.movers(1)[0].ax < 90, "the gate is shut at first");
-  assert.ok(mill.movers(3)[0].ax >= 90, "then open");
+  const blocked = (t) => mill.movers(t).some((b) => b.ax < 90 && Math.min(b.ax, b.bx) - b.r <= 0 && Math.max(b.ax, b.bx) + b.r >= 0);
+  assert.ok(mill.movers(1).some((b) => b.ax < 90), "the sails close the mill at first");
+  assert.ok(blocked(1.25), "a sail hangs straight across the middle");
+  for (const t of [2.6, 3, 4, 6.9]) assert.ok(mill.movers(t).every((b) => b.ax >= 90), "the sails leave the opening clear");
+  let hits = 0;
+  let passes = 0;
+  for (const t of [0.9, 3.5]) {
+    const o = P.tryShot(mill, 0, -5.3, 0, 4.2, t);
+    if (t < 2) { if (o.z > -6) hits++; }
+    else if (o.z < -6.2) passes++;
+  }
+  assert.equal(hits, 1, "closed sails stop the ball");
+  assert.equal(passes, 1, "open sails let the ball through");
   const canal = SUNSHINE_HOLES.find((h) => h.id === "sun-otter-canal");
   assert.ok(Math.abs(canal.movers(4)[0].ax - canal.movers(0)[0].ax - 1.4) < 1e-9, "the ferry crosses");
 }

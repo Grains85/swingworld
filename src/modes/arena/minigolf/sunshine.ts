@@ -1,6 +1,6 @@
 // The second nine: Swingworld Sunshine Park (designed by gpt-6.3-astra). Geometry, rules and what the
 // renderer needs to know about each hole's looks (sunshineStage.ts draws it). Pure: no three.js.
-import { inside, insideAny } from "./physics";
+import { BALL_R, inside, insideAny } from "./physics";
 import type { Bar, Bumper, Hole, Loop, P, Pad } from "./physics";
 
 export type CourseId = "classic" | "sunshine";
@@ -205,6 +205,93 @@ function cornersAt(o: MoverDesign, t: number): P[] | null {
   return o.polygon.map(([x, z]): P => [cx + (x - cx) * Math.cos(a) - (z - cz) * Math.sin(a), cz + (x - cx) * Math.sin(a) + (z - cz) * Math.cos(a)]);
 }
 
+/** Cinnamon Mill: one rotating wheel, in front of the arch and facing the tee. */
+export const SUN_MILL = {
+  hub: 1.75,
+  z: -6.0,
+  depth: 0.18,
+  /** Sail outline: across the sail, and down from the hub. */
+  profile: [[-0.24, 0.12], [0.24, 0.12], [0.44, 1.48], [0.27, 1.72], [-0.27, 1.72], [-0.44, 1.48]] as readonly P[],
+};
+
+function sailOutline(a: number): P[] {
+  return SUN_MILL.profile.map(([x, r]): P => [x * Math.cos(a) + r * Math.sin(a), SUN_MILL.hub + x * Math.sin(a) - r * Math.cos(a)]);
+}
+
+/** Where a sail is low enough to meet the ball: its left and right ends, or null. */
+function sailLow(a: number): [number, number] | null {
+  const poly = sailOutline(a);
+  const limit = 2 * BALL_R;
+  const xs: number[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i];
+    const q = poly[(i + 1) % poly.length];
+    if (p[1] <= limit) xs.push(p[0]);
+    if ((p[1] <= limit) !== (q[1] <= limit)) {
+      const k = (limit - p[1]) / (q[1] - p[1]);
+      xs.push(p[0] + k * (q[0] - p[0]));
+    }
+  }
+  return xs.length ? [Math.min(...xs), Math.max(...xs)] : null;
+}
+
+const SAIL_ENTRY = (() => {
+  let lo = 0;
+  let hi = Math.PI / 3;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (sailLow(mid)) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+})();
+
+/** Angle of the first sail at time t; 0 is straight down across the opening.
+ * The wheel turns continuously, crossing the opening for the designed closed time. */
+export function sunshineMillAngle(m: { period: number; closed: number }, t: number): number {
+  const quarter = Math.PI / 2;
+  const cycle = Math.floor(t / m.period);
+  const u = t - cycle * m.period;
+  const e = SAIL_ENTRY;
+  const open = m.period - m.closed;
+  const d1 = 2 * e;
+  const d2 = quarter - d1;
+  const v = 0.8 * Math.min(d1 / m.closed, d2 / open);
+  const first = u < m.closed;
+  const dur = first ? m.closed : open;
+  const from = first ? -e : e;
+  const to = first ? e : quarter - e;
+  const k = first ? u / dur : (u - m.closed) / dur;
+  const k2 = k * k;
+  const k3 = k2 * k;
+  const a =
+    (2 * k3 - 3 * k2 + 1) * from +
+    (k3 - 2 * k2 + k) * v * dur +
+    (-2 * k3 + 3 * k2) * to +
+    (k3 - k2) * v * dur;
+  return cycle * quarter + a;
+}
+
+export function sunshineSails(m: { period: number; closed: number }, t: number): Bar[] {
+  const out: Bar[] = [];
+  const a = sunshineMillAngle(m, t);
+  for (let i = 0; i < 4; i++) {
+    const low = sailLow(a + (i * Math.PI) / 2);
+    if (!low) {
+      out.push({ ax: 100 + i, az: 100, bx: 100 + i, bz: 100, r: 0.04 });
+      continue;
+    }
+    const [l0, r0] = low;
+    // The masonry beside the opening already stops the ball.
+    const l = Math.max(-0.65, l0);
+    const r = Math.min(0.65, r0);
+    const half = SUN_MILL.depth / 2;
+    const thick = Math.min(half, Math.max(0.01, (r - l) / 2));
+    out.push({ ax: l + thick, az: SUN_MILL.z, bx: r - thick, bz: SUN_MILL.z, r: thick });
+  }
+  return out;
+}
+
 function build(d: Design): Hole {
   const outlines = [d.outline];
   const islands = (d.islands ?? []).map((i) => i[1]);
@@ -228,6 +315,7 @@ function build(d: Design): Hole {
   };
   const swept = (x: number, z: number): boolean =>
     movers.some((o) => {
+      if (o.style === "sails") return Math.abs(x) <= 0.65 && Math.abs(z - SUN_MILL.z) <= SUN_MILL.depth / 2 + BALL_R;
       for (let i = 0; i < 12; i++) {
         const c = cornersAt(o, (i * o.motion.period) / 12);
         if (c && inside(c, x, z)) return true;
@@ -249,6 +337,7 @@ function build(d: Design): Hole {
   if (movers.length) {
     const all: P[] = [];
     for (const o of movers) for (let i = 0; i < 24; i++) all.push(...(cornersAt(o, (i * o.motion.period) / 24) ?? o.polygon));
+    if (movers.some((o) => o.style === "sails")) all.push([-0.65, SUN_MILL.z + 0.2], [0.65, SUN_MILL.z + 0.2]);
     const xs = all.map((p) => p[0]);
     const zs = all.map((p) => p[1]);
     const [a, b, c, e] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
@@ -285,6 +374,10 @@ function build(d: Design): Hole {
     movers: (t) => {
       const out: Bar[] = [];
       for (const o of movers) {
+        if (o.style === "sails" && o.motion.kind === "gate") {
+          out.push(...sunshineSails(o.motion, t));
+          continue;
+        }
         const c = cornersAt(o, t);
         for (let i = 0; i < o.polygon.length; i++) {
           // (an open gate's bars are parked far away: always as many of them)
