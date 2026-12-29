@@ -556,6 +556,7 @@ namespace HqCourseArchDetail
 			const float Along = FMath::Lerp(-6.0f, HoleDist + 10.0f, Frac);
 			CtrlAlong[C] = Along;
 			float ChosenLat = -1.0f;
+			float BestCost = MAX_flt;
 			// Pass 1: prefer dry ground cleanly outside fairway/green/bunkers/tee
 			for (float TryLat = 14.0f; TryLat <= 62.0f; TryLat += 2.0f)
 			{
@@ -564,8 +565,24 @@ namespace HqCourseArchDetail
 				const float Y = Hole.HeightAt(P.X, P.Y);
 				if (S.Fairway >= (Hole.Course == TEXT("autumn-ridge") ? 7.2f : 3.2f) && S.Green >= 1.25f && S.Bunker >= 1.15f && S.Tee >= 2.2f && S.Water >= 1.06f && Y > Hole.WaterLevel + 0.25f)
 				{
-					ChosenLat = TryLat;
-					break;
+					if (!Hole.IsReferenceStand())
+					{
+						ChosenLat = TryLat;
+						break;
+					}
+					// Prefer a contour-following line. Penalise steep approaches and
+					// cross slopes before interpolation and clearance enforcement.
+					const float Grade = FMath::Abs(Hole.HeightAt(P.X + Fwd.X * 5.f, P.Y + Fwd.Y * 5.f)
+						- Hole.HeightAt(P.X - Fwd.X * 5.f, P.Y - Fwd.Y * 5.f)) * 0.1f;
+					const float CrossGrade = FMath::Abs(Hole.HeightAt(P.X + Right.X * 2.f, P.Y + Right.Y * 2.f)
+						- Hole.HeightAt(P.X - Right.X * 2.f, P.Y - Right.Y * 2.f)) * 0.25f;
+					const float Change = C > 0 ? FMath::Abs(TryLat - CtrlLat[C - 1]) : 0.f;
+					const float Cost = 0.20f * TryLat + 0.35f * Change + 20.f * CrossGrade + 100.f * FMath::Max(0.f, Grade - 0.12f);
+					if (Cost < BestCost)
+					{
+						BestCost = Cost;
+						ChosenLat = TryLat;
+					}
 				}
 			}
 			// Pass 2: allow short bridgeable water crossing (deck is built below) as long as playable surfaces are clear
@@ -1585,9 +1602,13 @@ namespace HqCourseArch
 		HqCourseArchDetail::SpawnMesh(Ctx, Ctx.Lip, TEXT("/Game/SW/M_DarkForestFloor.M_DarkForestFloor"));
 		HqCourseArchDetail::SpawnMesh(Ctx, Ctx.Rock, TEXT("/Game/SW/M_Rock.M_Rock"));
 
-		static const TCHAR* ReedSK = TEXT("/Game/Megaplant_Library/Plant_Common_Reed/Plant_Common_Reed_01/Plant_Common_Reed_01_A.Plant_Common_Reed_01_A");
+		const TCHAR* ReedSK = Hole.IsReferenceStand()
+			? TEXT("/Game/Megaplant_Library/Plant_Dry_Common_Reeds/Plant_Dry_Common_Reeds_01/Plant_Dry_Common_Reed_A.Plant_Dry_Common_Reed_A")
+			: TEXT("/Game/Megaplant_Library/Plant_Common_Reed/Plant_Common_Reed_01/Plant_Common_Reed_01_A.Plant_Common_Reed_01_A");
 		static const TCHAR* FernSK = TEXT("/Game/Megaplant_Library/Plant_Bracken_Fern/Plant_Bracken_Fern_01/Plant_Bracken_Fern_01_A.Plant_Bracken_Fern_01_A");
-		static const TCHAR* HeatherSK = TEXT("/Game/Megaplant_Library/Plant_Heather/Plant_Heather_01/Plant_Heather_01_A.Plant_Heather_01_A");
+		const TCHAR* HeatherSK = Hole.IsReferenceStand()
+			? TEXT("/Game/Megaplant_Library/Shrub_Heather/Shrub_Heather_01/Shrub_Heather_01_A.Shrub_Heather_01_A")
+			: TEXT("/Game/Megaplant_Library/Plant_Heather/Plant_Heather_01/Plant_Heather_01_A.Plant_Heather_01_A");
 
 		HqCourseArchDetail::SpawnFoliage(Ctx, Ctx.LipGrass, nullptr, TEXT("/Game/SW/M_Grass.M_Grass"), 16000);
 		if (!Hole.bBlock && !Hole.bCartoon)

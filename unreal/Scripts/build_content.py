@@ -554,6 +554,9 @@ if (isCartoon > 0.01)
     c = lerp(c, c * 0.62, swContact * 0.55 * swReal);
     if (ReferenceTurf > 0.5)
     {
+        // Preserve the leaf bed underneath canopy shade instead of
+        // applying the open rough palette continuously through the trees.
+        c = lerp(c, cWood, wWood * uRough * 0.68);
         // World-space moisture streaks and wear follow the cut. Suppress subpixel detail at distance.
         float drift = SW_N(xz / float2(4.5, 11.0) + 1.7) - 0.5;
         float nap = (SW_N(xz / 0.31) - 0.5) * saturate(1.0 - swPx * 4.0);
@@ -581,7 +584,7 @@ float isHeath = smoothstep(1.5, 2.5, CourseBiome);
 float cliffStart = lerp(0.84, lerp(0.90, 0.88, isHeath), max(isCoast, isHeath));
 float cliffMask = smoothstep(cliffStart, cliffStart - 0.26, saturate(Up.z)) * (1.0 - max(wFair, max(wGreen, max(wSand, wTee))));
 float2 across = float2(cos(Heading), sin(Heading));
-float stripe = smoothstep(-0.12, 0.12, sin(dot(xz, across) * 0.58));
+float stripe = smoothstep(-0.12, 0.12, sin(dot(xz, across) * StripeFrequency));
 float3 n = lerp(rg, fs, wStraw);
 n = lerp(n, fo, wWood);
 n = lerp(n, lerp(float3(0.5, 0.5, 0.88), fw, 0.80), max(wSemi, wTee));
@@ -650,8 +653,8 @@ return saturate(ao);
 """
 
 
-def ground(tex):
-    m = material("M_Ground", tangent_space_normal=False)
+def ground(tex, parkland=False):
+    m = material("M_Parkland" if parkland else "M_Ground", tangent_space_normal=False)
     metres = node(m, unreal.MaterialExpressionTextureCoordinate, -900, -300, coordinate_index=0)
     where = node(m, unreal.MaterialExpressionTextureCoordinate, -900, -220, coordinate_index=1)
     linear = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
@@ -667,28 +670,36 @@ def ground(tex):
         n.set_editor_property("sampler_type", sampler or unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
         return n
 
+    # Let the shader compiler fold unused seasonal and canopy layers out
+    # of the pilot. Keep the general material dynamic for the other courses.
+    def setting(name, default, y):
+        if parkland and name in ("Autumn", "CourseBiome", "CanopyOn"):
+            return node(m, unreal.MaterialExpressionConstant, -900, y, r=default)
+        return value(name, default, y)
+
     base = {
         "Metres": (metres, ""),
         "Map": (where, ""),
         "SurfaceA": (surface("SurfaceA", -100), ""),
         "SurfaceB": (surface("SurfaceB", 0), ""),
-        "Autumn": (value("Autumn", 1.0, 100), ""),
+        "Autumn": (setting("Autumn", 1.0, 100), ""),
         "Fringe": (value("Fringe", 0.2, 170), ""),
         "Heading": (value("Heading", 0.0, 240), ""),
         "FescueAmt": (value("FescueAmt", 0.68, 300), ""),
         "CanopyGain": (value("CanopyGain", 1.0, 380), ""),
-        "CanopyOn": (value("CanopyOn", 0.0, 440), ""),
+        "CanopyOn": (setting("CanopyOn", 0.0, 440), ""),
         "P4Gain": (value("P4Gain", 0.62, 460), ""),
         "CanopyContrast": (value("CanopyContrast", 1.0, 400), ""),
         "CanopyRelief": (value("CanopyRelief", 1.0, 420), ""),
-        "CourseBiome": (value("CourseBiome", 0.0, 360), ""),
+        "CourseBiome": (setting("CourseBiome", 0.0, 360), ""),
         "Forest": (picture("T_forest_albedo", 0), ""),
     }
     colours = {n: (picture("T_%s_albedo" % n.lower(), 100 + 90 * i), "") for i, n in enumerate(["Fairway", "Rough", "Fescue", "Sand"])}
     bumps = {n + "N": (picture("T_%s_nr" % n.lower(), 500 + 90 * i, linear), "") for i, n in enumerate(["Fairway", "Rough", "Fescue", "Forest", "Sand"])}
     up = {"Up": (node(m, unreal.MaterialExpressionVertexNormalWS, -900, 320), "")}
-    plug(code(m, GROUND_COLOUR, {**base, **colours, **up, "ReferenceTurf": (value("ReferenceTurf", 0.0, 340), "")}, 3, -200), P.MP_BASE_COLOR)
-    nr = code(m, GROUND_NR, {**base, **bumps, **up}, 4, 140)
+    plug(code(m, GROUND_COLOUR, {**base, **colours, **up, "ReferenceTurf": (node(m, unreal.MaterialExpressionConstant, -900, 340, r=float(parkland)), "")}, 3, -200), P.MP_BASE_COLOR)
+    frequency = node(m, unreal.MaterialExpressionConstant, -900, 620, r=0.78 if parkland else 0.58)
+    nr = code(m, GROUND_NR, {**base, **bumps, **up, "StripeFrequency": (frequency, "")}, 4, 140)
     plug(code(m, "return NR.xyz;", {"NR": (nr, "")}, 3, 100), P.MP_NORMAL)
     plug(code(m, "return NR.w;", {"NR": (nr, "")}, 1, 260), P.MP_ROUGHNESS)
     ao_in = {"Map": base["Map"], "SurfaceA": base["SurfaceA"], "SurfaceB": base["SurfaceB"], "Metres": base["Metres"], "Autumn": base["Autumn"], "CanopyRelief": base["CanopyRelief"], "CanopyOn": base["CanopyOn"]}
@@ -2221,6 +2232,7 @@ def main():
     magic_golf_materials()
     sky_dome()
     meshes(tex, parents)
+    ground(tex, parkland=True)
     ground(tex)  # last: its file is what says that all of this is in place
     say("DONE")
 

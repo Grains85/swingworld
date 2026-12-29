@@ -1092,7 +1092,8 @@ void AHqWorld::BuildHole()
 	{
 		// Bright high midday sun (60 deg realistic / 55 deg block) across ALL courses & styles so shadows stay short and never darken tees or fairways!
 		const float ElevRadMid = FMath::DegreesToRadians(bBlockCourse ? 55.0f : 60.0f);
-		const float AzMid = Hole.TeeHeading + ((Hole.Number % 2 == 0) ? -0.52f : 0.52f);
+		// Keep the midday elevation, but light the playing side of the tree belt.
+		const float AzMid = Hole.TeeHeading + (Hole.IsReferenceStand() ? UE_PI + 0.60f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzMid) * FMath::Cos(ElevRadMid), FMath::Sin(ElevRadMid), -FMath::Cos(AzMid) * FMath::Cos(ElevRadMid))).GetSafeNormal();
 	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
@@ -1875,7 +1876,8 @@ void AHqWorld::BuildGround()
 			}
 		}
 	}
-	else if (UMaterialInterface* M = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Ground.M_Ground")))
+	else if (UMaterialInterface* M = Asset<UMaterialInterface>(Hole.IsReferenceStand()
+		? TEXT("/Game/SW/M_Parkland.M_Parkland") : TEXT("/Game/SW/M_Ground.M_Ground")))
 	{
 		Turf = UMaterialInstanceDynamic::Create(M, this);
 		Turf->SetTextureParameterValue(TEXT("SurfaceA"), SurfaceA);
@@ -1883,7 +1885,7 @@ void AHqWorld::BuildGround()
 		Turf->SetScalarParameterValue(TEXT("Autumn"), Hole.bAutumn ? 1.f : 0.f);
 		Turf->SetScalarParameterValue(TEXT("Fringe"), Hole.FringeNorm);
 		Turf->SetScalarParameterValue(TEXT("Heading"), Hole.TeeHeading);
-		Turf->SetScalarParameterValue(TEXT("ReferenceTurf"), Hole.IsReferenceStand() ? 1.f : 0.f);
+		UE_LOG(LogHq, Display, TEXT("[HQ_TURF] %s"), *M->GetName());
 		Turf->SetScalarParameterValue(TEXT("FescueAmt"), Hole.Arch.FescueProminence);
 		const float BiomeVal = Hole.bCartoon ? 5.0f : GetHqWorldFrame(Hole.Course).GroundBiomeId;
 		Turf->SetScalarParameterValue(TEXT("CourseBiome"), BiomeVal);
