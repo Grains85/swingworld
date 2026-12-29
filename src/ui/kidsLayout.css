@@ -1190,3 +1190,21 @@ body[data-mode="garden-adventure"] #kph .kph-ring {
 .kph-medal svg { width: 100px; height: 100px; }
 .kph-burst.robots .kph-burst-ico { left: -75px; top: -170px; width: 150px; height: 150px; }
 .kph-burst.robots .kph-rays i { background: linear-gradient(#fffbe6, #ffd75a); width: 26px; }
+
+/* R11 fixes: override the shared burst layout with equally specific selectors */
+#kph .kph-burst.clean.garden .kph-burst-ico { left: -110px; top: -110px; width: 220px; height: 220px; }
+#kph .kph-burst.clean.garden .kph-portal { left: -55px; top: -70px; width: 330px; height: 360px; box-sizing: border-box; border: 10px solid #f2b632; box-shadow: 0 0 0 8px #2fd3c6, 0 0 40px 10px rgba(255,214,90,.45); }
+#kph .kph-burst.clean.garden .kph-burst-ico > svg { position: relative; z-index: 1; width: 220px; height: 220px; }
+#kph .kph-burst.clean.garden .kph-mini { z-index: 1; }
+#kph .kph-burst.clean.garden .kph-mini.s1 { left: -95px; top: 85px; }
+#kph .kph-burst.clean.garden .kph-mini.s2 { left: 225px; top: 85px; }
+#kph .kph-burst.clean.garden .kph-burst-word { top: calc(33vh - 45px); font-size: 5.2vh; padding: 8px 36px; }
+#kph .kph-burst.clean.robots .kph-burst-ico { left: -7.5vh; top: -7.5vh; width: 15vh; height: 15vh; }
+#kph .kph-burst.clean.robots .kph-medal { width: 15vh; height: 15vh; box-sizing: border-box; border-width: .8vh; }
+#kph .kph-burst.clean.robots .kph-medal svg { width: 9.5vh; height: 9.5vh; }
+#kph .kph-burst.clean.robots .kph-burst-word { top: 9.3vh; font-size: 5.2vh; padding: 8px 36px; }
+#kph .kph-burst.clean.robots .kph-rays i {
+  width: 76px; height: 150px; left: -38px; top: -210px; border-radius: 0;
+  background: linear-gradient(180deg, #fff6d8, #ffd75a); clip-path: polygon(50% 0, 100% 35%, 50% 100%, 0 35%);
+  transform-origin: 38px 210px;
+}

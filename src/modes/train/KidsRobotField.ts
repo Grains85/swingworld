@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { getSoftGlowTexture } from "../shared/proceduralTextures";
 import { buildRobot } from "./rescuedCrew";
 import type { TrainWorld } from "./TrainWorld";
 
@@ -33,47 +32,35 @@ export class KidsRobotField {
     this.world = world;
     this.root.name = "kids-robot-field";
     this.root.visible = false;
-    const core = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.3, 0.3, 0.08, 32).rotateX(Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff6b5a) }),
+    // matte coral / white / yellow bullseye; no glow, so the separate colours stay clear
+    const flat = (color: number) => new THREE.MeshBasicMaterial({ color, toneMapped: false, fog: false });
+    const disc = (radius: number, color: number, z: number) => {
+      const mesh = new THREE.Mesh(new THREE.CircleGeometry(radius, 48), flat(color));
+      mesh.position.z = z;
+      return mesh;
+    };
+    const star = (radius: number, color: number, z: number) => {
+      const shape = new THREE.Shape();
+      for (let k = 0; k < 10; k++) {
+        const r = k % 2 === 0 ? radius : radius * 0.45;
+        const an = Math.PI / 2 + (k * Math.PI) / 5;
+        if (k === 0) shape.moveTo(Math.cos(an) * r, Math.sin(an) * r);
+        else shape.lineTo(Math.cos(an) * r, Math.sin(an) * r);
+      }
+      shape.closePath();
+      const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), flat(color));
+      mesh.position.z = z;
+      return mesh;
+    };
+    this.chest.name = "kids-robot-chest";
+    this.chest.add(
+      disc(0.365, 0x10213d, 0.000),
+      disc(0.345, 0xf25444, 0.006),
+      disc(0.245, 0xf4f1e8, 0.012),
+      disc(0.165, 0xffc928, 0.018),
+      star(0.125, 0x10213d, 0.024),
+      star(0.090, 0xf4f1e8, 0.030),
     );
-    core.position.z = 0.02;
-    const inner = new THREE.Mesh(
-      new THREE.CircleGeometry(0.17, 32),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfffdf2) }),
-    );
-    inner.position.z = 0.07;
-    const rim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.31, 0.045, 10, 36),
-      new THREE.MeshBasicMaterial({ color: 0xfff4b0 }),
-    );
-    rim.position.z = 0.05;
-    // coral / white / yellow bullseye with a small star in the middle
-    const mid = new THREE.Mesh(new THREE.CircleGeometry(0.235, 32), new THREE.MeshBasicMaterial({ color: 0xfffdf2 }));
-    mid.position.z = 0.065;
-    const yel = new THREE.Mesh(new THREE.CircleGeometry(0.15, 32), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
-    yel.position.z = 0.068;
-    const starShape = new THREE.Shape();
-    for (let k = 0; k < 10; k++) {
-      const r = k % 2 === 0 ? 0.085 : 0.036;
-      const an = Math.PI / 2 + (k * Math.PI) / 5;
-      if (k === 0) starShape.moveTo(Math.cos(an) * r, Math.sin(an) * r);
-      else starShape.lineTo(Math.cos(an) * r, Math.sin(an) * r);
-    }
-    starShape.closePath();
-    const star = new THREE.Mesh(new THREE.ShapeGeometry(starShape), new THREE.MeshBasicMaterial({ color: 0xff6b5a }));
-    star.position.z = 0.072;
-    this.chest.add(core, mid, yel, star, rim);
-    const glow = getSoftGlowTexture();
-    if (glow) {
-      const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: glow, color: 0xfff1c0, transparent: true, opacity: 0.12,
-        depthWrite: false, blending: THREE.AdditiveBlending,
-      }));
-      halo.scale.setScalar(1.25);
-      halo.position.z = 0.1;
-      this.chest.add(halo);
-    }
     this.shadow = new THREE.Mesh(
       new THREE.CircleGeometry(1, 32),
       new THREE.MeshBasicMaterial({ color: 0x315e2c, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
@@ -134,10 +121,29 @@ export class KidsRobotField {
           .replace("#include <begin_vertex>", "#include <begin_vertex>\nvKidsAt = (modelMatrix * vec4(position, 1.0)).xyz;");
         shader.fragmentShader = shader.fragmentShader
           .replace("#include <common>", "#include <common>\nvarying vec3 vKidsAt;")
-          .replace("#include <color_fragment>", "#include <color_fragment>\nfloat kg = sin(vKidsAt.x * 0.31 + sin(vKidsAt.z * 0.17) * 1.7) * sin(vKidsAt.z * 0.23);\ndiffuseColor.rgb *= 0.94 + 0.08 * kg;");
+          .replace("#include <color_fragment>", "#include <color_fragment>\nfloat kg = sin(vKidsAt.x * 0.31 + sin(vKidsAt.z * 0.17) * 1.7) * sin(vKidsAt.z * 0.23);\nfloat stripe = smoothstep(-0.16, 0.16, sin(vKidsAt.z * 0.45)); \ndiffuseColor.rgb *= mix(vec3(0.72, 0.80, 0.72), vec3(1.18, 1.16, 1.02), stripe) * (0.98 + 0.03 * kg);");
       };
-      m.customProgramCacheKey = () => "kids-robot-grass";
+      m.customProgramCacheKey = () => "kids-robot-grass-stripes";
     }
+    this.clones.push(m);
+    mesh.material = m;
+  }
+
+  /** Soft bright haze over the painted mountains and the viaduct; the sky stays mostly clear. */
+  private addHaze(mesh: THREE.Mesh): void {
+    if (Array.isArray(mesh.material)) return;
+    if (!this.materials.has(mesh)) this.materials.set(mesh, mesh.material);
+    const m = mesh.material.clone();
+    m.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n" + [
+        "{ vec3 c = diffuseColor.rgb;",
+        "float sky = smoothstep(0.02, 0.18, c.b - max(c.r, c.g * 0.95));",
+        "float lum = dot(c, vec3(0.3, 0.59, 0.11));",
+        "vec3 soft = mix(c, vec3(lum), 0.10);",
+        "diffuseColor.rgb = mix(soft, vec3(0.55, 0.76, 0.86), mix(0.20, 0.0, sky)); }"
+      ].join("\n"));
+    };
+    m.customProgramCacheKey = () => "kids-robot-horizon-haze";
     this.clones.push(m);
     mesh.material = m;
   }
@@ -154,6 +160,7 @@ export class KidsRobotField {
           case "train-ballast": this.setMaterial(mesh, 0xa9855c, { emissive: 0x3d2b18 }); break;
           case "train-sleepers": this.setMaterial(mesh, 0xe0a365, { emissive: 0x4a2810 }); mesh.scale.z = 1; break;
           case "train-guide-strip": o.visible = false; break;
+          case "train-horizon": this.addHaze(mesh); break;
         }
       }
       if (o.name === "train-headlight-beam") o.visible = false;
@@ -233,14 +240,17 @@ export class KidsRobotField {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh && !Array.isArray(mesh.material) && (mesh.material as THREE.MeshBasicMaterial).wireframe) o.visible = false;
     });
-    const active = w.swarm.kidsActive();
+    // no chest decoration during the celebration, and none on a side robot that has not stepped forward yet
+    const shown = !(w.swarm.kidsHold || w.swarm.kidsShotPendingCentre());
+    const active = shown ? w.swarm.kidsActive() : null;
     const scale = w.swarm.kidsActiveScale();
     this.chest.visible = !!active;
     this.shadow.visible = !!active;
     this.strip.visible = !!active;
     let chest: THREE.Vector3 | null = null;
     if (active) {
-      chest = new THREE.Vector3(active.x, active.y - 0.12 * scale, active.z + 0.36 * scale);
+      // in front of the robot's own glowing reactor, which would otherwise wash the bullseye out
+      chest = new THREE.Vector3(active.x, active.y - 0.12 * scale, active.z + 0.46 * scale);
       this.chest.position.copy(chest);
       // 0.7 local units wide (rim included) -> about 0.7/1.65 of the robot = 15 % of the frame
       this.chest.scale.setScalar(scale);

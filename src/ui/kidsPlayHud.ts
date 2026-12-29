@@ -104,6 +104,7 @@ class KidsPlayHud {
   private mgSwitch: HTMLElement;
   private mode = "";
   private filled = 0;
+  private ringHiddenUntil = 0;
   private lastResultAt = -1e9;
   private lastOutcome = "";
   private burstLog: { outcome: string; reward: boolean; word: string }[] = [];
@@ -183,7 +184,13 @@ class KidsPlayHud {
     if (good && garden) ico = '<div class="kph-portal"></div>' + svg("star") + '<div class="kph-mini s1">' + svg("star") + '</div><div class="kph-mini s2">' + svg("star") + '</div>';
     if (good && robots) ico = '<div class="kph-medal">' + svg("robot") + '</div>';
     burst.innerHTML = '<div class="kph-rays">' + rays + '</div><div class="kph-burst-ico">' + ico + '</div><div class="kph-burst-word">' + word + "</div>";
-    if (good && garden) burst.style.top = Math.round(H * 0.42) + "px";
+    if (good && (garden || robots)) {
+      burst.classList.add("clean");
+      burst.style.left = Math.round(W * 0.5) + "px";
+      burst.style.top = Math.round(H * (garden ? 0.42 : 0.62)) + "px";
+      this.ringHiddenUntil = performance.now() + 1900;
+      this.ring.style.display = "none";
+    }
     this.fx.appendChild(burst);
     window.setTimeout(() => burst.remove(), 1900);
 
@@ -194,7 +201,7 @@ class KidsPlayHud {
       for (let i = 0; i < 5; i++) {
         const s = document.createElement("div");
         s.className = "kph-fly";
-        if (garden || robots) { if (i > 0) continue; s.innerHTML = svg(garden ? "star" : "robot"); }
+        if (garden || robots) continue;
         else s.innerHTML = svg(i % 2 ? "star" : spec.progress);
         s.style.left = sx + "px";
         s.style.top = sy + "px";
@@ -222,7 +229,9 @@ class KidsPlayHud {
 
   private placeRing(): void {
     const ring = this.spec().ring;
-    const tgt = ring ? kidsTargetNow() : null;
+    const special = this.mode === "garden-adventure" || this.mode === "robotfaltet";
+    const hidden = special && performance.now() < this.ringHiddenUntil;
+    const tgt = ring && !hidden ? kidsTargetNow() : null;
     this.ring.style.display = tgt ? "block" : "none";
     if (!tgt || !ring) return;
     const size = Math.max(ring[2], tgt.r ?? 0) * Math.min(1.25, Math.max(0.7, window.innerHeight / 1080));

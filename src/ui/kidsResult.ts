@@ -64,6 +64,11 @@ export function kidsTargetScreen(world: { x: number; y: number }, radiusPx?: num
   (window as unknown as { __kidsTarget?: KidsTargetDetail }).__kidsTarget = lastTarget;
 }
 
+export function kidsClearTarget(): void {
+  lastTarget = null;
+  if (typeof window !== "undefined") delete (window as unknown as { __kidsTarget?: KidsTargetDetail }).__kidsTarget;
+}
+
 /** Latest published target if it is fresh (under 500 ms old). */
 export function kidsTargetNow(): KidsTargetDetail | null {
   if (!lastTarget || typeof performance === "undefined") return null;

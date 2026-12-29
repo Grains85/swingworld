@@ -61,6 +61,7 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
     fog: false,
     rotationY: Math.PI * 0.5,
   });
+  horizon.name = "train-horizon";
   group.add(horizon);
 
   // 2. Raised crushed-stone railway ballast embankment + instanced sleepers + rails

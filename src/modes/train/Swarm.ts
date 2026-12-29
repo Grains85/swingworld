@@ -111,6 +111,14 @@ export class Swarm {
   kidsActiveScale(): number {
     return this.kidsLayout ? (this.kidsVisible()[0]?.ks ?? 1) : 1;
   }
+  /** After a hit, the next robot only becomes the target once it has reached the middle. */
+  kidsShotPendingCentre(): boolean {
+    if (!this.kidsLayout || !this.kidsShotHit) return false;
+    const a = this.kidsVisible()[0];
+    const slot = this.kidsSlots[0];
+    if (!a) return true;
+    return Math.hypot(a.pos.x - slot.x, a.pos.z - slot.z) > 1.5;
+  }
   kidsRobots(): { pos: THREE.Vector3; scale: number }[] {
     return this.kidsVisible().map((a) => ({ pos: a.pos, scale: a.ks }));
   }
@@ -189,6 +197,7 @@ export class Swarm {
         if (Math.hypot(a.pos.x - (from.x + sx * t), a.pos.z - (from.z + sz * t)) > Math.max(1.2, a.ks * 0.72)) continue;
         this.knockKids(a);
         hits++;
+        break;
       }
       return hits;
     }
@@ -335,7 +344,8 @@ export class Swarm {
       d.scale.setScalar(a.ks);
       d.updateMatrix();
       this.bots.setMatrixAt(n, d.matrix);
-      if (active) this.kidsColor.setRGB(1.25, 1.25, 1.25);
+      if (a.life > 0) this.kidsColor.setRGB(1.25, 1.25, 1.25);
+      else if (active) this.kidsColor.setRGB(1.25, 1.25, 1.25);
       else if (this.kidsHold) this.kidsColor.setRGB(0.55, 0.56, 0.53);
       else this.kidsColor.setRGB(0.78, 0.8, 0.76);
       this.bots.setColorAt(n, this.kidsColor);

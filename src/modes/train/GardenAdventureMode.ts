@@ -24,8 +24,9 @@ import { AHEAD, deedZ, groundY, JourneyWorld, roadX, roadY, stopZ } from "./jour
 import { RoadLife } from "./journey/life";
 import { kidsGardenUniform, weather as wear } from "./journey/nature";
 import { BOSS_HEARTS, CHATTER, freshJourney, GATHERINGS, LANDS, loadJourney, saveJourney, STOPS, type Gathering, type Journey, type Stop } from "./journey/story";
-import { kidsResult, kidsScreenOf, kidsTarget } from "../../ui/kidsResult";
+import { kidsClearTarget, kidsResult, kidsScreenOf, kidsTarget } from "../../ui/kidsResult";
 import { isKidsMode } from "../../core/playerProfile";
+import { kidsCalmFoliage } from "../fantasy/course/realistic/forest";
 
 type Phase = "ready" | "flight" | "sparks" | "blast" | "travel" | "finale" | "away";
 
@@ -701,7 +702,7 @@ export class GardenAdventureMode implements GameMode {
       this.blast.explode(at, size);
       this.fx.spawnShockwave(new THREE.Vector3(at.x, at.y + 0.1, at.z), 0xffd84a, 6 * size);
     }
-    this.fx.burstTurfDivots(at, Math.round(14 * size));
+    if (!isKidsMode()) this.fx.burstTurfDivots(at, Math.round(14 * size));
     this.world.glow(0.35 * size);
     this.shake.kick(0.45 * size);
     this.life.scare(at);
@@ -755,6 +756,8 @@ export class GardenAdventureMode implements GameMode {
       s.hat.position.copy(w);
       s.hat.scale.setScalar(size);
       this.scene.add(s.hat);
+      // kids: no small flying debris in front of the homecoming portal
+      if (isKidsMode()) s.hat.visible = false;
       this.fly(s.hat, new THREE.Vector3((Math.random() - 0.5) * 8, 14 + Math.random() * 6, (Math.random() - 0.5) * 8), 13, 2);
     }
     this.lastKnocked += 1;
@@ -787,7 +790,13 @@ export class GardenAdventureMode implements GameMode {
     this.phase = "blast";
     this.timer = 1.0;
     this.aim.visible = false;
-    if (kind !== "boss") for (let i = this.sleepers.length - 1; i >= 0; i--) if (this.sleepers[i].stop === d.stop.n) this.launch(i, at);
+    if (kind !== "boss") for (let i = this.sleepers.length - 1; i >= 0; i--) if (this.sleepers[i].stop === d.stop.n) {
+      // keep hidden companions hidden when the visible zombie goes home
+      const hidden = isKidsMode() && !this.sleepers[i].group.visible;
+      const g = this.sleepers[i].group;
+      this.launch(i, at);
+      if (hidden) g.visible = false;
+    }
     let word = "";
     if (kind === "cage" && d.friend) {
       this.scatter(d, at, 0.9);
@@ -1376,7 +1385,7 @@ export class GardenAdventureMode implements GameMode {
     }
   }
 
-  /** Kids: three soft ivory chevrons on the lane pointing at the zombie, and a few giant curved leaves at the sides. */
+  /** Kids: three soft ivory chevrons on the lane pointing at the zombie. */
   private placeKidsLaneArt(): void {
     if (!this.kidsLaneArt) {
       const g = new THREE.Group();
@@ -1391,21 +1400,6 @@ export class GardenAdventureMode implements GameMode {
         m.userData.chev = i;
         m.renderOrder = 3;
         g.add(m);
-      }
-      const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f8f2a, roughness: 0.7, side: THREE.DoubleSide });
-      const vein = new THREE.MeshStandardMaterial({ color: 0x6cc24a, roughness: 0.7, side: THREE.DoubleSide });
-      for (let i = 0; i < 4; i++) {
-        const side = i % 2 === 0 ? -1 : 1;
-        const leaf = new THREE.Group();
-        const blade = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 10), leafMat);
-        blade.scale.set(0.55, 2.4, 0.12);
-        const rib = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), vein);
-        rib.scale.set(0.08, 2.1, 0.14);
-        leaf.add(blade, rib);
-        leaf.rotation.z = side * (0.5 + (i > 1 ? 0.35 : 0));
-        leaf.userData.leaf = side;
-        leaf.userData.k = i;
-        g.add(leaf);
       }
       this.scene.add(g);
       this.kidsLaneArt = g;
@@ -1423,13 +1417,6 @@ export class GardenAdventureMode implements GameMode {
         o.position.set(x, groundY(x, z) + 0.05, z);
         o.scale.setScalar(1 - i * 0.12);
         o.visible = z < cz - 6;
-      } else if (o.userData.leaf !== undefined) {
-        const side = o.userData.leaf as number;
-        const k = o.userData.k as number;
-        const z = cz - (k > 1 ? 26 : 14);
-        const x = roadX(z) + side * (k > 1 ? 15 : 11);
-        o.position.set(x, groundY(x, z) + 2.2, z);
-        o.scale.setScalar(k > 1 ? 1.6 : 1.2);
       }
     }
   }
@@ -1548,6 +1535,7 @@ export class GardenAdventureMode implements GameMode {
     this.aaa.ensure(renderer);
     const kids = isKidsMode();
     kidsGardenUniform.value = kids ? 1 : 0;
+    kidsCalmFoliage.value = kids ? 1 : 0;
     this.applyKidsStage();
     if (kids) {
       this.placeKidsLaneArt();
@@ -1635,7 +1623,11 @@ export class GardenAdventureMode implements GameMode {
       }
       // the ring sits on the chest of the big zombie, or on the current stop's gate
       const d = this.deeds.get(this.stop.n);
-      if (d) kidsTarget(this.kidsChest() ?? d.at.clone().setY(d.at.y + 1.6), this.camera, undefined, renderer.domElement);
+      if (d) {
+        const over = this.phase === "blast" || this.phase === "sparks" || this.phase === "travel" || this.phase === "finale" || this.phase === "away";
+        if (over) kidsClearTarget();
+        else kidsTarget(this.kidsChest() ?? d.at.clone().setY(d.at.y + 1.6), this.camera, undefined, renderer.domElement);
+      }
     }
     this.world.beforeRender(renderer, this.camera);
     renderer.render(this.scene, this.camera);
@@ -1647,6 +1639,7 @@ export class GardenAdventureMode implements GameMode {
   }
 
   dispose(): void {
+    kidsCalmFoliage.value = 0;
     this.unLocale();
     this.hud.dispose();
     this.world.dispose();

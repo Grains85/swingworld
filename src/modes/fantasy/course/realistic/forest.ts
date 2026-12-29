@@ -311,6 +311,9 @@ vec3 leafFacetAt() {
 
 type SharedUniforms = { uTime: { value: number }; uWind: { value: THREE.Vector3 } };
 
+/** Kids Garden Adventure calms distant foliage; 0 leaves every other scene as it was. */
+export const kidsCalmFoliage = { value: 0 };
+
 function makeLeafMaterial(def: SpeciesDef, map: THREE.Texture | null, shared: SharedUniforms, size: THREE.Vector2): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({
     map: map ?? undefined,
@@ -329,13 +332,14 @@ function makeLeafMaterial(def: SpeciesDef, map: THREE.Texture | null, shared: Sh
     shader.uniforms.uWind = shared.uWind;
     shader.uniforms.uTreeSize = { value: size };
     shader.uniforms.uLeafLum = leafLum;
+    shader.uniforms.uKidsCalmFoliage = kidsCalmFoliage;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\n" + WIND_VERT_PARS + "varying float vTintAmount;\n#ifdef USE_INSTANCING\nattribute float aTintAmount;\n#endif")
       .replace("#include <begin_vertex>", WIND_VERT + "\n#ifdef USE_INSTANCING\nvTintAmount = aTintAmount;\n#else\nvTintAmount = 0.0;\n#endif");
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform float uLeafLum;\nuniform float uAlphaMip;\nvarying float vBakeAo;\nvarying float vLeafRand;\nvarying float vTintAmount;\nvarying float vFade;",
+        "#include <common>\nuniform float uKidsCalmFoliage;\nuniform float uLeafLum;\nuniform float uAlphaMip;\nvarying float vBakeAo;\nvarying float vLeafRand;\nvarying float vTintAmount;\nvarying float vFade;",
       )
       .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n" + FADE_FRAG)
       .replace("#include <uv_pars_fragment>", "#include <uv_pars_fragment>\n" + LEAF_FACET_PARS)
@@ -370,6 +374,17 @@ function makeLeafMaterial(def: SpeciesDef, map: THREE.Texture | null, shared: Sh
           diffuseColor.a *= smoothstep(2.0, 8.0, length(vViewPosition));
         }
         `,
+      )
+      .replace(
+        "#include <opaque_fragment>",
+        [
+          "if (uKidsCalmFoliage > 0.5) {",
+          "  float calm = 0.35 * smoothstep(18.0, 40.0, length(vViewPosition));",
+          "  vec3 softTree = mix(diffuseColor.rgb, vec3(0.16, 0.36, 0.09), 0.65);",
+          "  outgoingLight = mix(outgoingLight, softTree * 1.15, calm);",
+          "}",
+          "#include <opaque_fragment>",
+        ].join("\n"),
       )
       .replace(
         "#include <normal_fragment_begin>",
