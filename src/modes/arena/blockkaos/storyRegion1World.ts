@@ -196,18 +196,42 @@ export function region1GroundY(x: number, z: number): number {
   // Gentle terraced valley floor undulations (flat near road, rolling out to valley rim)
   const floorRoll = smoothstep(7, 38, dxRoad) * ((hillNoise - 0.44) * 7.5 + detail * 0.55);
 
-  // Stepped valley walls -> alpine mountain ring (reaches 95-155m far out so NO edge is ever visible!)
-  const passMask = 0.45 + 0.55 * fbm2D(x * 0.0038 + 8.2, z * 0.0038 - 3.1, 431, 3);
-  const range2 = fbm2D(x * 0.0072 - 5.4, z * 0.0064 + 2.9, 577, 4);
-  const innerWall = smoothstep(0, 110, sideDist) * (16 + hillNoise * 24) * passMask;
-  const outerMtns = smoothstep(85, 440, sideDist) * (24 + ridgeNoise * 58 + range2 * 34) * passMask;
-  const backWall = z > 65 ? smoothstep(65, 400, z) * (18 + ridgeNoise * 52) * passMask : 0;
-  const farNorth = z < -350 ? smoothstep(350, 740, -z) * (18 + ridgeNoise * 48 + range2 * 26) * passMask : 0;
+  // 6 overlapping sculptural mountain masses across 3 depth layers (NO closed uniform bowl!)
+  // Layer 1: rolling sunlit grassy foothills framing the valley floor (28-52m)
+  const foothillNoise = fbm2D(x * 0.009 + 2.1, z * 0.009 - 1.4, 311, 3);
+  const foothills = smoothstep(18, 125, sideDist) * (14 + foothillNoise * 26);
+  // Layer 2: 4 distinct asymmetric mid-ground peaks with sunlit valley passes between them (75-125m)
+  const peaksL2: Array<[number, number, number, number, number]> = [
+    [-185, -110, 105, 130, 82],  // West Emerald Crag
+    [175, -135, 115, 140, 88],   // East Sunlit Ridge
+    [-160, -320, 125, 145, 96],  // NW Waterfall Peak
+    [190, -340, 130, 145, 94],   // NE Citadel Range
+  ];
+  let midPeaks = 0;
+  for (const [px, pz, rx, rz, ph] of peaksL2) {
+    const d = Math.hypot((x - px) / rx, (z - pz) / rz);
+    if (d < 1.35) { const w = 1 - smoothstep(0.12, 1.32, d); midPeaks = Math.max(midPeaks, w * w * ph * (0.78 + 0.38 * ridgeNoise)); }
+  }
+  // Layer 3: 3 distant soaring snow-capped alpine massifs in blue distance haze (155-205m)
+  const peaksL3: Array<[number, number, number, number, number]> = [
+    [-260, -520, 190, 185, 165], // Far NW Alpine Spire
+    [20, -580, 210, 190, 178],   // Far North Crown Massif
+    [280, -510, 195, 185, 160],  // Far NE Glacier Ridge
+  ];
+  let farPeaks = 0;
+  for (const [px, pz, rx, rz, ph] of peaksL3) {
+    const d = Math.hypot((x - px) / rx, (z - pz) / rz);
+    if (d < 1.4) { const w = 1 - smoothstep(0.10, 1.38, d); farPeaks = Math.max(farPeaks, w * w * ph * (0.82 + 0.32 * ridgeNoise)); }
+  }
+  const backWall = z > 85 ? smoothstep(85, 420, z) * (22 + ridgeNoise * 54) : 0;
+  const innerWall = foothills;
+  const outerMtns = midPeaks + farPeaks * 0.72;
+  const farNorth = 0;
 
-  // Dramatic 54m Waterfall Cliff at (-56, -168..-205) so it towers visibly from Tee 1 & Tee 2!
-  const wfDist = Math.hypot((x - -66) * 0.72, (z - -186) * 0.9);
-  const wfCliff = (1 - smoothstep(16, 52, wfDist)) * 58;
-
+  // Asymmetric Waterfall Peak at (-68, -190) — trimmed tightly on right (x > -46) so lush green terraces shine!
+  const wfDx = x > -56 ? (x - -56) * 1.45 : (x - -68) * 0.65;
+  const wfDist = Math.hypot(wfDx, (z - -190) * 0.88);
+  const wfCliff = (1 - smoothstep(14, 42, wfDist)) * 52;
   // Hilltop Castle Plateau around (18, -280)
   const castleDist = Math.hypot((x - 18) * 0.85, (z - -282) * 0.75);
   const castlePlateauBlend = 1 - smoothstep(22, 40, castleDist);
@@ -261,9 +285,9 @@ export function region1GroundY(x: number, z: number): number {
 // Rich Saturated Palettes (matching card_bomb.jpg warmth & projector punch)
 // ----------------------------------------------------------------------------
 
-const PAL_MASONRY = [0xc9a87c, 0xb89668, 0xd4b68c, 0xa88a62, 0xc0a074, 0x9b8977] as const;
+const PAL_MASONRY = [0xdfc398, 0xd4b688, 0xe8cfa6, 0xc8a97c, 0xdabf94] as const;
 const PAL_STONE = [0x8c929a, 0x7e858e, 0x9aa0a8, 0x747b84, 0x868c94] as const;
-const PAL_CLIFF = [0x7c8086, 0x8c8a82, 0x6c7178, 0x968c7c, 0x747880] as const;
+const PAL_CLIFF = [0x9c9888, 0xa8a290, 0x8e8d82, 0xb2aa96, 0x95948a] as const;
 const PAL_PLASTER = [0xf2e6cc, 0xebdbb8, 0xf7eed8, 0xe4d2ac] as const;
 const PAL_TIMBER = [0x6e4726, 0x5d3b1e, 0x7c522d, 0x523318] as const;
 const PAL_ROOF_RED = [0xc24838, 0xb23e2e, 0xce5442, 0xa63628] as const;
@@ -848,7 +872,17 @@ function buildHeroStructures(vol: VoxelVolume): void {
     vol.fillWorldBox(tx - 1.1, ky + 3.2, tz + 4.35, tx + 1.1, ky + 9.2, tz + 4.7, roofToggle ? 0x2664cc : 0xd93829, CHUNK_MAT_OPAQUE, 8);
   }
   // Grand Central Keep Citadel rising high behind the Slime King (clearly visible from Tee 1, Tee 2 & Tee 3!)
-  vol.fillMasonryBox(kx - 11.5, ky - 2, kz - 29, kx + 11.5, ky + 34, kz - 17, PAL_MASONRY, 12);
+  vol.fillMasonryBox(kx - 12.0, ky - 2, kz - 29, kx + 12.0, ky + 42, kz - 17, PAL_MASONRY, 6);
+  // Twin flanking royal bell-turrets on Central Keep for unmistakable fairytale silhouette!
+  for (const sx of [-1, 1]) {
+    const bx = kx + sx * 12.8;
+    vol.fillMasonryBox(bx - 3.2, ky + 8, kz - 26, bx + 3.2, ky + 38, kz - 20, PAL_MASONRY, 6);
+    for (let st = 0; st < 8; st++) {
+      const rw = Math.max(0.5, 3.6 - st * 0.42);
+      vol.fillMasonryBox(bx - rw, ky + 38 + st * 0.85, kz - 23 - rw, bx + rw, ky + 38.9 + st * 0.85, kz - 23 + rw, PAL_ROOF_BLUE, 6);
+    }
+    vol.fillWorldBox(bx - 0.35, ky + 45.0, kz - 23.35, bx + 0.35, ky + 48.0, kz - 22.65, 0xffd238, CHUNK_MAT_EMISSIVE, 4);
+  }
   for (let cy = 4; cy <= 32; cy += 5.5) {
     vol.fillMasonryBox(kx - 11.9, ky + cy, kz - 29.4, kx + 11.9, ky + cy + 0.9, kz - 16.6, PAL_STONE, 8);
   }
@@ -858,13 +892,13 @@ function buildHeroStructures(vol: VoxelVolume): void {
     vol.fillWorldBox(wx - 1.0, ky + 20.2, kz - 17.0, wx + 1.0, ky + 25.8, kz - 16.3, 0xffe07d, CHUNK_MAT_EMISSIVE, 4);
   }
   // Battlement parapet & soaring royal spire roof on Central Keep
-  vol.fillMasonryBox(kx - 12.2, ky + 33.2, kz - 29.6, kx + 12.2, ky + 35.0, kz - 16.4, PAL_STONE, 8);
-  for (let s = 0; s < 12; s++) {
-    const rw = Math.max(1.2, 11.8 - s * 0.92);
-    const rPal = s % 2 === 0 ? PAL_ROOF_RED : PAL_ROOF_BLUE;
-    vol.fillMasonryBox(kx - rw, ky + 35.0 + s * 0.95, kz - 29.5, kx + rw, ky + 36.0 + s * 0.95, kz - 16.5, rPal, 10);
+  vol.fillMasonryBox(kx - 12.6, ky + 41.2, kz - 29.6, kx + 12.6, ky + 43.0, kz - 16.4, PAL_STONE, 6);
+  for (let s = 0; s < 14; s++) {
+    const rw = Math.max(1.0, 12.0 - s * 0.82);
+    vol.fillMasonryBox(kx - rw, ky + 43.0 + s * 0.95, kz - 29.5, kx + rw, ky + 44.0 + s * 0.95, kz - 16.5, PAL_ROOF_BLUE, 6);
   }
-  vol.fillWorldBox(kx - 0.6, ky + 46.2, kz - 23.6, kx + 0.6, ky + 50.0, kz - 22.4, 0xffd238, CHUNK_MAT_EMISSIVE, 4);
+  vol.fillWorldBox(kx - 0.6, ky + 56.2, kz - 23.6, kx + 0.6, ky + 61.0, kz - 22.4, 0xffd238, CHUNK_MAT_EMISSIVE, 4);
+  vol.fillWorldBox(kx + 0.4, ky + 58.5, kz - 23.2, kx + 4.8, ky + 60.5, kz - 22.8, 0xe83b3b, CHUNK_MAT_OPAQUE, 4);
   // Emerald Gate Portal (Act 2 entrance) behind the boss
   const egZ = kz - 14.2;
   vol.fillMasonryBox(kx - 7.5, ky, egZ - 1.2, kx - 5.0, ky + 13.5, egZ + 1.2, PAL_STONE, 10);
