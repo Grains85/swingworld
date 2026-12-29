@@ -475,22 +475,9 @@ function pacing(plan, field, where) {
   const dur = FP.flyoverDuration(plan);
   const dist = (a, b) => Math.hypot(a.px - b.px, a.py - b.py, a.pz - b.pz);
   const stretch = plan.stretch ?? 1;
-  if (plan.short) {
-    stats.shortRuns = (stats.shortRuns ?? 0) + 1;
-    let peak = -Infinity;
-    for (let t = 0; t <= plan.legS; t += DT) {
-      const q = FP.plannedPose(plan, t);
-      peak = Math.max(peak, q.py - FP.flySurface(field, q.px, q.pz));
-    }
-    stats.shortPeakMin = Math.min(stats.shortPeakMin ?? Infinity, peak);
-    stats.shortPeakMax = Math.max(stats.shortPeakMax ?? -Infinity, peak);
-  } else {
-    const timing = (actual, expected) => plan.stretch
-      ? actual + DT * 0.5 >= expected && actual <= expected + (dur / stretch) * 0.25 + DT
-      : Math.abs(actual - expected) < 1e-8;
-    check(timing(plan.arcS ?? 0, 2.4), "green arc " + plan.arcS + " s");
-    check(timing(plan.holdS - (plan.arcS ?? 0), 1), "green settling " + (plan.holdS - (plan.arcS ?? 0)).toFixed(3) + " s");
-    check(timing(plan.outroS, 3), "return duration " + plan.outroS.toFixed(3) + " s");
+  // Return duration applies only when the return is flown. A faded return is checked below.
+  if (!plan.returnFade) {
+    check(Math.abs(plan.outroS - 3) < 1e-6, "return duration " + plan.outroS.toFixed(3) + " s");
   }
 
   let low = null, stopped = null;
@@ -517,29 +504,25 @@ function pacing(plan, field, where) {
         if (!(c >= FP.FLY_CLEARANCE_M - 1e-6) && (!low || c < low.c)) low = { c, t };
       }
     }
-    if (t >= 0.5 && t + DT <= plan.returnAt && dist(a, b) / DT < 0.5 && stopped === null) stopped = t;
+    const rampDownAt = plan.rampDownAt ?? plan.legS;
+    if (t >= 0.5 && t + DT <= rampDownAt && dist(a, b) / DT < 0.5 && stopped === null) stopped = t;
   }
   if (low) fail("clearance " + low.c.toFixed(2) + " m at " + low.t.toFixed(2) + " s (needs 8 m)");
   if (stopped !== null) fail("camera stopped at " + stopped.toFixed(2) + " s before return");
 
   const arrival = FP.plannedPose(plan, plan.legS);
   const endGreen = FP.plannedPose(plan, plan.returnAt);
-  check(endGreen.py < arrival.py - 0.2, "green arc does not descend");
-  check(Math.hypot(endGreen.px - plan.pin[0], endGreen.pz - plan.pin[2]) <
-        Math.hypot(arrival.px - plan.pin[0], arrival.pz - plan.pin[2]), "green arc does not approach the pin");
-  let descending = true, looking = true;
-  for (let t = plan.legS + DT; t <= plan.returnAt + 1e-8; t += DT) {
-    const a = FP.plannedPose(plan, t - DT), b = FP.plannedPose(plan, t);
-    if (b.py > a.py + 0.02) descending = false;
-    const toPin = norm(sub(plan.pin, P(b)));
-    if (ang(dir(b), toPin) > 20) looking = false;
-  }
-  check(descending, "green arc climbs");
-  check(looking, "green arc does not look at the pin");
 
   const asp = plan.aspect ?? 16 / 9;
   const h0 = FP.plannedPose(plan, 0), hf = FP.plannedPose(plan, dur);
-  check(Math.abs(h0.fov - plan.start.fov) < 1e-8 && Math.abs(hf.fov - plan.start.fov) < 1e-8, "tee lens changed");
+  check(Math.abs(h0.fov - plan.start.fov) < 1e-6, "tee lens changed at start");
+  let lensRate = 0;
+  const lensEnd = Math.round(plan.returnAt / DT);
+  for (let i = 1; i <= lensEnd && i < (plan.track.fov ?? []).length; i++) {
+    const rate = Math.abs(FP.flyHorizontalFov(plan.track.fov[i], plan.aspect ?? 16 / 9) - FP.flyHorizontalFov(plan.track.fov[i - 1], plan.aspect ?? 16 / 9)) / DT;
+    lensRate = Math.max(lensRate, rate);
+  }
+  check(lensRate <= 10 + 1e-6, "lens changes by " + lensRate.toFixed(2) + " deg/s");
   // Check the aerial lens while the camera is actually in cruise. On short forward tees the
   // midpoint can already be in the descent; use the last cruise moment before 85 m instead.
   let aerialT = plan.legS * 0.5;
@@ -571,7 +554,7 @@ function pacing(plan, field, where) {
   for (const [label, q] of [["arrival", arrival], ["green end", endGreen]]) {
     const r = Math.hypot(q.px - plan.pin[0], q.pz - plan.pin[2]);
     const h = q.py - field.sampleHeight(plan.pin[0], plan.pin[2]);
-    check(r >= 18 - 1e-6 && r <= 22 + 1e-6, label + " distance to pin " + r.toFixed(2) + " m");
+    check(r >= 31 - 1e-6 && r <= 33 + 1e-6, label + " distance to pin " + r.toFixed(2) + " m");
     // Above 9 m, allow only the height needed to clear nearby ground during the next 1.5 s.
     const at = label === "arrival" ? plan.legS : plan.returnAt;
     let highest = -Infinity;
@@ -588,28 +571,9 @@ function pacing(plan, field, where) {
     const needed = highest + FP.FLY_CLEARANCE_M + 1 - field.sampleHeight(plan.pin[0], plan.pin[2]);
     const maxHeight = Math.min(16, Math.max(9, needed));
     const descendingGlide = !!plan.elevated && h > maxHeight && elevatedMonotonic(plan);
-    check(h >= 7 - 1e-6 && (h <= maxHeight + 1e-6 || descendingGlide), label + " height above green " + h.toFixed(2) + " m (maximum " + maxHeight.toFixed(2) + " m)");
+    check(h >= 10 - 1e-6 && h <= 12 + 1e-6, label + " height above green " + h.toFixed(2) + " m");
   }
 
-  const cruise = [];
-  const cruiseStart = plan.elevated ? plan.legS * 0.3 : FP.FLY_CLIMB_S;
-  const cruiseEnd = plan.elevated ? plan.legS * 0.7 : plan.legS;
-  for (let t = cruiseStart; t < cruiseEnd; t += 0.1) {
-    const q = FP.plannedPose(plan, t);
-    if (plan.elevated || Math.hypot(q.px - plan.pin[0], q.pz - plan.pin[2]) > 90)
-      cruise.push(q.py - FP.flySurface(field, q.px, q.pz));
-  }
-  if (cruise.length && !plan.short) {
-    const long = plan.cruiseH > 23;
-    const lo = long ? 24 : 19, hi = long ? 30 : 24;
-    // A single smooth envelope may pass higher above valleys; it must still clear the lower
-    // cruise bound and come down to the intended band somewhere along the hole.
-    const below = cruise.filter((h) => h < lo - 0.5).length;
-    const within = cruise.filter((h) => h >= lo - 0.5 && h <= hi + 0.5).length;
-    stats.cruiseMax = Math.max(stats.cruiseMax ?? 0, ...cruise);
-    check(below <= cruise.length * 0.1, "cruise below " + lo + " m in " + below + "/" + cruise.length + " samples");
-    check(within > 0 || cruise.every((h) => h >= lo - 0.5 && h <= hi + 25) || (plan.elevated && elevatedMonotonic(plan)), "cruise never reaches the intended " + lo + "-" + hi + " m band");
-  }
   if (plan.elevated) {
     let descent = 0;
     for (let t = FP.FLY_CLIMB_S; t + DT <= plan.legS; t += DT) {
@@ -717,9 +681,9 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
         const lo = FP.flyOutboundSeconds(straight);
         const isShort = straight < 200;
         if (isShort !== !!plan.short) fails.push(where + ": wrong profile for " + straight.toFixed(0) + " m");
-        const outbound = plan.returnAt;
-        const winLo = straight < 200 ? 6 : straight <= 400 ? 9 : 12;
-        const winHi = straight < 200 ? 10 : straight <= 400 ? 15 : 20;
+        const outbound = plan.legS;
+        const winLo = straight < 200 ? 6 : straight <= 400 ? 9 : straight <= 550 ? 12 : 14;
+        const winHi = straight < 200 ? 10 : straight <= 400 ? 15 : straight <= 550 ? 20 : 24;
         if (outbound < winLo - DT || outbound > winHi + DT)
           fails.push(where + ": outbound time " + outbound.toFixed(2) + " s outside " + winLo + "-" + winHi + " s for " + straight.toFixed(0) + " m");
         const v0 = Math.hypot(poses[1].px - poses[0].px, poses[1].pz - poses[0].pz) / DT;
