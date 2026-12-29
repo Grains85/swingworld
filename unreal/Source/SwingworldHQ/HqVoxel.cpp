@@ -428,9 +428,11 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				const FVector P3 = Hq::ToUnreal(Q.X - Ux + Vx, Q.Y - Uy + Vy, Q.Z - Uz + Vz);
 				const FVector N = FVector::CrossProduct(P2 - P0, P1 - P0).GetSafeNormal();
 
-				const float Shade = (Dir == 2) ? 1.06f : (Dir == 3) ? 0.62f : ((Dir == 0 || Dir == 4) ? 0.98f : 0.76f);
-				const FLinearColor BaseCol = FLinearColor::FromSRGBColor(FColor(Q.R, Q.G, Q.B, 255)) * Shade;
-				const float Aos[4] = { Q.Ao0 / 255.f, Q.Ao1 / 255.f, Q.Ao2 / 255.f, Q.Ao3 / 255.f };
+				// Projector-ready shared voxel lighting parity with Web (commit 9bb9b4a): luminous faceShade + sky-blue shadow fill + soft AO floor
+				const float Shade = (Dir == 2) ? 1.07f : (Dir == 3) ? 0.82f : ((Dir == 0 || Dir == 4) ? 0.99f : 0.90f);
+				const FLinearColor SkyTint = (Dir == 1 || Dir == 5) ? FLinearColor(0.95f, 0.98f, 1.05f, 1.f) : ((Dir == 3) ? FLinearColor(0.94f, 1.03f, 0.92f, 1.f) : FLinearColor(1.02f, 1.00f, 0.97f, 1.f));
+				const FLinearColor BaseCol = FLinearColor::FromSRGBColor(FColor(Q.R, Q.G, Q.B, 255)) * Shade * SkyTint;
+				const float Aos[4] = { FMath::Lerp(0.74f, 1.f, Q.Ao0 / 255.f), FMath::Lerp(0.74f, 1.f, Q.Ao1 / 255.f), FMath::Lerp(0.74f, 1.f, Q.Ao2 / 255.f), FMath::Lerp(0.74f, 1.f, Q.Ao3 / 255.f) };
 
 				const int32 VBase = Verts[Bucket].Num();
 				Verts[Bucket].Add(P0); Verts[Bucket].Add(P1); Verts[Bucket].Add(P2); Verts[Bucket].Add(P3);
