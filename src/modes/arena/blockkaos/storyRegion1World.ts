@@ -914,12 +914,14 @@ function buildInnerValleyAndForests(): VoxelChunkData[] {
       const isBank = rDist < rWidth + 2.8 && !isRiver;
 
       // Determine surface thickness based on neighbor slope
-      const nX = Math.round(region1GroundY(x + 1, z));
-      const nZ = Math.round(region1GroundY(x, z + 1));
-      const pX = Math.round(region1GroundY(x - 1, z));
-      const pZ = Math.round(region1GroundY(x, z - 1));
+      // Story ch1: side walls use the same visual height as the tops, and reach the lowest visual neighbour.
+      // Using region1GroundY here left horizontal see-through gaps where the visual terrace dropped further than the old height.
+      const nX = Math.round(storyMountainHeight(x + 1, z, 1));
+      const nZ = Math.round(storyMountainHeight(x, z + 1, 1));
+      const pX = Math.round(storyMountainHeight(x - 1, z, 1));
+      const pZ = Math.round(storyMountainHeight(x, z - 1, 1));
       const minNb = Math.min(nX, nZ, pX, pZ);
-      const depth = Math.max(2, Math.min(14, topY - minNb + 2));
+      const depth = Math.max(2, topY - minNb + 2);
 
       for (let dy = 0; dy < depth; dy++) {
         const gy = topY - dy;
@@ -1029,12 +1031,12 @@ let storyPeaksCache: StoryPeak[] | null = null;
 function storyPeaks(): StoryPeak[] {
   if (storyPeaksCache) return storyPeaksCache;
   const defs: Array<[number, number, number, number, number, number]> = [
-    [-150, -300, 52, 96, 11, 76],
-    [-20, -345, 46, 92, 23, 74],
-    [95, -320, 50, 94, 37, 75],
-    [-175, -150, 44, 80, 41, 66],
-    [165, -120, 48, 78, 53, 64],
-    [-150, -215, 40, 86, 67, 70],
+    [-70, -285, 96, 128, 11, 104],
+    [6, -310, 100, 136, 23, 110],
+    [86, -290, 90, 124, 37, 100],
+    [-168, -205, 74, 100, 41, 82],
+    [158, -175, 74, 98, 53, 80],
+    [-128, -255, 70, 104, 67, 86],
   ];
   const peaks: StoryPeak[] = [];
   for (const [cx, cz, w, hgt, seed, snowLine] of defs) {
@@ -1048,13 +1050,15 @@ function storyPeaks(): StoryPeak[] {
     masses.push({ x, z, rx, rz, top, p: 3 + rnd(3) * 3 });
     for (let i = 1; i < 5; i++) {
       top += 9 + rnd(10 + i) * 9; // stacked masses reach the peak height
-      rx *= 1 - (0.12 + rnd(20 + i) * 0.18);
-      rz *= 1 - (0.12 + rnd(30 + i) * 0.18);
+      rx *= 1 - (0.08 + rnd(20 + i) * 0.08);
+      rz *= 1 - (0.08 + rnd(30 + i) * 0.08);
       const ang = rnd(40 + i) * Math.PI * 2;
       const shift = 2 + rnd(50 + i) * 4;
       x += Math.cos(ang) * shift;
       z += Math.sin(ang) * shift;
-      masses.push({ x, z, rx, rz, top: Math.min(top, hgt), p: 3 + rnd(60 + i) * 3 });
+      // Reach the designed peak height: stacked rises alone stopped near 74 m, below the roofs from the village.
+      const frac = i / 4;
+      masses.push({ x, z, rx, rz, top: Math.min(hgt, 18 + (hgt - 18) * frac), p: 2.1 + rnd(60 + i) * 0.6 });
     }
     for (let b = 0; b < 3; b++) {
       const ang = rnd(70 + b) * Math.PI * 2;
@@ -1076,13 +1080,26 @@ function storyPeaks(): StoryPeak[] {
 }
 
 function storyPeakMassHeight(wx: number, wz: number): number {
+  // Triangular stepped peaks: height falls from the summit toward a wide base, with offset shoulder lobes.
   let best = 0;
   for (const pk of storyPeaks()) {
-    for (const m of pk.masses) {
-      const dx = Math.abs(wx - m.x) / m.rx;
-      const dz = Math.abs(wz - m.z) / m.rz;
-      const d = Math.pow(Math.pow(dx, m.p) + Math.pow(dz, m.p), 1 / m.p);
-      if (d < 1) best = Math.max(best, m.top);
+    const m0 = pk.masses[0];
+    const summit = pk.masses[Math.min(4, pk.masses.length - 1)];
+    const dx = (wx - summit.x) / Math.max(8, m0.rx);
+    const dz = (wz - summit.z) / Math.max(8, m0.rz);
+    const d = Math.hypot(dx, dz);
+    if (d < 1.15) {
+      const t = Math.max(0, 1 - d / 1.05);
+      const ridge = 0.86 + 0.14 * Math.cos(Math.atan2(dz, dx) * 3 + m0.x * 0.01);
+      best = Math.max(best, 16 + (summit.top - 16) * Math.pow(t, 0.82) * ridge);
+    }
+    for (let i = 1; i < pk.masses.length; i++) {
+      const m = pk.masses[i];
+      if (m.rx > 12) continue; // shoulder lobes only
+      const sx = (wx - m.x) / Math.max(4, m.rx * 2.2);
+      const sz = (wz - m.z) / Math.max(4, m.rz * 2.2);
+      const sd = Math.hypot(sx, sz);
+      if (sd < 1) best = Math.max(best, m.top * (1 - sd * 0.35));
     }
   }
   return best;
@@ -1506,7 +1523,8 @@ function buildDestructibleTargetsAndBoss(b: VoxelBuilder): void {
   b.add(sb.x, sb.y, sb.z, 2.6, 2.6, 2.6, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, sb.tag);
 
   // Horizon beacon markers in spec.voxels (preserves minZ <= -360 & maxY >= 50 invariants)
-  b.add(-140, 108, -490, 4, 8, 4, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_GLOW);
+  // Story ch1: the cyan horizon beacon floated in the sky of the waterfall and castle views. Parked below.
+  b.add(-140, -300, -490, 4, 8, 4, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_GLOW);
   b.add(24, 112, -540, 6, 4, 4, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
   b.add(190, 96, -495, 6, 6, 6, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
   b.add(-620, 120, -650, 10, 8, 10, VoxelMat.LAVA, VOXEL_FLAG_GLOW); // moved with the volcano so no orange square floats by the left peak
