@@ -115,9 +115,9 @@ function sampleRun(st, untilDone = true) {
   return poses;
 }
 
-// Normal flights: 320 m/s cap on the three-second return. Skip is a direct 0.6–0.8 s blend
+// Normal flights restore the original forward limits; returns have separate transfer limits. Skip is a direct 0.6–0.8 s blend
 // from the current pose and is checked separately for continuity and arrival.
-const LIMIT = { speed: FP.FLY_RETURN_SPEED_CAP, accel: 150, accelReturn: 1200, turn: 90 };
+const LIMIT = { speed: 58, accel: 36, turn: 35, speedReturn: 90, accelReturn: 60, turnReturn: 60 };
 
 const obstacleIndexes = new WeakMap();
 function nearbyObs(obs, x, z, reach) {
@@ -234,10 +234,10 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
   }
   stats.maxSpeed = Math.max(stats.maxSpeed, ...speeds);
   stats.maxTurn = Math.max(stats.maxTurn, ...turns);
-  speeds.forEach((v, k) => { if (!opts.skip && v > LIMIT.speed + 1e-6) fails.push(`${where} f${k + 1}: speed ${v.toFixed(1)} m/s`); });
-  turns.forEach((v, k) => { if (!opts.skip && v > LIMIT.turn) fails.push(`${where} f${k + 1}: turn rate ${v.toFixed(1)} deg/s`); });
+  speeds.forEach((v, k) => { if (!opts.skip && v > (opts.returnFrom !== undefined && k + 1 > opts.returnFrom ? LIMIT.speedReturn : LIMIT.speed) + 1e-6) fails.push(`${where} f${k + 1}: speed ${v.toFixed(1)} m/s`); });
+  turns.forEach((v, k) => { if (!opts.skip && v > (opts.returnFrom !== undefined && k + 1 > opts.returnFrom ? LIMIT.turnReturn : LIMIT.turn) + 1e-6) fails.push(`${where} f${k + 1}: turn rate ${v.toFixed(1)} deg/s`); });
   // gentle start: the first quarter second moves slowly
-  if (!opts.skip && speeds.length > 15 && (speeds[14] > 25 || speeds[0] > 2)) fails.push(`${where}: starts at ${speeds[14].toFixed(1)} m/s`);
+  if (!opts.skip && speeds.length > 15 && speeds[14] > 8) fails.push(`${where}: starts at ${speeds[14].toFixed(1)} m/s`);
   let initialTakeoffFrames = 0;
   while (initialTakeoffFrames < poses.length &&
          initialTakeoffFrames * DT < (opts.skip ? 0.8 : FP.FLY_CLIMB_S)) {
@@ -475,7 +475,7 @@ function pacing(plan, field, where) {
   const dur = FP.flyoverDuration(plan);
   const dist = (a, b) => Math.hypot(a.px - b.px, a.py - b.py, a.pz - b.pz);
   const stretch = plan.stretch ?? 1;
-  check(stretch >= 1 - 1e-8 && stretch <= 1.25 + 1e-8, "time stretch " + stretch.toFixed(3));
+  check(stretch >= 1 - 1e-8 && stretch <= (plan.short ? 1.40 : 1.25) + 1e-8, "time stretch " + stretch.toFixed(3));
   if (stretch > 1) stats.stretchedRuns = (stats.stretchedRuns ?? 0) + 1;
   if (plan.short) {
     stats.shortRuns = (stats.shortRuns ?? 0) + 1;
@@ -498,7 +498,7 @@ function pacing(plan, field, where) {
 
   let low = null, stopped = null;
   let initialTakeoff = true;
-  const count = Math.round(dur / DT);
+  const count = Math.round((plan.returnFade ? plan.returnAt : dur) / DT);
   for (let i = 0; i <= count; i++) {
     const t = Math.min(dur, i * DT);
     const a = FP.plannedPose(plan, t);
@@ -579,7 +579,7 @@ function pacing(plan, field, where) {
     const at = label === "arrival" ? plan.legS : plan.returnAt;
     let highest = -Infinity;
     for (let k = 0; k <= 6; k++) {
-      const c = FP.plannedPose(plan, Math.min(dur, at + 1.5 * k / 6));
+      const c = FP.plannedPose(plan, Math.min(plan.returnFade ? plan.returnAt : dur, at + 1.5 * k / 6));
       highest = Math.max(highest, FP.flySurface(field, c.px, c.pz));
       for (const rr of [6, 12]) {
         for (let j = 0; j < 16; j++) {
@@ -622,6 +622,34 @@ function pacing(plan, field, where) {
   }
 
 
+  if (plan.returnFade) {
+    const actual = sampleRun(FP.startFlyoverState(plan));
+    const first = actual.fades.findIndex((f) => f > 0);
+    const last = actual.length - 1;
+    check(first >= 0, "return fade never started");
+    if (first >= 0) {
+      const elapsed = (last - first + 1) * DT;
+      check(elapsed >= 0.25 - DT && elapsed <= 0.25 + 3 * DT + 1e-6, "return fade duration " + elapsed.toFixed(3));
+      let black = false;
+      const from = FP.plannedPose(plan, plan.returnAt);
+      for (let i = first; i <= last; i++) {
+        if (actual.fades[i] >= 0.99) black = true;
+        const nearFrom = dist(actual[i], from) <= 3;
+        const atStart = poseDiff(actual[i], plan.start) < 1e-6;
+        check(nearFrom || atStart, "return fade moved the camera too far");
+        if (i > 0 && atStart && poseDiff(actual[i - 1], plan.start) > 1e-6)
+          check(actual.fades[i] >= 0.99 && actual.fades[i - 1] >= 0.99, "return fade cut is visible");
+        if (i > 0 && nearFrom && !atStart)
+          check(dist(actual[i], actual[i - 1]) / DT <= 58, "return fade drift is too fast");
+      }
+      check(black, "return fade never covered the picture");
+      check(poseDiff(actual[last], plan.start) < 1e-6, "return fade did not end at tee");
+    }
+    stats.returnFades = (stats.returnFades ?? 0) + 1;
+    stats.pacingRuns = (stats.pacingRuns ?? 0) + 1;
+    return;
+  }
+
   const steps = [];
   const n = Math.round(plan.outroS / DT);
   for (let i = 1; i <= n; i++) {
@@ -633,7 +661,7 @@ function pacing(plan, field, where) {
   const median = sorted[Math.floor(sorted.length / 2)];
   const largest = sorted[sorted.length - 1];
   check(largest <= 2 * median + 1e-6, "return largest step " + largest.toFixed(3) + " m > 2 x median " + median.toFixed(3) + " m");
-  check(largest / (plan.outroS / n) <= FP.FLY_RETURN_SPEED_CAP, "return speed " + (largest / (plan.outroS / n)).toFixed(1) + " m/s exceeds cap");
+  check(largest / (plan.outroS / n) <= LIMIT.speedReturn + 1e-6, "return speed " + (largest / (plan.outroS / n)).toFixed(1) + " m/s exceeds cap");
   check(steps[0] < median * 0.2 && steps[steps.length - 1] < median * 0.2, "return does not ease in and out");
   let maxChange = 0;
   for (let i = 1; i < steps.length; i++) maxChange = Math.max(maxChange, Math.abs(steps[i] - steps[i - 1]));
@@ -724,7 +752,7 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
       }
 
       // skip at several moments: returns to the start without overshooting past it
-      const dur = FP.flyoverDuration(plan);
+      const dur = plan.returnFade ? plan.returnAt : FP.flyoverDuration(plan);
       for (const frac of [0.03, 0.1, 0.2, 0.35, 0.5, 0.7, 0.85, 0.97]) {
         const st2 = FP.startFlyoverState(plan);
         const tSkip = dur * frac;

@@ -58,6 +58,8 @@ export type FlyoverPlan = {
   cruiseY: number;
   /** the flight ends over the green and fades back to the starting view */
   fadeEnd: boolean;
+  /** the return cannot be flown gently and is replaced by a 0.25 s fade */
+  returnFade?: boolean;
   legS: number;
   arcS?: number;
   cruiseH?: number;
@@ -79,6 +81,7 @@ export type FlyoverState = {
   fadeCut: boolean;
   fadeFrom?: FlyPose;
   skipFade?: boolean;
+  returnFadeActive?: boolean;
   fadeHeld?: boolean;
 };
 
@@ -227,7 +230,10 @@ function arcAt(pts: P3[], cum: number[], d: number): P3 {
   const h = b - a;
   const k = h > 0 ? (s - a) / h : 0;
   const n = pts.length;
-  const P0 = pts[Math.max(0, i - 1)], P1 = pts[i], P2 = pts[lo], P3p = pts[Math.min(n - 1, lo + 1)];
+  const P1 = pts[i], P2 = pts[lo];
+  // Reflect the end segments so the endpoint tangents retain the full speed.
+  const P0 = i > 0 ? pts[i - 1] : { x: 2 * P1.x - P2.x, y: 2 * P1.y - P2.y, z: 2 * P1.z - P2.z };
+  const P3p = lo + 1 < n ? pts[lo + 1] : { x: 2 * P2.x - P1.x, y: 2 * P2.y - P1.y, z: 2 * P2.z - P1.z };
   // cubic Hermite with Catmull-Rom tangents (per unit arc), C1 across samples
   const m1 = { x: (P2.x - P0.x) / 2, y: (P2.y - P0.y) / 2, z: (P2.z - P0.z) / 2 };
   const m2 = { x: (P3p.x - P1.x) / 2, y: (P3p.y - P1.y) / 2, z: (P3p.z - P1.z) / 2 };
@@ -678,8 +684,8 @@ function buildFlyoverBase(start: FlyPose, g: FlyGround, ball: { x: number; z: nu
   const outroS = 3;
   const returnAt = legS + holdS;
 
-  const accS = Math.min(1.5, legS * 0.25);
-  const decS = Math.min(4.0, legS * 0.4);
+  const accS = Math.min(2.4, legS * 0.32);
+  const decS = Math.min(4.5, legS * 0.4);
   const arcLength = (() => {
     let l = 0;
     let a = greenPoint(bestA, bestSide, 0);
@@ -696,8 +702,10 @@ function buildFlyoverBase(start: FlyPose, g: FlyGround, ball: { x: number; z: nu
   for (let i = 0; i <= legFrames; i++) {
     const t = i * H;
     let v = cruiseSpeed;
-    if (t < accS) v = cruiseSpeed * smoother(t / accS);
-    else if (t > legS - decS) v = lerp(cruiseSpeed, endSpeed, smoother((t - (legS - decS)) / decS));
+    // Cubic ramps get the camera moving promptly while keeping acceleration below 36 m/s².
+    const ramp = (x: number) => { const u = clamp01(x); return u * u * (3 - 2 * u); };
+    if (t < accS) v = cruiseSpeed * ramp(t / accS);
+    else if (t > legS - decS) v = lerp(cruiseSpeed, endSpeed, ramp((t - (legS - decS)) / decS));
     speeds[i] = v;
   }
   const travel = [0];
@@ -1188,7 +1196,7 @@ function shortFlyover(plan: FlyoverPlan): FlyoverPlan {
   const pinX = plan.pin[0], pinZ = plan.pin[2];
   const distance = Math.hypot(start.px - pinX, start.pz - pinZ);
   const total = lerp(5.0, 6.0, clamp01((distance - 40) / 70));
-  const outN = Math.round(total * 0.50 / H);
+  const outN = Math.round(total * 0.62 / H);
   const arcN = Math.round(total * 0.10 / H);
   const settleN = Math.round(total * 0.05 / H);
   const holdN = arcN + settleN;
@@ -1295,25 +1303,27 @@ function shortFlyover(plan: FlyoverPlan): FlyoverPlan {
 function stretchFlyover(plan: FlyoverPlan): FlyoverPlan {
   const original = flyoverDuration(plan);
   let cur = plan;
-  for (let pass = 0; pass < 5; pass++) {
+  for (let pass = 0; pass < 8; pass++) {
     const tr = cur.track, pos = tr.pos, n = pos.length;
     const ret0 = Math.round(cur.returnAt / H), leg0 = Math.round(cur.legS / H);
     const required = new Array<number>(n).fill(1);
     let bad = false;
     for (let i = 1; i < n - 1; i++) {
+      // The return is handled separately: it is slowed down or replaced by a fade.
+      if (i >= ret0) continue;
       const a = pos[i - 1], b = pos[i], c = pos[i + 1];
       const ax = (c[0] - 2 * b[0] + a[0]) / (H * H);
       const ay = (c[1] - 2 * b[1] + a[1]) / (H * H);
       const az = (c[2] - 2 * b[2] + a[2]) / (H * H);
       const acc = Math.hypot(ax, ay, az);
-      const limit = i + 1 >= ret0 - 1 ? 1180 : 147;
-      let f = Math.sqrt(acc / limit);
+      let f = Math.sqrt(acc / 34.5);
       if (i < leg0) f = Math.max(f, Math.sqrt(Math.abs(ay) / 24.5));
       const d1 = tr.dir[i - 1], d2 = tr.dir[i];
       const turn = Math.acos(Math.max(-1, Math.min(1, vdot(d1, d2)))) * 180 / Math.PI / H;
-      f = Math.max(f, turn / 89);
-      const actualLimit = i + 1 >= ret0 - 1 ? 1200 : 150;
-      if (acc > actualLimit || (i < leg0 && Math.abs(ay) > 25.01) || turn > 90) bad = true;
+      f = Math.max(f, turn / 34);
+      const speed = vlen(vsub(b, a)) / H;
+      f = Math.max(f, speed / 57);
+      if (acc > 35.8 || (i < leg0 && Math.abs(ay) > 25.01) || turn > 34.8 || speed > 57.8) bad = true;
       required[i] = Math.max(1, f);
     }
     if (!bad) break;
@@ -1337,7 +1347,7 @@ function stretchFlyover(plan: FlyoverPlan): FlyoverPlan {
     // Add only as much time as the 25 % budget allows.
     let extra = 0;
     for (let i = 1; i < n; i++) extra += (smooth[i] - 1) * H;
-    const available = Math.max(0, original * 1.25 - flyoverDuration(cur) - 3 * H);
+    const available = Math.max(0, original * (plan.short ? 1.40 : 1.25) - flyoverDuration(cur) - 3 * H);
     if (available <= H || extra <= 1e-6) break;
     const scale = Math.min(1, available / extra);
     const warped = [0];
@@ -1766,12 +1776,73 @@ function clearReturnGaps(plan: FlyoverPlan): FlyoverPlan {
   return changed ? { ...plan, track: { ...plan.track, pos } } : plan;
 }
 
+/** Smooth the forward path and view, preserving the initial camera and the end of the green view. */
+function smoothForward(plan: FlyoverPlan): FlyoverPlan {
+  const tr = plan.track, n = tr.pos.length;
+  const pos = tr.pos;
+  // Spread rapid turns over a longer interval.
+  const dirs = smoothDirs(tr.dir, (plan.short ? 0.22 : 0.34) / H, 2);
+  dirs[0] = [...tr.dir[0]];
+  dirs[n - 1] = [...tr.dir[n - 1]];
+  return { ...plan, track: { ...tr, pos, dir: dirs } };
+}
+
+function returnSeverity(plan: FlyoverPlan): number {
+  const tr = plan.track, pos = tr.pos, ret = Math.round(plan.returnAt / H);
+  let severity = 0;
+  for (let i = Math.max(1, ret - 1); i < pos.length - 1; i++) {
+    const a = pos[i - 1], b = pos[i], c = pos[i + 1];
+    const acc = Math.hypot(c[0] - 2 * b[0] + a[0], c[1] - 2 * b[1] + a[1], c[2] - 2 * b[2] + a[2]) / (H * H);
+    const speed = vlen(vsub(c, b)) / H;
+    const turn = Math.acos(Math.max(-1, Math.min(1, vdot(tr.dir[i], tr.dir[i + 1])))) * 180 / Math.PI / H;
+    severity = Math.max(severity, Math.sqrt(acc / 59), speed / 89, turn / 59);
+  }
+  return severity;
+}
+
+/** Fly back only when the transfer is gentle; otherwise fade from the green to the tee. */
+function returnReverses(plan: FlyoverPlan): boolean {
+  const pos = plan.track.pos, ret = Math.round(plan.returnAt / H);
+  for (let i = ret + 2; i < pos.length; i++) {
+    const a = vsub(pos[i - 1], pos[i - 2]), b = vsub(pos[i], pos[i - 1]);
+    if (vdot(a, b) < -1e-8) return true;
+  }
+  return false;
+}
+
+function chooseReturn(plan: FlyoverPlan): FlyoverPlan {
+  const severity = returnSeverity(plan);
+  if (severity <= 1 && !returnReverses(plan)) return plan;
+  const now = flyoverDuration(plan);
+  const original = now / (plan.stretch ?? 1);
+  const available = original * (plan.short ? 1.4 : 1.25) - now - 2 * H;
+  const oldFrames = Math.round(plan.outroS / H);
+  const newFrames = Math.ceil(oldFrames * severity * 1.02);
+  if ((newFrames - oldFrames) * H <= available) {
+    const tr = plan.track, ret = Math.round(plan.returnAt / H);
+    const pos = tr.pos.slice(0, ret + 1), dir = tr.dir.slice(0, ret + 1);
+    const fov = tr.fov ? tr.fov.slice(0, ret + 1) : undefined;
+    for (let k = 1; k <= newFrames; k++) {
+      const q = trackSample(tr, (ret + oldFrames * k / newFrames) * H);
+      pos.push(q.p); dir.push(q.d); if (fov) fov.push(q.f);
+    }
+    // Short returns start while the green camera is still moving; blending is checked below.
+    const next: FlyoverPlan = {
+      ...plan, outroS: newFrames * H, track: { ...tr, pos, dir, fov },
+    };
+    next.stretch = flyoverDuration(next) / original;
+    if (returnSeverity(next) <= 1 && !returnReverses(next)) return next;
+  }
+  return { ...plan, returnFade: true };
+}
+
 export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z: number }, holeLengthM: number, aspect = 16 / 9): FlyoverPlan {
   let plan = buildFlyoverBase(start, g, ball, holeLengthM, aspect);
   if (Math.hypot(ball.x - g.pinPos[0], ball.z - g.pinPos[1]) < 110) plan = shortFlyover(plan);
   plan = elevatedFlyover(plan);
   plan = clearViewObstacles(plan);
-  return clearReturnGaps(stretchFlyover(plan));
+  plan = smoothForward(plan);
+  return chooseReturn(clearReturnGaps(stretchFlyover(plan)));
 }
 
 export function flyoverDuration(plan: FlyoverPlan): number {
@@ -1978,6 +2049,16 @@ export function advanceFlyover(st: FlyoverState, dt: number): void {
     return;
   }
   const dur = flyoverDuration(st.plan);
+  if (st.plan.returnFade && st.t >= st.plan.returnAt - 1e-9) {
+    st.fadeAt = st.plan.returnAt;
+    st.t = st.plan.returnAt;
+    st.fadeCut = false;
+    st.fadeHeld = false;
+    st.skipFade = true; // same guaranteed fully covered cut, lasting 0.25 s
+    st.returnFadeActive = true;
+    st.fadeFrom = plannedPose(st.plan, st.plan.returnAt);
+    return;
+  }
   if (st.plan.fadeEnd) {
     if (st.t >= dur - 1e-9) {
       // the flight ends over the green: fade back to the starting view
@@ -1998,7 +2079,15 @@ export function flyoverPose(st: FlyoverState): FlyPose {
   }
   if (st.fadeAt !== null) {
     if (st.fadeCut || st.t - st.fadeAt >= FADE_HALF - 1e-9) return { ...st.plan.start };
-    return { ...(st.fadeFrom ?? st.plan.start) };
+    const from = { ...(st.fadeFrom ?? st.plan.start) };
+    if (st.returnFadeActive) {
+      const tau = Math.max(0, st.t - st.fadeAt);
+      const i = Math.round(st.plan.returnAt / H), pos = st.plan.track.pos;
+      const v = vsub(pos[i], pos[Math.max(0, i - 1)]);
+      from.px += v[0] / H * tau; from.py += v[1] / H * tau; from.pz += v[2] / H * tau;
+      from.lx += v[0] / H * tau; from.ly += v[1] / H * tau; from.lz += v[2] / H * tau;
+    }
+    return from;
   }
   return plannedPose(st.plan, st.t);
 }
