@@ -1,4 +1,5 @@
 #pragma once
+#include "Components/PointLightComponent.h"
 
 #include "CoreMinimal.h"
 #include "HqHole.h"
@@ -177,6 +178,9 @@ private:
 	FString StageId;
 	FString MechanicName;
 	void StartColumnFall();
+	TWeakObjectPtr<AActor> FlashOwner;
+	TWeakObjectPtr<UPointLightComponent> FlashLight;
+	FVector FlashPosU = FVector::ZeroVector;
 	int32 BuildingCluster = -1;
 	TArray<int32> PendingLodge;
 	FVector BuildingPivot = FVector::ZeroVector;

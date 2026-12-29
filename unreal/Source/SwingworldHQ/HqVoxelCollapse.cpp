@@ -35,8 +35,9 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 	};
 	Cell = 0.9f;
 	Split(Cell, Cubes);
-	if (Cubes.Num() > 2500) { Cell = 1.2f; Split(Cell, Cubes); }
-	if (Cubes.Num() > 2500) { Cell = 1.5f; Split(Cell, Cubes); }
+	if (Cubes.Num() > 6000) { Cell = 1.0f; Split(Cell, Cubes); }
+	if (Cubes.Num() > 6000) { Cell = 1.1f; Split(Cell, Cubes); }
+	if (Cubes.Num() > 6000) { Cell = 1.25f; Split(Cell, Cubes); }
 
 	// Keep standing: plinth and the keep boxes; a kept cube must be connected to the ground
 	// through other kept cubes (checked column by column below).
@@ -84,6 +85,7 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 		}
 	}
 
+
 	// Release times.
 	const float Storey = 3.3f;
 	for (FHqCollapseCube& C : Cubes)
@@ -92,8 +94,10 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 		if (C.bKeep) continue;
 		const float Dist = (float)FVector::Dist(C.Start, BlastPoint);
 		const float Bottom = C.Start.Y - C.Size.Y * 0.5f;
-		const int32 StoreyIdx = FMath::Max(0, FMath::FloorToInt((Bottom - PlinthTop) / Storey));
-		C.Release = Dist / 25.f + 0.35f * StoreyIdx + Rng.FRandRange(0.f, 0.12f);
+		const float StoreyF = FMath::Max(0.f, (Bottom - PlinthTop) / Storey);
+		// centre (near the blast, in plan) goes before the sides
+		const float SideDelay = 0.018f * FMath::Abs(C.Start.X - BlastPoint.X);
+		C.Release = Dist / 25.f + 0.13f * StoreyF + SideDelay + Rng.FRandRange(0.f, 0.18f);
 		FVector Out = C.Start - BlastPoint; Out.Y = 0.f;
 		if (Out.SizeSquared() < 1e-4f) Out = FVector(0, 0, 1);
 		Out.Normalize();
@@ -110,6 +114,11 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 		C.Spin = FVector(Rng.FRandRange(-70.f, 70.f), Rng.FRandRange(-60.f, 60.f), Rng.FRandRange(-70.f, 70.f));
 	}
 
+	{
+		float MaxRel = 0.f;
+		for (const FHqCollapseCube& C : Cubes) if (!C.bKeep) MaxRel = FMath::Max(MaxRel, C.Release);
+		if (MaxRel > 1.3f) for (FHqCollapseCube& C : Cubes) if (!C.bKeep) C.Release *= 1.3f / MaxRel;
+	}
 	// Height grid, 1 m cells.
 	const float GX0 = -40.f, GZ0 = -90.f;
 	const int32 GW = 80, GH = 70;
@@ -140,7 +149,7 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 	TArray<int32> Moving;
 	for (int32 I = 0; I < Cubes.Num(); I++) if (!Cubes[I].bKeep) Moving.Add(I);
 	TArray<uint8> State; State.Init(0, Cubes.Num()); // 0 waiting, 1 falling, 2 resting
-	const float G = 14.f;
+	const float G = 18.f;
 	const float Dt = 1.f / 120.f;
 	int32 Resting = 0;
 	auto PosAt = [&](const FHqCollapseCube& C, float Age) -> FVector
@@ -167,7 +176,7 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 			Grid[IX * GH + IZ] = H + C.Size.Y;
 			// roll to lower neighbours while the cell is > 1.5 m higher than its lowest neighbour
 			int32 Rolls = 0;
-			while (Rolls++ < 12)
+			while (Rolls++ < 40)
 			{
 				const float Here = Grid[IX * GH + IZ];
 				int32 BX = IX, BZ = IZ; float Best = Here;
@@ -178,7 +187,7 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 					if (NX < 0 || NZ < 0 || NX >= GW || NZ >= GH) continue;
 					if (Grid[NX * GH + NZ] < Best) { Best = Grid[NX * GH + NZ]; BX = NX; BZ = NZ; }
 				}
-				if (Here - Best <= 1.5f || (BX == IX && BZ == IZ)) break;
+				if ((Here - Best <= 1.2f && Here <= PlinthTop + 5.0f) || (BX == IX && BZ == IZ)) break;
 				Grid[IX * GH + IZ] -= C.Size.Y;
 				IX = BX; IZ = BZ;
 				Grid[IX * GH + IZ] += C.Size.Y;
@@ -215,7 +224,7 @@ void FHqVoxelCollapse::Evaluate(const FHqCollapseCube& C, float T, FVector& OutP
 	if (T < C.LandTime || C.RestTime <= C.LandTime)
 	{
 		const float Age = T - C.Release;
-		OutPos = C.Start + C.Vel * Age - FVector(0, 0.5f * 14.f * Age * Age, 0);
+		OutPos = C.Start + C.Vel * Age - FVector(0, 0.5f * 18.f * Age * Age, 0);
 		OutRot = FRotator(C.Spin.X * Age, C.Spin.Y * Age, C.Spin.Z * Age);
 		return;
 	}

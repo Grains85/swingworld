@@ -239,6 +239,7 @@ void FHqVoxelEngine::Reset()
 
 void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray<TObjectPtr<UActorComponent>>& OutParts)
 {
+	FlashOwner = World;
 	Reset();
 	if (!World) return;
 
@@ -1048,7 +1049,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	FxISM[1] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 132, 24)), true), false);    // fireball
 	FxISM[2] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 214, 90)), true), false);    // sparks
 	FxISM[3] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(214, 189, 145)), false), false);     // warm beige dust
-	FxISM[4] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(214, 189, 145)), false), false);  // dust
+	FxISM[4] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(0xEE, 0xDC, 0xB6)), true), false);  // dust: unlit soft beige
 	FxISM[5] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(34, 26, 20)), false), false);     // crater/scorch
 
 	// 4. Default crisp tee camera for instant viewing & -HqShot captures
@@ -1425,6 +1426,7 @@ void FHqVoxelEngine::StartColumnFall()
 		FHqCollapseKeepBox K; K.Min = FVector(7.6f, 0.f, -66.6f); K.Max = FVector(12.2f, 3.3f, -63.2f); K.bRaggedTop = true; Keep.Add(K);
 	}
 	Column.Build(Blocks, BombC, Keep, PlinthTop, Foot, 0.5f, 1650);
+	FlashPosU = Hq::ToUnreal(BombC.X, BombC.Y, BombC.Z + 1.0f);
 
 	// Hide every lodge block and the bomb itself; the cubes replace the lodge.
 	TSet<UInstancedStaticMeshComponent*> Dirty;
@@ -1434,7 +1436,8 @@ void FHqVoxelEngine::StartColumnFall()
 		const bool bLodge = IsLodgeVoxel(I);
 		const FHqVoxelItem& V = BuiltVoxels[I];
 		const bool bBomb = !bLodge && (V.Flags & 1) != 0 && FVector::Dist(FVector(V.X, V.Y, V.Z), BombC) < 4.5f;
-		if (!bLodge && !bBomb) continue;
+		const bool bLoose = !bLodge && !bBomb && (V.Flags & 1) != 0 && FMath::Abs(V.X - BombC.X) < 22.f && FMath::Abs(V.Z - BombC.Z) < 22.f;
+		if (!bLodge && !bBomb && !bLoose) continue;
 		if (VoxelAlive.IsValidIndex(I)) VoxelAlive[I] = false;
 		HqHideVoxelInstance(MatISMs, VoxelMatByIndex, VoxelInstByIndex, I, Dirty);
 		if (bBomb) HiddenBomb++;
@@ -1848,13 +1851,13 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 			}
 			FRandomStream R(771);
 			// Flash: ~60 cubes 0.35-0.8 m, white-yellow centre, orange outside; ~5 m diameter by 0.15 s, gone by 0.35 s.
-			for (int32 I = 0; I < 60; I++)
+			for (int32 I = 0; I < 100; I++)
 			{
-				const bool bCore = I < 22;
+				const bool bCore = I < 36;
 				const float Az = R.FRandRange(0.f, UE_TWO_PI), El = R.FRandRange(-0.6f, 1.0f);
-				const float Rr = bCore ? R.FRandRange(0.f, 50.f) : R.FRandRange(40.f, 110.f);
+				const float Rr = bCore ? R.FRandRange(0.f, 70.f) : R.FRandRange(60.f, 150.f);
 				const FVector Dir(FMath::Cos(Az) * FMath::Cos(El), FMath::Sin(Az) * FMath::Cos(El), FMath::Sin(El));
-				const float Spd = bCore ? R.FRandRange(250.f, 600.f) : R.FRandRange(700.f, 1250.f);
+				const float Spd = bCore ? R.FRandRange(350.f, 800.f) : R.FRandRange(1000.f, 1700.f);
 				Add(bCore ? 0 : 1, BombU + Dir * Rr, Dir * Spd, R.FRandRange(0.35f, 0.8f), 0.35f);
 				Fx.Last().Rot = FRotator(R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f));
 			}
@@ -1875,22 +1878,22 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 				Fx.Last().Scale3 = FVector(R.FRandRange(0.5f, 1.4f), 0.09f, 0.09f);
 				Fx.Last().Rot = V.Rotation();
 			}
-			// Dust: ~140 beige cubes 0.4-1.2 m from the base of the house, 0.1-0.9 s, rising 1-4 m, gone by 2.2 s.
-			const float FrontZ = -52.6f; // game z of the front plinth edge
-			for (int32 I = 0; I < 140; I++)
+			// Dust: ~200 unlit soft beige cubes 0.3-0.9 m, low (0.5-3 m) along the front, gone by 1.8 s.
+			for (int32 I = 0; I < 200; I++)
 			{
-				const float GX = R.FRandRange(-12.5f, 12.5f);
-				const float GZ = (I % 3 == 0) ? R.FRandRange(-56.5f, -53.0f) : R.FRandRange(-53.5f, -48.5f);
-				const float Birth = R.FRandRange(0.1f, 0.9f);
-				const float Rise = R.FRandRange(1.f, 4.f);
-				const float Life = FMath::Max(0.4f, 2.2f - Birth);
-				const FVector P = Hq::ToUnreal(GX, 0.6f + R.FRandRange(0.f, 0.8f), GZ);
-				const FVector V = Hq::ToUnreal(R.FRandRange(-0.6f, 0.6f), Rise / Life * 1.6f, R.FRandRange(0.2f, 1.2f));
-				Add(4, P, V, R.FRandRange(0.4f, 1.2f), Life);
+				const float GX = R.FRandRange(-13.5f, 13.5f);
+				const float GZ = R.FRandRange(-55.5f, -47.5f);
+				const float Birth = R.FRandRange(0.08f, 0.7f);
+				const float GY = R.FRandRange(0.5f, 1.6f);
+				const float Rise = R.FRandRange(0.6f, 1.8f);
+				const float Life = FMath::Max(0.4f, 1.8f - Birth);
+				const FVector P = Hq::ToUnreal(GX, GY, GZ);
+				const FVector V = Hq::ToUnreal(R.FRandRange(-0.8f, 0.8f), Rise / Life * 1.2f, R.FRandRange(0.3f, 1.4f));
+				Add(4, P, V, R.FRandRange(0.3f, 0.9f), Life);
 				Fx.Last().Birth = Birth;
 				Fx.Last().Life = 0.f;
 			}
-			(void)FrontZ;
+
 			// Scorch: <= 25 thin cubes flush with the lawn within 3 m of the bomb. Region 5 = brown middle, region 3 = olive rim.
 			for (int32 I = 0; I < 25; I++)
 			{
@@ -2031,6 +2034,26 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 	if (BlastClock >= 0.f)
 	{
 		BlastClock += DeltaSeconds;
+	}
+	if (bColumnFall && BlastClock >= 0.f)
+	{
+		if (!FlashLight.IsValid() && BlastClock < 0.2f && FlashOwner.IsValid())
+		{
+			UPointLightComponent* PL = NewObject<UPointLightComponent>(FlashOwner.Get());
+			PL->SetupAttachment(FlashOwner->GetRootComponent());
+			PL->SetWorldLocation(FlashPosU + FVector(0.f, 250.f, 150.f));
+			PL->SetLightColor(FLinearColor(1.0f, 0.62f, 0.28f));
+			PL->SetAttenuationRadius(2600.f);
+			PL->SetCastShadows(false);
+			PL->RegisterComponent();
+			FlashLight = PL;
+		}
+		if (FlashLight.IsValid())
+		{
+			const float K = BlastClock < 0.2f ? 1.f - BlastClock / 0.2f : 0.f;
+			FlashLight->SetIntensity(600000.f * K);
+			FlashLight->SetVisibility(K > 0.f);
+		}
 	}
 	if (BlastClock >= 0.f && !bColumnFall)
 	{
@@ -2276,7 +2299,7 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 			C->SetStaticMesh(DebrisCubeMesh);
 			if (UInstancedStaticMeshComponent** Src = MatISMs.Find(B.Key)) if (*Src) C->SetMaterial(0, (*Src)->GetMaterial(0));
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			C->SetCastShadow(false);
+			C->SetCastShadow(bColumnFall);
 			C->RegisterComponent();
 			DebrisMatISMs.Add(B.Key, C);
 		}
@@ -2332,7 +2355,7 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 			if (D.Region == 0 && bNewLook)
 			{
 				if (T > 0.35f) continue;
-				const float Grow = 0.7f + 0.6f * FMath::Clamp(T / 0.15f, 0.f, 1.f);
+				const float Grow = 0.9f + 0.9f * FMath::Clamp(T / 0.15f, 0.f, 1.f);
 				const float Shrink = T < 0.18f ? 1.f : FMath::Clamp((0.35f - T) / 0.17f, 0.f, 1.f);
 				Sc *= Grow * Shrink;
 			}
@@ -2368,11 +2391,13 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 			}
 			else if (D.Region == 4 && bNewLook)
 			{
-				if (T < D.Birth || T > 2.2f) continue;
+				if (T < D.Birth || T > 1.8f) continue;
 				const float Age = T - D.Birth;
 				const float Grow = FMath::Clamp(Age / 0.35f, 0.15f, 1.f);
 				const float Shrink = T < 1.3f ? 1.f : FMath::Clamp((2.2f - T) / 0.9f, 0.f, 1.f);
-				Sc *= Grow * Shrink * 1.5f;
+				const float Shrink2 = T < 1.0f ? 1.f : FMath::Clamp((1.8f - T) / 0.8f, 0.f, 1.f);
+				(void)Shrink;
+				Sc *= FMath::Clamp(Age / 0.15f, 0.35f, 1.f) * Shrink2;
 			}
 			else if (D.Region == 4)
 			{
