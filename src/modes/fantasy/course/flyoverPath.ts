@@ -5,7 +5,7 @@
 // The camera never banks. Skipping blends directly from the current pose to the starting view.
 
 import { planTrees } from "./treePlan";
-import { planFlight } from "./flyoverPlan";
+import { planFlight, speedProfile as sharedSpeedProfile } from "./flyoverPlan";
 import { placeSetPieces } from "./holeSetPieces";
 import type { CourseField } from "./courseTerrain";
 
@@ -2111,17 +2111,42 @@ function buildPlannedFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
   const fov = flight.fov.slice();
   let outroS = 0;
   if (!returnFade) {
-    outroS = 3;
-    const n = Math.round(outroS / H);
+    // Short return uses the shared speed profile with the return limits 90 m/s, 60 m/s^2.
+    const a: V3 = [endF.px, endF.py, endF.pz];
+    const b: V3 = [start.px, start.py, start.pz];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const ds = 0.25;
+    const nSeg = Math.max(2, Math.ceil(len / ds));
+    const step = len / nSeg;
+    const pts: V3[] = [];
+    for (let i = 0; i <= nSeg; i++) {
+      const u = i / nSeg;
+      pts.push([lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)]);
+    }
+    const prof = sharedSpeedProfile(pts, step, len, 90, { lat: 60, accel: 60, endAccel: 60, endWithin: 0 });
+    const T = Math.max(H, prof.T);
+    const n = Math.max(2, Math.round(T / H));
+    outroS = n * H;
+    const sAt = (t: number) => {
+      if (t <= 0) return 0;
+      if (t >= prof.T) return len;
+      let lo = 0, hi = prof.time.length - 1;
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (prof.time[mid] <= t) lo = mid; else hi = mid;
+      }
+      const spanT = prof.time[hi] - prof.time[lo] || 1;
+      const u = (t - prof.time[lo]) / spanT;
+      return Math.min(len, (lo + u) * step);
+    };
+    const d0 = flight.dir[flight.dir.length - 1];
+    const d1 = dirOf(start);
     for (let i = 1; i <= n; i++) {
-      const e = smoother(i / n);
-      const px = lerp(endF.px, start.px, e), py = lerp(endF.py, start.py, e), pz = lerp(endF.pz, start.pz, e);
-      const d0 = flight.dir[flight.dir.length - 1];
-      const d1 = dirOf(start);
-      const d = slerpDir(d0, d1, e);
-      pos.push([px, py, pz]);
-      dir.push(d);
-      fov.push(lerp(endF.fov, start.fov, e));
+      const t = Math.min(prof.T, (i / n) * prof.T);
+      const u = len > 1e-6 ? sAt(t) / len : i / n;
+      pos.push([lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)]);
+      dir.push(slerpDir(d0, d1, smoother(i / n)));
+      fov.push(lerp(endF.fov, start.fov, smoother(i / n)));
     }
   }
   const straight = Math.hypot(ball.x - pinX, ball.z - pinZ);

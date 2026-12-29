@@ -142,6 +142,69 @@ function blockedToPin(obs: FlyObstacle[], from: V3, pin: V3): number {
   return hits;
 }
 
+
+/** Curvature-limited forward/backward speed profile, shared by the outbound flight and the short return. */
+export function speedProfile(
+  pts: V3[],
+  ds: number,
+  L: number,
+  cruise: number,
+  limits: { lat: number; accel: number; endAccel: number; endWithin: number },
+): { v: number[]; time: number[]; T: number } {
+  const n = pts.length;
+  const kappa = new Array<number>(n).fill(0);
+  for (let i = 1; i < n - 1; i++) {
+    const a = pts[i - 1], b = pts[i], c = pts[i + 1];
+    const d1: V3 = [(c[0] - a[0]) / (2 * ds), (c[1] - a[1]) / (2 * ds), (c[2] - a[2]) / (2 * ds)];
+    const d2: V3 = [(c[0] - 2 * b[0] + a[0]) / (ds * ds), (c[1] - 2 * b[1] + a[1]) / (ds * ds), (c[2] - 2 * b[2] + a[2]) / (ds * ds)];
+    const cr: V3 = [d1[1] * d2[2] - d1[2] * d2[1], d1[2] * d2[0] - d1[0] * d2[2], d1[0] * d2[1] - d1[1] * d2[0]];
+    const sp = vlen(d1) || 1;
+    kappa[i] = vlen(cr) / (sp * sp * sp);
+  }
+  if (n > 2) {
+    kappa[0] = kappa[1] || 0;
+    kappa[n - 1] = kappa[n - 2] || 0;
+  }
+  const span = Math.max(1, Math.round(15 / ds));
+  const kmin = kappa.map((_, i) => {
+    let m = 0;
+    for (let k = Math.max(0, i - span); k <= Math.min(n - 1, i + span); k++) m = Math.max(m, kappa[k]);
+    return m;
+  });
+  const ksmooth = kmin.map((_, i) => {
+    let sum = 0, c = 0;
+    for (let k = Math.max(0, i - span); k <= Math.min(n - 1, i + span); k++) { sum += kmin[k]; c++; }
+    return sum / c;
+  });
+  const v = new Array<number>(n).fill(cruise);
+  for (let i = 0; i < n; i++) {
+    const cap = ksmooth[i] > 1e-6 ? Math.sqrt(limits.lat / ksmooth[i]) : cruise;
+    v[i] = Math.min(cruise, cap);
+  }
+  v[0] = 0;
+  v[n - 1] = 0;
+  const atAt = (i: number) => (L - i * ds) < limits.endWithin ? limits.endAccel : limits.accel;
+  for (let i = 0; i < n - 1; i++) {
+    const at = atAt(i);
+    v[i + 1] = Math.min(v[i + 1], Math.sqrt(v[i] * v[i] + 2 * at * ds));
+  }
+  for (let i = n - 1; i > 0; i--) {
+    const at = atAt(i);
+    v[i - 1] = Math.min(v[i - 1], Math.sqrt(v[i] * v[i] + 2 * at * ds));
+  }
+  const time = new Array<number>(n).fill(0);
+  for (let i = 0; i < n - 1; i++) {
+    const va = v[i], vb = v[i + 1];
+    let dt: number;
+    if (va < 1e-4 && vb < 1e-4) dt = Math.sqrt(2 * ds / Math.max(limits.endAccel, 1e-3));
+    else if (va < 1e-4) dt = 2 * ds / vb;
+    else if (vb < 1e-4) dt = 2 * ds / va;
+    else dt = 2 * ds / (va + vb);
+    time[i + 1] = time[i] + dt;
+  }
+  return { v, time, T: time[n - 1] };
+}
+
 export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: number }, aspect = 16 / 9): PlannedFlight {
   const obs = flyoverObstacles(g);
   const pinX = g.pinPos[0], pinZ = g.pinPos[1];
@@ -335,14 +398,17 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
       for (let k = 1; k < controls.length; k++) cumC.push(cumC[k - 1] + Math.hypot(controls[k][0] - controls[k - 1][0], controls[k][2] - controls[k - 1][2]));
       const scale = (pd[pd.length - 1] || 1) / (cumC[cumC.length - 1] || 1);
       // Put a control on the detour crest so the spline actually reaches the sideways offset.
-      const crest = pp[n.i];
+      // Crest on the current control polyline, not the original probe, so a later detour cannot pull the path backwards.
       let insertAt = controls.length - 1;
       for (let k = 1; k < controls.length; k++) {
         if (cumC[k] * scale >= dc) { insertAt = k; break; }
       }
       const prev = controls[insertAt - 1], next = controls[insertAt];
-      if (Math.hypot(prev[0] - crest[0], prev[2] - crest[2]) > 8 && Math.hypot(next[0] - crest[0], next[2] - crest[2]) > 8) {
-        controls.splice(insertAt, 0, [crest[0], 0, crest[2]]);
+      const seg = Math.hypot(next[0] - prev[0], next[2] - prev[2]) || 1;
+      const along = Math.max(0, Math.min(1, (dc - cumC[insertAt - 1] * scale) / Math.max(1e-6, (cumC[insertAt] - cumC[insertAt - 1]) * scale)));
+      const crest: V3 = [lerp(prev[0], next[0], along), 0, lerp(prev[2], next[2], along)];
+      if (Math.hypot(prev[0] - crest[0], prev[2] - crest[2]) > 8 && Math.hypot(next[0] - crest[0], next[2] - crest[2]) > 8 && seg > 16) {
+        controls.splice(insertAt, 0, crest);
       }
       const cum2 = [0];
       for (let k = 1; k < controls.length; k++) cum2.push(cum2[k - 1] + Math.hypot(controls[k][0] - controls[k - 1][0], controls[k][2] - controls[k - 1][2]));
@@ -541,59 +607,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   const centre = 6 + 0.022 * L;
   const target = Math.max(1, centre - pad - padEndPlan);
 
-  const kappa = new Array<number>(pts.length).fill(0);
-  for (let i = 1; i < pts.length - 1; i++) {
-    const a = pts[i - 1], b = pts[i], c = pts[i + 1];
-    const d1: V3 = [(c[0] - a[0]) / (2 * ds), (c[1] - a[1]) / (2 * ds), (c[2] - a[2]) / (2 * ds)];
-    const d2: V3 = [(c[0] - 2 * b[0] + a[0]) / (ds * ds), (c[1] - 2 * b[1] + a[1]) / (ds * ds), (c[2] - 2 * b[2] + a[2]) / (ds * ds)];
-    const cr: V3 = [d1[1] * d2[2] - d1[2] * d2[1], d1[2] * d2[0] - d1[0] * d2[2], d1[0] * d2[1] - d1[1] * d2[0]];
-    const sp = vlen(d1) || 1;
-    kappa[i] = vlen(cr) / (sp * sp * sp);
-  }
-  kappa[0] = kappa[1] || 0;
-  kappa[kappa.length - 1] = kappa[kappa.length - 2] || 0;
-  const span = Math.max(1, Math.round(15 / ds));
-  const kmin = kappa.map((_, i) => {
-    let m = 0;
-    for (let k = Math.max(0, i - span); k <= Math.min(kappa.length - 1, i + span); k++) m = Math.max(m, kappa[k]);
-    return m;
-  });
-  const ksmooth = kmin.map((_, i) => {
-    let s = 0, c = 0;
-    for (let k = Math.max(0, i - span); k <= Math.min(kmin.length - 1, i + span); k++) { s += kmin[k]; c++; }
-    return s / c;
-  });
-
-  const buildProfile = (cruise: number) => {
-    const n = pts.length;
-    const v = new Array<number>(n).fill(cruise);
-    for (let i = 0; i < n; i++) {
-      const cap = ksmooth[i] > 1e-6 ? Math.sqrt(14 / ksmooth[i]) : cruise;
-      v[i] = Math.min(cruise, cap);
-    }
-    v[0] = 0;
-    v[n - 1] = 0;
-    const atAt = (i: number) => (L - i * ds) < 60 ? 6 : 9;
-    for (let i = 0; i < n - 1; i++) {
-      const at = atAt(i);
-      v[i + 1] = Math.min(v[i + 1], Math.sqrt(v[i] * v[i] + 2 * at * ds));
-    }
-    for (let i = n - 1; i > 0; i--) {
-      const at = atAt(i);
-      v[i - 1] = Math.min(v[i - 1], Math.sqrt(v[i] * v[i] + 2 * at * ds));
-    }
-    const time = new Array<number>(n).fill(0);
-    for (let i = 0; i < n - 1; i++) {
-      const va = v[i], vb = v[i + 1];
-      let dt: number;
-      if (va < 1e-4 && vb < 1e-4) dt = Math.sqrt(2 * ds / 6);
-      else if (va < 1e-4) dt = 2 * ds / vb;
-      else if (vb < 1e-4) dt = 2 * ds / va;
-      else dt = 2 * ds / (va + vb);
-      time[i + 1] = time[i] + dt;
-    }
-    return { v, time, T: time[n - 1] };
-  };
+  const buildProfile = (cruise: number) => speedProfile(pts, ds, L, cruise, { lat: 14, accel: 9, endAccel: 6, endWithin: 60 });
 
   let lo = 6, hi = 55;
   let prof = buildProfile(hi);
@@ -722,7 +736,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   const aerial = flyVerticalFov(66.5, asp);
   const green = flyVerticalFov(58, asp);
   const teeH = flyHorizontalFov(start.fov, asp);
-  const short = straight < 200;
+  const short = Math.hypot(ball.x - pinX, ball.z - pinZ) < 200;
   const narrow = flyVerticalFov(teeH - 3, asp);
   const fov = pos.map((_, i) => {
     const t = Math.min(flightS, i * H);

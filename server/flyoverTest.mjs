@@ -477,7 +477,8 @@ function pacing(plan, field, where) {
   const stretch = plan.stretch ?? 1;
   // Return duration applies only when the return is flown. A faded return is checked below.
   if (!plan.returnFade) {
-    check(Math.abs(plan.outroS - 3) < 1e-6, "return duration " + plan.outroS.toFixed(3) + " s");
+    // Short return is timed by the shared speed profile (return limits 90/60/60), not a fixed 3 s.
+    check(plan.outroS > 0.2 && plan.outroS < 8, "return duration " + plan.outroS.toFixed(3) + " s");
   }
 
   let low = null, stopped = null;
