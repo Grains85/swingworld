@@ -2,14 +2,11 @@ import * as THREE from "three";
 
 
 import { Meadow } from "./Meadow";
-import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import {
   buildFaluBarn,
   buildWildflowerMeadow,
-  buildWoodFenceRun,
-  createPastureGroundMaterial,
 } from "./ponyScenery";
-import { buildSwedishCountryside } from "./swedishCountryside";
+import { applyCosyAtmosphere, buildCosyFence, buildCosyGate, buildCosyGround, buildCosyWoodland, cosyRender } from "./forest/cosyKit";
 
 export const TEE = new THREE.Vector3(0, 0, 8.4);
 export const PADDOCK = { minX: -16, maxX: 16, minZ: -20, maxZ: 6.2 };
@@ -21,13 +18,12 @@ export class PaddockWorld {
   readonly ball: THREE.Mesh;
   readonly treat = new THREE.Group();
   private readonly dust: THREE.Points;
-  private readonly atmosphere: AtmosphereHandle;
 
   private dustLife = 0;
+  private cosyAnimals: { update(t: number, dt: number, horsePos: THREE.Vector3, excited: boolean): void }[] = [];
+  private cosyClock = 0;
 
   constructor() {
-    this.scene.fog = new THREE.Fog(0xd6e6dc, 320, 980);
-    this.atmosphere = createAtmosphere(this.scene, "sunny-countryside", { radius: 460, horizonY: -12 });
 
     const hemi = new THREE.HemisphereLight(0xfff1d2, 0x99a653, 1.65);
     this.scene.add(hemi);
@@ -54,35 +50,45 @@ export class PaddockWorld {
     rim.position.set(-8, 6, 10);
     this.scene.add(rim);
 
-    // Build a full 3D Scandinavian golden-hour pasture framing the Meadow
-    // Cohesive sunlit 3D Swedish countryside (rolling pasture, hills, lake, woods) instead of a flat photo panorama
+    // Shared cosy horse look from Horse Forest Walk: vivid vertex-coloured grass, honey-brown
+    // fences, cream birches and rounded oaks, flowers, hay and woodland animals.
     this.scene.add(
-      buildSwedishCountryside({
-        centerX: 0,
+      buildCosyGround({
+        size: 520,
         centerZ: -8,
-        flatRadius: 34,
-        lake: { x: 46, z: -80, rx: 36, rz: 17, rot: 0.25 },
-        frameTrees: 16,
-        shelter: { x: -34, z: -40, rot: 0.5 },
-        seed: 7,
+        y: -0.02,
       }),
     );
-    const outerPasture = new THREE.Mesh(
-      new THREE.PlaneGeometry(400, 400),
-      createPastureGroundMaterial(40, 40, 0xf6f6ea),
-    );
-    outerPasture.rotation.x = -Math.PI / 2;
-    outerPasture.position.set(0, -0.02, -8);
-    outerPasture.receiveShadow = true;
-    this.scene.add(outerPasture);
-    this.scene.add(buildWoodFenceRun(-26, -24, 26, -24, "white", 3.8));
-    this.scene.add(buildWoodFenceRun(-26, -24, -26, 12, "white", 3.8));
-    this.scene.add(buildWoodFenceRun(26, -24, 26, 12, "white", 3.8));
+    this.scene.add(buildCosyFence(-26, -24, 26, -24));
+    this.scene.add(buildCosyFence(-26, -24, -26, 12));
+    this.scene.add(buildCosyFence(26, -24, 26, 12));
+    const gate = buildCosyGate(6.4, 4.6);
+    gate.position.set(0, 0, -24);
+    this.scene.add(gate);
+    const wood = buildCosyWoodland({
+      seed: 160,
+      minX: -150,
+      maxX: 150,
+      minZ: -170,
+      maxZ: 40,
+      spacing: 6.2,
+      keepOut: (x, z) =>
+        (x > -31 && x < 31 && z > -29 && z < 18) ||
+        (x > -29 && x < -15 && z > -41 && z < -27) ||
+        (Math.abs(x) < 5.5 && z > -36 && z < -24),
+      animals: [
+        { kind: "rabbit", x: -29, z: -12, faceYaw: 1.2 },
+        { kind: "deer", x: 33, z: -30, faceYaw: -2.2 },
+        { kind: "fox", x: -36, z: -30, faceYaw: 1.8 },
+        { kind: "squirrel", x: 29.5, z: -4, faceYaw: -1.4 },
+      ],
+    });
+    this.scene.add(wood.group);
+    this.cosyAnimals = wood.animals;
     const barn = buildFaluBarn({ warmGlow: true });
     barn.position.set(-22, 0, -34);
     barn.rotation.y = 0.48;
     this.scene.add(barn);
-    // Cartoon blob trees replaced by the realistic golf forest in swedishCountryside
     this.scene.add(
       buildWildflowerMeadow({
         count: 150,
@@ -94,10 +100,12 @@ export class PaddockWorld {
         seed: 42,
       }),
     );
+    // The old blade-grass meadow (noisy, yellow-green) is kept only for its contact logic.
+    this.meadow.visible = false;
     this.scene.add(this.meadow);
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(110, 110),
-      new THREE.ShadowMaterial({ opacity: 0.55, color: 0x202810, fog: false }),
+      new THREE.ShadowMaterial({ opacity: 0.28, color: 0x202810, fog: false }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -118,6 +126,8 @@ export class PaddockWorld {
 
     this.dust = this.createDust();
     this.scene.add(this.dust);
+
+    applyCosyAtmosphere(this.scene, { fogNear: 60, fogFar: 230 });
   }
 
   burstDust(at: THREE.Vector3): void {
@@ -128,7 +138,8 @@ export class PaddockWorld {
   }
 
   update(dt: number): void {
-    this.atmosphere.update(dt);
+    this.cosyClock += dt;
+    for (const a of this.cosyAnimals) a.update(this.cosyClock, dt, this.ball.position, false);
     if (this.dustLife > 0) {
       this.dustLife -= dt;
       this.dust.position.y += dt * 0.4;
@@ -155,7 +166,6 @@ export class PaddockWorld {
   }
 
   dispose(): void {
-    this.atmosphere.dispose();
     this.sun.shadow.dispose();
     if (this.scene.background instanceof THREE.Texture && !this.scene.background.userData?.shared) this.scene.background.dispose();
     this.scene.traverse((obj) => {
@@ -173,7 +183,11 @@ export class PaddockWorld {
   }
 
   frameLandscape(_camera: THREE.PerspectiveCamera): void {
-    // Panoramic 360 sky is managed by createAaaSceneHandle("countryside-golden")
+    // The cosy Forest Walk sky dome follows the camera by itself.
+  }
+
+  prepareRender(renderer: THREE.WebGLRenderer): void {
+    cosyRender(renderer, this.scene);
   }
 
   private makeApple(): THREE.Group {

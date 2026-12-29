@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { L, t } from "../../i18n/index";
-import { createAaaSceneHandle } from "../shared/aaaVisuals";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -92,7 +91,6 @@ export class PonyMode implements GameMode {
   private eatTimer = 0;
   private wanderClock = 0;
   private readonly tmp = new THREE.Vector3();
-  private readonly aaa: ReturnType<typeof createAaaSceneHandle>;
   private readonly look = new THREE.Vector3();
   private readonly smoothLook = new THREE.Vector3(-0.2, 1.05, -0.4);
   private readonly followTracker = new FollowTracker(FOLLOW_PRESETS.paddock);
@@ -110,7 +108,6 @@ export class PonyMode implements GameMode {
     this.hud = hud;
     this.world = new PaddockWorld();
     this.scene = this.world.scene;
-    this.aaa = createAaaSceneHandle(this.scene, "countryside-golden");
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.08, 600);
     this.camera.position.copy(this.camPos);
     // a horse found while the game is played walks in
@@ -265,7 +262,7 @@ export class PonyMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
-    this.aaa.ensure(renderer);
+    this.world.prepareRender(renderer);
     renderer.render(this.scene, this.camera);
   }
 
@@ -303,7 +300,6 @@ export class PonyMode implements GameMode {
 
   dispose(): void {
     this.stopListening();
-    this.aaa.dispose();
     this.clearHorses();
     this.world.dispose();
   }

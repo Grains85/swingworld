@@ -1,0 +1,550 @@
+// Shared cosy horse look, taken from Horse Forest Walk (forest/world.ts): the same cream birches,
+// brown oaks with rounded green crowns, vivid vertex-coloured grass, soft-edged sandy paths,
+// honey-brown wooden fences, bunting gate, hay bales and woodland animals.
+// Horse Forest Walk itself is left untouched; this kit reproduces its palette and shapes so the
+// other horse games can share one look.
+import * as THREE from "three";
+import { spawnWoodlandAnimal, type WoodlandAnimal } from "./animals";
+import type { AnimalKind } from "./story";
+
+export const COSY = {
+  skyTop: 0x269eff,
+  skyBottom: 0xd8f6ff,
+  fog: 0xbfeaff,
+  sun: 0xfff6d2,
+  sunIntensity: 2.1,
+  hemiSky: 0xdff5ff,
+  hemiGround: 0x3b8a34,
+  hemiIntensity: 1.35,
+  grass: 0x52c93c,
+  grassDark: 0x2d8e2c,
+  path: 0xdfa968,
+  birchTrunk: 0xf2ede4,
+  oakTrunk: 0x6e4726,
+  leafA: 0x42bf4a,
+  leafB: 0x6fd24a,
+  fencePost: 0x9a6434,
+  fenceRail: 0xb47942,
+  wood: 0x8c5528,
+  woodLight: 0xb87b44,
+  hay: 0xf2c94c,
+  rock: 0x747e88,
+  flowers: [0xfef08a, 0xff6b9d, 0x60a5fa, 0xfb923c, 0xffffff],
+  bunting: [0xff4d6d, 0xfacc15, 0x38bdf8, 0x4ade80, 0xc084fc],
+} as const;
+
+export function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function cosyStd(color: number, roughness = 0.78, emissive = 0x000000, emissiveIntensity = 0): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.04, emissive, emissiveIntensity });
+}
+
+/** The Forest Walk gradient sky dome (follows the camera so it never shows an edge or seam). */
+export class CosySky extends THREE.Mesh {
+  constructor(radius = 460) {
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: {
+        topColor: { value: new THREE.Color(COSY.skyTop) },
+        bottomColor: { value: new THREE.Color(COSY.skyBottom) },
+      },
+      vertexShader: `
+        varying vec3 vLocalPos;
+        void main() {
+          vLocalPos = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 bottomColor;
+        varying vec3 vLocalPos;
+        void main() {
+          float h = clamp(normalize(vLocalPos).y * 1.45 + 0.12, 0.0, 1.0);
+          gl_FragColor = vec4(mix(bottomColor, topColor, pow(h, 0.65)), 1.0);
+        }
+      `,
+    });
+    super(new THREE.SphereGeometry(radius, 24, 16), mat);
+    this.name = "CosySky";
+    this.frustumCulled = false;
+    this.renderOrder = -10;
+    this.onBeforeRender = (_r, _s, camera) => {
+      this.position.copy(camera.position);
+      this.updateMatrixWorld(true);
+    };
+  }
+}
+
+/**
+ * Turns a horse-game scene into the Forest Walk midday look: removes the golden photo sky /
+ * environment / post grade, the second sky dome and horizon hills, and applies the template's
+ * sky, fog and light colours. Existing lights are recoloured (positions and shadows kept).
+ */
+export function applyCosyAtmosphere(scene: THREE.Scene, opts: { fogNear?: number; fogFar?: number; sky?: boolean } = {}): CosySky | null {
+  scene.background = null;
+  scene.environment = null;
+  delete scene.userData.__aaaPost;
+  delete scene.userData.__aaaSkyApplied;
+  scene.fog = new THREE.Fog(COSY.fog, opts.fogNear ?? 70, opts.fogFar ?? 260);
+  for (const child of [...scene.children]) {
+    if (child.userData?.proceduralSkyDome || /^atmosphere-/.test(child.name)) child.visible = false;
+  }
+  let hasHemi = false;
+  let hasSun = false;
+  for (const child of scene.children) {
+    const l = child as THREE.Light;
+    if ((l as THREE.HemisphereLight).isHemisphereLight) {
+      const h = l as THREE.HemisphereLight;
+      h.color.setHex(COSY.hemiSky);
+      h.groundColor.setHex(COSY.hemiGround);
+      h.intensity = COSY.hemiIntensity;
+      hasHemi = true;
+    } else if ((l as THREE.DirectionalLight).isDirectionalLight && !hasSun) {
+      const s = l as THREE.DirectionalLight;
+      s.color.setHex(COSY.sun);
+      s.intensity = COSY.sunIntensity;
+      // High midday sun: short, soft shadows, never dark bands across the play area.
+      const len = Math.hypot(s.position.x, s.position.z) || 1;
+      const horiz = Math.min(len, s.position.y * 0.55);
+      s.position.x *= horiz / len;
+      s.position.z *= horiz / len;
+      if (s.shadow) s.shadow.intensity = 0.55;
+      hasSun = true;
+    } else if ((l as THREE.DirectionalLight).isDirectionalLight) {
+      // fill / rim lights: keep them gentle and neutral
+      l.intensity = Math.min(l.intensity, 0.45);
+    }
+  }
+  if (!hasHemi) scene.add(new THREE.HemisphereLight(COSY.hemiSky, COSY.hemiGround, COSY.hemiIntensity));
+  if (!hasSun) {
+    const s = new THREE.DirectionalLight(COSY.sun, COSY.sunIntensity);
+    s.position.set(-10, 30, -8);
+    scene.add(s);
+  }
+  if (opts.sky === false) return null;
+  const sky = new CosySky();
+  scene.add(sky);
+  return sky;
+}
+
+/** Call from render(): undoes the photo-sky tone mapping if another mode left it, keeps default look. */
+export function cosyRender(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
+  if (scene.environment) scene.environment = null;
+  if (scene.background && (scene.background as THREE.Texture).isTexture) scene.background = null;
+  if (renderer.toneMappingExposure !== 1.12) renderer.toneMappingExposure = 1.12;
+}
+
+export type GroundPatch =
+  | { kind: "rect"; minX: number; maxX: number; minZ: number; maxZ: number; color?: number; feather?: number }
+  | { kind: "circle"; x: number; z: number; r: number; color?: number; feather?: number }
+  | { kind: "path"; points: { x: number; z: number }[]; halfWidth: number; color?: number; feather?: number };
+
+function distToSegment(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const l2 = dx * dx + dz * dz;
+  let t = l2 > 0 ? ((px - ax) * dx + (pz - az) * dz) / l2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+}
+
+/**
+ * Forest Walk ground: vertex-coloured vivid grass with soft large-scale variation, plus optional
+ * sandy areas / paths with soft edges (same blend as the template path).
+ */
+export function buildCosyGround(opts: {
+  size?: number;
+  centerX?: number;
+  centerZ?: number;
+  y?: number;
+  patches?: GroundPatch[];
+  grass?: number;
+  grassDark?: number;
+  segments?: number;
+} = {}): THREE.Mesh {
+  const size = opts.size ?? 520;
+  const seg = opts.segments ?? 150;
+  const cx = opts.centerX ?? 0;
+  const cz = opts.centerZ ?? 0;
+  const geo = new THREE.PlaneGeometry(size, size, seg, seg);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const colors = new Float32Array(pos.count * 3);
+  const cGrass = new THREE.Color(opts.grass ?? COSY.grass);
+  const cDark = new THREE.Color(opts.grassDark ?? COSY.grassDark);
+  const cTmp = new THREE.Color();
+  const cPatch = new THREE.Color();
+  const patches = opts.patches ?? [];
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) + cx;
+    const z = pos.getZ(i) + cz;
+    const noise = Math.sin(x * 0.23 + z * 0.17) * 0.5 + 0.5;
+    const noise2 = Math.sin(x * 0.071 - z * 0.093 + 1.7) * 0.5 + 0.5;
+    cTmp.copy(cGrass).lerp(cDark, noise * 0.3 + noise2 * 0.14);
+    for (const p of patches) {
+      let inside: number; // 0 = fully patch colour, 1 = fully grass
+      const feather = p.feather ?? 1.1;
+      if (p.kind === "rect") {
+        const dx = Math.max(p.minX - x, x - p.maxX);
+        const dz = Math.max(p.minZ - z, z - p.maxZ);
+        const d = Math.max(dx, dz); // negative inside
+        inside = Math.max(0, Math.min(1, (d + feather) / feather));
+      } else if (p.kind === "circle") {
+        const d = Math.hypot(x - p.x, z - p.z) - p.r;
+        inside = Math.max(0, Math.min(1, (d + feather) / feather));
+      } else {
+        let d = Infinity;
+        for (let k = 0; k < p.points.length - 1; k++) {
+          d = Math.min(d, distToSegment(x, z, p.points[k].x, p.points[k].z, p.points[k + 1].x, p.points[k + 1].z));
+        }
+        const edge0 = p.halfWidth - feather;
+        inside = Math.max(0, Math.min(1, (d - edge0) / feather));
+      }
+      if (inside < 1) {
+        cPatch.setHex(p.color ?? COSY.path);
+        const e = inside * inside;
+        cTmp.copy(cPatch).lerp(cTmp, e);
+      }
+    }
+    colors[i * 3] = cTmp.r;
+    colors[i * 3 + 1] = cTmp.g;
+    colors[i * 3 + 2] = cTmp.b;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02 }));
+  mesh.position.set(cx, opts.y ?? -0.01, cz);
+  mesh.receiveShadow = true;
+  mesh.name = "CosyGround";
+  return mesh;
+}
+
+const birchTrunkGeo = new THREE.CylinderGeometry(0.18, 0.26, 5.2, 7);
+const oakTrunkGeo = new THREE.CylinderGeometry(0.28, 0.42, 4.6, 8);
+const canopyGeo = new THREE.DodecahedronGeometry(2.1, 1);
+const rockGeo = new THREE.DodecahedronGeometry(0.85, 0);
+const flowerGeo = new THREE.SphereGeometry(0.16, 6, 6);
+
+let sharedMats: null | {
+  birch: THREE.MeshStandardMaterial;
+  oak: THREE.MeshStandardMaterial;
+  leafA: THREE.MeshStandardMaterial;
+  leafB: THREE.MeshStandardMaterial;
+  leafC: THREE.MeshStandardMaterial;
+  rock: THREE.MeshStandardMaterial;
+  flowers: THREE.MeshStandardMaterial[];
+} = null;
+function mats() {
+  if (!sharedMats) {
+    sharedMats = {
+      birch: cosyStd(COSY.birchTrunk, 0.82),
+      oak: cosyStd(COSY.oakTrunk, 0.92),
+      leafA: cosyStd(COSY.leafA, 0.78),
+      leafB: cosyStd(COSY.leafB, 0.78),
+      leafC: cosyStd(0x55c93f, 0.78),
+      rock: cosyStd(COSY.rock, 0.88),
+      flowers: COSY.flowers.map((c) => cosyStd(c, 0.6)),
+    };
+  }
+  return sharedMats;
+}
+
+/** Bright white Nordic birch, exactly as in the Forest Walk birch stretch. */
+export function buildCosyBirch(leaf: "a" | "b" | "c" = "a"): THREE.Group {
+  const m = mats();
+  const tree = new THREE.Group();
+  const tr = new THREE.Mesh(birchTrunkGeo, m.birch);
+  tr.position.y = 2.6;
+  tr.castShadow = true;
+  tree.add(tr);
+  const c1 = new THREE.Mesh(canopyGeo, leaf === "a" ? m.leafA : leaf === "b" ? m.leafB : m.leafC);
+  c1.position.set(0, 5.4, 0);
+  c1.scale.set(0.95, 1.15, 0.95);
+  c1.castShadow = true;
+  tree.add(c1);
+  return tree;
+}
+
+/** Lush brown oak with a rounded green crown, as in Forest Walk. */
+export function buildCosyOak(leaf: "a" | "b" | "c" = "b"): THREE.Group {
+  const m = mats();
+  const tree = new THREE.Group();
+  const tr = new THREE.Mesh(oakTrunkGeo, m.oak);
+  tr.position.y = 2.3;
+  tr.castShadow = true;
+  tree.add(tr);
+  const c1 = new THREE.Mesh(canopyGeo, leaf === "a" ? m.leafA : leaf === "b" ? m.leafB : m.leafC);
+  c1.position.set(0, 5.1, 0);
+  c1.scale.set(1.25, 1.0, 1.2);
+  c1.castShadow = true;
+  tree.add(c1);
+  return tree;
+}
+
+export function buildCosyTree(rand: () => number): THREE.Group {
+  const leaf = (["a", "b", "c"] as const)[Math.floor(rand() * 3)];
+  return rand() < 0.42 ? buildCosyBirch(leaf) : buildCosyOak(leaf);
+}
+
+/** Honey-brown round-post fence run (the Forest Walk start paddock style). */
+export function buildCosyFence(x1: number, z1: number, x2: number, z2: number, spacing = 3.2): THREE.Group {
+  const g = new THREE.Group();
+  const postMat = cosyStd(COSY.fencePost, 0.85);
+  const railMat = cosyStd(COSY.fenceRail, 0.82);
+  const len = Math.hypot(x2 - x1, z2 - z1);
+  const n = Math.max(1, Math.round(len / spacing));
+  const yaw = Math.atan2(x2 - x1, z2 - z1);
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.35, 6), postMat);
+    post.position.set(x1 + (x2 - x1) * t, 0.65, z1 + (z2 - z1) * t);
+    post.castShadow = true;
+    g.add(post);
+    if (i < n) {
+      for (const h of [1.0, 0.55]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, len / n + 0.04), railMat);
+        rail.position.set(x1 + (x2 - x1) * (t + 0.5 / n), h, z1 + (z2 - z1) * (t + 0.5 / n));
+        rail.rotation.y = yaw;
+        g.add(rail);
+      }
+    }
+  }
+  g.name = "CosyFence";
+  return g;
+}
+
+/** Recolours existing white/painted fence or rail meshes to honey-brown wood, keeping their geometry. */
+export function tintToCosyWood(root: THREE.Object3D, opts: { whiteOnly?: boolean } = {}): void {
+  const post = new THREE.Color(COSY.fencePost);
+  const rail = new THREE.Color(COSY.fenceRail);
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of list) {
+      const sm = m as THREE.MeshStandardMaterial;
+      if (!sm || !sm.color) continue;
+      const c = sm.color;
+      const max = Math.max(c.r, c.g, c.b);
+      const min = Math.min(c.r, c.g, c.b);
+      const isWhite = max > 0.8 && max - min < 0.08;
+      if (opts.whiteOnly !== false && !isWhite) continue;
+      sm.color.copy(mesh.geometry?.type === "BoxGeometry" && (mesh.geometry as THREE.BoxGeometry).parameters?.height > 0.5 ? post : rail);
+      if (sm.map) sm.map = null;
+      sm.roughness = 0.84;
+      sm.needsUpdate = true;
+    }
+  });
+}
+
+export function buildCosyHayBale(): THREE.Mesh {
+  const hay = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 1.1, 12), cosyStd(COSY.hay, 0.9));
+  hay.rotation.z = Math.PI / 2;
+  hay.position.y = 0.85;
+  hay.castShadow = true;
+  return hay;
+}
+
+/** Wooden gate with colourful bunting and two hay bales, like the Forest Walk finale gate. */
+export function buildCosyGate(width = 6.8, height = 5.2): THREE.Group {
+  const gate = new THREE.Group();
+  const wood = cosyStd(COSY.wood, 0.86);
+  const woodLight = cosyStd(COSY.woodLight, 0.82);
+  const half = width / 2;
+  for (const s of [-half, half]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, height, 8), wood);
+    post.position.set(s, height / 2, 0);
+    post.castShadow = true;
+    gate.add(post);
+  }
+  const topBeam = new THREE.Mesh(new THREE.BoxGeometry(width + 0.8, 0.42, 0.42), woodLight);
+  topBeam.position.set(0, height - 0.1, 0);
+  gate.add(topBeam);
+  const n = Math.max(5, Math.round(width / 0.75));
+  for (let b = 0; b < n; b++) {
+    const t = b / (n - 1);
+    const bx = -half + 0.6 + t * (width - 1.2);
+    const dip = Math.sin(t * Math.PI) * 0.55;
+    const flag = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.48, 3), cosyStd(COSY.bunting[b % COSY.bunting.length], 0.5));
+    flag.rotation.x = Math.PI;
+    flag.position.set(bx, height - 0.45 - dip, 0.24);
+    gate.add(flag);
+  }
+  for (const s of [-half - 0.8, half + 0.8]) {
+    const hay = buildCosyHayBale();
+    hay.position.set(s, 0.85, 1.6);
+    gate.add(hay);
+  }
+  gate.name = "CosyGate";
+  return gate;
+}
+
+/** Bunting strung between two points (sagging line of little flags). */
+export function buildCosyBunting(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number, sag = 0.45): THREE.Group {
+  const g = new THREE.Group();
+  const len = Math.hypot(x2 - x1, z2 - z1);
+  const n = Math.max(3, Math.round(len / 0.8));
+  for (let b = 0; b < n; b++) {
+    const t = (b + 0.5) / n;
+    const flag = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.42, 3), cosyStd(COSY.bunting[b % COSY.bunting.length], 0.5));
+    flag.rotation.x = Math.PI;
+    flag.rotation.y = Math.atan2(x2 - x1, z2 - z1);
+    flag.position.set(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t - Math.sin(t * Math.PI) * sag - 0.2, z1 + (z2 - z1) * t);
+    g.add(flag);
+  }
+  return g;
+}
+
+/** Small wooden spectator stand with a honey-brown frame and a cheerful striped roof. */
+export function buildCosyStand(length = 8, facing: 1 | -1 = -1): THREE.Group {
+  const g = new THREE.Group();
+  const wood = cosyStd(COSY.wood, 0.86);
+  const woodLight = cosyStd(COSY.woodLight, 0.82);
+  const bench = cosyStd(0xd9a35f, 0.8);
+  const roofA = cosyStd(0xf25c54, 0.6);
+  const roofB = cosyStd(0xfff6e0, 0.6);
+  // tiered benches
+  for (let r = 0; r < 3; r++) {
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.14, length), bench);
+    seat.position.set(-facing * r * 0.85, 0.45 + r * 0.45, 0);
+    seat.castShadow = true;
+    g.add(seat);
+    const riser = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.45 + r * 0.45, length), woodLight);
+    riser.position.set(-facing * r * 0.85, (0.45 + r * 0.45) / 2 - 0.07, 0);
+    g.add(riser);
+  }
+  for (const sz of [-length / 2 + 0.2, length / 2 - 0.2]) {
+    for (const [px, h] of [[facing * 1.0, 3.0], [-facing * 2.6, 3.6]] as const) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, h, 7), wood);
+      post.position.set(px, h / 2, sz);
+      post.castShadow = true;
+      g.add(post);
+    }
+  }
+  const stripes = Math.max(4, Math.round(length / 1.1));
+  for (let i = 0; i < stripes; i++) {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, length / stripes + 0.01), i % 2 ? roofA : roofB);
+    s.position.set(-facing * 0.8, 3.45, -length / 2 + (i + 0.5) * (length / stripes));
+    s.rotation.z = facing * 0.16;
+    s.castShadow = true;
+    g.add(s);
+  }
+  // a few little spectators in bright colours
+  const cols = [0xff6b9d, 0x4ea8de, 0xfacc15, 0x4ade80, 0xc084fc, 0xfb923c];
+  const rnd = mulberry32(Math.round(length * 31 + facing * 7 + 11));
+  for (let i = 0; i < Math.floor(length / 1.3); i++) {
+    const r = i % 3;
+    const z = -length / 2 + 0.7 + (i * 1.3) % (length - 1.2);
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.36, 3, 8), cosyStd(cols[Math.floor(rnd() * cols.length)], 0.7));
+    body.position.set(-facing * r * 0.85, 0.45 + r * 0.45 + 0.38, z);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), cosyStd(0xffd9b8, 0.7));
+    head.position.set(body.position.x, body.position.y + 0.42, z);
+    g.add(body, head);
+  }
+  g.name = "CosyStand";
+  return g;
+}
+
+export type KeepOut = (x: number, z: number) => boolean;
+
+export type WoodlandOptions = {
+  seed?: number;
+  /** Area to fill with trees. */
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  /** Returns true where nothing may be planted (play area, paths, buildings). */
+  keepOut?: KeepOut;
+  spacing?: number;
+  treeScale?: number;
+  flowers?: boolean;
+  rocks?: boolean;
+  /** Ground height sampler. */
+  groundY?: (x: number, z: number) => number;
+  animals?: { kind: AnimalKind; x: number; z: number; faceYaw?: number }[];
+};
+
+export type CosyWoodland = { group: THREE.Group; animals: WoodlandAnimal[] };
+
+/** Scatters Forest Walk birches/oaks, grey rocks and little round flowers, plus optional animals. */
+export function buildCosyWoodland(opts: WoodlandOptions): CosyWoodland {
+  const rand = mulberry32(opts.seed ?? 20261227);
+  const g = new THREE.Group();
+  g.name = "CosyWoodland";
+  const m = mats();
+  const spacing = opts.spacing ?? 5.2;
+  const gy = opts.groundY ?? (() => 0);
+  const keepOut = opts.keepOut ?? (() => false);
+  for (let z = opts.minZ; z <= opts.maxZ; z += spacing) {
+    for (let x = opts.minX; x <= opts.maxX; x += spacing) {
+      const tx = x + (rand() - 0.5) * spacing * 0.8;
+      const tz = z + (rand() - 0.5) * spacing * 0.8;
+      const r = rand();
+      if (keepOut(tx, tz)) continue;
+      if (r < 0.78) {
+        const tree = buildCosyTree(rand);
+        const s = (opts.treeScale ?? 0.9) + rand() * 0.5;
+        tree.scale.setScalar(s);
+        tree.rotation.y = rand() * Math.PI * 2;
+        tree.position.set(tx, gy(tx, tz) - 0.15, tz);
+        g.add(tree);
+      }
+      if (opts.rocks !== false && rand() < 0.22) {
+        const rock = new THREE.Mesh(rockGeo, m.rock);
+        rock.position.set(tx + 1.5, gy(tx, tz) + 0.18, tz + 1.2);
+        rock.scale.set(0.7 + rand() * 0.7, 0.45 + rand() * 0.45, 0.7 + rand() * 0.7);
+        rock.rotation.y = rand() * Math.PI;
+        rock.castShadow = true;
+        if (!keepOut(rock.position.x, rock.position.z)) g.add(rock);
+      }
+      if (opts.flowers !== false) {
+        for (let f = 0; f < 2; f++) {
+          if (rand() < 0.6) {
+            const fx = tx + (rand() - 0.5) * spacing;
+            const fz = tz + (rand() - 0.5) * spacing;
+            if (keepOut(fx, fz)) continue;
+            const fl = new THREE.Mesh(flowerGeo, m.flowers[Math.floor(rand() * m.flowers.length)]);
+            fl.position.set(fx, gy(fx, fz) + 0.16, fz);
+            g.add(fl);
+          }
+        }
+      }
+    }
+  }
+  const animals: WoodlandAnimal[] = [];
+  (opts.animals ?? []).forEach((a, i) => {
+    const an = spawnWoodlandAnimal(a.kind, i, new THREE.Vector3(a.x, gy(a.x, a.z), a.z), a.faceYaw ?? 0);
+    g.add(an.group);
+    animals.push(an);
+  });
+  return { group: g, animals };
+}
+
+/** Flowers scattered in a band (e.g. along fences). */
+export function scatterCosyFlowers(count: number, area: { minX: number; maxX: number; minZ: number; maxZ: number }, keepOut?: KeepOut, seed = 7): THREE.Group {
+  const rand = mulberry32(seed);
+  const g = new THREE.Group();
+  const m = mats();
+  for (let i = 0; i < count; i++) {
+    const x = area.minX + rand() * (area.maxX - area.minX);
+    const z = area.minZ + rand() * (area.maxZ - area.minZ);
+    if (keepOut?.(x, z)) continue;
+    const fl = new THREE.Mesh(flowerGeo, m.flowers[Math.floor(rand() * m.flowers.length)]);
+    fl.position.set(x, 0.16, z);
+    g.add(fl);
+  }
+  return g;
+}
