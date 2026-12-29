@@ -248,48 +248,82 @@ const canopyGeo = new THREE.DodecahedronGeometry(2.1, 1);
 const rockGeo = new THREE.DodecahedronGeometry(0.85, 0);
 const flowerGeo = new THREE.SphereGeometry(0.16, 6, 6);
 void flowerGeo;
-let petalGeo: THREE.BufferGeometry | null = null;
-let stemGeo: THREE.BufferGeometry | null = null;
-let stemMat: THREE.MeshStandardMaterial | null = null;
-let centreMat: THREE.MeshStandardMaterial | null = null;
+
+let flowerMerged: THREE.BufferGeometry | null = null;
+let flowerVertexMat: THREE.MeshStandardMaterial | null = null;
+const flowerMatCache = new Map<number, THREE.MeshStandardMaterial>();
 /**
  * A small wildflower that reads as a flower, not a stray golf ball: thin green stem,
- * five flattened petals around a yellow centre.
+ * leafy base and a rounded petal head with a yellow centre. Built as ONE vertex-coloured
+ * mesh so thousands of flowers cost one draw call each (no per-petal meshes).
+ * Vertex colours are multiplied by the material colour (petal colour).
  */
-export function buildCosyFlower(mat: THREE.Material): THREE.Group {
-  if (!petalGeo) {
-    petalGeo = new THREE.SphereGeometry(0.11, 6, 4);
-    stemGeo = new THREE.CylinderGeometry(0.018, 0.024, 0.34, 5);
-    stemMat = cosyStd(0x3f9a32, 0.8);
-    centreMat = cosyStd(0xffd23f, 0.6);
-  }
-  const g = new THREE.Group();
-  g.name = "CosyFlower";
-  const stem = new THREE.Mesh(stemGeo!, stemMat!);
-  stem.position.y = 0.17;
-  g.add(stem);
-  // leafy base so the clump reads as a plant
+function flowerGeometry(): THREE.BufferGeometry {
+  if (flowerMerged) return flowerMerged;
+  const geos: THREE.BufferGeometry[] = [];
+  const add = (g: THREE.BufferGeometry, color: THREE.Color, pos: [number, number, number], scale: [number, number, number], rotY = 0) => {
+    const ng = g.index ? g.toNonIndexed() : g.clone();
+    ng.scale(scale[0], scale[1], scale[2]);
+    ng.rotateY(rotY);
+    ng.translate(pos[0], pos[1], pos[2]);
+    const n = ng.attributes.position.count;
+    const cols = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { cols[i * 3] = color.r; cols[i * 3 + 1] = color.g; cols[i * 3 + 2] = color.b; }
+    ng.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+    ng.deleteAttribute("uv");
+    geos.push(ng);
+  };
+  const petal = new THREE.SphereGeometry(0.11, 6, 4);
+  const stem = new THREE.CylinderGeometry(0.018, 0.024, 0.34, 5);
+  const green = new THREE.Color(0x3f9a32);
+  const yellow = new THREE.Color(0xffd23f);
+  const white = new THREE.Color(0xffffff);
+  add(stem, green.clone().multiplyScalar(1.6), [0, 0.17, 0], [1, 1, 1]);
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + 0.4;
-    const leaf = new THREE.Mesh(petalGeo!, stemMat!);
-    leaf.position.set(Math.cos(a) * 0.12, 0.07, Math.sin(a) * 0.12);
-    leaf.scale.set(1.3, 0.35, 0.7);
-    leaf.rotation.y = -a;
-    g.add(leaf);
+    add(petal, green.clone().multiplyScalar(1.6), [Math.cos(a) * 0.12, 0.07, Math.sin(a) * 0.12], [1.3, 0.35, 0.7], -a);
   }
-  // rounded petal dome (upper half) with a small centre
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;
-    const petal = new THREE.Mesh(petalGeo!, mat);
-    petal.position.set(Math.cos(a) * 0.09, 0.36, Math.sin(a) * 0.09);
-    petal.scale.set(0.85, 0.7, 0.85);
-    g.add(petal);
+    add(petal, white, [Math.cos(a) * 0.09, 0.36, Math.sin(a) * 0.09], [0.85, 0.7, 0.85]);
   }
-  const c = new THREE.Mesh(petalGeo!, centreMat!);
-  c.position.y = 0.43;
-  c.scale.set(0.45, 0.4, 0.45);
-  g.add(c);
-  return g;
+  add(petal, yellow, [0, 0.43, 0], [0.45, 0.4, 0.45]);
+  flowerMerged = mergeFlowerGeometries(geos);
+  return flowerMerged;
+}
+
+function mergeFlowerGeometries(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  let total = 0;
+  for (const g of geos) total += g.attributes.position.count;
+  const pos = new Float32Array(total * 3);
+  const nor = new Float32Array(total * 3);
+  const col = new Float32Array(total * 3);
+  let o = 0;
+  for (const g of geos) {
+    pos.set(g.attributes.position.array as Float32Array, o * 3);
+    nor.set(g.attributes.normal.array as Float32Array, o * 3);
+    col.set(g.attributes.color.array as Float32Array, o * 3);
+    o += g.attributes.position.count;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  out.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+  out.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  return out;
+}
+
+export function buildCosyFlower(mat: THREE.Material): THREE.Mesh {
+  if (!flowerVertexMat) flowerVertexMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
+  const key = (mat as THREE.MeshStandardMaterial).color.getHex();
+  let m = flowerMatCache.get(key);
+  if (!m) {
+    m = flowerVertexMat.clone();
+    m.color.copy((mat as THREE.MeshStandardMaterial).color);
+    flowerMatCache.set(key, m);
+  }
+  const fl = new THREE.Mesh(flowerGeometry(), m);
+  fl.name = "CosyFlower";
+  return fl;
 }
 
 
