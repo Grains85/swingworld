@@ -372,7 +372,18 @@ export class MiniGolfMode implements GameMode, HqSource {
     const dz = origin.z + direction.z * t - this.ball.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.25) return null;
-    return { heading: Math.atan2(dx, -dz), speed: THREE.MathUtils.clamp(Math.sqrt(2.1 * d) * 1.05, 1, MAX_SPEED) };
+    const heading = Math.atan2(dx, -dz);
+    // Shift + click: the putt rolls to the clicked spot (slopes, sand and walls as the hole has them).
+    const tx = this.ball.x + dx, tz = this.ball.z + dz;
+    let best = THREE.MathUtils.clamp(Math.sqrt(2 * 1.05 * d), 0.3, MAX_SPEED);
+    let bestErr = Infinity;
+    for (let i = 0; i <= 60; i++) {
+      const speed = 0.3 + ((MAX_SPEED - 0.3) * i) / 60;
+      const o = tryShot(this.hole, this.ball.x, this.ball.z, heading, speed, this.clock);
+      const err = Math.hypot(o.x - tx, o.z - tz) - (o.state === "hole" ? 0.3 : 0);
+      if (err < bestErr - 1e-6) { bestErr = err; best = speed; }
+    }
+    return { heading, speed: best };
   }
 
   private hit(heading: number, speed: number): void {
