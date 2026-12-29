@@ -45,11 +45,12 @@ function addGothicWindow(
   vol.fillWorldBox(wx - w * 0.5 - 0.35, wy - 0.25, wz - 0.35, wx + w * 0.5 + 0.35, wy + h + 0.35, wz + 0.35, 0x4a4e5a, CHUNK_MAT_OPAQUE, 3);
   vol.fillWorldBox(wx - w * 0.5 - 0.5, wy - 0.5, wz - 0.45, wx + w * 0.5 + 0.5, wy - 0.1, wz + 0.55 * facingZ, 0xb8a07a, CHUNK_MAT_OPAQUE, 3);
   // Warm golden interior glass glow
-  vol.fillWorldBox(wx - w * 0.5, wy, wz + dz * 0.3 - 0.2, wx + w * 0.5, wy + h - 0.25, wz + dz * 0.3 + 0.2, 0xffe48a, CHUNK_MAT_EMISSIVE, 3);
+  vol.fillWorldBox(wx - w * 0.48, wy, wz + facingZ * 0.12, wx + w * 0.48, wy + h - 0.22, wz + facingZ * 0.46, 0xffe896, CHUNK_MAT_EMISSIVE, 3);
+  vol.fillWorldBox(wx - w * 0.28, wy + h - 0.22, wz + facingZ * 0.12, wx + w * 0.28, wy + h + 0.18, wz + facingZ * 0.46, 0xffe896, CHUNK_MAT_EMISSIVE, 3);
   // Pointed Gothic arch crown
   vol.fillWorldBox(wx - w * 0.28, wy + h - 0.25, wz + dz * 0.3 - 0.2, wx + w * 0.28, wy + h + 0.15, wz + dz * 0.3 + 0.2, 0xffe48a, CHUNK_MAT_EMISSIVE, 3);
   // Fine 0.25 m vertical mullion bar
-  vol.fillWorldBox(wx - 0.12, wy, wz + dz * 0.7 - 0.12, wx + 0.12, wy + h, wz + dz * 0.7 + 0.12, 0x3b3f4a, CHUNK_MAT_OPAQUE, 2);
+  vol.fillWorldBox(wx - 0.14, wy, wz + facingZ * 0.38, wx + 0.14, wy + h + 0.1, wz + facingZ * 0.56, 0x3b3f4a, CHUNK_MAT_OPAQUE, 2);
 }
 
 function addTower025(
@@ -200,7 +201,7 @@ export function buildSunlitMeadow025(
       const gy = groundAt(jx, jz);
       const h = (idx * 37) % 100;
 
-      if (h < 58) {
+      if (h < 68) {
         // Lush 0.25 m grass tuft
         const gc = grassCols[idx % grassCols.length];
         const th = 0.45 + (h % 3) * 0.22;
@@ -211,7 +212,7 @@ export function buildSunlitMeadow025(
         const fc = flowerCols[idx % flowerCols.length];
         for (const [ox, oz] of [[0, 0], [0.35, 0.25], [-0.3, 0.2]]) {
           vol.fillWorldBox(jx + ox - 0.1, gy - 0.1, jz + oz - 0.1, jx + ox + 0.1, gy + 0.45, jz + oz + 0.1, 0x45a838, CHUNK_MAT_FOLIAGE, 4);
-          vol.fillWorldBox(jx + ox - 0.16, gy + 0.4, jz + oz - 0.16, jx + ox + 0.16, gy + 0.72, jz + oz + 0.16, fc, CHUNK_MAT_OPAQUE, 4);
+          vol.fillWorldBox(jx + ox - 0.12, gy + 0.42, jz + oz - 0.12, jx + ox + 0.12, gy + 0.68, jz + oz + 0.12, fc, CHUNK_MAT_OPAQUE, 4);
         }
       } else if (h < 92) {
         // Mossy meadow fieldstone
@@ -421,7 +422,7 @@ export function buildVictoryDebrisBurst(cx: number, cy: number, cz: number): THR
     new THREE.MeshBasicMaterial({ color: 0xffe066 }),
   ];
   // 42 dramatic flying masonry blocks & golden sparks radiating outward from the gatehouse breach!
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < 64; i++) {
     const ang = (i / 42) * Math.PI * 1.35 - Math.PI * 0.18;
     const dist = 6.5 + (i % 6) * 3.1;
     const sz = 0.65 + (i % 3) * 0.42;

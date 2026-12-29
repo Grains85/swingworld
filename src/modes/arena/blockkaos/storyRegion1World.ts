@@ -1026,7 +1026,7 @@ function emitHeightfieldRing(
 
       // Color by altitude, slope & biome
       let topHex: number;
-      const inDesert = wx > 110 && wz < -370;
+      const inDesert = wx > 310 && wz < -480;
       const inVolcano = Math.hypot(wx - -340, wz - -640) < 115;
       if (inVolcano) {
         topHex = h > 112 ? 0x2c2930 : h > 72 ? 0x3f3a44 : 0x564e58;
@@ -1432,7 +1432,7 @@ export function buildRegion1StoryStage(stageIndex: number): VoxelSceneSpec {
   const extraStacks: Array<[number, number, number]> = [
     [-10, -28, 5], [14, -28, 5], [-11, -54, 6], [19, -54, 6],
     [-16, -78, 5], [12, -78, 5], [-32, -138, 6], [-8, -138, 6],
-    [-32, -162, 5], [-8, -162, 5], [6, -258, 6], [30, -258, 6],
+    [-32, -162, 5], [-8, -162, 5], [-14, -42, 6], [24, -42, 6],
   ];
   for (const [sx, sz, sh] of extraStacks) {
     const sy = region1GroundY(sx, sz);
