@@ -1147,3 +1147,6 @@ body.kph-on[data-mode="boss-battle"] :is(.bb-callout, .bb-dmg, .bb-damage, [clas
 body.kph-on[data-profile="kids"][data-mode-kind="minigame"] .sw-banner { display: none !important; }
 /* R7: per-game result callouts duplicate the shared burst */
 body.kph-on[data-profile="kids"][data-mode-kind="minigame"] :is(.mg-call, .dt-callout, .bub-call, .dm-banner, .gd-call.show.grand, .bub-pop) { display: none !important; }
+
+/* R9: Train kids: the game's own BULLSEYE/MISS callout duplicates the shared Swedish reward badge */
+body.kph-on[data-profile="kids"][data-mode-kind="minigame"] .rail2-call { display: none !important; }

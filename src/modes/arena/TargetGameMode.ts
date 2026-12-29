@@ -484,8 +484,23 @@ export class TargetGameMode implements GameMode, HqSource {
       want.x *= blend;
       want.y = 2.9 + (want.y - 2.9) * blend;
       want.z = 5.6 + (want.z - 5.6) * blend;
-      this.camPos.lerp(want, 1 - Math.exp(-(landed ? 2.6 : 5.5) * dt));
-      this.camLook.lerp(want.set(x, y, z), 1 - Math.exp(-13 * dt));
+      if (landed && isKidsMode() && this.ringsAtM > 0) {
+        // kids: once the ball lies still the camera goes back over the target from above and behind,
+        // so the rings and the spot where the ball landed are both in view (never a close-up of grass)
+        const at = this.ringsAtM;
+        const k = bullseyeScale(at);
+        const ground = bullseyeGround(0, -at);
+        const far = Math.max(0, Math.hypot(x, z + at) - 14 * k);
+        const camZ = -at + (40 + far * 0.9) * k;
+        want.set(x * 0.3, Math.max(ground + (20 + far * 0.6) * k, bullseyeGround(x * 0.3, camZ) + 6), camZ);
+        this.camPos.lerp(want, 1 - Math.exp(-2.4 * dt));
+        want.set(x * 0.3, ground + 0.5, -at + (z + at) * 0.3);
+        this.camLook.lerp(want, 1 - Math.exp(-3.2 * dt));
+        fov = FOV_WIDE;
+      } else {
+        this.camPos.lerp(want, 1 - Math.exp(-(landed ? 2.6 : 5.5) * dt));
+        this.camLook.lerp(want.set(x, y, z), 1 - Math.exp(-13 * dt));
+      }
     } else {
       const at = this.ringsAtM > 0 ? this.ringsAtM : 150;
       const ground = bullseyeGround(0, -at);

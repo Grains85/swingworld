@@ -19,13 +19,17 @@ export function kidsRewardFor(outcome: KidsOutcome): { reward: boolean; word: st
   return { reward: true, word: "" };
 }
 
-type Projector = { project(camera: unknown): { x: number; y: number; z: number } };
+type Projected = { x: number; y: number; z: number };
+// NOTE: THREE.Vector3.project() writes the projected coordinates back into the vector itself.
+// Games pass live object positions (e.g. the Train plate, the ball), so always project a copy.
+type Projector = Projected & { project(camera: unknown): Projected; clone?: () => Projector };
 
 /** Project a world point to CSS pixels using the game camera and its canvas. */
 export function kidsScreenOf(world: Projector | null | undefined, camera: unknown, canvas?: HTMLCanvasElement | null): { x: number; y: number } | undefined {
   try {
     if (!world || !camera) return undefined;
-    const p = world.project(camera);
+    const src = typeof world.clone === "function" ? world.clone() : ({ x: world.x, y: world.y, z: world.z, project: world.project } as Projector);
+    const p = src.project(camera);
     const el = canvas ?? (document.querySelector("canvas#view") as HTMLCanvasElement | null);
     const r = el ? el.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || p.z > 1 || p.z < -1) return undefined;
