@@ -1348,9 +1348,9 @@ void AHqWorld::BuildHole()
 	{
 		if (Hole.bAutumn)
 		{
-			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Strength"), 0.90f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Strength"), Hole.IsReferenceStand() ? 0.68f : 0.90f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Brightness"), 0.96f);
-			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Saturation"), 1.15f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Saturation"), Hole.IsReferenceStand() ? 0.96f : 1.15f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Health"), 0.72f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Overall Color Variation"), 0.68f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Random Color Variation"), 0.78f);
@@ -1883,6 +1883,7 @@ void AHqWorld::BuildGround()
 		Turf->SetScalarParameterValue(TEXT("Autumn"), Hole.bAutumn ? 1.f : 0.f);
 		Turf->SetScalarParameterValue(TEXT("Fringe"), Hole.FringeNorm);
 		Turf->SetScalarParameterValue(TEXT("Heading"), Hole.TeeHeading);
+		Turf->SetScalarParameterValue(TEXT("ReferenceTurf"), Hole.IsReferenceStand() ? 1.f : 0.f);
 		Turf->SetScalarParameterValue(TEXT("FescueAmt"), Hole.Arch.FescueProminence);
 		const float BiomeVal = Hole.bCartoon ? 5.0f : GetHqWorldFrame(Hole.Course).GroundBiomeId;
 		Turf->SetScalarParameterValue(TEXT("CourseBiome"), BiomeVal);
@@ -2281,7 +2282,7 @@ namespace
 	}
 
 	/** Apply physically-based botanical seasonal colors, backlit Subsurface Scattering, AO depth & leaf roughness to Megaplant MA_Foliage_Trees materials. */
-	void ApplyMegaplantSeasonTint(UInstancedSkinnedMeshComponent* Comp, USkeletalMesh* Mesh, const FString& Species, int32 VariantIdx, bool bAutumn)
+	void ApplyMegaplantSeasonTint(UInstancedSkinnedMeshComponent* Comp, USkeletalMesh* Mesh, const FString& Species, int32 VariantIdx, bool bAutumn, bool bMixedStand = false)
 	{
 		if (!Comp || !Mesh) return;
 
@@ -2539,7 +2540,8 @@ namespace
 		if (bAutumn && SeasonStr > 0.f)
 		{
 			constexpr float Progress[] = {0.94f, 0.79f, 0.99f, 0.67f};
-			SeasonStr *= Progress[VariantIdx % 4];
+			constexpr float Mixed[] = {0.33f, 0.77f, 0.96f, 0.48f, 0.66f};
+			SeasonStr *= bMixedStand ? Mixed[VariantIdx % 5] : Progress[VariantIdx % 4];
 			TransTint.R *= 0.82f;
 			TransTint.B += 0.035f;
 		}
@@ -3044,12 +3046,12 @@ void AHqWorld::BuildPlants()
 				UInstancedSkinnedMeshComponent* WNear = AddSkinnedPlants(SM, bLow ? 160.f : 0.f, bLow ? 220.f : 0.f);
 				WNear->SetCastShadow(!bLow);
 				const bool bCourseAutumn = Hole.bAutumn || (Hole.Course == TEXT("zombie-garden"));
-				ApplyMegaplantSeasonTint(WNear, SM, BiomeSpecies, V, bCourseAutumn);
+				ApplyMegaplantSeasonTint(WNear, SM, BiomeSpecies, V, bCourseAutumn, Hole.IsReferenceStand());
 				SkNear.Add(WNear);
 
 				UInstancedSkinnedMeshComponent* WFar = AddSkinnedPlants(SM, bLow ? 180.f : 0.f, bLow ? 240.f : 1100.f);
 				WFar->SetCastShadow(false);
-				ApplyMegaplantSeasonTint(WFar, SM, BiomeSpecies, V, bCourseAutumn);
+				ApplyMegaplantSeasonTint(WFar, SM, BiomeSpecies, V, bCourseAutumn, Hole.IsReferenceStand());
 				SkFar.Add(WFar);
 			}
 			TArray<TArray<FTransform>> WhereNear, WhereFar;
@@ -3117,6 +3119,11 @@ void AHqWorld::BuildPlants()
 						? ((Hole.Course == TEXT("dino-safari")) ? 1.32 : ((Hole.Course == TEXT("pirate-island")) ? 1.40 : 1.32))
 						: ((Hole.Course == TEXT("candy-land")) ? 1.38 : ((Hole.Course == TEXT("giant-garden")) ? 1.36 : ((Name == TEXT("spruce") || Name == TEXT("pine")) ? 1.14 : 1.24))));
 				double EffXY = Scale * T[5] * CrownBoost;
+				// Group the distant crowns into a continuous canopy without widening near-play trees.
+				if (!bLow && !bNear && Hole.IsReferenceStand())
+				{
+					EffXY *= 1.05 + (Hash % 17) * 0.012;
+				}
 				const double RawRadM = FMath::Max(SkBox.Max.X - SkBox.Min.X, SkBox.Max.Y - SkBox.Min.Y) * 0.5 * EffXY / 100.0;
 				if (!bLow && RawRadM > 11.5)
 				{
@@ -9610,6 +9617,13 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			if (DistC > 60.f) FarShrink = FMath::Lerp(1.f, 0.7f, FMath::SmoothStep(60.f, 80.f, DistC));
 			float Sxy = FMath::Lerp(0.55f, 0.90f, Dice.FRand()) * FarShrink * FMath::Lerp(0.75f, 1.f, HScale);
 			float Sz = FMath::Lerp(0.55f, 0.92f, Dice.FRand()) * FarShrink * HScale;
+			if (Hole.IsReferenceStand())
+			{
+				// Replace uniform straw fans in the playing rough with a short, broken understorey.
+				const float Marsh = FMath::SmoothStep(0.52f, 0.76f, VarN);
+				Sz *= 0.38f + 0.47f * Marsh;
+				Sxy *= 0.62f + 0.26f * Marsh;
+			}
 			if (BallD < 3.f)
 			{
 				// Tips stay under a line rising 0.30 m per metre from the ball, so it is seen from every side
@@ -9846,6 +9860,7 @@ namespace HqRough
 			const float Radius = FMath::Lerp(0.035f, 0.10f, Size);
 			const float Contrast = 1.f - 0.55f * FMath::SmoothStep(5.f, ReachM, Dist);
 			const bool bSimple = Dist > 6.f;
+			const bool bMeadow = Hole.IsReferenceStand();
 
 			const FVector3f Turf = TurfColour(Hole, Field.Biome, Px, Pz, FairwayRaw, Shade, WaterN);
 			const FVector GroundN = SlopeNormal(Dx, Dz);
@@ -9890,7 +9905,7 @@ namespace HqRough
 				const float Twist = (Turn - 0.5f) * 1.2f;
 				const float Half = FMath::Min(FMath::Lerp(0.29f, 0.49f, Girth) * Wide, High * 0.30f);
 				const FVector Side = (FVector(-LeanU.Y, LeanU.X, 0.0) * FMath::Cos(Twist) + LeanU * FMath::Sin(Twist)) * Half;
-				const float Over = High * FMath::Lerp(0.20f, 0.75f, Bend);
+				const float Over = High * (bMeadow ? FMath::Lerp(0.38f, 1.22f, Bend * Bend) : FMath::Lerp(0.20f, 0.75f, Bend));
 				const FVector Tip = Root + LeanU * Over + FVector(0.0, 0.0, 1.0 + High * (1.f - 0.18f * Bend));
 				const FVector N = (GroundN * 0.8 + LeanU * 0.3).GetSafeNormal();
 
@@ -9917,9 +9932,11 @@ namespace HqRough
 				}
 				else
 				{
-					const FVector Mid = Root + LeanU * (Over * 0.32f) + FVector(0.0, 0.0, 1.0 + High * 0.58f);
-					Out.Verts.Append({ Root - Side, Root + Side, Mid - Side * 0.8, Mid + Side * 0.8, Tip });
-					Out.Colours.Append({ Paint(0.58f), Paint(0.58f), Paint(0.95f), Paint(0.95f), Paint(1.25f) });
+					const FVector Mid = Root + LeanU * (Over * (bMeadow ? 0.18f : 0.32f)) + FVector(0.0, 0.0, 1.0 + High * 0.58f);
+					const FVector Fold = bMeadow ? Side * 0.48 + LeanU * (Twist * Half * 0.55) : Side * 0.8;
+					Out.Verts.Append({ Root - Side, Root + Side, Mid - Fold, Mid + Fold, Tip });
+					const FColor RootColour = Paint(bMeadow ? 0.30f : 0.58f);
+					Out.Colours.Append({ RootColour, RootColour, Paint(0.95f), Paint(0.95f), Paint(bMeadow ? 1.48f : 1.25f) });
 					Out.Tris.Append({ V0, V0 + 1, V0 + 2, V0 + 1, V0 + 3, V0 + 2, V0 + 2, V0 + 3, V0 + 4,
 						V0, V0 + 2, V0 + 1, V0 + 1, V0 + 2, V0 + 3, V0 + 2, V0 + 4, V0 + 3 });
 				}

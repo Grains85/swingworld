@@ -1,0 +1,74 @@
+# Autumn Ridge 1, Höst
+
+## Acceptance and evidence
+
+Keep this trial isolated until independent review reaches 9/10, every category
+reaches 8, all functional checks pass and the running simulator sustains 60 FPS.
+Capture the same four views each round. Check full flyover, shot, landing and
+putt with the HUD as well. A still or a short median cannot pass the motion test.
+The December comparison used the owner's four GSPro references, three older
+problem views and the four R6 captures. The diagnostic review used a five-point
+scale and is excluded from acceptance scoring. See the local handover folder
+under reviews/reference for the comparison and reviews. Keep third-party
+photos and generated Unreal content out of Git.
+
+| View | Difference from benchmark | Cause to isolate and next test |
+| --- | --- | --- |
+| Tee | Bright uniform ribbons, abrupt bank, uphill path kink | Verify actual reed material, grounded tee markers and path grade. Separate turf wear from broad mowing direction. |
+| Flyover | Repeated orange masses and perforated conifers | Inspect seasonal multiplier, silhouette density and distant coverage at multiple distances. Compare native trees with clustered crown geometry where individual leaves become subpixel. |
+| Rough | Rigid fans, sparse blade contact around the ball | Shorten atlas tufts under the close blade layer. Vary bend, taper and root shade on geometry. Test ball contrast through the whole approach. |
+| Green | Flat sand, abrupt lip, trees lacking depth | Check imported materials in the runtime log. Separate sand grain and rake direction from bank occlusion. Inspect the rim from inside the bunker before considering a new drawn skirt. |
+
+Keep terrain, pond position, play corridors and collision. A new renderer or new
+tree pack is premature while the running engine is substituting default
+materials. The bright overhead light is intentional. Check contact and local
+contrast before increasing the shadow length. If the best existing species
+still lose silhouette at distance, trial consolidated crowns with stable
+coverage and shared lighting, then compare temporal breakup in motion.
+
+## Reproducible performance check
+
+Run from the worktree with its own generated content. Use a fresh output folder.
+
+```sh
+tools/agents/unreal_lock.sh setup npm run hq:setup
+tools/agents/unreal_lock.sh measure node --experimental-strip-types scripts/hq/capture_batch.mjs \
+  --width=1920 --height=1080 --sample-ms=7000 --out="$(mktemp -d)" \
+  --jobs=autumn-ridge:1:host:tee,fly2,roughball,green
+```
+
+Per-image JSON contains wall intervals, GPU, game and render thread times in
+milliseconds and focus state. FPS is frame count divided by elapsed time.
+The 1% low uses mean duration of the slowest 1% of frames. Do not add thread
+times because the pipelines overlap. The camera harness sends fixed frames
+and mounts the web view. Engine screenshots exclude the native overlay.
+Check the composited game separately.
+
+Before the material changes, native 1920 × 1080 with the panel active measured
+32.55 / 34.19 / 37.84 / 33.13 FPS (tee / flyover / rough / green). Median GPU
+26.33–30.74 ms, game thread 1.12–1.14 ms. A reduced internal resolution with
+several simultaneous changes reached only 43.66–50.89 FPS. That diagnostic
+cannot identify individual savings and does not qualify as a native result.
+A first-frame GPU profile is useful for selecting experiments only. Repeat
+measurements after streaming and shader warmup.
+
+## Other six-attempt blocks
+
+- Block Valley 6 blue tee. The signed test distance meant the gate was five
+  metres ahead of the tee. The diagonal amber wash affected the world while
+  markers and HUD remained clear. Moving the gate behind the tee removed the
+  obstruction. R3 tied the best at 8.0. Further lighting changes left foliage
+  and cohesion at 7. Isolate the translucent pane from opaque geometry with a
+  fixed camera and the actual Block conversion. Build grounded block uprights
+  with recessed accents and align the opening, visual cue and collision.
+  Verify every tee and shot direction, including the multiplayer case.
+- Robot, Crystal and Garden. R6 stills improved target recognition but detailed
+  backdrops compete with simple foreground models. On a four-metre screen the
+  target already spans about half a metre. Prioritise unified lighting and
+  grounded articulated geometry over larger targets or new background art.
+  Give Robot jointed limbs and visible body panels, Crystal a bevelled
+  translucent cluster and an in-world pedestal, Garden a substantial character
+  and visible rescue destination. Make the aim direction and reward readable
+  in motion. Keep the existing five-hit, miss, save and restoration tests.
+  Verify recognition from child eye height under projector lighting. No
+  usability claim follows from a still image.

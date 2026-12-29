@@ -552,6 +552,18 @@ if (isCartoon > 0.01)
     // v8: thin contact shade only where the raw bunker value is really at the sand edge (no warp, no seam)
     float swContact = smoothstep(0.975, 1.0, bunker) * (1.0 - smoothstep(1.0, 1.035, bunker));
     c = lerp(c, c * 0.62, swContact * 0.55 * swReal);
+    if (ReferenceTurf > 0.5)
+    {
+        // World-space moisture streaks and wear follow the cut. Suppress subpixel detail at distance.
+        float drift = SW_N(xz / float2(4.5, 11.0) + 1.7) - 0.5;
+        float nap = (SW_N(xz / 0.31) - 0.5) * saturate(1.0 - swPx * 4.0);
+        float turf = saturate(wFair + wTee + wGreen + wFringe) * (1.0 - wSand);
+        float3 pigment = lerp(float3(0.69,0.83,0.94), float3(1.0,0.98,0.87), 0.5 + drift);
+        c *= lerp(1.0, pigment * (1.0 + 0.24 * nap), turf);
+        float lip = smoothstep(0.895, 0.995, bunker) * (1.0 - smoothstep(1.0, 1.06, bunker));
+        float furrows = sin(74.0 * (xz.x + 0.14 * sin(xz.y * 1.8))) * saturate(1.0 - swPx * 24.0);
+        c *= 1.0 - lip * (0.25 + 0.27 * nap) + wSand * (0.046 * furrows + 0.16 * drift);
+    }
     #undef SW_N
 }
 return c;
@@ -675,7 +687,7 @@ def ground(tex):
     colours = {n: (picture("T_%s_albedo" % n.lower(), 100 + 90 * i), "") for i, n in enumerate(["Fairway", "Rough", "Fescue", "Sand"])}
     bumps = {n + "N": (picture("T_%s_nr" % n.lower(), 500 + 90 * i, linear), "") for i, n in enumerate(["Fairway", "Rough", "Fescue", "Forest", "Sand"])}
     up = {"Up": (node(m, unreal.MaterialExpressionVertexNormalWS, -900, 320), "")}
-    plug(code(m, GROUND_COLOUR, {**base, **colours, **up}, 3, -200), P.MP_BASE_COLOR)
+    plug(code(m, GROUND_COLOUR, {**base, **colours, **up, "ReferenceTurf": (value("ReferenceTurf", 0.0, 340), "")}, 3, -200), P.MP_BASE_COLOR)
     nr = code(m, GROUND_NR, {**base, **bumps, **up}, 4, 140)
     plug(code(m, "return NR.xyz;", {"NR": (nr, "")}, 3, 100), P.MP_NORMAL)
     plug(code(m, "return NR.w;", {"NR": (nr, "")}, 1, 260), P.MP_ROUGHNESS)

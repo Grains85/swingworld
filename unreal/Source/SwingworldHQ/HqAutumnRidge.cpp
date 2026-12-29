@@ -105,6 +105,32 @@ namespace
 		return C;
 	}
 
+	// These imported materials have no instanced permutation. Preserve their texture
+	// sets without modifying the vendor packages. Bounded to 8 peaks and 64 rocks.
+	void PlaceScans(AActor* Owner, TArray<TObjectPtr<UActorComponent>>& Parts, UStaticMesh* Mesh,
+		const TArray<FTransform>& Transforms, float CullM, bool bShadow, bool bUseOriginalMaterials)
+	{
+		if (Transforms.IsEmpty()) return;
+		if (!bUseOriginalMaterials)
+		{
+			MakeHISM(Owner, Parts, Mesh, CullM, bShadow)->AddInstances(Transforms, false);
+			return;
+		}
+		for (const FTransform& Transform : Transforms)
+		{
+			UStaticMeshComponent* Scan = NewObject<UStaticMeshComponent>(Owner);
+			Scan->SetupAttachment(Owner->GetRootComponent());
+			Scan->SetMobility(EComponentMobility::Static);
+			Scan->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Scan->SetStaticMesh(Mesh);
+			Scan->SetRelativeTransform(Transform);
+			Scan->SetCastShadow(bShadow);
+			Scan->SetCullDistance(CullM * 100.f);
+			Scan->RegisterComponent();
+			Parts.Add(Scan);
+		}
+	}
+
 	bool SampleSurface(const FHqHole& Hole, float X, float Z, float& OutFairway, float& OutGreen, float& OutBunker, float& OutTee, float& OutWater)
 	{
 		if (Hole.SurfaceRes <= 0 || Hole.Width <= 1.f || Hole.Depth <= 1.f) return false;
@@ -273,13 +299,8 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	}
 	if (PeakMeshes.Num() > 0 && !Hole.bBlock && !Hole.bCartoon)
 	{
-		TArray<UHierarchicalInstancedStaticMeshComponent*> PeakComps;
 		TArray<TArray<FTransform>> PeakXforms;
-		for (UStaticMesh* PM : PeakMeshes)
-		{
-			PeakComps.Add(MakeHISM(Owner, HoleParts, PM, 3800.f, false));
-			PeakXforms.AddDefaulted();
-		}
+		PeakXforms.SetNum(PeakMeshes.Num());
 
 		// Crescent alpine backdrop framing the Tee 1 vista and valley flanks (never repeating generic cones!)
 		struct FPeakSpec { float FwdM; float RightM; float TargetHeightM; float WidthRatio; float YawOff; int32 MeshIdx; };
@@ -309,9 +330,9 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			const FVector Loc = Hq::ToUnreal(P.X, ValleyFloor, P.Y) - FVector(0.f, 0.f, Box.Min.Z * ScaleZ);
 			PeakXforms[Idx].Add(FTransform(FRotator(0.f, YawDeg + Spec.YawOff, 0.f), Loc, FVector(ScaleXY, ScaleXY, ScaleZ)));
 		}
-		for (int32 i = 0; i < PeakComps.Num(); i++)
+		for (int32 i = 0; i < PeakMeshes.Num(); i++)
 		{
-			if (PeakXforms[i].Num() > 0) PeakComps[i]->AddInstances(PeakXforms[i], false);
+			PlaceScans(Owner, HoleParts, PeakMeshes[i], PeakXforms[i], 3800.f, false, Hole.IsReferenceStand());
 		}
 	}
 
@@ -327,13 +348,8 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// =========================================================================
 	if (BoulderMeshes.Num() > 0 && !Hole.bBlock && !Hole.bCartoon)
 	{
-		TArray<UHierarchicalInstancedStaticMeshComponent*> RockComps;
 		TArray<TArray<FTransform>> RockXforms;
-		for (UStaticMesh* BM : BoulderMeshes)
-		{
-			RockComps.Add(MakeHISM(Owner, HoleParts, BM, 650.f, true));
-			RockXforms.AddDefaulted();
-		}
+		RockXforms.SetNum(BoulderMeshes.Num());
 
 		// Shoreline granite boulders hugging the mirror lake & valley rough slopes
 		int32 Placed = 0;
@@ -363,9 +379,9 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				Loc, FVector(S * Dice.FRandRange(0.95f, 1.35f), S * Dice.FRandRange(0.90f, 1.30f), S * Dice.FRandRange(0.72f, 1.05f))));
 			Placed++;
 		}
-		for (int32 i = 0; i < RockComps.Num(); i++)
+		for (int32 i = 0; i < BoulderMeshes.Num(); i++)
 		{
-			if (RockXforms[i].Num() > 0) RockComps[i]->AddInstances(RockXforms[i], false);
+			PlaceScans(Owner, HoleParts, BoulderMeshes[i], RockXforms[i], 650.f, true, Hole.IsReferenceStand());
 		}
 	}
 

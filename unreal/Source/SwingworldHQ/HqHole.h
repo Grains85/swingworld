@@ -49,6 +49,12 @@ struct FHqHole
 	int32 Number = 1;
 	int32 Par = 4;
 	bool bAutumn = false;
+
+	// Limit the material and plant trial to the benchmark hole until review.
+	bool IsReferenceStand() const
+	{
+		return Number == 1 && bAutumn && !bCartoon && !bBlock && Course == TEXT("autumn-ridge");
+	}
 	bool bBlock = false;
 	/** Packet heights already include the terrain sculpt (TS groundSculpt.ts); do not sculpt again. */
 	bool bHeightsSculpted = false;
