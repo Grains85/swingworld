@@ -533,7 +533,7 @@ export class KidsToyStage {
           "float width=.065+.205*t;",
           "float dx=abs(p.x-.5);",
           "float z=-vGround.z+100.0;",
-          "float band=fract(sqrt(max(z,0.0))*1.45);",
+          "float band=fract(sqrt(max(z,0.0))*1.12 + .14*sin(16.0*p.x+3.0*p.y));",
           "float stripe=smoothstep(.47,.53,band)*(1.0-smoothstep(.94,1.0,band));",
           "vec3 outer=mix(uA,uB,.5+.5*sin(vGround.x*.18+vGround.z*.12));",
           "vec3 inner=mix(uL,uM,.15+.7*stripe);",
@@ -541,8 +541,10 @@ export class KidsToyStage {
           "vec2 blade=vec2(vGround.x*31.0+vGround.z*4.0,vGround.z*7.0);",
           "float detail=1.0-smoothstep(.3,1.5,length(fwidth(blade)));",
           "float grain=fract(sin(dot(floor(blade),vec2(12.9898,78.233)))*43758.5453)-.5;",
-          "inner*=1.0+.12*grain*detail;",
-          "outer*=1.0+.26*grain*detail;",
+          "float cloud=sin(21.0*p.x+4.0*sin(9.0*p.y))*sin(13.0*p.y+5.0*p.x);",
+          "outer*=.94+.14*cloud;",
+          "inner*=1.0+.055*grain*detail;",
+          "outer*=1.0+.13*grain*detail;",
           "outer=mix(vec3(dot(outer,vec3(.2126,.7152,.0722))),outer,.88);\n          outer=mix(outer,vec3(.40,.65,.62),.10*(1.0-smoothstep(.43,.57,p.y)));\n          diffuseColor.rgb=mix(inner,outer,smoothstep(width,width+.004,dx));",
           "diffuseColor.rgb*=1.0-.13*(1.0-smoothstep(.002,.014,abs(dx-width)));",
           "diffuseColor.a=smoothstep(.415,.455,p.y);",
@@ -692,10 +694,10 @@ export class KidsToyStage {
 
     // keep the hero's feet on its own soft contact shadow
     this.hero = this.group(w);
-    this.robot(this.hero, 0xff8b20, 0x2677d8, false, true);
+    this.robot(this.hero, 0xff941c, 0x2458cb, false, true);
     this.hero.name = "kids-toy-hero";
     this.cheer = this.group(w);
-    this.robot(this.cheer, 0xff8b20, 0x2677d8, true, false);
+    this.robot(this.cheer, 0xff941c, 0x2458cb, true, false);
     this.cheer.name = "kids-toy-cheer";
   }
 
@@ -804,7 +806,7 @@ export class KidsToyStage {
     const feet = this.hero.position;
     const hu = this.unit(this.depth(feet)) * (this.theme === "robot" ? .37 : .38);
     this.heroShadow.position.set(feet.x + hu * .035, .035, feet.z);
-    this.heroShadow.scale.set(hu * .36, 1, hu * .23);
+    this.heroShadow.scale.set(hu * .48, 1, hu * .32);
     const bp = this.ground(.5, .878 + .096 * .43);
     const bu = this.unit(this.depth(bp));
     this.ballShadow.position.set(bp.x - bu * .008, .035, bp.z);
@@ -841,7 +843,11 @@ export class KidsToyStage {
   private thinSideProps(): void {
     const scenery = this.world.children.filter((o) =>
       o !== this.hero && o !== this.cheer && o.name !== "kids-toy-ground-and-lane" && o.name !== "kids-toy-lane-border" && o !== this.backdrop);
+    // Keep the landscape continuous. Thin only freestanding toys, so a
+    // change in prop count cannot remove a cliff, waterfall or tree.
+    const landscape = new Set(["kids-hill", "kids-tree", "kids-crater-wall", "kids-waterfall", "kids-flower"]);
     const side = scenery.filter((o) => {
+      if (landscape.has(o.name)) return false;
       const p = o.getWorldPosition(new THREE.Vector3()).project(this.camera);
       const x = (p.x + 1) / 2;
       return x < .26 || x > .74;
@@ -854,7 +860,7 @@ export class KidsToyStage {
       if (!o.visible) continue;
       const p = o.getWorldPosition(new THREE.Vector3()).project(this.camera);
       const x = (p.x + 1) / 2;
-      if (x > .30 && x < .70 && o.name !== "kids-hill") o.visible = false;
+      if (x > .30 && x < .70 && !landscape.has(o.name)) o.visible = false;
     }
   }
 
@@ -1117,6 +1123,16 @@ export class KidsToyStage {
     if (this.theme === "crystal") this.makeCrystalWorld(); else this.buildRobotWorld();
     if (this.theme === "bullseye") this.buildBullseyeHero();
     this.thinSideProps();
+    // Offset the two groves so the silhouette breaks at different heights.
+    for (const [x, y, height, colour] of [
+      [.025, .56, .26, 0x158355], [.065, .54, .17, 0x66bc37],
+      [.218, .51, .12, 0x359646], [.785, .52, .15, 0x168957],
+      [.904, .55, .19, 0x70bd38], [.99, .59, .29, 0x1d9652],
+    ]) this.tree(this.world, x, y, height, colour);
+    for (const [x, y] of [[.06, .76], [.17, .58], [.84, .71], [.94, .64]]) {
+      this.flower(this.world, x, y, .045, 0xffc42b);
+      this.flower(this.world, x + .019, y + .009, .032, 0xfff7ce);
+    }
     if (this.theme === "crystal") {
       // Frame the mineral clusters without covering the playable lane.
       for (const [x, y, size, colour] of [

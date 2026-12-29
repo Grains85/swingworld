@@ -1901,8 +1901,8 @@ export class GardenAdventureMode implements GameMode {
       sc.width = sc.height = 128;
       const sx = sc.getContext("2d")!;
       const grad = sx.createRadialGradient(64, 64, 2, 64, 64, 64);
-      grad.addColorStop(0, "rgba(12,48,30,.48)");
-      grad.addColorStop(0.5, "rgba(12,48,30,.26)");
+      grad.addColorStop(0, "rgba(12,48,30,.78)");
+      grad.addColorStop(0.5, "rgba(12,48,30,.46)");
       grad.addColorStop(1, "rgba(12,48,30,0)");
       sx.fillStyle = grad; sx.fillRect(0, 0, 128, 128);
       (sh.material as THREE.MeshBasicMaterial).dispose();
@@ -1930,7 +1930,7 @@ export class GardenAdventureMode implements GameMode {
     if (this.kidsShadow && lead && on) {
       this.kidsShadow.position.copy(p).addScaledVector(right, -0.32).addScaledVector(fwd, -0.16);
       this.kidsShadow.position.y = p.y + 0.025;
-      this.kidsShadow.scale.set(1.45 * lead.group.scale.x / 1.4, 0.85 * lead.group.scale.x / 1.4, 1);
+      this.kidsShadow.scale.set(1.45 * lead.group.scale.x / 1.4, 1.25 * lead.group.scale.x / 1.4, 1);
     }
   }
 

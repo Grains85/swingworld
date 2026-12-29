@@ -1726,9 +1726,6 @@ body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"
 body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-capsule .kph-prog .kph-slot.kph-slot {
   width: 5.5vh; height: 5.5vh; flex: 0 0 5.5vh;
 }
-body[data-kids-aiming="1"][data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-capsule > .kph-goal {
-  display: none;
-}
 body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-ico.kph-burst-ico {
   left: -20.5vh; top: -18.5vh; width: 41vh; height: 41vh;
 }
