@@ -1299,94 +1299,6 @@ function shortFlyover(plan: FlyoverPlan): FlyoverPlan {
   };
 }
 
-/** Slow down locally where acceleration or turning exceeds the limits; preserve the spatial path. */
-function stretchFlyover(plan: FlyoverPlan): FlyoverPlan {
-  const original = flyoverDuration(plan);
-  let cur = plan;
-  for (let pass = 0; pass < 8; pass++) {
-    const tr = cur.track, pos = tr.pos, n = pos.length;
-    const ret0 = Math.round(cur.returnAt / H), leg0 = Math.round(cur.legS / H);
-    const required = new Array<number>(n).fill(1);
-    let bad = false;
-    for (let i = 1; i < n - 1; i++) {
-      // The return is handled separately: it is slowed down or replaced by a fade.
-      if (i >= ret0) continue;
-      const a = pos[i - 1], b = pos[i], c = pos[i + 1];
-      const ax = (c[0] - 2 * b[0] + a[0]) / (H * H);
-      const ay = (c[1] - 2 * b[1] + a[1]) / (H * H);
-      const az = (c[2] - 2 * b[2] + a[2]) / (H * H);
-      const acc = Math.hypot(ax, ay, az);
-      let f = Math.sqrt(acc / 34.5);
-      if (i < leg0) f = Math.max(f, Math.sqrt(Math.abs(ay) / 24.5));
-      const d1 = tr.dir[i - 1], d2 = tr.dir[i];
-      const turn = Math.acos(Math.max(-1, Math.min(1, vdot(d1, d2)))) * 180 / Math.PI / H;
-      f = Math.max(f, turn / 34);
-      const speed = vlen(vsub(b, a)) / H;
-      f = Math.max(f, speed / 57);
-      if (acc > 35.8 || (i < leg0 && Math.abs(ay) > 25.01) || turn > 34.8 || speed > 57.8) bad = true;
-      required[i] = Math.max(1, f);
-    }
-    if (!bad) break;
-
-    // Spread each slowdown over neighbouring frames and smooth it.
-    const radius = 24;
-    const wide = required.map((_, i) => {
-      let m = 1;
-      for (let j = Math.max(0, i - radius); j <= Math.min(n - 1, i + radius); j++) m = Math.max(m, required[j]);
-      return m;
-    });
-    const smooth = wide.map((_, i) => {
-      let sum = 0, count = 0;
-      for (let j = -radius; j <= radius; j++) {
-        const v = wide[Math.max(0, Math.min(n - 1, i + j))];
-        const w = radius + 1 - Math.abs(j);
-        sum += v * w; count += w;
-      }
-      return sum / count;
-    });
-    // Add only as much time as the 25 % budget allows.
-    let extra = 0;
-    for (let i = 1; i < n; i++) extra += (smooth[i] - 1) * H;
-    const available = Math.max(0, original * (plan.short ? 1.40 : 1.25) - flyoverDuration(cur) - 3 * H);
-    if (available <= H || extra <= 1e-6) break;
-    const scale = Math.min(1, available / extra);
-    const warped = [0];
-    for (let i = 1; i < n; i++) warped.push(warped[i - 1] + H * (1 + (smooth[i] - 1) * scale));
-
-    const arc0 = Math.round((cur.legS + (cur.arcS ?? FLY_ARC_S)) / H);
-    const bounds = [0, leg0, arc0, ret0, n - 1];
-    const nb = [0];
-    for (let b = 1; b < bounds.length; b++) {
-      const len = Math.max(1, Math.round((warped[bounds[b]] - warped[bounds[b - 1]]) / H));
-      nb.push(nb[b - 1] + len);
-    }
-    const np: V3[] = [], nd: V3[] = [], nf: number[] = [];
-    for (let b = 1; b < bounds.length; b++) {
-      const o0 = bounds[b - 1], o1 = bounds[b];
-      let j = o0;
-      for (let k = 0; k < nb[b] - nb[b - 1]; k++) {
-        const target = lerp(warped[o0], warped[o1], k / (nb[b] - nb[b - 1]));
-        while (j < o1 - 1 && warped[j + 1] < target) j++;
-        const u = clamp01((target - warped[j]) / Math.max(1e-9, warped[j + 1] - warped[j]));
-        const sample = trackSample(tr, (j + u) * H);
-        np.push(sample.p); nd.push(sample.d); nf.push(sample.f);
-      }
-    }
-    np.push([...pos[n - 1]]); nd.push([...tr.dir[n - 1]]); nf.push(tr.fov ? tr.fov[n - 1] : cur.start.fov);
-    cur = {
-      ...cur,
-      introS: nb[1] * H, legS: nb[1] * H,
-      arcS: (nb[2] - nb[1]) * H,
-      holdS: (nb[3] - nb[1]) * H,
-      returnAt: nb[3] * H,
-      outroS: (nb[4] - nb[3]) * H,
-      track: { ...tr, pos: np, dir: nd, fov: nf, legS: nb[1] * H },
-    };
-    cur.stretch = flyoverDuration(cur) / original;
-  }
-  return cur;
-}
-
 /** From a high tee, glide steadily downhill at no more than 6 m/s. */
 function elevatedFlyover(plan: FlyoverPlan): FlyoverPlan {
   if (plan.short) return plan;
@@ -1776,116 +1688,426 @@ function clearReturnGaps(plan: FlyoverPlan): FlyoverPlan {
   return changed ? { ...plan, track: { ...plan.track, pos } } : plan;
 }
 
-/** Spread turns over time and distribute the corrections at the fixed endpoints. */
-function smoothForward(plan: FlyoverPlan): FlyoverPlan {
-  const tr = plan.track, n = tr.pos.length;
-  const ret = Math.round(plan.returnAt / H);
-  // Only the forward view and the beginning of the return; smooth the return separately below.
-  const dirs = smoothDirs(tr.dir, (plan.short ? 0.22 : 0.34) / H, 2);
-  const fixEndpoint = (at: number, step: number): void => {
-    const original = tr.dir[at], smoothed = dirs[at];
-    const delta = vsub(original, smoothed);
-    const count = Math.min(Math.round(1.5 / H), Math.floor((n - 1) / 2));
-    for (let k = 0; k < count; k++) {
-      const i = at + step * k;
-      const w = 1 - smoother(k / count);
-      dirs[i] = vnorm([dirs[i][0] + delta[0] * w, dirs[i][1] + delta[1] * w, dirs[i][2] + delta[2] * w]);
+/** Uniform samples every 0.5 m along a polyline. */
+function resampleArc(pts: V3[], step: number): { pts: V3[]; ds: number } {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + vlen(vsub(pts[i], pts[i - 1])));
+  const total = cum[cum.length - 1];
+  const n = Math.max(2, Math.round(total / step));
+  const ds = total / n;
+  const out: V3[] = [];
+  let j = 0;
+  for (let i = 0; i <= n; i++) {
+    const d = Math.min(total, i * ds);
+    while (j < cum.length - 2 && cum[j + 1] < d) j++;
+    const span = cum[j + 1] - cum[j];
+    const u = span > 1e-9 ? (d - cum[j]) / span : 0;
+    out.push([
+      lerp(pts[j][0], pts[j + 1][0], u),
+      lerp(pts[j][1], pts[j + 1][1], u),
+      lerp(pts[j][2], pts[j + 1][2], u),
+    ]);
+  }
+  out[0] = [...pts[0]];
+  out[out.length - 1] = [...pts[pts.length - 1]];
+  return { pts: out, ds };
+}
+
+function samplePolyline(pts: V3[], cum: number[], d: number): V3 {
+  const total = cum[cum.length - 1];
+  const s = Math.min(total, Math.max(0, d));
+  let lo = 1, hi = cum.length - 1;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < s) lo = m + 1; else hi = m; }
+  const i = lo - 1;
+  const span = cum[lo] - cum[i];
+  const u = span > 1e-9 ? (s - cum[i]) / span : 0;
+  // Catmull-Rom for a C1 sample; the spline fit already made the curve C2.
+  const p1 = pts[i], p2 = pts[lo];
+  const p0 = i > 0 ? pts[i - 1] : p1;
+  const p3 = lo + 1 < pts.length ? pts[lo + 1] : p2;
+  const u2 = u * u, u3 = u2 * u;
+  const out: V3 = [0, 0, 0];
+  for (let k = 0; k < 3; k++) {
+    out[k] = 0.5 * ((2 * p1[k]) + (-p0[k] + p2[k]) * u + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * u2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * u3);
+  }
+  return out;
+}
+
+function gaussArc(values: number[], ds: number, sigmaM: number): number[] {
+  const sigma = Math.max(0.5, sigmaM / ds);
+  const rad = Math.ceil(sigma * 3);
+  return values.map((_, i) => {
+    let sum = 0, wsum = 0;
+    for (let j = -rad; j <= rad; j++) {
+      const k = Math.max(0, Math.min(values.length - 1, i + j));
+      const w = Math.exp(-0.5 * (j / sigma) ** 2);
+      sum += values[k] * w;
+      wsum += w;
+    }
+    return sum / wsum;
+  });
+}
+
+/** One C2 fit: cubic B-spline smoothing, about 6 m, endpoints pinned. */
+function fitCurve(pts: V3[], ds: number): V3[] {
+  const n = pts.length;
+  const out = pts.map((q) => [...q] as V3);
+  // Repeated cubic B-spline averaging approximates a Gaussian of sigma ~6 m.
+  const passes = Math.max(1, Math.round((6 / ds) ** 2 / 2));
+  for (let pass = 0; pass < passes; pass++) {
+    const prev = out.map((q) => [...q] as V3);
+    for (let i = 1; i < n - 1; i++) {
+      const a = prev[Math.max(0, i - 2)], b = prev[i - 1], c = prev[i], d = prev[i + 1], e = prev[Math.min(n - 1, i + 2)];
+      for (let k = 0; k < 3; k++) out[i][k] = (a[k] + 4 * b[k] + 6 * c[k] + 4 * d[k] + e[k]) / 16;
+    }
+  }
+  // Pin the ends smoothly so the start pose stays exact.
+  const pin = Math.max(2, Math.round(8 / ds));
+  for (let i = 1; i < n - 1; i++) {
+    const w = smoother(i / pin) * smoother((n - 1 - i) / pin);
+    for (let k = 0; k < 3; k++) out[i][k] = lerp(pts[i][k], out[i][k], w);
+  }
+  out[0] = [...pts[0]];
+  out[n - 1] = [...pts[n - 1]];
+  return out;
+}
+
+function liftClearance(pts: V3[], ds: number, g: FlyGround, start: FlyPose): V3[] {
+  let worst = 0;
+  let cleared = false;
+  for (let i = 1; i < pts.length; i++) {
+    const q = pts[i];
+    const surf = flySurface(g, q[0], q[2]);
+    const clear = q[1] - surf;
+    if (clear >= FLY_CLEARANCE_M) cleared = true;
+    const home = Math.hypot(q[0] - start.px, q[2] - start.pz);
+    if (!cleared || home < FLY_TEE_RADIUS_M) continue;
+    worst = Math.max(worst, surf + FLY_CLEARANCE_M + 0.15 - q[1]);
+  }
+  if (worst <= 0) return pts;
+  const pin = Math.max(2, Math.round(10 / ds));
+  return pts.map((q, i) => {
+    const w = smoother(i / pin) * smoother((pts.length - 1 - i) / Math.max(2, Math.round(4 / ds)));
+    return [q[0], q[1] + worst * w, q[2]] as V3;
+  });
+}
+
+function curvatureAt(pts: V3[], ds: number): { kappa: number[]; heading: number[]; y2: number[] } {
+  const n = pts.length;
+  const kappa = new Array<number>(n).fill(0);
+  const heading = new Array<number>(n).fill(0);
+  const y2 = new Array<number>(n).fill(0);
+  for (let i = 1; i < n - 1; i++) {
+    const a = pts[i - 1], b = pts[i], c = pts[i + 1];
+    const d1: V3 = [(c[0] - a[0]) / (2 * ds), (c[1] - a[1]) / (2 * ds), (c[2] - a[2]) / (2 * ds)];
+    const d2: V3 = [(c[0] - 2 * b[0] + a[0]) / (ds * ds), (c[1] - 2 * b[1] + a[1]) / (ds * ds), (c[2] - 2 * b[2] + a[2]) / (ds * ds)];
+    const cr = vcross(d1, d2);
+    const sp = vlen(d1);
+    kappa[i] = sp > 1e-6 ? vlen(cr) / (sp * sp * sp) : 0;
+    y2[i] = d2[1];
+    heading[i] = Math.atan2(d1[2], d1[0]);
+  }
+  kappa[0] = kappa[1]; kappa[n - 1] = kappa[n - 2];
+  y2[0] = y2[1]; y2[n - 1] = y2[n - 2];
+  heading[0] = heading[1]; heading[n - 1] = heading[n - 2];
+  const dpsi = new Array<number>(n).fill(0);
+  for (let i = 1; i < n - 1; i++) {
+    let d = heading[i + 1] - heading[i - 1];
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    dpsi[i] = Math.abs(d) / (2 * ds);
+  }
+  dpsi[0] = dpsi[1]; dpsi[n - 1] = dpsi[n - 2];
+  return { kappa: gaussArc(kappa, ds, 2), heading: dpsi, y2: gaussArc(y2.map(Math.abs), ds, 2) };
+}
+
+const A_TAN = 9;
+const A_LAT = 12;
+const TURN_PATH = 30 * Math.PI / 180;
+const A_VERT = 18;
+
+function speedProfile(pts: V3[], ds: number, cruise: number, greenFrom = Infinity, greenCap = Infinity): number[] {
+  const n = pts.length;
+  const { kappa, heading, y2 } = curvatureAt(pts, ds);
+  const vmax = new Array<number>(n);
+  for (let i = 0; i < n; i++) {
+    let v = cruise;
+    if (kappa[i] > 1e-5) v = Math.min(v, Math.sqrt(A_LAT / kappa[i]));
+    if (heading[i] > 1e-5) v = Math.min(v, TURN_PATH / heading[i]);
+    if (y2[i] > 1e-5) v = Math.min(v, Math.sqrt(A_VERT / y2[i]));
+    if (i * ds >= greenFrom) v = Math.min(v, greenCap);
+    vmax[i] = Math.max(0.4, v);
+  }
+  const v = vmax.slice();
+  v[0] = 0;
+  v[n - 1] = 2.4;
+  for (let i = 0; i < n - 1; i++) {
+    const reach = Math.sqrt(v[i] * v[i] + 2 * A_TAN * ds);
+    v[i + 1] = Math.min(v[i + 1], reach);
+  }
+  for (let i = n - 2; i >= 0; i--) {
+    const reach = Math.sqrt(v[i + 1] * v[i + 1] + 2 * A_TAN * ds);
+    v[i] = Math.min(v[i], reach);
+  }
+  let sm = gaussArc(v, ds, 8);
+  sm[0] = 0;
+  sm[n - 1] = 2.4;
+  // Keep the smoothed profile feasible.
+  for (let i = 0; i < n; i++) sm[i] = Math.min(sm[i], vmax[i]);
+  for (let i = 0; i < n - 1; i++) sm[i + 1] = Math.min(sm[i + 1], Math.sqrt(sm[i] * sm[i] + 2 * A_TAN * ds));
+  for (let i = n - 2; i >= 0; i--) sm[i] = Math.min(sm[i], Math.sqrt(sm[i + 1] * sm[i + 1] + 2 * A_TAN * ds));
+  // First metre: s = 1/2 a t^2, so the start is smooth and already moving.
+  for (let i = 1; i < n; i++) {
+    const s = i * ds;
+    const cap = Math.sqrt(2 * A_TAN * s);
+    if (cap >= sm[i] && s > 0.4) break;
+    sm[i] = Math.min(sm[i], cap);
+  }
+  sm[0] = 0;
+  return sm;
+}
+
+function integrateTime(v: number[], ds: number): number[] {
+  const t = [0];
+  for (let i = 1; i < v.length; i++) {
+    let dt: number;
+    if (v[i] < 0.15 && v[i - 1] < 1.2) {
+      const vv = Math.max(v[i - 1], 0.2);
+      dt = ds / vv;
+    } else {
+      const vv = Math.max(0.15, 0.5 * (v[i - 1] + v[i]));
+      dt = ds / vv;
+    }
+    t.push(t[i - 1] + dt);
+  }
+  return t;
+}
+
+function arcAtTime(times: number[], ds: number, t: number, speeds?: number[]): number {
+  const last = times.length - 1;
+  if (t <= 0) return 0;
+  if (t >= times[last]) return last * ds;
+  let lo = 1, hi = last;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (times[m] < t) lo = m + 1; else hi = m; }
+  const i = lo - 1;
+  const dt = times[lo] - times[i];
+  const u = dt > 1e-9 ? (t - times[i]) / dt : 0;
+  if (speeds && dt > 1e-9) {
+    // Constant acceleration inside the segment, so speed is continuous across samples.
+    const v0 = speeds![i], v1 = speeds![lo];
+    const tau = t - times[i];
+    const acc = (v1 * v1 - v0 * v0) / (2 * ds);
+    const travelled = Math.abs(acc) < 1e-6 ? v0 * tau : v0 * tau + 0.5 * acc * tau * tau;
+    return Math.min((i + 1) * ds, Math.max(i * ds, i * ds + travelled));
+  }
+  return (i + u) * ds;
+}
+
+function dirAlong(dirs: V3[], cum: number[], d: number): V3 {
+  const total = cum[cum.length - 1];
+  const s = Math.min(total, Math.max(0, d));
+  let lo = 1, hi = cum.length - 1;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < s) lo = m + 1; else hi = m; }
+  const span = cum[lo] - cum[lo - 1];
+  const u = span > 1e-9 ? (s - cum[lo - 1]) / span : 0;
+  return slerpDir(dirs[lo - 1], dirs[lo], u);
+}
+
+function scalarAlong(vals: number[], cum: number[], d: number): number {
+  const total = cum[cum.length - 1];
+  const s = Math.min(total, Math.max(0, d));
+  let lo = 1, hi = cum.length - 1;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < s) lo = m + 1; else hi = m; }
+  const span = cum[lo] - cum[lo - 1];
+  const u = span > 1e-9 ? (s - cum[lo - 1]) / span : 0;
+  return lerp(vals[lo - 1], vals[lo], u);
+}
+
+/** Critically damped follow of the look direction, time constant 0.35 s. */
+function dampLook(targets: V3[], dt: number, tau: number): V3[] {
+  const omega = 1 / tau;
+  let x: V3 = [...targets[0]];
+  let vel: V3 = [0, 0, 0];
+  const out: V3[] = [[...targets[0]]];
+  for (let i = 1; i < targets.length; i++) {
+    const target = targets[i];
+    for (let k = 0; k < 3; k++) {
+      const acc = omega * omega * (target[k] - x[k]) - 2 * omega * vel[k];
+      vel[k] += acc * dt;
+      x[k] += vel[k] * dt;
+    }
+    out.push(vnorm(x));
+    x = [...out[out.length - 1]];
+  }
+  out[0] = [...targets[0]];
+  return out;
+}
+
+function transferDistance(a: V3, b: V3): number {
+  return vlen(vsub(a, b));
+}
+
+/**
+ * Replace the timing of the forward flight and green arc with one arc-length
+ * speed profile. The geometric path is kept, then fitted to a C2 curve.
+ */
+function retimeFlyover(plan: FlyoverPlan): FlyoverPlan {
+  const tr = plan.track, start = plan.start;
+  const ret = Math.min(tr.pos.length - 1, Math.round(plan.returnAt / H));
+  const leg = Math.min(ret, Math.round(plan.legS / H));
+  const arcEnd = Math.min(ret, Math.round((plan.legS + (plan.arcS ?? FLY_ARC_S)) / H));
+  const raw = tr.pos.slice(0, ret + 1).map((q) => [...q] as V3);
+  raw[0] = [start.px, start.py, start.pz];
+  const rawDirs = tr.dir.slice(0, ret + 1).map((d) => [...d] as V3);
+  const rawFov = (tr.fov ?? tr.pos.map(() => start.fov)).slice(0, ret + 1);
+
+  const sampled = resampleArc(raw, 0.5);
+  let curve = fitCurve(sampled.pts, sampled.ds);
+  curve = liftClearance(curve, sampled.ds, plan.ground, start);
+  curve[0] = [start.px, start.py, start.pz];
+  const refit = resampleArc(curve, 0.5);
+  curve = refit.pts;
+  sampled.ds = refit.ds;
+
+  const rawCum = [0];
+  for (let i = 1; i < raw.length; i++) rawCum.push(rawCum[i - 1] + vlen(vsub(raw[i], raw[i - 1])));
+  const curveCum = [0];
+  for (let i = 1; i < curve.length; i++) curveCum.push(curveCum[i - 1] + vlen(vsub(curve[i], curve[i - 1])));
+  const rawLen = rawCum[rawCum.length - 1] || 1;
+  const curveLen = curveCum[curveCum.length - 1] || 1;
+  // Keep the arrival and the end of the green arc on the original geometry.
+  const pinAt = (index: number) => {
+    const target = raw[Math.min(raw.length - 1, index)];
+    const frac = rawCum[Math.min(rawCum.length - 1, index)] / (rawCum[rawCum.length - 1] || 1);
+    const at = Math.round(frac * (curve.length - 1));
+    const delta: V3 = [target[0] - curve[at][0], target[1] - curve[at][1], target[2] - curve[at][2]];
+    const width = Math.max(2, Math.round(12 / sampled.ds));
+    for (let i = 1; i < curve.length - 1; i++) {
+      const w = Math.max(0, 1 - Math.abs(i - at) / width);
+      const ww = w * w * (3 - 2 * w);
+      curve[i] = [curve[i][0] + delta[0] * ww, curve[i][1] + delta[1] * ww, curve[i][2] + delta[2] * ww];
     }
   };
-  fixEndpoint(0, 1);
-  fixEndpoint(n - 1, -1);
-  dirs[0] = [...tr.dir[0]];
-  dirs[n - 1] = [...tr.dir[n - 1]];
+  pinAt(leg);
+  pinAt(ret);
+  const mapS = (index: number) => curveLen * (rawCum[Math.min(rawCum.length - 1, index)] / rawLen);
 
-  // Spread short-lived acceleration peaks over a wider interval without shifting the whole cruise.
-  let pos = tr.pos;
-  for (const sigma of (plan.short ? [0.12, 0.18, 0.25, 0.32] : [0.10, 0.18])) {
-    const bad: number[] = [];
-    for (let i = 1; i < ret; i++) {
-      const a = pos[i - 1], b = pos[i], c = pos[i + 1];
-      const acc = vlen([c[0] - 2 * b[0] + a[0], c[1] - 2 * b[1] + a[1], c[2] - 2 * b[2] + a[2]]) / (H * H);
-      if (acc > 35) bad.push(i);
+  const desiredHi = 14;
+  const allow = plan.short ? 1.40 : 1.25;
+  const originalBudget = flyoverDuration(plan);
+  let cruise = Math.min(58, Math.max(18, curveLen / 11));
+  let best: { v: number[]; times: number[]; cruise: number } | null = null;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const greenLen = Math.max(1, curveLen - mapS(leg));
+    const greenCap = plan.short ? Infinity : Math.max(2.6, greenLen / 3.55);
+    const v = speedProfile(curve, sampled.ds, cruise, plan.short ? Infinity : mapS(leg), greenCap);
+    const times = integrateTime(v, sampled.ds);
+    const total = times[times.length - 1];
+    best = { v, times, cruise };
+    const budget = originalBudget * (plan.short ? 1.40 : 1.25);
+    if ((total > desiredHi * allow || total + 3 > budget) && cruise < 57.5) {
+      cruise = Math.min(58, cruise * Math.min(1.35, total / (desiredHi * 1.05)));
+      continue;
     }
-    if (!bad.length) break;
-    const radius = Math.ceil(sigma * 3 / H), spread = Math.round(0.6 / H);
-    const weights = new Array<number>(n).fill(0);
-    for (const at of bad) {
-      for (let j = -spread; j <= spread; j++) {
-        const i = at + j;
-        if (i > 0 && i < ret) weights[i] = Math.max(weights[i], 1 - smoother(Math.abs(j) / spread));
-      }
+    if (total < 8 && cruise > 8) {
+      cruise = Math.max(8, cruise * Math.max(0.7, total / 9));
+      continue;
     }
-    const kernel: number[] = [];
-    for (let j = -radius; j <= radius; j++) kernel.push(Math.exp(-0.5 * (j * H / sigma) ** 2));
-    pos = pos.map((b, i) => {
-      const w = weights[i] * smoother(i * H / 0.5) * smoother((ret - i) * H / 0.4);
-      if (w <= 0) return b;
-      const sum: V3 = [0, 0, 0];
-      let total = 0;
-      for (let j = -radius; j <= radius; j++) {
-        const k = Math.max(0, Math.min(ret, i + j));
-        const q = pos[k], weight = kernel[j + radius];
-        sum[0] += q[0] * weight; sum[1] += q[1] * weight; sum[2] += q[2] * weight;
-        total += weight;
-      }
-      const out: V3 = [0, 1, 2].map(k => lerp(b[k], sum[k] / total, w)) as V3;
-      // Preserve clearance if filtering cuts down through the height envelope.
-      const floor = flySurface(plan.ground, out[0], out[2]) + FLY_CLEARANCE_M + 0.05;
-      const before = flySurface(plan.ground, b[0], b[2]);
-      if (b[1] >= before + FLY_CLEARANCE_M && out[1] < floor) out[1] = Math.max(out[1], Math.min(b[1], floor));
-      return out;
-    });
+    break;
   }
-  return { ...plan, track: { ...tr, pos, dir: dirs } };
-}
+  const chosen = best!;
+  const forwardS = chosen.times[chosen.times.length - 1];
 
-function returnSeverity(plan: FlyoverPlan): number {
-  const tr = plan.track, pos = tr.pos, ret = Math.round(plan.returnAt / H);
-  let severity = 0;
-  for (let i = Math.max(1, ret - 1); i < pos.length - 1; i++) {
-    const a = pos[i - 1], b = pos[i], c = pos[i + 1];
-    const acc = Math.hypot(c[0] - 2 * b[0] + a[0], c[1] - 2 * b[1] + a[1], c[2] - 2 * b[2] + a[2]) / (H * H);
-    const speed = vlen(vsub(c, b)) / H;
-    const turn = Math.acos(Math.max(-1, Math.min(1, vdot(tr.dir[i], tr.dir[i + 1])))) * 180 / Math.PI / H;
-    severity = Math.max(severity, Math.sqrt(acc / 59), speed / 89, turn / 59);
+  const legS0 = mapS(leg);
+  const arcS0 = mapS(arcEnd);
+  const timeAtS = (s: number) => {
+    const times = chosen.times;
+    const f = Math.min(curve.length - 1, Math.max(0, s / sampled.ds));
+    const i = Math.min(times.length - 2, Math.floor(f));
+    return lerp(times[i], times[i + 1], f - i);
+  };
+  let legS = timeAtS(legS0);
+  let arcEndT = timeAtS(arcS0);
+  let returnAt = forwardS;
+
+  // Return: fade when the transfer is longer than 60 m, otherwise a smooth blend.
+  const endP = curve[curve.length - 1];
+  const back = transferDistance(endP, [start.px, start.py, start.pz]);
+  const fadeReturn = back > 60;
+  const outroS = 3;
+  const framesF = Math.max(2, Math.round(returnAt / H));
+  const framesR = fadeReturn ? 1 : Math.round(outroS / H);
+  const pos: V3[] = [];
+  const targets: V3[] = [];
+  const fovs: number[] = [];
+  for (let i = 0; i <= framesF; i++) {
+    const t = Math.min(returnAt, i * H);
+    const s = arcAtTime(chosen.times, sampled.ds, t, chosen.v);
+    const sampledP = samplePolyline(curve, curveCum, s);
+    pos.push([sampledP[0], sampledP[1], sampledP[2]]);
+    const src = rawLen * (s / curveLen);
+    targets.push(dirAlong(rawDirs, rawCum, src));
+    fovs.push(scalarAlong(rawFov, rawCum, src));
   }
-  return severity;
-}
-
-/** Fly back only when the transfer is gentle; otherwise fade from the green to the tee. */
-function returnReverses(plan: FlyoverPlan): boolean {
-  const pos = plan.track.pos, ret = Math.round(plan.returnAt / H);
-  for (let i = ret + 2; i < pos.length; i++) {
-    const a = vsub(pos[i - 1], pos[i - 2]), b = vsub(pos[i], pos[i - 1]);
-    if (vdot(a, b) < -1e-8) return true;
-  }
-  return false;
-}
-
-function chooseReturn(plan: FlyoverPlan): FlyoverPlan {
-  const severity = returnSeverity(plan);
-  if (severity <= 1 && !returnReverses(plan)) return plan;
-  const now = flyoverDuration(plan);
-  const original = now / (plan.stretch ?? 1);
-  const available = original * (plan.short ? 1.4 : 1.25) - now - 2 * H;
-  const oldFrames = Math.round(plan.outroS / H);
-  const newFrames = Math.ceil(oldFrames * severity * 1.02);
-  if ((newFrames - oldFrames) * H <= available) {
-    const tr = plan.track, ret = Math.round(plan.returnAt / H);
-    const pos = tr.pos.slice(0, ret + 1), dir = tr.dir.slice(0, ret + 1);
-    const fov = tr.fov ? tr.fov.slice(0, ret + 1) : undefined;
-    for (let k = 1; k <= newFrames; k++) {
-      const q = trackSample(tr, (ret + oldFrames * k / newFrames) * H);
-      pos.push(q.p); dir.push(q.d); if (fov) fov.push(q.f);
+  pos[0] = [start.px, start.py, start.pz];
+  targets[0] = dirOf(start);
+  fovs[0] = start.fov;
+  const greenDir: V3 = [...targets[targets.length - 1]] as V3;
+  const greenFov = fovs[fovs.length - 1];
+  if (fadeReturn) {
+    // Keep samples past returnAt so the last index is not read as the tee pose.
+    for (let k = 0; k < 3; k++) {
+      pos.push([...pos[pos.length - 1]] as V3);
+      targets.push([...targets[targets.length - 1]] as V3);
+      fovs.push(fovs[fovs.length - 1]);
     }
-    // Short returns start while the green camera is still moving; blending is checked below.
-    const next: FlyoverPlan = {
-      ...plan, outroS: newFrames * H, track: { ...tr, pos, dir, fov },
-    };
-    next.stretch = flyoverDuration(next) / original;
-    if (returnSeverity(next) <= 1 && !returnReverses(next)) return next;
+  } else {
+    const from = pos[pos.length - 1];
+    for (let i = 1; i <= framesR; i++) {
+      const u = smoother(i / framesR);
+      pos.push([
+        lerp(from[0], start.px, u),
+        lerp(from[1], start.py, u),
+        lerp(from[2], start.pz, u),
+      ] as V3);
+      targets.push(slerpDir(greenDir, dirOf(start), u));
+      fovs.push(lerp(greenFov, start.fov, u));
+    }
+    pos[pos.length - 1] = [start.px, start.py, start.pz];
+    targets[targets.length - 1] = dirOf(start);
+    fovs[fovs.length - 1] = start.fov;
   }
-  return { ...plan, returnFade: true };
+  const dirs = dampLook(targets, H, 0.35);
+  dirs[0] = dirOf(start);
+  if (!fadeReturn) dirs[dirs.length - 1] = dirOf(start);
+
+  legS = Math.round(legS / H) * H;
+  const arcS = Math.max(H, Math.round((arcEndT - legS) / H) * H);
+  returnAt = framesF * H;
+  const holdS = Math.max(H, returnAt - legS);
+  const actualOutro = 3;
+  const duration = returnAt + actualOutro;
+  const original = flyoverDuration(plan);
+  return {
+    ...plan,
+    introS: legS,
+    cruiseS: 0,
+    legS,
+    arcS,
+    holdS,
+    returnAt,
+    outroS: actualOutro,
+    returnFade: fadeReturn,
+    fadeEnd: false,
+    stretch: Math.max(1, duration / Math.max(original, 1e-6)),
+    track: {
+      ...tr,
+      pos, dir: dirs, fov: fovs, h: H,
+      begin: { ...start },
+      end: { ...start },
+      legS,
+    },
+  };
 }
 
 export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z: number }, holeLengthM: number, aspect = 16 / 9): FlyoverPlan {
@@ -1893,8 +2115,8 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
   if (Math.hypot(ball.x - g.pinPos[0], ball.z - g.pinPos[1]) < 110) plan = shortFlyover(plan);
   plan = elevatedFlyover(plan);
   plan = clearViewObstacles(plan);
-  plan = smoothForward(plan);
-  return chooseReturn(clearReturnGaps(stretchFlyover(plan)));
+  plan = clearReturnGaps(plan);
+  return retimeFlyover(plan);
 }
 
 export function flyoverDuration(plan: FlyoverPlan): number {
