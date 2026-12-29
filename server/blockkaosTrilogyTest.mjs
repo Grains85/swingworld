@@ -57,8 +57,8 @@ assert(stepUntil(story, () => story.phase === "ready" || story.phase === "stageC
 assert(story.destroyedCount > 0, "Story shot should destroy blocks");
 assert(lastStats !== null, "Unified ball-data stats should be emitted");
 
-// 2. Blockkaos Bomb — all 18 escalating destruction levels
-assert.equal(BOMB_LEVELS.length, 18, "Bomb must have 18 escalating levels");
+// 2. Blockkaos Bomb — all 20 escalating destruction levels
+assert.equal(BOMB_LEVELS.length, 20, "Bomb must have 20 escalating levels");
 const bomb = new BlockkaosTrilogyMode(audio, ctx, "bomb", "blockkaos-bomb");
 bomb.start();
 for (let i = 0; i < BOMB_LEVELS.length; i++) {
@@ -73,10 +73,10 @@ bomb.onShot({ speed: 0.85, direction: 0, loft: 0.08 });
 assert(stepUntil(bomb, () => bomb.phase === "ready" || bomb.phase === "stageClear"), "Wrecking-Ball shot should settle");
 assert(bomb.destroyedCount >= 12, "Wrecking-Ball must rip through multiple voxel walls (got " + bomb.destroyedCount + ")");
 
-// 2b. Signature Level 17: 500 Mobs Blast Arena!
-bomb.loadStage(16);
+// 2b. Signature Level 19: 500 Mobs Blast Arena!
+bomb.loadStage(18);
 assert.equal(bomb.spec.mechanic, "mobs-blast-500");
-assert.equal(bomb.spec.mobs.length, 500, "Level 17 must spawn exactly 500 voxel mobs");
+assert.equal(bomb.spec.mobs.length, 500, "Level 19 must spawn exactly 500 voxel mobs");
 bomb.onShot({ speed: 0.62, direction: 0, loft: 0.24 });
 assert(stepUntil(bomb, () => bomb.phase === "charging", 400), "Ball landing in 500-Mobs Arena must enter charging phase");
 assert(stepUntil(bomb, () => bomb.phase === "detonating", 150), "Charging must detonate and blast all 500 mobs");
@@ -84,11 +84,11 @@ assert.equal(bomb.mobsBlasted, 500, "All 500 mobs must be launched sky-high!");
 const mobFrame = bomb.hqFrame();
 assert(mobFrame.voxel?.explosions?.some((e) => e.kind === "mob"), "HQ frame must emit native 500-mob blast event");
 
-// 2c. Signature Level 18: 500 TNT Globe Apocalypse!
-bomb.loadStage(17);
+// 2c. Signature Level 20: 500 TNT Globe Apocalypse!
+bomb.loadStage(19);
 assert.equal(bomb.spec.mechanic, "tnt-globe-500");
 const tntBlocks = bomb.spec.voxels.filter((v) => (v.flags & VOXEL_FLAG_TNT) !== 0).length;
-assert(tntBlocks >= 500, "Level 18 must have >= 500 TNT blocks on the globe (got " + tntBlocks + ")");
+assert(tntBlocks >= 500, "Level 20 must have >= 500 TNT blocks on the globe (got " + tntBlocks + ")");
 bomb.onShot({ speed: 0.68, direction: 0, loft: 0.42 });
 assert(stepUntil(bomb, () => bomb.phase === "detonating", 400), "Striking the 500-TNT Globe must trigger detonation");
 assert(stepUntil(bomb, () => bomb.phase === "stageClear" || bomb.phase === "ready", 600), "500-TNT cascade should complete");

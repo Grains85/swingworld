@@ -204,6 +204,9 @@ export type VoxelSceneSpec = {
   /** Par / target shots or score threshold for stars */
   parShots: number;
   targetDestructionPct?: number;
+  /** Bomb only: profile-dependent target scale and index where level-specific content starts. */
+  targetScale?: number;
+  bombContentStart?: number;
   voxels: VoxelBlock[];
   mobs: VoxelMob[];
   /** Optional target greens for Range Scattered Greens / Classic */

@@ -1,6 +1,7 @@
 import type { HqFrame, HqMgProp, HqSource } from "./course/hq/hqHole";
 import { buildMiniGameHqHole } from "../shared/hqMiniGame";
 import * as THREE from "three";
+import { BossFraming } from "./bossFraming";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { isKidsMode, onPlayerProfileChange } from "../../core/playerProfile";
 import { ballOffsetNdcX } from "../../core/ballOffset";
@@ -451,6 +452,7 @@ export class BossBattleMode implements GameMode, HqSource {
   readonly id = "boss-battle" as const;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
+  private readonly framing = new BossFraming();
 
   private readonly ctx: ModeContext;
   private readonly aaa: AaaSceneHandle;
@@ -553,6 +555,7 @@ export class BossBattleMode implements GameMode, HqSource {
     this.camera = new THREE.PerspectiveCamera(46, 16 / 9, 0.2, 650);
     this.camera.position.set(0, 2.8, 10.4);
     this.camera.lookAt(0, 21.8, -94);
+    this.framing.install(this.camera);
 
     this.aaa = createAaaSceneHandle(this.scene, "stadium-twilight");
     this.fx = new FantasyFxSystem(this.scene);
@@ -657,6 +660,8 @@ export class BossBattleMode implements GameMode, HqSource {
 
     this.camera.position.set(0, 2.8, 10.4);
     this.camera.lookAt(0, 21.8, -def.distanceM);
+    this.framing.reset();
+    this.frameBoss(0);
   }
 
   private clearGroup(g: THREE.Group): void {
@@ -2248,7 +2253,20 @@ export class BossBattleMode implements GameMode, HqSource {
     this.shake.update(safeDt);
     const shakeOff = this.shake.offset;
     this.camera.position.set(shakeOff.x, 2.8 + shakeOff.y, 10.4 + shakeOff.z);
-    this.camera.lookAt(0, 21.8, -def.distanceM);
+    this.frameBoss(safeDt);
+  }
+
+  private frameBoss(dt: number): void {
+    this.zonesGroup.updateMatrixWorld(true);
+    this.framing.update(
+      this.camera,
+      this.bossRoot,
+      this.zones,
+      [this.telegraphRing, this.shieldMesh, this.beamMesh],
+      this.hudRoot,
+      dt,
+      this.bossDefeated,
+    );
   }
 
   render(renderer: THREE.WebGLRenderer): void {
@@ -2259,6 +2277,8 @@ export class BossBattleMode implements GameMode, HqSource {
   resize(width: number, height: number): void {
     this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();
+    this.framing.reset();
+    this.frameBoss(0);
   }
 
   /** The point of the boss under the mouse; beside it, the ground (the sky: the air above the boss's feet). */
@@ -2337,7 +2357,9 @@ export class BossBattleMode implements GameMode, HqSource {
 
   // Unreal HQ Integration (HqSource)
   hqKey(): string | null {
-    return "boss-battle/1/summer/day/";
+    // Boss Battle keeps its original Three.js scene (the five bosses, each with its own arena) inside the Unreal HQ window: returning null means HQ does not draw over it. The Unreal
+    // HqMiniGames version replaced it with a different scene Johan did not want.
+    return null;
   }
 
   hqHole(): ArrayBuffer {

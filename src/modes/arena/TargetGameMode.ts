@@ -464,7 +464,10 @@ export class TargetGameMode implements GameMode, HqSource {
     if (this.phase !== "ready" && this.state) {
       // As on the courses: the camera stays behind the tee and sees the ball struck and climb, its eye
       // on it all the while, and then goes after it, behind it and above it.
-      const { x, y, z } = this.state.pos;
+      const { x, z } = this.state.pos;
+      // Measured shots are simulated on flat ground but drawn on the falling range.
+      // Follow the ball where it is drawn, not its flat simulation height.
+      const y = this.flatFlight ? this.ball.position.y + BALL_R : this.state.pos.y;
       const out = Math.hypot(x, z);
       const blend = this.follow.step(dt, out);
       const dx = Math.sin(this.shotHeading);
@@ -610,7 +613,10 @@ export class TargetGameMode implements GameMode, HqSource {
 
   // Unreal HQ Integration (HqSource)
   hqKey(): string | null {
-    return "bullseye/1/summer/day/";
+    // Bullseye keeps its original Three.js range inside the Unreal HQ window: the first shot sets the target
+    // where the ball stops, and the next shots try to match it. Returning null means HQ does not draw over it
+    // (the Unreal HqMiniGames scene showed fixed upright PTS targets and looked straight down into the grass).
+    return null;
   }
 
   hqHole(): ArrayBuffer {

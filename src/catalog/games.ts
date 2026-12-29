@@ -104,7 +104,7 @@ export const GAMES: Record<string, GameDef> = {
   "blockkaos-bomb": {
     id: "blockkaos-bomb",
     name: "Blockkaos Bomb",
-    tagline: "18 sprängfyllda nivåer — Wrecking-Ball, 500 Mobs-Arenan & 500 TNT-Planeten!",
+    tagline: "20 sprängfyllda nivåer — Wrecking-Ball, 500 Mobs-Arenan & 500 TNT-Planeten!",
     group: "blocks",
     status: "active",
     preview: "/assets/menu/blocks.webp",

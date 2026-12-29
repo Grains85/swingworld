@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { buildZombie } from "./garden/cast";
+import { buildCartoonZombie as buildZombie } from "./garden/cartoonZombie";
 import { shamble, zombieLimbs, type ZombieLimbs } from "./garden/zombie";
 import { L, t } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
@@ -23,6 +23,7 @@ type Phase = "ready" | "shot" | "resolve" | "results";
 type Zombie = {
   group: THREE.Group;
   hat: THREE.Object3D;
+  bodyMat: THREE.MeshStandardMaterial;
   limbs: ZombieLimbs;
   x: number;
   z: number;
@@ -316,27 +317,42 @@ export class ZombieTrainMode implements GameMode {
     }
   }
 
-  private readonly moulds: THREE.Group[] = [];
-  private readonly danceMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, emissive: 0xa82a88, emissiveIntensity: 0.2 });
+  private readonly moulds = new Map<number, THREE.Group>();
 
   private spawnZombies(): void {
     for (const z of this.zombies) this.scene.remove(z.group);
     this.zombies.length = 0;
-    // (sixty of them: twelve are modelled, a little coarser than those one meets face to face, and the rest are copies)
-    const suits = [0x4c3f6e, 0x3b5a7a, 0x7a4030, 0x3f6a4a];
+
     for (let row = 0; row < 12; row++) {
       const zPos = -7 - row * 5.2;
       for (let col = -2; col <= 2; col++) {
         const xPos = col * 2.8 + (row % 2) * 1.1;
-        const nr = (row * 5 + col + 2) % 12;
-        this.moulds[nr] ??= buildZombie("party", suits[nr % 4], nr % 3, 2.6);
-        const group = this.moulds[nr].clone(true);
-        group.scale.setScalar(0.94);
+        // The earlier friendly party zombies (shared cartoon model, exactly as built here before f6f3d5d).
+        const look = row + col + 10;
+        let mould = this.moulds.get(look % 4 * 2 + ((look % 2) + 2) % 2);
+        if (!mould) {
+          mould = buildZombie(null, undefined, 0, 1, look);
+          this.moulds.set(look % 4 * 2 + ((look % 2) + 2) % 2, mould);
+        }
+        const group = mould.clone(true);
+        // (each copy gets its own jacket material, so waking one up colours only that one)
+        let bodyMat: THREE.MeshStandardMaterial | null = null;
+        group.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh) return;
+          const mat = m.material as THREE.MeshStandardMaterial;
+          if (mat.name === "jacket") {
+            if (!bodyMat) bodyMat = mat.clone();
+            m.material = bodyMat;
+          }
+        });
         group.position.set(xPos, 0, zPos);
         this.scene.add(group);
+
         this.zombies.push({
           group,
-          hat: group.getObjectByName("hat")!,
+          hat: group.getObjectByName("hat") as THREE.Mesh,
+          bodyMat: bodyMat!,
           limbs: zombieLimbs(group),
           x: xPos,
           z: zPos,
@@ -346,14 +362,6 @@ export class ZombieTrainMode implements GameMode {
         });
       }
     }
-  }
-
-  /** Awake: the clothes glow like a dance floor. */
-  private lightUp(group: THREE.Group): void {
-    group.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh && (m.material as THREE.MeshStandardMaterial).vertexColors) m.material = this.danceMat;
-    });
   }
 
   private burstConfetti(x: number, y: number, z: number): void {
@@ -465,7 +473,7 @@ export class ZombieTrainMode implements GameMode {
         z.group.position.y = Math.abs(Math.sin(z.dancePhase)) * 0.65;
         z.group.rotation.y += dt * 4.5;
         z.group.rotation.z = Math.sin(z.dancePhase) * 0.22;
-        z.hat.position.y = 0.23 + Math.abs(Math.sin(z.dancePhase * 1.3)) * 0.7;
+        z.hat.position.y = 2.15 + Math.abs(Math.sin(z.dancePhase * 1.3)) * 0.7;
         shamble(z.limbs, z.dancePhase, 1, true);
       }
     }
@@ -500,7 +508,8 @@ export class ZombieTrainMode implements GameMode {
           this.fx.burstSparks(new THREE.Vector3(z.x, 1.1, z.z), 0xff77e9, 10);
           this.fx.spawnShockwave(new THREE.Vector3(z.x, 0.08, z.z), 0x7bff6b, 2.0);
           this.shake.kick(0.14);
-            this.lightUp(z.group);
+            z.bodyMat.color.setHex(0xff6ad5);
+            z.bodyMat.emissive.setHex(0x6b1866);
             this.dancingTotal += 1;
             this.currentCombo += 1;
             this.bestCombo = Math.max(this.bestCombo, this.currentCombo);

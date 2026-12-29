@@ -25,7 +25,7 @@ import {
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
 import { getParty } from "../../core/party";
-import { BOMB_COLOR, buildBomb, buildBoss, buildFriend, buildZombie, type BombKind, type BossModel, type FriendKind } from "./garden/cast";
+import { BOMB_COLOR, buildBomb, buildBoss, buildFriend, type BombKind, type BossModel, type FriendKind } from "./garden/cast";
 import { GardenHud } from "./garden/hud";
 import {
   BOSS_NAMES, FINALE_LOOK, LAST_LEVEL, LOOKS, ZOMBIES_PER_LEVEL,
@@ -33,6 +33,7 @@ import {
   type BossKind, type GardenLook, type GardenProgress, type LevelPlan,
 } from "./garden/levels";
 import { Fireworks, GardenSky } from "./garden/sky";
+import { buildCartoonZombie as buildZombie } from "./garden/cartoonZombie";
 import { modelZombies, shamble, zombieLimbs, type ZombieLimbs } from "./garden/zombie";
 
 type Phase = "ready" | "shot" | "resolve" | "finale";
