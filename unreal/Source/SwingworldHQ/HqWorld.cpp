@@ -3032,27 +3032,7 @@ void AHqWorld::BuildPlants()
 			else if (Name == TEXT("maple") || Name == TEXT("birch")) BiomeSpecies = TEXT("ginkgo");
 			else if (Name == TEXT("shrub") || Name == TEXT("bush")) BiomeSpecies = TEXT("lavender");
 		}
-		TArray<USkeletalMesh*> LocalMegaplants = FindLocalMegaplantAssemblies(BiomeSpecies);
-		if (Hole.IsReferenceStand() && !bLow)
-		{
-			// Mix broader, irregular mature crowns into the tree distribution,
-			// keeping each tree's planned position and height. Clearance is
-			// tested against the actual imported bounds below.
-			const TCHAR* Companion = nullptr;
-			if (BiomeSpecies == TEXT("maple")) Companion = TEXT("European_Beech");
-			else if (BiomeSpecies == TEXT("oak")) Companion = TEXT("Black_Alder");
-			else if (BiomeSpecies == TEXT("spruce")) Companion = TEXT("Nordmann_Fir");
-			else if (BiomeSpecies == TEXT("birch")) Companion = TEXT("European_Ash");
-			if (Companion)
-			{
-				const FString SpeciesPath = FString::Printf(TEXT("/Game/Megaplant_Library/Tree_%s/Tree_%s_01/Tree_%s_01_A.Tree_%s_01_A"), Companion, Companion, Companion, Companion);
-				if (USkeletalMesh* CompanionMesh = LoadObject<USkeletalMesh>(nullptr, *SpeciesPath, nullptr, LOAD_NoWarn | LOAD_Quiet))
-				{
-					LocalMegaplants.Insert(CompanionMesh, 0);
-					UE_LOG(LogHq, Display, TEXT("[HQ_STAND] %s"), *CompanionMesh->GetName());
-				}
-			}
-		}
+		const TArray<USkeletalMesh*> LocalMegaplants = FindLocalMegaplantAssemblies(BiomeSpecies);
 		if (LocalMegaplants.Num() > 0)
 		{
 			// Multi-variant meshes x 2 tint buckets each -> rich species diversity & zero silhouette clones!
@@ -3158,6 +3138,13 @@ void AHqWorld::BuildPlants()
 				}
 				const float ActualRadM = (float)(FMath::Max(SkBox.Max.X - SkBox.Min.X, SkBox.Max.Y - SkBox.Min.Y) * 0.5 * EffXY / 100.0);
 				if (!bLow && !Hole.IsClearOfPlayable(T[1], T[3], ActualRadM + 3.0f)) continue;
+				if (!bLow && Hole.IsReferenceStand())
+				{
+					// The runtime audit uses expanded bounds, which can exceed imported bounds.
+					const FBox Bounds = LocalMegaplants[V % NumMeshes]->GetBounds().GetBox();
+					const float Radius = float(FMath::Max(Bounds.Max.X - Bounds.Min.X, Bounds.Max.Y - Bounds.Min.Y) * EffXY / 200.0);
+					if (!Hole.IsClearOfPlayable(T[1], T[3], Radius + 6.f)) continue;
+				}
 				(bNear ? WhereNear[V] : WhereFar[V]).Add(FTransform(Turn, At, FVector(EffXY, EffXY, Scale)));
 				// Coppiced stands: a second, smaller stem with a different
 				// rotation and branch silhouette within the cleared crown.
@@ -6926,6 +6913,7 @@ void AHqWorld::BuildCourseProps()
 					const float Yaw = (float)(H % 360);
 					const float Sc = 0.72f + ((H >> 16) & 63) / 63.f * 0.58f;
 					const FVector Pos = Hq::ToUnreal(P.X + Jx, RootY(FVector2D(P.X + Jx, P.Y + Jz), 0.25f) - 0.08f, P.Y + Jz);
+					if (Hole.IsReferenceStand() && !Hole.IsClearOfPlayable(P.X + Jx, P.Y + Jz, 10.f)) continue;
 					if (AboveW < 0.48f)
 					{
 						if ((H & 3) == 0) ReedXF.Add(FTransform(FRotator(0.f, Yaw, 0.f), Pos, FVector(Sc * 1.15f, Sc * 1.15f, Sc * 1.35f)));
@@ -9402,19 +9390,20 @@ void AHqWorld::BuildCourseProps()
 			}
 		}
 
-		auto IsPlannedTree = [&](float Xg, float Zg) -> bool
+		auto IsPlannedTree = [&](float Xg, float Zg, int32 Stride) -> bool
 		{
 			for (const FHqStrategicTree& St : Hole.StrategicTrees)
 			{
 				if (FMath::Square(St.X - Xg) + FMath::Square(St.Z - Zg) < 4.0f) return true;
 			}
-			for (int32 Pi = 0; Pi + 4 < Hole.Plants.Num(); Pi += 5)
+			for (int32 Pi = 0; Pi + Stride <= Hole.Plants.Num(); Pi += Stride)
 			{
 				if (FMath::Square(Hole.Plants[Pi + 1] - Xg) + FMath::Square(Hole.Plants[Pi + 3] - Zg) < 4.0f) return true;
 			}
 			return false;
 		};
 
+		int32 LegacyViolations = 0;
 		int32 CheckedTall = 0;
 		int32 CorridorViolations = 0;
 		int32 BackdropInFront = 0;
@@ -9427,7 +9416,11 @@ void AHqWorld::BuildCourseProps()
 			CheckedTall++;
 			const float Xg = (float)(WorldLocCm.Y / 100.0);
 			const float Zg = (float)(-WorldLocCm.X / 100.0);
-			if (IsPlannedTree(Xg, Zg)) return;
+			const float CheckMargin = FMath::Clamp(RadiusM + 6.0f, 10.0f, 26.0f);
+			const bool bClear = Hole.IsClearOfPlayable(Xg, Zg, CheckMargin);
+			// Retain the old measurement alongside the corrected count for the pilot.
+			if (Hole.IsReferenceStand() && !bClear && !IsPlannedTree(Xg, Zg, 5)) ++LegacyViolations;
+			if (IsPlannedTree(Xg, Zg, Hole.PlantFloats)) return;
 			const float Along = FVector2D::DotProduct(FVector2D(Xg, Zg) - Tee2D, Fwd);
 			const float Lat = FVector2D::DotProduct(FVector2D(Xg, Zg) - Tee2D, Right);
 			const bool bBackdrop = (HeightM >= 35.0f || RadiusM >= 40.0f);
@@ -9440,8 +9433,7 @@ void AHqWorld::BuildCourseProps()
 					if (NearestEdge < MaxPlayAlong + 120.0f) BackdropWithin120++;
 				}
 			}
-			const float CheckMargin = FMath::Clamp(RadiusM + 6.0f, 10.0f, 26.0f);
-			if (!Hole.IsClearOfPlayable(Xg, Zg, CheckMargin))
+			if (!bClear)
 			{
 				CorridorViolations++;
 				if (Samples.Num() < 5)
@@ -9492,6 +9484,10 @@ void AHqWorld::BuildCourseProps()
 
 		const TCHAR* StyleStr = Hole.bBlock ? TEXT("block") : (Hole.bCartoon ? TEXT("tecknat") : (Hole.bAutumn ? TEXT("host") : TEXT("sommar")));
 		const FString SampleArr = FString::Join(Samples, TEXT(","));
+		if (Hole.IsReferenceStand())
+		{
+			UE_LOG(LogHq, Display, TEXT("[HQ_STAND] stride=%d violations=%d legacyStride5=%d"), Hole.PlantFloats, CorridorViolations, LegacyViolations);
+		}
 		UE_LOG(LogHq, Display,
 			TEXT("[HQ_AUDIT] {\"course\":\"%s\",\"hole\":%d,\"style\":\"%s\",\"holeDistM\":%.1f,\"maxPlayAlongM\":%.1f,\"checkedTall\":%d,\"corridorViolations\":%d,\"backdropInFront\":%d,\"backdropWithin120m\":%d,\"pathEmitted\":%s,\"pathLengthM\":%.1f,\"pathMaxDegPer10m\":%.2f,\"pathOmitReason\":\"%s\",\"samples\":[%s]}"),
 			*Hole.Course, Hole.Number, StyleStr, HoleDist, MaxPlayAlong, CheckedTall, CorridorViolations, BackdropInFront, BackdropWithin120,

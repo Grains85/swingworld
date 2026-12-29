@@ -810,7 +810,8 @@ namespace HqCourseArchDetail
 			{
 				const FVector2f Q = Mid + Outer * Offsets[J];
 				const bool bEdge = J == 0 || J == Cols - 1;
-				const float Y = GroundY(Hole, Q.X, Q.Y) + Heights[J] + (bEdge ? 0.0f : Lift);
+				const float Profile = Hole.IsReferenceStand() && !bEdge && Lift < 0.01f ? 0.42f : 1.f;
+				const float Y = GroundY(Hole, Q.X, Q.Y) + Heights[J] * Profile + (bEdge ? 0.0f : Lift);
 				Gravel.Verts.Add(ToU(Q, Y));
 				Gravel.UVs.Add(FVector2D(Offsets[J] / 2.0f, Along / 2.0f));
 			}
@@ -1000,6 +1001,35 @@ namespace HqCourseArchDetail
 
 		FRandomStream Rng(Hole.Number * 7919 + 11);
 		FMeshBuf& Lip = Ctx.Lip;
+		if (Hole.IsReferenceStand())
+		{
+			// A narrow cut face and a separate turf roll on the grass side of
+			// the actual contour. The same endpoint yields the same profile
+			// on either segment. No change to the ball surface or collision.
+			struct FEdgeSection { FVector Toe, Crest, Back; };
+			auto EdgeSection = [&Hole](const FVector2f& P, const FVector2f& Out)
+			{
+				const float Wear = FMath::Clamp(0.5f + Noise(P.X, P.Y, 2.4f, 4.f), 0.f, 1.f);
+				const float Grain = Noise(P.X, P.Y, 0.39f, 9.f);
+				const FVector2f Rim = P + Out * (0.025f + 0.012f * Grain);
+				const FVector2f Back = P + Out * (0.09f + 0.08f * Wear);
+				const float Raise = 0.006f + 0.020f * Wear + 0.004f * Grain;
+				return FEdgeSection{
+					ToU(P, GroundY(Hole, P.X, P.Y) - 0.025f),
+					ToU(Rim, GroundY(Hole, Rim.X, Rim.Y) + Raise),
+					ToU(Back, GroundY(Hole, Back.X, Back.Y) - 0.012f)
+				};
+			};
+			FMeshBuf TurfRoll;
+			for (const FSegment& Seg : Segments)
+			{
+				const FEdgeSection A = EdgeSection(Seg.A, Seg.OutA);
+				const FEdgeSection B = EdgeSection(Seg.B, Seg.OutB);
+				Lip.Quad(A.Toe, B.Toe, B.Crest, A.Crest, -DirU(Seg.OutA + Seg.OutB));
+				TurfRoll.Quad(A.Crest, B.Crest, B.Back, A.Back, FVector::UpVector);
+			}
+			SpawnMesh(Ctx, TurfRoll, TEXT("/Game/SW/M_TurfLip.M_TurfLip"));
+		}
 		// Clean manicured grass bunker lips: terrain itself already sculpts smooth recessed bunker bowls.
 		// Only wild links/heathland courses get light outer rough fescue well outside the sand edge (never ragged brown walls or weeds in sand).
 		if (bWild)
@@ -1085,6 +1115,12 @@ namespace HqCourseArchDetail
 			{
 				return 1.0f;
 			}
+			if (Hole.IsReferenceStand())
+			{
+				// Place reeds at the visible waterline, not the outer edge
+				// of the gameplay hazard. Ignore unrelated low ground.
+				return FMath::Max(S.Water - 1.24f, GroundY(Hole, X, Z) - Hole.WaterLevel);
+			}
 			return FMath::Min(S.Water - 1.0f, Hole.HeightAt(X, Z) - Hole.WaterLevel - 0.08f);
 		};
 
@@ -1102,7 +1138,7 @@ namespace HqCourseArchDetail
 		}
 
 		const float Length = FMath::Max(TotalLength(Segments), 1.0f);
-		const float ReedRate = FMath::Min(3.8f, 2400.0f / Length);
+		const float ReedRate = FMath::Min(Hole.IsReferenceStand() ? 6.8f : 3.8f, 2400.0f / Length);
 		const float SedgeRate = FMath::Min(4.2f, 2600.0f / Length);
 		const float FernRate = FMath::Min(0.95f, 500.0f / Length);
 		const bool bCoastal = (Hole.Course == TEXT("cliff-coast"));
@@ -1139,7 +1175,8 @@ namespace HqCourseArchDetail
 			}
 
 			// Tier 1: Tall reeds right in the water margin (also tucked between rocky points)
-			const int32 NReeds = StochasticCount(ReedRate * SegLen * (RockPatch > RockThresh ? 0.45f : 1.15f), Rng);
+			const float Colony = Hole.IsReferenceStand() ? 0.16f + 1.45f * FMath::SmoothStep(-0.25f, 0.22f, Noise(P.X, P.Y, 6.f, 7.f)) : 1.f;
+			const int32 NReeds = StochasticCount(ReedRate * Colony * SegLen * (RockPatch > RockThresh ? 0.45f : 1.15f), Rng);
 			for (int32 K = 0; K < NReeds; ++K)
 			{
 				const float T = Rng.FRand();

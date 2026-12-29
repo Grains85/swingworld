@@ -620,6 +620,15 @@ baseR = lerp(baseR, 0.88, isCartoonN * 0.90);
     nrm = normalize(nrm + float3(g.y, -g.x, 0.0) * 0.55 * m);
     #undef SW_N
     }
+if (ReferenceTurf > 0.5)
+{
+    // Match the albedo's 85 mm rake pitch. Fade before the grooves alias.
+    float2 rakeUV = float2(xz.x + 0.14 * sin(xz.y * 1.8), xz.y);
+    float phase = 74.0 * rakeUV.x;
+    float slope = 0.12 * cos(phase) * (1.0 - smoothstep(0.75, 2.8, fwidth(phase)));
+    float2 grad = slope * float2(1.0, 0.252 * cos(xz.y * 1.8));
+    nrm = normalize(nrm + wSand * float3(grad.y, -grad.x, 0.0));
+}
 return float4(nrm, baseR);
 """
 
@@ -699,7 +708,7 @@ def ground(tex, parkland=False):
     up = {"Up": (node(m, unreal.MaterialExpressionVertexNormalWS, -900, 320), "")}
     plug(code(m, GROUND_COLOUR, {**base, **colours, **up, "ReferenceTurf": (node(m, unreal.MaterialExpressionConstant, -900, 340, r=float(parkland)), "")}, 3, -200), P.MP_BASE_COLOR)
     frequency = node(m, unreal.MaterialExpressionConstant, -900, 620, r=0.78 if parkland else 0.58)
-    nr = code(m, GROUND_NR, {**base, **bumps, **up, "StripeFrequency": (frequency, "")}, 4, 140)
+    nr = code(m, GROUND_NR, {**base, **bumps, **up, "StripeFrequency": (frequency, ""), "ReferenceTurf": (node(m, unreal.MaterialExpressionConstant, -900, 680, r=float(parkland)), "")}, 4, 140)
     plug(code(m, "return NR.xyz;", {"NR": (nr, "")}, 3, 100), P.MP_NORMAL)
     plug(code(m, "return NR.w;", {"NR": (nr, "")}, 1, 260), P.MP_ROUGHNESS)
     ao_in = {"Map": base["Map"], "SurfaceA": base["SurfaceA"], "SurfaceB": base["SurfaceB"], "Metres": base["Metres"], "Autumn": base["Autumn"], "CanopyRelief": base["CanopyRelief"], "CanopyOn": base["CanopyOn"]}
