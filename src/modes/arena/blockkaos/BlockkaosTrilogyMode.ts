@@ -255,9 +255,15 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.spec.voxels.reduce((acc, v) => acc + ((v.flags & VOXEL_FLAG_DESTRUCTIBLE) ? 1 : 0), 0),
     );
 
-    // Apply vivid gradient sky & atmospheric depth fog for this stage
-    this.scene.background = new THREE.Color(this.spec.skyTopHex).lerp(new THREE.Color(this.spec.skyHorizonHex), 0.42);
-    this.scene.fog = new THREE.Fog(this.spec.fogHex, this.spec.worldBuilt ? 125 : 150, this.spec.worldBuilt ? 460 : 440);
+    // Apply vivid gradient sky & atmospheric depth fog for this stage (zero terrestrial fog in Space, rich blue depth in Sky Islands)
+    const isSpaceStage = this.spec.stageId === "bomb-18-500-tnt-globe";
+    const isSkyStage = this.spec.stageId === "bomb-09-sky-islands";
+    this.scene.background = new THREE.Color(this.spec.skyTopHex).lerp(new THREE.Color(this.spec.skyHorizonHex), isSpaceStage ? 0.15 : 0.35);
+    this.scene.fog = isSpaceStage
+      ? new THREE.Fog(0x030619, 420, 1150)
+      : isSkyStage
+        ? new THREE.Fog(0x2878c8, 195, 620)
+        : new THREE.Fog(this.spec.fogHex, this.spec.worldBuilt ? 185 : 165, this.spec.worldBuilt ? 560 : 480);
     this.updateSkyDome(this.spec.skyTopHex, this.spec.skyHorizonHex);
 
     this.rebuildWebMeshes();

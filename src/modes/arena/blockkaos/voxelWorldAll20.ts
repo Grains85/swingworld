@@ -230,21 +230,21 @@ export function getBombWorldSky(id: string): WorldSkyPreset {
     case "bomb-03-domino-towers": return { biome: "coastal-harbour", skyTopHex: 0x0e6ee4, skyHorizonHex: 0xaee6ff, fogHex: 0xa6def8 };
     case "bomb-04-village-square": return { biome: "golden-countryside", skyTopHex: 0x187ae8, skyHorizonHex: 0xc6eeff, fogHex: 0xb8e4f8 };
     case "bomb-05-tnt-pyramid": return { biome: "nile-oasis", skyTopHex: 0x1882e8, skyHorizonHex: 0xffe4b4, fogHex: 0xf4d6a8 };
-    case "bomb-06-wrecking-castle": return { biome: "emerald-highlands", skyTopHex: 0x1470de, skyHorizonHex: 0xb4e2ff, fogHex: 0xa4d6f4 };
-    case "bomb-07-crystal-cavern": return { biome: "crystal-canyon", skyTopHex: 0x2662dc, skyHorizonHex: 0xd0d8ff, fogHex: 0xbec8f4 };
+    case "bomb-06-wrecking-castle": return { biome: "emerald-highlands", skyTopHex: 0x0e5ec8, skyHorizonHex: 0x58b0e8, fogHex: 0x62aedc };
+    case "bomb-07-crystal-cavern": return { biome: "crystal-canyon", skyTopHex: 0x1a1244, skyHorizonHex: 0x463088, fogHex: 0x362472 };
     case "bomb-08-waterfall-dam": return { biome: "granite-gorge", skyTopHex: 0x1270de, skyHorizonHex: 0xb4e4ff, fogHex: 0xa6d8f5 };
-    case "bomb-09-sky-islands": return { biome: "aether-archipelago", skyTopHex: 0x0c6ce8, skyHorizonHex: 0xbceeff, fogHex: 0xb2e6ff };
-    case "bomb-10-downtown": return { biome: "metropolis-park", skyTopHex: 0x1678e8, skyHorizonHex: 0xbce8ff, fogHex: 0xb2e0f8 };
-    case "bomb-11-glacier-citadel": return { biome: "arctic-fjord", skyTopHex: 0x1872e4, skyHorizonHex: 0xd2f0ff, fogHex: 0xc2e6fa };
+    case "bomb-09-sky-islands": return { biome: "aether-archipelago", skyTopHex: 0x0848b4, skyHorizonHex: 0x2482d4, fogHex: 0x1c6cc0 };
+    case "bomb-10-downtown": return { biome: "metropolis-park", skyTopHex: 0x1064d4, skyHorizonHex: 0x7ac4f4, fogHex: 0x6ab4e8 };
+    case "bomb-11-glacier-citadel": return { biome: "arctic-fjord", skyTopHex: 0x0e54b8, skyHorizonHex: 0x6cb8e8, fogHex: 0x5aa4da };
     case "bomb-12-cathedral": return { biome: "autumn-maple-valley", skyTopHex: 0x1a74e2, skyHorizonHex: 0xffe0b8, fogHex: 0xf0d2ae };
     case "bomb-13-obsidian-base": return { biome: "volcanic-caldera", skyTopHex: 0x2660c8, skyHorizonHex: 0xffc088, fogHex: 0xf2b086 };
-    case "bomb-14-wrecking-fortress": return { biome: "iron-siege-pass", skyTopHex: 0x1c6cd8, skyHorizonHex: 0xc8e4ff, fogHex: 0xb8d8f2 };
+    case "bomb-14-wrecking-fortress": return { biome: "iron-siege-pass", skyTopHex: 0x164ea0, skyHorizonHex: 0x4e86be, fogHex: 0x487ca8 };
     case "bomb-15-gunpowder-canyon": return { biome: "red-rock-mesa", skyTopHex: 0x1c7ee6, skyHorizonHex: 0xffd4a8, fogHex: 0xf2c298 };
     case "bomb-16-colosseum": return { biome: "mediterranean-cypress", skyTopHex: 0x0f72ea, skyHorizonHex: 0xbceaff, fogHex: 0xb4e0f8 };
     case "bomb-19-windmill": return { biome: "tulip-polder", skyTopHex: 0x147ae8, skyHorizonHex: 0xc2eeff, fogHex: 0xb6e4fa };
     case "bomb-20-pirate-ship": return { biome: "tropical-cove", skyTopHex: 0x0878ea, skyHorizonHex: 0x9ef0ff, fogHex: 0x98e8f8 };
     case "bomb-17-500-mobs": return { biome: "festival-stadium", skyTopHex: 0x1478ec, skyHorizonHex: 0xbceaff, fogHex: 0xb2e2fa };
-    case "bomb-18-500-tnt-globe": return { biome: "cosmic-observatory", skyTopHex: 0x030718, skyHorizonHex: 0x102254, fogHex: 0x091436 };
+    case "bomb-18-500-tnt-globe": return { biome: "cosmic-observatory", skyTopHex: 0x020414, skyHorizonHex: 0x081034, fogHex: 0x030619 };
     default: return { biome: "alpine-clearing", skyTopHex: 0x147ae8, skyHorizonHex: 0xb8e8ff, fogHex: 0xaadcf8 };
   }
 }
@@ -410,28 +410,29 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
 
     case "bomb-06-wrecking-castle": {
       addTee(b, VoxelMat.COBBLE, VoxelMat.TIMBER_DARK);
-      // TEE ACROSS WIDE HIGHLAND LOCH: open shimmering sapphire lake spanning left-to-right with narrow off-centre stone bridge!
+      // CURVED HIGHLAND MOAT & ROCKY DEFENSIVE ISLETS: irregular rocky bluff at tee, wide curved sapphire loch with offset rocky islets & angled drawbridge!
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        if (z > -10 && Math.abs(x) < 16) return 0; // grassy tee headland
-        if (z <= -48 && Math.abs(x) < 30) return 0; // castle island plateau
-        const bridgeX = -4 + Math.sin(z * 0.08) * 3.5;
-        if (z <= -10 && z > -48 && Math.abs(x - bridgeX) < 3.4) return 0.2;
-        if (z <= -10 && z > -56) return -2.0; // WIDE OPEN HIGHLAND LOCH!
-        return (fbm2D(x * 0.04, z * 0.04, 601, 3) - 0.4) * 5.0;
+        if (Math.hypot(x / 13, (z + 1) / 10) < 1.0) return 0; // irregular rocky tee promontory
+        if (Math.hypot(x / 30, (z + 68) / 22) < 1.0) return 0; // curved castle island
+        const isletL = Math.hypot((x + 22) / 9, (z + 28) / 8);
+        const isletR = Math.hypot((x - 24) / 10, (z + 36) / 9);
+        if (isletL < 1.0) return 1.5 + (1 - isletL) * 2.5;
+        if (isletR < 1.0) return 1.2 + (1 - isletR) * 3.0;
+        const bridgeX = 7 + (z + 28) * 0.28; // diagonal angled timber drawbridge off to right!
+        if (z <= -9 && z >= -48 && Math.abs(x - bridgeX) < 2.6) return 0.6;
+        if (x < -30 || x > 31) return Math.min(18, Math.pow((Math.abs(x) - 30) / 12, 1.2) * 14) + (fbm2D(x * 0.06, z * 0.06, 601, 3) - 0.4) * 3.0;
+        return -2.2; // wide shimmering curved castle loch!
       }, (x, y, z) => {
-        if (y < -0.8) return { hex: 0x167cb8, matFlags: CHUNK_MAT_WATER, vary: 8 };
-        const bridgeX = -4 + Math.sin(z * 0.08) * 3.5;
-        if (z <= -10 && z > -48 && Math.abs(x - bridgeX) < 3.4) return { hex: 0x9aa0a8, vary: 10 };
+        if (y < -0.8) return { hex: 0x0f6ca8, matFlags: CHUNK_MAT_WATER, vary: 8 };
+        const bridgeX = 7 + (z + 28) * 0.28;
+        if (z <= -9 && z >= -48 && Math.abs(x - bridgeX) < 2.6) return { hex: 0x7c502c, vary: 10 };
+        if (y > 8) return { hex: 0x626c78, vary: 12 };
         const n = fbm2D(x * 0.08, z * 0.08, 613, 2);
-        return { hex: n > 0.52 ? 0x58b83c : 0x3e9036, vary: 14 };
+        return { hex: n > 0.52 ? 0x52b238 : 0x3a8832, vary: 14 };
       });
-      for (const [bx, bz, col] of [[-13, -12, 0xd83630], [13, -12, 0x2668dc], [-13, -24, 0xf2b828], [13, -24, 0xd83630]] as const) {
-        stampBanner(near, bx, 0, bz, col);
-      }
-      near.fillWorldBox(-26, 0, -22, -20, 4.5, -16, 0xeee4d0, CHUNK_MAT_OPAQUE, 8, 2);
-      near.fillWorldBox(-26.5, 4.5, -22.5, -19.5, 6.5, -15.5, 0xd83630, CHUNK_MAT_OPAQUE, 8, 3);
-      for (const [tx, tz] of [[-32, -16], [-34, -44], [-30, -68], [28, -18], [34, -46], [30, -70]] as const) {
-        stampConifer(near, tx, 8, tz, 12, 0x1e6038, 620 + tx);
+      // Lush highland conifers on the rocky islets & flanking shores (NO unfinished boxes or giant roadside markers!)
+      for (const [tx, ty, tz] of [[-22, 3, -28], [24, 3, -36], [-33, 6, -18], [-35, 8, -46], [-31, 6, -70], [32, 6, -20], [35, 8, -48], [31, 6, -70]] as const) {
+        stampConifer(near, tx, ty, tz, 12, 0x1e6038, 620 + tx + tz);
       }
       stampFarMountainChain(far, 78, -280, 126, 0x3a7c44, 0x687e98, 0xf4f8ff, 0xa2d4f4, 606);
       stampClouds(far, [[-155, 98, -320, 44, 20], [30, 110, -370, 52, 22], [190, 94, -290, 38, 18]]);
@@ -467,61 +468,74 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       near.fillWorldBox(-10, -2.5, -10, 10, 0.0, 9, 0x4eb834, CHUNK_MAT_OPAQUE, 14, 5);
       near.fillWorldBox(-7.5, -7.5, -7.5, 7.5, -2.5, 6.5, 0x7e6850, CHUNK_MAT_OPAQUE, 12, 3);
       near.fillWorldBox(-4.0, -13.0, -4.0, 4.0, -7.5, 3.5, 0x645648, CHUNK_MAT_OPAQUE, 10, 2);
-      // Staggered multi-elevation floating islands with deep atmospheric separation & waterfalls!
+      // 14+ multi-elevation floating islands across 4 distinct depth bands with tapered rocky undersides, hanging vines & cascading waterfalls into the blue abyss!
       for (const [ix, iy, iz, ir, topCol] of [
-        [-28, -3, -26, 7.5, 0x52bc38],
-        [30, 6, -38, 9.0, 0x44ae32],
-        [-34, 15, -66, 11.0, 0x64c640],
-        [36, 22, -82, 11.0, 0x4cb638],
+        [-22, -8, -20, 6.5, 0x4ab434],
+        [25, -5, -24, 7.0, 0x56c03a],
+        [-32, 4, -40, 8.5, 0x60c63e],
+        [34, 9, -46, 9.5, 0x48b034],
+        [-16, -12, -46, 6.0, 0x3ea432],
+        [18, -10, -54, 6.5, 0x4cb638],
+        [-36, 18, -74, 10.5, 0x64c842],
+        [38, 22, -82, 11.0, 0x4eb838],
       ] as const) {
-        near.fillWorldBox(ix - ir, iy, iz - ir, ix + ir, iy + 2.8, iz + ir, topCol, CHUNK_MAT_OPAQUE, 14, 5);
-        near.fillWorldBox(ix - ir * 0.72, iy - 6.5, iz - ir * 0.72, ix + ir * 0.72, iy, iz + ir * 0.72, 0x7c6a58, CHUNK_MAT_OPAQUE, 12, 3);
-        near.fillWorldBox(ix - ir * 0.36, iy - 13.5, iz - ir * 0.36, ix + ir * 0.36, iy - 6.5, iz + ir * 0.36, 0x5e544a, CHUNK_MAT_OPAQUE, 10, 2);
-        near.fillWorldBox(ix - 1.3, iy - 22, iz + ir * 0.65, ix + 1.3, iy + 1.8, iz + ir * 0.9, 0x1eb4f0, CHUNK_MAT_WATER, 6, 2);
-        stampDeciduous(near, ix, iy + 2.8, iz, 8.0, 0x6c4424, 0x76d642, 0x4aa42e, 900 + ix);
+        near.fillWorldBox(ix - ir, iy, iz - ir, ix + ir, iy + 2.6, iz + ir, topCol, CHUNK_MAT_OPAQUE, 14, 5);
+        near.fillWorldBox(ix - ir * 0.80, iy - 3.5, iz - ir * 0.80, ix + ir * 0.80, iy, iz + ir * 0.80, 0x7e5432, CHUNK_MAT_OPAQUE, 12, 3);
+        near.fillWorldBox(ix - ir * 0.60, iy - 7.5, iz - ir * 0.60, ix + ir * 0.60, iy - 3.5, iz + ir * 0.60, 0x5c687e, CHUNK_MAT_OPAQUE, 12, 2);
+        near.fillWorldBox(ix - ir * 0.38, iy - 12.0, iz - ir * 0.38, ix + ir * 0.38, iy - 7.5, iz + ir * 0.38, 0x4b566c, CHUNK_MAT_OPAQUE, 10, 2);
+        near.fillWorldBox(ix - ir * 0.18, iy - 16.5, iz - ir * 0.18, ix + ir * 0.18, iy - 12.0, iz + ir * 0.18, 0x3b4458, CHUNK_MAT_OPAQUE, 8, 2);
+        // Hanging emerald vines
+        near.fillWorldBox(ix - ir * 0.9, iy - 6.0, iz + ir * 0.85, ix - ir * 0.8, iy + 0.5, iz + ir * 0.95, 0x369e34, CHUNK_MAT_FOLIAGE, 8, 2);
+        near.fillWorldBox(ix + ir * 0.8, iy - 5.0, iz + ir * 0.85, ix + ir * 0.9, iy + 0.5, iz + ir * 0.95, 0x369e34, CHUNK_MAT_FOLIAGE, 8, 2);
+        near.fillWorldBox(ix - 1.3, iy - 28, iz + ir * 0.65, ix + 1.3, iy + 1.6, iz + ir * 0.9, 0x16b0f0, CHUNK_MAT_WATER, 6, 2);
+        stampDeciduous(near, ix, iy + 2.6, iz, 7.5, 0x6c4424, 0x72d440, 0x449e2c, 900 + ix);
       }
-      // Deep sky-blue shaded lower cloud sea FAR BELOW (zero projector whiteout!)
+      // Deep atmospheric sky archipelago (6 grand distant floating islands + deep blue lower cloud wisps FAR below!)
+      for (const [fx, fy, fz, fr] of [
+        [-135, 16, -185, 24], [125, 28, -205, 28], [-65, -24, -220, 26],
+        [75, -18, -235, 24], [-110, 56, -290, 34], [95, 66, -310, 36], [0, 44, -360, 42],
+      ] as const) {
+        far.fillWorldBox(fx - fr, fy, fz - fr * 0.6, fx + fr, fy + 9, fz + fr * 0.6, 0x48ae46, CHUNK_MAT_OPAQUE, 10, 3);
+        far.fillWorldBox(fx - fr * 0.62, fy - 24, fz - fr * 0.4, fx + fr * 0.62, fy, fz + fr * 0.4, 0x586a88, CHUNK_MAT_OPAQUE, 10, 2);
+        far.fillWorldBox(fx - 4, fy - 62, fz + fr * 0.5, fx + 4, fy + 6, fz + fr * 0.65, 0x22b8f6, CHUNK_MAT_WATER, 6, 2);
+      }
       stampClouds(far, [
-        [-190, -48, -190, 95, 58], [0, -56, -240, 125, 72], [190, -44, -190, 95, 58],
-        [-155, 98, -320, 48, 22], [115, 108, -350, 52, 22],
-      ], 0x8cc8f4, 0x5498d8);
-      for (const [fx, fy, fz, fr] of [[-115, 34, -220, 26], [105, 56, -260, 32], [-18, 72, -330, 38]] as const) {
-        far.fillWorldBox(fx - fr, fy, fz - fr * 0.6, fx + fr, fy + 10, fz + fr * 0.6, 0x4eb44a, CHUNK_MAT_OPAQUE, 10, 3);
-        far.fillWorldBox(fx - fr * 0.62, fy - 22, fz - fr * 0.4, fx + fr * 0.62, fy, fz + fr * 0.4, 0x6e7c94, CHUNK_MAT_OPAQUE, 10, 2);
-        far.fillWorldBox(fx - 4, fy - 52, fz + fr * 0.5, fx + 4, fy + 6, fz + fr * 0.65, 0x2ec0f8, CHUNK_MAT_WATER, 6, 2);
-      }
+        [-165, 102, -330, 48, 20], [130, 112, -360, 52, 20],
+      ], 0x9cd4f8, 0x5ea2e0);
       break;
     }
 
     case "bomb-10-downtown": {
       addTee(b, VoxelMat.GRANITE_LIGHT, VoxelMat.METAL_DARK);
-      // WATERFRONT PARK & DARK-SLATE METROPOLIS ESPLANADE: open sapphire bay across ENTIRE LEFT (x < -10), lush emerald park & rich charcoal-slate promenade (ZERO white glare!)
+      // DIAGONAL WATERFRONT CANAL & STEPPED URBAN PARK: diagonal sapphire canal cutting right across the foreground-left to mid-right, arched footbridge, emerald park & slate plaza!
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        const bayEdge = -10 + Math.sin(z * 0.06) * 4.5;
-        if (x < bayEdge && z < -8 && z > -54) return -1.8;
+        if (Math.hypot(x / 10, z / 8) < 1.0) return 0; // tee terrace
+        if (z < -48) return 0; // financial district foundation
+        const canalCenter = -18 + (-z - 10) * 0.95; // diagonal canal sweeping across the foreground!
+        const onBridge = Math.abs(x + 2) < 4.0 && z < -18 && z > -34;
+        if (!onBridge && Math.abs(x - canalCenter) < 6.5 && z < -10 && z > -48) return -2.2;
+        if (x > 20) return 1.8; // stepped upper park terrace on right!
+        if (x < -22) return 1.4; // stepped waterfront promenade on left!
         return 0;
       }, (x, y, z) => {
-        if (y < -0.5) return { hex: 0x1278be, matFlags: CHUNK_MAT_WATER, vary: 8 };
-        if (x > 16) return { hex: 0x48a832, vary: 14 };
-        return { hex: (Math.floor(x / 3) + Math.floor(z / 3)) % 2 === 0 ? 0x5e6674 : 0x505866, vary: 6 };
+        if (y < -0.7) return { hex: 0x0e6eb8, matFlags: CHUNK_MAT_WATER, vary: 8 };
+        if (x > 18 || x < -22) return { hex: 0x48aa34, vary: 14 };
+        return { hex: (Math.floor(x / 3) + Math.floor(z / 3)) % 2 === 0 ? 0x505c6e : 0x424d5e, vary: 6 };
       });
-      for (let z = -12; z >= -52; z -= 12) {
-        stampDeciduous(near, -22, 0, z, 9.0, 0x6c4828, 0x72cc3e, 0x4ca232, 1000 + z);
-        stampDeciduous(near, 22, 0, z, 9.0, 0x6c4828, 0x72cc3e, 0x4ca232, 1050 + z);
-        for (const sx of [-14, 14]) {
-          near.fillWorldBox(sx - 0.25, 0, z - 0.25, sx + 0.25, 5.5, z + 0.25, 0x3b424e, CHUNK_MAT_OPAQUE, 4, 1);
-          near.fillWorldBox(sx - 0.5, 5.5, z - 0.5, sx + 0.5, 6.3, z + 0.5, 0xffe47a, CHUNK_MAT_EMISSIVE, 4, 2);
-        }
+      // Asymmetric urban park trees & colourful waterfront kiosks (NO symmetric lane of streetlamps!)
+      for (const [tx, tz, th] of [[-28, -14, 9.5], [-34, -36, 11], [26, -16, 9.5], [32, -32, 10.5], [22, -46, 9.0]] as const) {
+        stampDeciduous(near, tx, 1.5, tz, th, 0x6c4828, 0x64c238, 0x40942c, 1000 + tx + tz);
       }
-      near.fillWorldBox(-18.5, 0, -18, -15.5, 1.5, -13, 0xf8c828, CHUNK_MAT_OPAQUE, 6, 2);
-      near.fillWorldBox(-18.2, 1.5, -17, -15.8, 2.5, -14.5, 0x98d8f8, CHUNK_MAT_OPAQUE, 4, 1);
-      for (let i = 0; i < 11; i++) {
-        const sx = -165 + i * 33;
-        const sh = 42 + ((i * 29) % 58);
-        const col = i % 3 === 0 ? 0xa8c2dc : i % 3 === 1 ? 0xc2d4e8 : 0x90aec8;
-        far.fillWorldBox(sx - 11, 0, -245, sx + 11, sh, -225, col, CHUNK_MAT_OPAQUE, 8, 2);
+      // Wide shimmering sapphire bay behind the city + 3 distinct depth layers of dark-navy & steel metropolis skyline (ZERO grey perimeter wall!)
+      far.fillWorldBox(-340, -6, -380, 340, -1, -86, 0x0e6eb8, CHUNK_MAT_WATER, 8, 2);
+      for (let i = 0; i < 24; i++) {
+        const sx = -230 + i * 20;
+        const depthBand = i % 3;
+        const sz = depthBand === 0 ? -165 : depthBand === 1 ? -225 : -295;
+        const sh = (depthBand === 0 ? 44 : depthBand === 1 ? 66 : 84) + ((i * 23) % 38);
+        const col = depthBand === 0 ? 0x365878 : depthBand === 1 ? 0x48729a : 0x6290b8;
+        far.fillWorldBox(sx - 9, 0, sz - 10, sx + 9, sh, sz + 10, col, CHUNK_MAT_OPAQUE, 8, 2);
       }
-      stampFarMountainChain(far, 120, -350, 115, 0x5c8ab4, 0x7ea2c6, 0xf2f8ff, 0xaad8f6, 1010);
       stampClouds(far, [[-140, 104, -330, 46, 20], [60, 114, -370, 52, 22], [200, 98, -290, 38, 18]]);
       break;
     }
@@ -589,33 +603,34 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
 
     case "bomb-14-wrecking-fortress": {
       addTee(b, VoxelMat.STONE_DARK, VoxelMat.METAL_DARK);
-      // OPEN RUGGED SIEGE PLAIN & IRON CRAG: wide sunlit battlefield with open valley on LEFT and craggy volcanic ridge rising ONLY on far right!
+      // DEEP DARK-BLUE RAVINE & OFFSET STONE VIADUCT: solid terraced dark-basalt ravine & open mountain pass (NO floating crust wedges!)
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        if (Math.abs(x) < 14 || z > -8) return 0;
-        if (x > 22) return Math.min(18, Math.pow((x - 22) / 14, 1.25) * 12) + (fbm2D(x * 0.06, z * 0.06, 1401, 3) - 0.5) * 3.0;
-        return (fbm2D(x * 0.04, z * 0.04, 1409, 2) - 0.55) * 3.5;
+        if (Math.hypot(x / 11, z / 9) < 1.0) return 0; // tee cliff overlook
+        if (z <= -34) return (Math.abs(x) > 30 ? Math.min(14, (Math.abs(x) - 30) * 0.75) : 0);
+        const bridgeX = -4 + (z + 22) * 0.22; // offset diagonal stone viaduct!
+        if (z <= -8 && z > -34 && Math.abs(x - bridgeX) < 3.2) return 0.2;
+        if (z <= -8 && z > -34) return -2.2; // solid deep sapphire-blue ravine river!
+        return (fbm2D(x * 0.04, z * 0.04, 1409, 2) - 0.45) * 2.5;
       }, (x, y, z) => {
-        if (Math.abs(x) < 11 && z > -44) return { hex: 0x787c86, vary: 10 };
-        return { hex: y > 9 ? 0x985e44 : y > 3 ? 0x686e7a : 0x5a7e3e, vary: 14 };
+        if (y < -0.9) return { hex: 0x144e82, matFlags: CHUNK_MAT_WATER, vary: 8 };
+        const bridgeX = -4 + (z + 22) * 0.22;
+        if (z <= -8 && z > -34 && Math.abs(x - bridgeX) < 3.2) return { hex: 0x6e7684, vary: 10 };
+        return { hex: y > 7 ? 0x444e60 : y > 2 ? 0x5a6476 : 0x467a36, vary: 14 };
       });
-      near.fillWorldBox(-22, 0, -24, -16, 1.5, -18, 0x784a26, CHUNK_MAT_OPAQUE, 8, 3);
-      near.fillWorldBox(-20, 1.5, -22, -18, 9.0, -20, 0x623b1c, CHUNK_MAT_OPAQUE, 8, 3);
-      near.fillWorldBox(-19.5, 8.0, -25, -18.5, 9.2, -14, 0x986436, CHUNK_MAT_OPAQUE, 8, 3);
-      // Siege battering ram, broken defensive stone ramparts, rubble & flaming iron braziers!
-      near.fillWorldBox(15, 0, -22, 22, 2.8, -16, 0x6e4220, CHUNK_MAT_OPAQUE, 8, 3);
-      near.fillWorldBox(14, 2.8, -22.5, 23, 4.6, -15.5, 0x8c562c, CHUNK_MAT_OPAQUE, 8, 3);
-      for (const [rx, rz] of [[-13, -14], [-15, -34], [13, -32], [15, -46]] as const) {
-        near.fillWorldBox(rx - 1.6, 0, rz - 1.4, rx + 1.6, 2.4, rz + 1.4, 0x686e7a, CHUNK_MAT_OPAQUE, 10, 2);
-        near.fillWorldBox(rx - 0.8, 2.4, rz - 0.8, rx + 0.8, 3.4, rz + 0.8, 0xff8c24, CHUNK_MAT_EMISSIVE, 6, 3);
+      // Continuous dark volcanic basalt wings sealing EVERY world boundary (ZERO white edge gaps!) + glowing orange lava fissures!
+      far.fillWorldBox(-260, -8, -120, -40, 14, 15, 0x35405a, CHUNK_MAT_OPAQUE, 12, 3);
+      far.fillWorldBox(40, -8, -120, 260, 14, 15, 0x35405a, CHUNK_MAT_OPAQUE, 12, 3);
+      near.fillWorldBox(-38, -2.0, -34, -26, -1.3, -10, 0xff6018, CHUNK_MAT_EMISSIVE, 6, 2);
+      near.fillWorldBox(26, -2.0, -34, 38, -1.3, -10, 0xff6018, CHUNK_MAT_EMISSIVE, 6, 2);
+      // Monumental obsidian fire braziers flanking the broken volcanic causeway + dark conifers for massive scale!
+      for (const [rx, rz] of [[-12, -16], [10, -16], [-16, -38], [16, -38]] as const) {
+        near.fillWorldBox(rx - 1.3, 0, rz - 1.3, rx + 1.3, 2.8, rz + 1.3, 0x202a41, CHUNK_MAT_OPAQUE, 8, 2);
+        near.fillWorldBox(rx - 0.8, 2.8, rz - 0.8, rx + 0.8, 3.8, rz + 0.8, 0xff6e1a, CHUNK_MAT_EMISSIVE, 6, 2);
       }
-      // Monumental fortified stone citadel crown rising dramatically behind the 9 siege walls!
-      near.fillWorldBox(-26, 0, -90, 26, 28, -84, 0x5c6270, CHUNK_MAT_OPAQUE, 10, 2);
-      near.fillWorldBox(-14, 28, -90, 14, 38, -84, 0x6c7280, CHUNK_MAT_OPAQUE, 10, 2);
-      for (const sx of [-24, -12, 0, 12, 24]) {
-        near.fillWorldBox(sx - 3, 28, -90, sx + 3, 33, -84, 0x4c5260, CHUNK_MAT_OPAQUE, 8, 2);
-        near.fillWorldBox(sx - 1.5, 33, -88, sx + 1.5, 35, -86, 0xff9828, CHUNK_MAT_EMISSIVE, 6, 2);
+      for (const [tx, tz] of [[-30, -48], [-35, -70], [30, -46], [35, -68]] as const) {
+        stampConifer(near, tx, 0, tz, 9.5, 0x1d4d32, 1440 + tx);
       }
-      stampFarMountainChain(far, -82, -280, 128, 0x6e5a56, 0x7c8698, 0xf2f6ff, 0xb8d8f2, 1414);
+      stampFarMountainChain(far, -85, -270, 136, 0x35405a, 0x4c5870, 0x70809a, 0x487ca8, 1414, 0x2a344a, false);
       stampClouds(far, [[-150, 98, -320, 44, 20], [50, 112, -365, 50, 22], [195, 94, -290, 38, 18]]);
       break;
     }
@@ -796,11 +811,14 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         const sr = i % 6 === 0 ? 4.5 : 2.5;
         far.fillWorldBox(sx - sr, sy - sr, sz - sr, sx + sr, sy + sr, sz + sr, sc, CHUNK_MAT_EMISSIVE, 2, 1);
       }
-      // Curved glowing blue-cyan planetary atmosphere horizon FAR BELOW!
-      for (let x = -280; x <= 280; x += 28) {
-        const curveY = -72 - (x * x) * 0.00055;
-        far.fillWorldBox(x - 16, curveY - 18, -320, x + 16, curveY, -170, 0x1664c8, CHUNK_MAT_OPAQUE, 10, 3);
-        far.fillWorldBox(x - 16, curveY, -320, x + 16, curveY + 6, -170, 0x48c8ff, CHUNK_MAT_EMISSIVE, 6, 2);
+      // Deep cosmic purple/cyan nebula clouds + distant asteroid belt (TRUE BLACK SPACE beneath the player — ZERO cyan floor!)
+      for (let i = 0; i < 28; i++) {
+        const a = (i / 28) * Math.PI * 2;
+        const ax = Math.cos(a) * (120 + (i % 4) * 35);
+        const ay = -24 + Math.sin(i * 1.7) * 48;
+        const az = -190 + Math.sin(a) * 60;
+        const ar = 6 + (i % 4) * 3;
+        far.fillWorldBox(ax - ar, ay - ar * 0.7, az - ar, ax + ar, ay + ar * 0.7, az + ar, i % 4 === 0 ? 0x5c3688 : 0x58627a, CHUNK_MAT_OPAQUE, 12, 3);
       }
       break;
     }

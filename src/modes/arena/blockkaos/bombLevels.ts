@@ -1,3 +1,16 @@
+import {
+  buildHeroColosseum,
+  buildHeroCrystalCavern,
+  buildHeroGiantTower,
+  buildHeroGlacierCitadel,
+  buildHeroGrandCathedral,
+  buildHeroGreatPyramid,
+  buildHeroHarbourFortress,
+  buildHeroMarketSquare,
+  buildHeroMedievalCastle,
+  buildHeroMetropolisSkyline,
+  buildHeroTropicalSkyline,
+} from "./bombHeroTargets";
 import type { VoxelChunkData } from "./voxelChunkMesher";
 import { buildRemainingBombWorld, getBombWorldSky } from "./voxelWorldAll20";
 // ============================================================================
@@ -191,70 +204,27 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
         break;
 
       case "bomb-02-wrecking-walls":
-        for (let w = 0; w < 5; w++) {
-          const mat = w % 2 === 0 ? VoxelMat.BRICK_RED : VoxelMat.SANDSTONE;
-          b.addDestructibleWall(0, 0, -48 - w * 11, 11, 7, 1.95, mat, 3, "wall-" + w);
-        }
-        targetPos = [0, 6, -68];
+        targetPos = buildHeroHarbourFortress(b);
         break;
 
       case "bomb-03-domino-towers":
-        for (let i = 0; i < 5; i++) {
-          const ox = i === 0 ? 0 : (i % 2 === 0 ? -1 : 1) * (i * 2.2);
-          b.addTower(ox, 0, -50 - i * 13, 4, 12 + i * 2, 1.95, i % 2 === 0 ? VoxelMat.GRANITE_LIGHT : VoxelMat.SLATE_BLUE, VoxelMat.WINDOW_GLOW, true, "domino-" + i);
-        }
-        targetPos = [0, 11, -50];
+        targetPos = buildHeroTropicalSkyline(b);
         break;
 
       case "bomb-04-village-square":
-        b.addCottage(-19, 0, -56, 2.2, VoxelMat.BRICK_RED);
-        b.addCottage(19, 0, -56, 2.2, VoxelMat.BANNER_BLUE);
-        b.addCottage(-16, 0, -78, 2.2, VoxelMat.BANNER_GOLD);
-        b.addCottage(16, 0, -78, 2.2, VoxelMat.BRICK_RED);
-        b.addTower(0, 0, -68, 5, 13, 2.0, VoxelMat.GRANITE_LIGHT, VoxelMat.GOLD, true, "steeple");
-        for (let i = 0; i < 12; i++) b.addMob(MobKind.VILLAGER, -18 + i * 3.3, 0, -46);
-        targetPos = [0, 11, -68];
+        targetPos = buildHeroMarketSquare(b);
         break;
 
-      case "bomb-05-tnt-pyramid": {
-        const tiers = 11;
-        for (let t = 0; t < tiers; t++) {
-          const w = (tiers - t) * 2 + 1;
-          const bs = 2.15;
-          const half = ((w - 1) * bs) * 0.5;
-          for (let ix = 0; ix < w; ix++) {
-            for (let iz = 0; iz < w; iz++) {
-              const edge = ix === 0 || ix === w - 1 || iz === 0 || iz === w - 1;
-              if (!edge && t < tiers - 2) continue;
-              const isGoldCap = t >= tiers - 2;
-              const isTnt = !isGoldCap && (ix + iz) % 2 === 0;
-              const mat = isGoldCap ? VoxelMat.GOLD : isTnt ? VoxelMat.TNT : VoxelMat.SANDSTONE;
-              b.add(-half + ix * bs, (t + 0.5) * bs, -76 - half + iz * bs, bs * 0.97, bs * 0.97, bs * 0.97, mat, VOXEL_FLAG_DESTRUCTIBLE | (isTnt ? VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW : 0), "pyr");
-            }
-          }
-        }
-        targetPos = [0, 12, -76];
+      case "bomb-05-tnt-pyramid":
+        targetPos = buildHeroGreatPyramid(b);
         break;
-      }
 
       case "bomb-06-wrecking-castle":
-        b.addDestructibleWall(0, 0, -52, 14, 7, 2.0, VoxelMat.COBBLE, 3, "outer");
-        b.addTower(-18, 0, -54, 4, 11, 2.0, VoxelMat.STONE, VoxelMat.BANNER_RED, true, "gate-l");
-        b.addTower(18, 0, -54, 4, 11, 2.0, VoxelMat.STONE, VoxelMat.BANNER_RED, true, "gate-r");
-        b.addTower(-14, 0, -70, 5, 13, 2.0, VoxelMat.GRANITE_LIGHT, VoxelMat.BANNER_BLUE, true, "tower-l");
-        b.addTower(14, 0, -70, 5, 13, 2.0, VoxelMat.GRANITE_LIGHT, VoxelMat.BANNER_BLUE, true, "tower-r");
-        b.addDestructibleWall(0, 0, -70, 10, 8, 2.0, VoxelMat.STONE, 2, "mid");
-        b.addTower(0, 0, -84, 6, 16, 2.1, VoxelMat.COBBLE, VoxelMat.GOLD, true, "keep");
-        targetPos = [0, 11, -68];
+        targetPos = buildHeroMedievalCastle(b);
         break;
 
       case "bomb-07-crystal-cavern":
-        b.addCaveArch(0, 0, -60, 44, 28, VoxelMat.STONE_DARK);
-        b.addCaveArch(0, 0, -84, 46, 30, VoxelMat.STONE_DARK);
-        for (let i = -2; i <= 2; i++) {
-          b.addTower(i * 9.5, 0, -72, 4, 11 + (i === 0 ? 4 : 0), 1.9, i % 2 === 0 ? VoxelMat.CRYSTAL_CYAN : VoxelMat.CRYSTAL_MAGENTA, VoxelMat.TNT, true, "crys");
-        }
-        targetPos = [0, 12, -72];
+        targetPos = buildHeroCrystalCavern(b);
         break;
 
       case "bomb-08-waterfall-dam":
@@ -264,20 +234,30 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
       case "bomb-09-sky-islands":
         for (let i = 0; i < 4; i++) {
           const ix = (i % 2 === 0 ? -1 : 1) * (i < 2 ? 14 : 7);
-          const iy = 8 + i * 5.0;
+          const iy = 3.5 + i * 3.2;
           const iz = -54 - i * 15;
-          b.add(ix, iy, iz, 16, 3.2, 16, VoxelMat.GRASS, VOXEL_FLAG_DESTRUCTIBLE);
-          b.addTower(ix, iy + 1.6, iz, 4, 8, 1.85, VoxelMat.PLANKS, VoxelMat.GOLD, true, "sky-" + i);
+          // Multi-tier floating emerald island with stepped rocky underside
+          b.add(ix, iy, iz, 17, 2.8, 17, VoxelMat.GRASS, VOXEL_FLAG_DESTRUCTIBLE, "sky-" + i);
+          b.add(ix, iy - 2.6, iz, 12, 2.8, 12, VoxelMat.COBBLE, VOXEL_FLAG_DESTRUCTIBLE, "sky-" + i);
+          b.add(ix, iy - 5.2, iz, 7, 2.8, 7, VoxelMat.STONE_DARK, VOXEL_FLAG_DESTRUCTIBLE, "sky-" + i);
+          // Stepped Golden Sun Temple shrine with arched portal & golden roof crown!
+          b.add(ix, iy + 2.2, iz, 10, 1.6, 10, VoxelMat.SANDSTONE, VOXEL_FLAG_DESTRUCTIBLE, "sky-" + i);
+          for (const [px, pz] of [[-3.4, -3.4], [3.4, -3.4], [-3.4, 3.4], [3.4, 3.4]] as const) {
+            b.add(ix + px, iy + 6.0, iz + pz, 1.8, 6.2, 1.8, VoxelMat.SANDSTONE, VOXEL_FLAG_DESTRUCTIBLE, "sky-" + i);
+          }
+          b.add(ix, iy + 5.0, iz, 2.4, 2.4, 2.4, VoxelMat.TNT_CORE, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW, "sky-" + i);
+          b.add(ix, iy + 9.6, iz, 11, 1.6, 11, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "sky-" + i);
+          b.add(ix, iy + 11.4, iz, 6.5, 1.8, 6.5, VoxelMat.BANNER_GOLD, VOXEL_FLAG_DESTRUCTIBLE, "sky-" + i);
         }
         // Glowing TNT fuse bridges linking island i to island i+1 (chain reaction across the sky).
         for (let i = 0; i < 3; i++) {
           const ax = (i % 2 === 0 ? -1 : 1) * (i < 2 ? 12 : 6);
-          const ay = 8 + i * 4.5;
-          const az = -56 - i * 14;
+          const ay = 3.5 + i * 3.2;
+          const az = -54 - i * 15;
           const j = i + 1;
-          const bx = (j % 2 === 0 ? -1 : 1) * (j < 2 ? 12 : 6);
-          const by = 8 + j * 4.5;
-          const bz = -56 - j * 14;
+          const bx = (j % 2 === 0 ? -1 : 1) * (j < 2 ? 14 : 7);
+          const by = 3.5 + j * 3.2;
+          const bz = -54 - j * 15;
           const steps = 5;
           for (let k = 1; k < steps; k++) {
             const t = k / steps;
@@ -288,29 +268,15 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
         break;
 
       case "bomb-10-downtown":
-        for (let r = 0; r < 2; r++) {
-          for (let c = -1; c <= 1; c++) {
-            const h = 14 + ((c + r + 3) % 3) * 4 + (r === 1 && c === 0 ? 3 : 0);
-            b.addTower(c * 15.5, 0, -60 - r * 19, 5, h, 1.95, (c + r) % 2 === 0 ? VoxelMat.SLATE_BLUE : VoxelMat.GRANITE_LIGHT, VoxelMat.WINDOW_GLOW, true, "sky");
-          }
-        }
-        targetPos = [0, 15, -60];
+        targetPos = buildHeroMetropolisSkyline(b);
         break;
 
       case "bomb-11-glacier-citadel":
-        b.addTower(0, 0, -76, 6, 17, 2.0, VoxelMat.ICE, VoxelMat.CRYSTAL_CYAN, true, "spire");
-        b.addTower(-16, 0, -66, 5, 13, 1.95, VoxelMat.SLATE_BLUE, VoxelMat.ICE, true, "spire");
-        b.addTower(16, 0, -66, 5, 13, 1.95, VoxelMat.SLATE_BLUE, VoxelMat.ICE, true, "spire");
-        b.addDestructibleWall(0, 0, -56, 13, 7, 1.95, VoxelMat.ICE, 3);
-        targetPos = [0, 15, -76];
+        targetPos = buildHeroGlacierCitadel(b);
         break;
 
       case "bomb-12-cathedral":
-        b.addTower(-14, 0, -68, 5, 17, 1.95, VoxelMat.GRANITE_LIGHT, VoxelMat.GOLD, true, "bell");
-        b.addTower(14, 0, -68, 5, 17, 1.95, VoxelMat.GRANITE_LIGHT, VoxelMat.GOLD, true, "bell");
-        b.addDestructibleWall(0, 0, -68, 9, 10, 2.0, VoxelMat.SANDSTONE, 3, "nave");
-        b.addTower(0, 0, -84, 6, 14, 2.0, VoxelMat.GRANITE_LIGHT, VoxelMat.CRYSTAL_MAGENTA, true, "apse");
-        targetPos = [0, 14, -68];
+        targetPos = buildHeroGrandCathedral(b);
         break;
 
       case "bomb-13-obsidian-base":
@@ -318,15 +284,7 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
         break;
 
       case "bomb-14-wrecking-fortress":
-        for (let w = 0; w < 9; w++) {
-          const mat = w % 3 === 0 ? VoxelMat.COBBLE : w % 3 === 1 ? VoxelMat.BRICK_RED : VoxelMat.SANDSTONE;
-          b.addDestructibleWall(0, 0, -44 - w * 7.2, 8 + Math.floor(w / 3), 6 + Math.floor(w / 2), 1.9, mat, 3, "layer-" + w);
-        }
-        // TRULY GIGANTIC Mega-Keep crowning the fortress!
-        b.addTower(0, 0, -108, 7, 22, 2.1, VoxelMat.STONE_DARK, VoxelMat.GOLD, true, "mega-keep");
-        b.addTower(-18, 0, -100, 5, 16, 2.0, VoxelMat.COBBLE, VoxelMat.BANNER_RED, true, "bastion-l");
-        b.addTower(18, 0, -100, 5, 16, 2.0, VoxelMat.COBBLE, VoxelMat.BANNER_RED, true, "bastion-r");
-        targetPos = [0, 12, -72];
+        targetPos = buildHeroGiantTower(b);
         break;
 
       case "bomb-15-gunpowder-canyon":
@@ -429,24 +387,9 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
       }
 
       case "bomb-16-colosseum":
-      default: {
-        const segs = 22;
-        const r = 24;
-        for (let i = 0; i < segs; i++) {
-          const a = (i / segs) * Math.PI * 2;
-          const cx = Math.cos(a) * r;
-          const cz = -76 + Math.sin(a) * r;
-          for (let y = 0; y < 9; y++) {
-            if (y % 2 === 1 && y < 7 && i % 2 === 1) continue; // Roman arched colonnade windows!
-            const isTnt = y === 2 && i % 2 === 0;
-            const mat = isTnt ? VoxelMat.TNT : y === 8 ? VoxelMat.GOLD : y % 3 === 0 ? VoxelMat.GRANITE_LIGHT : VoxelMat.SANDSTONE;
-            b.add(cx, 1.2 + y * 2.2, cz, 5.2, 2.15, 2.8, mat, VOXEL_FLAG_DESTRUCTIBLE | (isTnt ? VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW : 0), "col");
-          }
-        }
-        b.addTower(0, 0, -76, 5, 13, 1.95, VoxelMat.GOLD, VoxelMat.TNT, true, "center");
-        targetPos = [0, 12, -76];
+      default:
+        targetPos = buildHeroColosseum(b);
         break;
-      }
     }
   }
 
