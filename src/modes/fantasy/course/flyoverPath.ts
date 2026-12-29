@@ -382,9 +382,22 @@ function arcAt(pts: P3[], cum: number[], d: number): P3 {
   const s = Math.min(total, Math.max(0, d));
   let lo = 1, hi = cum.length - 1;
   while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < s) lo = m + 1; else hi = m; }
-  const a = cum[lo - 1], b = cum[lo];
-  const k = b > a ? (s - a) / (b - a) : 0;
-  return { x: lerp(pts[lo - 1].x, pts[lo].x, k), y: lerp(pts[lo - 1].y, pts[lo].y, k), z: lerp(pts[lo - 1].z, pts[lo].z, k) };
+  const i = lo - 1;
+  const a = cum[i], b = cum[lo];
+  const h = b - a;
+  const k = h > 0 ? (s - a) / h : 0;
+  const n = pts.length;
+  const P0 = pts[Math.max(0, i - 1)], P1 = pts[i], P2 = pts[lo], P3p = pts[Math.min(n - 1, lo + 1)];
+  // cubic Hermite with Catmull-Rom tangents (per unit arc), C1 across samples
+  const m1 = { x: (P2.x - P0.x) / 2, y: (P2.y - P0.y) / 2, z: (P2.z - P0.z) / 2 };
+  const m2 = { x: (P3p.x - P1.x) / 2, y: (P3p.y - P1.y) / 2, z: (P3p.z - P1.z) / 2 };
+  const k2 = k * k, k3 = k2 * k;
+  const h00 = 2 * k3 - 3 * k2 + 1, h10 = k3 - 2 * k2 + k, h01 = -2 * k3 + 3 * k2, h11 = k3 - k2;
+  return {
+    x: h00 * P1.x + h10 * m1.x + h01 * P2.x + h11 * m2.x,
+    y: h00 * P1.y + h10 * m1.y + h01 * P2.y + h11 * m2.y,
+    z: h00 * P1.z + h10 * m1.z + h01 * P2.z + h11 * m2.z,
+  };
 }
 
 /** Turn-rate limit (deg/s) for the view. */
@@ -434,7 +447,7 @@ function viewDirs(pos: V3[], pin: V3, d0: V3, endAtStart: boolean, holdFrom: num
  * Speed along the arc: limited by V_MAX, by lateral acceleration v^2 * curvature, and by
  * tangential acceleration. Starts and ends at rest with the acceleration easing in (jerk-limited).
  */
-type SpeedProf = { T: number; t: number[]; s: number[]; v: number[] };
+type SpeedProf = { T: number; t: number[]; s: number[]; v: number[]; m: number[] };
 
 function speedProfile(pts: P3[], cum: number[]): SpeedProf {
   const L = cum[cum.length - 1];
@@ -444,6 +457,7 @@ function speedProfile(pts: P3[], cum: number[]): SpeedProf {
   for (let i = 0; i <= N; i++) P.push(arcAt(pts, cum, i * ds));
   const v = new Array<number>(N + 1).fill(V_MAX);
   const A_LAT = 15;
+  let kmax = 0;
   for (let i = 2; i < N - 1; i++) {
     const a = P[i - 2], b = P[i], c = P[i + 2];
     const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
@@ -451,6 +465,7 @@ function speedProfile(pts: P3[], cum: number[]): SpeedProf {
     const lu = Math.hypot(ux, uy, uz) || 1, lw = Math.hypot(wx, wy, wz) || 1;
     const cosang = Math.min(1, Math.max(-1, (ux * wx + uy * wy + uz * wz) / (lu * lw)));
     const kappa = Math.acos(cosang) / ((lu + lw) / 2);
+    if (kappa > kmax) { kmax = kappa; (globalThis as any).ki = i; }
     if (kappa > 1e-6) v[i] = Math.min(v[i], Math.sqrt(A_LAT / kappa));
   }
   // spread low limits to neighbours so the limit itself changes gently
@@ -460,7 +475,7 @@ function speedProfile(pts: P3[], cum: number[]): SpeedProf {
   }
   v[0] = 0;
   v[N] = 0;
-  const A_T = 11;
+  const A_T = 8;
   for (let pass = 0; pass < 3; pass++) {
     for (let i = 1; i <= N; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] * v[i - 1] + 2 * A_T * ds));
     for (let i = N - 1; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * A_T * ds));
@@ -475,6 +490,7 @@ function speedProfile(pts: P3[], cum: number[]): SpeedProf {
   let T = t[N];
   const s: number[] = [];
   for (let i = 0; i <= N; i++) s.push(i * ds);
+  const s_ = s;
   // stretch to at least the minimum-jerk duration for the length, and scale time so the
   // start and end accelerate gently
   const Tmin = Math.max(4, Math.sqrt((PEAK_A * L) / A_MAX) * 0.6);
@@ -483,7 +499,23 @@ function speedProfile(pts: P3[], cum: number[]): SpeedProf {
     for (let i = 0; i <= N; i++) { t[i] *= k; v[i] /= k; }
     T = Tmin;
   }
-  return { T, t, s, v };
+  if (process.env.FLYDBG) { let q=''; for (let i=0;i<=N;i++){ const a=P[Math.max(0,i-2)], b=P[i], c=P[Math.min(N,i+2)]; const u=[b.x-a.x,b.y-a.y,b.z-a.z], w=[c.x-b.x,c.y-b.y,c.z-b.z]; const lu=Math.hypot(...u)||1, lw=Math.hypot(...w)||1; const k=Math.acos(Math.min(1,Math.max(-1,(u[0]*w[0]+u[1]*w[1]+u[2]*w[2])/(lu*lw))))/((lu+lw)/2); q+=`${s_[i].toFixed(0)}:${k.toFixed(3)} `; } console.log('kap', q); }
+  if (process.env.FLYDBG) console.log('vmid', v.slice(2, N-1).map(x=>x.toFixed(1)).join(' '));
+  if (process.env.FLYDBG) console.log('ki', (globalThis as any).ki, 'vi', v[(globalThis as any).ki].toFixed(2), 'kmax', kmax.toFixed(4), 'N', N, 'ds', ds.toFixed(3));
+  // monotone cubic (Fritsch-Carlson) tangents: smooth speed, no overshoot
+  const m = new Array<number>(N + 1).fill(0);
+  const dl: number[] = [];
+  for (let i = 0; i < N; i++) dl.push((s[i + 1] - s[i]) / Math.max(1e-9, t[i + 1] - t[i]));
+  for (let i = 1; i < N; i++) m[i] = dl[i - 1] * dl[i] <= 0 ? 0 : (dl[i - 1] + dl[i]) / 2;
+  m[0] = 0;
+  m[N] = 0;
+  for (let i = 0; i < N; i++) {
+    if (dl[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+    const a = m[i] / dl[i], b = m[i + 1] / dl[i];
+    const q = a * a + b * b;
+    if (q > 9) { const tau = 3 / Math.sqrt(q); m[i] = tau * a * dl[i]; m[i + 1] = tau * b * dl[i]; }
+  }
+  return { T, t, s, v, m };
 }
 
 /** Arc length at time, cubic Hermite between profile samples so speed is continuous. */
@@ -496,11 +528,10 @@ function profileAt(pr: SpeedProf, time: number): number {
   const i = lo - 1;
   const dt = t[i + 1] - t[i];
   const u = dt > 0 ? (time - t[i]) / dt : 0;
-  const h00 = 2 * u * u * u - 3 * u * u + 1;
-  const h10 = u * u * u - 2 * u * u + u;
-  const h01 = -2 * u * u * u + 3 * u * u;
-  const h11 = u * u * u - u * u;
-  return h00 * pr.s[i] + h10 * dt * pr.v[i] + h01 * pr.s[i + 1] + h11 * dt * pr.v[i + 1];
+  
+  const u2 = u * u, u3 = u2 * u;
+  const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+  return h00 * pr.s[i] + h10 * dt * pr.m[i] + h01 * pr.s[i + 1] + h11 * dt * pr.m[i + 1];
 }
 
 export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z: number }, holeLengthM: number): FlyoverPlan {
@@ -555,7 +586,7 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
     if (Math.hypot(ctrl[i].x - q.x, ctrl[i].y - q.y, ctrl[i].z - q.z) >= 12) thin.push(ctrl[i]);
   }
   thin.push(ctrl[ctrl.length - 1]);
-  const dense = catmullRom(thin, 16);
+  let dense = catmullRom(thin, 16);
   dense[0] = { ...S0 };
   // round off the corners between straight spline samples (a few passes, ends fixed)
   for (let pass = 0; pass < 40; pass++) {
@@ -566,11 +597,22 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
       dense[i].z = c[i].z + 0.5 * ((c[i - 1].z + c[i + 1].z) / 2 - c[i].z);
     }
   }
+  // resample the smooth curve at even steps of its own arc length, so the arc-length
+  // parameter advances at the geometric speed (no ripple inside each spline piece)
+  {
+    const c0 = arcCum(dense);
+    const total0 = c0[c0.length - 1];
+    const fine: P3[] = [];
+    const M = Math.max(200, Math.ceil(total0 / 0.1));
+    for (let i = 0; i <= M; i++) fine.push(arcAt(dense, c0, (total0 * i) / M));
+    dense = fine;
+  }
   const cum = arcCum(dense);
   const L = cum[cum.length - 1];
 
   // timing: arc-length speed profile, rest to rest, within speed, tangential and lateral acceleration limits
   const prof = speedProfile(dense, cum);
+  if (process.env.FLYDBG) { let l = ''; for (let i = 0; i < prof.v.length; i += 2) l += `${prof.s[i].toFixed(0)}:${prof.v[i].toFixed(1)} `; console.log(l); }
   const legS = prof.T;
   const holdS = 1.6;
   const flyHome = 2 * legS + holdS <= 25;
@@ -586,7 +628,7 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
     let d: number;
     if (t <= legS) d = profileAt(prof, t);
     else if (t <= legS + holdS) d = L;
-    else if (flyHome) d = L - profileAt(prof, t - legS - holdS);
+    else if (flyHome) { d = profileAt(prof, legS - (t - legS - holdS)); if (process.env.FLYDBG && i % 30 === 0) console.log('ret', i, t.toFixed(2), (t - legS - holdS).toFixed(2), d.toFixed(1), prof.T.toFixed(2), legS.toFixed(2)); }
     else d = L;
     const p = arcAt(dense, cum, d);
     pos.push([p.x, p.y, p.z]);
