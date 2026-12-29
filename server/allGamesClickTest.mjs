@@ -515,6 +515,10 @@ export async function measureGame(id, limit = GAMES[id] ?? 0.35) {
       ? surfacesUnderPixel(mode, px, py, b0v)
       : surfacesUnderPixel(mode, px, py, b0v);
     let surf = hits[0] ?? { sky: true };
+    if (id === "boss-battle") {
+      // Transient debris in front of the boss does not change what the player clicked.
+      surf = hits.find((h) => h.sky || !ignoredEffect(h.mesh)) ?? { sky: true };
+    }
     let decorative = null;
 
     if (id === "duck-pond" || id === "bubble-shooter") {

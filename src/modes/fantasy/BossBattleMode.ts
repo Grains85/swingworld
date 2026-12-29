@@ -567,6 +567,8 @@ export class BossBattleMode implements GameMode, HqSource {
     this.scene.add(this.envGroup);
     this.scene.add(this.bossRoot);
     this.scene.add(this.zonesGroup);
+    // debris and other short-lived effects are not surfaces to aim at
+    this.effectsGroup.userData.ignoreClick = true;
     this.scene.add(this.effectsGroup);
     this.scene.add(this.tracerGroup);
 
