@@ -1,3 +1,4 @@
+import { isKidsMode } from "../../core/playerProfile";
 import { batch, Impacts, type Impact } from "./Impacts";
 import * as THREE from "three";
 import { BombBlast } from "../shared/bombBlast";
@@ -58,6 +59,8 @@ function robotGeometry() {
   return mergeGeometries(parts, false);
 }
 
+const KIDS_SCALE = 2.1;
+
 export class Swarm {
   readonly bots = batch(
     robotGeometry(),
@@ -84,6 +87,20 @@ export class Swarm {
     this.impact = impact;
     this.effects.reset(impact);
     this.bomb.clear();
+    // kids: 16 larger robots in four clear rows straight ahead, instead of thousands
+    if (isKidsMode()) {
+      for (let row = 0; row < 4; row++) {
+        for (let col = 0; col < 4; col++) {
+          const a = this.actors[this.size++];
+          a.pos.set((col - 1.5) * 3.4, 0.82 * KIDS_SCALE, z - 9 - row * 4.2);
+          a.life = 0;
+          a.blown = false;
+          a.spin = 0;
+        }
+      }
+      this.update(0);
+      return;
+    }
     // Arc-shaped ranks give straight and angled shots comparable density.
     for (let row = 0; row < 81; row++) {
       const depth = 4 + row * 1.2;
@@ -187,7 +204,7 @@ export class Swarm {
     const d = this.dummy;
     let n = 0;
     this.effects.shells.count = 0;
-    d.scale.setScalar(1);
+    d.scale.setScalar(isKidsMode() ? KIDS_SCALE : 1);
     for (let i = 0; i < this.size; i++) {
       const a = this.actors[i];
       if (a.life < 0) continue;

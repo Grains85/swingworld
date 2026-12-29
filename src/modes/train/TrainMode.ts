@@ -13,6 +13,7 @@ import { createAaaSceneHandle } from "../shared/aaaVisuals";
 import { TrainWorld, elements } from "./TrainWorld";
 import { ShotCamera } from "./shotCamera";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { isKidsMode } from "../../core/playerProfile";
 
 type Phase = "travel" | "wait" | "ready" | "shot" | "resolve" | "results";
 
@@ -191,6 +192,13 @@ export class TrainMode implements GameMode {
   }
 
   render(): void {
+    // kids in Robotfältet: the two faint headlight cones lie over the track and read as ghost robots
+    // standing in front of the swarm, so they are hidden and the rows stay clear
+    if (this.id === "robotfaltet" && isKidsMode()) {
+      this.world.train.traverse((o) => {
+        if (o.name === "train-headlight-beam") o.visible = false;
+      });
+    }
     this.aaa.ensure(this.rendererRef);
     this.composer.render();
   }

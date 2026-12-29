@@ -357,6 +357,7 @@ export class TrainWorld {
       const beam = new THREE.Mesh(new THREE.ConeGeometry(1.4, 10.5, 16, 1, true), beamMat);
       beam.rotation.x = Math.PI / 2;
       beam.position.set(s * 0.68, 0.8, -8.5);
+      beam.name = "train-headlight-beam";
       this.train.add(housing, hl, beam);
       if (glowTex) {
         const halo = new THREE.Sprite(
