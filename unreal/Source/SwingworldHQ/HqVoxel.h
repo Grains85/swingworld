@@ -153,6 +153,7 @@ private:
 	TArray<uint8> LodgeMask;
 	float PlinthTopY = 1.2f;
 	int32 BarrelDebrisSpawned = 0;
+	int32 LodgeDebrisSpawned = 0;
 	TArray<FHqVoxelItem> BuiltVoxels;
 	TMap<int32, UInstancedStaticMeshComponent*> DebrisMatISMs;
 	TObjectPtr<UStaticMesh> DebrisCubeMesh = nullptr;

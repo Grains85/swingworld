@@ -233,7 +233,7 @@ void FHqVoxelEngine::Reset()
 	BuiltVoxels.Reset();
 	LaunchedBlocks = 0;
 	bCollapseDone = false;
-	Wave1.Reset(); Wave2.Reset(); Wave3.Reset(); BlastClock = -1.f; WaveBudget = 220; WaveLaunched = 0; BarrelDebrisSpawned = 0;
+	Wave1.Reset(); Wave2.Reset(); Wave3.Reset(); BlastClock = -1.f; WaveBudget = 220; WaveLaunched = 0; BarrelDebrisSpawned = 0; LodgeDebrisSpawned = 0;
 }
 
 void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray<TObjectPtr<UActorComponent>>& OutParts)
@@ -1171,9 +1171,9 @@ void FHqVoxelEngine::LaunchBlock(int32 VIdx, const FVector& CenterU, bool bColla
 	if (!BuiltVoxels.IsValidIndex(VIdx)) return;
 	const FHqVoxelItem& V = BuiltVoxels[VIdx];
 	const bool bBarrel = !IsLodgeVoxel(VIdx);
-	if (bBarrel && BarrelDebrisSpawned >= 26) return; // barrel <= ~10 % of visible pieces
-	const int32 Budget = bBarrel ? 26 : (WaveBudget > 0 ? WaveBudget : 220);
-	if (!bBarrel && WaveLaunched >= Budget) return;
+	const int32 PoolCap = 900;      // pooled lodge debris budget for L01
+	const int32 BarrelCap = 60;     // barrel <= ~10 % of visible pieces
+	if (bBarrel && BarrelDebrisSpawned >= BarrelCap) return;
 	const int32 MatId = (int32)V.Mat;
 	if (!DebrisMatISMs.Contains(MatId))
 	{
@@ -1189,46 +1189,62 @@ void FHqVoxelEngine::LaunchBlock(int32 VIdx, const FVector& CenterU, bool bColla
 		DebrisMatISMs.Add(MatId, C);
 	}
 	const FVector PosU = Hq::ToUnreal(V.X, V.Y, V.Z);
-	// SizeU axes: Unreal X = game z, Y = game x, Z = game y.
-	// Split into pieces of at most ~1 block (1.0 m); never leave a piece longer than 2 m.
+	// SizeU axes: Unreal X = game z, Y = game x, Z = game y. Split into ~1 m pieces (never > 2 m).
 	const float Sz3[3] = { V.Sz, V.Sx, V.Sy };
 	int32 N[3];
 	for (int32 k = 0; k < 3; k++) N[k] = FMath::Max(1, FMath::CeilToInt(Sz3[k] / 1.0f - 0.01f));
+	while (N[0] * N[1] * N[2] > 48) { int32 m = (N[0] >= N[1] && N[0] >= N[2]) ? 0 : (N[1] >= N[2] ? 1 : 2); N[m] = FMath::Max(1, N[m] - 1); if (N[0] == 1 && N[1] == 1 && N[2] == 1) break; }
 	const FVector Piece(Sz3[0] / N[0], Sz3[1] / N[1], Sz3[2] / N[2]);
 	const int32 Total = N[0] * N[1] * N[2];
-	// Sample at most 8 pieces per source block so big walls keep their colour share without flooding.
-	const int32 MaxPieces = bBarrel ? 2 : 8;
-	const int32 Stride = FMath::Max(1, FMath::CeilToInt((float)Total / (float)MaxPieces));
+	// Pool full: reuse the oldest settled lodge piece so no removed block vanishes without a piece.
+	auto AllocSlot = [&]() -> int32
+	{
+		if (bBarrel || LodgeDebrisSpawned < PoolCap) return -2; // add new
+		int32 Best = -1; float BestLife = -1.f;
+		for (int32 I = 0; I < Debris.Num(); I++)
+			if (Debris[I].MatId >= 0 && !Debris[I].bBarrel && Debris[I].bSettled && Debris[I].Life > BestLife) { BestLife = Debris[I].Life; Best = I; }
+		if (Best < 0)
+			for (int32 I = 0; I < Debris.Num(); I++)
+				if (Debris[I].MatId >= 0 && !Debris[I].bBarrel && Debris[I].Life > BestLife) { BestLife = Debris[I].Life; Best = I; }
+		return Best;
+	};
+	// If the pool cannot hold every piece of this block, show fewer, slightly larger pieces (still <= 2 m).
+	int32 Stride = 1;
+	if (!bBarrel && LodgeDebrisSpawned + Total > PoolCap && Total > 1) Stride = FMath::CeilToInt((float)Total / 4.f);
+	const float Grow = Stride > 1 ? FMath::Pow((float)Stride, 1.f / 3.f) : 1.f;
+	int32 SpawnedHere = 0;
 	int32 K = 0;
 	for (int32 ix = 0; ix < N[0]; ix++) for (int32 iy = 0; iy < N[1]; iy++) for (int32 iz = 0; iz < N[2]; iz++, K++)
 	{
-		if ((K % Stride) != 0) continue;
-		if (bBarrel ? (BarrelDebrisSpawned >= Budget) : (WaveLaunched >= Budget)) return;
+		if ((K % Stride) != 0 && !(SpawnedHere == 0 && K == Total - 1)) continue;
+		const int32 Slot = AllocSlot();
+		if (Slot == -1) return;
 		FHqVoxelDebris D;
 		D.MatId = MatId;
 		const FVector Local((ix + 0.5f - N[0] * 0.5f) * Piece.X * 100.f, (iy + 0.5f - N[1] * 0.5f) * Piece.Y * 100.f, (iz + 0.5f - N[2] * 0.5f) * Piece.Z * 100.f);
-		D.Pos = PosU + Local;
+		D.Pos = PosU + Local; // piece starts exactly where its block was
+		// Outward from the blast, mostly sideways; some pieces come toward the camera onto the lawn.
 		FVector Out = PosU - CenterU; Out.Z = 0.f;
 		if (Out.SizeSquared() < 1.f) Out = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f);
 		Out.Normalize();
-		// outward to the sides, plus a share toward the camera so the heap reads in front of the plinth
 		const FVector ToCam(-1.f, 0.f, 0.f);
-		FVector Dir = (Out * 0.75f + ToCam * 0.35f + FVector(FMath::FRandRange(-0.3f, 0.3f), FMath::FRandRange(-0.3f, 0.3f), 0.f)).GetSafeNormal();
-		const float Spd = FMath::FRandRange(800.f, 1800.f); // 8-18 m/s
-		const float Horiz = bCollapse ? FMath::FRandRange(0.35f, 0.7f) : FMath::FRandRange(0.55f, 0.85f);
-		const float Up = bCollapse ? FMath::FRandRange(0.15f, 0.45f) : FMath::FRandRange(0.45f, 0.8f);
-		D.Vel = Dir * Spd * Horiz + FVector(0, 0, Spd * Up);
+		const bool bTowardCam = FMath::FRand() < 0.18f;
+		FVector Dir = (Out * (bTowardCam ? 0.35f : 0.9f) + ToCam * (bTowardCam ? 1.0f : 0.15f) + FVector(FMath::FRandRange(-0.35f, 0.35f), FMath::FRandRange(-0.35f, 0.35f), 0.f)).GetSafeNormal();
+		const float Hs = bTowardCam ? FMath::FRandRange(450.f, 850.f) : FMath::FRandRange(80.f, 380.f);
+		const float Up = bCollapse ? FMath::FRandRange(100.f, 380.f) : FMath::FRandRange(250.f, 620.f);
+		D.Vel = Dir * Hs + FVector(0, 0, Up);
 		D.Grav = 1270.f; // 9.8 m/s^2 * 1.3
-		D.Rot = FRotator(FMath::FRandRange(0.f, 360.f), FMath::FRandRange(0.f, 360.f), 0.f);
-		D.Spin = FRotator(FMath::FRandRange(-380.f, 380.f), FMath::FRandRange(-380.f, 380.f), FMath::FRandRange(-300.f, 300.f));
-		FVector P = Piece * 0.96f;
+		D.Rot = FRotator(FMath::FRandRange(-25.f, 25.f), FMath::FRandRange(0.f, 360.f), FMath::FRandRange(-25.f, 25.f));
+		D.Spin = FRotator(FMath::FRandRange(-300.f, 300.f), FMath::FRandRange(-300.f, 300.f), FMath::FRandRange(-240.f, 240.f));
+		FVector P = Piece * 0.96f * Grow;
 		P.X = FMath::Min(P.X, 1.9); P.Y = FMath::Min(P.Y, 1.9); P.Z = FMath::Min(P.Z, 1.9);
 		D.Scale3 = P;
 		D.Scale = FMath::Max3((float)D.Scale3.X, (float)D.Scale3.Y, (float)D.Scale3.Z);
 		D.bBarrel = bBarrel;
 		D.MaxLife = bBarrel ? FMath::FRandRange(0.9f, 1.3f) : 60.f;
-		Debris.Add(D);
-		if (bBarrel) BarrelDebrisSpawned++; else WaveLaunched++;
+		if (Slot >= 0) Debris[Slot] = D; else Debris.Add(D);
+		SpawnedHere++;
+		if (bBarrel) BarrelDebrisSpawned++; else if (Slot == -2) LodgeDebrisSpawned++;
 		LaunchedBlocks++;
 	}
 }
@@ -1442,10 +1458,20 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 		if (BlastClock >= 0.25f && Wave2.Num() > 0) DropWave(Wave2, 160);
 		if (BlastClock >= 0.50f && Wave3.Num() > 0) DropWave(Wave3, 160);
 	}
-	const float Dt = FMath::Min(DeltaSeconds, 0.05f);
+	// Sub-steps: cover the real frame delta in steps of at most 1/60 s (never clamp time away).
+	const float RealDt = FMath::Min(DeltaSeconds, 0.5f);
+	const int32 Steps = FMath::Clamp(FMath::CeilToInt(RealDt * 60.f), 1, 30);
+	const float Dt = RealDt / Steps;
+	if (BlastClock >= 0.f && Debris.Num() > 0 && FParse::Param(FCommandLine::Get(), TEXT("HqDebrisLog")))
+	{
+		const FHqVoxelDebris& L = Debris[Debris.Num() / 2];
+		UE_LOG(LogTemp, Display, TEXT("VOXEL_DEBRIS_LOG: clock=%.3f frameDt=%.4f steps=%d z=%.1f vz=%.1f settled=%d grav=%.0f n=%d"), BlastClock, DeltaSeconds, Steps, L.Pos.Z, L.Vel.Z, L.bSettled ? 1 : 0, L.Grav, Debris.Num());
+	}
 
 	if (Debris.Num() > 0)
 	{
+	  for (int32 Step = 0; Step < Steps; Step++)
+	  {
 		for (int32 I = Debris.Num() - 1; I >= 0; I--)
 		{
 			FHqVoxelDebris& D = Debris[I];
@@ -1468,6 +1494,16 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 				{
 					D.bSettled = true;
 					D.Vel = FVector::ZeroVector;
+					// Rubble heap: lodge pieces settling on/near the plinth stack up (max ~2.8 m), fewer toward the lawn.
+					if (!D.bBarrel)
+					{
+						const FVector C = Hq::ToUnreal(BlastTarget.X, BlastTarget.Y, BlastTarget.Z);
+						const float DistHouse = FVector::Dist2D(D.Pos, C + FVector(-900.f, 0.f, 0.f)); // house centre ~9 m behind barrel
+						int32 Near = 0;
+						for (const FHqVoxelDebris& O : Debris) if (O.bSettled && O.MatId >= 0 && !O.bBarrel && FVector::Dist2D(O.Pos, D.Pos) < 130.f) Near++;
+						const float MaxStack = DistHouse < 1100.f ? 250.f : (DistHouse < 1700.f ? 110.f : 0.f);
+						D.Pos.Z = GroundZ + FMath::Min(MaxStack, Near * 24.f) * FMath::FRandRange(0.7f, 1.0f);
+					}
 					D.Rot = FRotator(0.f, D.Rot.Yaw, 0.f);
 				}
 				else
@@ -1480,6 +1516,7 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 				}
 			}
 		}
+	  }
 	}
 
 	if (Fireworks.Num() > 0)

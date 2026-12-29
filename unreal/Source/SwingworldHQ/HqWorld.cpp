@@ -1,4 +1,5 @@
 #include "HqWorld.h"
+#include "Kismet/GameplayStatics.h"
 #include "HqMiniGames.h"
 #include "HqTeeSign.h"
 #include "HqCourseArch.h"
@@ -387,6 +388,14 @@ void AHqWorld::Hear(const FString& Text)
 			FScreenshotRequest::RequestScreenshot(File, !FParse::Param(FCommandLine::Get(), TEXT("HqClean")), false);
 			UE_LOG(LogHq, Display, TEXT("Capture requested: %s"), *File);
 		}
+	}
+	else if (Type == TEXT("timescale"))
+	{
+		// Film tooling: {"type":"timescale","scale":0|1} freezes/resumes game time so captures never eat blast time.
+		double Scale = 1.0;
+		O->TryGetNumberField(TEXT("scale"), Scale);
+		UGameplayStatics::SetGlobalTimeDilation(GetWorld(), FMath::Clamp((float)Scale, 0.0f, 1.0f));
+		UE_LOG(LogHq, Display, TEXT("Timescale %.2f"), Scale);
 	}
 	else if (Type == TEXT("hole"))
 	{
