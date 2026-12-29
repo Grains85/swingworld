@@ -1,6 +1,7 @@
 // Hole flyover (key O): the camera path sampled every frame at 60 fps on every hole of every course,
 // from the back tee and from the forward tees. Run: node server/flyoverTest.mjs [--verbose]
 import { registerHooks } from "node:module";
+import assert from "node:assert/strict";
 registerHooks({ resolve(id, context, next) { return next(id.startsWith(".") && !/\.\w+$/.test(id) ? id + ".ts" : id, context); } });
 const R = process.cwd() + "/";
 const { CourseField } = await import(R + "src/modes/fantasy/course/courseTerrain.ts");
@@ -392,6 +393,92 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
   }
 }
 
+// Pacing checks on the baked path, independent of skipped flights.
+const pacingFailures = [];
+function pacing(plan, field, where) {
+  const fail = (message) => {
+    const line = where + ": pacing " + message;
+    fails.push(line);
+    pacingFailures.push(line);
+  };
+  const check = (ok, message) => { if (!ok) fail(message); };
+  const dur = FP.flyoverDuration(plan);
+  const dist = (a, b) => Math.hypot(a.px - b.px, a.py - b.py, a.pz - b.pz);
+  check(plan.holdS > 0 && plan.holdS <= 2.5 + 1e-8, "green hold " + plan.holdS.toFixed(3) + " s");
+  check(plan.outroS >= 2.5 - 1e-8 && plan.outroS <= 3 + 1e-8, "return duration " + plan.outroS.toFixed(3) + " s");
+
+  let low = null, stopped = null;
+  const count = Math.round(dur / DT);
+  for (let i = 0; i <= count; i++) {
+    const t = Math.min(dur, i * DT);
+    const a = FP.plannedPose(plan, t);
+    const b = FP.plannedPose(plan, Math.min(dur, t + DT));
+    const fromStart = Math.hypot(a.px - plan.start.px, a.pz - plan.start.pz);
+    const teeTransition = t < FP.FLY_TAKEOFF_S && fromStart < FP.FLY_TEE_RADIUS_M
+      || t >= plan.returnAt && fromStart < FP.FLY_TEE_RADIUS_M;
+    if (!teeTransition) {
+      for (let k = 0; k <= 4; k++) {
+        const u = k / 4;
+        const x = a.px + (b.px - a.px) * u;
+        const y = a.py + (b.py - a.py) * u;
+        const z = a.pz + (b.pz - a.pz) * u;
+        const d = Math.hypot(x - plan.start.px, z - plan.start.pz);
+        if (t >= plan.returnAt && d < FP.FLY_TEE_RADIUS_M) continue;
+        const c = y - Math.max(field.sampleHeight(x, z), field.waterLevel);
+        if (!(c >= FP.FLY_CLEARANCE_M - 1e-6) && (!low || c < low.c)) low = { c, t };
+      }
+    }
+    if (t >= 0.5 && t + DT <= plan.returnAt && dist(a, b) / DT < 0.5 && stopped === null) stopped = t;
+  }
+  if (low) fail("clearance " + low.c.toFixed(2) + " m at " + low.t.toFixed(2) + " s (needs 8 m)");
+  if (stopped !== null) fail("camera stopped at " + stopped.toFixed(2) + " s before return");
+
+  const arrival = FP.plannedPose(plan, plan.legS);
+  const endGreen = FP.plannedPose(plan, plan.returnAt);
+  check(endGreen.py < arrival.py - 0.2, "green arc does not descend");
+  check(Math.hypot(endGreen.px - plan.pin[0], endGreen.pz - plan.pin[2]) <
+        Math.hypot(arrival.px - plan.pin[0], arrival.pz - plan.pin[2]), "green arc does not approach the pin");
+  let descending = true, looking = true;
+  for (let t = plan.legS + DT; t <= plan.returnAt + 1e-8; t += DT) {
+    const a = FP.plannedPose(plan, t - DT), b = FP.plannedPose(plan, t);
+    if (b.py > a.py + 0.02) descending = false;
+    const toPin = norm(sub(plan.pin, P(b)));
+    if (ang(dir(b), toPin) > 20) looking = false;
+  }
+  check(descending, "green arc climbs");
+  check(looking, "green arc does not look at the pin");
+
+  const steps = [];
+  const n = Math.round(plan.outroS / DT);
+  for (let i = 1; i <= n; i++) {
+    const a = FP.plannedPose(plan, plan.returnAt + (i - 1) * plan.outroS / n);
+    const b = FP.plannedPose(plan, plan.returnAt + i * plan.outroS / n);
+    steps.push(dist(a, b));
+  }
+  const sorted = steps.slice().sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  const largest = sorted[sorted.length - 1];
+  check(largest <= 2 * median + 1e-6, "return largest step " + largest.toFixed(3) + " m > 2 x median " + median.toFixed(3) + " m");
+  check(largest / (plan.outroS / n) <= FP.FLY_RETURN_SPEED_CAP, "return speed " + (largest / (plan.outroS / n)).toFixed(1) + " m/s exceeds cap");
+  check(steps[0] < median * 0.2 && steps[steps.length - 1] < median * 0.2, "return does not ease in and out");
+  let maxChange = 0;
+  for (let i = 1; i < steps.length; i++) maxChange = Math.max(maxChange, Math.abs(steps[i] - steps[i - 1]));
+  check(maxChange <= Math.max(0.05, median * 0.15), "return step changes abruptly by " + maxChange.toFixed(3) + " m");
+
+  // Consecutive return steps must not reverse direction.
+  let reverse = false;
+  for (let i = 2; i <= n; i++) {
+    const a = FP.plannedPose(plan, plan.returnAt + (i - 2) * plan.outroS / n);
+    const b = FP.plannedPose(plan, plan.returnAt + (i - 1) * plan.outroS / n);
+    const c = FP.plannedPose(plan, plan.returnAt + i * plan.outroS / n);
+    if (dot(sub(P(b), P(a)), sub(P(c), P(b))) < -1e-8) reverse = true;
+  }
+  check(!reverse, "return reverses direction");
+  stats.pacingRuns = (stats.pacingRuns ?? 0) + 1;
+  stats.pacingMaxReturnSpeed = Math.max(stats.pacingMaxReturnSpeed ?? 0, largest / (plan.outroS / n));
+  stats.pacingMaxReturnRatio = Math.max(stats.pacingMaxReturnRatio ?? 0, largest / Math.max(median, 1e-9));
+}
+
 for (const [theme, [file, name]] of Object.entries(COURSES)) {
   const holes = (await import(R + `src/modes/fantasy/${file}.ts`))[name];
   for (const hole of holes) {
@@ -415,6 +502,7 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
       stats.runs++;
       if (poseDiff(poses[0], start) > 1e-6) { stats.startMismatch++; fails.push(where + ": first pose differs from start"); }
       if (poseDiff(poses[poses.length - 1], start) > 1e-6) { stats.endMismatch++; fails.push(where + ": last pose differs from start"); }
+      pacing(plan, field, where);
       analyse(poses, field, obs, pin, where, { holdFrom: Math.round(plan.legS / DT) });
 
       // dogleg: during the cruise the camera should stay near the centre line between ball and green
@@ -492,3 +580,5 @@ const kinds = {};
 for (const f of fails) { const k = f.replace(/^.*?(: )/, "$1").replace(/[\d.-]+/g, "#").split(" f")[0]; kinds[k] = (kinds[k] ?? 0) + 1; }
 console.log("fail kinds", JSON.stringify(kinds));
 for (const f of fails.filter((f,i,a)=>a.findIndex(g=>g.split(" f")[0]===f.split(" f")[0] && g.replace(/[\d.-]+/g,"")===f.replace(/[\d.-]+/g,""))===i)) console.log("  ", f);
+
+assert.equal(pacingFailures.length, 0, "Flyover pacing failed:" + String.fromCharCode(10) + pacingFailures.slice(0, 30).join(String.fromCharCode(10)));
