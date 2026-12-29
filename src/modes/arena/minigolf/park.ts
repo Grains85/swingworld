@@ -7,12 +7,15 @@ import { getSoftGlowTexture } from "../../shared/proceduralTextures";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import type { Hole } from "./physics";
 import { inside, type P } from "./physics";
-import { awayFrom, boundsOf, rng } from "./build";
+import { awayFrom, boundsOf, canvasTexture, rng } from "./build";
+import { SUNSHINE_LOOKS } from "./sunshine";
 
 export const GROUND_Y = -0.12;
 const ASSETS = "/assets/realistic/";
 /** Towards the sun: low, from the left and a little ahead. */
 export const SUN = new THREE.Vector3(-0.72, 0.62, -0.22).normalize();
+/** The Sunshine course: high at midday. */
+const NOON = new THREE.Vector3(-0.28, 0.93, 0.24).normalize();
 
 type Kind = { file: string; nodes: string[]; count: number; near: number; far: number; size: [number, number]; leaf: number };
 const KINDS: Kind[] = [
@@ -140,17 +143,43 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
   const skyTex = new THREE.TextureLoader().load("/assets/skies/sky-countryside-golden.webp");
   skyTex.colorSpace = THREE.SRGBColorSpace;
   skyTex.wrapS = THREE.RepeatWrapping;
+  // (Sunshine Park: a clear midday blue sky with a few soft clouds)
+  const blueTex = canvasTexture(1024, 512, (c) => {
+    const g = c.createLinearGradient(0, 0, 0, 512);
+    g.addColorStop(0, "#0b55c8");
+    g.addColorStop(0.4, "#1470dc");
+    g.addColorStop(0.62, "#2a86e8");
+    g.addColorStop(0.78, "#4a9cee");
+    g.addColorStop(1, "#62acf0");
+    c.fillStyle = g;
+    c.fillRect(0, 0, 1024, 512);
+    const r = rng(77);
+    for (let i = 0; i < 9; i++) {
+      const x = (i + 0.5) * (1024 / 9) + (r() - 0.5) * 40;
+      const y = 262 + r() * 96;
+      const s = 11 + r() * 9;
+      c.fillStyle = "rgba(255,255,255,0.92)";
+      for (let j = 0; j < 5; j++) {
+        c.beginPath();
+        c.ellipse(x + (j - 2) * s * 0.7, y + Math.sin(j * 1.9) * s * 0.25, s * (0.7 + (j % 2) * 0.3), s * 0.55, 0, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+  });
+  blueTex.wrapS = THREE.RepeatWrapping;
   const dome = new THREE.Mesh(new THREE.SphereGeometry(180, 48, 32), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false, color: new THREE.Color(1.25, 1.22, 1.2) }));
   dome.renderOrder = -10;
   dome.rotation.y = -1.15;
   group.add(dome);
-  scene.fog = new THREE.Fog(0xd8ca9e, 42, 165);
+  const fog = new THREE.Fog(0xd8ca9e, 42, 165);
+  scene.fog = fog;
+  let envK = 0.42;
   new HDRLoader().load(ASSETS + "sky/sky_afternoon_ibl_1k.hdr", (tex) => {
     if (gone) return tex.dispose();
     tex.mapping = THREE.EquirectangularReflectionMapping;
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromEquirectangular(tex).texture;
-    scene.environmentIntensity = 0.42;
+    scene.environmentIntensity = envK;
     pm.dispose();
     tex.dispose();
   });
@@ -253,6 +282,8 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
       const x = cx + Math.cos(a) * (d + (b.x1 - b.x0) / 2);
       const z = cz + Math.sin(a) * (d + (b.z1 - b.z0) / 2);
       if (!allowed(h, x, z, Math.min(8, g.kind.near * 0.75))) continue;
+      // (Sunshine: the trees step back behind the hole so a strip of blue sky shows over it)
+      if (h.id in SUNSHINE_LOOKS && z < b.z0 + 1 && Math.abs(x - cx) < 26) continue;
       const k = placed % n;
       const size = g.kind.size[0] + (g.kind.size[1] - g.kind.size[0]) * r();
       m.compose(v.set(x, GROUND_Y - 0.04, z), q.setFromAxisAngle(up, r() * 6.28), s.set(size * (0.9 + r() * 0.2), size, size * (0.9 + r() * 0.2)));
@@ -312,15 +343,39 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
     const b = boundsOf(h);
     const [cx, cz] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
     const reach = Math.max(b.x1 - b.x0, b.z1 - b.z0) / 2 + 3;
+    const bright = h.id in SUNSHINE_LOOKS;
+    envK = bright ? 0.58 : 0.42;
+    scene.environmentIntensity = envK;
+    sun.color.setHex(bright ? 0xfff7ea : 0xffdca6);
+    sun.intensity = bright ? 2.7 : 3.3;
+    sun.shadow.intensity = bright ? 0.45 : 1;
+    hemi.intensity = bright ? 1.1 : 0.72;
+    dome.material.map = bright ? blueTex : skyTex;
+  dome.material.needsUpdate = true;
+  dome.material.color.setRGB(bright ? 1 : 1.25, bright ? 1 : 1.22, bright ? 1 : 1.2);
+    fog.color.setHex(bright ? 0x8cc4f2 : 0xd8ca9e);
+    ground.material.color.setHex(bright ? 0xc6dc9c : 0xb9c08c);
     sun.target.position.set(cx, 0, cz);
-    sun.position.copy(SUN).multiplyScalar(40).add(sun.target.position);
+    sun.position.copy(bright ? NOON : SUN).multiplyScalar(40).add(sun.target.position);
     const cam = sun.shadow.camera;
     cam.left = cam.bottom = -reach;
     cam.right = cam.top = reach;
     cam.near = 5;
     cam.far = 75;
     cam.updateProjectionMatrix();
-    groves.forEach((g) => plant(g, h));
+    groves.forEach((g) => {
+      for (const mesh of g.meshes) mesh.castShadow = !bright && g.kind.near < 40;
+      // (Sunshine: the dark realistic park trees at the frame edges clash with the toy style;
+      // the biome draws its own rounded toy trees at the sides instead)
+      if (bright) {
+        for (const mesh of g.meshes) {
+          mesh.count = 0;
+          mesh.instanceMatrix.needsUpdate = true;
+        }
+        return;
+      }
+      plant(g, h);
+    });
 
     const r = rng(17 + Math.round(h.cup[1] * 100));
     const scatter = (mesh: THREE.InstancedMesh, count: number, near: number, spread: number, size: () => number, colour: (() => THREE.Color) | null, clump: boolean) => {
@@ -347,9 +402,9 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     };
     const shade = new THREE.Color();
-    scatter(tufts, TUFTS, 0.27, 5, () => 0.6 + r() * 0.8, () => shade.setHSL(0.2 + r() * 0.08, 0.5, 0.62 + r() * 0.3), false);
-    scatter(lupins, FLOWERS, 0.42, 5, () => 0.95 + r() * 0.7, () => LUPIN[Math.floor(r() * LUPIN.length)], true);
-    scatter(daisies, FLOWERS, 0.36, 5, () => 0.8 + r() * 0.6, () => DAISY[Math.floor(r() * DAISY.length)], true);
+    scatter(tufts, bright ? 0 : TUFTS, 0.27, 5, () => 0.6 + r() * 0.8, () => shade.setHSL(0.2 + r() * 0.08, 0.5, 0.62 + r() * 0.3), false);
+    scatter(lupins, bright ? 0 : FLOWERS, 0.42, 5, () => 0.95 + r() * 0.7, () => LUPIN[Math.floor(r() * LUPIN.length)], true);
+    scatter(daisies, bright ? Math.round(FLOWERS * 0.3) : FLOWERS, 0.36, 5, () => 0.8 + r() * 0.6, () => DAISY[Math.floor(r() * DAISY.length)], true);
 
     // the lamp posts: a row down either side
     let nb = 0;
@@ -377,6 +432,9 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
         }
       }
     }
+    if (bright) nb = np = 0;
+    line.length = bright ? 0 : line.length;
+    motes.visible = !bright;
     bulbs.count = nb;
     posts.count = caps.count = np;
     bulbs.instanceMatrix.needsUpdate = posts.instanceMatrix.needsUpdate = caps.instanceMatrix.needsUpdate = true;
