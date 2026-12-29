@@ -67,7 +67,7 @@ export class KidsToyStage {
     this.scene.add(this.world);
     const post: AaaPostConfig = {
       bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, warmHighlights: 0, coolShadows: 0,
-      vignetteStrength: 0, contrast: 1, saturation: 1.04, kidsGardenColors: true, kidsToyColors: true,
+      vignetteStrength: 0, contrast: 1, saturation: 1, kidsGardenColors: true,
     };
     this.scene.userData.__aaaPost = post;
     window.addEventListener(KIDS_RESULT_EVENT, this.onResult);
