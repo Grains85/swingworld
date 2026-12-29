@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { KidsGardenBackdrops, type GardenBackdrop } from "./kidsGardenBackdrops";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
@@ -87,6 +88,14 @@ function grassBlade(): THREE.BufferGeometry {
 
 export class KidsEnchantedGarden {
   readonly group = new THREE.Group();
+  private readonly backdrops = new KidsGardenBackdrops();
+  private backdrop: THREE.Mesh | null = null;
+  private backdropAlpha = 0;
+  private backdropShown: GardenBackdrop | null = null;
+  private backdropShownStop = -1;
+  private backdropTime = 0;
+  private builtSplit = false;
+  private readonly backdropLane = { value: 0 };
   private stopKey = "";
   private home: THREE.Vector3 | null = null;
   private hidden = new Map<THREE.Object3D, boolean>();
@@ -591,12 +600,13 @@ export class KidsEnchantedGarden {
     // ---- lawn: curved mowing stripes, with real cast shadows on a separate shadow layer
     const lawnMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false, transparent: true, depthWrite: true });
     lawnMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uBackdropLane = this.backdropLane;
       shader.uniforms.uLawnA = { value: new THREE.Color(0x7fbf2a) };
       shader.uniforms.uLawnB = { value: new THREE.Color(0xa6d638) };
       shader.vertexShader = "varying vec3 vGarden; varying vec4 vGardenClip;\n" + shader.vertexShader
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGarden = position;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvGardenClip = gl_Position;");
-      shader.fragmentShader = "varying vec3 vGarden; varying vec4 vGardenClip; uniform vec3 uLawnA; uniform vec3 uLawnB;\n" +
+      shader.fragmentShader = "varying vec3 vGarden; varying vec4 vGardenClip; uniform vec3 uLawnA; uniform vec3 uLawnB; uniform float uBackdropLane;\n" +
         "float kidsBorder(float y) {\n if(y <= 0.4700) return 0.3750;\n if(y <= 0.4950) return mix(0.3750, 0.3800, smoothstep(0.4700, 0.4950, y));\n if(y <= 0.5250) return mix(0.3800, 0.3950, smoothstep(0.4950, 0.5250, y));\n if(y <= 0.5700) return mix(0.3950, 0.3850, smoothstep(0.5250, 0.5700, y));\n if(y <= 0.6200) return mix(0.3850, 0.3550, smoothstep(0.5700, 0.6200, y));\n if(y <= 0.6750) return mix(0.3550, 0.3050, smoothstep(0.6200, 0.6750, y));\n if(y <= 0.7350) return mix(0.3050, 0.2550, smoothstep(0.6750, 0.7350, y));\n if(y <= 0.8050) return mix(0.2550, 0.2200, smoothstep(0.7350, 0.8050, y));\n if(y <= 0.8950) return mix(0.2200, 0.1900, smoothstep(0.8050, 0.8950, y));\n if(y <= 1.0000) return mix(0.1900, 0.1750, smoothstep(0.8950, 1.0000, y));\n if(y <= 1.1400) return mix(0.1750, 0.1650, smoothstep(1.0000, 1.1400, y));\n return 0.1650;\n}\n\nfloat kidsHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat kidsNoise(vec2 p) {\n  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);\n  return mix(mix(kidsHash(i), kidsHash(i + vec2(1.0,0.0)), f.x), mix(kidsHash(i + vec2(0.0,1.0)), kidsHash(i + vec2(1.0,1.0)), f.x), f.y);\n}\n" + shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n" + "\nfloat gd = -vGarden.z + 50.0;\nfloat gx = vGarden.x;\nvec2 scr = vec2(vGardenClip.x, -vGardenClip.y) / vGardenClip.w * 0.5 + 0.5;\nfloat edge = kidsBorder(scr.y);\nfloat crossLane = (scr.x - edge) / max(0.05, 1.0 - 2.0 * edge);\nfloat laneT = (scr.y - 0.46) / 0.54;\nfloat sweep = 0.16 * sin(laneT * 5.2 + 0.2);\nfloat stripe = (crossLane + sweep) * 6.0 + 0.18;\nfloat wave = sin(stripe * 3.141593);\nfloat aa = max(fwidth(wave), 0.035);\nfloat gb = smoothstep(-aa, aa, wave);\nvec3 turf = mix(uLawnA, uLawnB, gb);\nfloat broad = kidsNoise(vec2(gx, gd) * 1.7);\nfloat fine = kidsNoise(vec2(gx * 17.0, gd * 12.0));\nfloat bladeN = kidsNoise(vec2(gx * 48.0 + gd * 9.0, gd * 23.0));\nfloat nx = kidsNoise(vec2((gx + .018) * 48.0 + gd * 9.0, gd * 23.0)) - bladeN;\nfloat ny = kidsNoise(vec2(gx * 48.0 + (gd + .018) * 9.0, (gd + .018) * 23.0)) - bladeN;\nfloat nearTurf = 1.0 - smoothstep(12.0, 28.0, gd);\nvec3 turfN = normalize(vec3(-nx * 1.8, 1.0, -ny * 1.8));\nfloat turfLight = dot(turfN, normalize(vec3(.65, .72, -.25))) - .72;\nturf *= 0.985 + (broad - .5) * .045 + nearTurf * ((fine - .5) * .12 + (bladeN - .5) * .12 + turfLight * .14);\nfloat backLane = .47 - .065 * sqrt(max(0.0, 1.0 - pow((scr.x-.5)/.125,2.0)));\nfloat innerDist = scr.y >= .47 ? min(scr.x-edge,1.0-edge-scr.x) : (abs(scr.x-.5)<.125 ? scr.y-backLane : -1.0);\nfloat along = 1.0;\nfloat edgeShade = (1.0 - smoothstep(0.0, .027, innerDist)) * along;\nturf *= 1.0 - .17 * edgeShade;\nfloat outside = 1.0 - smoothstep(-.012, .001, innerDist);\nturf = mix(turf, mix(vec3(.035,.245,.065), vec3(.055,.315,.075), broad * .7 + fine * .3), outside * along * .88);\n" +
         `
 float sunAngle = atan((scr.y-.55)/.32, (scr.x-.505)*1.777778/.325);
@@ -612,6 +622,10 @@ float farEdge = .423 + .010*sin(scr.x*19.0) + .006*sin(scr.x*37.0+1.3);
 turf = mix(turf, vec3(.018,.19,.055), (1.0-smoothstep(.385,.45,scr.y))*.88);
 diffuseColor.rgb = turf;
 diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
+if (uBackdropLane > 0.5) {
+ diffuseColor.a *= smoothstep(-0.003,0.003,innerDist);
+ if (diffuseColor.a < 0.01) discard;
+}
 `);
     };
     lawnMat.customProgramCacheKey = () => "kids-enchanted-lawn-r16i";
@@ -693,6 +707,7 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
         r.scale.set(.115 * size, .045 * size, .115 * size);
         r.castShadow = false;
         const glint = put(G, this.sphere, rivetWhite);
+        glint.userData.keepLane = true;
         glint.position.copy(r.position).add(new THREE.Vector3(.025 * size, .035 * size, -.015 * size));
         glint.scale.set(.045 * size, .025 * size, .045 * size);
         glint.castShadow = false;
@@ -1772,6 +1787,17 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
       }
     }
 
+    // Separate the lane only when rendered backdrops exist, so a backdrop can replace everything else.
+    this.builtSplit = this.backdrops.hasImages;
+    const laneBatches = new Map<THREE.Material, { geos: THREE.BufferGeometry[]; meshes: THREE.Mesh[]; cast: boolean }>();
+    if (this.builtSplit) {
+      G.traverse((o) => {
+        if (o.name === "kids-edging-left" || o.name === "kids-edging-right" || o.name === "kids-edging-rivet" ||
+            o.name === "kids-garden-round-green" || o.name === "kids-garden-short-turf" ||
+            (o as THREE.Mesh).material === borderHighlight) o.userData.keepLane = true;
+      });
+    }
+
     // merge opaque static geometry by material: one draw call per material
     G.updateMatrixWorld(true);
     const inverse = G.matrixWorld.clone().invert();
@@ -1800,8 +1826,9 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
         }
       }
       src.dispose();
-      let batch = batches.get(m.material);
-      if (!batch) { batch = { geos: [], meshes: [], cast: false }; batches.set(m.material, batch); }
+      const target = this.builtSplit && m.userData.keepLane ? laneBatches : batches;
+      let batch = target.get(m.material);
+      if (!batch) { batch = { geos: [], meshes: [], cast: false }; target.set(m.material, batch); }
       batch.geos.push(g); batch.meshes.push(m); batch.cast ||= m.castShadow;
     });
 
@@ -1809,7 +1836,7 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
     const landmarks: string[] = [];
     G.traverse((o) => { if (o.name.startsWith("kids-landmark-")) landmarks.push(o.name); });
     G.userData = { stop: stop.n, variant: names[variant], landmarks, layout, accent: accentNames[accent] };
-    for (const [material, batch] of batches) {
+    for (const [material, batch] of [...batches, ...laneBatches]) {
       const merged = mergeGeometries(batch.geos, false);
       for (const g of batch.geos) g.dispose();
       if (!merged) continue;
@@ -1819,6 +1846,7 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
       }
       const mesh = new THREE.Mesh(merged, material);
       mesh.name = "kids-garden-batch";
+      if (laneBatches.get(material) === batch) { mesh.name = "kids-garden-lane-batch"; mesh.userData.keepLane = true; }
       mesh.castShadow = batch.cast; mesh.receiveShadow = true;
       mesh.userData.owned = true;
       G.add(mesh);
@@ -1829,6 +1857,9 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
   /** Show or hide the enchanted garden, hiding the realistic scenery in kids mode and restoring it after. */
   update(kids: boolean, camera: THREE.PerspectiveCamera, lead: THREE.Object3D | null, celebrating: boolean, stop?: GardenStop, travelling = false, allowed?: Set<THREE.Object3D>, drawFilter = false): void {
     if (!kids) {
+      if (this.backdrop) this.backdrop.visible = false;
+      this.backdropAlpha = 0;
+      this.backdropLane.value = 0;
       if (this.group.visible || this.hidden.size || this.postKids) {
         this.group.visible = false;
         this.glow.visible = false;
@@ -1841,8 +1872,9 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
       return;
     }
     if (stop) {
+      this.backdrops.start();
       const key = [stop.n, stop.from.x.toFixed(2), stop.from.y.toFixed(2), stop.from.z.toFixed(2), stop.heading.x.toFixed(3), stop.heading.z.toFixed(3), camera.aspect.toFixed(2)].join(":");
-      if (key !== this.stopKey) {
+      if (key !== this.stopKey || (this.backdrops.hasImages && !this.builtSplit && !travelling)) {
         this.stopKey = key;
         this.build(stop, camera.aspect);
       }
@@ -1862,6 +1894,7 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
       o.visible = false;
     };
     const keep = new Set<THREE.Object3D>([this.group, this.glow, this.bokeh, this.celebrationBurst]);
+    if (this.backdrop) keep.add(this.backdrop);
     if (allowed) for (const o of allowed) keep.add(o);
     for (const c of this.scene.children) {
       if ((c as THREE.Light).isLight) {
@@ -1893,6 +1926,8 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
     this.bokeh.quaternion.copy(camera.quaternion);
     this.bokeh.position.copy(camera.localToWorld(new THREE.Vector3(0, 0, -depth)));
     this.bokeh.scale.set(h * camera.aspect * 1.04, h * 1.04, 1);
+
+    this.updateBackdrop(camera, stop, travelling, allowed, drawFilter);
 
     // soft golden glow behind the zombie
     const on = !!lead && lead.visible && !celebrating && !travelling;
@@ -1939,10 +1974,137 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
     }
   }
 
+  private updateBackdrop(camera: THREE.PerspectiveCamera, stop: GardenStop | undefined, travelling: boolean, allowed: Set<THREE.Object3D> | undefined, drawFilter: boolean): void {
+    if (!stop) return;
+    const now = performance.now();
+    const dt = this.backdropTime ? Math.max(0, (now - this.backdropTime) / 1000) : 0;
+    this.backdropTime = now;
+
+    // setOff changes the stop number when travel begins; fade out the image of the stop we left.
+    let show = 0;
+    if (travelling) {
+      show = 0;
+    } else {
+      const current = this.backdrops.get(stop.n);
+      if (current) {
+        if (this.backdropShownStop !== stop.n || this.backdropShown?.texture !== current.texture) {
+          this.backdropAlpha = 0;
+          this.backdropShown = current;
+          this.backdropShownStop = stop.n;
+        }
+        show = 1;
+      }
+    }
+
+    const step = dt / 0.35;
+    if (show > this.backdropAlpha) this.backdropAlpha = Math.min(show, this.backdropAlpha + step);
+    else if (show < this.backdropAlpha) this.backdropAlpha = Math.max(show, this.backdropAlpha - step);
+    if (this.backdropAlpha <= 0 && !show) {
+      this.backdropShown = null;
+      this.backdropShownStop = -1;
+    }
+
+    const wanted = travelling ? [stop.n - 1, stop.n, stop.n + 1] : [stop.n, stop.n + 1];
+    if (this.backdropShownStop >= 0) wanted.push(this.backdropShownStop);
+    this.backdrops.retain(wanted.filter((n) => n >= 0));
+
+    const shown = this.backdropShown;
+    const alpha = shown ? this.backdropAlpha : 0;
+    this.backdropLane.value = 0;
+    if (!shown || alpha <= 0) {
+      if (this.backdrop) {
+        this.backdrop.visible = false;
+        (this.backdrop.material as THREE.MeshBasicMaterial).map = null;
+      }
+      return;
+    }
+    if (!this.backdrop) {
+      this.backdrop = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+        toneMapped: false, fog: false, depthWrite: false, depthTest: false,
+      }));
+      this.backdrop.name = "kids-garden-rendered-backdrop";
+      this.backdrop.frustumCulled = false;
+      this.backdrop.raycast = () => {};
+      this.scene.add(this.backdrop);
+    }
+    // the draw filter list was built before a lazily created backdrop joined the scene
+    this.backdrop.visible = true;
+    const b = this.backdrop;
+    const mat = b.material as THREE.MeshBasicMaterial;
+    const t = shown.texture;
+    const image = t.image as HTMLImageElement;
+    const ia = image.naturalWidth / image.naturalHeight;
+    if (camera.aspect > ia) {
+      const k = ia / camera.aspect;
+      t.repeat.set(1, k); t.offset.set(0, (1 - k) / 2);
+    } else {
+      const k = camera.aspect / ia;
+      t.repeat.set(k, 1); t.offset.set((1 - k) / 2, 0);
+    }
+    if (mat.map !== t) { mat.map = t; mat.needsUpdate = true; }
+    const depth = 180;
+    const h = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * depth;
+    b.quaternion.copy(camera.quaternion);
+    b.position.copy(camera.localToWorld(new THREE.Vector3(0, 0, -depth)));
+    b.scale.set(h * camera.aspect, h, 1);
+    if (!drawFilter) return;
+
+    const hide = (o: THREE.Object3D): void => {
+      if (!o.visible) return;
+      if (!this.hidden.has(o)) this.hidden.set(o, true);
+      o.visible = false;
+    };
+    const lift = (o: THREE.Object3D, base: number): void => {
+      o.traverse((c) => {
+        const mesh = c as THREE.Mesh;
+        if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+        if (mesh.renderOrder >= 19) return;
+        if (!this.celebrationSavedOrders.has(mesh)) this.celebrationSavedOrders.set(mesh, mesh.renderOrder);
+        mesh.renderOrder = base + Math.max(0, Math.min(10, mesh.renderOrder)) * 0.01;
+        if (!mesh.material.transparent) {
+          mesh.material.transparent = true;
+          this.celebrationSavedMaterials.add(mesh.material);
+        }
+      });
+    };
+    const full = alpha >= 1;
+    if (mat.transparent === full) { mat.transparent = !full; mat.needsUpdate = true; }
+    mat.opacity = alpha;
+    b.renderOrder = full ? -1000 : 8;
+
+    const front = this.bokeh.children[0] as THREE.Mesh | undefined;
+    if (full) {
+      this.bokeh.visible = false;
+      this.backdropLane.value = shown.laneIncluded ? 0 : 1;
+      for (const c of this.group.children) {
+        const lane = !shown.laneIncluded && (c.userData.keepLane || c.name === "kids-garden-lawn");
+        if (!lane) hide(c);
+      }
+    } else {
+      // Blend the image over the 3D garden, then draw gameplay objects and any retained lane above it.
+      if (front) {
+        const fm = front.material as THREE.MeshBasicMaterial;
+        this.frontOpacity = fm.opacity;
+        fm.opacity = this.frontOpacity * (1 - alpha);
+      }
+      if (!shown.laneIncluded) {
+        for (const c of this.group.children) if (c.userData.keepLane) lift(c, 9);
+      }
+      lift(this.glow, 9.2);
+      if (allowed) for (const o of allowed) lift(o, 10);
+    }
+  }
+  private frontOpacity: number | null = null;
+
   private readonly celebrationSavedOrders = new Map<THREE.Object3D, number>();
   private readonly celebrationSavedMaterials = new Set<THREE.Material>();
 
   endFrame(): void {
+    if (this.frontOpacity !== null) {
+      const front = this.bokeh.children[0] as THREE.Mesh | undefined;
+      if (front) (front.material as THREE.MeshBasicMaterial).opacity = this.frontOpacity;
+      this.frontOpacity = null;
+    }
     for (const [o, v] of this.hidden) o.visible = v;
     this.hidden.clear();
     for (const [o, order] of this.celebrationSavedOrders) o.renderOrder = order;
@@ -1960,6 +2122,12 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
 
   dispose(): void {
     this.restoreEffects();
+    this.backdrops.dispose();
+    if (this.backdrop) {
+      this.backdrop.removeFromParent();
+      this.backdrop.geometry.dispose();
+      (this.backdrop.material as THREE.Material).dispose();
+    }
     for (const d of [this.group, this.glow, this.bokeh, this.celebrationBurst]) d.removeFromParent();
   }
 }

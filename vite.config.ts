@@ -1,4 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 
 const OBSERVER_HEALTH = "http://127.0.0.1:8787/health";
@@ -44,8 +46,47 @@ function observerPlugin(): Plugin {
   };
 }
 
+/** Lists the optional kids Garden backdrops that are actually present in public/. */
+function kidsGardenBackdropsPlugin(): Plugin {
+  const index = (): string => {
+    const dir = path.resolve(process.cwd(), "public/kids/garden");
+    let config: { laneIncluded?: boolean; stops?: Record<string, { laneIncluded?: boolean }> } = {};
+    try { config = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")); } catch { /* defaults */ }
+    const out: Record<string, { file: string; laneIncluded: boolean }> = {};
+    if (fs.existsSync(dir)) {
+      for (const file of fs.readdirSync(dir).sort()) {
+        const match = /^(stop-\d+)\.webp$/.exec(file);
+        if (!match) continue;
+        if (fs.statSync(path.join(dir, file)).size >= 3_000_000) {
+          console.warn("Skipping kids garden backdrop " + file + ": it must be smaller than 3 MB");
+          continue;
+        }
+        const name = match[1];
+        out[name] = { file, laneIncluded: config.stops?.[name]?.laneIncluded ?? config.laneIncluded ?? false };
+      }
+    }
+    return JSON.stringify(out);
+  };
+  let isBuild = false;
+  return {
+    name: "kids-garden-backdrops",
+    configResolved(config) { isBuild = config.command === "build"; },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if ((req.url || "").split("?")[0] !== "/kids/garden/index.json") { next(); return; }
+        res.setHeader("Content-Type", "application/json");
+        res.setHeader("Cache-Control", "no-cache");
+        res.end(index());
+      });
+    },
+    generateBundle() {
+      if (isBuild) this.emitFile({ type: "asset", fileName: "kids/garden/index.json", source: index() });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [observerPlugin()],
+  plugins: [observerPlugin(), kidsGardenBackdropsPlugin()],
   server: {
     host: "::",
     port: 5173,
