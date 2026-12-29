@@ -1687,75 +1687,49 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.hudEl = null;
   }
 
+  private menuOpen = false;
+
   private renderHud(): void {
     if (!this.hudEl || !this.spec) return;
+    const isDebug = typeof location !== "undefined" && new URLSearchParams(location.search).get("debug") === "1";
+    const kids = isKidsMode();
+    const isStory = this.trilogyMode === "story";
+    // Hide Launch Monitor waiting badge in play when menu is closed
+    if (typeof document !== "undefined") {
+      document.querySelectorAll<HTMLElement>(".hw-badge, #hw-badge, [data-hw-badge]").forEach((el) => {
+        el.style.display = (this.menuOpen || isDebug) ? "" : "none";
+      });
+    }
     const modePills: Array<{ id: TrilogyModeId; label: string }> = [
       { id: "story", label: "STORY (15)" },
       { id: "bomb", label: "BOMB (20)" },
       { id: "range", label: "RANGE (5)" },
     ];
-
-    let subBar = "";
-    if (this.trilogyMode === "range") {
-      subBar = RANGE_MODES.map(
-        (r, i) =>
-          "<button data-bk-stage='" + i + "' style='" +
-          "padding:5px 11px;border-radius:8px;border:1px solid rgba(255,255,255,0.28);cursor:pointer;font-weight:700;font-size:13px;" +
-          (i === this.stageIndex
-            ? "background:#ffcf24;color:#111827;"
-            : "background:rgba(12,22,38,0.82);color:#eef6ff;") +
-          "'>" + L(r.shortSv, r.shortEn) + "</button>",
-      ).join("");
-    } else {
-      const quickBtns =
-        this.trilogyMode === "bomb"
-          ? "<button data-bk-stage='1' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#ffd84d;font-weight:700;font-size:12px;cursor:pointer;'>Wrecking</button>" +
-            "<button data-bk-stage='18' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#6dff8b;font-weight:700;font-size:12px;cursor:pointer;'>500 Mobs</button>" +
-            "<button data-bk-stage='19' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(140,24,24,0.92);color:#fff;font-weight:800;font-size:12px;cursor:pointer;'>500 TNT Globe</button>"
-          : "";
-      subBar =
-        "<button data-bk-prev style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>◀</button>" +
-        "<span style='padding:4px 12px;border-radius:7px;background:rgba(12,22,38,0.86);color:#fff;font-weight:700;font-size:13px;'>" +
-        (this.stageIndex + 1) + "/" + this.spec.stageCount + " · " + L(this.spec.titleSv, this.spec.titleEn) +
-        "</span>" +
-        "<button data-bk-next style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>▶</button>" +
-        quickBtns;
+    const clearBanner = this.phase === "stageClear" && this.calloutText
+      ? "<div data-bk-clear style='padding:10px 22px;border-radius:14px;background:rgba(16,24,40,0.92);border:2px solid #ffd84d;color:#ffe066;font-weight:900;font-size:24px;text-shadow:0 2px 4px rgba(0,0,0,0.8);'>" + this.calloutText + "</div>"
+      : "";
+    const menuBtn = "<button data-bk-menu style='padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.86);color:#fff;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.34);'>☰ " + (this.menuOpen ? L("Stäng", "Close") : L("Meny", "Menu")) + "</button>";
+    const topStrip = isStory
+      ? "<div style='display:flex;align-items:center;pointer-events:auto;'>" + menuBtn + "</div>"
+      : "<div style='display:flex;align-items:center;gap:8px;pointer-events:auto;background:rgba(14,24,38,0.84);padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);'>" +
+        "<button data-bk-prev style='padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;cursor:pointer;'>◀</button>" +
+        "<span style='color:#fff;font-weight:800;font-size:13px;padding:0 4px;'>" + (this.stageIndex + 1) + "/" + this.spec.stageCount + " · " + L(this.spec.titleSv, this.spec.titleEn) + "</span>" +
+        "<button data-bk-next style='padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;cursor:pointer;'>▶</button>" +
+        menuBtn + "</div>";
+    let drawerHtml = "";
+    if (this.menuOpen || isDebug) {
+      const modeBar = modePills.map((m) => "<button data-bk-mode='" + m.id + "' style='padding:5px 11px;border-radius:999px;border:1px solid rgba(255,255,255,0.28);cursor:pointer;font-weight:800;font-size:12px;" + (m.id === this.trilogyMode ? "background:#38bdf8;color:#081222;" : "background:rgba(10,18,32,0.82);color:#dbeafe;") + "'>" + m.label + "</button>").join("");
+      const navHtml = "<button data-bk-prev style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>◀</button>" +
+        "<span style='color:#fff;font-weight:700;font-size:12px;'>" + (this.stageIndex + 1) + "/" + this.spec.stageCount + " · " + this.destructionPct + "%</span>" +
+        "<button data-bk-next style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>▶</button>";
+      drawerHtml = "<div style='display:flex;align-items:center;gap:6px;pointer-events:auto;flex-wrap:wrap;justify-content:center;background:rgba(14,24,38,0.92);padding:6px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);'>" +
+        modeBar + (this.trilogyMode === "bomb" ? this.profileToggleHtml() : "") + navHtml +
+        "<button data-bk-rebuild style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.1);color:#fff;font-weight:700;font-size:12px;cursor:pointer;'>↻ " + L("Börja om", "Restart") + "</button></div>";
     }
-
-    const modeBar = modePills
-      .map(
-        (m) =>
-          "<button data-bk-mode='" + m.id + "' style='" +
-          "padding:5px 12px;border-radius:999px;border:1px solid rgba(255,255,255,0.28);cursor:pointer;font-weight:800;font-size:12px;letter-spacing:0.04em;" +
-          (m.id === this.trilogyMode
-            ? "background:#38bdf8;color:#081222;"
-            : "background:rgba(10,18,32,0.82);color:#dbeafe;") +
-          "'>" + m.label + "</button>",
-      )
-      .join("");
-
-    const progress =
-      this.trilogyMode === "range"
-        ? L("Poäng", "Score") + ": " + this.score + (this.spec.mechanic === "range-zombie" ? " · " + L("Våg", "Wave") + " " + this.zombieWave : "")
-        : this.destructionPct + "% / " + (this.spec.targetDestructionPct ?? 40) + "% · " + L("Poäng", "Score") + ": " + this.score;
-
-    const clearBanner =
-      this.phase === "stageClear" && this.calloutText
-        ? "<div data-bk-clear style='padding:8px 18px;border-radius:10px;background:rgba(16,24,40,0.92);border:2px solid #ffd84d;color:#ffe066;font-weight:900;font-size:22px;text-shadow:0 2px 4px rgba(0,0,0,0.8);'>" + this.calloutText + "</div>"
-        : "";
-
-    this.hudEl.innerHTML =
-      "<div style='display:flex;align-items:center;gap:6px;pointer-events:auto;background:rgba(22,34,46,0.88);padding:5px 8px;border-radius:2px;border:1px solid rgba(255,255,255,0.16);box-shadow:0 4px 16px rgba(0,0,0,0.38);'>" +
-      modeBar +
-      "<span style='color:#ffd84d;font-weight:800;font-size:13px;padding:0 8px;letter-spacing:0.02em;'>" + progress + "</span>" +
-      (this.trilogyMode === "bomb" ? this.profileToggleHtml() : "") +
-      "<button data-bk-rebuild style='padding:4px 10px;border-radius:2px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;font-size:12px;cursor:pointer;'>↻ " + L("Bygg om", "Reset") + "</button>" +
-      "</div>" +
-      "<div style='display:flex;align-items:center;gap:5px;pointer-events:auto;flex-wrap:wrap;justify-content:center;'>" +
-      subBar +
-      "</div>" +
-      clearBanner;
-
+    this.hudEl.innerHTML = topStrip + drawerHtml + clearBanner;
+    const menuToggle = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-menu]");
+    if (menuToggle) menuToggle.onclick = () => { this.menuOpen = !this.menuOpen; this.renderHud(); };
+    void kids;
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-mode]").forEach((btn) => {
       btn.onclick = () => this.setTrilogyMode(btn.dataset.bkMode as TrilogyModeId, 0);
     });

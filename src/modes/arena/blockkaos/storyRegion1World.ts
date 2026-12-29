@@ -320,6 +320,8 @@ function isInFlightOrRoadCorridor(x: number, z: number, pad = 9.5): boolean {
   if (z <= 18 && z >= -18 && Math.abs(x) < 20) return true;
   // Keep Tee 3 hillside & full castle approach wide open (zero dark left block!)
   if (x >= -6 && x <= 48 && z >= -260 && z <= -212) return true;
+  // Keep Tee 3 diagonal hero vista [-12,-206] -> Castle [18,-282] AND left sunlit countryside open!
+  if (z <= -195 && z >= -295 && x >= -48 && x <= 26) return true;
   // Keep Tee 2 riverside overlook [20,-104] -> Bridge [-20,-150] & Waterfall [-56,-168] 100% open!
   if (z <= -96 && z >= -176 && Math.abs(x - lerp(20, -48, clamp((-102 - z) / 68, 0, 1))) < 22) return true;
   if (x >= -38 && x <= 14 && z >= -158 && z <= -100) return true;
