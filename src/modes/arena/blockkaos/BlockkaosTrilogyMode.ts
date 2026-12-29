@@ -120,6 +120,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private readonly mobGroup = new THREE.Group();
   private readonly fxGroup = new THREE.Group();
   private skyDome: THREE.Mesh | null = null;
+  private sunLight: THREE.DirectionalLight | null = null;
   private voxelTex: THREE.CanvasTexture | null = null;
   private instancedByMat = new Map<number, { mesh: THREE.InstancedMesh; voxelToInst: Map<number, number> }>();
   private mobBodyMesh: THREE.InstancedMesh | null = null;
@@ -150,17 +151,39 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.trilogyMode = initialMode;
     this.id = modeId ?? (("blockkaos-" + initialMode) as ModeId);
 
-    // Bright midday sun + vivid saturated sky for Web fallback
+    // Bright golden midday sun + cool sky fill + crisp directional shadows for Web fallback
+    this.camera.far = 900;
+    this.camera.updateProjectionMatrix();
     this.scene.background = new THREE.Color(0x52b4ff);
-    this.scene.fog = new THREE.Fog(0xaadcf8, 125, 360);
+    this.scene.fog = new THREE.Fog(0xaadcf8, 155, 520);
 
-    const hemi = new THREE.HemisphereLight(0xe4f3ff, 0x5c7c48, 1.25);
+    const rdr = this.ctx.renderer as { shadowMap?: { enabled: boolean; type: THREE.ShadowMapType } } | undefined;
+    if (rdr?.shadowMap) {
+      rdr.shadowMap.enabled = true;
+      rdr.shadowMap.type = THREE.PCFSoftShadowMap;
+      (rdr.shadowMap as { autoUpdate?: boolean; needsUpdate?: boolean }).autoUpdate = false;
+    }
+
+    const hemi = new THREE.HemisphereLight(0x9bd0ff, 0x4b633c, 0.92);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff4d8, 2.25);
-    sun.position.set(48, 96, 52);
+    const sun = new THREE.DirectionalLight(0xffeac2, 2.65);
+    sun.position.set(64, 78, 44);
+    sun.target.position.set(0, 6, -56);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.near = 15;
+    sun.shadow.camera.far = 260;
+    sun.shadow.camera.left = -78;
+    sun.shadow.camera.right = 78;
+    sun.shadow.camera.top = 68;
+    sun.shadow.camera.bottom = -58;
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.06;
+    this.sunLight = sun;
     this.scene.add(sun);
-    const rim = new THREE.DirectionalLight(0xa8d4ff, 0.55);
-    rim.position.set(-54, 42, -36);
+    this.scene.add(sun.target);
+    const rim = new THREE.DirectionalLight(0x98ccff, 0.58);
+    rim.position.set(-62, 38, -42);
     this.scene.add(rim);
 
     this.scene.add(this.worldGroup, this.mobGroup, this.fxGroup);
@@ -233,7 +256,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     // Apply vivid gradient sky & atmospheric depth fog for this stage
     this.scene.background = new THREE.Color(this.spec.skyTopHex).lerp(new THREE.Color(this.spec.skyHorizonHex), 0.42);
-    this.scene.fog = new THREE.Fog(this.spec.fogHex, this.spec.worldBuilt ? 120 : 150, this.spec.worldBuilt ? 360 : 440);
+    this.scene.fog = new THREE.Fog(this.spec.fogHex, this.spec.worldBuilt ? 155 : 150, this.spec.worldBuilt ? 520 : 440);
     this.updateSkyDome(this.spec.skyTopHex, this.spec.skyHorizonHex);
 
     this.rebuildWebMeshes();
@@ -1065,12 +1088,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         g.fillRect(x, y, 4, 4);
       }
     }
-    g.strokeStyle = "rgba(255,255,255,0.18)";
+    g.strokeStyle = "rgba(255,252,240,0.14)";
     g.lineWidth = 2;
-    g.strokeRect(2, 2, 60, 60);
-    g.strokeStyle = "rgba(20,28,40,0.06)";
-    g.lineWidth = 1.5;
-    g.strokeRect(0.75, 0.75, 62.5, 62.5);
+    g.strokeRect(1.5, 1.5, 61, 61);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     this.voxelTex = tex;
@@ -1095,16 +1115,18 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const top = new THREE.Color(topHex);
     const hor = new THREE.Color(horizonHex);
     const mid = top.clone().lerp(hor, 0.45);
+    const warm = hor.clone().lerp(new THREE.Color(0xfff2d6), 0.32);
     const grad = g.createLinearGradient(0, 0, 0, 256);
     grad.addColorStop(0.0, "#" + top.getHexString());
-    grad.addColorStop(0.38, "#" + mid.getHexString());
-    grad.addColorStop(0.55, "#" + hor.getHexString());
+    grad.addColorStop(0.32, "#" + mid.getHexString());
+    grad.addColorStop(0.47, "#" + hor.getHexString());
+    grad.addColorStop(0.53, "#" + warm.getHexString());
     grad.addColorStop(1.0, "#" + hor.getHexString());
     g.fillStyle = grad;
     g.fillRect(0, 0, 16, 256);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const geo = new THREE.SphereGeometry(420, 24, 16);
+    const geo = new THREE.SphereGeometry(720, 24, 16);
     const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false });
     this.skyDome = new THREE.Mesh(geo, mat);
     this.skyDome.position.set(0, 0, -60);
@@ -1169,9 +1191,15 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       }
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      const isCloudOrGlow = p.emissive >= 0.4 || matId === 75 || matId === 76 || matId === 77;
+      mesh.castShadow = !!this.spec.worldBuilt && !isCloudOrGlow;
+      mesh.receiveShadow = !!this.spec.worldBuilt && !isCloudOrGlow;
       this.worldGroup.add(mesh);
       this.instancedByMat.set(matId, { mesh, voxelToInst: map });
     }
+    const rdrShadow = (this.ctx.renderer as { shadowMap?: { needsUpdate?: boolean } } | undefined)?.shadowMap;
+    if (rdrShadow) rdrShadow.needsUpdate = true;
+    if (this.sunLight) this.sunLight.shadow.needsUpdate = true;
 
     // Build instanced voxel mobs (500 mobs in just 2 draw calls!)
     if (this.spec.mobs.length > 0) {

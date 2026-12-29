@@ -124,42 +124,60 @@ function isFlightCorridorBlocked(x: number, z: number, halfWidth = 16.5, targetZ
 // ----------------------------------------------------------------------------
 
 export function addSpruceTree(b: VoxelBuilder, x: number, baseY: number, z: number, height: number): void {
-  const trunkW = clamp(height * 0.055, 0.45, 0.85);
-  const trunkH = height * 0.42;
+  const trunkW = clamp(height * 0.052, 0.42, 0.78);
+  const trunkH = height * 0.55;
   b.add(x, baseY + trunkH * 0.5, z, trunkW, trunkH, trunkW, VoxelMat.TIMBER_DARK, VOXEL_FLAG_STATIC_PROP);
 
-  const tiers = Math.max(4, Math.min(7, Math.round(height * 0.42)));
-  const startY = baseY + height * 0.2;
-  const spanY = height * 0.8;
-  const baseRad = clamp(height * 0.24, 1.8, 3.8);
+  // Fine irregular overlapping branch whorls (smaller voxel clusters, natural taper, zero slab-stack look)
+  const tiers = Math.max(5, Math.min(9, Math.round(height * 0.52)));
+  const startY = baseY + height * 0.18;
+  const spanY = height * 0.82;
+  const baseRad = clamp(height * 0.21, 1.5, 3.2);
 
   for (let t = 0; t < tiers; t++) {
     const frac = t / Math.max(1, tiers - 1);
     const ty = startY + frac * spanY;
-    const rad = Math.max(0.55, baseRad * (1 - frac * 0.82));
-    const tierH = clamp(spanY / tiers * 1.18, 0.7, 1.65);
-    const mat: VoxelMatId = frac > 0.7 ? VoxelMat.PINE_TIP : frac > 0.35 ? VoxelMat.PINE_MID : VoxelMat.PINE_DARK;
+    const rad = Math.max(0.45, baseRad * Math.pow(1 - frac * 0.86, 0.92));
+    const tierH = clamp((spanY / tiers) * 1.15, 0.55, 1.15);
+    const mat: VoxelMatId = frac > 0.72 ? VoxelMat.PINE_TIP : frac > 0.36 ? VoxelMat.PINE_MID : VoxelMat.PINE_DARK;
 
-    // Core cluster + offset irregular branch lobes (never a single flat cube)
-    const jx = (b.rand() - 0.5) * 0.38;
-    const jz = (b.rand() - 0.5) * 0.38;
-    b.add(x + jx, ty, z + jz, rad * 1.45, tierH, rad * 1.45, mat, VOXEL_FLAG_STATIC_PROP);
-    if (rad > 1.05) {
-      const lobeCount = rad > 2.2 ? 4 : 3;
-      const a0 = b.rand() * Math.PI * 2;
-      for (let k = 0; k < lobeCount; k++) {
-        if (b.rand() < 0.16) continue;
-        const a = a0 + (k / lobeCount) * Math.PI * 2 + (b.rand() - 0.5) * 0.45;
-        const d = rad * (0.48 + b.rand() * 0.26);
-        const lw = rad * (0.68 + b.rand() * 0.25);
-        const lh = tierH * (0.72 + b.rand() * 0.32);
-        const lMat = b.rand() < 0.35 ? VoxelMat.PINE_TIP : mat;
-        b.add(x + Math.cos(a) * d, ty - 0.18 + (b.rand() - 0.5) * 0.25, z + Math.sin(a) * d, lw, lh, lw, lMat, VOXEL_FLAG_STATIC_PROP);
-      }
+    // Inner core anchored to trunk
+    b.add(x, ty, z, rad * 1.12, tierH, rad * 1.12, mat, VOXEL_FLAG_STATIC_PROP);
+    // 4-5 asymmetrical drooping bough sub-clusters connected to core
+    const lobes = rad > 1.7 ? 5 : 4;
+    const a0 = b.rand() * Math.PI * 2;
+    for (let k = 0; k < lobes; k++) {
+      if (b.rand() < 0.18) continue;
+      const a = a0 + (k / lobes) * Math.PI * 2 + (b.rand() - 0.5) * 0.42;
+      const d = rad * (0.42 + b.rand() * 0.28);
+      const lw = clamp(rad * (0.52 + b.rand() * 0.24), 0.5, 1.45);
+      const lh = clamp(tierH * (0.72 + b.rand() * 0.35), 0.45, 1.05);
+      const lMat = k % 3 === 0 ? VoxelMat.PINE_TIP : mat;
+      b.add(x + Math.cos(a) * d, ty - 0.18 + (b.rand() - 0.5) * 0.22, z + Math.sin(a) * d, lw, lh, lw, lMat, VOXEL_FLAG_STATIC_PROP);
     }
   }
-  // Pointed crown tip
-  b.add(x, baseY + height + 0.35, z, 0.65, 1.1, 0.65, VoxelMat.PINE_TIP, VOXEL_FLAG_STATIC_PROP);
+  b.add(x, baseY + height + 0.3, z, 0.55, 0.95, 0.55, VoxelMat.PINE_TIP, VOXEL_FLAG_STATIC_PROP);
+}
+
+export function addScotsPineTree(b: VoxelBuilder, x: number, baseY: number, z: number, height: number): void {
+  // Tall exposed warm-bark trunk with asymmetrical sunlit umbrella crown
+  const trunkH = height * 0.72;
+  const leanX = (b.rand() - 0.5) * 1.2;
+  b.add(x, baseY + trunkH * 0.28, z, 0.62, trunkH * 0.56, 0.62, VoxelMat.TIMBER_DARK, VOXEL_FLAG_STATIC_PROP);
+  b.add(x + leanX * 0.5, baseY + trunkH * 0.72, z, 0.48, trunkH * 0.56, 0.48, VoxelMat.TIMBER_WARM, VOXEL_FLAG_STATIC_PROP);
+
+  const cx = x + leanX;
+  const cy = baseY + trunkH;
+  const rad = clamp(height * 0.24, 2.0, 3.8);
+  for (let k = 0; k < 7; k++) {
+    const a = (k / 7) * Math.PI * 2 + b.rand() * 0.5;
+    const d = k === 0 ? 0 : rad * (0.35 + b.rand() * 0.42);
+    const dy = k === 0 ? 1.2 : (b.rand() - 0.25) * 1.4;
+    const w = clamp(rad * (0.55 + b.rand() * 0.32), 1.0, 2.3);
+    const h = clamp(0.85 + b.rand() * 0.75, 0.75, 1.55);
+    const mat: VoxelMatId = dy > 0.5 ? VoxelMat.PINE_TIP : k % 2 === 0 ? VoxelMat.PINE_MID : VoxelMat.PINE_DARK;
+    b.add(cx + Math.cos(a) * d, cy + dy, z + Math.sin(a) * d, w, h, w, mat, VOXEL_FLAG_STATIC_PROP);
+  }
 }
 
 export function addBirchTree(b: VoxelBuilder, x: number, baseY: number, z: number, height: number): void {
@@ -325,7 +343,9 @@ function l1TerrainHeight(x: number, z: number): number {
   // Rolling hills on left flank (x < -17) and far right (x > 36) and rear ridge (z < -84)
   const leftHill = x < -15 ? Math.pow(clamp((-15 - x) / 48, 0, 1), 1.45) * 16.5 : 0;
   const rightRidge = x > 34 ? Math.pow(clamp((x - 34) / 38, 0, 1), 1.4) * 18.0 : 0;
-  const rearRidge = z < -82 ? Math.pow(clamp((-82 - z) / 44, 0, 1), 1.35) * 24.0 : 0;
+  // Open central alpine valley vista behind cabin so player sees the 5-layer horizon massif!
+  const valleyOpen = clamp((Math.abs(x) - 18) / 28, 0.14, 1.0);
+  const rearRidge = z < -86 ? Math.pow(clamp((-86 - z) / 46, 0, 1), 1.35) * 20.0 * valleyOpen : 0;
 
   // Gentle organic meadow undulation outside the flight corridor
   const n = fbm2D(x * 0.038 + 4.1, z * 0.038 - 2.3, 101, 3);
@@ -504,6 +524,8 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): void {
     const h = 8.5 + b.rand() * 11.5;
     if (i % 5 === 0 && ty < 7) {
       addBirchTree(b, tx, ty, tz, 7.5 + b.rand() * 5.0);
+    } else if (i % 4 === 1) {
+      addScotsPineTree(b, tx, ty, tz, h * 1.08);
     } else {
       addSpruceTree(b, tx, ty, tz, h);
     }
@@ -519,12 +541,28 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): void {
     const sy = l1TerrainHeight(sx, sz);
     addShrub(b, sx, sy, sz, 0.8 + b.rand() * 0.9);
   }
-  for (let i = 0; i < 18; i++) {
+  // Lush foreground wildflower clusters, fine voxel grass tufts & mossy pebbles (no flat golf mat!)
+  for (let i = 0; i < 28; i++) {
     const side = i % 2 === 0 ? -1 : 1;
-    const fx = side * (9.5 + b.rand() * 12);
-    const fz = 3 - b.rand() * 44;
-    if (distToPolylineXZ(fx, fz, L1_CREEK).dist < 3.8) continue;
-    addWildflowerPatch(b, fx, l1TerrainHeight(fx, fz), fz, 5, 2.2);
+    const fx = side * (6.5 + b.rand() * 16);
+    const fz = 5 - b.rand() * 48;
+    if (distToPolylineXZ(fx, fz, L1_CREEK).dist < 3.6) continue;
+    addWildflowerPatch(b, fx, l1TerrainHeight(fx, fz), fz, 6, 2.0);
+  }
+  for (let i = 0; i < 140; i++) {
+    const gx = (b.rand() - 0.5) * 44;
+    const gz = 6 - b.rand() * 54;
+    if (Math.abs(gx) < 3.6 && gz > -6) continue; // keep tee clean
+    if (distToPolylineXZ(gx, gz, L1_PATH).dist < 2.2) continue;
+    if (distToPolylineXZ(gx, gz, L1_CREEK).dist < 3.4) continue;
+    const gy = l1TerrainHeight(gx, gz);
+    const isPebble = i % 7 === 0;
+    if (isPebble) {
+      b.add(gx, gy + 0.14, gz, 0.42, 0.26, 0.38, VoxelMat.GRANITE_COOL, VOXEL_FLAG_STATIC_PROP);
+    } else {
+      const mat = i % 3 === 0 ? VoxelMat.GRASS_SUNLIT : i % 2 === 0 ? VoxelMat.GRASS_MOSS : VoxelMat.GRASS_DEEP;
+      b.add(gx, gy + 0.22, gz, 0.28, 0.44, 0.28, mat, VOXEL_FLAG_STATIC_PROP);
+    }
   }
 
   // Split-rail timber fence & cozy hillside village huts (storytelling props!)
@@ -550,50 +588,59 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): void {
     b.add(hx, hy + 2.2, hz + 2.85, 1.4, 1.4, 0.2, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_STATIC_PROP | VOXEL_FLAG_GLOW);
   }
 
-  // 5. Three-Layer Atmospheric Alpine Mountain Panorama (z = -135..-255)
+  // 5. Enormous Multi-Layer Alpine Horizon Panorama (z = -155..-365, towering snow-capped massif!)
   addAtmosphericMountainLayer(b, {
-    zCenter: -145,
-    zSpread: 16,
-    xSpan: 185,
-    colWidth: 7.5,
-    baseY: -2,
-    minH: 22,
-    maxH: 44,
+    zCenter: -160,
+    zSpread: 18,
+    xSpan: 230,
+    colWidth: 8.5,
+    baseY: -4,
+    minH: 26,
+    maxH: 54,
     seed: 201,
     bodyMat: VoxelMat.PINE_DARK,
     upperMat: VoxelMat.MTN_NEAR_GREEN,
-    ridgeFreq: 0.016,
+    ridgeFreq: 0.014,
   });
   addAtmosphericMountainLayer(b, {
-    zCenter: -192,
-    zSpread: 20,
-    xSpan: 235,
-    colWidth: 9.5,
-    baseY: -4,
-    minH: 38,
-    maxH: 78,
+    zCenter: -220,
+    zSpread: 24,
+    xSpan: 295,
+    colWidth: 11.0,
+    baseY: -6,
+    minH: 52,
+    maxH: 108,
     seed: 202,
+    bodyMat: VoxelMat.SLATE_BLUE,
+    upperMat: VoxelMat.MTN_MID_BLUE,
+    capMat: VoxelMat.MTN_SNOW_WARM,
+    capThreshold: 72,
+    ridgeFreq: 0.011,
+  });
+  addAtmosphericMountainLayer(b, {
+    zCenter: -295,
+    zSpread: 28,
+    xSpan: 360,
+    colWidth: 14.0,
+    baseY: -8,
+    minH: 82,
+    maxH: 162,
+    seed: 203,
     bodyMat: VoxelMat.MTN_MID_BLUE,
     upperMat: VoxelMat.MTN_FAR_BLUE,
     capMat: VoxelMat.MTN_SNOW_WARM,
-    capThreshold: 54,
-    ridgeFreq: 0.013,
+    capThreshold: 102,
+    ridgeFreq: 0.009,
   });
-  addAtmosphericMountainLayer(b, {
-    zCenter: -245,
-    zSpread: 22,
-    xSpan: 280,
-    colWidth: 11.5,
-    baseY: -6,
-    minH: 56,
-    maxH: 114,
-    seed: 203,
-    bodyMat: VoxelMat.MTN_FAR_BLUE,
-    upperMat: VoxelMat.MTN_FAR_BLUE,
-    capMat: VoxelMat.MTN_SNOW_WARM,
-    capThreshold: 74,
-    ridgeFreq: 0.010,
-  });
+  // Hero Snow-Capped Alpine Peak rising dramatically beyond the valley (left-of-center)
+  for (let tier = 0; tier < 13; tier++) {
+    const tf = tier / 12;
+    const w = 110 * Math.pow(1 - tf, 0.85) + 10;
+    const d = w * 0.56;
+    const y = -4 + tier * 12.5 + 6;
+    const mat = tier >= 8 ? VoxelMat.MTN_SNOW_WARM : tier >= 4 ? VoxelMat.MTN_MID_BLUE : VoxelMat.SLATE_BLUE;
+    b.add(-48 + tier * 2.2, y, -325 - tier * 1.4, w, 13.0, d, mat, VOXEL_FLAG_STATIC_PROP);
+  }
 
   // 6. Sunlit Cumulus Clouds & Tee Mat
   addVoxelClouds(b, 14, 58, 86, -65, -240, false);
@@ -604,113 +651,162 @@ export function buildLevel01TimberCabinTarget(b: VoxelBuilder): [number, number,
   const D = VOXEL_FLAG_DESTRUCTIBLE;
   const cx = 0;
   const cz = -64;
-  const bs = 1.15;
+  const bs = 0.85; // Fine architectural masonry/timber resolution!
 
-  // 1. Cobblestone foundation plinth (13 x 9 blocks -> ~15m x 10.3m footprint)
-  for (let ix = -6; ix <= 6; ix++) {
-    for (let iz = -4; iz <= 4; iz++) {
-      const edge = Math.abs(ix) === 6 || Math.abs(iz) === 4;
+  // 1. Stepped cobblestone foundation plinth with corner stone quoins (19 x 13 cells -> ~16m x 11m)
+  for (let ix = -9; ix <= 9; ix++) {
+    for (let iz = -6; iz <= 6; iz++) {
+      const edge = Math.abs(ix) === 9 || Math.abs(iz) === 6;
       if (!edge) continue;
-      const mat = (ix + iz) % 2 === 0 ? VoxelMat.COBBLE : VoxelMat.GRANITE_COOL;
-      b.add(cx + ix * bs, 0.55, cz + iz * bs, bs * 0.98, 1.1, bs * 0.98, mat, D, "cabin");
+      const isCorner = Math.abs(ix) === 9 && Math.abs(iz) === 6;
+      const mat = isCorner ? VoxelMat.GRANITE_LIGHT : (ix + iz) % 2 === 0 ? VoxelMat.COBBLE : VoxelMat.GRANITE_COOL;
+      b.add(cx + ix * bs, 0.55, cz + iz * bs, bs * (isCorner ? 1.15 : 1.02), 1.15, bs * (isCorner ? 1.15 : 1.02), mat, D, "cabin");
     }
   }
 
-  // 2. Alternating horizontal timber log courses with notched projecting corners & glowing windows
-  for (let iy = 0; iy < 5; iy++) {
-    const wy = 1.55 + iy * 0.95;
-    for (let ix = -6; ix <= 6; ix++) {
-      for (let iz = -4; iz <= 4; iz++) {
-        const onX = Math.abs(ix) === 6;
-        const onZ = Math.abs(iz) === 4;
+  // 2. Ground & Upper Timber Log Courses with notched projecting log corners, framed windows & shutters
+  for (let iy = 0; iy < 7; iy++) {
+    const wy = 1.48 + iy * 0.72;
+    for (let ix = -9; ix <= 9; ix++) {
+      for (let iz = -6; iz <= 6; iz++) {
+        const onX = Math.abs(ix) === 9;
+        const onZ = Math.abs(iz) === 6;
         if (!onX && !onZ) continue;
-        // Front doorway cutout
-        const isDoor = iz === 4 && Math.abs(ix) <= 1 && iy <= 2;
-        if (isDoor) continue;
-        // Glowing multi-pane windows on front & sides
-        const isFrontWin = iz === 4 && (Math.abs(ix) === 4 || Math.abs(ix) === 3) && (iy === 1 || iy === 2);
-        const isSideWin = onX && Math.abs(iz) <= 1 && (iy === 1 || iy === 2);
+        // Front arched doorway
+        if (iz === 6 && Math.abs(ix) <= 1 && iy <= 3) continue;
+        // Framed glowing multi-pane windows on front & sides
+        const isFrontWin = iz === 6 && (Math.abs(ix) === 5 || Math.abs(ix) === 6) && (iy === 2 || iy === 3);
+        const isShutter = iz === 6 && (Math.abs(ix) === 4 || Math.abs(ix) === 7) && (iy === 2 || iy === 3);
+        const isSideWin = onX && Math.abs(iz) <= 1 && (iy === 2 || iy === 3);
         if (isFrontWin || isSideWin) {
-          b.add(cx + ix * bs, wy, cz + iz * bs, bs * 0.9, 0.88, bs * 0.9, VoxelMat.WINDOW_GLOW, D | VOXEL_FLAG_GLOW, "cabin");
+          b.add(cx + ix * bs, wy, cz + iz * bs, bs * 0.92, 0.68, bs * 0.92, VoxelMat.WINDOW_GLOW, D | VOXEL_FLAG_GLOW, "cabin");
+          continue;
+        }
+        if (isShutter) {
+          b.add(cx + ix * bs, wy, cz + iz * bs + 0.12, bs * 0.95, 0.72, bs * 0.98, VoxelMat.SHINGLE_DARK, D, "cabin");
           continue;
         }
         const isCorner = onX && onZ;
         const logMat: VoxelMatId = isCorner
           ? VoxelMat.TIMBER_DARK
-          : iy % 2 === 0
-            ? VoxelMat.TIMBER_WARM
-            : VoxelMat.PLANKS;
-        const pad = isCorner ? 1.16 : 0.98;
-        b.add(cx + ix * bs, wy, cz + iz * bs, bs * pad, 0.92, bs * pad, logMat, D, "cabin");
+          : iy === 4
+            ? VoxelMat.TIMBER_DARK
+            : iy % 2 === 0
+              ? VoxelMat.TIMBER_WARM
+              : VoxelMat.PLANKS;
+        const pad = isCorner ? 1.24 : 1.0;
+        b.add(cx + ix * bs, wy, cz + iz * bs, bs * pad, 0.70, bs * pad, logMat, D, "cabin");
+      }
+    }
+  }
+  // White/cream window sills & flower boxes under front windows
+  for (const wx of [-5.5 * bs, 5.5 * bs]) {
+    b.add(cx + wx, 2.45, cz + 6.5 * bs, 2.1, 0.28, 0.55, VoxelMat.BIRCH_BARK, D, "cabin");
+    b.add(cx + wx, 2.72, cz + 6.55 * bs, 1.8, 0.28, 0.42, VoxelMat.FLOWER_PINK, D, "cabin");
+  }
+
+  // 3. Covered Front Porch with wooden steps, timber pillars, railings & stacked firewood
+  b.add(cx, 0.36, cz + 7.2, 13.8, 0.72, 3.0, VoxelMat.PLANKS, D, "cabin");
+  b.add(cx, 0.18, cz + 8.9, 4.4, 0.36, 1.0, VoxelMat.TIMBER_WARM, D, "cabin");
+  for (const px of [-6.0, -2.5, 2.5, 6.0]) {
+    b.add(cx + px, 2.85, cz + 8.1, 0.48, 4.6, 0.48, VoxelMat.TIMBER_DARK, D, "cabin");
+  }
+  // Porch railing left & right
+  for (const rx of [-4.25, 4.25]) {
+    b.add(cx + rx, 1.55, cz + 8.1, 3.4, 0.24, 0.26, VoxelMat.TIMBER_WARM, D, "cabin");
+    b.add(cx + rx, 1.05, cz + 8.1, 3.4, 0.22, 0.22, VoxelMat.TIMBER_DARK, D, "cabin");
+  }
+  // Porch timber eaves & shingle awning
+  b.add(cx, 5.25, cz + 7.5, 14.4, 0.42, 3.4, VoxelMat.SHINGLE_RED, D, "cabin");
+  b.add(cx, 4.95, cz + 8.2, 14.6, 0.28, 0.4, VoxelMat.TIMBER_DARK, D, "cabin");
+
+  // 4. Deep Overhanging Stepped Pitched Red-Shingle Roof + Upper Gable Dormer Window!
+  for (let r = 0; r < 7; r++) {
+    const halfW = 10 - r;
+    const ry = 6.55 + r * 0.76;
+    for (let ix = -halfW; ix <= halfW; ix++) {
+      for (let iz = -7; iz <= 7; iz++) {
+        const isEdge = Math.abs(ix) === halfW || Math.abs(iz) === 7 || r === 6;
+        if (!isEdge) continue;
+        // Front gable timber wall inside the triangle
+        const isFrontGable = iz === 7 && Math.abs(ix) < halfW && r < 6;
+        if (isFrontGable) {
+          const isAtticWin = Math.abs(ix) <= 1 && (r === 1 || r === 2);
+          b.add(
+            cx + ix * bs,
+            ry,
+            cz + 6 * bs,
+            bs * 0.98,
+            0.75,
+            bs * 0.9,
+            isAtticWin ? VoxelMat.WINDOW_GLOW : r % 2 === 0 ? VoxelMat.TIMBER_WARM : VoxelMat.PLANKS,
+            D | (isAtticWin ? VOXEL_FLAG_GLOW : 0),
+            "cabin",
+          );
+          continue;
+        }
+        const rMat: VoxelMatId =
+          r === 6
+            ? VoxelMat.TIMBER_DARK
+            : Math.abs(iz) === 7
+              ? VoxelMat.SHINGLE_DARK
+              : (ix + iz + r) % 3 === 0
+                ? VoxelMat.SHINGLE_DARK
+                : (ix + iz) % 2 === 0
+                  ? VoxelMat.SHINGLE_RED
+                  : VoxelMat.BRICK_RED;
+        b.add(cx + ix * bs, ry, cz + iz * bs, bs * 1.04, 0.78, bs * 1.04, rMat, D, "cabin");
       }
     }
   }
 
-  // 3. Covered front porch with timber posts & glowing TNT barrel stack right in front!
-  for (const px of [-4.6, -2.1, 2.1, 4.6]) {
-    b.add(cx + px, 2.6, cz + 6.2, 0.52, 4.8, 0.52, VoxelMat.TIMBER_DARK, D, "cabin");
+  // 5. Prominent Exposed Stone Chimney on front-right gable with masonry courses & warm smoke!
+  for (let y = 0; y < 9; y++) {
+    const chMat = y === 8 ? VoxelMat.GRANITE_LIGHT : y % 2 === 0 ? VoxelMat.COBBLE : VoxelMat.GRANITE_COOL;
+    b.add(cx + 5.8, 6.2 + y * 0.85, cz + 1.8, y === 8 ? 2.0 : 1.65, 0.84, y === 8 ? 2.0 : 1.65, chMat, D, "cabin");
   }
-  // Porch deck & overhang
-  b.add(cx, 0.4, cz + 5.6, 11.2, 0.75, 2.4, VoxelMat.PLANKS, D, "cabin");
-  b.add(cx, 5.15, cz + 5.8, 11.6, 0.55, 2.8, VoxelMat.SHINGLE_DARK, D, "cabin");
+  b.add(cx + 6.1, 14.4, cz + 1.8, 1.3, 1.0, 1.3, VoxelMat.SMOKE_WARM, VOXEL_FLAG_STATIC_PROP);
+  b.add(cx + 6.9, 15.8, cz + 1.5, 1.9, 1.3, 1.7, VoxelMat.SMOKE_WARM, VOXEL_FLAG_STATIC_PROP);
+  b.add(cx + 8.0, 17.5, cz + 1.2, 2.5, 1.5, 2.1, VoxelMat.SMOKE_WARM, VOXEL_FLAG_STATIC_PROP);
 
-  // 4. Stepped pitched red-shingle gable roof (5 courses)
-  for (let r = 0; r < 5; r++) {
-    const rw = 13 - r * 2;
-    const ry = 6.3 + r * 0.95;
-    for (let ix = -Math.floor(rw / 2); ix <= Math.floor(rw / 2); ix++) {
-      for (let iz = -5; iz <= 5; iz++) {
-        const isOuter = Math.abs(ix) === Math.floor(rw / 2) || Math.abs(iz) === 5 || r === 4;
-        if (!isOuter) continue;
-        const rMat: VoxelMatId = r === 4 ? VoxelMat.SHINGLE_DARK : (ix + iz + r) % 2 === 0 ? VoxelMat.SHINGLE_RED : VoxelMat.BRICK_RED;
-        b.add(cx + ix * bs, ry, cz + iz * bs, bs * 1.02, 0.95, bs * 1.02, rMat, D, "cabin");
-      }
-    }
-  }
-
-  // 5. Stone chimney + warm smoke puffs
-  for (let y = 0; y < 5; y++) {
-    b.add(cx + 3.6, 8.2 + y * 0.95, cz - 2.2, 1.45, 0.95, 1.45, y % 2 === 0 ? VoxelMat.COBBLE : VoxelMat.GRANITE_COOL, D, "cabin");
-  }
-  b.add(cx + 3.8, 13.6, cz - 2.2, 1.3, 1.1, 1.3, VoxelMat.SMOKE_WARM, VOXEL_FLAG_STATIC_PROP);
-  b.add(cx + 4.4, 15.1, cz - 2.4, 1.8, 1.4, 1.6, VoxelMat.SMOKE_WARM, VOXEL_FLAG_STATIC_PROP);
-
-  // 6. High-visibility TNT powder barrels inside doorway, on porch, and flanking woodsheds
+  // 6. Glowing TNT Powder Barrels & Wooden Crates on porch, doorway & flanking timber woodsheds
   const tntSpots: Array<[number, number, number]> = [
-    [0, 1.6, cz + 4.8],
-    [-1.4, 1.6, cz + 5.1],
-    [1.4, 1.6, cz + 5.1],
-    [0, 3.1, cz + 4.9],
+    [0, 1.5, cz + 6.4],
+    [-1.4, 1.5, cz + 6.8],
+    [1.4, 1.5, cz + 6.8],
+    [0, 2.9, cz + 6.6],
     [0, 2.2, cz],
-    [-3.2, 2.2, cz],
-    [3.2, 2.2, cz],
+    [-3.5, 2.2, cz],
+    [3.5, 2.2, cz],
   ];
   for (const [tx, ty, tz] of tntSpots) {
-    b.add(tx, ty, tz, 1.45, 1.45, 1.45, ty > 2.5 ? VoxelMat.TNT_CORE : VoxelMat.TNT, D | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW, "cabin");
+    b.add(tx, ty, tz, 1.35, 1.35, 1.35, ty > 2.4 ? VoxelMat.TNT_CORE : VoxelMat.TNT, D | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW, "cabin");
   }
 
-  // Flanking timber woodsheds with TNT crates (keeps wide forgiving target area like original)
+  // Flanking timber woodsheds with pitched roofs, stacked firewood & TNT kegs
   for (const side of [-1, 1]) {
     const sx = side * 12.2;
     for (let ix = -1; ix <= 1; ix++) {
       for (let iy = 0; iy < 3; iy++) {
         const isTnt = ix === 0 && iy === 1;
         b.add(
-          sx + ix * 1.4,
-          0.9 + iy * 1.35,
-          cz,
-          1.35,
-          1.3,
-          1.6,
-          isTnt ? VoxelMat.TNT : iy === 2 ? VoxelMat.SHINGLE_RED : VoxelMat.TIMBER_WARM,
+          sx + ix * 1.25,
+          0.75 + iy * 1.15,
+          cz + 0.5,
+          1.22,
+          1.12,
+          2.4,
+          isTnt ? VoxelMat.TNT : iy === 0 ? VoxelMat.TIMBER_DARK : VoxelMat.TIMBER_WARM,
           D | (isTnt ? VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW : 0),
           side < 0 ? "shed-l" : "shed-r",
         );
       }
     }
+    b.add(sx, 4.1, cz + 0.5, 4.5, 0.55, 3.0, VoxelMat.SHINGLE_RED, D, side < 0 ? "shed-l" : "shed-r");
+    b.add(sx, 4.65, cz + 0.5, 3.2, 0.5, 2.6, VoxelMat.SHINGLE_DARK, D, side < 0 ? "shed-l" : "shed-r");
   }
 
-  return [0, 5.2, cz];
+  return [0, 5.6, cz];
 }
 
 // ----------------------------------------------------------------------------
@@ -850,37 +946,62 @@ export function buildLevel08GraniteGorgeWorld(b: VoxelBuilder): void {
     addSpruceTree(b, fx, Math.max(0, l8TerrainHeight(fx, fz)), fz, fh);
   }
 
-  // 4. Snow-Dusted Distant Alpine Peaks behind the reservoir
+  // 4. Monumental Snow-Dusted Alpine Gorge Horizon behind the reservoir (z = -165..-360!)
   addAtmosphericMountainLayer(b, {
-    zCenter: -158,
-    zSpread: 20,
-    xSpan: 200,
-    colWidth: 8.5,
-    baseY: 4,
-    minH: 22,
-    maxH: 56,
+    zCenter: -170,
+    zSpread: 22,
+    xSpan: 240,
+    colWidth: 9.5,
+    baseY: 2,
+    minH: 36,
+    maxH: 78,
     seed: 811,
     bodyMat: VoxelMat.SLATE_BLUE,
     upperMat: VoxelMat.MTN_MID_BLUE,
     capMat: VoxelMat.MTN_SNOW_WARM,
-    capThreshold: 40,
-    ridgeFreq: 0.016,
+    capThreshold: 54,
+    ridgeFreq: 0.014,
   });
   addAtmosphericMountainLayer(b, {
-    zCenter: -215,
-    zSpread: 24,
-    xSpan: 250,
-    colWidth: 11.0,
-    baseY: 0,
-    minH: 40,
-    maxH: 98,
+    zCenter: -245,
+    zSpread: 28,
+    xSpan: 320,
+    colWidth: 12.5,
+    baseY: -4,
+    minH: 64,
+    maxH: 138,
     seed: 812,
     bodyMat: VoxelMat.MTN_MID_BLUE,
     upperMat: VoxelMat.MTN_FAR_BLUE,
     capMat: VoxelMat.MTN_SNOW_WARM,
-    capThreshold: 62,
-    ridgeFreq: 0.012,
+    capThreshold: 84,
+    ridgeFreq: 0.010,
   });
+  addAtmosphericMountainLayer(b, {
+    zCenter: -325,
+    zSpread: 30,
+    xSpan: 390,
+    colWidth: 15.0,
+    baseY: -8,
+    minH: 92,
+    maxH: 175,
+    seed: 813,
+    bodyMat: VoxelMat.MTN_FAR_BLUE,
+    upperMat: VoxelMat.MTN_FAR_BLUE,
+    capMat: VoxelMat.MTN_SNOW_WARM,
+    capThreshold: 112,
+    ridgeFreq: 0.008,
+  });
+  // Foreground mossy rocks & grass tufts along tee granite terrace
+  for (let i = 0; i < 65; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const fx = side * (6.5 + b.rand() * 22);
+    const fz = 6 - b.rand() * 44;
+    const fy = l8TerrainHeight(fx, fz);
+    if (fy < -1.0) continue;
+    if (i % 3 === 0) addBoulder(b, fx, fy, fz, 0.45 + b.rand() * 0.65, VoxelMat.GRANITE_COOL, VoxelMat.GRASS_MOSS);
+    else b.add(fx, fy + 0.24, fz, 0.32, 0.48, 0.32, VoxelMat.GRASS_MOSS, VOXEL_FLAG_STATIC_PROP);
+  }
 
   addVoxelClouds(b, 14, 62, 90, -70, -245, false);
   addDetailedTeeMat(b, VoxelMat.GRASS_MOSS, VoxelMat.GRANITE_LIGHT);
@@ -1010,6 +1131,16 @@ export function buildLevel08DamTarget(b: VoxelBuilder): [number, number, number]
   b.add(14.0, 23.6, cz + 0.5, 5.2, 0.75, 0.75, VoxelMat.TIMBER_WARM, D, "dam-r");
   b.add(12.2, 22.1, cz + 0.5, 0.55, 2.8, 0.55, VoxelMat.TIMBER_DARK, D, "dam-r");
 
+  // Dark iron sluice gate headers above each spillway + warm crest lantern posts
+  for (const [sx, swGate] of [[-12, 4.4], [0, 5.8], [12, 4.4]] as const) {
+    const bow = (sx * sx) / (24 * 24) * 2.2;
+    b.add(sx, 15.8, cz + bow + 1.2, swGate + 1.4, 1.15, 2.2, VoxelMat.METAL_DARK, D, "dam");
+  }
+  for (const lx of [-15, -6, 6, 15]) {
+    const bow = (lx * lx) / (24 * 24) * 2.2;
+    b.add(lx, 19.6, cz + bow + 1.4, 0.45, 2.2, 0.45, VoxelMat.METAL_DARK, D, "dam");
+    b.add(lx, 20.9, cz + bow + 1.4, 0.72, 0.72, 0.72, VoxelMat.WINDOW_GLOW, D | VOXEL_FLAG_GLOW, "dam");
+  }
   return [0, 8.5, cz];
 }
 
@@ -1226,20 +1357,55 @@ export function buildLevel13VolcanicCalderaWorld(b: VoxelBuilder): void {
     upperMat: VoxelMat.MTN_VOLC_PEAK,
     ridgeFreq: 0.015,
   });
-  // Hero smoking volcano peak offset to the right (keeps fortress silhouette clean!)
-  const vx = 42;
-  const vz = -186;
-  for (let tier = 0; tier < 11; tier++) {
-    const tw = 64 - tier * 4.8;
-    const ty = tier * 8.2 + 4;
-    const mat = tier > 8 ? VoxelMat.LAVA_CRUST : tier > 4 ? VoxelMat.MTN_VOLC_PEAK : VoxelMat.MTN_VOLC_FAR;
-    b.add(vx, ty, vz, tw, 8.8, tw * 0.72, mat, VOXEL_FLAG_STATIC_PROP);
+  // Far volcanic mountain range receding to the horizon (z = -245..-335)
+  addAtmosphericMountainLayer(b, {
+    zCenter: -245,
+    zSpread: 26,
+    xSpan: 340,
+    colWidth: 13.0,
+    baseY: -6,
+    minH: 45,
+    maxH: 108,
+    seed: 1321,
+    bodyMat: VoxelMat.MTN_VOLC_FAR,
+    upperMat: VoxelMat.MTN_VOLC_PEAK,
+    ridgeFreq: 0.011,
+  });
+  // IMMENSE Active Volcano towering above the caldera (height 168m, glowing lava veins down its slopes!)
+  const vx = 48;
+  const vz = -240;
+  for (let tier = 0; tier < 16; tier++) {
+    const tf = tier / 15;
+    const tw = 148 * Math.pow(1 - tf, 0.82) + 18;
+    const ty = -4 + tier * 10.6 + 5.3;
+    const mat = tier > 12 ? VoxelMat.LAVA_CRUST : tier > 6 ? VoxelMat.MTN_VOLC_PEAK : VoxelMat.MTN_VOLC_FAR;
+    b.add(vx, ty, vz, tw, 11.2, tw * 0.68, mat, VOXEL_FLAG_STATIC_PROP);
+    // Glowing lava fissure snaking down the volcano flank
+    if (tier >= 2 && tier <= 14) {
+      const fx = vx - tw * 0.18 + Math.sin(tier * 0.7) * 5.0;
+      const fz = vz + tw * 0.35;
+      b.add(fx, ty, fz, 3.6, 10.8, 2.2, tier > 10 ? VoxelMat.LAVA_HOT : VoxelMat.LAVA, VOXEL_FLAG_STATIC_PROP | VOXEL_FLAG_GLOW);
+    }
   }
-  // Glowing crater rim & warm sunlit drifting ash plume
-  b.add(vx, 92, vz, 14, 3.2, 10, VoxelMat.LAVA_HOT, VOXEL_FLAG_STATIC_PROP | VOXEL_FLAG_GLOW);
-  for (let p = 0; p < 6; p++) {
-    const s = 9 + p * 4.2;
-    b.add(vx + p * 10, 99 + p * 6.5, vz - p * 3, s * 1.4, s * 0.65, s, VoxelMat.SMOKE_WARM, VOXEL_FLAG_STATIC_PROP);
+  // Glowing volcanic crater & billowing sunlit ash plume
+  b.add(vx, 166, vz, 22, 4.5, 16, VoxelMat.LAVA_HOT, VOXEL_FLAG_STATIC_PROP | VOXEL_FLAG_GLOW);
+  for (let p = 0; p < 8; p++) {
+    const s = 12 + p * 5.4;
+    b.add(vx + p * 14, 174 + p * 7.2, vz - p * 4, s * 1.5, s * 0.65, s, p < 2 ? VoxelMat.SMOKE_WARM : VoxelMat.CLOUD_TOP, VOXEL_FLAG_STATIC_PROP);
+  }
+  // Foreground volcanic rubble, basalt shards & glowing lava grates along causeway curbs
+  for (let i = 0; i < 48; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const rx = side * (6.4 + b.rand() * 12);
+    const rz = 5 - b.rand() * 54;
+    const ry = Math.max(-0.2, l13TerrainHeight(rx, rz));
+    if (ry < -1.0) continue;
+    b.add(rx, ry + 0.28, rz, 0.55 + b.rand() * 0.75, 0.45 + b.rand() * 0.55, 0.55 + b.rand() * 0.75, i % 3 === 0 ? VoxelMat.BASALT_CAP : VoxelMat.BASALT, VOXEL_FLAG_STATIC_PROP);
+  }
+  for (const gz of [-18, -32, -52]) {
+    for (const side of [-1, 1]) {
+      b.add(side * 4.4, -0.02, gz, 1.3, 0.24, 2.2, VoxelMat.LAVA_HOT, VOXEL_FLAG_STATIC_PROP | VOXEL_FLAG_GLOW);
+    }
   }
 
   addVoxelClouds(b, 10, 68, 96, -80, -230, true);
