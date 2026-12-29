@@ -476,35 +476,45 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				const bool bIsPathQuad  = (!bIsGrassQuad && (int32)Q.R > 105 && (int32)Q.G > 85 && (int32)Q.R >= (int32)Q.G - 8 && ((int32)Q.R - (int32)Q.B) > 16);
 				const int32 Bucket = (Q.DirFlags & 16) ? 2 : ((Q.DirFlags & 8) ? 1 : ((Dir == 2 && !bIsFarOrCoarse && bIsGrassQuad) ? 3 : ((Dir == 2 && !bIsFarOrCoarse && bIsPathQuad) ? 4 : 0)));
 
-				// Scatter instanced 0.10-0.22m grass blades & tiny wildflowers on near meadow grass ONLY (ZERO on path!)
-				if (Bucket == 3 && Q.Su <= 0.6f && Q.Y >= Packet.Tee.Y - 0.5f && Q.Y <= Packet.Tee.Y + 4.5f)
+				// Scatter crisp 0.14-0.30m instanced 3D voxel grass tufts & 0.10m wildflowers on Bucket == 3 meadow ONLY (ZERO on path!)
+				if (Bucket == 3 && Dir == 2 && Q.Y >= Packet.Tee.Y - 0.5f && Q.Y <= Packet.Tee.Y + 4.5f)
 				{
-					const float DZ = Q.Z - Packet.Tee.Z;
-					const float DX = Q.X - Packet.Tee.X;
-					const float Dist = FMath::Sqrt(DX * DX + DZ * DZ);
-					if (Dist > 2.2f && Dist < 54.f && DZ < 7.f)
+					const int32 NX = FMath::Max(1, FMath::FloorToInt(Q.Su / 0.90f));
+					const int32 NZ = FMath::Max(1, FMath::FloorToInt(Q.Sv / 0.90f));
+					const float StepX = Q.Su / (float)NX;
+					const float StepZ = Q.Sv / (float)NZ;
+					for (int32 IX = 0; IX < NX; IX++)
 					{
-						const uint32 H = (uint32)(FMath::RoundToInt(Q.X * 13.f) * 73856093 ^ FMath::RoundToInt(Q.Z * 17.f) * 19349663);
-						const float R0 = (float)(H & 1023u) / 1023.f;
-						const float R1 = (float)((H >> 10) & 1023u) / 1023.f;
-						const float R2 = (float)((H >> 20) & 1023u) / 1023.f;
-						const float Density = (Dist < 26.f) ? 0.78f : (Dist < 42.f ? 0.45f : 0.22f);
-						if (R0 < Density && GrassBladesDark.Num() + GrassBladesLight.Num() < 7500)
+						const float SX = Q.X - Q.Su * 0.5f + (IX + 0.5f) * StepX;
+						for (int32 IZ = 0; IZ < NZ; IZ++)
 						{
-							const int32 Count = (Dist < 24.f && R1 > 0.32f) ? 3 : ((Dist < 36.f && R1 > 0.55f) ? 2 : 1);
-							for (int32 BI = 0; BI < Count; BI++)
+							const float SZ = Q.Z - Q.Sv * 0.5f + (IZ + 0.5f) * StepZ;
+							const float DZ = SZ - Packet.Tee.Z;
+							const float DX = SX - Packet.Tee.X;
+							const float Dist = FMath::Sqrt(DX * DX + DZ * DZ);
+							if (Dist < 3.4f || Dist > 46.f || DZ > 2.5f) continue;
+							const uint32 H = (uint32)(FMath::RoundToInt(SX * 13.f) * 73856093 ^ FMath::RoundToInt(SZ * 17.f) * 19349663);
+							const float R0 = (float)(H & 1023u) / 1023.f;
+							const float R1 = (float)((H >> 10) & 1023u) / 1023.f;
+							const float R2 = (float)((H >> 20) & 1023u) / 1023.f;
+							const float Density = (Dist < 22.f) ? 0.55f : (Dist < 34.f ? 0.34f : 0.16f);
+							if (R0 < Density && GrassBladesDark.Num() + GrassBladesLight.Num() < 5500)
 							{
-								const float Ox = ((BI == 0 ? R1 : R2) - 0.5f) * 0.38f;
-								const float Oz = ((BI == 0 ? R2 : R0) - 0.5f) * 0.38f;
-								const float BH = 0.24f + 0.18f * (BI == 0 ? R2 : R1);
-								const float BW = 0.14f + 0.07f * R1;
-								const FTransform T(FRotator((R1 - 0.5f) * 26.f, R0 * 180.f, (R2 - 0.5f) * 26.f), Hq::ToUnreal(Q.X + Ox, Q.Y + BH * 0.45f, Q.Z + Oz), FVector(BW, BW, BH));
-								if (((H + BI) & 1u) == 0u) GrassBladesDark.Add(T); else GrassBladesLight.Add(T);
-							}
-							if (R2 > 0.80f && WildflowerYellow.Num() + WildflowerPink.Num() < 900)
-							{
-								const FTransform FT(FRotator::ZeroRotator, Hq::ToUnreal(Q.X + (R1 - 0.5f) * 0.3f, Q.Y + 0.34f, Q.Z + (R0 - 0.5f) * 0.3f), FVector(0.22f, 0.22f, 0.22f));
-								if ((H & 2u) == 0u) WildflowerYellow.Add(FT); else WildflowerPink.Add(FT);
+								const int32 Count = (Dist < 18.f && R1 > 0.35f) ? 3 : ((Dist < 30.f && R1 > 0.55f) ? 2 : 1);
+								for (int32 BI = 0; BI < Count; BI++)
+								{
+									const float Ox = ((BI == 0 ? R1 : R2) - 0.5f) * 0.42f;
+									const float Oz = ((BI == 0 ? R2 : R0) - 0.5f) * 0.42f;
+									const float BH = 0.18f + 0.18f * (BI == 0 ? R2 : R1);
+									const float BW = 0.08f + 0.05f * R1;
+									const FTransform T(FRotator((R1 - 0.5f) * 28.f, R0 * 180.f, (R2 - 0.5f) * 28.f), Hq::ToUnreal(SX + Ox, Q.Y + BH * 0.45f, SZ + Oz), FVector(BW, BW, BH));
+									if (((H + BI) & 1u) == 0u) GrassBladesDark.Add(T); else GrassBladesLight.Add(T);
+								}
+								if (R2 > 0.85f && WildflowerYellow.Num() + WildflowerPink.Num() < 500)
+								{
+									const FTransform FT(FRotator::ZeroRotator, Hq::ToUnreal(SX + (R1 - 0.5f) * 0.30f, Q.Y + 0.25f, SZ + (R0 - 0.5f) * 0.30f), FVector(0.11f, 0.11f, 0.11f));
+									if ((H & 3u) != 0u) WildflowerYellow.Add(FT); else WildflowerPink.Add(FT);
+								}
 							}
 						}
 					}
@@ -933,8 +943,8 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	}
 	else if (Packet.Key.Contains(TEXT("bomb-01-cabin")))
 	{
-		DefaultCamPos = Hq::ToUnreal(-7.8, Packet.Tee.Y + 6.1, Packet.Tee.Z + 10.0);
-		DefaultCamLook = Hq::ToUnreal(0.8, 7.4, -60.0);
+		DefaultCamPos = Hq::ToUnreal(-5.8, Packet.Tee.Y + 4.9, Packet.Tee.Z + 2.8);
+		DefaultCamLook = Hq::ToUnreal(0.4, 6.4, -58.0);
 	}
 	else
 	{

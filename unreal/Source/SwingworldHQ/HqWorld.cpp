@@ -931,19 +931,19 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	Hole.Tee = Packet.Tee;
 	Hole.Pin = Packet.Target;
 
-	// Midday Projector-Ready Lighting: high warm sun (-58 deg, 46 yaw) away from tee, bright M_VoxelSky cerulean dome, neutral color grade!
+	// Midday Projector-Ready Lighting (Pass 6): zero cyan-gray veil, rich warm golden sun (5150K, -54 deg midday), crisp cool shadows, blooming TNT spark!
 	if (Water) { Water->SetVisibility(false); Water->SetHiddenInGame(true); }
 	if (SunLight)
 	{
-		SunLight->SetWorldRotation(FRotator(-58.f, 46.f, 0.f));
-		SunLight->SetIntensity(12.8f);
+		SunLight->SetWorldRotation(FRotator(-42.f, 58.f, 0.f));
+		SunLight->SetIntensity(18.0f);
 		SunLight->bUseTemperature = true;
-		SunLight->Temperature = 5350.f;
-		SunLight->SetLightColor(FLinearColor(1.0f, 0.96f, 0.88f));
-		SunLight->LightSourceAngle = 2.0f;
+		SunLight->Temperature = 4950.f;
+		SunLight->SetLightColor(FLinearColor(1.0f, 0.95f, 0.86f));
+		SunLight->LightSourceAngle = 0.85f;
 		SunLight->DynamicShadowCascades = 2;
 		SunLight->DynamicShadowDistanceMovableLight = 12000.f;
-		SunLight->ContactShadowLength = 0.14f;
+		SunLight->ContactShadowLength = 0.22f;
 	}
 	if (SkyDome)
 	{
@@ -959,40 +959,44 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	{
 		SkyAtmo->RayleighScattering = FLinearColor(0.16f, 0.46f, 1.0f, 1.f);
 		SkyAtmo->RayleighScatteringScale = 0.028f;
-		SkyAtmo->MieScatteringScale = 0.0040f;
+		SkyAtmo->MieScatteringScale = 0.0035f;
 		SkyAtmo->SkyLuminanceFactor = FLinearColor(1.05f, 1.45f, 2.15f, 1.f);
-		SkyAtmo->AerialPespectiveViewDistanceScale = 0.20f;
+		SkyAtmo->AerialPespectiveViewDistanceScale = 0.0f; // ZERO cyan-gray veil over lodge & pines!
 		SkyAtmo->MarkRenderStateDirty();
 	}
 	if (SkyLight)
 	{
-		SkyLight->SetIntensity(1.24f);
-		SkyLight->IndirectLightingIntensity = 1.05f;
-		SkyLight->SetLightColor(FLinearColor(0.88f, 0.94f, 1.0f));
-		SkyLight->LowerHemisphereColor = FLinearColor(0.10f, 0.11f, 0.09f, 1.f); // neutral warm bounce, ZERO green-grey cast!
+		SkyLight->SetIntensity(0.48f); // Rich warm-sun vs cool-shadow contrast without washing out!
+		SkyLight->IndirectLightingIntensity = 0.92f;
+		SkyLight->SetLightColor(FLinearColor(0.62f, 0.80f, 1.0f));
+		SkyLight->LowerHemisphereColor = FLinearColor(0.14f, 0.14f, 0.10f, 1.f);
 		SkyLight->RecaptureSky();
 	}
 	if (HeightFog)
 	{
-		HeightFog->FogDensity = 0.00018f;
-		HeightFog->FogHeightFalloff = 0.18f;
-		HeightFog->StartDistance = 9500.f;
+		HeightFog->FogDensity = 0.00010f;
+		HeightFog->FogHeightFalloff = 0.16f;
+		HeightFog->StartDistance = 15000.f; // 150m: ONLY distant alpine peaks, lodge & pines stay razor sharp!
 		HeightFog->FogMaxOpacity = 0.14f;
-		HeightFog->FogInscatteringLuminance = FLinearColor(0.62f, 0.84f, 1.0f, 1.f);
+		HeightFog->FogInscatteringLuminance = FLinearColor(0.68f, 0.86f, 1.0f, 1.f);
 		HeightFog->MarkRenderStateDirty();
 	}
 	if (PostProcess)
 	{
 		PostProcess->Settings.bOverride_AutoExposureBias = true;
-		PostProcess->Settings.AutoExposureBias = 0.20f;
+		PostProcess->Settings.AutoExposureBias = 0.26f;
 		PostProcess->Settings.bOverride_ColorSaturation = true;
-		PostProcess->Settings.ColorSaturation = FVector4(1.16f, 1.16f, 1.16f, 1.f);
+		PostProcess->Settings.ColorSaturation = FVector4(1.20f, 1.20f, 1.20f, 1.f);
+		PostProcess->Settings.bOverride_ColorContrast = true;
+		PostProcess->Settings.ColorContrast = FVector4(1.18f, 1.18f, 1.18f, 1.f);
 		PostProcess->Settings.bOverride_ColorGain = true;
-		PostProcess->Settings.ColorGain = FVector4(1.02f, 1.00f, 0.97f, 1.f);
+		PostProcess->Settings.ColorGain = FVector4(1.03f, 1.00f, 0.95f, 1.f);
+		PostProcess->Settings.bOverride_BloomIntensity = true;
+		PostProcess->Settings.BloomIntensity = 0.22f;
 		PostProcess->Settings.bOverride_AmbientOcclusionIntensity = true;
-		PostProcess->Settings.AmbientOcclusionIntensity = 0.78f;
+		PostProcess->Settings.AmbientOcclusionIntensity = 0.95f;
 		PostProcess->Settings.bOverride_AmbientOcclusionRadius = true;
-		PostProcess->Settings.AmbientOcclusionRadius = 105.f;
+		PostProcess->Settings.AmbientOcclusionRadius = 135.f;
 	}
 	if (CloudComp)
 	{

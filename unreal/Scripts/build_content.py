@@ -1821,11 +1821,11 @@ float3 dir = normalize(Wp - Cp);
 float h = saturate(dir.z);
 
 // ACES-calibrated HDR gradient targeting rendered Zenith ~RGB(60,150,235) and Horizon ~RGB(175,215,245)
-float3 horizonCol = float3(2.85, 3.95, 5.40);
+float3 horizonCol = float3(3.40, 4.65, 6.20);
 float3 midSkyCol  = float3(0.42, 1.68, 4.65);
 float3 zenithCol  = float3(0.20, 1.12, 4.10);
 
-float t1 = smoothstep(0.08, 0.27, h);
+float t1 = smoothstep(0.05, 0.38, h);
 float t2 = smoothstep(0.24, 0.50, h);
 float3 sky = lerp(horizonCol, midSkyCol, t1);
 sky = lerp(sky, zenithCol, t2);

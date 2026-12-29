@@ -186,9 +186,9 @@ function fillHeightfieldCrust(
 function addDetailedTeeMat(b: VoxelBuilder, groundMat: VoxelMatId, trimMat: VoxelMatId): void {
   b.add(0, -0.18, 0, 7.6, 0.36, 5.4, groundMat, VOXEL_FLAG_STATIC_PROP);
   b.add(0, -0.02, 0, 6.2, 0.08, 4.2, VoxelMat.GRASS_SUNLIT, VOXEL_FLAG_STATIC_PROP);
-  for (const sx of [-2.8, 2.8]) {
-    b.add(sx, 0.24, -1.6, 0.42, 0.48, 0.42, trimMat, VOXEL_FLAG_STATIC_PROP);
-    b.add(sx, 0.56, -1.6, 0.52, 0.2, 0.52, VoxelMat.GOLD, VOXEL_FLAG_STATIC_PROP);
+  // Natural flush stone border corners (no isolated yellow blocks in foreground)
+  for (const sx of [-3.2, 3.2]) {
+    b.add(sx, 0.04, -1.8, 0.44, 0.14, 0.44, trimMat, VOXEL_FLAG_STATIC_PROP);
   }
 }
 
@@ -413,7 +413,7 @@ function stampVoxelClouds(
   const topHex = warm ? 0xfffaf2 : 0xffffff;
   const midHex = warm ? 0xf6ecdc : 0xf2f8ff;
   const botHex = warm ? 0xdcc8b2 : 0xc6e2fc;
-  for (const [cx, cy, cz, rx, rz] of specs) {
+  for (const [cx, cy, cz, rx, _rz] of specs) {
     // 7 tall, puffy, nearly spherical overlapping cumulus lobes (pry ~ 0.78*prx -> genuinely rounded clusters, ZERO flat slabs!)
     const r = rx * 0.36;
     const lobes: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
@@ -680,15 +680,7 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
     nearVol.fillWorldBox(-11.0, fy, fz - 0.22, -10.6, fy + 1.35, fz + 0.22, 0x8a5a32, CHUNK_MAT_OPAQUE, 8, 2);
   }
   nearVol.fillWorldBox(-10.9, l1TerrainHeight(-10.8, -16) + 0.85, -22, -10.7, l1TerrainHeight(-10.8, -16) + 1.15, -10, 0xa87040, CHUNK_MAT_OPAQUE, 8, 2);
-  // Warm colourful foreground wildflowers (yellow buttercups, pink clover, white daisies) & red-cap toadstools!
-  for (const [fx, fz, hex] of [
-    [-7.5, -11, 0xffe038], [-8.2, -13, 0xff628c], [-6.8, -19, 0xfff8dc], [-9.4, -27, 0xffe038],
-    [7.2, -12, 0xff628c], [8.8, -15, 0xffe038], [6.5, -23, 0xfff8dc], [10.5, -29, 0xff628c],
-    [-4.2, -8, 0xffe038], [5.0, -9, 0xffe038],
-  ] as const) {
-    const fy = l1TerrainHeight(fx, fz);
-    nearVol.fillWorldBox(fx - 0.45, fy + 0.1, fz - 0.45, fx + 0.45, fy + 0.65, fz + 0.45, hex, CHUNK_MAT_OPAQUE, 10, 2);
-  }
+  // Foreground wildflowers & grass tufts are now crisp 0.10-0.28m instanced 3D voxel clusters in HqVoxel.cpp!
   // Red-cap woodland mushrooms by the left boulder
   for (const [mx, mz] of [[-8.6, -15.2], [-9.8, -13.4], [10.4, -18.2]] as const) {
     const my = l1TerrainHeight(mx, mz);
@@ -701,13 +693,7 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
     nearVol.fillWorldBox(rx - rr, ry - 0.2, rz - rr, rx + rr, ry + rr * 0.75, rz + rr, 0x6e7880, CHUNK_MAT_OPAQUE, 12, 3);
     nearVol.fillWorldBox(rx - rr * 0.6, ry + rr * 0.7, rz - rr * 0.6, rx + rr * 0.65, ry + rr * 1.05, rz + rr * 0.65, 0x4ca23c, CHUNK_MAT_OPAQUE, 10, 3);
   }
-  // Two-tone 3D volumetric voxel clouds (cool sky-blue undersides + warm sunlit upper puffs!)
-  for (const [cx, cy, cz, cw, ch] of [[-125, 96, -295, 44, 14], [52, 108, -320, 52, 16], [165, 92, -285, 38, 12]] as const) {
-    farVol.fillWorldBox(cx - cw * 0.92, cy - 4, cz - 12, cx + cw * 0.92, cy + 3, cz + 12, 0xc2dffa, CHUNK_MAT_OPAQUE, 4, 1);
-    farVol.fillWorldBox(cx - cw, cy + 2, cz - 14, cx + cw, cy + ch, cz + 14, 0xf6fbff, CHUNK_MAT_OPAQUE, 3, 1);
-    farVol.fillWorldBox(cx - cw * 0.62, cy + ch, cz - 10, cx + cw * 0.55, cy + ch * 1.75, cz + 10, 0xffffff, CHUNK_MAT_OPAQUE, 2, 1);
-    farVol.fillWorldBox(cx + cw * 0.12, cy + ch * 0.9, cz - 9, cx + cw * 0.78, cy + ch * 1.48, cz + 9, 0xffffff, CHUNK_MAT_OPAQUE, 2, 1);
-  }
+  // Old boxy slab clouds removed — sculpted cumulus puffs built in cloudVol below.
   stampSoaringBirds(nearVol, [[-18, 28, -72], [-12, 31, -78], [16, 29, -68], [24, 33, -82]]);
 
   // Mid foothills (2.0m blocks)
@@ -744,12 +730,35 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
   addOpenAlpineFarVista(farVol, -72, -265, 134, 96, -248, 101);
 
   const cloudVol = new VoxelVolume(1.0);
-  stampVoxelClouds(cloudVol, [
-    [-72, 56, -168, 18, 10],
-    [12,  62, -188, 21, 11],
-    [94,  54, -174, 17, 10],
-    [-22, 49, -146, 12, 7],
-  ]);
+  const stampCumulus = (cx: number, cy: number, cz: number, rx: number, ry: number, rz: number) => {
+    const lobes: [number, number, number, number, number, number][] = [
+      [0, 0.1, 0, rx, ry, rz],
+      [-rx * 0.50, -ry * 0.14, 0.3, rx * 0.62, ry * 0.72, rz * 0.80],
+      [rx * 0.52, -ry * 0.10, -0.3, rx * 0.58, ry * 0.68, rz * 0.78],
+      [-rx * 0.16, ry * 0.56, 0.1, rx * 0.52, ry * 0.64, rz * 0.72],
+      [rx * 0.24, ry * 0.44, -0.2, rx * 0.44, ry * 0.54, rz * 0.64],
+    ];
+    for (const [lx, ly, lz, lrx, lry, lrz] of lobes) {
+      const x0 = Math.floor(cx + lx - lrx), x1 = Math.ceil(cx + lx + lrx);
+      const y0 = Math.floor(cy + ly - lry), y1 = Math.ceil(cy + ly + lry);
+      const z0 = Math.floor(cz + lz - lrz), z1 = Math.ceil(cz + lz + lrz);
+      for (let x = x0; x <= x1; x++) {
+        for (let y = y0; y <= y1; y++) {
+          for (let z = z0; z <= z1; z++) {
+            const dx = (x - (cx + lx)) / lrx;
+            const dy = (y - (cy + ly)) / lry;
+            const dz = (z - (cz + lz)) / lrz;
+            if (dx * dx + dy * dy + dz * dz <= 1.0) {
+              cloudVol.setCellHex(x, y, z, y <= cy - ry * 0.22 ? 0xc2d4e8 : 0xfffaf0);
+            }
+          }
+        }
+      }
+    }
+  };
+  stampCumulus(-52, 58, -172, 9.5, 4.2, 6.5);
+  stampCumulus(16, 68, -186, 10.5, 4.6, 7.0);
+  stampCumulus(64, 54, -168, 8.5, 3.8, 6.0);
   return [
     ...nearVol.extractChunks("l1_near", 96),
     ...midVol.extractChunks("l1_mid", 180),
