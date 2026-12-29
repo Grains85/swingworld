@@ -29,6 +29,7 @@ import { isKidsMode } from "../../core/playerProfile";
 import { buildKidsFriendlyZombie, type KidsFriendlyZombie } from "./kidsFriendlyZombie";
 import { KidsBall } from "./kidsBall";
 import { kidsCalmFoliage } from "../fantasy/course/realistic/forest";
+import { KidsEnchantedGarden } from "./kidsEnchantedGarden";
 
 type Phase = "ready" | "flight" | "sparks" | "blast" | "travel" | "finale" | "away";
 
@@ -1329,6 +1330,7 @@ export class GardenAdventureMode implements GameMode {
   private kidsSavedExposure = -1;
   private kidsRim: THREE.DirectionalLight | null = null;
   private kidsShadow: THREE.Mesh | null = null;
+  private kidsEnchanted: KidsEnchantedGarden | null = null;
   private kidsLead: Sleeper | null = null;
   private readonly kidsLightSaved = new Map<THREE.Light, { color: THREE.Color; ground: THREE.Color | null; intensity: number }>();
   private kidsPostSaved: { post: { bloomStrength: number }; bloom: number } | null = null;
@@ -1395,6 +1397,24 @@ export class GardenAdventureMode implements GameMode {
           sc *= 0.32 / frac;
         }
         s.group.scale.setScalar(sc);
+        // R16: 39 % of the frame tall, centred at x 50 %
+        for (let k = 0; k < 3; k++) {
+          const feet = s.group.position.clone().project(this.camera);
+          const head = s.group.position.clone().setY(s.group.position.y + height * sc).project(this.camera);
+          const frac = Math.max(0.01, (head.y - feet.y) / 2);
+          sc *= 0.39 / frac;
+        }
+        s.group.scale.setScalar(sc);
+        {
+          const fwd = this.camera.getWorldDirection(new THREE.Vector3());
+          const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+          for (let k = 0; k < 3; k++) {
+            const mid = s.group.position.clone().setY(s.group.position.y + height * sc * 0.5);
+            const dx = mid.clone().addScaledVector(right, 0.5).project(this.camera).x - mid.clone().project(this.camera).x;
+            const cx = mid.project(this.camera).x;
+            if (Math.abs(dx) > 1e-4) s.group.position.addScaledVector(right, -cx / dx * 0.5);
+          }
+        }
         // the model faces +z: turn it to the player, no sway away
         const eye = this.camera.position;
         s.group.rotation.set(0, Math.atan2(eye.x - s.group.position.x, eye.z - s.group.position.z), 0);
@@ -1559,7 +1579,7 @@ export class GardenAdventureMode implements GameMode {
     const o = f.obj;
     const height = (o.userData.kidsHeight as number | undefined) ?? 2.8;
     const depth = 10;
-    const worldH = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth * 0.29;
+    const worldH = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth * 0.34;
     const sc = worldH / height;
     const bob = Math.sin(f.age * 7) * 0.006;
     o.visible = true;
@@ -1823,6 +1843,9 @@ export class GardenAdventureMode implements GameMode {
     kidsCalmFoliage.value = kids ? 1 : 0;
     this.applyKidsStage();
     this.placeKidsDisc(kids);
+    if (kids && !this.kidsEnchanted) this.kidsEnchanted = new KidsEnchantedGarden(this.scene);
+    if (this.kidsEnchanted) this.kidsEnchanted.update(kids, this.camera, this.kidsLead ? this.kidsLead.group : null, this.phase !== "ready");
+    if (kids && this.kidsDisc) this.kidsDisc.visible = false;
     this.thinKidsLane(kids);
     // kids: the child holding the real club is the golfer, so no extra golfer in the foreground
     if (kids) {
@@ -1915,7 +1938,7 @@ export class GardenAdventureMode implements GameMode {
           }
           const saved = this.kidsLightSaved.get(l)!;
           if ((l as THREE.DirectionalLight).isDirectionalLight) {
-            l.color.set(0xfff0c2);
+            l.color.set(0xffe49a);
             l.intensity = saved.intensity * 1.15;
             // R15: warm light from the upper right, with soft shadows
             const dl = l as THREE.DirectionalLight;
@@ -1954,6 +1977,8 @@ export class GardenAdventureMode implements GameMode {
       }
     }
     this.world.beforeRender(renderer, this.camera);
+    if (isKidsMode() && this.kidsEnchanted) this.kidsEnchanted.update(true, this.camera, this.kidsLead ? this.kidsLead.group : null, this.phase !== "ready");
+    if (isKidsMode() && this.kidsDisc) this.kidsDisc.visible = false;
     renderer.render(this.scene, this.camera);
   }
 

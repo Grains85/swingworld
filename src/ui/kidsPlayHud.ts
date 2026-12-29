@@ -187,7 +187,7 @@ class KidsPlayHud {
       const cols = ["#FF528F", "#FFD324", "#21D9D1"];
       for (let i = 0; i < 30; i++) {
         const a = i * 2.39996;
-        const rx = 25 + ((i * 7) % 18) * 1.0;
+        const rx = 40 + ((i * 7) % 18) * 1.2;
         const x = Math.cos(a) * rx * 1.62;
         const y = Math.sin(a) * (rx * 0.72);
         const size = 1.5 + (i % 4) * 0.5;

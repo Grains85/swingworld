@@ -1324,3 +1324,13 @@ body[data-mode="robotfaltet"] #kph .kph-ring { display: none !important; animati
   -webkit-mask-composite: source-in;
   mask-composite: intersect;
 }
+
+/* R16: celebration dims the surroundings by at most 20 %, with a soft edge-free falloff and no oval cutout */
+#kph .kph-dim.garden, #kph .kph-dim.robots {
+  background: radial-gradient(ellipse 70% 70% at 50% 45%, rgba(0,0,0,.06) 0%, rgba(0,0,0,.14) 55%, rgba(0,0,0,.20) 100%);
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* R16 Garden: no target ring behind the zombie; the soft golden glow replaces it */
+body[data-mode="garden-adventure"] #kph .kph-ring { display: none !important; animation: none; }
