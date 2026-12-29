@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { KIDS_RESULT_EVENT, type KidsResultDetail } from "../../ui/kidsResult";
+import type { AaaPostConfig } from "../../core/postPipeline";
 
 export type ToyTheme = "robot" | "crystal";
 export type ToyState = {
@@ -62,6 +63,11 @@ export class KidsToyStage {
   constructor(theme: ToyTheme) {
     this.theme = theme;
     this.scene.add(this.world);
+    const post: AaaPostConfig = {
+      bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, warmHighlights: 0, coolShadows: 0,
+      vignetteStrength: 0, contrast: 1, saturation: 1.04, kidsGardenColors: true, kidsToyColors: true,
+    };
+    this.scene.userData.__aaaPost = post;
     window.addEventListener(KIDS_RESULT_EVENT, this.onResult);
     window.addEventListener("pointerdown", this.onPointer, true);
   }
@@ -91,12 +97,12 @@ export class KidsToyStage {
         shader.fragmentShader = "varying vec3 vToyNormal;\n" + shader.fragmentShader.replace("#include <opaque_fragment>", [
           "vec3 toyN = normalize(vToyNormal);",
           "float toyD = dot(toyN, normalize(vec3(0.62, 0.66, 0.43)));",
-          "vec3 toyC = outgoingLight * mix(vec3(0.64, 0.67, 0.76), vec3(1.02, 1.0, 0.95), smoothstep(-0.55, 0.65, toyD));",
+          "vec3 toyC = outgoingLight * mix(vec3(0.53, 0.54, 0.67), vec3(1.02, 1.0, 0.95), smoothstep(-0.55, 0.65, toyD));",
           kind === "tin"
-            ? "toyC += vec3(1.0, 0.91, 0.66) * smoothstep(0.78, 0.97, toyD) * 0.30;"
-            : "toyC += vec3(1.0, 0.90, 0.60) * smoothstep(0.86, 1.0, toyD) * 0.10;",
+            ? "toyC += vec3(1.0, 0.91, 0.66) * smoothstep(0.78, 0.97, toyD) * 0.07;"
+            : "toyC += vec3(1.0, 0.90, 0.60) * smoothstep(0.86, 1.0, toyD) * 0.025;",
           "float toyRim = pow(1.0 - abs(toyN.z), 2.5) * smoothstep(-0.1, 0.7, toyN.x * 0.6 + toyN.y * 0.8);",
-          "toyC += vec3(0.25, 0.17, 0.06) * toyRim;",
+          "toyC += vec3(0.10, 0.07, 0.02) * toyRim;",
           "outgoingLight = toyC;",
           "#include <opaque_fragment>",
         ].join("\n"));
@@ -200,7 +206,7 @@ export class KidsToyStage {
 
   private robot(parent: THREE.Object3D, body: number, accent: number, cheer = false, target = false): THREE.Group {
     const g = this.group(parent);
-    const cream = 0xfff8e8, ink = 0x243454;
+    const cream = 0xece6d3, ink = 0x243454;
     for (const s of [-1, 1]) {
       this.mesh(g, "cyl", accent, s * .32, .40, 0, .17, .48, .17, "tin");
       this.mesh(g, "box", body, s * .36, .16, .12, .52, .32, .72, "tin");
@@ -218,7 +224,7 @@ export class KidsToyStage {
       const bolt = this.mesh(g, "cyl", 0xffd447, s * .95, 2.25, 0, .12, .08, .12, "tin");
       bolt.rotation.z = Math.PI / 2;
       this.mesh(g, "sphere", ink, s * .25, 2.34, .525, .115, .155, .035, "flat");
-      this.mesh(g, "sphere", 0xffffff, s * .25 - .035, 2.40, .558, .042, .052, .018, "flat");
+      this.mesh(g, "sphere", 0xeeeeee, s * .25 - .035, 2.40, .558, .042, .052, .018, "flat");
       this.mesh(g, "sphere", 0xff9b91, s * .43, 2.10, .525, .105, .058, .025, "flat");
       this.mesh(g, "sphere", cream, s * .62, 2.62, .45, .045, .045, .025);
       const arm = this.group(g, s * .72, 1.43, 0);
@@ -231,8 +237,16 @@ export class KidsToyStage {
     this.mesh(g, "cyl", accent, 0, 2.91, 0, .055, .30, .055, "tin");
     this.mesh(g, "sphere", 0xff3f62, 0, 3.10, 0, .15, .15, .15);
     if (target) {
-      const b = this.bullseye(g, .40);
-      b.position.set(0, 1.13, .49);
+      // broad rounded belly supports a large, clearly readable target
+      this.mesh(g, "box", body, 0, 1.10, 0, 1.62, 1.20, .80, "tin");
+      for (const c of g.children) {
+        if ((c as THREE.Group).isGroup && Math.abs(c.position.x) > .6) c.position.x = Math.sign(c.position.x) * .88;
+      }
+      for (const c of [...g.children]) {
+        if (c.position.y >= 1.69) c.position.y += .08;
+      }
+      const b = this.bullseye(g, .665);
+      b.position.set(0, 1.12, .58);
       b.name = "kids-toy-bullseye";
     } else {
       const b = this.bullseye(g, .22);
@@ -250,11 +264,21 @@ export class KidsToyStage {
 
   private bullseye(p: THREE.Object3D, r: number): THREE.Group {
     const g = this.group(p);
-    const rings: [number, number][] = [[1.08, 0x302052], [1, 0xffcb29], [.72, 0xfffdf2], [.43, 0xf23b42], [.17, 0xfffdf2]];
+    const rings: [number, number][] = [
+      [1, 0x302052], [.93, 0xf5bf20], [.69, 0xede9dc], [.45, 0xee303b], [.20, 0xede9dc],
+    ];
     rings.forEach(([k, c], i) => {
-      const d = this.mesh(g, "cyl", c, 0, 0, i * r * .045, r * k, r * .035, r * k, "flat");
-      d.rotation.x = Math.PI / 2;
+      const geo = this.unitDisc();
+      const d = new THREE.Mesh(geo, this.mat(c, "flat"));
+      d.scale.set(r * k, r * k, 1);
+      d.position.z = i * r * .035;
+      g.add(d);
     });
+    return g;
+  }
+  private unitDisc(): THREE.BufferGeometry {
+    let g = this.geos.get("disc");
+    if (!g) { g = new THREE.CircleGeometry(1, 64); this.geos.set("disc", g); }
     return g;
   }
 
@@ -262,7 +286,7 @@ export class KidsToyStage {
     const g = this.group(p, x, y + size / 2, z);
     g.rotation.y = rot;
     this.mesh(g, "box", color, 0, 0, 0, size, size, size);
-    const cream = 0xfff9e9;
+    const cream = 0xece6d3;
     if (symbol === 0) {
       const s = new THREE.Mesh(new THREE.ShapeGeometry(starShape(size * .29, size * .14)), this.mat(cream, "flat"));
       s.userData.ownGeometry = true; s.position.z = size * .506; g.add(s);
@@ -342,32 +366,32 @@ export class KidsToyStage {
     const crystal = this.theme === "crystal";
     const tex = canvasTex(1920, 1080, (c) => {
       const sky = c.createLinearGradient(0, 0, 0, 650);
-      sky.addColorStop(0, crystal ? "#168fd0" : "#168ee0");
-      sky.addColorStop(.55, crystal ? "#55c5e8" : "#4fc0f2");
-      sky.addColorStop(1, "#c1eff5");
+      sky.addColorStop(0, crystal ? "#087dbd" : "#0878d5");
+      sky.addColorStop(.55, crystal ? "#39b6df" : "#159fe5");
+      sky.addColorStop(1, "#8ed8ed");
       c.fillStyle = sky; c.fillRect(0, 0, 1920, 1080);
-      const sun = c.createRadialGradient(1530, 150, 30, 1530, 150, 460);
-      sun.addColorStop(0, "rgba(255,247,190,1)");
-      sun.addColorStop(.15, "rgba(255,240,160,.95)");
-      sun.addColorStop(.19, "rgba(255,237,153,.40)");
-      sun.addColorStop(1, "rgba(255,237,153,0)");
-      c.fillStyle = sun; c.fillRect(0, 0, 1920, 1080);
+      c.fillStyle = "#efd878";
+      c.beginPath(); c.arc(1370, 205, 66, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#f0e4a4";
+      c.beginPath(); c.arc(1366, 200, 51, 0, Math.PI * 2); c.fill();
       c.save();
-      c.globalAlpha = .10; c.fillStyle = "#fff5bd";
+      c.globalAlpha = .025; c.fillStyle = "#f0e8b5";
       for (const [a, b] of [[500, 760], [1000, 1230], [1510, 1770]]) {
         c.beginPath(); c.moveTo(1510, 140); c.lineTo(1550, 140); c.lineTo(b, 760); c.lineTo(a, 760); c.closePath(); c.fill();
       }
       c.restore();
       const cloud = (x: number, y: number, s: number): void => {
-        c.fillStyle = "rgba(255,255,255,.96)";
         c.beginPath();
         for (const [dx, dy, r] of [[-90, 12, 42], [-40, -16, 62], [25, -30, 74], [90, 2, 50], [0, 20, 55]]) {
           c.moveTo(x + (dx + r) * s, y + dy * s);
           c.arc(x + dx * s, y + dy * s, r * s, 0, Math.PI * 2);
         }
+        const cg = c.createLinearGradient(0, y - 95 * s, 0, y + 65 * s);
+        cg.addColorStop(0, "#e9eef0"); cg.addColorStop(.48, "#e0e9ef"); cg.addColorStop(1, "#a9cfe5");
+        c.fillStyle = cg;
         c.fill();
       };
-      cloud(250, 190, 1.05); cloud(650, 125, .65); cloud(1190, 205, .85); cloud(1830, 300, .7);
+      cloud(250, 175, .9); cloud(650, 125, .65); cloud(1080, 215, .75); cloud(1830, 300, .7);
 
       const hill = (base: number, amp: number, phase: number, color: string): void => {
         c.fillStyle = color; c.beginPath(); c.moveTo(0, 1080);
@@ -377,26 +401,26 @@ export class KidsToyStage {
         }
         c.lineTo(1920, 1080); c.closePath(); c.fill();
       };
-      hill(440, 170, .4, crystal ? "#9b8de0" : "#70cfa0");
-      hill(455, 135, 2.6, crystal ? "#6fb9bb" : "#45be79");
-      hill(475, 95, 4.4, crystal ? "#65b77b" : "#32ae59");
-      c.fillStyle = crystal ? "#65b77b" : "#32ae59"; c.fillRect(0, 480, 1920, 600);
+      hill(440, 170, .4, crystal ? "#9b8de0" : "#3da86c");
+      hill(455, 135, 2.6, crystal ? "#6fb9bb" : "#239c53");
+      hill(475, 95, 4.4, crystal ? "#65b77b" : "#198e40");
+      c.fillStyle = crystal ? "#65b77b" : "#198e40"; c.fillRect(0, 480, 1920, 600);
 
       if (!crystal) {
         // distant toy windmill and bunting add a playroom-like layer without filling the centre
         c.save(); c.translate(430, 350);
-        c.fillStyle = "#fff2cc"; c.beginPath(); c.moveTo(-32, 100); c.lineTo(-20, -25); c.lineTo(20, -25); c.lineTo(34, 100); c.closePath(); c.fill();
+        c.fillStyle = "#e9dfbd"; c.beginPath(); c.moveTo(-32, 100); c.lineTo(-20, -25); c.lineTo(20, -25); c.lineTo(34, 100); c.closePath(); c.fill();
         c.fillStyle = "#f05d65"; c.beginPath(); c.moveTo(-32, -22); c.lineTo(0, -65); c.lineTo(32, -22); c.closePath(); c.fill();
         c.translate(0, -20); c.rotate(.35);
         for (let k = 0; k < 4; k++) {
-          c.rotate(Math.PI / 2); c.fillStyle = k % 2 ? "#fff8df" : "#ffca38";
+          c.rotate(Math.PI / 2); c.fillStyle = k % 2 ? "#ece7d5" : "#ffca38";
           c.fillRect(-8, -88, 18, 88);
         }
         c.restore();
-        const cols = ["#ff4f79", "#ffd43b", "#ffffff", "#8b5cf6", "#ff8b32", "#17c4c0"];
+        const cols = ["#ff4f79", "#ffd43b", "#e8e8e0", "#8b5cf6", "#ff8b32", "#17c4c0"];
         for (const side of [-1, 1]) {
           const x0 = side < 0 ? 0 : 1450, x1 = side < 0 ? 470 : 1920;
-          c.strokeStyle = "#fff8e7"; c.lineWidth = 5;
+          c.strokeStyle = "#e6dfcb"; c.lineWidth = 5;
           c.beginPath(); c.moveTo(x0, side < 0 ? 0 : 300);
           const y0 = side < 0 ? 105 : 315;
           c.moveTo(x0, y0);
@@ -420,13 +444,18 @@ export class KidsToyStage {
     this.world.add(this.backdrop);
   }
 
+  private laneHalfWidth(y: number): number {
+    const t = THREE.MathUtils.clamp((y - .43) / .57, 0, 1.2);
+    return .065 + .205 * t;
+  }
+
   private makeGround(): void {
     const crystal = this.theme === "crystal";
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, toneMapped: false, fog: false, depthWrite: true });
-    const a = new THREE.Color(crystal ? 0xc99a62 : 0x48b936);
-    const b = new THREE.Color(crystal ? 0xe0b477 : 0x5dcc3d);
-    const laneA = new THREE.Color(crystal ? 0xe8c58f : 0x83d83e);
-    const laneB = new THREE.Color(crystal ? 0xf2d29e : 0x96e34b);
+    const a = new THREE.Color(crystal ? 0xb98955 : 0x168f32);
+    const b = new THREE.Color(crystal ? 0xd5a566 : 0x27a83a);
+    const laneA = new THREE.Color(crystal ? 0xd9b27d : 0x45ba3b);
+    const laneB = new THREE.Color(crystal ? 0xe8c694 : 0x2da334);
     mat.onBeforeCompile = (s) => {
       s.uniforms = { ...s.uniforms, uA: { value: a }, uB: { value: b }, uL: { value: laneA }, uM: { value: laneB } };
       s.vertexShader = "varying vec3 vGround; varying vec4 vGroundClip;\n" + s.vertexShader
@@ -436,21 +465,20 @@ export class KidsToyStage {
         s.fragmentShader.replace("#include <color_fragment>", [
           "#include <color_fragment>",
           "vec2 p=vec2(vGroundClip.x,-vGroundClip.y)/vGroundClip.w*.5+.5;",
-          "float t=clamp((p.y-.43)/.57,0.0,1.0);",
-          "float width=mix(.07,.34,t);",
+          "float t=clamp((p.y-.43)/.57,0.0,1.2);",
+          "float width=.065+.205*t;",
           "float dx=abs(p.x-.5);",
-          "float stripe=.5+.5*sin(t*20.0);",
+          "float z=-vGround.z+100.0;",
+          "float band=fract(sqrt(max(z,0.0))*1.45);",
+          "float stripe=smoothstep(.47,.53,band)*(1.0-smoothstep(.94,1.0,band));",
           "vec3 outer=mix(uA,uB,.5+.5*sin(vGround.x*.18+vGround.z*.12));",
-          "vec3 inner=mix(uL,uM,smoothstep(.35,.65,stripe)*.65);",
-          "diffuseColor.rgb=mix(inner,outer,smoothstep(width,width+.006,dx));",
-          "float border=1.0-smoothstep(.004,.010,abs(dx-width));",
-          crystal
-            ? "diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.95,.78,.43),border*.85);"
-            : "diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.0,.88,.48),border*.90);",
+          "vec3 inner=mix(uL,uM,stripe);",
+          "diffuseColor.rgb=mix(inner,outer,smoothstep(width,width+.004,dx));",
+          "diffuseColor.rgb*=1.0-.13*(1.0-smoothstep(.002,.014,abs(dx-width)));",
           "diffuseColor.a=smoothstep(.415,.455,p.y);",
         ].join("\n"));
     };
-    mat.customProgramCacheKey = () => "kids-toy-ground-" + this.theme;
+    mat.customProgramCacheKey = () => "kids-toy-ground-v2-" + this.theme;
     mat.userData.own = true;
     const geo = new THREE.PlaneGeometry(500, 500).rotateX(-Math.PI / 2);
     const g = new THREE.Mesh(geo, mat);
@@ -458,14 +486,46 @@ export class KidsToyStage {
     g.userData.ownGeometry = true;
     g.renderOrder = -10;
     this.world.add(g);
+
+    // low, separate toy bricks follow both edges and lead the eye to the target
+    const colors = crystal ? [0xe8a45b, 0xc9824e, 0xe9bf79] : [0xe83e45, 0x2174dc, 0xf0bd20];
+    const far = this.ground(.5, .46).z, near = this.ground(.5, 1.02).z;
+    const count = 18;
+    const border = this.group(this.world);
+    border.name = "kids-toy-lane-border";
+    // distribute by square root of depth so nearby bricks are not enormous
+    const distances: THREE.Vector3[][] = [[], []];
+    for (let i = 0; i <= count; i++) {
+      const k = i / count;
+      const z = far + (near - far) * (k * k * .65 + k * .35);
+      const v = new THREE.Vector3(0, 0, z).project(this.camera);
+      const y = (1 - v.y) / 2;
+      for (let side = 0; side < 2; side++) {
+        distances[side].push(this.ground(.5 + (side ? 1 : -1) * this.laneHalfWidth(y), y));
+      }
+    }
+    for (let side = 0; side < 2; side++) {
+      for (let i = 0; i < count; i++) {
+        const p0 = distances[side][i], p1 = distances[side][i + 1];
+        const mid = p0.clone().add(p1).multiplyScalar(.5);
+        const len = p0.distanceTo(p1);
+        const scale = this.unit(this.depth(mid));
+        const width = Math.min(len * .65, scale * .035);
+        const height = scale * .018;
+        const color = colors[(count - i) % colors.length];
+        const brick = this.mesh(border, "box", color, mid.x, height / 2, mid.z, width, height, len * .92);
+        brick.rotation.y = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+        this.shadow(border, mid.x, mid.z, width * .8, len * .53);
+      }
+    }
   }
 
   private buildRobotWorld(): void {
     const w = this.world;
     // layered soft hills along the horizon
     for (const [x, y, sx, sy, c] of [
-      [-65, 0, 48, 10, 0x37b65d], [62, 0, 50, 12, 0x39bd61],
-      [-32, -5, 28, 7, 0x55c943], [35, -5, 30, 8, 0x4fc545],
+      [-65, 0, 48, 10, 0x1d9d49], [62, 0, 50, 12, 0x20a34c],
+      [-32, -5, 28, 7, 0x35af35], [35, -5, 30, 8, 0x30aa35],
     ]) {
       const depth = 75;
       const pos = this.at(.5 + x / (2 * 65 * Math.tan(THREE.MathUtils.degToRad(25)) * this.camera.aspect / 75 * 75), .43, depth);
@@ -517,14 +577,14 @@ export class KidsToyStage {
     }
     // foreground play groups
     {
-      const g = this.stand(w, .105, .91, 2.5, .26);
+      const g = this.stand(w, .112, .895, 2.5, .185);
       this.shadow(g, 0, 0, 2.1, 1.1);
       this.block(g, 0x347fe5, -.55, 0, 0, 1.65, 3, .22);
       this.block(g, 0xffc928, 1.15, 0, .30, 1.25, 0, -.15);
       this.block(g, 0xf34f69, -.45, 1.65, -.05, 1.15, 1, -.12);
     }
     {
-      const g = this.stand(w, .875, .88, 2.5, .22);
+      const g = this.stand(w, .845, .855, 2.5, .21);
       this.shadow(g, 0, 0, 1.8, 1);
       const r = this.robot(g, 0x20b9c7, 0x276fd0, true);
       r.scale.setScalar(.77);
@@ -541,17 +601,17 @@ export class KidsToyStage {
       const g = this.stand(w, .275, .68, 1.6, .105);
       this.shadow(g, 0, 0, 1, .6);
       this.block(g, 0x9a5ce5, 0, 0, 0, 1.1, 0, .18);
-      this.mesh(g, "sphere", 0xffffff, 1.15, .48, .2, .48, .48, .48);
+      this.mesh(g, "sphere", 0xe8e8df, 1.15, .48, .2, .48, .48, .48);
       const ring = this.mesh(g, "torus", 0xf34f69, 1.15, .48, .2, .43, .43, .43); ring.rotation.x = 1.1;
     }
-    this.flower(w, .245, .88, .12, 0xff5d9c);
-    this.flower(w, .285, .80, .075, 0xffffff);
-    this.flower(w, .745, .82, .10, 0xff5d9c);
+    this.flower(w, .235, .895, .10, 0xff5d9c);
+    this.flower(w, .255, .755, .075, 0xe8e8df);
+    this.flower(w, .755, .76, .09, 0xff5d9c);
     this.flower(w, .965, .72, .10, 0xa96bff);
-    this.flower(w, .035, .70, .09, 0xffffff);
+    this.flower(w, .035, .675, .075, 0xe8e8df);
     // stacking-ring toy in the near right foreground
     {
-      const g = this.stand(w, .98, .99, 2, .18);
+      const g = this.stand(w, .935, .925, 2, .13);
       const cols = [0xf34f69, 0xffa62e, 0xffd83d, 0x27bdb3];
       cols.forEach((c, i) => {
         const r = this.mesh(g, "torus", c, 0, .20 + i * .36, 0, .85 - i * .14, .85 - i * .14, 1.25);
@@ -593,45 +653,39 @@ export class KidsToyStage {
     this.heroShadow = this.shadow(w, 0, 0, 1, 1);
     this.ballShadow = this.shadow(w, 0, 0, 1, 1);
 
-    // warm halo behind the main target
-    const haloTex = canvasTex(256, 256, (c) => {
-      const g = c.createRadialGradient(128, 128, 5, 128, 128, 128);
-      g.addColorStop(0, "rgba(255,246,180,.85)");
-      g.addColorStop(.45, "rgba(255,239,160,.40)");
-      g.addColorStop(1, "rgba(255,239,160,0)");
-      c.fillStyle = g; c.fillRect(0, 0, 256, 256);
-    });
-    const halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, depthWrite: false, toneMapped: false, fog: false }));
-    halo.userData.ownGeometry = true; halo.material.userData.own = true;
-    this.facing(halo, .5, .43, 22, .66, 1);
-    halo.renderOrder = 1; w.add(halo);
-
     this.guides = this.group(w);
-    const shape = new THREE.Shape();
-    shape.moveTo(-1, -.42); shape.lineTo(0, .48); shape.lineTo(1, -.42);
-    shape.lineTo(.72, -.72); shape.lineTo(0, -.04); shape.lineTo(-.72, -.72); shape.closePath();
+    const make = (pts: number[][]): THREE.ShapeGeometry => {
+      const shape = new THREE.Shape();
+      pts.forEach(([x, y], i) => { if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y); });
+      shape.closePath();
+      return new THREE.ShapeGeometry(shape);
+    };
+    const innerGeo = make([[-1.02, -0.16], [0, 0.40], [1.02, -0.16], [1.02, -0.64], [0, -0.08], [-1.02, -0.64]]);
+    const outerGeo = make([[-1.22, -0.06], [0, 0.62], [1.22, -0.06], [1.22, -0.86], [0, -0.30], [-1.22, -0.86]]);
     for (let i = 0; i < 3; i++) {
       const g = this.group(this.guides);
-      const outer = new THREE.Mesh(new THREE.ShapeGeometry(shape), this.mat(this.theme === "robot" ? 0x155d78 : 0x653b85, "flat"));
-      const inner = new THREE.Mesh(outer.geometry, this.mat(i === 2 ? 0xffdc36 : 0xffffff, "flat"));
-      outer.userData.ownGeometry = true;
-      outer.scale.setScalar(1.28); outer.position.y = -.05;
-      inner.position.z = .08;
+      const edge = new THREE.MeshBasicMaterial({ color: this.theme === "robot" ? 0x0d4d36 : 0x55316f, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide });
+      const fill = new THREE.MeshBasicMaterial({ color: 0xefede0, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide });
+      edge.userData.own = true; fill.userData.own = true;
+      const outer = new THREE.Mesh(i === 0 ? outerGeo : outerGeo.clone(), edge);
+      const inner = new THREE.Mesh(i === 0 ? innerGeo : innerGeo.clone(), fill);
+      outer.userData.ownGeometry = true; inner.userData.ownGeometry = true;
+      outer.renderOrder = 5; inner.renderOrder = 6;
+      inner.position.z = .01;
       g.add(outer, inner);
-      this.facing(g, .5, .775 - i * .052, 12 - i, .036 - i * .004, 1.2);
-      this.overlay(g, 5);
+      this.facing(g, .5, [.775, .725, .678][i], 8 + i * .7, .047 - i * .005, 1.48);
       this.chevrons.push(g);
     }
 
     this.aimMark = this.group(w);
-    const aim = new THREE.Mesh(new THREE.RingGeometry(.85, 1, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .95, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+    const aim = new THREE.Mesh(new THREE.RingGeometry(.85, 1, 48), new THREE.MeshBasicMaterial({ color: 0xeeeede, transparent: true, opacity: .95, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
     aim.userData.ownGeometry = true; aim.material.userData.own = true; aim.renderOrder = 8;
     this.aimMark.add(aim);
     this.aimMark.visible = false;
 
     const ballTex = canvasTex(256, 256, (c) => {
       const g = c.createRadialGradient(94, 78, 8, 128, 128, 124);
-      g.addColorStop(0, "#ffffff"); g.addColorStop(.68, "#ffffff"); g.addColorStop(1, "#cddde8");
+      g.addColorStop(0, "#f0f0f0"); g.addColorStop(.68, "#ebebe6"); g.addColorStop(1, "#bdcfda");
       c.fillStyle = g; c.beginPath(); c.arc(128, 128, 119, 0, Math.PI * 2); c.fill();
       c.strokeStyle = "#29456b"; c.lineWidth = 7; c.stroke();
       c.fillStyle = "rgba(120,151,174,.25)";
@@ -648,7 +702,7 @@ export class KidsToyStage {
     this.ball.name = "kids-toy-ball";
 
     this.reward = this.group(w);
-    const dim = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: this.theme === "robot" ? 0x153d55 : 0x3c285c, transparent: true, opacity: .20, depthTest: false, depthWrite: false, toneMapped: false }));
+    const dim = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: this.theme === "robot" ? 0x153d55 : 0x3c285c, transparent: true, opacity: .10, depthTest: false, depthWrite: false, toneMapped: false }));
     dim.userData.ownGeometry = true; dim.material.userData.own = true;
     this.facing(dim, .5, .5, 15, 1.02, 1);
     dim.scale.x *= this.camera.aspect * 1.02;
@@ -673,27 +727,38 @@ export class KidsToyStage {
     this.reward.add(burst);
     this.reward.visible = false;
 
-    // position hero by its bounding box centre
+    // position hero with its feet on the ground
     this.frameHero();
     this.hero.updateMatrixWorld(true);
-    const feet = this.ground(.5, this.theme === "robot" ? .615 : .65);
-    this.heroShadow.position.set(feet.x - .35, .03, feet.z);
-    this.heroShadow.scale.set(2.6, 1, .85);
-    const bp = this.ground(.49, .905);
-    this.ballShadow.position.set(bp.x - .12, .03, bp.z);
+    const feet = this.hero.position;
+    const hu = this.unit(this.depth(feet)) * (this.theme === "robot" ? .37 : .38);
+    this.heroShadow.position.set(feet.x - hu * .035, .035, feet.z);
+    this.heroShadow.scale.set(hu * .34, 1, hu * .13);
+    const bp = this.ground(.5, .878 + .090 * .43);
     const bu = this.unit(this.depth(bp));
-    this.ballShadow.scale.set(bu * .048, 1, bu * .035);
+    this.ballShadow.position.set(bp.x - bu * .008, .035, bp.z);
+    this.ballShadow.scale.set(bu * .048, 1, bu * .024);
   }
 
   private frameHero(): void {
     // models are constructed with their feet at the origin
     const isRobot = this.theme === "robot";
-    const modelH = isRobot ? 3.25 : 4.0;
-    const screenH = isRobot ? .33 : .38;
-    const depth = 16;
-    this.hero.position.copy(this.at(.5, .45 + screenH / 2, depth));
-    this.hero.quaternion.copy(this.camera.quaternion);
-    this.hero.scale.setScalar(this.unit(depth) * screenH / modelH);
+    const modelH = isRobot ? 3.36 : 4.0;
+    const screenH = isRobot ? .36 : .38;
+    const feetY = .652;
+    const pos = this.ground(.5, feetY);
+    this.hero.position.copy(pos);
+    this.hero.rotation.set(0, 0, 0);
+    const depth = this.depth(pos);
+    let scale = this.unit(depth) * screenH / modelH;
+    // solve for the projected height of the upright model
+    for (let i = 0; i < 3; i++) {
+      const top = pos.clone(); top.y += modelH * scale;
+      top.project(this.camera);
+      const h = feetY - (1 - top.y) / 2;
+      scale *= screenH / h;
+    }
+    this.hero.scale.setScalar(scale);
     this.hero.updateMatrixWorld(true);
   }
 
@@ -718,7 +783,6 @@ export class KidsToyStage {
     this.overlay(this.cheer, 25);
     this.world.traverse((o) => { o.raycast = () => {}; });
 
-    const d = 16;
     this.backdrop.position.copy(this.camera.localToWorld(new THREE.Vector3(0, 0, -300)));
     this.backdrop.quaternion.copy(this.camera.quaternion);
     this.backdrop.scale.set(this.unit(300) * aspect, this.unit(300), 1);
@@ -726,7 +790,6 @@ export class KidsToyStage {
     const ia = 16 / 9;
     if (aspect > ia) { const k = ia / aspect; tex.repeat.set(1, k); tex.offset.set(0, (1 - k) / 2); }
     else { const k = aspect / ia; tex.repeat.set(k, 1); tex.offset.set((1 - k) / 2, 0); }
-    void d;
   }
 
   /** Screen position of the visible target, in CSS pixels. */
@@ -740,15 +803,15 @@ export class KidsToyStage {
         cx = (v.x + 1) / 2; cy = (1 - v.y) / 2;
       }
     }
-    return { x: cx * window.innerWidth, y: cy * window.innerHeight, r: window.innerHeight * (this.theme === "robot" ? .065 : .10) };
+    return { x: cx * window.innerWidth, y: cy * window.innerHeight, r: window.innerHeight * .0725 };
   }
 
   /** Does a click land on the displayed hero or its target? */
   contains(e: PointerEvent): boolean {
     const x = e.clientX - window.innerWidth / 2;
     const y = e.clientY / window.innerHeight;
-    const width = window.innerHeight * (this.theme === "robot" ? .18 : .13);
-    return Math.abs(x) <= width && y >= .26 && y <= .66;
+    const width = window.innerHeight * (this.theme === "robot" ? .20 : .14);
+    return Math.abs(x) <= width && y >= .265 && y <= .67;
   }
 
   reset(): void {
@@ -773,7 +836,7 @@ export class KidsToyStage {
       this.cheer.position.set(0, 0, 0);
       // center the cheering model around the same right-hand composition as the Garden
       const h = .39, depth = 12;
-      this.facing(this.cheer, .615, .34 + h / 2 - hop, depth, h, this.theme === "robot" ? 3.25 : 4);
+      this.facing(this.cheer, .665, .34 + h / 2 - hop, depth, h, this.theme === "robot" ? 3.25 : 4);
       this.cheer.rotateZ(Math.sin(age * 5) * .05);
     }
     const ready = state.ready && !celebrating;
@@ -782,7 +845,7 @@ export class KidsToyStage {
     const dx = THREE.MathUtils.clamp((this.aimX - .5) * .5, -.12, .12);
     this.chevrons.forEach((c, i) => {
       const k = (i + 1) / 3;
-      this.facing(c, .5 + dx * k, .775 - i * .052, 12 - i, (.036 - i * .004) * (aiming ? 1.18 : 1) * (1 + .04 * Math.sin(t * 4 - i)), 1.2);
+      this.facing(c, .5 + dx * k, [.775, .725, .678][i], 8 + i * .7, (.047 - i * .005) * (aiming ? 1.12 : 1) * (1 + .04 * Math.sin(t * 4 - i)), 1.48);
     });
     this.aimMark.visible = aiming;
     if (aiming) {
@@ -797,10 +860,10 @@ export class KidsToyStage {
       const tx = Math.abs(state.miss) > .08 ? .5 + THREE.MathUtils.clamp(state.miss, -.4, .4) : tgt.x / window.innerWidth;
       const ty = Math.abs(state.miss) > .08 ? .62 : tgt.y / window.innerHeight;
       const x = THREE.MathUtils.lerp(.5, tx, f);
-      const y = THREE.MathUtils.lerp(.86, ty, f) - Math.sin(f * Math.PI) * .16;
-      this.facing(this.ball, x, y, 7, THREE.MathUtils.lerp(.075, .035, f), 1);
+      const y = THREE.MathUtils.lerp(.878, ty, f) - Math.sin(f * Math.PI) * .16;
+      this.facing(this.ball, x, y, 7, THREE.MathUtils.lerp(.090, .035, f), 1);
     } else {
-      this.facing(this.ball, .5, .86, 7, .075, 1);
+      this.facing(this.ball, .5, .878, 7, .090, 1);
       if (!state.ready) this.ball.visible = false;
     }
     this.ballShadow.visible = this.ball.visible && state.flight === null;

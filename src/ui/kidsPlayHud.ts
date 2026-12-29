@@ -65,16 +65,23 @@ function pictureHud(mode: string): boolean {
   return mode === "garden-adventure" || mode === "robotfaltet" || mode === "crystal-front";
 }
 function toyFace(mode: string, on: boolean, target: boolean): string {
+  const art = toyFaceArt(mode, target);
+  if (target) return art;
+  if (!on) return '<g opacity=".48">' + art.replace(/#(?:FF55C8|FFD0F2|C934AE|FFD438|FFFDF2)/gi, "#B8BEC5") + '</g>';
+  return art + '<circle cx="79" cy="78" r="18" fill="#168C45" stroke="#EEEEEE" stroke-width="4"/>' +
+    '<path d="M70 78l6 6 12-13" fill="none" stroke="#EEEEEE" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>';
+}
+function toyFaceArt(mode: string, target: boolean): string {
   const bull = target ? '<circle cx="50" cy="72" r="15" fill="#FFCB29" stroke="#302052" stroke-width="2.5"/><circle cx="50" cy="72" r="8" fill="#FFFDF2"/><circle cx="50" cy="72" r="3.5" fill="#F23B42"/>' : '';
   if (mode === "crystal-front") {
-    const c = on ? "#FF55C8" : "#E5A0EE";
+    const c = "#FF55C8";
     return '<path d="M50 5L79 32L68 83L50 95L32 83L21 32Z" fill="' + c + '" stroke="#FFFFFF" stroke-width="12" stroke-linejoin="round"/>' +
       '<path d="M50 5L79 32L68 83L50 95L32 83L21 32Z" fill="' + c + '" stroke="#302052" stroke-width="2.5" stroke-linejoin="round"/>' +
       '<path d="M21 32L50 23L79 32L50 43Z" fill="#FFD0F2"/><path d="M50 43V90" stroke="#C934AE" stroke-width="2"/>' +
       '<circle cx="41" cy="52" r="4" fill="#302052"/><circle cx="59" cy="52" r="4" fill="#302052"/>' +
       '<path d="M42 61Q50 69 58 61" fill="none" stroke="#302052" stroke-width="3.5" stroke-linecap="round"/>' + bull;
   }
-  const c = on ? "#FFD438" : "#FFAB45";
+  const c = "#FFD438";
   return '<path d="M50 10V23" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>' +
     '<rect x="13" y="21" width="74" height="70" rx="20" fill="' + c + '" stroke="#FFFFFF" stroke-width="12"/>' +
     '<rect x="13" y="21" width="74" height="70" rx="20" fill="' + c + '" stroke="#302052" stroke-width="2.5"/>' +
@@ -276,7 +283,7 @@ class KidsPlayHud {
     const W = window.innerWidth, H = window.innerHeight;
     let sx = Math.max(80, Math.min(W - 80, ix ?? W * 0.5));
     let sy = Math.max(160, Math.min(H - 80, iy ?? H * 0.55));
-    if (pictureHud(this.mode) && good) { sx = W * 0.375; sy = H * 0.34; }
+    if (pictureHud(this.mode) && good) { sx = W * (this.mode === "garden-adventure" ? 0.375 : 0.30); sy = H * 0.34; }
     const burst = document.createElement("div");
     burst.className = "kph-burst" + (good ? "" : " near");
     burst.style.left = sx + "px";
@@ -302,6 +309,7 @@ class KidsPlayHud {
         if (x < .22 && y < .15) continue;
         if (Math.hypot((x - .375) * W, (y - .34) * H) < H * .245) continue;
         if (Math.abs(x - .615) * W < H * .22 && y > .06 && y < .62) continue;
+        if (this.mode !== "garden-adventure" && Math.abs(x - .665) * W < H * .24 && y > .10 && y < .62) continue;
         if (Math.abs(x - .495) * W < H * .27 && y > .54 && y < .86) continue;
         if (spots.some(([px, py]) => Math.hypot((px - x) * W, (py - y) * H) < H * .065)) continue;
         spots.push([x, y]);
@@ -403,7 +411,7 @@ class KidsPlayHud {
         if (gardenFlight && bigStar) {
           const slot = gardenFlight;
           slot.classList.remove("on");
-          slot.innerHTML = '<svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true">' + gardenFace(false) + '</svg>';
+          slot.innerHTML = '<svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true">' + (this.mode === "garden-adventure" ? gardenFace(false) : toyFace(this.mode, false, false)) + '</svg>';
           const dest = slot.getBoundingClientRect();
           const dx = dest.left + dest.width / 2 - sx;
           const dy = dest.top + dest.height / 2 - sy;
