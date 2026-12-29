@@ -9580,7 +9580,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			const float Z = BaseZ + Dice.FRandRange(-StepM * 0.48f, StepM * 0.48f);
 			float Dens = 0.f, HScale = 1.f;
 			if (!EvalField(X, Z, Dens, HScale)) continue;
-			if (Dens < 0.35f && Dice.FRand() > Dens / 0.35f) continue; // v12 p3: keep tuft density, thin only at zone edges
+			if (Dens < 0.20f && Dice.FRand() > Dens / 0.20f) continue; // p5: keep density everywhere in the zone
 
 			const float Y = Hole.HeightAt(X, Z);
 			if (Y < Hole.WaterLevel - 0.03f) continue;
@@ -9588,47 +9588,39 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			const float DistC = FMath::Sqrt((X - Cx) * (X - Cx) + (Z - Cz) * (Z - Cz));
 			if (DistC > 80.f) continue; // v12 p4: none beyond 80 m
 
-			// shared world noise, same formulas as M_Ground p4
-			const float P4Clump = Noise(X / 0.8f + 3.3f, Z / 0.8f + 3.3f) * 0.6f + Noise(X / 0.45f + 8.1f, Z / 0.45f + 8.1f) * 0.4f;
-			const float P4Patch = Noise(X / 5.0f + 14.2f, Z / 5.0f + 14.2f) * 0.65f + Noise(X / 3.4f + 2.7f, Z / 3.4f + 2.7f) * 0.35f;
-			const float P4Drift = Noise((X * 0.80f + Z * 0.60f) / 5.5f + 5.5f, (-X * 0.60f + Z * 0.80f) / 18.0f + 5.5f);
-			const float P4Sel = FMath::Clamp(P4Patch * 0.62f + P4Drift * 0.38f, 0.f, 1.f);
-			const float P4GN = Noise(X / 9.0f + 31.0f, Z / 9.0f + 31.0f) * 0.6f + Noise(X / 4.5f + 19.0f, Z / 4.5f + 19.0f) * 0.4f;
-			// green patches: no tufts
-			if (P4GN > 0.56f && Dice.FRand() > 0.15f) continue;
-			// density follows clump noise: high in clumps, sparse between
-			const float ClumpKeep = FMath::Lerp(0.35f, 1.f, FMath::SmoothStep(0.30f, 0.70f, P4Clump));
-			if (Dice.FRand() > ClumpKeep) continue;
+			// v12 p5: tuft colour = ground colour function at the tuft (same noise as M_Ground)
+			auto SS = [](float A, float B, float V) { const float T = FMath::Clamp((V - A) / (B - A), 0.f, 1.f); return T * T * (3.f - 2.f * T); };
+			const float P5Patch = Noise(X / 5.0f + 14.2f, Z / 5.0f + 14.2f) * 0.65f + Noise(X / 3.4f + 2.7f, Z / 3.4f + 2.7f) * 0.35f;
+			const float P5Drift = Noise((X * 0.80f + Z * 0.60f) / 6.0f + 5.5f, (-X * 0.60f + Z * 0.80f) / 18.0f + 5.5f);
+			const float P5Sel = FMath::Clamp(P5Patch * 0.6f + P5Drift * 0.4f, 0.f, 1.f);
+			FVector3f Pal(0.079f, 0.079f, 0.020f);
+			Pal = FMath::Lerp(Pal, FVector3f(0.096f, 0.070f, 0.019f), SS(0.36f, 0.64f, P5Sel));
+			Pal = FMath::Lerp(Pal, FVector3f(0.054f, 0.075f, 0.0165f), SS(0.62f, 0.88f, P5Sel));
+			Pal = FMath::Lerp(Pal, FVector3f(0.041f, 0.031f, 0.012f), SS(0.90f, 0.99f, P5Sel) * 0.6f);
 
 			float Keep = 1.f;
 			if (DistC > 60.f) Keep *= 1.f - FMath::SmoothStep(60.f, 80.f, DistC);
 			if (Keep < 1.f && Dice.FRand() > Keep) continue;
-			// mesh is ~0.82 m wide and ~0.64 m tall; target width 0.45-0.75, height 0.35-0.6
+			// density noise varies 3-7 per m2 around 5, never 0: handled by ring step; mild variation
+			const float VarN = Noise(X / 5.f + 2.2f, Z / 5.f + 4.4f);
+			if (VarN < 0.25f && Dice.FRand() > 0.7f) continue;
 			float FarShrink = 1.f;
 			if (DistC > 60.f) FarShrink = FMath::Lerp(1.f, 0.7f, FMath::SmoothStep(60.f, 80.f, DistC));
 			const float Sxy = FMath::Lerp(0.55f, 0.90f, Dice.FRand()) * FarShrink;
 			const float Sz = FMath::Lerp(0.55f, 0.92f, Dice.FRand()) * FarShrink;
-			const FVector Loc = Hq::ToUnreal(X, HqCourseArch::DrawnGroundHeight(Hole, X, Z) - 0.08f, Z); // sink deeper
+			const FVector Loc = Hq::ToUnreal(X, HqCourseArch::DrawnGroundHeight(Hole, X, Z) - 0.08f, Z);
 			const FTransform Xf(FRotator(0.f, Dice.FRand() * 360.f, 0.f), Loc, FVector(Sxy, Sxy, Sz));
 			const int32 Cell = FMath::Clamp(FMath::FloorToInt(Dice.FRand() * 4.f), 0, 3);
 			if (Cell == 0) Where.Add(Xf);
 			else if (Cell == 1) WhereB.Add(Xf);
 			else if (Cell == 2) WhereC.Add(Xf);
 			else WhereFar.Add(Xf);
-
-			// tuft palette: ochre 40 %, olive straw 30 %, amber 20 %, olive 10 % by the same selector
-			auto SS = [](float A, float B, float V) { const float T = FMath::Clamp((V - A) / (B - A), 0.f, 1.f); return T * T * (3.f - 2.f * T); };
-			FVector3f Pal(0.4508f, 0.2582f, 0.0482f); // ochre #B38B3E
-			Pal = FMath::Lerp(Pal, FVector3f(0.2874f, 0.2789f, 0.0409f), SS(0.34f, 0.46f, P4Sel)); // olive straw
-			Pal = FMath::Lerp(Pal, FVector3f(0.3185f, 0.1144f, 0.0222f), SS(0.66f, 0.76f, P4Sel)); // amber
-			Pal = FMath::Lerp(Pal, FVector3f(0.1683f, 0.2159f, 0.0409f), SS(0.88f, 0.94f, P4Sel)); // olive
-			Pal *= Dice.FRandRange(0.90f, 1.08f);
 			TArray<float>& TT = (Cell == 0 ? Tints : (Cell == 1 ? TintsB : (Cell == 2 ? TintsC : TintsFar)));
 			TT.Append({ Pal.X, Pal.Y, Pal.Z, 1.f });
 		}
 	};
 
-	FillRing(0.f, 25.f, 0.408f); // 6/m2 candidates
+	FillRing(0.f, 25.f, 0.447f); // 5/m2
 	FillRing(25.f, 50.f, 0.577f); // 3/m2
 	FillRing(50.f, 80.f, 1.0f); // 1/m2
  // 0.8/m2

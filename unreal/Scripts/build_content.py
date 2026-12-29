@@ -491,48 +491,53 @@ if (isCartoon > 0.01)
     float cStone = CanopyOn * smoothstep(0.62, 0.70, cStoneN) * cStoneBand * swAut * (1.0 - wTee) * saturate(1.0 - cPx * 2.0);
     float3 cStoneC = lerp(float3(0.070, 0.068, 0.060), float3(0.20, 0.19, 0.17), SW_N(cP / 0.3 + 47.0));
     c = lerp(c, cStoneC, cStone * 0.85);
-    // v12 p4: autumn grassland ground under the rough. Olive/ochre palette driven by shared world noise,
-    // luminance detail from the rough grass texture (not sand). Tufts use the same noise in C++.
-    float2 p4Dir = float2(0.80, 0.60);
-    float2 p4Along = float2(-0.60, 0.80);
-    float p4Clump = SW_N(xz / 0.8 + 3.3) * 0.6 + SW_N(xz / 0.45 + 8.1) * 0.4;
-    float p4Patch = SW_N(xz / 5.0 + 14.2) * 0.65 + SW_N(xz / 3.4 + 2.7) * 0.35;
-    float p4Drift = SW_N(float2(dot(xz, p4Dir) / 5.5, dot(xz, p4Along) / 18.0) + 5.5);
-    float p4Sel = saturate(p4Patch * 0.62 + p4Drift * 0.38);
-    float3 p4Dry = float3(0.2346, 0.2159, 0.0409);
-    float3 p4Och = float3(0.3564, 0.1981, 0.0356);
-    float3 p4Liv = float3(0.1413, 0.1714, 0.0319);
-    float3 p4Rus = float3(0.2502, 0.1046, 0.0262);
-    float3 p4Tha = float3(0.0999, 0.0612, 0.0212);
-    float3 p4Pal = p4Dry;
-    p4Pal = lerp(p4Pal, p4Och, smoothstep(0.30, 0.40, p4Sel));
-    p4Pal = lerp(p4Pal, p4Liv, smoothstep(0.55, 0.64, p4Sel));
-    p4Pal = lerp(p4Pal, p4Rus, smoothstep(0.76, 0.84, p4Sel));
-    p4Pal = lerp(p4Pal, p4Tha, smoothstep(0.93, 0.97, p4Sel));
-    float p4Lum = dot(roughTex, float3(0.299, 0.587, 0.114));
-    p4Pal *= lerp(1.0, p4Lum, 0.70);
-    p4Pal *= 1.0 + (p4Clump - 0.5) * 0.44;
-    // broad green rough patches, ~30 % near the fairway: ordinary green rough
-    float p4GN = SW_N(xz / 9.0 + 31.0) * 0.6 + SW_N(xz / 4.5 + 19.0) * 0.4;
-    float p4NearFw = 1.0 - smoothstep(8.0, 24.0, fairway);
-    float p4GreenPatch = smoothstep(0.50, 0.60, p4GN) * lerp(0.25, 1.0, p4NearFw);
-    p4Pal = lerp(p4Pal, cRough * 1.15, p4GreenPatch);
-    // first 2-4 m beyond the first cut: mostly living olive, irregular boundary +/-1.5 m
-    float p4CutN = (SW_N(xz / 4.0 + 6.0) - 0.5) * 3.0;
-    float p4NearCut = 1.0 - smoothstep(2.0, 4.0, fairway - 3.0 - p4CutN);
-    p4Pal = lerp(p4Pal, p4Liv * lerp(1.0, p4Lum, 0.6) * (1.0 + (p4Clump - 0.5) * 0.3), p4NearCut * 0.85);
-    // 3-8 m from trees (canopy shade as proxy): rust + thatch
-    float p4Tree = smoothstep(0.30, 0.62, shade);
-    p4Pal = lerp(p4Pal, lerp(p4Rus, p4Tha, smoothstep(0.55, 0.8, shade)), p4Tree * 0.7 * (1.0 - p4GreenPatch));
-    // 2-5 m from water: olive green
-    float p4Water = (1.0 - smoothstep(1.30, 1.75, water)) * smoothstep(1.04, 1.14, water);
-    p4Pal = lerp(p4Pal, p4Liv * lerp(1.0, p4Lum, 0.6), p4Water * 0.8);
-    p4Pal *= P4Gain;
+    // =====================================================================
+    // v12 p5 colour calibration (Autumn Ridge h1, midday tee, exposure locked EV 0.34)
+    // Measured: linear albedo 0.18 grey displays sRGB (186,173,164) = linear (0.491,0.418,0.371).
+    // Midday tee light multiplies albedo by about (2.73, 2.32, 2.06) per channel.
+    // Inverse: albedo_linear = lin(target_sRGB) / (2.73, 2.32, 2.06).
+    // Final average linear albedos for the autumn rough (texture normalised by its mean):
+    //   50 % dry olive   #80773A -> (0.079, 0.079, 0.020)
+    //   25 % brown-ochre #8C7038 -> (0.096, 0.070, 0.019)
+    //   20 % olive green #6B7434 -> (0.054, 0.075, 0.0165)
+    //    5 % thatch      #5E4C2C -> (0.041, 0.031, 0.012)
+    // Tufts: ground colour at the root x 1.12, tips at most x 1.35, atlas as luminance only.
+    // Use this table for the other 13 courses.
+    // =====================================================================
+    float2 p5Dir = float2(0.80, 0.60);
+    float2 p5Along = float2(-0.60, 0.80);
+    float p5Clump = SW_N(xz / 0.8 + 3.3) * 0.6 + SW_N(xz / 0.4 + 8.1) * 0.4;
+    float p5Patch = SW_N(xz / 5.0 + 14.2) * 0.65 + SW_N(xz / 3.4 + 2.7) * 0.35;
+    float p5Drift = SW_N(float2(dot(xz, p5Dir) / 6.0, dot(xz, p5Along) / 18.0) + 5.5);
+    float p5Sel = saturate(p5Patch * 0.6 + p5Drift * 0.4);
+    float3 p5Dry = float3(0.079, 0.079, 0.020);
+    float3 p5Och = float3(0.096, 0.070, 0.019);
+    float3 p5Liv = float3(0.054, 0.075, 0.0165);
+    float3 p5Tha = float3(0.041, 0.031, 0.012);
+    // wide smooth transitions (>= 40 % of the patch size)
+    float3 p5Pal = p5Dry;
+    p5Pal = lerp(p5Pal, p5Och, smoothstep(0.36, 0.64, p5Sel));
+    p5Pal = lerp(p5Pal, p5Liv, smoothstep(0.62, 0.88, p5Sel));
+    p5Pal = lerp(p5Pal, p5Tha, smoothstep(0.90, 0.99, p5Sel) * 0.6);
+    float p5Lum = dot(roughTex, float3(0.299, 0.587, 0.114));
+    p5Pal *= lerp(1.0, p5Lum, 0.55);
+    // strong contrast only at the 0.3-1.2 m clump scale
+    p5Pal *= 1.0 + (p5Clump - 0.5) * 0.40;
+    // first 2-4 m beyond the first cut: mostly olive green, irregular boundary
+    float p5CutN = (SW_N(xz / 4.0 + 6.0) - 0.5) * 3.0;
+    float p5NearCut = 1.0 - smoothstep(2.0, 4.5, fairway - 3.0 - p5CutN);
+    p5Pal = lerp(p5Pal, p5Liv * lerp(1.0, p5Lum, 0.5), p5NearCut * 0.8);
+    // near trees: thatch, softly
+    float p5Tree = smoothstep(0.35, 0.75, shade);
+    p5Pal = lerp(p5Pal, p5Tha * 1.15, p5Tree * 0.5);
+    // near water: olive green
+    float p5Water = (1.0 - smoothstep(1.30, 1.75, water)) * smoothstep(1.04, 1.14, water);
+    p5Pal = lerp(p5Pal, p5Liv, p5Water * 0.7);
     float uEdge = fairway + (SW_N(xz / 3.0 + 5.5) - 0.5) * 1.2;
-    float uRough = smoothstep(2.4, 3.4, uEdge) * swAut;
+    float uRough = smoothstep(2.4, 3.6, uEdge) * swAut;
     uRough *= smoothstep(1.30, 1.55, bunker) * smoothstep(1.14 + Fringe * 1.25, 1.30 + Fringe * 1.25, green) * smoothstep(2.6, 3.2, tee);
     uRough *= smoothstep(1.02, 1.10, water) * (1.0 - wPath);
-    c = lerp(c, p4Pal, uRough);
+    c = lerp(c, p5Pal, uRough);
 
     // Warm granular ivory-tan championship bunker sand (zero white plaster, zero moulded inner rim, zero dark halo!)
     float swRake = (SW_N(xz / 0.07 + 2.0) - 0.5) * 0.9 * saturate(1.0 - swPx * 10.0);
@@ -1062,12 +1067,13 @@ return float3(dx, dy, 0.0);
 // v12 p3: tuft atlas UVs are baked per mesh. Plain base colour = texture x per-instance tint (0.9-1.1).
 float4 t = Texture2DSample(Strip, StripSampler, Uv);
 // v12 p4: per-instance palette (linear) chosen by the same world noise as the ground.
-float3 pal = (Amount > 0.5) ? float3(R, G, B) : float3(0.30, 0.22, 0.04);
+// v12 p5: pal = ground colour at the tuft (linear). Atlas is luminance only, normalised to ~1.
+float3 pal = (Amount > 0.5) ? float3(R, G, B) : float3(0.079, 0.079, 0.020);
 float lum = dot(t.rgb, float3(0.299, 0.587, 0.114));
-float3 col = pal * (lum / 0.30);
-// root third darkened 35 %. Imported Uv.y = 1 at the root.
-float root = smoothstep(0.62, 1.0, Uv.y);
-col *= lerp(1.0, 0.65, root);
+float ln = clamp(lum / 0.30, 0.55, 1.45);
+// Imported Uv.y = 1 at the root: root x 1.12, tips x 1.35
+float mul = lerp(1.35, 1.12, saturate(Uv.y));
+float3 col = pal * ln * mul;
 return col;
 """,
         {"Strip": (strip_tex, ""), **uv, **own_g, **tint_inputs(grass, 0)},

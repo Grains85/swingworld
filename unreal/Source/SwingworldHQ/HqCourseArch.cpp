@@ -535,7 +535,7 @@ namespace HqCourseArchDetail
 				const FVector2f P = Tee + Fwd * Along + Right * (Side * TryLat);
 				const FHqHole::FSurfaceSample S = Sample(Hole, P.X, P.Y);
 				const float Y = Hole.HeightAt(P.X, P.Y);
-				if (S.Fairway >= 3.2f && S.Green >= 1.25f && S.Bunker >= 1.15f && S.Tee >= 2.2f && S.Water >= 1.06f && Y > Hole.WaterLevel + 0.25f)
+				if (S.Fairway >= (Hole.Course == TEXT("autumn-ridge") ? 7.2f : 3.2f) && S.Green >= 1.25f && S.Bunker >= 1.15f && S.Tee >= 2.2f && S.Water >= 1.06f && Y > Hole.WaterLevel + 0.25f)
 				{
 					ChosenLat = TryLat;
 					break;
@@ -548,7 +548,7 @@ namespace HqCourseArchDetail
 				{
 					const FVector2f P = Tee + Fwd * Along + Right * (Side * TryLat);
 					const FHqHole::FSurfaceSample S = Sample(Hole, P.X, P.Y);
-					if (S.Fairway >= 3.0f && S.Green >= 1.22f && S.Bunker >= 1.12f && S.Tee >= 2.0f)
+					if (S.Fairway >= (Hole.Course == TEXT("autumn-ridge") ? 7.2f : 3.0f) && S.Green >= 1.22f && S.Bunker >= 1.12f && S.Tee >= 2.0f)
 					{
 						ChosenLat = TryLat;
 						WetCtrl++;
@@ -618,7 +618,7 @@ namespace HqCourseArchDetail
 			{
 				const FVector2f P = Tee + Fwd * Along + Right * (Side * Lateral[I]);
 				const FHqHole::FSurfaceSample S = Sample(Hole, P.X, P.Y);
-				if (S.Fairway >= 2.2f && S.Green >= 1.16f && S.Bunker >= 1.08f) break;
+				if (S.Fairway >= (Hole.Course == TEXT("autumn-ridge") ? 7.2f : 2.2f) && S.Green >= 1.16f && S.Bunker >= 1.08f) break;
 				Lateral[I] += 1.5f;
 			}
 		}
