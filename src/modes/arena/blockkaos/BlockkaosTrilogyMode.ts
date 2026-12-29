@@ -318,6 +318,22 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     let closest = { x: b.x, y: b.y, z: b.z };
     let closestDist = Infinity;
     const broken = new Set<number>();
+    // the same voxel test as before, but only the voxels in the 4 m cell around the ball are looked at
+    const CELL = 4;
+    const grid = new Map<number, number[]>();
+    const key = (cx: number, cz: number) => (cx + 4096) * 8192 + (cz + 4096);
+    for (let i = 0; i < this.spec.voxels.length; i++) {
+      const vx = this.spec.voxels[i];
+      if (!vx.alive || !(vx.flags & VOXEL_FLAG_DESTRUCTIBLE)) continue;
+      const ex = vx.sx * 0.5 + ballR, ez = vx.sz * 0.5 + ballR;
+      for (let cx = Math.floor((vx.x - ex) / CELL); cx <= Math.floor((vx.x + ex) / CELL); cx++)
+        for (let cz = Math.floor((vx.z - ez) / CELL); cz <= Math.floor((vx.z + ez) / CELL); cz++) {
+          const k = key(cx, cz);
+          let list = grid.get(k);
+          if (!list) grid.set(k, (list = []));
+          list.push(i);
+        }
+    }
     for (let frame = 0; frame < 60 * 10; frame++) {
       flightTime += dt;
       for (let s = 0; s < 3; s++) {
@@ -327,9 +343,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         b.x += b.vx * subDt;
         b.y += b.vy * subDt;
         b.z += b.vz * subDt;
-        for (let i = 0; i < this.spec.voxels.length; i++) {
+        const near = grid.get(key(Math.floor(b.x / CELL), Math.floor(b.z / CELL)));
+        for (let q = 0; near && q < near.length; q++) {
+          const i = near[q]!;
           const vx = this.spec.voxels[i];
-          if (!vx.alive || broken.has(i) || !(vx.flags & VOXEL_FLAG_DESTRUCTIBLE)) continue;
+          if (broken.has(i)) continue;
           if (Math.abs(b.x - vx.x) <= vx.sx * 0.5 + ballR && Math.abs(b.y - vx.y) <= vx.sy * 0.5 + ballR && Math.abs(b.z - vx.z) <= vx.sz * 0.5 + ballR) {
             if (!impact) impact = { x: b.x, y: b.y, z: b.z };
             broken.add(i);
