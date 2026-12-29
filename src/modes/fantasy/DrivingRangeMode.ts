@@ -1904,6 +1904,41 @@ export class DrivingRangeMode implements GameMode, HqSource {
       }
       return { x: ball.pos.x, y: ball.pos.y, z: ball.pos.z };
     };
+    type Cand = { speed: number; loft: number; heading: number; miss: number; x: number; z: number };
+    const real = (speed: number, loft: number, heading: number): Cand => {
+      this.exactGround = true;
+      try {
+        const p = fly(speed, loft, heading);
+        return { speed, loft, heading, miss: Math.hypot(p.x - tx, p.z - tz), x: p.x, z: p.z };
+      } finally {
+        this.exactGround = false;
+      }
+    };
+    // Solve the downrange error at a plausible loft first. Always check
+    // the full resting position on live terrain before skipping the grid.
+    const ux = tx / dist, uz = tz / dist;
+    let best: Cand | null = null;
+    for (const offset of [0, 0.06, -0.06]) {
+      const loft = Math.max(0.14, Math.min(0.65, launchAngle + offset));
+      let lo = 1, hi = 90, short = -dist, long = Infinity;
+      let heading = Math.atan2(tx, -tz);
+      let speed = Math.min(hi, Math.max(lo, Math.sqrt(gravity * dist / Math.sin(2 * loft))));
+      for (let i = 0; i < 10; i++) {
+        const hit = real(speed, loft, heading);
+        if (hit.miss <= 0.2) return { ballSpeedMs: speed, launchAngle: loft, heading };
+        const along = (hit.x - tx) * ux + (hit.z - tz) * uz;
+        const side = (hit.z - tz) * ux - (hit.x - tx) * uz;
+        heading -= Math.max(-0.06, Math.min(0.06, side / dist));
+        if (along < 0) { lo = speed; short = along; }
+        else { hi = speed; long = along; }
+        if (hi - lo < 0.001) break;
+        speed = Number.isFinite(long)
+          ? lo + (hi - lo) * Math.max(0.1, Math.min(0.9, -short / (long - short)))
+          : Math.min(hi, speed * 1.3);
+      }
+    }
+    // Slopes and bounces may make range non-monotonic. Keep the full
+    // search for targets that could not be verified above.
     const ty = this.sampleGroundY(tx, tz);
     const tried: { speed: number; loft: number; heading: number; miss: number }[] = [];
     solveClickLaunch(
@@ -1930,19 +1965,10 @@ export class DrivingRangeMode implements GameMode, HqSource {
         if (picks.length >= (ds === 0 ? 3 : ds === 1.5 ? 5 : ds === 3 ? 7 : 8)) break;
       }
     }
-    type Cand = { speed: number; loft: number; heading: number; miss: number; x: number; z: number };
-    const real = (speed: number, loft: number, heading: number): Cand => {
-      this.exactGround = true;
-      const p = fly(speed, loft, heading);
-      this.exactGround = false;
-      return { speed, loft, heading, miss: Math.hypot(p.x - tx, p.z - tz), x: p.x, z: p.z };
-    };
-    let best: Cand | null = null;
     for (const c of picks) {
       const r = real(c.speed, c.loft, c.heading);
       if (!best || r.miss < best.miss) best = r;
     }
-    const ux = tx / dist, uz = tz / dist;
     for (let k = 0; k < 2 && best && best.miss > 0.3; k++) {
       const b = best;
       const along = (tx - b.x) * ux + (tz - b.z) * uz;
