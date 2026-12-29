@@ -143,6 +143,7 @@ export class RuntHagenMode implements GameMode {
 
     this.phase = "ready";
     this.snapCameraBehindBall();
+    if (this.horse) this.horse.position.copy(this.computeAimAndTargets().horseSide);
     const firstCp = this.activeCheckpoint();
     const stageMeta = STAGES[firstCp.stage];
     const lapPrefix = this.lap > 1 ? `Varv ${this.lap} · ` : "";
@@ -183,12 +184,13 @@ export class RuntHagenMode implements GameMode {
     const lookAt = new THREE.Vector3(cp.x, groundHeightAt(cp.x, cp.z) + 1.1, cp.z);
 
     // Place horse comfortably to the left-rear of the ball relative to aim direction
-    const leftX = -Math.cos(this.aimHeading) * 2.5;
-    const leftZ = -Math.sin(this.aimHeading) * 2.5;
+    // Left of the ball and a little ahead of it, so the whole horse stays visible above the bottom HUD.
+    const leftX = -Math.cos(this.aimHeading) * 3.2;
+    const leftZ = -Math.sin(this.aimHeading) * 3.2;
     const horseSide = new THREE.Vector3(
-      this.ballPos.x + leftX - Math.sin(this.aimHeading) * 1.1,
+      this.ballPos.x + leftX + Math.sin(this.aimHeading) * 4.6,
       groundHeightAt(this.ballPos.x + leftX, this.ballPos.z + leftZ),
-      this.ballPos.z + leftZ + Math.cos(this.aimHeading) * 1.1,
+      this.ballPos.z + leftZ - Math.cos(this.aimHeading) * 4.6,
     );
 
     return { cp, horseSide, camPos, lookAt };

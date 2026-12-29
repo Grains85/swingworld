@@ -8,8 +8,8 @@ import { spawnWoodlandAnimal, type WoodlandAnimal } from "./animals";
 import type { AnimalKind } from "./story";
 
 export const COSY = {
-  skyTop: 0x269eff,
-  skyBottom: 0xd8f6ff,
+  skyTop: 0x1c7cf0,
+  skyBottom: 0xa9dcff,
   fog: 0xbfeaff,
   sun: 0xfff6d2,
   sunIntensity: 2.1,
@@ -173,6 +173,8 @@ export function buildCosyGround(opts: {
   grass?: number;
   grassDark?: number;
   segments?: number;
+  /** Gentle rolling hills outside the flat play area (visual only). */
+  hills?: { flat: (x: number, z: number) => number; amplitude?: number };
 } = {}): THREE.Mesh {
   const size = opts.size ?? 520;
   const seg = opts.segments ?? 150;
@@ -190,9 +192,18 @@ export function buildCosyGround(opts: {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i) + cx;
     const z = pos.getZ(i) + cz;
+    let hill = 0;
+    if (opts.hills) {
+      const d = opts.hills.flat(x, z);
+      const k = Math.max(0, Math.min(1, d / 28));
+      const amp = opts.hills.amplitude ?? 2.6;
+      hill = k * k * (3 - 2 * k) * amp * (0.55 + 0.45 * Math.sin(x * 0.045 + 0.8) * Math.cos(z * 0.038) + 0.25 * Math.sin(x * 0.11 - z * 0.07));
+      pos.setY(i, hill);
+    }
     const noise = Math.sin(x * 0.23 + z * 0.17) * 0.5 + 0.5;
     const noise2 = Math.sin(x * 0.071 - z * 0.093 + 1.7) * 0.5 + 0.5;
     cTmp.copy(cGrass).lerp(cDark, noise * 0.3 + noise2 * 0.14);
+    if (hill > 0.6) cTmp.lerp(cDark, Math.min(0.35, (hill - 0.6) * 0.12));
     for (const p of patches) {
       let inside: number; // 0 = fully patch colour, 1 = fully grass
       const feather = p.feather ?? 1.1;
@@ -479,6 +490,84 @@ export type WoodlandOptions = {
 
 export type CosyWoodland = { group: THREE.Group; animals: WoodlandAnimal[] };
 
+/** Rounded leafy bush (a cluster of soft green blobs) in the Forest Walk style. */
+export function buildCosyBush(rand: () => number = Math.random): THREE.Group {
+  const g = new THREE.Group();
+  const a = cosyStd(0x2fae3c, 0.76);
+  const b = cosyStd(0x4ccb48, 0.74);
+  const blobs: [number, number, number, number, THREE.Material][] = [
+    [0, 0.62, 0, 0.82, a],
+    [-0.55, 0.48, 0.28, 0.58, b],
+    [0.52, 0.54, -0.22, 0.62, a],
+    [0.1, 0.98, 0.16, 0.5, b],
+  ];
+  for (const [x, y, z, r, m] of blobs) {
+    const blob = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), m);
+    blob.position.set(x, y, z);
+    blob.scale.setScalar(0.9 + rand() * 0.25);
+    blob.castShadow = true;
+    g.add(blob);
+  }
+  return g;
+}
+
+/** Scatters bushes, rocks and flower clumps. */
+export function scatterCosyDetails(opts: {
+  seed?: number;
+  count: number;
+  area: { minX: number; maxX: number; minZ: number; maxZ: number };
+  keepOut?: KeepOut;
+  groundY?: (x: number, z: number) => number;
+  bushes?: number;
+  rocks?: number;
+}): THREE.Group {
+  const rand = mulberry32(opts.seed ?? 99);
+  const g = new THREE.Group();
+  const m = mats();
+  const gy = opts.groundY ?? (() => 0);
+  const bushShare = opts.bushes ?? 0.18;
+  const rockShare = opts.rocks ?? 0.14;
+  for (let i = 0; i < opts.count; i++) {
+    const cx = opts.area.minX + rand() * (opts.area.maxX - opts.area.minX);
+    const cz = opts.area.minZ + rand() * (opts.area.maxZ - opts.area.minZ);
+    if (opts.keepOut?.(cx, cz)) continue;
+    const r = rand();
+    if (r < bushShare) {
+      const bush = buildCosyBush(rand);
+      bush.position.set(cx, gy(cx, cz), cz);
+      bush.scale.setScalar(0.8 + rand() * 0.6);
+      bush.rotation.y = rand() * 6.28;
+      g.add(bush);
+    } else if (r < bushShare + rockShare) {
+      const rock = new THREE.Mesh(rockGeo, m.rock);
+      rock.position.set(cx, gy(cx, cz) + 0.2, cz);
+      rock.scale.set(0.8 + rand() * 0.9, 0.5 + rand() * 0.5, 0.8 + rand() * 0.8);
+      rock.rotation.y = rand() * 3.14;
+      rock.castShadow = true;
+      g.add(rock);
+    } else {
+      const n = 4 + Math.floor(rand() * 5);
+      const mat = m.flowers[Math.floor(rand() * m.flowers.length)];
+      for (let k = 0; k < n; k++) {
+        const fx = cx + (rand() - 0.5) * 1.6;
+        const fz = cz + (rand() - 0.5) * 1.6;
+        if (opts.keepOut?.(fx, fz)) continue;
+        const fl = new THREE.Mesh(flowerGeo, rand() < 0.7 ? mat : m.flowers[Math.floor(rand() * m.flowers.length)]);
+        fl.position.set(fx, gy(fx, fz) + 0.16, fz);
+        fl.scale.setScalar(1.1 + rand() * 0.7);
+        g.add(fl);
+      }
+    }
+  }
+  g.name = "CosyDetails";
+  return g;
+}
+
+/** Distance from a point outside a rectangle (0 inside). */
+export function rectOutside(minX: number, maxX: number, minZ: number, maxZ: number) {
+  return (x: number, z: number) => Math.hypot(Math.max(minX - x, 0, x - maxX), Math.max(minZ - z, 0, z - maxZ));
+}
+
 /** Scatters Forest Walk birches/oaks, grey rocks and little round flowers, plus optional animals. */
 export function buildCosyWoodland(opts: WoodlandOptions): CosyWoodland {
   const rand = mulberry32(opts.seed ?? 20261227);
@@ -490,13 +579,15 @@ export function buildCosyWoodland(opts: WoodlandOptions): CosyWoodland {
   const keepOut = opts.keepOut ?? (() => false);
   for (let z = opts.minZ; z <= opts.maxZ; z += spacing) {
     for (let x = opts.minX; x <= opts.maxX; x += spacing) {
-      const tx = x + (rand() - 0.5) * spacing * 0.8;
-      const tz = z + (rand() - 0.5) * spacing * 0.8;
+      const tx = x + (rand() - 0.5) * spacing * 1.3;
+      const tz = z + (rand() - 0.5) * spacing * 1.3;
       const r = rand();
+      // clumpy density: some patches are open meadow, others dense groves
+      const clump = Math.sin(tx * 0.037 + 1.3) * Math.cos(tz * 0.031 - 0.4) + 0.5 * Math.sin((tx + tz) * 0.071);
       if (keepOut(tx, tz)) continue;
-      if (r < 0.78) {
+      if (r < 0.5 + clump * 0.28) {
         const tree = buildCosyTree(rand);
-        const s = (opts.treeScale ?? 0.9) + rand() * 0.5;
+        const s = (opts.treeScale ?? 0.75) + rand() * rand() * 1.05;
         tree.scale.setScalar(s);
         tree.rotation.y = rand() * Math.PI * 2;
         tree.position.set(tx, gy(tx, tz) - 0.15, tz);

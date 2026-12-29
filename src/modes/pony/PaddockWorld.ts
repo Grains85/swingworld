@@ -6,7 +6,7 @@ import {
   buildFaluBarn,
   buildWildflowerMeadow,
 } from "./ponyScenery";
-import { applyCosyAtmosphere, buildCosyFence, buildCosyGate, buildCosyGround, buildCosyWoodland, cosyRender } from "./forest/cosyKit";
+import { applyCosyAtmosphere, buildCosyFence, buildCosyGate, buildCosyGround, buildCosyWoodland, buildCosyBush, mulberry32, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
 
 export const TEE = new THREE.Vector3(0, 0, 8.4);
 export const PADDOCK = { minX: -16, maxX: 16, minZ: -20, maxZ: 6.2 };
@@ -57,6 +57,25 @@ export class PaddockWorld {
         size: 520,
         centerZ: -8,
         y: -0.02,
+        segments: 190,
+        patches: [
+          {
+            kind: "path",
+            halfWidth: 1.15,
+            feather: 0.7,
+            points: [
+              { x: -24, z: 15 }, { x: -21, z: 4 }, { x: -22.5, z: -8 }, { x: -19, z: -18 }, { x: -12, z: -25.5 },
+              { x: -3, z: -27 }, { x: 0, z: -24 },
+            ],
+          },
+          {
+            kind: "path",
+            halfWidth: 0.95,
+            feather: 0.7,
+            points: [{ x: 0, z: -24 }, { x: 8, z: -27 }, { x: 17, z: -25 }, { x: 23, z: -16 }, { x: 22, z: -4 }, { x: 24, z: 8 }],
+          },
+        ],
+        hills: { flat: rectOutside(-34, 34, -46, 22), amplitude: 3.0 },
       }),
     );
     this.scene.add(buildCosyFence(-26, -24, 26, -24));
@@ -85,6 +104,36 @@ export class PaddockWorld {
     });
     this.scene.add(wood.group);
     this.cosyAnimals = wood.animals;
+    {
+      const rnd = mulberry32(5);
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 5; i++) {
+          const bush = buildCosyBush(rnd);
+          const z = -20 + i * 6.5 + rnd() * 2;
+          bush.position.set(side * (27.6 + rnd() * 1.2), 0, z);
+          bush.scale.setScalar(1.3 + rnd() * 0.7);
+          this.scene.add(bush);
+        }
+      }
+      for (const [bx, bz, sc] of [[-12, -26.5, 1.5], [13, -26.8, 1.3], [-30, -8, 1.6], [30.5, -14, 1.4]] as const) {
+        const bush = buildCosyBush(rnd);
+        bush.position.set(bx, 0, bz);
+        bush.scale.setScalar(sc);
+        this.scene.add(bush);
+      }
+    }
+    // Bushes, rocks and flower clumps along the fences and out in the meadow (never on the ponies or the ball line).
+    this.scene.add(
+      scatterCosyDetails({
+        seed: 41,
+        count: 150,
+        area: { minX: -70, maxX: 70, minZ: -80, maxZ: 24 },
+        keepOut: (x, z) =>
+          (x > -25.5 && x < 25.5 && z > -23.5 && z < 12 && Math.abs(x) < 17.5) ||
+          (x > -29 && x < -15 && z > -41 && z < -27) ||
+          (Math.abs(x) < 6 && z > -30 && z < -23),
+      }),
+    );
     const barn = buildFaluBarn({ warmGlow: true });
     barn.position.set(-22, 0, -34);
     barn.rotation.y = 0.48;

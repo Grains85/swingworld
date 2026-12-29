@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { getRusticWoodTextures } from "../../shared/proceduralTextures";
 import { createArenaSandMaterial } from "../ponyScenery";
-import { applyCosyAtmosphere, buildCosyGround, buildCosyWoodland, type GroundPatch } from "../forest/cosyKit";
+import { COSY, cosyStd, rectOutside, scatterCosyDetails, applyCosyAtmosphere, buildCosyGround, buildCosyWoodland, type GroundPatch } from "../forest/cosyKit";
 import { buildFlowerBox, buildFlowerPlanterBox, buildOrganicDeciduousTree, buildPennantGarland } from "../ponyScenery";
 import {
   BRIDGE_CENTER,
@@ -219,12 +219,12 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
   // following the route (narrower than the old wide tan sand yard).
   const trail: { x: number; z: number }[] = ROUTE_POINTS.map((p) => ({ x: p.x, z: p.z }));
   const patches: GroundPatch[] = [
-    { kind: "path", points: trail, halfWidth: 1.7, feather: 0.9 },
-    { kind: "circle", x: 6, z: 16, r: 6.5, feather: 2.0 },
+    { kind: "path", points: trail, halfWidth: 1.1, feather: 0.7 },
+    { kind: "circle", x: 6, z: 16, r: 4.5, feather: 1.8 },
     { kind: "rect", minX: -35, maxX: 9, minZ: -53, maxZ: -13, feather: 2.0 },
     ...ROUTE_POINTS.map((p) => ({ kind: "circle" as const, x: p.x, z: p.z, r: 2.6, feather: 1.0 })),
   ];
-  scene.add(buildCosyGround({ size: 640, centerZ: -32, y: -0.005, patches }));
+  scene.add(buildCosyGround({ size: 640, centerZ: -32, y: -0.005, patches, segments: 200, hills: { flat: rectOutside(-100, 100, -124, 62), amplitude: 3.4 } }));
 
   // Winding groomed sand riding trail connecting all route points
   const pathMat = createArenaSandMaterial(2.5, 2.5, 0xf8efe0);
@@ -383,7 +383,7 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
   // Glowing "Rykt & Sadel" preparation gate at CP 0 (0, 0, 2)
   const prepGate = new THREE.Group();
   for (const sx of [-4.2, 4.2]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 4.5, 10), whiteTrim);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 4.5, 10), cosyStd(COSY.wood, 0.86));
     post.position.set(sx, 2.25, 0);
     post.castShadow = true;
     const cap = new THREE.Mesh(
@@ -900,6 +900,18 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
     ],
   });
   scene.add(woodland.group);
+
+  scene.add(
+    scatterCosyDetails({
+      seed: 77,
+      count: 170,
+      area: { minX: -90, maxX: 90, minZ: -120, maxZ: 50 },
+      keepOut: (x, z) =>
+        nearTrail(x, z, 4.2) ||
+        (x > -37 && x < 11 && z > -55 && z < -11) ||
+        (x > -8 && x < 14 && z > 4 && z < 26),
+    }),
+  );
 
   applyCosyAtmosphere(scene, { fogNear: 80, fogFar: 280 });
 
