@@ -4639,13 +4639,16 @@ export function buildVoxelTreesAndClouds(
   }
 
   // Block-built Sky Clouds!
-  const cloudMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    emissive: 0xe2e8f0,
-    emissiveIntensity: 0.12,
-    roughness: 0.95,
-  });
-  const cloudGeo = new THREE.BoxGeometry(18, 2.8, 10);
+  // Shaded stepped silhouettes, merged once and shared by all drifting clouds.
+  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xc3d3de, roughness: 0.95 });
+  const tiers = [
+    new THREE.BoxGeometry(18, 1.5, 8),
+    new THREE.BoxGeometry(11, 1.6, 6).translate(-1, 1.55, 0),
+    new THREE.BoxGeometry(5, 1.25, 4).translate(-2, 2.975, 0),
+    new THREE.BoxGeometry(6, 1, 3).translate(3, 0, 5.5),
+  ];
+  const cloudGeo = mergeGeometries(tiers, false);
+  for (const tier of tiers) tier.dispose();
   disposables.push(cloudMat, cloudGeo);
   const cloudGroup = new THREE.Group();
   const { bounds } = field;

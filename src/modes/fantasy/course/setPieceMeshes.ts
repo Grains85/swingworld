@@ -406,7 +406,23 @@ function buildArch(group: THREE.Group, a: Arch, mat: THREE.Material, flat: THREE
     // what one plays through: the portal's own light, between the legs (a ball flies through it)
     const paneMat = new THREE.MeshBasicMaterial({ color: a.look === "runestone" ? 0xffd97a : 0x7fe9ff, transparent: true, opacity: a.look === "runestone" ? 0.42 : 0.16, side: THREE.DoubleSide, depthWrite: false });
     const height = a.look === "runestone" ? 30 : 20;
-    const paneGeo = a.look === "runestone" ? new THREE.PlaneGeometry(span - a.thickness * 2, height) : new THREE.CircleGeometry(span / 2 - a.thickness, 28, 0, Math.PI);
+    let paneGeo: THREE.BufferGeometry;
+    if (a.look === "runestone") {
+      // Keep the portal edge visible while leaving the player's sightline clear.
+      const glow = new THREE.PlaneGeometry(span - a.thickness * 2, height, 12, 6);
+      const uv = glow.getAttribute("uv");
+      const tint = new THREE.BufferAttribute(new Float32Array(uv.count * 4), 4);
+      for (let i = 0; i < uv.count; i++) {
+        const edge = Math.min(uv.getX(i), 1 - uv.getX(i), 1 - uv.getY(i));
+        tint.setXYZW(i, 1, 1, 1, Math.exp(-edge * 22));
+      }
+      glow.setAttribute("color", tint);
+      paneMat.vertexColors = true;
+      paneMat.forceSinglePass = true;
+      paneGeo = glow;
+    } else {
+      paneGeo = new THREE.CircleGeometry(span / 2 - a.thickness, 28, 0, Math.PI);
+    }
     d.push(paneMat, paneGeo);
     const pane = new THREE.Mesh(paneGeo, paneMat);
     pane.position.set(mid.x, a.look === "runestone" ? a.y - height / 2 : a.y, mid.z);

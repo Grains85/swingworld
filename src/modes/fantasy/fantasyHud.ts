@@ -342,6 +342,7 @@ const BASE_CSS = [
 
   // ── BOTTOM-CENTER: Translucent Circular Aim Arrows (< >) ──
   ".fg-aim-arrows{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:114px;pointer-events:none;z-index:21;}",
+  "body:has([data-controls]:not(.hidden)) .fg-aim-arrows{bottom:62px;}",
   ".fg-aim-btn{all:unset;pointer-events:auto;cursor:pointer;width:42px;height:42px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#ffffff;background:rgba(22,34,46,0.62);border:1px solid rgba(255,255,255,0.20);box-shadow:0 4px 14px rgba(0,0,0,0.32);transition:background 120ms ease,transform 100ms ease;}",
   ".fg-aim-btn:hover{background:rgba(30,136,229,0.70);border-color:rgba(255,255,255,0.45);}",
   ".fg-aim-btn:active{transform:scale(0.94);}",
