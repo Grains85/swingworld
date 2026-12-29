@@ -159,7 +159,7 @@ export class StoryQuestHud {
           "<div style='background:rgba(12,22,42,0.86);backdrop-filter:blur(6px);border:1.5px solid #38bdf8;border-radius:10px;padding:8px 12px;box-shadow:0 4px 16px rgba(0,0,0,0.42);display:flex;align-items:center;gap:8px;'>" +
           "<span style='font-size:18px;'>🔨</span>" +
           "<div><span style='color:#7dd3fc;font-size:11px;font-weight:900;letter-spacing:0.04em;'>" +
-          L("TURE", "TURE") +
+          (isR2 ? L("MAJA", "MAJA") : L("TURE", "TURE")) +
           ": </span><span style='color:#ffffff;font-size:14.5px;font-weight:800;'>“" +
           L(dialogue.sv, dialogue.en) +
           "”</span></div></div>";

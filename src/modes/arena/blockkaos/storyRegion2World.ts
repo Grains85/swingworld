@@ -287,12 +287,11 @@ function buildPlace3CrystalDamAndVault(vol: VoxelVolume): void {
     vol.fillWorldBox(ox - 1.2, 24.0, -300.2, ox + 1.2, 38.0, -299.4, 0x22e8ff, CHUNK_MAT_EMISSIVE, 6);
     vol.fillWorldBox(ox - 1.6, 45.0, -305.6, ox + 1.6, 49.5, -302.4, 0xffd238, CHUNK_MAT_EMISSIVE, 6);
   }
-  // Sky Elevator Arch Frame directly behind the Golem (z = -304)
-  vol.fillMasonryBox(-11, 16.5, -306, -8, 36.0, -302, PAL_SANDSTONE, 8);
-  vol.fillMasonryBox(8, 16.5, -306, 11, 36.0, -302, PAL_SANDSTONE, 8);
-  vol.fillWorldBox(-12, 35.0, -306.5, 12, 38.0, -301.5, 0xffd238, CHUNK_MAT_EMISSIVE, 6);
-  vol.fillWorldBox(-7.8, 17.0, -304.4, 7.8, 35.0, -303.6, 0x22e8ff, CHUNK_MAT_EMISSIVE, 8);
-
+  // Sky Elevator Arch Frame set cleanly behind the Golem (z = -314, dormant stone while Golem stands)
+  vol.fillMasonryBox(-13, 16.5, -316, -10, 40.0, -312, PAL_SANDSTONE, 8);
+  vol.fillMasonryBox(10, 16.5, -316, 13, 40.0, -312, PAL_SANDSTONE, 8);
+  vol.fillMasonryBox(-14, 39.0, -316.5, 14, 42.0, -311.5, PAL_SANDSTONE, 8);
+  vol.fillWorldBox(-12, 41.5, -315.5, 12, 42.6, -312.5, 0xffd238, CHUNK_MAT_EMISSIVE, 6);
   // 3. Raised Obsidian Boss Dais under the 20m Crystal Golem
   vol.fillMasonryBox(-11, 16.5, -300, 11, 18.0, -289, PAL_SLATE, 8);
 
@@ -325,7 +324,8 @@ function buildInnerGorgeTerrain(): VoxelChunkData[] {
 
       const isLagoon = topY < REGION2_WATER_LEVEL && Math.abs(x) < 34 && z < -128 && z > -288;
       const isSteep = topY - minNb >= 3;
-      const band = Math.floor(topY / 6) % 2;
+      const strataWarp = (fbm2D(x * 0.024, z * 0.024, 313, 2) - 0.5) * 14.0;
+      const band = Math.floor((topY + strataWarp) / 11) % 3;
 
       for (let dy = 0; dy < depth; dy++) {
         const gy = topY - dy;
@@ -333,6 +333,8 @@ function buildInnerGorgeTerrain(): VoxelChunkData[] {
         if (dy === 0 && !isSteep && Math.abs(x) < 32) {
           // Sunlit warm ochre-sandstone quarry & cavern floor (bright & projector-readable!)
           hex = PAL_QUARRY_FLOOR[Math.floor(hash3i(x, gy, z, 11) * PAL_QUARRY_FLOOR.length)];
+        } else if (dy === 0 && !isSteep && Math.abs(x) >= 32 && Math.abs(x) < 62 && hash3i(x, gy, z, 91) > 0.72) {
+          hex = 0x5ca84c;
         } else if (band === 0) {
           hex = PAL_SANDSTONE[Math.floor(hash3i(x, gy, z, 29) * PAL_SANDSTONE.length)];
         } else {
@@ -419,45 +421,65 @@ function buildRegion2Destructibles(b: VoxelBuilder): void {
   const sg = REGION2_QUEST_TARGETS.sideGeode;
   b.add(sg.x, sg.y, sg.z, 2.8, 2.8, 2.8, VoxelMat.CRYSTAL_MAGENTA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, sg.tag);
 
-  // === PLACE 3: 20m CRYSTAL GOLEM BOSS (Shoulders + Glowing Cyan Heart + Obsidian Armor) + Dam Valve Side Target ===
+  // === PLACE 3: 23m ARTICULATED CRYSTAL GOLEM COLOSSUS (unmistakable humanoid figure, 55-65% of Tee 6 frame!) ===
   const sl = REGION2_QUEST_TARGETS.shoulderLeft;
   const sr = REGION2_QUEST_TARGETS.shoulderRight;
   const gc = REGION2_QUEST_TARGETS.golemCore;
-  // Massive dark obsidian-slate torso & legs (high contrast against glowing crystals!)
-  for (let iy = 0; iy < 12; iy++) {
-    const wy = 17.0 + iy * 1.3;
-    const wHalf = iy < 3 ? 4 : iy > 9 ? 3 : 5;
-    for (let ix = -wHalf; ix <= wHalf; ix++) {
-      const isEdge = Math.abs(ix) >= wHalf - 1 || iy === 0 || iy === 11;
-      if (!isEdge) continue;
-      b.add(ix * 1.35, wy, -295.5, 1.35, 1.35, 3.8, iy > 9 ? VoxelMat.STONE : VoxelMat.OBSIDIAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_BOSS, "r2-golem-body");
-    }
+  const BF = VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_BOSS;
+  const BFG = BF | VOXEL_FLAG_GLOW;
+  const gz = -294.5;
+  // 1. TWO SEPARATED MUSCULAR ARMORED LEGS (open gap between x=-2..+2 so he NEVER reads as a doorway!)
+  for (const sx of [-1, 1]) {
+    const lx = sx * 4.4;
+    b.add(lx, 18.8, gz + 0.3, 4.0, 2.0, 4.6, VoxelMat.STONE, BF, "r2-golem-body");
+    b.add(lx, 21.4, gz, 3.2, 3.4, 3.6, VoxelMat.STONE, BF, "r2-golem-body");
+    b.add(lx, 22.8, gz + 1.8, 3.4, 1.5, 1.0, VoxelMat.GOLD, BFG, "r2-golem-body");
+    b.add(lx, 24.6, gz, 3.6, 3.0, 3.8, VoxelMat.STONE, BF, "r2-golem-body");
   }
-  // Glowing Cyan Heart Core in center chest (target after shoulders!)
+  // 2. PELVIS & GOLDEN BELT BUCKLE
+  b.add(0, 27.0, gz, 10.6, 2.2, 4.2, VoxelMat.OBSIDIAN, BF, "r2-golem-body");
+  b.add(0, 27.0, gz + 2.2, 3.8, 1.6, 1.0, VoxelMat.GOLD, BFG, "r2-golem-body");
+  // 3. BROAD TAPERED ARMORED TORSO + RECESSED GLOWING CYAN CRYSTAL HEART!
+  b.add(0, 31.6, gz - 1.2, 12.6, 7.2, 2.4, VoxelMat.STONE, BF, "r2-golem-body");
+  b.add(-4.7, 31.6, gz + 0.8, 3.4, 7.2, 3.2, VoxelMat.STONE, BF, "r2-golem-body");
+  b.add(4.7, 31.6, gz + 0.8, 3.4, 7.2, 3.2, VoxelMat.STONE, BF, "r2-golem-body");
+  b.add(0, 34.8, gz + 1.8, 11.4, 1.4, 1.4, VoxelMat.GOLD, BFG, "r2-golem-body");
+  b.add(0, 28.4, gz + 1.8, 8.6, 1.2, 1.2, VoxelMat.GOLD, BFG, "r2-golem-body");
+  // Glowing Cyan Heart Core in center chest (Target after shoulders!)
   for (let dx = -1; dx <= 1; dx++) {
     for (let dy = -1; dy <= 1; dy++) {
-      b.add(gc.x + dx * 1.35, gc.y + dy * 1.35, gc.z, 1.35, 1.35, 2.2, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, gc.tag);
+      b.add(gc.x + dx * 1.4, 31.6 + dy * 1.4, gz + 1.6, 1.45, 1.45, 2.2, VoxelMat.CRYSTAL_CYAN, BFG | VOXEL_FLAG_TARGET, gc.tag);
     }
   }
-  // Glowing Cyan Eyes & Head Crest on the 20m Crystal Golem!
-  b.add(-2.0, 32.8, -293.0, 1.5, 1.3, 1.2, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_BOSS, "r2-golem-body");
-  b.add(2.0, 32.8, -293.0, 1.5, 1.3, 1.2, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_BOSS, "r2-golem-body");
-  // Floating Amethyst Crystal Fists hovering left & right of the Golem!
-  for (const fx of [-12.5, 12.5]) {
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        b.add(fx + dx * 1.2, 22.5 + dy * 1.2, -290.5, 1.25, 1.25, 2.2, (dx === 0 && dy === 0) ? VoxelMat.GOLD : VoxelMat.CRYSTAL_MAGENTA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_BOSS, "r2-golem-body");
-      }
-    }
-  }
-  // Twin Amethyst Crystal Shoulder Pauldrons (Phase 1 targets!)
+  // 4. MASSIVE SCULPTED SHOULDERS + GLOWING AMETHYST PAULDRONS (Phase 1 Targets!)
+  b.add(-7.8, 33.6, gz, 3.4, 3.8, 4.4, VoxelMat.OBSIDIAN, BF, "r2-golem-body");
+  b.add(7.8, 33.6, gz, 3.4, 3.8, 4.4, VoxelMat.OBSIDIAN, BF, "r2-golem-body");
   for (const sh of [sl, sr]) {
+    const sx = sh.x < 0 ? -8.2 : 8.2;
     for (let dx = -1; dx <= 1; dx++) {
-      for (let dy = -1; dy <= 2; dy++) {
-        b.add(sh.x + dx * 1.3, sh.y + dy * 1.3, sh.z, 1.4, 1.4, 2.8, dy === 2 ? VoxelMat.GOLD : VoxelMat.CRYSTAL_MAGENTA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, sh.tag);
+      for (let dy = 0; dy <= 2; dy++) {
+        b.add(sx + dx * 1.25, 35.8 + dy * 1.3, gz, 1.35, 1.35, 3.4, dy === 2 ? VoxelMat.GOLD : VoxelMat.CRYSTAL_MAGENTA, BFG | VOXEL_FLAG_TARGET, sh.tag);
       }
     }
   }
+  // 5. HUGE ARTICULATED FLOATING AMETHYST & GOLD FISTS (hovering beside hips!)
+  for (const sx of [-1, 1]) {
+    const fx = sx * 11.4;
+    b.add(fx, 30.2, gz + 0.6, 3.2, 2.2, 3.0, VoxelMat.STONE, BF, "r2-golem-body");
+    b.add(fx, 26.2, gz + 1.2, 4.6, 4.6, 4.2, VoxelMat.CRYSTAL_MAGENTA, BFG, "r2-golem-body");
+    b.add(fx, 26.4, gz + 3.4, 4.2, 2.0, 1.1, VoxelMat.GOLD, BFG, "r2-golem-body");
+    b.add(fx, 23.4, gz + 1.6, 2.4, 1.5, 2.2, VoxelMat.CRYSTAL_CYAN, BFG, "r2-golem-body");
+  }
+  // 6. DISTINCT SCULPTED HEAD + FIERCE GLOWING CYAN EYES + 3-PRONGED CROWN!
+  b.add(0, 36.0, gz, 3.8, 1.5, 3.0, VoxelMat.OBSIDIAN, BF, "r2-golem-body");
+  b.add(0, 38.6, gz + 0.2, 5.8, 4.2, 4.4, VoxelMat.STONE, BF, "r2-golem-body");
+  b.add(0, 40.0, gz + 2.4, 6.2, 1.0, 1.1, VoxelMat.GOLD, BFG, "r2-golem-body");
+  b.add(0, 37.0, gz + 2.3, 4.6, 1.0, 1.0, VoxelMat.GOLD, BFG, "r2-golem-body");
+  b.add(-1.5, 38.6, gz + 2.5, 1.7, 1.2, 1.0, VoxelMat.CRYSTAL_CYAN, BFG, "r2-golem-body");
+  b.add(1.5, 38.6, gz + 2.5, 1.7, 1.2, 1.0, VoxelMat.CRYSTAL_CYAN, BFG, "r2-golem-body");
+  b.add(0, 42.2, gz + 0.2, 1.6, 3.2, 1.6, VoxelMat.CRYSTAL_MAGENTA, BFG, "r2-golem-body");
+  b.add(-2.1, 41.6, gz + 0.2, 1.2, 2.0, 1.2, VoxelMat.GOLD, BFG, "r2-golem-body");
+  b.add(2.1, 41.6, gz + 0.2, 1.2, 2.0, 1.2, VoxelMat.GOLD, BFG, "r2-golem-body");
   // Optional Side Target 3: Cracked Dam Valve (+50 XP)
   const sd = REGION2_QUEST_TARGETS.sideDam;
   b.add(sd.x, sd.y, sd.z, 2.8, 2.8, 2.8, VoxelMat.TNT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, sd.tag);
