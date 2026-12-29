@@ -73,7 +73,7 @@ export type FlyoverState = {
   plan: FlyoverPlan;
   t: number;
   /** when set, the camera is returning from this pose and time */
-  ret: { from: FlyPose; at: number; dur: number; track: Track } | null;
+  ret: { from: FlyPose; at: number; dur: number; track: Track; fromT: number } | null;
   done: boolean;
   /** when set, a fade back to the starting view began at this time */
   fadeAt: number | null;
@@ -870,7 +870,7 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
   const fadeS = 0.6;
   const introS = legS;
   const cruiseS = 0;
-  const outroS = flyHome ? legS : fadeS;
+  const outroS = flyHome ? 2.5 : fadeS;
   const total = legS + holdS + outroS;
   const n = Math.round(total / H) + 1;
   const pos: V3[] = [];
@@ -879,7 +879,10 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
     let d: number;
     if (t <= legS) d = profileAt(prof, t);
     else if (t <= legS + holdS) d = L;
-    else if (flyHome) { d = profileAt(prof, legS - (t - legS - holdS)); }
+    else if (flyHome) {
+      const u = outroS > 0 ? (t - legS - holdS) / outroS : 1;
+      d = profileAt(prof, prof.T * (1 - smoother(u)));
+    }
     else d = L;
     const p = arcAt(dense, cum, d);
     pos.push([p.x, p.y, p.z]);
@@ -920,16 +923,27 @@ export function startFlyoverState(plan: FlyoverPlan): FlyoverState {
 
 const FADE_HALF = 0.3;
 
-/** Skip: fade out (0.3 s), cut to the exact starting view, fade in (0.3 s). The camera never flies home. */
+/** Skip: glide straight back to the starting view in 0.35 s. No fade through black. */
 export function skipFlyover(st: FlyoverState): void {
-  if (st.done || st.fadeAt !== null) return;
-  const from = flyoverPose(st);
-  st.fadeAt = st.t;
-  st.fadeFrom = from;
+  if (st.done || st.ret || st.fadeAt !== null) return;
+  const here = flyoverPose(st);
+  const tr = st.plan.track;
+  const last = Math.min(tr.pos.length - 1, Math.round((st.plan.legS + st.plan.holdS) / tr.h));
+  let best = 0, bestD = Infinity;
+  for (let i = 0; i <= last; i++) {
+    const q = tr.pos[i];
+    const d = (q[0] - here.px) ** 2 + (q[1] - here.py) ** 2 + (q[2] - here.pz) ** 2;
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  st.ret = { from: here, at: st.t, dur: 0.35, track: tr, fromT: best * tr.h };
 }
 
 export function advanceFlyover(st: FlyoverState, dt: number): void {
   st.t += dt;
+  if (st.ret) {
+    if (st.t - st.ret.at >= st.ret.dur - 1e-9) st.done = true;
+    return;
+  }
   if (st.fadeAt !== null) {
     if (st.t - st.fadeAt >= FADE_HALF - 1e-9) st.fadeCut = true;
     if (st.t - st.fadeAt >= 2 * FADE_HALF - 1e-9) st.done = true;
@@ -948,6 +962,12 @@ export function advanceFlyover(st: FlyoverState, dt: number): void {
 }
 
 export function flyoverPose(st: FlyoverState): FlyPose {
+  if (st.ret) {
+    const u = st.ret.dur > 0 ? (st.t - st.ret.at) / st.ret.dur : 1;
+    const k = 1 - smoother(u);
+    if (st.done || k <= 1e-4) return { ...st.plan.start };
+    return plannedPose(st.plan, st.ret.fromT * k);
+  }
   if (st.fadeAt !== null) {
     if (st.fadeCut || st.t - st.fadeAt >= FADE_HALF - 1e-9) return { ...st.plan.start };
     return { ...(st.fadeFrom ?? st.plan.start) };

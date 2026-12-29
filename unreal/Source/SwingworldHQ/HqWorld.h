@@ -280,6 +280,9 @@ private:
 	TArray<double> FlyFrameAt;
 	double FlyStatAt = 0.0;
 	bool bFlyProfiled = false;
+	bool bFlyDumped = false;
+	int32 FlyDirtyLast = 0;
+	int32 FlyScaledLast = 0;
 	bool bFlyPerfOn = false;
 	TArray<TPair<TWeakObjectPtr<UInstancedStaticMeshComponent>, int32>> FlyWpoSaved;
 	void SetFlyoverPerf(bool bOn);

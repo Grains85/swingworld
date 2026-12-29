@@ -38,6 +38,7 @@ static float GHqFrameMsEma = 16.6f;
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
+#include "HAL/IConsoleManager.h"
 #include "UnrealClient.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -921,6 +922,7 @@ void AHqWorld::MountWebBrowser()
 void AHqWorld::ClearHole()
 {
 	RestoreFlyoverViewFade();
+	SetFlyoverPerf(false);
 	bFlyoverActive = false;
 	VoxelEngine.Reset();
 	HqMiniGames::Clear();
@@ -9052,10 +9054,28 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 
 void AHqWorld::Tick(float DeltaSeconds)
 {
+	if (!bFlyoverActive && Frames.Num() > 0)
+	{
+		static int32 StillN = 0;
+		if ((StillN++ % 10) == 0)
+		{
+			UE_LOG(LogHq, Display, TEXT("[HQ_STILLDT] %.2f Game=%.2f Render=%.2f GPU=%.2f"), DeltaSeconds * 1000.f,
+				FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+		}
+	}
 	if (bFlyoverActive)
 	{
 		FlyFrameMs.Add(DeltaSeconds * 1000.f);
-		UE_LOG(LogHq, Display, TEXT("[HQ_FLYDT] %.2f"), DeltaSeconds * 1000.f);
+		UE_LOG(LogHq, Display, TEXT("[HQ_FLYDT] %.2f dirty=%d scaled=%d Game=%.2f Render=%.2f GPU=%.2f"), DeltaSeconds * 1000.f, FlyDirtyLast, FlyScaledLast,
+			FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+		if (DeltaSeconds > 0.045f && FlyFrameAt.Num() > 1 && FlyFrameAt.Last() - FlyFrameAt[0] > 12.0 && !bFlyDumped && GEngine)
+		{
+			bFlyDumped = true;
+			UE_LOG(LogHq, Display, TEXT("[HQ_FLYSTAT] dumpframe dt=%.2f t=%.2f dirty=%d scaled=%d"), DeltaSeconds * 1000.f, FlyFrameAt.Last() - FlyFrameAt[0], FlyDirtyLast, FlyScaledLast);
+			GEngine->Exec(GetWorld(), TEXT("stat dumpframe"));
+			GEngine->Exec(GetWorld(), TEXT("stat scenerendering"));
+			GEngine->Exec(GetWorld(), TEXT("stat initviews"));
+		}
 		FlyFrameAt.Add(FPlatformTime::Seconds());
 		const double GtMs = FPlatformTime::ToMilliseconds(GGameThreadTime);
 		const double RtMs = FPlatformTime::ToMilliseconds(GRenderThreadTime);
@@ -9641,15 +9661,25 @@ void AHqWorld::ApplyFlyFade(FHqFlyFadeRec& R, float F)
 void AHqWorld::SetFlyoverPerf(bool bOn)
 {
 	if (bOn == bFlyPerfOn) return;
-	if (!FParse::Param(FCommandLine::Get(), TEXT("HqFlyPerf")) && bOn) return;
+	if (FParse::Param(FCommandLine::Get(), TEXT("HqFlyPerfOff")) && bOn) return;
 	bFlyPerfOn = bOn;
 	auto SetCVar = [this](const TCHAR* Name, float Value)
 	{
 		if (GEngine) GEngine->Exec(GetWorld(), *FString::Printf(TEXT("%s %g"), Name, Value));
 	};
+	auto ReadCVar = [](const TCHAR* Name) -> float
+	{
+		if (IConsoleVariable* CVar = IConsoleManager::Get().FindConsoleVariable(Name)) return CVar->GetFloat();
+		return -1.f;
+	};
 	SetCVar(TEXT("r.ScreenPercentage"), bOn ? 85.f : 100.f);
 	SetCVar(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), bOn ? 1.5f : 0.f);
 	SetCVar(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"), bOn ? 1.f : 2.f);
+	SetCVar(TEXT("r.BloomQuality"), bOn ? 1.f : 2.f);
+	SetCVar(TEXT("r.AmbientOcclusionLevels"), bOn ? 0.f : 2.f);
+	SetCVar(TEXT("r.SSR.Quality"), bOn ? 0.f : 3.f);
+	SetCVar(TEXT("r.VolumetricCloud.ViewRaySampleMaxCount"), bOn ? 16.f : 64.f);
+	SetCVar(TEXT("r.VolumetricCloud.ShadowMap"), bOn ? 0.f : 1.f);
 	if (bOn)
 	{
 		FlyWpoSaved.Reset();
@@ -9658,7 +9688,7 @@ void AHqWorld::SetFlyoverPerf(bool bOn)
 			if (UInstancedStaticMeshComponent* Ism = Cast<UInstancedStaticMeshComponent>(Part))
 			{
 				FlyWpoSaved.Add(TPair<TWeakObjectPtr<UInstancedStaticMeshComponent>, int32>(Ism, Ism->WorldPositionOffsetDisableDistance));
-				Ism->WorldPositionOffsetDisableDistance = 4500;
+				Ism->WorldPositionOffsetDisableDistance = 2500;
 				Ism->MarkRenderStateDirty();
 			}
 		}
@@ -9675,7 +9705,16 @@ void AHqWorld::SetFlyoverPerf(bool bOn)
 		}
 		FlyWpoSaved.Reset();
 	}
-	UE_LOG(LogHq, Display, TEXT("[HQ_FLYPERF] %s"), bOn ? TEXT("on") : TEXT("off"));
+	UE_LOG(LogHq, Display, TEXT("[HQ_FLYPERF] %s screen=%.0f shadowBias=%.2f smrt=%.0f bloom=%.0f ao=%.0f ssr=%.0f cloudSamples=%.0f cloudShadow=%.0f"),
+		bOn ? TEXT("on") : TEXT("off"),
+		ReadCVar(TEXT("r.ScreenPercentage")),
+		ReadCVar(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional")),
+		ReadCVar(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional")),
+		ReadCVar(TEXT("r.BloomQuality")),
+		ReadCVar(TEXT("r.AmbientOcclusionLevels")),
+		ReadCVar(TEXT("r.SSR.Quality")),
+		ReadCVar(TEXT("r.VolumetricCloud.ViewRaySampleMaxCount")),
+		ReadCVar(TEXT("r.VolumetricCloud.ShadowMap")));
 }
 
 void AHqWorld::RestoreFlyoverViewFade()
@@ -9791,5 +9830,8 @@ void AHqWorld::UpdateFlyoverViewFade(float DeltaSeconds)
 			if (UInstancedStaticMeshComponent* Ism = R.Ism.Get()) Dirty.Add(Ism);
 		}
 	}
+	FlyDirtyLast = Dirty.Num();
+	FlyScaledLast = 0;
+	for (const FHqFlyFadeRec& R : FlyFade) if (R.Applied < 0.999f) FlyScaledLast++;
 	for (UInstancedStaticMeshComponent* Ism : Dirty) Ism->MarkRenderStateDirty();
 }
