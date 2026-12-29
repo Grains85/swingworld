@@ -1,10 +1,9 @@
 import * as THREE from "three";
 import { L, t } from "../../i18n/index";
-import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
-import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
+import { AaaFxSystem } from "../shared/aaaVisuals";
+import { applyCosyAtmosphere, buildCosyFence, buildCosyGround, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
 import { getRusticWoodTextures, getSoftGlowTexture, getStoneCourtyardTextures } from "../shared/proceduralTextures";
-import { buildFaluBarn, buildFlowerBox, buildFlowerPlanterBox, buildSpaPergolaArch, buildWildflowerMeadow, buildWoodFenceRun, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
-import { buildSwedishCountryside } from "./swedishCountryside";
+import { buildFaluBarn, buildFlowerBox, buildFlowerPlanterBox, buildSpaPergolaArch, buildWildflowerMeadow, createArenaSandMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -52,10 +51,7 @@ export class PonySpaMode implements GameMode {
   readonly id = "ponnyspa" as const;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.1, 650);
-  private readonly aaa = createAaaSceneHandle(this.scene, "countryside-golden");
-  private atmosphere: AtmosphereHandle | null = null;
   private readonly fx = new AaaFxSystem(90);
-  private countryside: CountrysideHandle | null = null;
 
   private readonly assets: HorseAssets;
   private readonly audio: GameAudio;
@@ -90,11 +86,33 @@ export class PonySpaMode implements GameMode {
     this.audio = audio;
     this.ctx = ctx;
     this.buildPaddock();
+    // Shared cosy horse look from Horse Forest Walk: woodland frame, bushes, flower clumps and animals.
+    {
+      const wood = buildCosyWoodland({
+        seed: 166,
+        minX: -150,
+        maxX: 150,
+        minZ: -220,
+        maxZ: 60,
+        spacing: 6.4,
+        keepOut: (x, z) => (x > -20 && x < 20 && z > -28 && z < 20),
+        animals: [{ kind: "rabbit", x: -18, z: 2, faceYaw: 1.2 }, { kind: "squirrel", x: 18.5, z: -8, faceYaw: -1.5 }],
+      });
+      this.scene.add(wood.group);
+      this.scene.add(
+        scatterCosyDetails({
+          seed: 216,
+          count: 120,
+          area: { minX: -60, maxX: 60, minZ: -130, maxZ: 30 },
+          keepOut: (x, z) => (x > -20 && x < 20 && z > -28 && z < 20),
+        }),
+      );
+      applyCosyAtmosphere(this.scene, { fogNear: 80, fogFar: 280 });
+    }
   }
 
   private buildPaddock(): void {
     this.scene.background = new THREE.Color(0x94d8fc);
-    this.scene.fog = new THREE.Fog(0xd6e6dc, 320, 980);
 
     this.scene.add(new THREE.HemisphereLight(0xfffaf5, 0x5c9c4a, 1.25));
     const sun = new THREE.DirectionalLight(0xfff2da, 1.45);
@@ -110,30 +128,10 @@ export class PonySpaMode implements GameMode {
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     this.scene.add(sun);
-    this.atmosphere = createAtmosphere(this.scene, "sunny-countryside", { radius: 460, horizonY: -12 });
-    this.countryside = buildCountrysideBackdrop({
-      includeTrees: false,
-      radius: 56,
-      includeBarn: false,
-    });
-    this.scene.add(
-      buildSwedishCountryside({
-        centerX: 0,
-        centerZ: -8,
-        flatRadius: 36,
-        lake: { x: 48, z: -80, rx: 36, rz: 17, rot: 0.25 },
-        frameTrees: 14,
-        seed: 15,
-      }),
-    );
-    this.scene.add(this.countryside.group, this.fx.group);
+    this.scene.add(this.fx.group);
 
     // Photorealistic Scandinavian meadow
-    const grass = new THREE.Mesh(
-      new THREE.PlaneGeometry(400, 400),
-      createPastureGroundMaterial(40, 40),
-    );
-    grass.rotation.x = -Math.PI / 2;
+    const grass = buildCosyGround({ size: 400, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 3.2 }, patches: [{ kind: "path", points: [{ x: 0, z: 8 }, { x: 0, z: -1 }], halfWidth: 1.5, feather: 0.8 }] });
     grass.position.set(0, 0, -8);
     grass.receiveShadow = true;
     this.scene.add(grass);
@@ -219,10 +217,10 @@ export class PonySpaMode implements GameMode {
     this.scene.add(stable);
 
     // Crafted white wooden paddock fence & lush wildflowers
-    this.scene.add(buildWoodFenceRun(-15.5, -18, -15.5, 11, "white", 3.8));
-    this.scene.add(buildWoodFenceRun(15.5, -18, 15.5, 11, "white", 3.8));
-    this.scene.add(buildWoodFenceRun(-15.5, -18, -8.2, -18, "white", 3.6));
-    this.scene.add(buildWoodFenceRun(8.2, -18, 15.5, -18, "white", 3.6));
+    this.scene.add(buildCosyFence(-15.5, -18, -15.5, 11));
+    this.scene.add(buildCosyFence(15.5, -18, 15.5, 11));
+    this.scene.add(buildCosyFence(-15.5, -18, -8.2, -18));
+    this.scene.add(buildCosyFence(8.2, -18, 15.5, -18));
     this.scene.add(
       buildWildflowerMeadow({
         count: 150,
@@ -640,7 +638,6 @@ export class PonySpaMode implements GameMode {
 
   private steamClock = 0;
   update(dt: number): void {
-    this.countryside?.update(dt);
     this.fx.update(dt);
     this.steamClock += dt;
     if (this.steamClock >= 0.35) {
@@ -747,7 +744,7 @@ export class PonySpaMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
-    this.aaa.ensure(renderer);
+    cosyRender(renderer, this.scene);
     renderer.render(this.scene, this.camera);
   }
 
@@ -757,9 +754,6 @@ export class PonySpaMode implements GameMode {
   }
 
   dispose(): void {
-    this.atmosphere?.dispose();
-    this.atmosphere = null;
-    this.aaa.dispose();
     this.fx.dispose();
     this.clearParticles();
     this.horse?.dispose();
@@ -768,3 +762,4 @@ export class PonySpaMode implements GameMode {
     disposeObject3D(this.scene);
   }
 }
+
