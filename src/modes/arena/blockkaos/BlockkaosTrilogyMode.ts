@@ -152,6 +152,17 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private sunLight: THREE.DirectionalLight | null = null;
   chunkStats: ChunkMeshStats | null = null;
   private bridgeGapCut = false;
+  // Chapter hit reactions (real game reactions driven by quest progress changes)
+  private rxPrev: { bell: boolean; crown: number; boss: boolean } | null = null;
+  private bellSwingT = -1;
+  private kingHitT = -1;
+  private kingBurstT = -1;
+  private rxShock: THREE.Mesh | null = null;
+  private rxCrown: THREE.Group | null = null;
+  private rxStars: THREE.Group | null = null;
+  private rxCubes: THREE.InstancedMesh | null = null;
+  private rxCubeVel: number[][] = [];
+  private rxBase = new Map<number, { x: number; y: number; z: number; sx: number; sy: number; sz: number }>();
   private bridgeRebuiltShown = false;
   private tureNpcs: THREE.Group[] = [];
   private questBeacons: THREE.Object3D[] = [];
@@ -567,6 +578,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
     if (this.trilogyMode === "story") { this.chapterHudTick += dt; if (this.chapterHudTick > 0.5) { this.chapterHudTick = 0; this.hudDirty = true; } }
     this.cheerClock += dt;
+    this.updateChapterReactions(dt);
     if (this.worldChangesGroup) {
       ['villageCheer', 'bridgeCheer', 'castleCheer'].forEach((nm, ci) => {
         const cg = this.worldChangesGroup!.getObjectByName(nm);
@@ -667,7 +679,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.questBeacons[2].visible = !r1.tntRight;
         this.questBeacons[3].visible = false;
         this.questBeacons[4].visible = false;
-        this.questBeacons[5].visible = r1.crystalLeft && r1.crystalRight && !r1.bossDefeated;
+        this.questBeacons[5].visible = r1.crystalLeft && r1.crystalRight && !r1.bossDefeated && r1.crownHits === 0;
         // crystal rings guide the first part of the castle task
         this.questBeacons[3].visible = !r1.crystalLeft;
         this.questBeacons[4].visible = !r1.crystalRight;
@@ -1236,6 +1248,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     } else if (this.phase === "charging") {
       targetPos.set(this.chargePos[0] + 10, 14, this.chargePos[2] + 24);
       targetLook.set(this.chargePos[0], 3, this.chargePos[2]);
+    } else if (this.phase === "flight" && this.spec.regionId === REGION1_ID && (this.bellSwingT >= 0 || this.kingHitT >= 0 || (this.kingBurstT >= 0 && this.kingBurstT < 3.5))) {
+      // hold the tee view while a quest target reacts, so the hit reads clearly
+      const holdPlace = REGION1_PLACES[this.stageIndex];
+      targetPos.set(holdPlace.teeCamPos[0] - Math.sin(this.aimYaw) * 2.2, holdPlace.teeCamPos[1], holdPlace.teeCamPos[2]);
+      targetLook.set(holdPlace.teeCamLook[0] + Math.sin(this.aimYaw) * 14, holdPlace.teeCamLook[1], holdPlace.teeCamLook[2]);
     } else if (this.phase === "flight") {
       const chaseDist = this.spec.mechanic === "wrecking-ball" ? 13 : 16;
       const chaseHeight = this.spec.mechanic === "wrecking-ball" ? 5.5 : 7.0;
@@ -1835,6 +1852,147 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         maxLife: 1.4 + Math.random() * 1.4,
         color,
       });
+    }
+  }
+
+  private rxSetVoxel(vi: number, px: number, py: number, pz: number, sx: number, sy: number, sz: number, rotZ = 0): void {
+    const v = this.spec.voxels[vi];
+    const bucket = this.instancedByMat.get(v.mat);
+    if (!bucket) return;
+    const k = bucket.voxelToInst.get(vi);
+    if (k === undefined) return;
+    DUMMY.position.set(px, py, pz);
+    DUMMY.rotation.set(0, 0, rotZ);
+    DUMMY.scale.set(sx, sy, sz);
+    DUMMY.updateMatrix();
+    bucket.mesh.setMatrixAt(k, DUMMY.matrix);
+    bucket.mesh.instanceMatrix.needsUpdate = true;
+    DUMMY.rotation.set(0, 0, 0);
+  }
+
+  private rxBaseOf(vi: number) {
+    let b = this.rxBase.get(vi);
+    if (!b) { const v = this.spec.voxels[vi]; b = { x: v.x, y: v.y, z: v.z, sx: v.sx, sy: v.sy, sz: v.sz }; this.rxBase.set(vi, b); }
+    return b;
+  }
+
+  private updateChapterReactions(dt: number): void {
+    if (this.spec.regionId !== REGION1_ID) return;
+    const r1 = this.storyQuestProgress.region1;
+    const prev = this.rxPrev;
+    if (prev) {
+      if (r1.bellRung && !prev.bell) this.bellSwingT = 0;
+      if (r1.crownHits > prev.crown && !r1.bossDefeated) this.kingHitT = 0;
+      if (r1.bossDefeated && !prev.boss) { this.kingBurstT = 0; this.kingHitT = -1; this.spawnSlimeBurst(); }
+    }
+    this.rxPrev = { bell: r1.bellRung, crown: r1.crownHits, boss: r1.bossDefeated };
+    // Bell swings around its beam and sends out a golden shockwave ring
+    if (this.bellSwingT >= 0) {
+      this.bellSwingT += dt;
+      const t = this.bellSwingT;
+      const ang = t < 3.2 ? Math.sin(t * 9) * 0.42 * Math.exp(-t * 0.9) : 0;
+      const pivotY = 12.6;
+      for (let vi = 0; vi < this.spec.voxels.length; vi++) {
+        const v = this.spec.voxels[vi];
+        if (v.tag !== 'quest-bell' || !v.alive) continue;
+        const b = this.rxBaseOf(vi);
+        const dy = b.y - pivotY;
+        this.rxSetVoxel(vi, b.x - dy * Math.sin(ang) , pivotY + dy * Math.cos(ang), b.z, b.sx, b.sy, b.sz, ang);
+      }
+      if (!this.rxShock) {
+        this.rxShock = new THREE.Mesh(new THREE.TorusGeometry(1, 0.16, 8, 40), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.95 }));
+        this.worldGroup.add(this.rxShock);
+      }
+      const st = Math.min(1, t / 1.4);
+      this.rxShock.visible = t < 1.4;
+      this.rxShock.position.set(4, 10, -41);
+      this.rxShock.scale.setScalar(1 + st * 9);
+      (this.rxShock.material as THREE.MeshBasicMaterial).opacity = 0.95 * (1 - st);
+      if (t > 3.2) { this.bellSwingT = -1; this.rxShock.visible = false; }
+    }
+    // King hit: squash, crown flies up and tumbles, stars
+    if (this.kingHitT >= 0 && !r1.bossDefeated) {
+      this.kingHitT += dt;
+      const t = this.kingHitT;
+      const sq = t < 1.6 ? Math.sin(Math.min(1, t / 1.6) * Math.PI) : 0;
+      const baseY = 21.6;
+      for (let vi = 0; vi < this.spec.voxels.length; vi++) {
+        const v = this.spec.voxels[vi];
+        if (!v.alive) continue;
+        if (v.tag === 'p3-boss') {
+          const b = this.rxBaseOf(vi);
+          const fy = 1 - 0.32 * sq, fxz = 1 + 0.2 * sq;
+          this.rxSetVoxel(vi, 18 + (b.x - 18) * fxz, baseY + (b.y - baseY) * fy, -281 + (b.z + 281) * fxz, b.sx * fxz, b.sy * fy, b.sz * fxz);
+        }
+      }
+      if (!this.rxCrown) {
+        this.rxCrown = new THREE.Group();
+        const gold = new THREE.MeshStandardMaterial({ color: 0xffd23a, roughness: 0.35, metalness: 0.3, emissive: 0x6a4a00 });
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 1.6, 12), gold); this.rxCrown.add(band);
+        for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; const pr = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.4, 4), gold); pr.position.set(Math.sin(a) * 2.9, 1.8, Math.cos(a) * 2.9); this.rxCrown.add(pr); }
+        this.worldGroup.add(this.rxCrown);
+        this.rxStars = new THREE.Group();
+        for (let i = 0; i < 9; i++) { const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xfff27a : 0xffffff })); this.rxStars.add(st); }
+        this.worldGroup.add(this.rxStars);
+      }
+      const active = t < 2.2;
+      // hide the real crown voxels while the flying crown is shown
+      for (let vi = 0; vi < this.spec.voxels.length; vi++) {
+        const v = this.spec.voxels[vi];
+        if (v.tag !== 'quest-crown' || !v.alive) continue;
+        const b = this.rxBaseOf(vi);
+        if (active) this.rxSetVoxel(vi, b.x, b.y, b.z, 0.001, 0.001, 0.001);
+        else this.rxSetVoxel(vi, b.x, b.y, b.z, b.sx, b.sy, b.sz);
+      }
+      this.rxCrown.visible = active;
+      const fly = Math.sin(Math.min(1, t / 2.2) * Math.PI);
+      this.rxCrown.position.set(18 + fly * 3.5, 38.5 + fly * 7.5, -280);
+      this.rxCrown.rotation.set(fly * 1.2, t * 4, fly * 0.9);
+      if (this.rxStars) {
+        this.rxStars.visible = t < 1.8;
+        this.rxStars.children.forEach((c, i) => {
+          const a = (i / 9) * Math.PI * 2 + t * 3;
+          const rr = 2 + t * 5;
+          c.position.set(18 + Math.cos(a) * rr, 37 + Math.sin(a) * rr * 0.6 + t * 2, -277);
+          c.rotation.z = t * 6;
+        });
+      }
+      if (t > 2.2) this.kingHitT = -1;
+    }
+    // final defeat: slime cubes burst outward and fall
+    if (this.kingBurstT >= 0 && this.rxCubes) {
+      this.kingBurstT += dt;
+      const t = this.kingBurstT;
+      for (let i = 0; i < this.rxCubeVel.length; i++) {
+        const c = this.rxCubeVel[i];
+        c[1] -= 14 * dt;
+        c[3] += c[0] * dt; c[4] += c[1] * dt; c[5] += c[2] * dt;
+        if (c[4] < 21.9) { c[4] = 21.9; c[1] = Math.abs(c[1]) * 0.35; }
+        DUMMY.position.set(c[3], c[4], c[5]);
+        DUMMY.rotation.set(t * 3 + i, t * 2, 0);
+        const sc = t < 3.5 ? 1 : Math.max(0.001, 1 - (t - 3.5));
+        DUMMY.scale.setScalar(sc * c[6]);
+        DUMMY.updateMatrix();
+        this.rxCubes.setMatrixAt(i, DUMMY.matrix);
+      }
+      DUMMY.rotation.set(0, 0, 0);
+      this.rxCubes.instanceMatrix.needsUpdate = true;
+      this.rxCubes.visible = t < 4.5;
+    }
+  }
+
+  private spawnSlimeBurst(): void {
+    const n = 70;
+    if (!this.rxCubes) {
+      this.rxCubes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xb4eb46, roughness: 0.35 }), n);
+      this.rxCubes.frustumCulled = false;
+      this.worldGroup.add(this.rxCubes);
+    }
+    this.rxCubeVel = [];
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 5 + Math.random() * 9;
+      this.rxCubeVel.push([Math.cos(a) * sp, 6 + Math.random() * 10, Math.sin(a) * sp * 0.7 + 2, 18 + (Math.random() - 0.5) * 6, 27 + Math.random() * 8, -281 + (Math.random() - 0.5) * 4, 1.0 + Math.random() * 0.9]);
     }
   }
 
