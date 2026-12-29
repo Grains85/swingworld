@@ -143,7 +143,7 @@ void AHqWorld::BeginPlay()
 	Sun->DynamicShadowCascades = 3;
 	Sun->CascadeDistributionExponent = 2.4f;
 	Sun->DynamicShadowDistanceMovableLight = 32000.f;
-	Sun->ContactShadowLength = 0.16f;
+	Sun->ContactShadowLength = 0.14f; Sun->LightSourceAngle = 2.8f;
 	Sun->RegisterComponent();
 	SunLight = Sun;
 
@@ -1235,7 +1235,7 @@ void AHqWorld::BuildHole()
 		else if (bBlockKingdom)
 		{
 			// Block Kingdom: crisp foreground + soft alpine valley mist layering the fine-scale voxel peaks (Ref 1!)
-			HeightFog->FogDensity = Hole.bAutumn ? 0.00058f : 0.00052f;
+			HeightFog->FogDensity = Hole.bAutumn ? 0.00086f : 0.00056f; HeightFog->StartDistance = 9500.f;
 			HeightFog->FogHeightFalloff = 0.095f;
 			HeightFog->StartDistance = 16000.f;
 			HeightFog->FogMaxOpacity = Hole.bAutumn ? 0.58f : 0.54f;
@@ -1371,7 +1371,7 @@ void AHqWorld::BuildHole()
 	if (SkyLight)
 	{
 		SkyLight->SetIntensity(SkyBaseInt);
-		SkyLight->IndirectLightingIntensity = 1.05f;
+		SkyLight->IndirectLightingIntensity = 1.28f;
 		SkyLight->LowerHemisphereColor = Hole.bAutumn
 			? FLinearColor(0.18f, 0.15f, 0.10f, 1.f)
 			: (bCoastal ? FLinearColor(0.11f, 0.18f, 0.22f, 1.f) : FLinearColor(0.14f, 0.19f, 0.13f, 1.f));
@@ -1430,6 +1430,12 @@ void AHqWorld::BuildHole()
 	ToPin = FVector2D::Distance(FVector2D(Hole.Tee.X, Hole.Tee.Z), FVector2D(Hole.Pin.X, Hole.Pin.Z));
 	PlaysLike = ToPin;
 	ElevM = Hole.Pin.Y - Hole.Tee.Y;
+	PinMarkBase = Hq::ToUnreal(Hole.Pin);
+	PinMarkAt = PinMarkBase + FVector(0.f, 0.f, 420.f);
+	PinMarkDist = FString::Printf(TEXT("%dm"), FMath::RoundToInt(ToPin));
+	PinMarkElev = FString::Printf(TEXT("%+dm"), FMath::RoundToInt(ElevM));
+	PinMarkElevDir = (ElevM > 0.5f) ? 1 : (ElevM < -0.5f ? -1 : 0);
+	bPinMark = true;
 	AimHeading = Hole.TeeHeading;
 	if (ClubName.IsEmpty()) ClubName = ToPin > 210.f ? TEXT("Driver") : (ToPin > 155.f ? TEXT("5-iron") : TEXT("7-iron"));
 	if (FParse::Param(FCommandLine::Get(), TEXT("HqScorecard"))) bShowScorecard = true;
@@ -4470,7 +4476,7 @@ void AHqWorld::BuildCourseProps()
 			const float Z = Gz + ReedDice.FRandRange(-0.9f, 0.9f);
 			float Fw, Gr, Bk, Te, Wa;
 			if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
-			if (Wa < 0.90f || Wa > 1.075f || Fw < 0.9f || Te < 3.5f || Gr < 1.15f) continue;
+			const float ShoreH = Hole.HeightAt(X, Z); if (Wa < 0.965f || Wa > 1.10f || ShoreH < Hole.WaterLevel - 0.06f || Fw < 1.2f || Te < 4.5f || Gr < 1.2f) continue; if (FMath::Sin(X * 0.24f + Z * 0.19f) < -0.22f) continue;
 			const float Y = FMath::Max(Hole.WaterLevel - 0.12f, Hole.HeightAt(X, Z));
 			const FVector CenterU = Hq::ToUnreal(X, Y, Z);
 			// 12 slender curved reed blades per clump
@@ -6821,7 +6827,7 @@ void AHqWorld::BuildCourseProps()
 					const FVector2D P = Tee2 + Fwd2 * along + Right2 * lat;
 					const float GY = Hole.HeightAt(P.X, P.Y);
 					const float AboveW = GY - WLevel;
-					if (AboveW < -0.18f || AboveW > 1.85f) continue;
+					if (AboveW < -0.04f || AboveW > 1.65f) continue;
 					if (!Hole.IsClearOfPlayable(P.X, P.Y, 1.8f)) continue;
 					const uint32 H = HashCombine(GetTypeHash((int32)(P.X * 10)), GetTypeHash((int32)(P.Y * 10)));
 					const float Jx = ((H & 255) / 255.f - 0.5f) * 1.8f;
@@ -6908,14 +6914,14 @@ void AHqWorld::BuildCourseProps()
 				}
 			}
 
-			SpawnSkinnedGrove(TEXT("bulrush"),   FescueXF,   false, false);
-			SpawnSkinnedGrove(TEXT("bulrush"),   ReedXF,     false, false);
-			SpawnSkinnedGrove(TEXT("fern"),      FernXF,     false, false);
-			SpawnSkinnedGrove(TEXT("heather"),   HeatherXF,  false, false);
-			SpawnSkinnedGrove(TEXT("sapling"),   OakShrubXF, false, false);
-			SpawnSkinnedGrove(TEXT("heather"),   SpindleXF,  false, false);
-			SpawnSkinnedGrove(TEXT("sapling"),   SaplingXF,  false, false);
-			SpawnSkinnedGrove(TEXT("maple"),     BeechXF,    false, true);
+			// 3D golden fescue handled by single-draw-call M_Grass Fescue mesh below!
+			SpawnSkinnedGrove(TEXT("bulrush"),   ReedXF,     Hole.bAutumn, false);
+			SpawnSkinnedGrove(TEXT("fern"),      FernXF,     Hole.bAutumn, false);
+			// Omit pink heather on Autumn Ridge Host
+			SpawnSkinnedGrove(TEXT("sapling"),   OakShrubXF, Hole.bAutumn, false);
+			SpawnSkinnedGrove(TEXT("fern"),      SpindleXF,  Hole.bAutumn, false);
+			SpawnSkinnedGrove(TEXT("sapling"),   SaplingXF,  Hole.bAutumn, false);
+			SpawnSkinnedGrove(TEXT("maple"),     BeechXF,    Hole.bAutumn, true);
 		}
 		// =====================================================================
 		// D. HORSE GOLF — Swedish Golden Equestrian Estate (S1-S4 v3, ZERO spheres, ZERO chateau!)
@@ -8150,30 +8156,40 @@ void AHqWorld::BuildCourseProps()
 		TArray<FVector2D> FUv;
 		TArray<int32> FT;
 		FRandomStream WfDice(Hole.Number * 3181 + 71);
+		const float HoleSpanM = FVector2D::Distance(FVector2D(Hole.Tee.X, Hole.Tee.Z), FVector2D(Hole.Pin.X, Hole.Pin.Z));
+		const float StepM = Hole.bAutumn ? 2.6f : 3.2f;
+		const int32 MaxTufts = Hole.bAutumn ? 3400 : 1600;
 		int32 Tufts = 0;
-		for (float FwdM = 5.f; FwdM <= 64.f && Tufts < 420; FwdM += 2.2f)
-		for (float SideM = -30.f; SideM <= 30.f && Tufts < 420; SideM += 2.2f)
+		for (float FwdM = 8.f; FwdM <= HoleSpanM + 58.f && Tufts < MaxTufts; FwdM += StepM)
+		for (float SideM = -62.f; SideM <= 62.f && Tufts < MaxTufts; SideM += StepM)
 		{
-			if (FMath::Abs(SideM) < 11.5f && FwdM < 36.f) continue;
-			const float X = Hole.Tee.X + C * (SideM + WfDice.FRandRange(-0.9f, 0.9f)) + S * (FwdM + WfDice.FRandRange(-0.9f, 0.9f));
-			const float Z = Hole.Tee.Z + S * (SideM + WfDice.FRandRange(-0.9f, 0.9f)) - C * (FwdM + WfDice.FRandRange(-0.9f, 0.9f));
+			if (FMath::Abs(SideM) < 10.5f && FwdM < 34.f) continue;
+			const float X = Hole.Tee.X + C * (SideM + WfDice.FRandRange(-1.1f, 1.1f)) + S * (FwdM + WfDice.FRandRange(-1.1f, 1.1f));
+			const float Z = Hole.Tee.Z + S * (SideM + WfDice.FRandRange(-1.1f, 1.1f)) - C * (FwdM + WfDice.FRandRange(-1.1f, 1.1f));
 			float Fw, Gr, Bk, Te, Wa;
 			if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
-			if (Fw < 3.5f || Te < 8.5f || Gr < 1.3f || Bk < 1.2f || Wa < 0.96f) continue;
 			const float Y = Hole.HeightAt(X, Z);
+			if (Y < Hole.WaterLevel - 0.04f) continue;
+			const bool bPondBank = (Wa >= 0.965f && Wa <= 1.38f && Fw > 1.6f && Te > 5.0f && Gr > 1.18f);
+			const bool bOuterRough = (Fw >= 2.6f && Fw <= 32.f && Te > 7.5f && Gr > 1.18f && Bk > 1.06f && Wa > 1.02f);
+			if (!bPondBank && !bOuterRough) continue;
+			const float Drift = FMath::Sin(X * 0.11f + Z * 0.085f) * FMath::Cos(X * 0.072f - Z * 0.095f);
+			if (!bPondBank && Drift < -0.22f) continue;
+			if (bPondBank && Drift < -0.45f) continue;
 			const FVector CenterU = Hq::ToUnreal(X, Y, Z);
-			for (int32 B = 0; B < 10; B++)
+			const int32 Blades = bPondBank ? 8 : 7;
+			for (int32 B = 0; B < Blades; B++)
 			{
 				const float Ang = WfDice.FRandRange(0.f, UE_TWO_PI);
-				const float Rad = WfDice.FRandRange(0.f, 75.f);
-				const float H = WfDice.FRandRange(42.f, 92.f);
-				const float Lean = WfDice.FRandRange(12.f, 34.f);
-				const float W = WfDice.FRandRange(5.5f, 9.5f);
-				const FVector Base = CenterU + FVector(FMath::Cos(Ang) * Rad, FMath::Sin(Ang) * Rad, -3.f);
+				const float Rad = WfDice.FRandRange(0.f, 82.f);
+				const float H = bPondBank ? WfDice.FRandRange(44.f, 86.f) : WfDice.FRandRange(30.f, 64.f);
+				const float Lean = WfDice.FRandRange(16.f, 42.f);
+				const float W = WfDice.FRandRange(6.5f, 11.5f);
+				const FVector Base = CenterU + FVector(FMath::Cos(Ang) * Rad, FMath::Sin(Ang) * Rad, -4.f);
 				const FVector Mid = Base + FVector(FMath::Cos(Ang) * Lean * 0.45f, FMath::Sin(Ang) * Lean * 0.45f, H * 0.56f);
 				const FVector Tip = Base + FVector(FMath::Cos(Ang) * Lean, FMath::Sin(Ang) * Lean, H);
 				const FVector Side(-FMath::Sin(Ang) * W, FMath::Cos(Ang) * W, 0.f);
-				const FVector N(FMath::Cos(Ang), FMath::Sin(Ang), 0.45f);
+				const FVector N(FMath::Cos(Ang), FMath::Sin(Ang), 0.55f);
 				const int32 V0 = FV.Num();
 				FV.Append({ Base - Side, Base + Side, Mid - Side * 0.65f, Mid + Side * 0.65f, Tip });
 				for (int32 q = 0; q < 5; q++) FN.Add(N.GetSafeNormal());
@@ -8186,7 +8202,14 @@ void AHqWorld::BuildCourseProps()
 		{
 			const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
 			Fescue->CreateMeshSection_LinearColor(0, FV, FT, FN, FUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
-			if (UMaterialInterface* WM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Wildflower.M_Wildflower"))) Fescue->SetMaterial(0, WM);
+			if (UMaterialInterface* GM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Grass.M_Grass")))
+			{
+				UMaterialInstanceDynamic* FM = UMaterialInstanceDynamic::Create(GM, this);
+				FM->SetScalarParameterValue(TEXT("R"), Hole.bAutumn ? 0.34f : 0.095f);
+				FM->SetScalarParameterValue(TEXT("G"), Hole.bAutumn ? 0.23f : 0.165f);
+				FM->SetScalarParameterValue(TEXT("B"), Hole.bAutumn ? 0.052f : 0.036f);
+				Fescue->SetMaterial(0, FM);
+			}
 		}
 	}
 

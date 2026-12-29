@@ -189,7 +189,7 @@ float wFringe = 1.0 - smoothstep(1.0 + Fringe - 0.02, 1.0 + Fringe + 0.02, green
 float wTee = 1.0 - smoothstep(-0.08, 0.08, tee + wander * 0.04);
 float wFair = 1.0 - smoothstep(-0.24, 0.44, fairway + wander * 0.18);
 float wSemi = 1.0 - smoothstep(0.95, 2.55, fairway + wander * 0.38);
-float wSand = 1.0 - smoothstep(0.96, 1.00, bunker);
+float wSand = 1.0 - smoothstep(0.91, 1.00, bunker);
 float wSandInnerWall = (1.0 - smoothstep(0.88, 0.98, bunker)) * (1.0 - (1.0 - smoothstep(0.82, 0.91, bunker)));
 float wLip = (1.0 - smoothstep(1.00, 1.18, bunker)) * (1.0 - wSand);
 float wWood = smoothstep(0.18, 0.72, shade + wander * 0.42) * (1.0 - wSemi) * (1.0 - wFringe) * (1.0 - wTee) * (1.0 - wFair);
@@ -200,8 +200,8 @@ float wHeather = smoothstep(0.18, 0.65, sin(xz.x * 0.27 - xz.y * 0.21 + wander *
 float wMud = 1.0 - smoothstep(0.96, 1.14, water + wander * 0.06);
 float cartPath = sb.b;
 float pathMask = (1.0 - wFair) * (1.0 - wGreen) * (1.0 - wSand) * (1.0 - wTee) * (1.0 - wMud);
-float wPath = smoothstep(0.32, 0.72, cartPath + wander * 0.04) * pathMask;
-float wPathEdge = smoothstep(0.08, 0.38, cartPath) * (1.0 - wPath) * pathMask;
+float wPath = smoothstep(0.18, 0.50, cartPath) * pathMask;
+float wPathEdge = smoothstep(0.05, 0.24, cartPath) * (1.0 - wPath) * pathMask;
 float2 turned = float2(xz.x * 0.809 - xz.y * 0.588, xz.x * 0.588 + xz.y * 0.809);
 float blend = smoothstep(0.32, 0.68, 0.5 + wander);
 """
@@ -256,7 +256,7 @@ float3 cSemi = lerp(roughBase * 1.16, float3(0.036, 0.066, 0.015), 0.35) * lerp(
 // Rich organic macro grass variation + CRISP GSPro-grade mowing stripes (+-9% contrast!)
 float midTurf = 0.96 + 0.08 * sin(xz.x * 0.31 - xz.y * 0.27 + wander * 1.4) * cos(xz.x * 0.22 + xz.y * 0.35);
 float macroTurf = (0.88 + 0.22 * smoothstep(-0.55, 0.55, sin(xz.x * 0.062 + xz.y * 0.047) * cos(xz.x * 0.041 - xz.y * 0.068) + wander * 0.45)) * midTurf;
-float3 stripeTint = lerp(float3(0.925, 0.938, 0.920), float3(1.075, 1.068, 1.032), stripe);
+float3 stripeTint = lerp(float3(0.946, 0.955, 0.942), float3(1.054, 1.048, 1.022), stripe);
 
 // Warm sunlit championship olive-emerald fairway (NEVER flat neon green!) with per-course hue
 float3 fairBase = float3(0.044, 0.088, 0.018);
@@ -271,7 +271,7 @@ float3 fairAut = fairBase * float3(1.06, 0.95, 0.94);
 float hillShade = 0.76 + 0.38 * saturate(dot(Up, normalize(float3(0.46, -0.34, 0.82))));
 float3 cFair = lerp(fairBase, fairAut, Autumn) * lerp(float3(1, 1, 1), turfTex, 0.84) * stripeTint * macroTurf * hillShade;
 float3 cTee  = lerp(fairBase * 1.08, fairAut * 1.08, Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.55 + fwBlade * 0.45, 0.74) * lerp(0.91, 1.09, swTeeMow) * hillShade;
-float3 cGreen = lerp(float3(0.054, 0.118, 0.025), float3(0.056, 0.110, 0.024), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.5 + fwBlade * 0.5, 0.64) * lerp(0.94, 1.06, fine) * (0.95 + 0.10 * macroTurf) * hillShade;
+float3 cGreen = lerp(float3(0.048, 0.106, 0.022), float3(0.049, 0.098, 0.021), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.5 + fwBlade * 0.5, 0.64) * lerp(0.94, 1.06, fine) * (0.95 + 0.10 * macroTurf) * hillShade;
 // Deep mossy forest floor (Summer) & blazing crimson-copper-gold fallen maple/birch leaf carpet (Autumn)
 float3 autumnLeaf = lerp(float3(0.34, 0.14, 0.045), float3(0.54, 0.26, 0.065), smoothstep(0.20, 0.80, 0.5 + wander));
 float3 cWood = lerp(fo * float3(0.24, 0.42, 0.18), fo * autumnLeaf, Autumn);
@@ -1105,7 +1105,7 @@ return float3(0.085, 0.056, 0.036) * lum;
 float2 p = Wp.xy / 120.0;
 float n1 = frac(sin(dot(floor(p * 18.0), float2(12.9898, 78.233))) * 43758.5453);
 float n2 = 0.5 + 0.5 * sin(p.x * 3.1 + sin(p.y * 2.4)) * cos(p.y * 2.7 - p.x * 1.9);
-float3 base = lerp(float3(0.155, 0.145, 0.130), float3(0.245, 0.230, 0.205), n2 * 0.7 + n1 * 0.3);
+float3 base = lerp(float3(0.095, 0.082, 0.065), float3(0.155, 0.138, 0.112), n2 * 0.7 + n1 * 0.3);
 return base;
 """ , {"Wp": (gp_wp, "")}, 3, -120)
     plug(gp_col, P.MP_BASE_COLOR)
