@@ -301,7 +301,7 @@ export class KidsToyStage {
     this.mesh(g, "sphere", 0xff3f62, 0, 3.10, 0, .15, .15, .15);
     if (target) {
       // broad rounded belly supports a large, clearly readable target
-      this.mesh(g, "box", body, 0, 1.25, 0, 1.82, 1.98, .86, "tin");
+      this.mesh(g, "box", body, 0, 1.29, 0, 1.82, 1.74, .86, "tin");
       for (const c of [...g.children]) {
         if (c === smile) c.position.y += .49;
         else if ((c as THREE.Group).isGroup && Math.abs(c.position.x) > .6) {
@@ -758,7 +758,7 @@ export class KidsToyStage {
 
     const ballTex = canvasTex(256, 256, (c) => {
       const g = c.createRadialGradient(94, 78, 8, 128, 128, 124);
-      g.addColorStop(0, "#f0f0f0"); g.addColorStop(.68, "#ebebe6"); g.addColorStop(1, "#bdcfda");
+      g.addColorStop(0, "#ffffff"); g.addColorStop(.56, "#fff9e8"); g.addColorStop(1, "#91abc3");
       c.fillStyle = g; c.beginPath(); c.arc(128, 128, 119, 0, Math.PI * 2); c.fill();
       c.strokeStyle = "#10213d"; c.lineWidth = 7; c.stroke();
       c.fillStyle = "rgba(120,151,174,.25)";
@@ -804,10 +804,10 @@ export class KidsToyStage {
     this.frameHero();
     this.hero.updateMatrixWorld(true);
     const feet = this.hero.position;
-    const hu = this.unit(this.depth(feet)) * (this.theme === "robot" ? .37 : .38);
-    this.heroShadow.position.set(feet.x + hu * .035, .035, feet.z);
-    this.heroShadow.scale.set(hu * .48, 1, hu * .32);
-    const bp = this.ground(.5, .878 + .096 * .43);
+    const hu = this.unit(this.depth(feet));
+    this.heroShadow.position.set(feet.x + hu * .024, .035, feet.z);
+    this.heroShadow.scale.set(hu * .31, 1, hu * .18);
+    const bp = this.ground(.5, .878 + .106 * .43);
     const bu = this.unit(this.depth(bp));
     this.ballShadow.position.set(bp.x - bu * .008, .035, bp.z);
     this.ballShadow.scale.set(bu * .058, 1, bu * .032);
@@ -880,7 +880,7 @@ export class KidsToyStage {
       const top = projected(b.localToWorld(new THREE.Vector3(0, radius, 0)));
       const bottom = projected(b.localToWorld(new THREE.Vector3(0, -radius, 0)));
       scale *= (this.theme === "bullseye" ? .32 : .23) / (bottom - top);
-      feetY += .55 - centre;
+      feetY += (this.theme === "bullseye" ? .55 : .50) - centre;
     }
     this.hero.position.copy(this.ground(.5, feetY));
     this.hero.scale.setScalar(scale);
@@ -1232,7 +1232,7 @@ export class KidsToyStage {
     const x = e.clientX - window.innerWidth / 2;
     const y = e.clientY / window.innerHeight;
     const width = window.innerHeight * (this.theme === "crystal" ? .18 : this.theme === "bullseye" ? .28 : .23);
-    return Math.abs(x) <= width && y >= (this.theme === "bullseye" ? .16 : .20) && y <= (this.theme === "bullseye" ? .78 : .70);
+    return Math.abs(x) <= width && y >= (this.theme === "bullseye" ? .16 : .14) && y <= (this.theme === "bullseye" ? .78 : .70);
   }
 
   reset(): void {
@@ -1269,6 +1269,8 @@ export class KidsToyStage {
       bull.scale.setScalar(aimPulse);
       const gold = bull.getObjectByName("kids-toy-gold-rim");
       if (gold) gold.visible = aiming;
+      const halo = bull.getObjectByName("kids-toy-golden-halo");
+      if (halo) halo.visible = aiming;
       const pulse = bull.getObjectByName("kids-toy-outer-pulse") as THREE.Mesh | undefined;
       if (pulse) {
         const phase = (t % 1.3) / 1.3;
@@ -1281,14 +1283,15 @@ export class KidsToyStage {
     document.body.dataset.kidsAiming = aiming ? "1" : "0";
     this.chevrons.forEach((c, i) => {
       const travel = aiming ? (((now - this.aimedAt) / 900 + i / 3) % 1) : 0;
-      const y = aiming ? .81 - travel * .12 : [.81, .75, .69][i];
+      const y = aiming ? .804 - travel * .102 : [.798, .759, .720][i];
       const k = (i + 1) / 3;
-      this.facing(c, aiming ? .5 + dx * k * .35 : .5, y, 8 + i * .7, .040, 1.48);
+      this.facing(c, aiming ? .5 + dx * k * .35 : .5, y, 8 + i * .7, aiming ? .036 : .030, 1.48);
       const edge = (c.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
       const fill = (c.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial;
       edge.color.set(0x123454);
       fill.color.set(aiming ? 0xffdd13 : 0xfffbe0);
-      fill.opacity = aiming ? .72 + .28 * Math.sin(travel * Math.PI) : 1;
+      edge.opacity = aiming ? 1 : .55;
+      fill.opacity = aiming ? 1 : .68;
     });
     this.aimMark.visible = aiming && (Math.abs(this.aimX - .5) * window.innerWidth > window.innerHeight * .16 || this.aimY < .22 || this.aimY > .69);
     if (this.aimMark.visible) {
@@ -1303,9 +1306,9 @@ export class KidsToyStage {
       const ty = Math.abs(state.miss) > .08 ? .62 : tgt.y / window.innerHeight;
       const x = THREE.MathUtils.lerp(.5, tx, f);
       const y = THREE.MathUtils.lerp(.878, ty, f) - Math.sin(f * Math.PI) * .16;
-      this.facing(this.ball, x, y, 7, THREE.MathUtils.lerp(.096 * 128 / 122.5, .035, f), 1);
+      this.facing(this.ball, x, y, 7, THREE.MathUtils.lerp(.106 * 128 / 122.5, .035, f), 1);
     } else {
-      this.facing(this.ball, .5, .878, 7, .096 * 128 / 122.5, 1);
+      this.facing(this.ball, .5, .878, 7, .106 * 128 / 122.5, 1);
       if (!state.ready) this.ball.visible = false;
     }
     this.ballShadow.visible = this.ball.visible && state.flight === null;

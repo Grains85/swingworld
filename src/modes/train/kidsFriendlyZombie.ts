@@ -176,7 +176,7 @@ export function buildKidsFriendlyZombie(): KidsFriendlyZombie {
     limb.geometry = new THREE.CapsuleGeometry(.15, .55 + lift, 8, 16);
     limb.position.y = -.42 - lift / 2;
     leg.children[1].position.y = -.84 - lift;
-    leg.rotation.z = -s * .12;
+    leg.rotation.z = s * .12;
   }
   arms.forEach((arm, i) => {
     const s = i === 0 ? -1 : 1;

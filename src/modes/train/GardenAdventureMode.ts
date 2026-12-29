@@ -1790,13 +1790,14 @@ export class GardenAdventureMode implements GameMode {
       // three gold arrows along the centre line, between the ball and the zombie
       const phase = (((now - this.kidsLaneAimedAt) / 650 - i / 3) % 1 + 1) % 1;
       const wave = aiming ? Math.pow(.5 + .5 * Math.cos(phase * Math.PI * 2), 2) : 0;
-      const sy = [0.789, 0.739, 0.689][i];
+      const sy = [0.80, 0.765, 0.73][i];
       const sx = 0.5;
       const depth = 8 + i * 0.7;
       const viewH = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth;
       o.position.copy(cam.localToWorld(new THREE.Vector3((sx * 2 - 1) * viewH * cam.aspect / 2, (1 - sy * 2) * viewH / 2, -depth)));
       o.quaternion.copy(cam.quaternion);
-      o.scale.set(viewH * 0.050 / 1.48, viewH * 0.050 / 1.48, 1);
+      const arrowSize = viewH * (aiming ? .044 : .036) / 1.48;
+      o.scale.set(arrowSize, arrowSize, 1);
       // a light runs from the ball towards the target when aiming
       const fill = (o.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial;
       fill.color.set(0xfffbe0);
@@ -1928,7 +1929,7 @@ export class GardenAdventureMode implements GameMode {
     this.kidsRim.target.position.copy(p).add(new THREE.Vector3(0, jump ? 1.5 : 4, 0));
     this.kidsRim.target.updateMatrixWorld();
     if (this.kidsShadow && lead && on) {
-      this.kidsShadow.position.copy(p).addScaledVector(right, -0.32).addScaledVector(fwd, -0.16);
+      this.kidsShadow.position.copy(p).addScaledVector(right, -0.08).addScaledVector(fwd, -0.10);
       this.kidsShadow.position.y = p.y + 0.025;
       this.kidsShadow.scale.set(1.45 * lead.group.scale.x / 1.4, 1.25 * lead.group.scale.x / 1.4, 1);
     }
