@@ -56,6 +56,26 @@ struct FHqCollapseCube
 	float LaunchTime = 0.f;
 	float RemoveTime = -1.f;
 	float ShrinkStart = 0.f;
+	// l01r1 connected structural chunks
+	int32 ChunkId = -1;
+	FVector ChunkLocal = FVector::ZeroVector; // game-space offset from chunk pivot at start
+	FQuat ChunkRestQ = FQuat::Identity;       // chunk rotation at rest (survive) or identity
+	float BreakTime = -1.f;                   // chunk breaks into its cubes on impact
+};
+
+struct FHqBlastChunk
+{
+	FVector Pivot0 = FVector::ZeroVector;
+	FVector Vel = FVector::ZeroVector;     // game m/s at release
+	FVector Axis = FVector(1, 0, 0);       // game-space rotation axis
+	float AngVel = 40.f;                   // deg/s
+	float Release = 0.2f;
+	float LandTime = 1.f;
+	FVector LandPivot = FVector::ZeroVector;
+	FQuat LandQ = FQuat::Identity;
+	bool bRoof = false;
+	bool bSurvive = false;
+	TArray<int32> Members;
 };
 
 struct FHqRoofSlab
@@ -92,6 +112,9 @@ public:
 	float Cell = 0.9f;
 	float PeakHeight = 0.f;
 	TArray<FHqRoofSlab> Slabs;
+	TArray<FHqBlastChunk> Chunks;
+	void ChunkPose(const FHqBlastChunk& K, float T, FVector& OutPivot, FQuat& OutQ) const;
+	static FRotator GameToUnrealRot(const FQuat& Q);
 	void SlabPose(const FHqRoofSlab& S, float T, FVector& OutPivot, float& OutAng) const;
 	static FVector RotX(const FVector& V, float Deg);
 

@@ -753,6 +753,271 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 				Q.FRandRange(120.f, 500.f) * (Q.FRand() < 0.5f ? -1.f : 1.f));
 		}
 
+
+		// ===== l01r1 structure: 12-18 connected chunks, slow heavy pieces, few fast fragments =====
+		Chunks.Reset();
+		{
+			FRandomStream W(Seed + 909);
+			auto IsRoof = [&](const FHqCollapseCube& C) { return C.Start.Y > 9.6f && (C.Mat == 71 || C.Mat == 72 || C.Mat == 74 || C.Mat == 69); };
+			TArray<int32> RoofC, WallC;
+			for (int32 I : Exterior)
+			{
+				const FHqCollapseCube& C = Cubes[I];
+				if (C.bKeep) continue;
+				if (IsRoof(C)) RoofC.Add(I); else WallC.Add(I);
+			}
+			// Roof: 7 uneven Voronoi pieces from jittered seeds (not a left/right split).
+			TArray<FVector> Seeds;
+			{
+				const float SX[7] = { -9.5f, -5.5f, -1.5f, 2.5f, 6.5f, -7.f, 3.5f };
+				const float SZ[7] = { -55.f, -62.5f, -56.f, -63.f, -55.5f, -59.f, -59.5f };
+				for (int32 K = 0; K < 7; K++) Seeds.Add(FVector(SX[K] + W.FRandRange(-1.f, 1.f), 0.f, SZ[K] + W.FRandRange(-0.8f, 0.8f)));
+			}
+			TArray<TArray<int32>> Groups; Groups.SetNum(7);
+			for (int32 I : RoofC)
+			{
+				int32 Best = 0; float BD = 1e9f;
+				for (int32 K = 0; K < 7; K++)
+				{
+					const float Dx = (Cubes[I].Start.X - Seeds[K].X) * 1.0f, Dz = (Cubes[I].Start.Z - Seeds[K].Z) * 1.25f;
+					const float D = Dx * Dx + Dz * Dz;
+					if (D < BD) { BD = D; Best = K; }
+				}
+				Groups[Best].Add(I);
+			}
+			// Walls: chunks around front corners, window frames and side walls.
+			const FVector Anchors[9] = {
+				FVector(-9.6f, 4.2f, -52.6f), FVector(9.2f, 4.0f, -52.6f),   // front corners
+				FVector(-5.2f, 7.6f, -52.8f), FVector(4.6f, 7.6f, -52.8f),   // upper windows
+				FVector(-5.0f, 3.6f, -52.4f), FVector(4.8f, 3.6f, -52.4f),   // lower windows
+				FVector(-11.6f, 5.5f, -58.f), FVector(10.6f, 5.0f, -58.5f),  // side walls
+				FVector(-0.5f, 8.6f, -52.5f)                                  // centre gable base
+			};
+			TArray<TArray<int32>> WGroups; WGroups.SetNum(9);
+			for (int32 I : WallC)
+			{
+				const FHqCollapseCube& C = Cubes[I];
+				int32 Best = -1; float BD = 1e9f;
+				for (int32 K = 0; K < 9; K++)
+				{
+					const FVector D = C.Start - Anchors[K];
+					const float Dist = FMath::Sqrt(D.X * D.X * 1.0f + D.Y * D.Y * 0.8f + D.Z * D.Z * 1.3f);
+					if (Dist < BD) { BD = Dist; Best = K; }
+				}
+				if (Best >= 0 && BD < 2.3f) WGroups[Best].Add(I);
+			}
+			auto MakeChunk = [&](TArray<int32>& Members, bool bRoof)
+			{
+				if (Members.Num() < 3) return;
+				FHqBlastChunk K;
+				K.bRoof = bRoof;
+				FVector Piv = FVector::ZeroVector;
+				for (int32 I : Members) Piv += Cubes[I].Start;
+				Piv /= Members.Num();
+				K.Pivot0 = Piv;
+				K.Members = Members;
+				for (int32 I : Members) { Cubes[I].ChunkId = Chunks.Num(); Cubes[I].ChunkLocal = Cubes[I].Start - Piv; }
+				Chunks.Add(K);
+			};
+			for (auto& Grp : Groups) MakeChunk(Grp, true);
+			for (auto& Grp : WGroups) MakeChunk(Grp, false);
+
+			// Survivors: three roof chunks stay connected and lie on the pile.
+			int32 Surv = 0;
+			for (int32 CI = 0; CI < Chunks.Num() && Surv < 3; CI++)
+			{
+				FHqBlastChunk& K = Chunks[CI];
+				if (!K.bRoof) continue;
+				if (Surv == 1 && CI < 3) continue; // spread survivors out
+				K.bSurvive = true; Surv++;
+			}
+			const FVector SurvPos[3] = { FVector(-6.2f, 0.f, -55.5f), FVector(4.6f, 0.f, -57.5f), FVector(-1.2f, 0.f, -62.5f) };
+			int32 SJ = 0;
+			for (FHqBlastChunk& K : Chunks)
+			{
+				if (!K.bSurvive) continue;
+				const float Yaw = W.FRandRange(-40.f, 40.f);
+				const float Tilt = W.FRandRange(12.f, 28.f) * (W.FRand() < 0.5f ? -1.f : 1.f);
+				K.LandQ = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(Tilt)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(Yaw));
+				// flatten: roof pieces lie nearly flat, so tip them toward horizontal
+				FVector Low = FVector(0, 1e9f, 0);
+				float MinY = 1e9f, MaxY = -1e9f;
+				for (int32 I : K.Members)
+				{
+					const FVector L = K.LandQ.RotateVector(Cubes[I].ChunkLocal);
+					MinY = FMath::Min(MinY, (float)L.Y); MaxY = FMath::Max(MaxY, (float)L.Y);
+				}
+				(void)Low;
+				const FVector SP = SurvPos[SJ++];
+				// pile surface height approximation from field: use 3.2 m average near the top
+				const float Surf = PlinthTop + (SJ == 3 ? 3.0f : 4.2f);
+				K.LandPivot = FVector(SP.X, Surf - MinY + 0.1f, SP.Z);
+				for (int32 I : K.Members)
+				{
+					FHqCollapseCube& C = Cubes[I];
+					C.Fate = 0;
+					C.bLoose = false;
+					C.RestSize = C.Size;
+					C.ChunkRestQ = K.LandQ;
+					C.RestPos = K.LandPivot + K.LandQ.RotateVector(C.ChunkLocal);
+					C.RestRot = GameToUnrealRot(K.LandQ);
+				}
+			}
+
+			// Chunk motion.
+			for (int32 CI = 0; CI < Chunks.Num(); CI++)
+			{
+				FHqBlastChunk& K = Chunks[CI];
+				FVector Out = K.Pivot0 - BlastPoint; Out.Y = 0.f;
+				if (Out.SizeSquared() < 0.01f) Out = FVector(0, 0, 1);
+				Out.Normalize();
+				if (K.bRoof)
+				{
+					K.Release = W.FRandRange(0.18f, 0.32f);
+					const float Spd = W.FRandRange(1.2f, 3.2f);
+					K.Vel = Out * Spd * 0.8f + FVector(0, W.FRandRange(-0.6f, 0.2f), 0);
+					K.AngVel = W.FRandRange(35.f, 80.f) * (W.FRand() < 0.5f ? -1.f : 1.f);
+					K.Axis = FVector(W.FRandRange(-0.4f, 0.4f), W.FRandRange(-0.3f, 0.3f), 1.f).GetSafeNormal();
+				}
+				else
+				{
+					K.Release = W.FRandRange(0.08f, 0.30f);
+					const float Spd = W.FRandRange(2.5f, 4.0f);
+					K.Vel = Out * Spd + FVector(0, W.FRandRange(0.5f, 1.8f), 0);
+					K.AngVel = W.FRandRange(30.f, 70.f) * (W.FRand() < 0.5f ? -1.f : 1.f);
+					K.Axis = FVector(W.FRandRange(-1.f, 1.f), W.FRandRange(-0.4f, 0.4f), W.FRandRange(-1.f, 1.f)).GetSafeNormal();
+				}
+				if (!K.bSurvive)
+				{
+					// land where the members' pile/loose rest positions are, on average; chunks whose members are not retained
+					// fall to the pile area too.
+					FVector Avg = FVector::ZeroVector; int32 N = 0;
+					for (int32 I : K.Members) if (Cubes[I].Fate == 0) { Avg += Cubes[I].RestPos; N++; }
+					if (N > 0) Avg /= N; else Avg = FVector(FMath::Clamp((float)K.Pivot0.X, -11.f, 8.f), PlinthTop + 2.2f, -58.f + W.FRandRange(-3.f, 3.f));
+					K.LandPivot = Avg;
+				}
+				// solve landing time from vertical motion: pivot falls from Pivot0 (after a short sag) to LandPivot
+				const float Drop = FMath::Max(0.6f, (float)(K.Pivot0.Y - K.LandPivot.Y));
+				const float Vy = K.Vel.Y;
+				K.LandTime = K.Release + (-Vy + FMath::Sqrt(Vy * Vy + 2.f * 18.f * Drop)) / 18.f;
+				if (K.bRoof) K.LandTime += 0.12f; // sag phase
+				K.LandTime = FMath::Min(K.LandTime, 2.3f);
+				// horizontal velocity to reach the landing pivot
+				const float Fl = FMath::Max(0.2f, K.LandTime - K.Release);
+				K.Vel.X = (K.LandPivot.X - K.Pivot0.X) / Fl;
+				K.Vel.Z = (K.LandPivot.Z - K.Pivot0.Z) / Fl;
+				// cap horizontal speed so heavy chunks stay slow
+				const float HS = FMath::Sqrt(K.Vel.X * K.Vel.X + K.Vel.Z * K.Vel.Z);
+				if (HS > 4.f) { K.Vel.X *= 4.f / HS; K.Vel.Z *= 4.f / HS; }
+				for (int32 I : K.Members)
+				{
+					FHqCollapseCube& C = Cubes[I];
+					C.BreakTime = K.bSurvive ? -1.f : K.LandTime;
+					if (!K.bSurvive && C.Fate != 0)
+					{
+						// non-retained chunk members break on impact and shrink away in the dust afterwards
+						C.Fate = 3;
+						C.ShrinkStart = K.LandTime + 0.25f;
+						C.RemoveTime = FMath::Min(2.6f, K.LandTime + W.FRandRange(0.6f, 0.95f));
+					}
+					if (C.Fate == 0)
+					{
+						C.LandTime = K.LandTime;
+						C.RestTime = FMath::Clamp(K.LandTime + W.FRandRange(0.35f, 0.8f), 1.4f, 2.4f);
+						if (C.RestTime <= C.LandTime) C.RestTime = C.LandTime + 0.3f;
+					}
+				}
+			}
+
+			// Loose cubes: a limited set of small fast fragments, the rest medium/slow.
+			TArray<int32> LooseC;
+			for (int32 I : Exterior) if (Cubes[I].ChunkId < 0) LooseC.Add(I);
+			Shuffle(LooseC);
+			int32 Fast = 0, Med = 0, Slow = 0;
+			for (int32 I : LooseC)
+			{
+				FHqCollapseCube& C = Cubes[I];
+				const bool bSmall = C.Size.GetMax() <= 1.05f;
+				FVector Target = C.RestPos;
+				if (C.Fate != 0) Target = FVector(C.Start.X * 0.7f + W.FRandRange(-4.f, 4.f), PlinthTop + 1.5f, -58.f + W.FRandRange(-4.f, 3.f));
+				if (C.Fate == 2)
+				{
+					// escaped cubes leave fast but only count as fragments if small; keep their escape velocity
+					C.Mode = 1;
+					continue;
+				}
+				const float Dist = FVector::Dist(C.Start, BlastPoint);
+				if (Fast < 44 && bSmall && C.Mode != 2 && Dist < 11.f)
+				{
+					Fast++;
+					C.Mode = 1;
+					C.T0 = W.FRandRange(0.03f, 0.09f);
+					C.LaunchTime = C.T0;
+					C.P0 = C.Start;
+					const float Want = W.FRandRange(12.f, 22.f);
+					// aim up and out
+					FVector Dir = C.Start - BlastPoint; Dir.Y = 0.f; Dir = Dir.GetSafeNormal();
+					if (Dir.IsNearlyZero()) Dir = FVector(0, 0, 1);
+					const float El = FMath::DegreesToRadians(W.FRandRange(30.f, 62.f));
+					C.V0 = Dir * Want * FMath::Cos(El) + FVector(0, Want * FMath::Sin(El), 0);
+					if (C.Fate == 0)
+					{
+						// land at its rest position: solve flight to target
+						const FVector D = C.RestPos - C.P0;
+						float BestErr = 1e9f;
+						for (float T = 0.4f; T <= 2.2f; T += 0.025f)
+						{
+							FVector V = D / T; V.Y += 0.5f * 18.f * T;
+							const float Err = FMath::Abs((float)V.Size() - Want);
+							if (Err < BestErr) { BestErr = Err; C.Flight = T; C.V0 = V; }
+						}
+						C.LandTime = C.LaunchTime + C.Flight;
+					}
+					else
+					{
+						C.Flight = FMath::Max(0.3f, C.RemoveTime - C.LaunchTime);
+					}
+				}
+				else
+				{
+					const bool bMedium = W.FRand() < 0.55f;
+					const float Want = bMedium ? W.FRandRange(4.f, 9.f) : W.FRandRange(1.f, 4.f);
+					if (bMedium) Med++; else Slow++;
+					C.Mode = bMedium ? 1 : 0;
+					C.T0 = bMedium ? W.FRandRange(0.06f, 0.28f) : W.FRandRange(0.18f, 0.7f);
+					C.LaunchTime = C.T0;
+					C.P0 = C.Start;
+					if (C.Fate == 0)
+					{
+						const FVector D = C.RestPos - C.P0;
+						float BestErr = 1e9f; C.Flight = 1.f;
+						for (float T = 0.35f; T <= 2.3f; T += 0.025f)
+						{
+							FVector V = D / T; V.Y += 0.5f * 18.f * T;
+							float Err = FMath::Abs((float)V.Size() - Want);
+							if (V.Y > 9.f) Err += 3.f;
+							if (Err < BestErr) { BestErr = Err; C.Flight = T; C.V0 = V; }
+						}
+						C.LandTime = C.LaunchTime + C.Flight;
+					}
+					else
+					{
+						FVector Dir = C.Start - BlastPoint; Dir.Y = 0.f; Dir = Dir.GetSafeNormal();
+						C.V0 = Dir * Want * 0.8f + FVector(0, Want * 0.6f, 0);
+						if (C.Fate == 3) C.RemoveTime = FMath::Max(C.RemoveTime, 1.2f);
+					}
+				}
+				if (C.Fate == 0)
+				{
+					C.RestTime = FMath::Clamp(C.LandTime + W.FRandRange(0.3f, 0.7f), 1.4f, 2.4f);
+					if (C.RestTime <= C.LandTime) C.RestTime = C.LandTime + 0.25f;
+				}
+				C.Spin *= 0.45f;
+			}
+			int32 NSurv = 0; for (const FHqBlastChunk& K : Chunks) if (K.bSurvive) NSurv++;
+			UE_LOG(LogTemp, Display, TEXT("VOXEL_CHUNKS: chunks=%d survive=%d fast=%d medium=%d slow=%d loose=%d"), Chunks.Num(), NSurv, Fast, Med, Slow, LooseC.Num());
+		}
+
 		double Volumes[4] = { 0, 0, 0, 0 };
 		int32 Counts[4] = { 0, 0, 0, 0 };
 		for (const FHqCollapseCube& C : Cubes)
@@ -793,6 +1058,52 @@ FVector FHqVoxelCollapse::RotX(const FVector& V, float Deg)
 	return FVector(V.X, V.Y * Cs - V.Z * Sn, V.Y * Sn + V.Z * Cs);
 }
 
+FRotator FHqVoxelCollapse::GameToUnrealRot(const FQuat& Q)
+{
+	auto Map = [](const FVector& G) { return FVector(-G.Z, G.X, G.Y); };
+	const FVector Ax = Map(Q.RotateVector(FVector(0, 0, -1)));
+	const FVector Ay = Map(Q.RotateVector(FVector(1, 0, 0)));
+	const FVector Az = Map(Q.RotateVector(FVector(0, 1, 0)));
+	FMatrix M = FMatrix::Identity;
+	M.SetAxis(0, Ax);
+	M.SetAxis(1, Ay);
+	M.SetAxis(2, Az);
+	return M.Rotator();
+}
+
+void FHqVoxelCollapse::ChunkPose(const FHqBlastChunk& K, float T, FVector& OutPivot, FQuat& OutQ) const
+{
+	auto Sm = [](float X) { X = FMath::Clamp(X, 0.f, 1.f); return X * X * (3.f - 2.f * X); };
+	OutQ = FQuat::Identity;
+	if (T <= K.Release)
+	{
+		OutPivot = K.Pivot0;
+		if (K.bRoof && T > 0.12f)
+		{
+			// ridge bulges slightly, then the piece hangs
+			OutPivot.Y += 0.35f * Sm((T - 0.12f) / 0.06f);
+		}
+		return;
+	}
+	const float Age = T - K.Release;
+	FVector P0 = K.Pivot0;
+	if (K.bRoof) P0.Y += 0.35f;
+	OutPivot = P0 + K.Vel * Age - FVector(0, 0.5f * 18.f * Age * Age, 0);
+	if (K.bRoof)
+	{
+		// sag: the first 0.12 s drop slowly before the fall takes over
+		const float Sag = 1.f - Sm(Age / 0.12f);
+		OutPivot.Y += 0.5f * 18.f * Age * Age * 0.55f * Sag;
+	}
+	const float Ang = K.AngVel * Age * (K.bRoof ? Sm(Age / 0.25f) : 1.f);
+	OutQ = FQuat(K.Axis, FMath::DegreesToRadians(Ang));
+	if (T >= K.LandTime)
+	{
+		OutPivot = K.LandPivot;
+		OutQ = K.bSurvive ? K.LandQ : OutQ;
+	}
+}
+
 void FHqVoxelCollapse::SlabPose(const FHqRoofSlab& S, float T, FVector& OutPivot, float& OutAng) const
 {
 	const float Age = FMath::Max(0.f, T - S.Release);
@@ -826,6 +1137,51 @@ void FHqVoxelCollapse::Evaluate(const FHqCollapseCube& C, float T, FVector& OutP
 		auto Smooth = [](float X) { X = FMath::Clamp(X, 0.f, 1.f); return X * X * (3.f - 2.f * X); };
 		OutRot = FRotator::ZeroRotator;
 		if (C.Fate == 1) { OutPos = C.Start; return; }
+		if (C.ChunkId >= 0 && Chunks.IsValidIndex(C.ChunkId))
+		{
+			const FHqBlastChunk& K = Chunks[C.ChunkId];
+			FVector Piv; FQuat Q;
+			ChunkPose(K, T, Piv, Q);
+			if (T < K.LandTime || K.bSurvive)
+			{
+				if (K.bSurvive && T >= K.LandTime)
+				{
+					// settle: small dip
+					OutPos = K.LandPivot + K.LandQ.RotateVector(C.ChunkLocal);
+					const float Since = T - K.LandTime;
+					if (Since < 0.35f) OutPos.Y += FMath::Sin(Since / 0.35f * PI) * 0.12f;
+					OutRot = GameToUnrealRot(K.LandQ);
+					return;
+				}
+				OutPos = Piv + Q.RotateVector(C.ChunkLocal);
+				OutRot = GameToUnrealRot(Q);
+			}
+			else
+			{
+				// broken on impact: cubes separate to their own rest positions
+				FVector PivL; FQuat QL;
+				ChunkPose(K, K.LandTime, PivL, QL);
+				const FVector PBreak = PivL + QL.RotateVector(C.ChunkLocal);
+				if (C.Fate == 0)
+				{
+					const float A = Smooth((T - K.LandTime) / FMath::Max(0.05f, C.RestTime - K.LandTime));
+					OutPos = FMath::Lerp(PBreak, C.RestPos, A);
+					OutPos.Y += FMath::Sin(A * PI) * 0.3f;
+					OutRot = FQuat::Slerp(GameToUnrealRot(QL).Quaternion(), C.RestRot.Quaternion(), A).Rotator();
+				}
+				else
+				{
+					const float Age = T - K.LandTime;
+					OutPos = PBreak + FVector(C.ChunkLocal.X, 0.f, C.ChunkLocal.Z).GetSafeNormal() * 1.5f * Age - FVector(0, 2.f * Age * Age, 0);
+					OutPos.Y = FMath::Max((float)OutPos.Y, (float)(C.RestSize.Y * 0.5f + 0.5f));
+					OutRot = GameToUnrealRot(QL);
+				}
+			}
+			const float SafeC = 8.5f + 0.5f * (float)C.Size.GetMax();
+			FVector FromCamC = OutPos - BlastCamera;
+			if (FromCamC.Size() < SafeC) OutPos = BlastCamera + FromCamC.GetSafeNormal() * SafeC;
+			return;
+		}
 		if (T <= C.T0 || (C.Mode == 2 && T < 0.12f)) { OutPos = C.Start; return; }
 		if (C.Mode == 2 && T < 0.18f)
 		{
