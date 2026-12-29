@@ -152,6 +152,7 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
           rng() > 0.32
             ? buildNordicSpruce(treeSeed++)
             : buildOrganicDeciduousTree("birch", treeSeed++).group;
+        tree.name = "train-trees";
         tree.position.set(x, 0, tz);
         tree.scale.setScalar(scale);
         tree.rotation.y = rng() * Math.PI * 2;
@@ -163,6 +164,7 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
         const tz = zTee - 22 - k * 28 + (rng() - 0.5) * 12;
         const scale = 1.35 + rng() * 0.9;
         const tree = buildNordicSpruce(treeSeed++);
+        tree.name = "train-trees";
         tree.position.set(x, 0, tz);
         tree.scale.setScalar(scale);
         tree.rotation.y = rng() * Math.PI * 2;
@@ -174,6 +176,7 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
   // 6. Stone & Steel Tunnel Portals at track ends (z = -528 and z = +34)
   const buildTunnelPortal = (z: number) => {
     const portal = new THREE.Group();
+    portal.name = "train-gantry";
     const stone = new THREE.MeshStandardMaterial({ color: 0x546273, roughness: 0.9, flatShading: true });
     const steel = new THREE.MeshStandardMaterial({ color: 0x2c3b4f, metalness: 0.65, roughness: 0.35 });
     const dark = new THREE.MeshBasicMaterial({ color: 0x050912 });
@@ -222,6 +225,7 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
 
     // Overhead signal gantry behind/between stations (at zTee + 16)
     const gantry = new THREE.Group();
+    gantry.name = "train-gantry";
     for (const s of [-1, 1]) {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.65, 13.5, 0.65), steelMat);
       leg.position.set(s * 10.2, 6.75, 0);
@@ -246,6 +250,7 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
     // Charming Nordic Falu-red station house + signal tower (alternating sides)
     const side = st % 2 === 0 ? -1 : 1;
     const station = new THREE.Group();
+    station.name = "train-gantry";
     const platform = new THREE.Mesh(
       new THREE.BoxGeometry(6.5, 0.45, 16),
       new THREE.MeshStandardMaterial({ color: 0x5c6773, roughness: 0.9 }),
@@ -431,6 +436,8 @@ export function addHorizonBackdrop(
   }
   mtnMesh.instanceMatrix.needsUpdate = true;
   snowMesh.instanceMatrix.needsUpdate = true;
+  mtnMesh.name = "train-backdrop-mountains";
+  snowMesh.name = "train-backdrop-mountains";
   scene.add(mtnMesh, snowMesh);
 
   // Pine clusters around the outer perimeter
@@ -464,6 +471,8 @@ export function addHorizonBackdrop(
   }
   pineTrunks.instanceMatrix.needsUpdate = true;
   pineCrowns.instanceMatrix.needsUpdate = true;
+  pineTrunks.name = "train-trees";
+  pineCrowns.name = "train-trees";
   scene.add(pineTrunks, pineCrowns);
 
   // Floating clouds

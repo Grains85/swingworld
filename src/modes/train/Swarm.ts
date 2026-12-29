@@ -90,6 +90,8 @@ export class Swarm {
   /** Kids: while the celebration plays, the queue holds still so the next robot does not step forward yet. */
   kidsHold = false;
   private kidsShotHit = false;
+  private kidsHeroInstance = -1;
+  private kidsFlyerInstance = -1;
   private readonly kidsSlots = Array.from({ length: 5 }, () => ({ x: 0, z: 0, scale: 2 }));
   private readonly kidsColor = new THREE.Color();
 
@@ -124,6 +126,25 @@ export class Swarm {
     if (!this.kidsLayout) return null;
     for (let i = 0; i < this.size; i++) if (this.actors[i].life > 0) return { pos: this.actors[i].pos, scale: this.actors[i].ks };
     return null;
+  }
+
+  /** Kids: replace the drawn instance by the separate rounded toy model; the logical robot stays where it is. */
+  hideKidsInstance(which: "hero" | "flyer", at?: THREE.Vector3): void {
+    if (!this.kidsLayout) return;
+    const n = which === "hero" ? this.kidsHeroInstance : this.kidsFlyerInstance;
+    if (n < 0 || n >= this.bots.count) return;
+    const m = new THREE.Matrix4();
+    if (which === "flyer" && at) {
+      // write the moved position to the drawn instance, then let the cheer model stand in for it
+      const f = this.kidsFlyer();
+      if (f) {
+        m.compose(at, new THREE.Quaternion(), new THREE.Vector3().setScalar(f.scale));
+        this.bots.setMatrixAt(n, m);
+      }
+    }
+    m.makeScale(0, 0, 0);
+    this.bots.setMatrixAt(n, m);
+    this.bots.instanceMatrix.needsUpdate = true;
   }
 
   kidsRobots(): { pos: THREE.Vector3; scale: number }[] {
@@ -339,6 +360,8 @@ export class Swarm {
     const ease = this.kidsHold ? 0 : this.kidsSnap ? 1 : dt > 0 ? 1 - Math.exp(-dt * 5.5) : 0;
     this.kidsSnap = false;
     let n = 0;
+    this.kidsHeroInstance = -1;
+    this.kidsFlyerInstance = -1;
     const draw = (a: (typeof this.actors)[number], active: boolean) => {
       if (a.life > 0) {
         d.position.copy(a.pos);
@@ -358,6 +381,8 @@ export class Swarm {
       this.bots.setColorAt(n, this.kidsColor);
       const side = this.bots.geometry.getAttribute("kidsSide") as THREE.InstancedBufferAttribute;
       side.setX(n, !active && a.life <= 0 ? 1 : 0);
+      if (active) this.kidsHeroInstance = n;
+      if (a.life > 0) this.kidsFlyerInstance = n;
       n++;
     };
     shown.forEach((a, i) => {

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { KidsBall } from "./kidsBall";
 import { buildRobot } from "./rescuedCrew";
+import { buildKidsHappyRobot } from "./kidsHappyRobot";
 import type { TrainWorld } from "./TrainWorld";
 
 /** Screen placement of the five kids robots: left/right, feet, height (fractions of the frame). */
@@ -29,6 +30,9 @@ export class KidsRobotField {
   private readonly toy = new THREE.Group();
   private horizonHidden: THREE.Object3D | null = null;
   private lampSaved: { mesh: THREE.InstancedMesh; i: number; m: THREE.Matrix4 }[] = [];
+  private hiddenScenery = new Set<THREE.Object3D>();
+  private readonly hero = buildKidsHappyRobot(false);
+  private readonly cheer = buildKidsHappyRobot(true);
   private groundSaved: { mesh: THREE.Mesh; pos: Float32Array }[] = [];
 
   /** R15 kids: toy landscape. Rounded hill layers and a simple stone bridge instead of the photo backdrop, flowers and bushes at the sides. */
@@ -65,60 +69,88 @@ export class KidsRobotField {
     }
     bridge.position.set(150, -8, -360);
     this.toy.add(bridge);
-    // flowers and rounded bushes on both sides
-    const petal = [0xff5fa2, 0xffd23f, 0xff8a3d, 0xc77dff, 0xffffff].map(flat);
-    const middle = flat(0xffb12e);
-    const bushMat = [0x3f9a3a, 0x4fb04a, 0x358a36].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 }));
-    const stemMat = new THREE.MeshStandardMaterial({ color: 0x3d8a2e, roughness: 0.8 });
+    // six enlarged flower and bush groups at the sides of the playing lane
+    const petal = [0xff4f9a, 0xffd23f, 0xff8a3d, 0xb96cff, 0xfff4d6, 0xff5a4f].map(flat);
+    const middle = flat(0xffe27a);
+    const bushMat = [0x3f9f3c, 0x58b847, 0x348f38].map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.18, roughness: 0.85 }));
+    const stemMat = flat(0x35852d);
     const shadowMat = new THREE.MeshBasicMaterial({ color: 0x2d5a24, transparent: true, opacity: 0.32, depthWrite: false });
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 26; i++) {
-      const side = i % 2 ? 1 : -1;
-      const z = 14 - Math.floor(i / 2) * 9 - rnd() * 4;
-      const x = side * (9 + rnd() * 22);
+    const places: readonly (readonly [number, number])[] = [
+      [0.105, 0.84], [0.895, 0.84], [0.06, 0.66], [0.94, 0.66], [0.285, 0.76], [0.715, 0.76],
+    ];
+    places.forEach(([sx, sy], i) => {
       const item = new THREE.Group();
-      const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 20), shadowMat);
+      item.userData.kind = "garden";
+      item.userData.screen = [sx, sy];
+      const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 24), shadowMat);
       shadow.rotation.x = -Math.PI / 2;
-      shadow.position.y = 0.03;
+      shadow.position.y = 0.035;
+      shadow.scale.set(1.35, 0.55, 1);
       item.add(shadow);
-      if (i % 3 !== 2) {
-        const n = 3 + Math.floor(rnd() * 3);
-        for (let k = 0; k < n; k++) {
-          const fx = (rnd() - 0.5) * 2.2, fz = (rnd() - 0.5) * 1.6, h = 0.9 + rnd() * 0.7;
-          const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, h, 6), stemMat);
-          stem.position.set(fx, h / 2, fz);
-          item.add(stem);
-          const col = petal[Math.floor(rnd() * petal.length)];
-          for (let q = 0; q < 6; q++) {
-            const a = (q / 6) * Math.PI * 2;
-            const pp = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), col);
-            pp.scale.set(1, 0.5, 1);
-            pp.position.set(fx + Math.cos(a) * 0.24, h, fz + Math.sin(a) * 0.24);
-            item.add(pp);
-          }
-          const mid = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), middle);
-          mid.position.set(fx, h + 0.05, fz);
-          item.add(mid);
-        }
-        shadow.scale.set(1.8, 1.3, 1);
-        item.userData.kind = "flowers";
-      } else {
-        const nb = 2 + Math.floor(rnd() * 2);
-        for (let k = 0; k < nb; k++) {
-          const r = 0.8 + rnd() * 0.5;
-          const b = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), bushMat[Math.floor(rnd() * bushMat.length)]);
-          b.position.set((k - (nb - 1) / 2) * 1.2, r * 0.75, (rnd() - 0.5) * 0.6);
-          b.scale.y = 0.85;
-          item.add(b);
-        }
-        shadow.scale.set(2.2, 1.4, 1);
-        item.userData.kind = "bush";
+      const bushes = i % 3 === 0 ? 3 : 2;
+      for (let k = 0; k < bushes; k++) {
+        const r = k === 1 ? 0.34 : 0.46;
+        const bush = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 16), bushMat[(i + k) % 3]);
+        bush.position.set(k === 0 ? -0.25 : k === 1 ? 0.55 : -0.85, r * 0.72, -0.18);
+        bush.scale.set(r * 1.25, r, r * 0.8);
+        item.add(bush);
       }
-      item.position.set(x, 0, z);
-      item.userData.baseScale = 1;
+      const layouts = [[-0.65, 0.10, 0.65], [-0.15, 0.25, 1.0], [0.35, 0.18, 0.78], [0.8, 0.08, 0.55]] as const;
+      layouts.forEach(([fx, fz, h], k) => {
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, h, 8), stemMat);
+        stem.position.set(fx, h / 2, fz);
+        item.add(stem);
+        const col = petal[(i + (k % 2) * 2) % petal.length];
+        for (let q = 0; q < 6; q++) {
+          const an = (q / 6) * Math.PI * 2;
+          const pp = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), col);
+          pp.scale.set(0.105, 0.105, 0.045);
+          pp.position.set(fx + Math.cos(an) * 0.12, h + Math.sin(an) * 0.12, fz);
+          item.add(pp);
+        }
+        const mid = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), i % 2 ? flat(0xff9d24) : middle);
+        mid.position.set(fx, h, fz + 0.04);
+        mid.scale.z = 0.45;
+        item.add(mid);
+      });
+      // about 2.5 times the earlier groups
+      item.scale.setScalar(2.5);
+      item.traverse((o) => { o.raycast = () => {}; });
       this.toy.add(item);
+    });
+    // bright daytime sky for the kids' toy landscape
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      vertexShader: "varying vec3 vSky;\nvoid main(){ vSky = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: "varying vec3 vSky;\nvoid main(){ float t = clamp(normalize(vSky).y * 3.2, 0.0, 1.0); gl_FragColor = vec4(mix(vec3(0.62, 0.88, 0.98), vec3(0.08, 0.45, 0.88), t), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}",
+    });
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), skyMat);
+    sky.name = "kids-robot-sky";
+    sky.renderOrder = -10;
+    sky.frustumCulled = false;
+    sky.raycast = () => {};
+    this.toy.add(sky);
+
+    // gently rolling green lawn at the sides and in the distance
+    const moundMats = [0x72be52, 0x83c957, 0x9adb64].map(flat);
+    for (let i = 0; i < 10; i++) {
+      const side = i % 2 ? 1 : -1;
+      const tier = Math.floor(i / 2);
+      const mound = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), moundMats[tier % 3]);
+      mound.position.set(side * (30 + tier * 22), -3.5, -35 - tier * 48);
+      mound.scale.set(24 + tier * 9, 4.2 + tier * 1.6, 25 + tier * 8);
+      mound.raycast = () => {};
+      this.toy.add(mound);
     }
+    // green bank covering the far edge of the lawn
+    const bank = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 16), flat(0x83c957));
+    bank.position.set(0, -65, -350);
+    bank.scale.set(650, 70, 40);
+    bank.raycast = () => {};
+    this.toy.add(bank);
+
     this.toy.visible = false;
     this.world.scene.add(this.toy);
   }
@@ -127,6 +159,12 @@ export class KidsRobotField {
   private dressToyWorld(on: boolean): void {
     const w = this.world;
     if (on) {
+      w.scene.traverse((o) => {
+        if ((o.name === "train-trees" || o.name === "train-backdrop-mountains" || o.name === "train-gantry") && o.visible) {
+          o.visible = false;
+          this.hiddenScenery.add(o);
+        }
+      });
       const hz = w.scene.getObjectByName("train-horizon");
       if (hz && hz.visible) { hz.visible = false; this.horizonHidden = hz; }
       if (!this.lampSaved.length) {
@@ -162,7 +200,7 @@ export class KidsRobotField {
         });
       }
       if (!this.groundSaved.length) {
-        for (const name of ["train-ground", "train-shoulder"]) {
+        for (const name of [] as string[]) {
           const mesh = w.scene.getObjectByName(name) as THREE.Mesh | undefined;
           if (!mesh) continue;
           const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
@@ -183,6 +221,10 @@ export class KidsRobotField {
       }
       this.toy.visible = true;
     } else {
+      for (const o of this.hiddenScenery) o.visible = true;
+      this.hiddenScenery.clear();
+      this.hero.visible = false;
+      this.cheer.visible = false;
       if (this.horizonHidden) { this.horizonHidden.visible = true; this.horizonHidden = null; }
       for (const s of this.lampSaved) { s.mesh.setMatrixAt(s.i, s.m); s.mesh.instanceMatrix.needsUpdate = true; }
       this.lampSaved = [];
@@ -273,7 +315,9 @@ export class KidsRobotField {
       const r = buildRobot(look as unknown as Parameters<typeof buildRobot>[0]);
       this.fallback.add(r.root);
     }
-    this.root.add(this.chest, this.eyes, this.smile, this.shadow, this.strip, this.fallback);
+    this.root.add(this.hero, this.cheer, this.chest, this.eyes, this.smile, this.shadow, this.strip, this.fallback);
+    this.eyes.visible = false;
+    this.smile.visible = false;
     this.buildToyWorld();
     world.scene.add(this.root);
   }
@@ -317,9 +361,9 @@ export class KidsRobotField {
           .replace("#include <begin_vertex>", "#include <begin_vertex>\nvKidsAt = (modelMatrix * vec4(position, 1.0)).xyz;");
         shader.fragmentShader = shader.fragmentShader
           .replace("#include <common>", "#include <common>\nvarying vec3 vKidsAt;")
-          .replace("#include <color_fragment>", "#include <color_fragment>\nfloat kg = sin(vKidsAt.x * 0.31 + sin(vKidsAt.z * 0.17) * 1.7) * sin(vKidsAt.z * 0.23);\nfloat stripe = smoothstep(-0.2, 0.2, sin(vKidsAt.z * 0.16)); \ndiffuseColor.rgb = mix(vec3(0.1683, 0.5149, 0.0844), vec3(0.3231, 0.7084, 0.1274), stripe);");
+          .replace("#include <opaque_fragment>", "float stripe = smoothstep(-0.08, 0.08, sin(vKidsAt.z * 0.36 + 0.6));\noutgoingLight = mix(vec3(0.1683, 0.5149, 0.0844), vec3(0.3231, 0.7084, 0.1274), stripe);\n#include <opaque_fragment>");
       };
-      m.customProgramCacheKey = () => "kids-robot-grass-stripes";
+      m.customProgramCacheKey = () => "kids-robot-grass-stripes-r15";
     }
     this.clones.push(m);
     mesh.material = m;
@@ -463,9 +507,18 @@ export class KidsRobotField {
     this.chest.visible = !!active;
     this.shadow.visible = !!active;
     this.strip.visible = !!active;
-    this.eyes.visible = !!active;
-    this.smile.visible = !!active;
+    this.eyes.visible = false;
+    this.smile.visible = false;
     this.placeKidsFlyer(camera);
+    const lead = w.swarm.kidsActive();
+    this.hero.visible = !!lead && shown;
+    if (lead && shown) {
+      this.hero.position.copy(lead);
+      this.hero.scale.setScalar(scale);
+      this.hero.rotation.set(0, Math.atan2(camera.position.x - lead.x, camera.position.z - lead.z) * 0.5, 0);
+      w.swarm.hideKidsInstance("hero");
+    }
+    this.placeSideGardens(camera);
     const tee = w.train.getObjectByName("tee");
     this.ball.update(true, w.energy, camera, !!tee?.visible, -0.46);
     let chest: THREE.Vector3 | null = null;
@@ -474,11 +527,12 @@ export class KidsRobotField {
       this.eyes.scale.setScalar(scale);
       this.smile.position.set(active.x, active.y + 0.25 * scale, active.z + 0.44 * scale);
       this.smile.scale.setScalar(scale);
-      // in front of the robot's own glowing reactor, which would otherwise wash the bullseye out
-      chest = new THREE.Vector3(active.x, active.y - 0.12 * scale, active.z + 0.46 * scale);
+      // one clear target on the lower body, below the cream face
+      this.hero.updateMatrixWorld();
+      chest = this.hero.localToWorld(new THREE.Vector3(0, -0.27, 0.40));
       this.chest.position.copy(chest);
-      // 0.7 local units wide (rim included) -> about 0.7/1.65 of the robot = 15 % of the frame
-      this.chest.scale.setScalar(scale);
+      this.chest.rotation.copy(this.hero.rotation);
+      this.chest.scale.setScalar(scale * 0.68);
       const pulse = 1 + 0.04 * Math.sin(performance.now() / 220);
       this.chest.scale.multiplyScalar(pulse);
       this.shadow.position.set(active.x, 0.19, active.z);
@@ -506,12 +560,50 @@ export class KidsRobotField {
   /** Kids: the hit robot celebrates fully visible above the medal, at (50 %, 30 %). */
   private placeKidsFlyer(camera: THREE.PerspectiveCamera): void {
     const f = this.world.swarm.kidsFlyer();
+    this.cheer.visible = !!f;
     if (!f) return;
     camera.updateMatrixWorld();
-    const depth = 22;
-    const local = new THREE.Vector3(0, (1 - 0.30 * 2) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * depth, -depth);
+    const depth = 12;
+    const viewH = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * depth;
+    const bob = Math.sin(performance.now() / 180) * 0.004;
+    const local = new THREE.Vector3(0, (1 - (0.30 + bob) * 2) * viewH / 2, -depth);
     const at = camera.localToWorld(local);
     f.pos.set(at.x, at.y, at.z);
+    this.world.swarm.hideKidsInstance("flyer", f.pos);
+    this.cheer.position.copy(at);
+    this.cheer.quaternion.copy(camera.quaternion);
+    // 26 % of the frame: between the top HUD and the medal below
+    this.cheer.scale.setScalar((viewH * 0.26) / 1.72);
+  }
+
+  private placeSideGardens(camera: THREE.PerspectiveCamera): void {
+    // keep the backdrop ahead of the train as it travels between stations
+    const trainZ = this.world.train.position.z;
+    for (const o of this.toy.children) {
+      if (o.userData.baseZ === undefined) o.userData.baseZ = o.position.z;
+      if (o.name === "kids-robot-sky") {
+        o.position.copy(camera.position);
+      } else if (o.userData.kind === "garden") {
+        const [sx, sy] = o.userData.screen as [number, number];
+        // only settle the groups while aiming, so they stay put during the shot
+        if (o.userData.trainZ !== trainZ || !o.userData.placed) {
+          const at = this.groundAt(camera, sx, sy);
+          const side = THREE.MathUtils.smoothstep(Math.abs(at.x), 5, 16);
+          const roll = (0.55 + 0.45 * Math.sin(at.x * 0.11 + at.z * 0.05)) * (0.6 + 0.4 * Math.cos(at.z * 0.07));
+          void side; void roll;
+          at.y = 0;
+          o.position.copy(at);
+          o.rotation.y = Math.atan2(camera.position.x - at.x, camera.position.z - at.z);
+          // keep smaller distant groups in proportion, still clearly enlarged
+          const dist = Math.max(4, camera.position.distanceTo(at));
+          o.scale.setScalar(THREE.MathUtils.clamp(dist * 0.105, 1.0, 2.4));
+          o.userData.placed = true;
+          o.userData.trainZ = trainZ;
+        }
+      } else {
+        o.position.z = (o.userData.baseZ as number) + trainZ;
+      }
+    }
   }
 
   /** Place companions using the current tee camera. */

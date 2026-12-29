@@ -1566,7 +1566,7 @@ export class GardenAdventureMode implements GameMode {
     o.rotation.set(0, 0, 0);
     o.quaternion.copy(cam.quaternion);
     o.rotateZ(-0.12);
-    const centre = point(0.68, 0.32 + bob, depth);
+    const centre = point(0.64, 0.32 + bob, depth);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(o.quaternion);
     const feet = centre.addScaledVector(up, -worldH * 0.5);
     o.position.copy(o.parent ? o.parent.worldToLocal(feet.clone()) : feet);
@@ -1629,54 +1629,59 @@ export class GardenAdventureMode implements GameMode {
     if (!this.kidsLaneArt) {
       const g = new THREE.Group();
       g.name = "kids-garden-lane-art";
-      const ivory = new THREE.MeshBasicMaterial({ color: 0xfff7cb, toneMapped: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
-      const edge = new THREE.MeshBasicMaterial({ color: 0x8a6a1e, toneMapped: false, transparent: true, opacity: 0.55, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
-      const shape = new THREE.Shape();
-      shape.moveTo(-1.5, -0.55); shape.lineTo(0, 0.35); shape.lineTo(1.5, -0.55);
-      shape.lineTo(1.5, -0.15); shape.lineTo(0, 0.75); shape.lineTo(-1.5, -0.15); shape.closePath();
+      const ivory = new THREE.MeshBasicMaterial({ color: 0xfff7cb, toneMapped: false, fog: false, transparent: true, opacity: 1, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+      const edge = new THREE.MeshBasicMaterial({ color: 0x456b2d, toneMapped: false, fog: false, transparent: true, opacity: 1, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+      const make = (pts: number[][]) => {
+        const shape = new THREE.Shape();
+        pts.forEach(([x, y], i) => { if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y); });
+        shape.closePath();
+        return new THREE.ShapeGeometry(shape);
+      };
+      const inner = make([[-1.5, -0.65], [0, 0.22], [1.5, -0.65], [1.5, -0.22], [0, 0.65], [-1.5, -0.22]]);
+      const outer = make([[-1.62, -0.84], [0, 0.08], [1.62, -0.84], [1.62, -0.15], [0, 0.79], [-1.62, -0.15]]);
       for (let i = 0; i < 3; i++) {
-        const m = new THREE.Mesh(new THREE.ShapeGeometry(shape), ivory);
-        m.rotation.x = -Math.PI / 2;
-        m.userData.chev = i;
-        m.renderOrder = 6;
-        const rim = new THREE.Mesh(m.geometry, edge);
-        rim.position.z = -0.01;
-        rim.scale.setScalar(1.16);
-        rim.renderOrder = 5;
-        m.add(rim);
-        g.add(m);
+        const o = new THREE.Group();
+        o.userData.chev = i;
+        const rim = new THREE.Mesh(outer, edge);
+        rim.renderOrder = 20;
+        const m = new THREE.Mesh(inner, ivory);
+        m.position.z = 0.01;
+        m.renderOrder = 21;
+        o.add(rim, m);
+        o.traverse((c) => { c.raycast = () => {}; });
+        g.add(o);
       }
       this.scene.add(g);
       this.kidsLaneArt = g;
     }
     const g = this.kidsLaneArt;
-    g.visible = true;
-    const cz = this.camera.position.z;
+    g.visible = this.phase === "ready" || this.phase === "flight";
+    const cam = this.camera;
+    cam.updateMatrixWorld();
+    const lead = this.kidsLead;
+    const target = lead ? lead.group.position.clone().project(cam) : new THREE.Vector3(0, 0, 0);
+    const tx = lead ? THREE.MathUtils.clamp((target.x + 1) / 2, 0.3, 0.7) : 0.5;
     for (const o of g.children) {
-      if (o.userData.chev !== undefined) {
-        const i = o.userData.chev as number;
-        // R15: three solid cream chevrons, 4 % H, at screen y 70, 60 and 51 %
-        const want = [0.70, 0.60, 0.51][i];
-        const cam = this.camera;
-        cam.updateMatrixWorld();
-        let z = cz - 8 - i * 4;
-        for (let k = 0; k < 14; k++) {
-          const sy = (1 - new THREE.Vector3(roadX(z), groundY(roadX(z), z), z).project(cam).y) / 2;
-          const sy2 = (1 - new THREE.Vector3(roadX(z - 0.5), groundY(roadX(z - 0.5), z - 0.5), z - 0.5).project(cam).y) / 2;
-          const slope = (sy2 - sy) / -0.5;
-          if (Math.abs(slope) < 1e-4) break;
-          z += THREE.MathUtils.clamp((want - sy) / slope, -12, 12);
-        }
-        const x = roadX(z);
-        o.position.set(x, groundY(x, z) + 0.06, z);
-        o.rotation.set(-Math.PI / 2, 0, 0);
-        // 4 % of the frame height, measured on screen
-        const depth = Math.max(1, -new THREE.Vector3(x, groundY(x, z), z).applyMatrix4(cam.matrixWorldInverse).z);
-        const perMetre = 1 / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth);
-        o.scale.setScalar(THREE.MathUtils.clamp(0.04 / (1.3 * perMetre), 0.05, 6));
-        o.visible = z < cz - 3;
-      }
+      const i = o.userData.chev as number;
+      // R15: three solid cream chevrons, 4 % H, at screen y 70, 60 and 51 %, from the ball to the zombie
+      const sy = [0.70, 0.60, 0.525][i];
+      const ball = this.kidsBallScreen(cam);
+      const t = (0.80 - sy) / 0.30;
+      const sx = ball + (tx - ball) * THREE.MathUtils.clamp(t, 0, 1);
+      const depth = 8 + i * 3;
+      const viewH = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth;
+      o.position.copy(cam.localToWorld(new THREE.Vector3((sx * 2 - 1) * viewH * cam.aspect / 2, (1 - sy * 2) * viewH / 2, -depth)));
+      o.quaternion.copy(cam.quaternion);
+      o.scale.set(viewH * 0.04 / 1.3 * 1.0, viewH * 0.04 / 1.63, 1);
+      o.visible = true;
     }
+  }
+
+  private kidsBallScreen(cam: THREE.PerspectiveCamera): number {
+    const ball = this.scene.getObjectByName("kids-white-ball");
+    if (!ball) return 0.48;
+    const p = ball.getWorldPosition(new THREE.Vector3()).project(cam);
+    return THREE.MathUtils.clamp((p.x + 1) / 2, 0.3, 0.7);
   }
 
   private buildKidsProps(): void {

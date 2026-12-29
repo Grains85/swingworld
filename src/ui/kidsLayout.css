@@ -1297,3 +1297,6 @@ body.kph-celebrating #kph .kph-goal { opacity: 0; transition: opacity .15s; }
 #kph .kph-burst.clean.robots .kph-medal svg { width: 24vh; height: 24vh; }
 #kph .kph-burst.clean.robots .kph-burst-word { top: 18vh; }
 #kph .kph-burst.clean.robots .kph-rays::before { left: -27vh; top: -27vh; width: 54vh; height: 54vh; }
+
+/* R15 Robotfältet: the chest bullseye itself is the one clear target */
+body[data-mode="robotfaltet"] #kph .kph-ring { opacity: 0; }

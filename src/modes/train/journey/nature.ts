@@ -180,7 +180,7 @@ function dressGround(mat: THREE.MeshStandardMaterial): void {
             vec3 grass = vec3(0.078, 0.342, 0.018) * (0.8 + 0.25 * clamp(lum, 0.0, 1.0));
             vec3 lane = vec3(0.156, 0.479, 0.042) * (0.8 + 0.25 * clamp(lum, 0.0, 1.0));
             // R15: two calm wide mowing bands across the lawn, #79BE48 and #94D458
-            float band = smoothstep(-0.25, 0.25, sin(vAt.z * 0.16));
+            float band = smoothstep(-0.06, 0.06, sin(vAt.z * 0.30 + 1.2));
             vec3 calm = mix(vec3(0.1912, 0.5149, 0.0648), vec3(0.2961, 0.6584, 0.0976), band);
             diffuseColor.rgb = calm;
           }
@@ -192,9 +192,10 @@ function dressGround(mat: THREE.MeshStandardMaterial): void {
           vec2 nb = (gNr.xy * 2.0 - 1.0) * 1.15 * (1.0 - 0.6 * smoothstep(20.0, 90.0, length(vViewPosition)));
           normal = normalize(normal + (viewMatrix * vec4(nb.x, 0.0, -nb.y, 0.0)).xyz);
         }`)
+      .replace("#include <opaque_fragment>", "if (uKidsGarden > 0.5) {\n  float kBand = smoothstep(-0.06, 0.06, sin(vAt.z * 0.30 + 1.2));\n  outgoingLight = mix(vec3(0.1912, 0.5149, 0.0648), vec3(0.2961, 0.6584, 0.0976), kBand) * vec3(1.0, 0.99, 0.91);\n  outgoingLight *= 0.94 + 0.06 * clamp((vAt.y + 2.0) / 6.0, 0.0, 1.0);\n}\n#include <opaque_fragment>")
       .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(0.55, 1.0, gAo);\nreflectedLight.directSpecular *= 0.5;");
   };
-  mat.customProgramCacheKey = () => "journey-ground-1";
+  mat.customProgramCacheKey = () => "journey-ground-r15";
 }
 
 /**

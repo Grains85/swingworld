@@ -226,7 +226,7 @@ class KidsPlayHud {
     if (good && (garden || robots)) {
       burst.classList.add("clean");
       burst.style.left = Math.round(W * 0.5) + "px";
-      burst.style.top = Math.round(H * (garden ? 0.43 : 0.56)) + "px";
+      burst.style.top = Math.round(H * (garden ? 0.43 : 0.62)) + "px";
       this.ringHiddenUntil = performance.now() + 1900;
       // R15: the instruction pill steps aside during the celebration
       document.body.classList.add("kph-celebrating");

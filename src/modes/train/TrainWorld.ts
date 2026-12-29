@@ -180,9 +180,10 @@ export class TrainWorld {
     this.steamClock += dt;
     if (this.steamClock >= 0.14) {
       this.steamClock = 0;
+      // kids Robotfältet: no steam clouds in front of the celebrating robot
       for (const sx of [-0.98, 0.98]) {
         const exhaustWorld = new THREE.Vector3(sx, 2.48, 0.9).applyMatrix4(this.train.matrixWorld);
-        this.fx.emitSteam(exhaustWorld, 0xdff0ff, 1);
+        if (!this.swarm.kidsLayout) this.fx.emitSteam(exhaustWorld, 0xdff0ff, 1);
       }
     }
     for (const form of this.forms)
