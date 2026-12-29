@@ -133,9 +133,24 @@ export function region2GroundY(x: number, z: number): number {
   const crag = (ridgeNoise - 0.25) * (34.0 * smoothstep(26, 85, absX) + 42.0 * smoothstep(305, 450, nz) + 28.0 * smoothstep(38, 140, z));
 
   let y = floorY + innerCliff + outerPeaks + northBackdrop + southBackdrop + Math.max(0, crag);
-  // Crisp stepped quarry excavation benches on mid canyon walls (32 < absX < 92)
-  if (absX > 32 && absX < 94 && z < 42 && z > -335) {
-    y = Math.round(y / 5.0) * 5.0;
+  // 6 overlapping sculptural crystal mountain masses across 3 depth layers (replaces uniform staircase bowl!)
+  const r2Peaks: Array<[number, number, number, number, number]> = [
+    [-115, -45, 72, 90, 58],   // West Quarry Massif
+    [125, -80, 82, 95, 64],    // East Sunlit Ridge
+    [-140, -210, 92, 110, 82], // NW Resonance Peak
+    [135, -240, 88, 105, 78],  // NE Dam Crag
+    [-190, -410, 155, 160, 138], // Far NW Snow Spire
+    [160, -430, 165, 160, 146],  // Far NE Glacier Massif
+  ];
+  let peakBoost = 0;
+  for (const [px, pz, rx, rz, ph] of r2Peaks) {
+    const d = Math.hypot((x - px) / rx, (z - pz) / rz);
+    if (d < 1.35) { const w = 1 - smoothstep(0.10, 1.32, d); peakBoost = Math.max(peakBoost, w * w * ph); }
+  }
+  y += peakBoost * 0.55;
+  // Subtle broken quarry ledges ONLY on Place 1 west/east walls (never long regular staircases!)
+  if (absX > 42 && absX < 74 && z < 10 && z > -86 && ridgeNoise > 0.42) {
+    y = Math.round(y / 4.0) * 4.0;
   }
   return Math.max(2.0, y);
 }
@@ -299,9 +314,9 @@ function buildPlace3CrystalDamAndVault(vol: VoxelVolume): void {
   vol.fillMasonryBox(-11, 16.5, -300, 11, 18.0, -289, PAL_SLATE, 8);
 
   // 4. Overhead sunlit stone cavern arches & Colossal 68m Turquoise Crystal Spire soaring behind the Vault!
-  buildCavernArch(vol, -102, 54, 58, 7);
-  buildCavernArch(vol, -152, 58, 66, 8);
-  buildCavernArch(vol, -214, 56, 62, 7);
+  buildCavernArch(vol, -104, 52, 52, 6);
+  buildCavernArch(vol, -162, 68, 72, 9);
+  buildCavernArch(vol, -224, 58, 56, 6);
   buildCrystalSpire(vol, 0, 16, -326, 9.5, 68, 0.02, 0.0, PAL_CYAN_CRYSTAL);
   buildCrystalSpire(vol, -18, 16, -320, 5.5, 44, -0.18, 0.04, PAL_AMETHYST);
   buildCrystalSpire(vol, 18, 16, -320, 5.5, 46, 0.18, 0.04, PAL_AMETHYST);
@@ -343,7 +358,7 @@ function buildInnerGorgeTerrain(): VoxelChunkData[] {
         } else {
           hex = PAL_SLATE[Math.floor(hash3i(x, gy, z, 47) * PAL_SLATE.length)];
         }
-        vol.setCellHex(x, gy, z, hex, CHUNK_MAT_OPAQUE, 7, 3);
+        vol.setCellHex(x, gy, z, hex, CHUNK_MAT_OPAQUE, 4, 2);
       }
 
       if (isLagoon) {
