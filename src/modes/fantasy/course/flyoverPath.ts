@@ -216,8 +216,8 @@ function chooseFinishingView(g: FlyGround, ball: { x: number; z: number }, obsta
   if (total < 35) return null;
   const f = g as unknown as Partial<CourseField>;
   const radius = f.hole?.greenRadius ?? 14;
-  const distance = Math.min(total * 0.72, Math.max(44, Math.min(48, radius * 1.7 + 18)));
-  const height = Math.max(19, Math.min(23, distance * 0.46));
+  const distance = Math.min(total * 0.72, Math.max(34, Math.min(38, radius * 1.7 + 8)));
+  const height = Math.max(17, Math.min(20, distance * 0.5));
   let bx = from.x - pinX, bz = from.z - pinZ;
   const sPin = alongOf(g, pinX, pinZ);
   const S = g.samples;
@@ -618,6 +618,29 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
   const pin: V3 = [g.pinPos[0], g.sampleHeight(g.pinPos[0], g.pinPos[1]) + 2.65, g.pinPos[1]];
   const routed = routeAroundTall(cruiseRoute(g, ball), obstacles);
   const route = routed.route;
+  // Doglegs: drift up to 10 m towards the outside of the bend through the middle of the hole,
+  // so the turn reads as a turn instead of a straight run at the flag.
+  {
+    const pinX = g.pinPos[0], pinZ = g.pinPos[1];
+    const cx = pinX - ball.x, cz = pinZ - ball.z;
+    const cl = Math.hypot(cx, cz) || 1;
+    let bend = 0, bendSide = 0;
+    for (const q of route) {
+      const side = ((q.x - ball.x) * cz - (q.z - ball.z) * cx) / cl;
+      if (Math.abs(side) > Math.abs(bend)) { bend = side; bendSide = Math.sign(side); }
+    }
+    if (Math.abs(bend) > 18 && route.length > 2) {
+      const cumR = polyLength(route);
+      const totalR = cumR[cumR.length - 1] || 1;
+      const nx = cz / cl, nz = -cx / cl;
+      for (let i = 1; i < route.length; i++) {
+        const u = cumR[i] / totalR;
+        const w = Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
+        const shift = bendSide * 10 * w * w;
+        route[i] = { x: route[i].x + nx * shift, z: route[i].z + nz * shift };
+      }
+    }
+  }
   const S0: P3 = { x: start.px, y: start.py, z: start.pz };
 
   // forward direction of the hole at the ball

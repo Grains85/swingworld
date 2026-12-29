@@ -136,4 +136,8 @@ export const GOLF_HUD_POLISH_CSS = [
 "body.fg-golf .fg-comment{border-radius:10px;font-size:20px;font-weight:800;}",
 "body.fg-golf .fg-menu-btn{width:auto;padding:0 12px;gap:7px;font-size:16px;font-weight:800;}",
 "body.fg-golf .fg-menu-btn svg{width:22px;height:22px;}",
+"body.fg-golf:not(.fg-golf-debug) .fg-renderer-badge,body.fg-golf:not(.fg-golf-debug) [data-fg-quick-style]{display:none!important;}",
+"body.fg-golf .fg-player-chip .fg-p-dist{font-size:34px;}",
+"body.fg-golf .fg-player-chip{min-height:64px;}",
+"body.fg-golf.fg-golf-kids .fg-aim-btn,body.fg-golf.fg-golf-kids .fg-aim-arrow{width:84px;height:84px;}",
 ]).join("\n");
