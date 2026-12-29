@@ -44,3 +44,7 @@ When merging clicks and kids work in `CrystalFrontMode`, `GardenAdventureMode`, 
 ## Open questions for the owner
 - Should Garden Adventure and Zombie Garden also use the cartoon zombies? They keep the current model for now.
 - Are the free Fab assets downloaded?
+
+## Asset inventory in progress
+
+Run `node scripts/audit-assets.mjs` to check the file list against `docs/asset-register.json`. The initial scan found 745 public files, 37 Unreal content roots in string literals and the ProTee connector. A negative check with an extra WebP failed as expected. The `--release` check currently fails with 742 entries missing source, licence or evidence. The inventory includes metadata files. Unreal roots still need mapping to specific packs and account evidence. The SDK notice identifies the DLL source. Written redistribution permission, map rights review and visible elevation credit remain outstanding.
