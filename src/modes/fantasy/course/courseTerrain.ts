@@ -971,7 +971,7 @@ export class CourseField {
         const dropSlope = Math.min(0, (this.hole.greenElevation - this.hole.teeElevation) / Math.max(90, this.hole.distanceM));
         const slopeTerm = dropSlope < -0.025 ? Math.max(-0.34, dropSlope * 2.4) : 0.03;
         const cap = this.hole.teeElevation - 0.35 + ahead * slopeTerm;
-        const startFade = smoothstep(2.2, 6.5, ahead);
+        const startFade = this.teeRise > 0 ? smoothstep(9.5, 15.0, ahead) : smoothstep(2.2, 6.5, ahead);
         if (h > cap) h = lerp(h, cap, startFade * (1 - smoothstep(14 + ahead * 0.12, 30 + ahead * 0.2, aside)) * (1 - smoothstep(70, 120, ahead)));
       }
     }
@@ -1008,7 +1008,7 @@ export class CourseField {
     const padOut = this.teeRise > 0 ? 13.5 : (isAutumnRidge ? 7.6 : 10.5);
     if (teeD < padOut + 0.5) {
       const aheadT = teeDx * Math.sin(this.teeHeading) - teeDz * Math.cos(this.teeHeading);
-      const bDownhillTee = this.teeRise > 0 || (this.hole.teeElevation > this.hole.greenElevation + 5);
+      const bDownhillTee = this.teeRise === 0 && (this.hole.teeElevation > this.hole.greenElevation + 5);
       // Slope the front lip of elevated/downhill tee pads down past +2.4m so the tee never hides the landing area!
       const frontCut = (bDownhillTee && aheadT > 2.2) ? (1 - smoothstep(2.2, 6.0, aheadT)) : 1;
       const teeBlend = (1 - smoothstep(padIn, padOut, teeD)) * frontCut;
