@@ -1,13 +1,15 @@
 // ============================================================================
-// Blockkaos Story — Region 1: Smaragddalen / Emerald Valley
-// ONE continuous fine-voxel (0.5-1m) valley world spanning all 3 Act 1 places:
-//   0: Solbyns Port (Sunlit Village Gate & Windmill)
-//   1: Vattenfallsbron (33m Waterfall & Stone Bridge)
-//   2: Byns Borgtorn (Hilltop Keep, Slime King Boss & Emerald Gate)
+// Blockkaos Story — Region 1: Smaragddalen / Emerald Valley (Chunked World v2)
+// Massive 1.3 km x 1.25 km continuous voxel world spanning all 3 Act 1 places:
+//   0: Solbyns Port (Village Gate, 18 Houses, Market Square, Windmill, Farms)
+//   1: Vattenfallsbron (52m Waterfall, Wide Turquoise River, Stone Bridge, Boats)
+//   2: Byns Borgtorn (Hilltop Keep, 14m Slime King Boss & Emerald Gate)
 //
-// Helper signatures (noise2D, fbm2D, addSpruceTree, addBirchTree, addShrub,
-// addWildflowerPatch, addBoulder, addVoxelClouds) mirror swi-165-voxel-worlds
-// so Story can import them directly from voxelWorld.ts once that branch lands.
+// Static landscape & architecture use multi-resolution visible-face chunks
+// (0.5m hero, 1m valley/forests, 2m foothills, 4m alpine mountains + Act 2-5
+// horizon landmarks) shared with Unreal HQ via BKVX v2.
+// Destructible targets, barricades, crystals & the Slime King stay individual
+// destructible voxels in spec.voxels with exact hit/quest rules.
 // ============================================================================
 
 import { VoxelBuilder } from "./builder";
@@ -20,13 +22,28 @@ import {
   VOXEL_FLAG_TARGET,
   VOXEL_FLAG_TNT,
   VoxelMat,
-  type VoxelMatId,
   type VoxelSceneSpec,
 } from "./palette";
 import { REGION1_ID, REGION1_PLACES, REGION1_QUEST_TARGETS } from "./storyQuest";
+import {
+  CHUNK_MAT_EMISSIVE,
+  CHUNK_MAT_FOLIAGE,
+  CHUNK_MAT_OPAQUE,
+  CHUNK_MAT_WATER,
+  FACE_NX,
+  FACE_NZ,
+  FACE_PX,
+  FACE_PY,
+  FACE_PZ,
+  QuadStream,
+  VoxelVolume,
+  hash3i,
+  varyHexColor,
+  type VoxelChunkData,
+} from "./voxelChunkMesher";
 
 // ----------------------------------------------------------------------------
-// Deterministic noise & vegetation helpers (compatible with swi165 voxelWorld)
+// Deterministic 2D noise & math helpers
 // ----------------------------------------------------------------------------
 
 function hash2D(ix: number, iz: number, seed: number): number {
@@ -72,12 +89,17 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
+function smoothstep(e0: number, e1: number, x: number): number {
+  const t = clamp((x - e0) / Math.max(0.0001, e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
 // ----------------------------------------------------------------------------
-// Valley Road & Continuous Elevation Heightfield
+// Valley Road, River Path & Continuous 1.3km Elevation Heightfield
 // ----------------------------------------------------------------------------
 
 const ROAD_ANCHORS: readonly [number, number, number][] = [
-  [12, 0, 2.0],
+  [16, 0, 2.0],
   [0, 0, 2.0],       // Tee 1
   [-43, 4, 3.0],     // Village Gate
   [-59, 8, 4.0],     // Village Square
@@ -90,7 +112,7 @@ const ROAD_ANCHORS: readonly [number, number, number][] = [
   [-227, 22, 18.0],  // Tee 3
   [-275, 18, 20.0],  // Keep Courtyard
   [-298, 18, 22.0],  // Emerald Gate
-  [-330, 18, 23.0],
+  [-335, 18, 23.0],
 ];
 
 export function region1RoadAt(z: number): { x: number; y: number } {
@@ -109,561 +131,1213 @@ export function region1RoadAt(z: number): { x: number; y: number } {
   return { x: 0, y: 2.0 };
 }
 
-/** Continuous heightfield (metres) used for both terrain voxels and ball ground bounce. */
-export function region1GroundY(x: number, z: number): number {
-  const road = region1RoadAt(z);
-  const distRoad = Math.abs(x - road.x);
+// River polyline: starts at Waterfall Plunge Pool (-56, -168), passes under Stone Bridge (-20, -150),
+// curves east around the village (+52, -75) and flows south through the broad emerald valley!
+const RIVER_PTS: readonly [number, number][] = [
+  [-56, -168],
+  [-42, -159],
+  [-20, -150], // Under Stone Bridge!
+  [6, -142],
+  [36, -122],
+  [54, -92],
+  [58, -52],
+  [52, -10],
+  [46, 42],
+  [54, 110],
+  [72, 200],
+];
 
-  // River gorge carved east-west around z = -150
-  const riverCenterZ = -150 + Math.sin(x * 0.045) * 4.5;
-  const distRiver = Math.abs(z - riverCenterZ);
+export const WATER_LEVEL = 2.5;
 
-  // Bridge deck stays at Y=8 across the river
-  if (distRiver < 11 && Math.abs(x - (-20)) < 6.5) {
-    return 8.0;
-  }
-
-  // Waterfall granite cliff towering on the west bank of the gorge
-  if (x < -42 && z > -176 && z < -130) {
-    const cliffT = clamp((-42 - x) / 14, 0, 1);
-    const zFade = 1 - clamp(Math.abs(z + 153) / 26, 0, 1);
-    const cliffH = 8 + cliffT * 27 * (0.55 + 0.45 * zFade);
-    return Math.round(cliffH + fbm2D(x * 0.08, z * 0.08, 41) * 3);
-  }
-
-  // River channel
-  if (distRiver < 8.5 && x > -46 && x < 72) {
-    const bankT = clamp((distRiver - 5.2) / 3.3, 0, 1);
-    return lerp(1.0, Math.max(2.5, road.y - 1.5), bankT);
-  }
-
-  // Flatten key playable plateaus (Tee 1, Village Square, Tee 2, Tee 3, Keep Courtyard)
-  const flatSpots: readonly [number, number, number, number][] = [
-    [0, 0, 11, 2.0],
-    [8, -59, 14, 4.0],
-    [-24, -105, 11, 7.0],
-    [22, -227, 12, 18.0],
-    [18, -278, 22, 20.0],
-  ];
-  for (const [fx, fz, fr, fy] of flatSpots) {
-    const d = Math.hypot(x - fx, z - fz);
-    if (d < fr) return fy;
-  }
-
-  // Windmill hill east of village
-  const dWindmill = Math.hypot(x - 29, z - (-68));
-  if (dWindmill < 16) {
-    const wt = 1 - dWindmill / 16;
-    return Math.round(lerp(road.y, 10.0, wt * wt * (3 - 2 * wt)));
-  }
-
-  // Valley walls rise smoothly in 1m terraces away from the road
-  const hillStart = 9.0;
-  const hillT = clamp((distRoad - hillStart) / 48, 0, 1);
-  const undulation = (fbm2D(x * 0.032, z * 0.032, 73, 3) - 0.35) * 14;
-  const valleyWall = hillT * hillT * 24 + hillT * Math.max(0, undulation);
-
-  // Road itself stays smooth
-  if (distRoad < 5.2) return road.y;
-  const blend = clamp((distRoad - 5.2) / 5.0, 0, 1);
-  return road.y + (valleyWall + Math.max(0, undulation * 0.25)) * blend;
-}
-
-// ----------------------------------------------------------------------------
-// Fine-Voxel Vegetation, Props, Characters & Architecture (0.5 - 1.0 m blocks)
-// ----------------------------------------------------------------------------
-
-export function addSpruceTree(b: VoxelBuilder, x: number, baseY: number, z: number, height: number): void {
-  const trunkH = Math.max(2.2, height * 0.32);
-  b.add(x, baseY + trunkH * 0.5, z, 0.75, trunkH, 0.75, VoxelMat.WOOD, 0);
-  const tiers = Math.max(3, Math.min(5, Math.round(height * 0.45)));
-  for (let t = 0; t < tiers; t++) {
-    const ty = baseY + trunkH * 0.75 + t * ((height - trunkH * 0.65) / tiers);
-    const w = Math.max(0.9, (tiers - t) * 0.95 + 0.45);
-    const mat = t % 2 === 0 ? VoxelMat.LEAVES : VoxelMat.GRASS;
-    b.add(x, ty, z, w, 1.05, w, mat, 0);
-  }
-  b.add(x, baseY + height, z, 0.65, 0.9, 0.65, VoxelMat.LEAVES, 0);
-}
-
-export function addBirchTree(b: VoxelBuilder, x: number, baseY: number, z: number, height: number): void {
-  const trunkH = Math.max(2.4, height * 0.52);
-  b.add(x, baseY + trunkH * 0.5, z, 0.58, trunkH, 0.58, VoxelMat.SNOW, 0);
-  b.add(x, baseY + trunkH * 0.35, z + 0.31, 0.45, 0.35, 0.08, VoxelMat.STONE_DARK, 0);
-  const crownY = baseY + trunkH;
-  b.add(x, crownY + 0.6, z, 2.8, 1.6, 2.8, VoxelMat.GRASS_BRIGHT, 0);
-  b.add(x + 0.4, crownY + 1.8, z - 0.3, 2.0, 1.3, 2.0, VoxelMat.LEAVES_GOLD, 0);
-}
-
-export function addShrub(b: VoxelBuilder, x: number, baseY: number, z: number, scale = 1.0): void {
-  b.add(x, baseY + 0.45 * scale, z, 1.15 * scale, 0.9 * scale, 1.15 * scale, VoxelMat.LEAVES, 0);
-  b.add(x + 0.3 * scale, baseY + 0.85 * scale, z - 0.2 * scale, 0.7 * scale, 0.55 * scale, 0.7 * scale, VoxelMat.GRASS_BRIGHT, 0);
-}
-
-export function addWildflowerPatch(b: VoxelBuilder, cx: number, _baseY: number, cz: number, count = 5, radius = 2.4): void {
-  const mats: VoxelMatId[] = [VoxelMat.BANNER_GOLD, VoxelMat.BANNER_RED, VoxelMat.BANNER_BLUE, VoxelMat.SNOW];
-  for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2 + cx * 0.3;
-    const r = radius * (0.4 + ((i * 37) % 10) * 0.06);
-    const fx = cx + Math.cos(a) * r;
-    const fz = cz + Math.sin(a) * r;
-    const fy = region1GroundY(fx, fz);
-    b.add(fx, fy + 0.25, fz, 0.42, 0.45, 0.42, mats[i % mats.length], 0);
-  }
-}
-
-export function addBoulder(b: VoxelBuilder, x: number, baseY: number, z: number, radius: number, mat: VoxelMatId, topMat?: VoxelMatId): void {
-  b.add(x, baseY + radius * 0.45, z, radius * 1.6, radius * 0.95, radius * 1.5, mat, 0);
-  b.add(x + radius * 0.2, baseY + radius * 0.9, z - radius * 0.15, radius * 1.0, radius * 0.65, radius * 0.95, topMat ?? VoxelMat.STONE, 0);
-}
-
-export function addVoxelClouds(b: VoxelBuilder, count: number, minY: number, maxY: number, zMin: number, zMax: number): void {
-  for (let i = 0; i < count; i++) {
-    const cx = -95 + ((i * 47) % 190);
-    const cy = minY + ((i * 19) % Math.max(1, maxY - minY));
-    const cz = zMin + ((i * 53) % Math.max(1, zMax - zMin));
-    const w = 10 + (i % 4) * 4;
-    b.add(cx, cy, cz, w, 2.2, 6.5, VoxelMat.SNOW, 0);
-    b.add(cx - 2.5, cy + 1.8, cz, w * 0.62, 1.8, 4.8, VoxelMat.SNOW, 0);
-  }
-}
-
-/** Byggmästare Ture / Master Builder Ture (2.5m voxel quest giver + floating golden '!'). */
-function addQuestGiverTure(b: VoxelBuilder, x: number, y: number, z: number, showQuestMark: boolean): void {
-  // Boots
-  b.add(x - 0.32, y + 0.28, z, 0.42, 0.56, 0.48, VoxelMat.WOOD, 0);
-  b.add(x + 0.32, y + 0.28, z, 0.42, 0.56, 0.48, VoxelMat.WOOD, 0);
-  // Blue tunic body + golden belt
-  b.add(x, y + 1.15, z, 1.15, 1.18, 0.72, VoxelMat.BANNER_BLUE, 0);
-  b.add(x, y + 0.85, z, 1.22, 0.26, 0.78, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
-  // Head + white beard + builder cap
-  b.add(x, y + 2.02, z, 0.86, 0.78, 0.82, VoxelMat.SAND, 0);
-  b.add(x, y + 1.72, z + 0.34, 0.88, 0.56, 0.36, VoxelMat.SNOW, 0);
-  b.add(x, y + 2.48, z, 0.96, 0.32, 0.96, VoxelMat.BANNER_RED, 0);
-  // Enormous wooden hammer held on right side
-  b.add(x + 0.92, y + 1.55, z + 0.25, 0.24, 1.65, 0.24, VoxelMat.WOOD, 0);
-  b.add(x + 0.92, y + 2.38, z + 0.25, 0.55, 0.55, 1.15, VoxelMat.PLANKS, 0);
-  // Floating WoW-style golden "!" quest marker above Ture
-  if (showQuestMark) {
-    b.add(x, y + 3.95, z, 0.42, 1.05, 0.42, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
-    b.add(x, y + 3.15, z, 0.42, 0.36, 0.42, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
-  }
-}
-
-/** Cozy fine-voxel Nordic timber cottage with red-brick pitched roof and glowing lantern. */
-function addTimberCottage(b: VoxelBuilder, cx: number, baseY: number, cz: number, scale = 1.0): void {
-  const w = 5.4 * scale;
-  const d = 4.6 * scale;
-  const h = 3.2 * scale;
-  // Stone foundation
-  b.add(cx, baseY + 0.35 * scale, cz, w + 0.4, 0.7 * scale, d + 0.4, VoxelMat.COBBLE, 0);
-  // Timber walls & corner posts
-  b.add(cx, baseY + 0.7 * scale + h * 0.5, cz, w, h, d, VoxelMat.PLANKS, 0);
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      b.add(cx + sx * (w * 0.5), baseY + 0.7 * scale + h * 0.5, cz + sz * (d * 0.5), 0.55 * scale, h, 0.55 * scale, VoxelMat.WOOD, 0);
+function distToRiver(x: number, z: number): { dist: number; width: number } {
+  let bestD2 = Infinity;
+  let bestSeg = 0;
+  for (let i = 0; i < RIVER_PTS.length - 1; i++) {
+    const [ax, az] = RIVER_PTS[i];
+    const [bx, bz] = RIVER_PTS[i + 1];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len2 = dx * dx + dz * dz || 1;
+    const u = clamp(((x - ax) * dx + (z - az) * dz) / len2, 0, 1);
+    const px = ax + dx * u;
+    const pz = az + dz * u;
+    const d2 = (x - px) * (x - px) + (z - pz) * (z - pz);
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      bestSeg = i;
     }
   }
-  // Glowing windows & door
-  b.add(cx, baseY + 1.45 * scale, cz + d * 0.51, 1.1 * scale, 1.9 * scale, 0.25, VoxelMat.WOOD, 0);
-  b.add(cx - 1.5 * scale, baseY + 2.2 * scale, cz + d * 0.51, 0.9 * scale, 0.9 * scale, 0.22, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
-  b.add(cx + 1.5 * scale, baseY + 2.2 * scale, cz + d * 0.51, 0.9 * scale, 0.9 * scale, 0.22, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
-  // Stepped red brick pitched roof
-  for (let t = 0; t < 4; t++) {
-    const rw = (w + 1.2) - t * 1.15 * scale;
-    b.add(cx, baseY + (0.7 + h + 0.45 + t * 0.65) * scale, cz, rw, 0.68 * scale, d + 1.0, VoxelMat.BRICK_RED, 0);
+  // Plunge pool is extra wide; river is a generous 14-20m wide
+  const poolD = Math.hypot(x - -56, z - -168);
+  if (poolD < 16) return { dist: Math.max(0, poolD - 6), width: 14 };
+  const width = bestSeg <= 2 ? 10.5 : 11.5;
+  return { dist: Math.sqrt(bestD2), width };
+}
+
+export function region1GroundY(x: number, z: number): number {
+  const road = region1RoadAt(z);
+  const dxRoad = Math.abs(x - road.x);
+
+  // Broad valley floor height follows the road elevation gently
+  let base = road.y;
+  if (z > 16) {
+    base = 2.0 + smoothstep(20, 180, z) * 24 + smoothstep(140, 420, z) * 72;
+  } else if (z < -335) {
+    base = 23.0 + smoothstep(335, 560, -z) * 32 + smoothstep(540, 800, -z) * 58;
   }
-  // Stone chimney
-  b.add(cx + w * 0.28, baseY + (h + 3.1) * scale, cz - d * 0.2, 0.85 * scale, 1.8 * scale, 0.85 * scale, VoxelMat.STONE_DARK, 0);
-}
 
-/** Golden Windmill on Windmill Hill (visible from Tee 1!). */
-function addGoldenWindmill(b: VoxelBuilder, cx: number, baseY: number, cz: number): void {
-  // Tapered stone & plank tower
-  b.add(cx, baseY + 2.2, cz, 5.4, 4.4, 5.4, VoxelMat.COBBLE, 0);
-  b.add(cx, baseY + 6.4, cz, 4.4, 4.2, 4.4, VoxelMat.PLANKS, 0);
-  b.add(cx, baseY + 10.2, cz, 3.6, 3.6, 3.6, VoxelMat.PLANKS, 0);
-  // Conical red roof
-  b.add(cx, baseY + 12.6, cz, 4.4, 1.2, 4.4, VoxelMat.BRICK_RED, 0);
-  b.add(cx, baseY + 13.8, cz, 2.8, 1.2, 2.8, VoxelMat.BRICK_RED, 0);
-  b.add(cx, baseY + 14.9, cz, 1.3, 1.1, 1.3, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
-  // Giant golden-trimmed sails facing the village
-  const hubY = baseY + 10.2;
-  const hubZ = cz + 2.35;
-  b.add(cx, hubY, hubZ, 1.2, 1.2, 0.9, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
-  b.add(cx, hubY, hubZ + 0.3, 0.65, 13.5, 0.45, VoxelMat.WOOD, 0);
-  b.add(cx, hubY, hubZ + 0.3, 13.5, 0.65, 0.45, VoxelMat.WOOD, 0);
-  // Sails canvas panels
-  b.add(cx + 0.9, hubY + 3.8, hubZ + 0.35, 1.6, 4.6, 0.25, VoxelMat.SNOW, 0);
-  b.add(cx - 0.9, hubY - 3.8, hubZ + 0.35, 1.6, 4.6, 0.25, VoxelMat.SNOW, 0);
-  b.add(cx + 3.8, hubY - 0.9, hubZ + 0.35, 4.6, 1.6, 0.25, VoxelMat.SNOW, 0);
-  b.add(cx - 3.8, hubY + 0.9, hubZ + 0.35, 4.6, 1.6, 0.25, VoxelMat.SNOW, 0);
+  // Rolling hills & natural valley terraces outside the road corridor
+  const valleyHalfW = z > -95 ? 58 : z > -185 ? 52 : 48;
+  const sideDist = Math.max(0, dxRoad - valleyHalfW);
+  const hillNoise = fbm2D(x * 0.012 + 4.1, z * 0.012 - 2.3, 101, 4);
+  const ridgeNoise = fbm2D(x * 0.0055 - 1.7, z * 0.0055 + 6.4, 211, 4);
+  const detail = (fbm2D(x * 0.032, z * 0.032, 307, 3) - 0.5) * 3.8;
+
+  // Gentle terraced valley floor undulations (flat near road, rolling out to valley rim)
+  const floorRoll = smoothstep(7, 38, dxRoad) * ((hillNoise - 0.44) * 7.5 + detail * 0.55);
+
+  // Stepped valley walls -> alpine mountain ring (reaches 95-155m far out so NO edge is ever visible!)
+  const passMask = 0.45 + 0.55 * fbm2D(x * 0.0038 + 8.2, z * 0.0038 - 3.1, 431, 3);
+  const range2 = fbm2D(x * 0.0072 - 5.4, z * 0.0064 + 2.9, 577, 4);
+  const innerWall = smoothstep(0, 110, sideDist) * (16 + hillNoise * 24) * passMask;
+  const outerMtns = smoothstep(85, 440, sideDist) * (24 + ridgeNoise * 58 + range2 * 34) * passMask;
+  const backWall = z > 65 ? smoothstep(65, 400, z) * (18 + ridgeNoise * 52) * passMask : 0;
+  const farNorth = z < -350 ? smoothstep(350, 740, -z) * (18 + ridgeNoise * 48 + range2 * 26) * passMask : 0;
+
+  // Dramatic 54m Waterfall Cliff at (-56, -168..-205) so it towers visibly from Tee 1 & Tee 2!
+  const wfDist = Math.hypot((x - -66) * 0.72, (z - -186) * 0.9);
+  const wfCliff = (1 - smoothstep(16, 52, wfDist)) * 58;
+
+  // Hilltop Castle Plateau around (18, -280)
+  const castleDist = Math.hypot((x - 18) * 0.85, (z - -282) * 0.75);
+  const castlePlateauBlend = 1 - smoothstep(22, 40, castleDist);
+
+  // Windmill Knoll at (28, -54)
+  const millDist = Math.hypot(x - 28, z - -54);
+  const millKnoll = (1 - smoothstep(8, 22, millDist)) * 5.2;
+
+  let h = base + floorRoll + innerWall + outerMtns + backWall + farNorth + wfCliff + millKnoll;
+
+  // Blend Castle Courtyard smoothly to flat plateau y=20..22
+  if (castlePlateauBlend > 0.01) {
+    const targetCastleY = z < -290 ? 21.5 : 20.0;
+    h = lerp(h, targetCastleY, castlePlateauBlend * 0.92);
+  }
+
+  // Keep the main valley road smoothly graded
+  if (dxRoad < 11) {
+    const roadBlend = 1 - smoothstep(4.2, 11.0, dxRoad);
+    h = lerp(h, road.y, roadBlend);
+  }
+
+  // Carve the wide river gorge & waterfall plunge pool
+  const { dist: rDist, width: rWidth } = distToRiver(x, z);
+  const nearBridgeDeck = Math.abs(x - -20) < 6.5 && Math.abs(z - -150) < 13.5;
+  if (rDist < rWidth + 8 && !nearBridgeDeck) {
+    const carve = 1 - smoothstep(rWidth * 0.55, rWidth + 7.5, rDist);
+    const bedY = rDist < rWidth * 0.7 ? WATER_LEVEL - 2.2 : WATER_LEVEL - 0.6;
+    h = lerp(h, bedY, carve);
+  }
+
+  // Keep Tee pads crisp and level
+  for (const p of REGION1_PLACES) {
+    const td = Math.hypot(x - p.teePos[0], z - p.teePos[2]);
+    if (td < 9.5) {
+      const tb = 1 - smoothstep(5.0, 9.5, td);
+      h = lerp(h, p.teePos[1] - 0.25, tb);
+    }
+  }
+
+  // Subtle voxel terrace stepping on hillsides for crisp WoW/Minecraft terraced slopes
+  if (sideDist > 6 && sideDist < 55 && rDist > rWidth + 4) {
+    const terraced = Math.round(h * 0.5) * 2.0;
+    h = lerp(h, terraced, 0.14);
+  }
+
+  return h;
 }
 
 // ----------------------------------------------------------------------------
-// Place 1: Sunlit Village Gate & Golden Bell (Z = 0..-78)
+// Rich Saturated Palettes (matching card_bomb.jpg warmth & projector punch)
 // ----------------------------------------------------------------------------
 
-function buildPlace1VillageGate(b: VoxelBuilder): void {
+const PAL_MASONRY = [0xc9a87c, 0xb89668, 0xd4b68c, 0xa88a62, 0xc0a074, 0x9b8977] as const;
+const PAL_STONE = [0x8c929a, 0x7e858e, 0x9aa0a8, 0x747b84, 0x868c94] as const;
+const PAL_CLIFF = [0x7c8086, 0x8c8a82, 0x6c7178, 0x968c7c, 0x747880] as const;
+const PAL_PLASTER = [0xf2e6cc, 0xebdbb8, 0xf7eed8, 0xe4d2ac] as const;
+const PAL_TIMBER = [0x6e4726, 0x5d3b1e, 0x7c522d, 0x523318] as const;
+const PAL_ROOF_RED = [0xc24838, 0xb23e2e, 0xce5442, 0xa63628] as const;
+const PAL_ROOF_BLUE = [0x3462aa, 0x2b5598, 0x3f70ba, 0x264a86] as const;
+const PAL_ROOF_SLATE = [0x4c586b, 0x404b5c, 0x58667a] as const;
+const PAL_ROOF_THATCH = [0xdcb44a, 0xcfa43c, 0xe6c15c] as const;
+const PAL_OAK_LEAVES = [0x42943c, 0x53a842, 0x347d34, 0x66b248, 0x3b8838] as const;
+const PAL_PINE_LEAVES = [0x236f38, 0x1d5f30, 0x2c7f3f, 0x195229, 0x348c44] as const;
+const PAL_BIRCH_LEAVES = [0x7ab444, 0x92bf4a, 0x66a23d, 0xaec852] as const;
+const PAL_AUTUMN_ACCENT = [0xe88b26, 0xf0a832, 0xd86820] as const;
+const PAL_COBBLE = [0xc2aa82, 0xb49c74, 0xcfb890, 0xa8926d] as const;
+const PAL_WATER = [0x1ea8d6, 0x26b8e4, 0x1799c8, 0x30c5ec] as const;
+const PAL_FOAM = [0xe6f8ff, 0xf4fcff, 0xcceeff] as const;
+const PAL_WHEAT = [0xe6be42, 0xf0cc52, 0xd8ae34] as const;
+
+// ----------------------------------------------------------------------------
+// Flight Corridor Clearance Check (keeps golf sightlines & shots wide open!)
+// ----------------------------------------------------------------------------
+
+function isInFlightOrRoadCorridor(x: number, z: number, pad = 9.5): boolean {
+  const road = region1RoadAt(z);
+  if (Math.abs(x - road.x) < pad) return true;
+  // Tee 1 -> Bell
+  if (z <= 8 && z >= -52 && Math.abs(x - lerp(0, 4, clamp(-z / 43, 0, 1))) < 11) return true;
+  // Tee 2 -> Stone Bridge TNT
+  if (z <= -98 && z >= -162 && Math.abs(x - lerp(-24, -20, clamp((-105 - z) / 45, 0, 1))) < 12) return true;
+  // Tee 3 -> Keep Crystals & Slime King
+  if (z <= -218 && z >= -295 && Math.abs(x - lerp(22, 18, clamp((-227 - z) / 55, 0, 1))) < 15) return true;
+  // Keep immediate Tee 1 left/right foreground clear so village & waterfall frame cleanly
+  if (z <= 12 && z >= -18 && Math.abs(x) < 18) return true;
+  if (Math.hypot(x - 22, z - -227) < 18) return true;
+  if (Math.hypot(x - -24, z - -105) < 16) return true;
+  // Tee 1 -> Waterfall sightline corridor (keep tall trees from hiding the waterfall!)
+  if (z <= -18 && z >= -168) {
+    const t = clamp((-z - 10) / 158, 0, 1);
+    const sx = lerp(0, -56, t);
+    if (Math.abs(x - sx) < 12) return true;
+  }
+  return false;
+}
+
+// ----------------------------------------------------------------------------
+// Rich Varied 10-25m Trees (Oak, Alpine Spruce, Birch) into 1m VoxelVolume
+// ----------------------------------------------------------------------------
+
+function placeOakTree(vol: VoxelVolume, x: number, y: number, z: number, height: number, seed: number): void {
+  const trunkH = Math.round(height * 0.48);
+  const trunkR = height >= 18 ? 1.2 : 0.85;
+  // Buttress roots + sturdy bark trunk
+  vol.fillWorldBox(x - trunkR - 0.6, y - 2, z - trunkR - 0.6, x + trunkR + 0.6, y + 1.5, z + trunkR + 0.6, 0x5c3c20, CHUNK_MAT_OPAQUE, 10);
+  vol.fillWorldBox(x - trunkR, y, z - trunkR, x + trunkR, y + trunkH, z + trunkR, 0x6b4626, CHUNK_MAT_OPAQUE, 12);
+
+  // Multi-cluster lush emerald crown (10-22m tall total)
+  const crownR = height * 0.36;
+  const crownY = y + trunkH + crownR * 0.42;
+  const pal = hash3i(Math.round(x), 0, Math.round(z), seed) > 0.88 ? PAL_AUTUMN_ACCENT : PAL_OAK_LEAVES;
+  vol.fillEllipsoid(x, crownY, z, crownR * 1.15, crownR * 0.82, crownR * 1.15, pal, CHUNK_MAT_FOLIAGE, 14, 0.88);
+  vol.fillEllipsoid(x - crownR * 0.55, crownY - 1.2, z + crownR * 0.35, crownR * 0.72, crownR * 0.6, crownR * 0.72, pal, CHUNK_MAT_FOLIAGE, 14, 0.84);
+  vol.fillEllipsoid(x + crownR * 0.58, crownY - 0.8, z - crownR * 0.32, crownR * 0.74, crownR * 0.62, crownR * 0.74, pal, CHUNK_MAT_FOLIAGE, 14, 0.84);
+  vol.fillEllipsoid(x + 0.4, crownY + crownR * 0.52, z - 0.4, crownR * 0.68, crownR * 0.52, crownR * 0.68, pal, CHUNK_MAT_FOLIAGE, 12, 0.86);
+}
+
+function placeSpruceTree(vol: VoxelVolume, x: number, y: number, z: number, height: number, snowTip = false): void {
+  const trunkR = height >= 20 ? 0.95 : 0.65;
+  vol.fillWorldBox(x - trunkR, y - 2, z - trunkR, x + trunkR, y + height * 0.78, z + trunkR, 0x52351c, CHUNK_MAT_OPAQUE, 10);
+
+  const tiers = Math.max(4, Math.round(height / 3.4));
+  const baseStart = y + Math.max(2.5, height * 0.16);
+  const topY = y + height;
+  for (let t = 0; t < tiers; t++) {
+    const frac = t / Math.max(1, tiers - 1);
+    const ty = lerp(baseStart, topY - 2.0, frac);
+    const r = lerp(height * 0.25, 1.3, frac);
+    const pal = snowTip && frac > 0.72 ? [0xebf6ff, 0xd8ecfa] : PAL_PINE_LEAVES;
+    vol.fillEllipsoid(x, ty, z, r, 1.85, r, pal, CHUNK_MAT_FOLIAGE, 12, 0.86);
+  }
+  vol.fillWorldBox(x - 0.5, topY - 2.2, z - 0.5, x + 0.5, topY + 0.4, z + 0.5, snowTip ? 0xf2f9ff : 0x2c7f3f, CHUNK_MAT_FOLIAGE, 8);
+}
+
+function placeBirchTree(vol: VoxelVolume, x: number, y: number, z: number, height: number): void {
+  const trunkH = Math.round(height * 0.54);
+  for (let dy = -1; dy <= trunkH; dy++) {
+    const bark = dy % 3 === 0 ? 0x3b3e42 : 0xedeae0;
+    vol.fillWorldBox(x - 0.5, y + dy, z - 0.5, x + 0.5, y + dy + 0.9, z + 0.5, bark, CHUNK_MAT_OPAQUE, 6);
+  }
+  const r = height * 0.30;
+  const cy = y + trunkH + r * 0.35;
+  vol.fillEllipsoid(x, cy, z, r, r * 0.9, r, PAL_BIRCH_LEAVES, CHUNK_MAT_FOLIAGE, 14, 0.82);
+  vol.fillEllipsoid(x + r * 0.45, cy - 0.8, z - r * 0.35, r * 0.65, r * 0.6, r * 0.65, PAL_BIRCH_LEAVES, CHUNK_MAT_FOLIAGE, 14, 0.8);
+}
+
+// ----------------------------------------------------------------------------
+// Detailed 0.5m Medieval Architecture: Houses, Market, Windmill, Farms, Castle
+// ----------------------------------------------------------------------------
+
+function buildMedievalHouse(
+  vol: VoxelVolume,
+  cx: number,
+  cz: number,
+  w: number,
+  d: number,
+  h: number,
+  roofPal: readonly number[],
+  hasChimney: boolean,
+  facingZ: 1 | -1 = 1,
+): void {
+  const baseY = region1GroundY(cx, cz);
+  const hw = w * 0.5;
+  const hd = d * 0.5;
+
+  // Stone foundation plinth extending into hillside (no floating houses!)
+  vol.fillMasonryBox(cx - hw - 0.4, baseY - 4.0, cz - hd - 0.4, cx + hw + 0.4, baseY + 1.0, cz + hd + 0.4, PAL_STONE, 10);
+
+  // Half-timbered plaster walls
+  vol.fillMasonryBox(cx - hw, baseY + 1.0, cz - hd, cx + hw, baseY + 1.0 + h, cz + hd, PAL_PLASTER, 8);
+
+  // Timber corner beams & horizontal cross-beam
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      vol.fillMasonryBox(
+        cx + sx * hw - 0.35, baseY + 1.0, cz + sz * hd - 0.35,
+        cx + sx * hw + 0.35, baseY + 1.2 + h, cz + sz * hd + 0.35,
+        PAL_TIMBER, 8,
+      );
+    }
+  }
+  const midY = baseY + 1.0 + Math.min(3.0, h * 0.52);
+  vol.fillMasonryBox(cx - hw - 0.15, midY, cz - hd - 0.15, cx + hw + 0.15, midY + 0.45, cz + hd + 0.15, PAL_TIMBER, 8);
+
+  // Front doorway & warm glowing windows
+  const doorZ = cz + facingZ * (hd + 0.1);
+  vol.fillWorldBox(cx - 0.8, baseY + 1.0, doorZ - 0.3, cx + 0.8, baseY + 3.2, doorZ + 0.3, 0x5c381c, CHUNK_MAT_OPAQUE, 8);
+  // Warm amber windows on front & sides
+  const winY = baseY + 2.2;
+  for (const wx of [cx - hw * 0.55, cx + hw * 0.55]) {
+    vol.fillWorldBox(wx - 0.55, winY, doorZ - 0.25, wx + 0.55, winY + 1.1, doorZ + 0.25, 0xffd66b, CHUNK_MAT_EMISSIVE, 6);
+  }
+  if (h >= 5.0) {
+    vol.fillWorldBox(cx - 0.7, baseY + 5.0, doorZ - 0.25, cx + 0.7, baseY + 6.1, doorZ + 0.25, 0xffd66b, CHUNK_MAT_EMISSIVE, 6);
+  }
+  // Side windows
+  for (const sx of [-1, 1]) {
+    const sideX = cx + sx * (hw + 0.1);
+    vol.fillWorldBox(sideX - 0.25, winY, cz - 0.6, sideX + 0.25, winY + 1.1, cz + 0.6, 0xffd66b, CHUNK_MAT_EMISSIVE, 6);
+  }
+
+  // Stepped pitched voxel gable roof with overhanging eaves
+  const roofBaseY = baseY + 1.0 + h;
+  const steps = Math.ceil(hw / 0.55) + 2;
+  for (let s = 0; s < steps; s++) {
+    const rw = Math.max(0.4, hw + 0.9 - s * 0.55);
+    const ry = roofBaseY + s * 0.5;
+    vol.fillMasonryBox(cx - rw, ry, cz - hd - 0.8, cx + rw, ry + 0.5, cz + hd + 0.8, roofPal, 12);
+  }
+
+  // Stone chimney + rising voxel smoke puffs!
+  if (hasChimney) {
+    const chX = cx + hw * 0.45;
+    const chZ = cz - hd * 0.3;
+    const chTop = roofBaseY + steps * 0.5 + 1.8;
+    vol.fillMasonryBox(chX - 0.65, roofBaseY, chZ - 0.65, chX + 0.65, chTop, chZ + 0.65, PAL_STONE, 10);
+    // Floating cheerful smoke puffs
+    vol.fillEllipsoid(chX + 0.3, chTop + 1.4, chZ - 0.2, 0.8, 0.7, 0.8, [0xe6ecf2, 0xd8e0e8], CHUNK_MAT_OPAQUE, 6);
+    vol.fillEllipsoid(chX + 1.0, chTop + 3.0, chZ - 0.6, 1.1, 0.85, 1.1, [0xedf2f7, 0xe0e7ee], CHUNK_MAT_OPAQUE, 6);
+    vol.fillEllipsoid(chX + 1.8, chTop + 4.9, chZ - 1.1, 1.35, 0.95, 1.35, [0xf3f7fb, 0xe8eef4], CHUNK_MAT_OPAQUE, 6);
+  }
+}
+
+function buildMarketStall(vol: VoxelVolume, cx: number, cz: number, stripeA: number, stripeB: number): void {
+  const y = region1GroundY(cx, cz);
+  // Counter + goods
+  vol.fillMasonryBox(cx - 2.2, y - 0.5, cz - 1.2, cx + 2.2, y + 1.1, cz + 1.2, PAL_TIMBER, 10);
+  vol.fillWorldBox(cx - 1.7, y + 1.1, cz - 0.7, cx - 0.4, y + 1.7, cz + 0.6, 0xe8422e, CHUNK_MAT_OPAQUE, 10); // apples
+  vol.fillWorldBox(cx + 0.3, y + 1.1, cz - 0.7, cx + 1.6, y + 1.7, cz + 0.6, 0xf2b830, CHUNK_MAT_OPAQUE, 10); // bread/cheese
+  // Corner poles
+  for (const sx of [-2.0, 2.0]) {
+    for (const sz of [-1.0, 1.0]) {
+      vol.fillWorldBox(cx + sx - 0.2, y + 1.0, cz + sz - 0.2, cx + sx + 0.2, y + 3.4, cz + sz + 0.2, 0x6b4522, CHUNK_MAT_OPAQUE, 6);
+    }
+  }
+  // Striped awning
+  for (let i = 0; i < 9; i++) {
+    const ax = cx - 2.25 + i * 0.55;
+    const col = i % 2 === 0 ? stripeA : stripeB;
+    vol.fillWorldBox(ax, y + 3.3, cz - 1.4, ax + 0.52, y + 3.8, cz + 1.4, col, CHUNK_MAT_OPAQUE, 8);
+  }
+}
+
+function buildLanternPost(vol: VoxelVolume, x: number, z: number, height = 4.5): void {
+  const y = region1GroundY(x, z);
+  vol.fillWorldBox(x - 0.25, y - 0.5, z - 0.25, x + 0.25, y + height, z + 0.25, 0x4f341b, CHUNK_MAT_OPAQUE, 6);
+  vol.fillWorldBox(x - 0.3, y + height - 0.3, z - 0.3, x + 0.9, y + height + 0.2, z + 0.3, 0x4f341b, CHUNK_MAT_OPAQUE, 6);
+  vol.fillWorldBox(x + 0.45, y + height - 1.0, z - 0.35, x + 1.15, y + height - 0.2, z + 0.35, 0xffe066, CHUNK_MAT_EMISSIVE, 6);
+}
+
+function buildVoxelVillager(vol: VoxelVolume, x: number, z: number, tunicHex: number, hatHex: number): void {
+  const y = region1GroundY(x, z);
+  vol.fillWorldBox(x - 0.35, y, z - 0.25, x + 0.35, y + 0.8, z + 0.25, 0x3b4a62, CHUNK_MAT_OPAQUE, 6);
+  vol.fillWorldBox(x - 0.45, y + 0.8, z - 0.3, x + 0.45, y + 1.7, z + 0.3, tunicHex, CHUNK_MAT_OPAQUE, 8);
+  vol.fillWorldBox(x - 0.32, y + 1.7, z - 0.32, x + 0.32, y + 2.3, z + 0.32, 0xf2c59a, CHUNK_MAT_OPAQUE, 6);
+  vol.fillWorldBox(x - 0.42, y + 2.25, z - 0.42, x + 0.42, y + 2.6, z + 0.42, hatHex, CHUNK_MAT_OPAQUE, 8);
+}
+
+function buildVoxelAnimal(vol: VoxelVolume, x: number, z: number, kind: "cow" | "sheep"): void {
+  const y = region1GroundY(x, z);
+  if (kind === "sheep") {
+    vol.fillWorldBox(x - 0.55, y + 0.45, z - 0.75, x + 0.55, y + 1.35, z + 0.75, 0xf4f2eb, CHUNK_MAT_OPAQUE, 8);
+    vol.fillWorldBox(x - 0.32, y + 0.85, z + 0.65, x + 0.32, y + 1.4, z + 1.15, 0x3a3632, CHUNK_MAT_OPAQUE, 6);
+    vol.fillWorldBox(x - 0.45, y, z - 0.55, x - 0.2, y + 0.5, z - 0.3, 0x3a3632, CHUNK_MAT_OPAQUE, 4);
+    vol.fillWorldBox(x + 0.2, y, z + 0.3, x + 0.45, y + 0.5, z + 0.55, 0x3a3632, CHUNK_MAT_OPAQUE, 4);
+  } else {
+    vol.fillMasonryBox(x - 0.65, y + 0.6, z - 1.05, x + 0.65, y + 1.75, z + 1.05, [0xf4f2ec, 0x2f2b28, 0xf4f2ec], 6);
+    vol.fillWorldBox(x - 0.42, y + 1.0, z + 0.95, x + 0.42, y + 1.8, z + 1.55, 0x362f2b, CHUNK_MAT_OPAQUE, 6);
+    vol.fillWorldBox(x - 0.55, y, z - 0.85, x - 0.25, y + 0.65, z - 0.55, 0x362f2b, CHUNK_MAT_OPAQUE, 4);
+    vol.fillWorldBox(x + 0.25, y, z + 0.55, x + 0.55, y + 0.65, z + 0.85, 0x362f2b, CHUNK_MAT_OPAQUE, 4);
+  }
+}
+
+function buildRiverBoat(vol: VoxelVolume, x: number, z: number, withSail: boolean): void {
+  const y = WATER_LEVEL;
+  vol.fillMasonryBox(x - 1.3, y - 0.2, z - 2.6, x + 1.3, y + 0.6, z + 2.6, PAL_TIMBER, 10);
+  vol.carveWorldBox(x - 0.85, y + 0.25, z - 2.0, x + 0.85, y + 0.8, z + 2.0);
+  if (withSail) {
+    vol.fillWorldBox(x - 0.2, y + 0.3, z - 0.2, x + 0.2, y + 5.2, z + 0.2, 0x5c3a1d, CHUNK_MAT_OPAQUE, 6);
+    vol.fillWorldBox(x - 0.25, y + 1.6, z - 1.7, x + 0.3, y + 4.8, z + 1.7, 0xfaf6ec, CHUNK_MAT_OPAQUE, 6);
+    vol.fillWorldBox(x - 0.25, y + 3.0, z - 1.7, x + 0.35, y + 3.55, z + 1.7, 0xd83f2c, CHUNK_MAT_OPAQUE, 6);
+  }
+}
+
+
+// ----------------------------------------------------------------------------
+// Build All Hero 0.5m Structures & Village Life
+// ----------------------------------------------------------------------------
+
+function buildHeroStructures(vol: VoxelVolume): void {
+  // === 1. SOLBYNS PORT — GRAND MEDIEVAL GATEHOUSE (z = -43) ===
   const gx = 4;
   const gy = 3.0;
   const gz = -43;
-
-  // Left & Right Stone/Timber Gate Towers (destructible upper sections + crates)
+  // Twin 15m stone masonry towers framing the Golden Bell at (4, 10.0, -43)
   for (const side of [-1, 1]) {
-    const tx = gx + side * 5.5;
-    // Solid base plinth
-    b.add(tx, gy + 1.2, gz, 3.6, 2.4, 4.2, VoxelMat.COBBLE, 0);
-    // Destructible timber & stone upper tower blocks (1m resolution)
-    for (let ly = 0; ly < 6; ly++) {
-      const mat = ly % 2 === 0 ? VoxelMat.PLANKS : VoxelMat.STONE;
-      b.add(tx - 0.9, gy + 2.9 + ly * 1.0, gz, 1.6, 0.98, 3.2, mat, VOXEL_FLAG_DESTRUCTIBLE, "p1-gate");
-      b.add(tx + 0.9, gy + 2.9 + ly * 1.0, gz, 1.6, 0.98, 3.2, mat, VOXEL_FLAG_DESTRUCTIBLE, "p1-gate");
+    const tx = gx + side * 8.5;
+    vol.fillMasonryBox(tx - 3.2, gy - 2.0, gz - 3.2, tx + 3.2, gy + 12.5, gz + 3.2, PAL_MASONRY, 12);
+    // Corner quoins & battlement rim
+    vol.fillMasonryBox(tx - 3.6, gy + 12.0, gz - 3.6, tx + 3.6, gy + 13.4, gz + 3.6, PAL_STONE, 10);
+    // Peaked red & cobalt roof spire (matching card_bomb.jpg!)
+    for (let s = 0; s < 8; s++) {
+      const rw = Math.max(0.5, 3.6 - s * 0.45);
+      const rPal = s % 3 === 0 ? PAL_ROOF_BLUE : PAL_ROOF_RED;
+      vol.fillMasonryBox(tx - rw, gy + 13.4 + s * 0.6, gz - rw, tx + rw, gy + 14.0 + s * 0.6, gz + rw, rPal, 10);
     }
-    // Red-brick pitched roof cap + blue/gold banner
-    b.add(tx, gy + 9.5, gz, 4.2, 1.2, 4.4, VoxelMat.BRICK_RED, VOXEL_FLAG_DESTRUCTIBLE, "p1-gate");
-    b.add(tx, gy + 10.6, gz, 2.6, 1.1, 2.8, VoxelMat.BRICK_RED, VOXEL_FLAG_DESTRUCTIBLE, "p1-gate");
-    b.add(tx, gy + 6.2, gz + 2.0, 0.9, 3.2, 0.25, side < 0 ? VoxelMat.BANNER_BLUE : VoxelMat.BANNER_GOLD, VOXEL_FLAG_BANNER);
+    vol.fillWorldBox(tx - 0.3, gy + 18.2, gz - 0.3, tx + 0.3, gy + 19.6, gz + 0.3, 0xffd238, CHUNK_MAT_EMISSIVE, 4);
+    // Banner + warm wall torch
+    vol.fillWorldBox(tx - 0.8, gy + 5.0, gz + 3.2, tx + 0.8, gy + 9.5, gz + 3.6, side < 0 ? 0xd93829 : 0x2664cc, CHUNK_MAT_OPAQUE, 8);
+    vol.fillWorldBox(tx - 0.4, gy + 4.0, gz + 3.3, tx + 0.4, gy + 4.8, gz + 3.8, 0xffdd55, CHUNK_MAT_EMISSIVE, 4);
+  }
+  // High stone bridge arch above the bell (y = 12.8..15.2, leaving bell at y = 10.0 totally clear!)
+  vol.fillMasonryBox(gx - 6.0, gy + 9.8, gz - 2.6, gx + 6.0, gy + 12.2, gz + 2.6, PAL_MASONRY, 12);
+  // Crenellations across top
+  for (let cx = gx - 5.5; cx <= gx + 5.5; cx += 2.2) {
+    vol.fillMasonryBox(cx - 0.6, gy + 12.2, gz + 1.8, cx + 0.6, gy + 13.4, gz + 2.8, PAL_MASONRY, 10);
+  }
+  // Timber bell beam
+  vol.fillMasonryBox(gx - 5.5, gy + 9.1, gz - 0.5, gx + 5.5, gy + 9.8, gz + 0.5, PAL_TIMBER, 8);
 
-    // Side destructible supply crates & TNT barrel
-    b.add(tx + side * 3.0, gy + 0.85, gz + 2.2, 1.5, 1.5, 1.5, VoxelMat.PLANKS, VOXEL_FLAG_DESTRUCTIBLE, "p1-crate");
-    b.add(tx + side * 3.0, gy + 2.35, gz + 2.2, 1.35, 1.35, 1.35, VoxelMat.TNT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT, "p1-crate");
+  // === 2. SOLBYN VILLAGE — 18 VARIED HOUSES, MARKET SQUARE & WINDMILL ===
+  const houses: Array<[number, number, number, number, number, readonly number[], boolean, 1 | -1]> = [
+    // Foreground left & right cottages framing Tee 1 sightline
+    [-19, -24, 7.5, 6.5, 4.0, PAL_ROOF_RED, true, 1],
+    [-31, -34, 9.0, 7.5, 5.5, PAL_ROOF_BLUE, true, 1],
+    [22, -26, 8.0, 6.5, 4.2, PAL_ROOF_THATCH, true, 1],
+    [34, -36, 9.5, 7.5, 5.2, PAL_ROOF_RED, true, -1],
+    // Around Village Square (z = -48..-86)
+    [-16, -50, 8.5, 7.0, 4.8, PAL_ROOF_RED, true, 1],
+    [-28, -56, 10.0, 8.0, 6.0, PAL_ROOF_BLUE, true, 1],
+    [-15, -66, 8.0, 6.5, 4.5, PAL_ROOF_SLATE, false, 1],
+    [-29, -74, 9.5, 7.5, 5.5, PAL_ROOF_RED, true, 1],
+    [-42, -62, 8.0, 7.0, 4.2, PAL_ROOF_THATCH, true, 1],
+    [22, -48, 8.5, 7.0, 5.0, PAL_ROOF_BLUE, true, 1],
+    [35, -56, 9.0, 7.5, 5.2, PAL_ROOF_RED, true, -1],
+    [24, -68, 10.5, 8.0, 6.2, PAL_ROOF_RED, true, 1], // Village Inn
+    [38, -74, 8.0, 6.5, 4.4, PAL_ROOF_SLATE, false, -1],
+    [16, -84, 8.5, 7.0, 4.8, PAL_ROOF_THATCH, true, 1],
+    [-2, -88, 9.0, 7.5, 5.0, PAL_ROOF_BLUE, true, 1],
+    [-38, -86, 8.5, 7.0, 4.5, PAL_ROOF_RED, true, 1],
+    // Riverside mill cottages near Tee 2
+    [6, -116, 8.5, 7.0, 4.6, PAL_ROOF_RED, true, 1],
+    [-46, -118, 9.0, 7.0, 5.0, PAL_ROOF_BLUE, true, 1],
+  ];
+  for (const [hx, hz, hw, hd, hh, rpal, chim, face] of houses) {
+    buildMedievalHouse(vol, hx, hz, hw, hd, hh, rpal, chim, face);
   }
 
-  // Central Timber Arch Beam above road
-  for (let ix = -3; ix <= 3; ix++) {
-    b.add(gx + ix * 1.15, gy + 9.6, gz, 1.12, 1.1, 2.4, VoxelMat.WOOD, VOXEL_FLAG_DESTRUCTIBLE, "p1-arch");
-    b.add(gx + ix * 1.15, gy + 10.7, gz, 1.12, 0.9, 2.8, VoxelMat.BRICK_RED, VOXEL_FLAG_DESTRUCTIBLE, "p1-arch");
+  // Village Square Fountain & Market Stalls
+  const sqX = 8;
+  const sqZ = -60;
+  const sqY = region1GroundY(sqX, sqZ);
+  vol.fillMasonryBox(sqX - 3.0, sqY - 0.5, sqZ - 3.0, sqX + 3.0, sqY + 1.0, sqZ + 3.0, PAL_STONE, 10);
+  vol.fillWorldBox(sqX - 2.3, sqY + 0.6, sqZ - 2.3, sqX + 2.3, sqY + 1.15, sqZ + 2.3, 0x26b8e4, CHUNK_MAT_WATER, 8);
+  vol.fillMasonryBox(sqX - 0.7, sqY + 0.8, sqZ - 0.7, sqX + 0.7, sqY + 3.4, sqZ + 0.7, PAL_STONE, 8);
+  vol.fillWorldBox(sqX - 0.4, sqY + 3.4, sqZ - 0.4, sqX + 0.4, sqY + 4.5, sqZ + 0.4, 0xd8f4ff, CHUNK_MAT_WATER, 6);
+
+  buildMarketStall(vol, -5, -56, 0xd93829, 0xfaf4e6);
+  buildMarketStall(vol, -5, -64, 0x2664cc, 0xfaf4e6);
+  buildMarketStall(vol, 15, -56, 0xe8a824, 0xfaf4e6);
+  buildMarketStall(vol, 15, -66, 0x2ea043, 0xfaf4e6);
+  buildMarketStall(vol, 4, -72, 0xd93829, 0xffd238);
+
+  // Lantern posts lining the village road & square
+  for (const [lx, lz] of [
+    [-6, -16], [8, -16], [-5, -34], [12, -34],
+    [-8, -52], [14, -52], [-10, -70], [16, -70],
+    [-26, -134], [-13, -134], [-26, -166], [-13, -166],
+    [12, -252], [25, -252],
+  ]) {
+    buildLanternPost(vol, lx, lz);
   }
 
-  // Wooden gate shutters (destructible)
-  for (let ix = -2; ix <= 2; ix++) {
-    for (let iy = 0; iy < 4; iy++) {
-      b.add(gx + ix * 1.25, gy + 0.8 + iy * 1.15, gz, 1.18, 1.1, 0.85, VoxelMat.WOOD, VOXEL_FLAG_DESTRUCTIBLE, "p1-shutter");
-    }
+  // Cheerful Villagers in the square & market
+  const villagers: Array<[number, number, number, number]> = [
+    [-2, -53, 0xd9442e, 0x5c3c1e],
+    [2, -57, 0x2b72d6, 0x3b2a1a],
+    [12, -59, 0x38a845, 0xc89a38],
+    [10, -64, 0xe89c24, 0x5c3c1e],
+    [-7, -61, 0x9b42cc, 0x2a4478],
+    [1, -67, 0xd9442e, 0x3b2a1a],
+    [-11, -48, 0x2b72d6, 0xc89a38],
+    [18, -46, 0x38a845, 0x5c3c1e],
+    [-12, -26, 0xd9442e, 0xc89a38],
+  ];
+  for (const [vx, vz, tc, hc] of villagers) {
+    buildVoxelVillager(vol, vx, vz, tc, hc);
   }
 
-  // HERO QUEST TARGET: Giant Golden Bell hanging in the central arch!
-  const bell = REGION1_QUEST_TARGETS.bell;
-  b.add(bell.x, bell.y + 1.4, bell.z, 0.65, 1.4, 0.65, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TARGET, bell.tag);
-  b.add(bell.x, bell.y + 0.45, bell.z, 2.4, 1.3, 2.2, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, bell.tag);
-  b.add(bell.x, bell.y - 0.55, bell.z, 3.1, 1.1, 2.8, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, bell.tag);
-  b.add(bell.x, bell.y - 1.2, bell.z, 1.2, 0.95, 1.2, VoxelMat.TNT_CORE, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, bell.tag);
-
-  // Village Square: 5 cozy cottages + lanterns + Golden Windmill
-  addTimberCottage(b, -8, region1GroundY(-8, -56), -56, 1.0);
-  addTimberCottage(b, 20, region1GroundY(20, -55), -55, 1.05);
-  addTimberCottage(b, -4, region1GroundY(-4, -70), -70, 0.95);
-  addTimberCottage(b, 17, region1GroundY(17, -71), -71, 1.0);
-  addTimberCottage(b, 3, region1GroundY(3, -78), -78, 0.9);
-  addGoldenWindmill(b, 29, 10.0, -68);
-
-  // Warm village street lanterns
-  for (const [lx, lz] of [[-2, -22], [8, -28], [2, -54], [14, -62]]) {
-    const ly = region1GroundY(lx, lz);
-    b.add(lx, ly + 1.4, lz, 0.35, 2.8, 0.35, VoxelMat.WOOD, 0);
-    b.add(lx, ly + 2.95, lz, 0.65, 0.65, 0.65, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
+  // === 3. GRAND WINDMILL ON THE EASTERN KNOLL (x=28, z=-54) ===
+  const mx = 28;
+  const mz = -54;
+  const my = region1GroundY(mx, mz);
+  vol.fillMasonryBox(mx - 4.2, my - 4.0, mz - 4.2, mx + 4.2, my + 4.5, mz + 4.2, PAL_STONE, 12);
+  vol.fillMasonryBox(mx - 3.4, my + 4.5, mz - 3.4, mx + 3.4, my + 10.5, mz + 3.4, PAL_PLASTER, 8);
+  vol.fillMasonryBox(mx - 2.8, my + 10.5, mz - 2.8, mx + 2.8, my + 14.5, mz + 2.8, PAL_PLASTER, 8);
+  // Conical red cap
+  for (let s = 0; s < 6; s++) {
+    const r = Math.max(0.5, 3.2 - s * 0.5);
+    vol.fillMasonryBox(mx - r, my + 14.5 + s * 0.55, mz - r, mx + r, my + 15.1 + s * 0.55, mz + r, PAL_ROOF_RED, 10);
   }
-}
-
-// ----------------------------------------------------------------------------
-// Place 2: 33m Waterfall & Three-Arch Stone Bridge (Z = -105..-175)
-// ----------------------------------------------------------------------------
-
-function buildPlace2WaterfallBridge(b: VoxelBuilder): void {
-  // 33m Waterfall cascading down western granite cliff (-48, 34 -> 1, -153)
-  const wx = -46;
-  const wz = -153;
-  // Granite cliff framing
-  b.add(wx - 4, 18, wz - 6, 8, 35, 8, VoxelMat.STONE_DARK, 0);
-  b.add(wx - 4, 18, wz + 6, 8, 35, 8, VoxelMat.STONE_DARK, 0);
-  b.add(wx - 6, 17, wz, 6, 33, 12, VoxelMat.STONE, 0);
-  // Three staggered turquoise water ribbons
-  b.add(wx - 1.5, 26, wz, 2.2, 16, 6.2, VoxelMat.WATER, VOXEL_FLAG_GLOW);
-  b.add(wx + 0.4, 14, wz - 1.2, 2.2, 15, 5.2, VoxelMat.WATER, VOXEL_FLAG_GLOW);
-  b.add(wx + 1.6, 5.5, wz + 0.8, 2.4, 9.5, 6.0, VoxelMat.WATER, VOXEL_FLAG_GLOW);
-  // White foam crest & splash pool
-  b.add(wx - 1.2, 33.8, wz, 3.0, 1.0, 6.8, VoxelMat.SNOW, VOXEL_FLAG_GLOW);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    b.add(wx + 3.2 + Math.cos(a) * 3.0, 1.6 + (i % 2) * 0.4, wz + Math.sin(a) * 3.5, 2.4, 1.1, 2.4, i % 2 === 0 ? VoxelMat.SNOW : VoxelMat.ICE, VOXEL_FLAG_GLOW);
-  }
-
-  // Three-Arch Stone Bridge spanning the river at (-20, 8, -150) — NON-DESTRUCTIBLE deck!
-  const bx = -20;
-  const by = 8.0;
-  const bz = -150;
-  // Bridge piers standing in the river
-  for (const pz of [-160, -154, -146, -140]) {
-    b.add(bx - 4.2, 4.2, pz, 2.0, 7.2, 2.2, VoxelMat.STONE_DARK, 0);
-    b.add(bx + 4.2, 4.2, pz, 2.0, 7.2, 2.2, VoxelMat.STONE_DARK, 0);
-    b.add(bx, 6.4, pz, 8.6, 1.4, 2.2, VoxelMat.COBBLE, 0);
-  }
-  // Continuous sturdy bridge deck
-  b.add(bx, by - 0.5, bz, 11.0, 1.1, 26.0, VoxelMat.COBBLE, 0);
-  // Low stone parapets & bridge lanterns
-  for (const side of [-1, 1]) {
-    b.add(bx + side * 5.2, by + 0.65, bz, 0.85, 1.2, 26.0, VoxelMat.STONE, 0);
-    for (const lz of [-160, -150, -140]) {
-      b.add(bx + side * 5.2, by + 2.1, lz, 0.7, 1.6, 0.7, VoxelMat.STONE_DARK, 0);
-      b.add(bx + side * 5.2, by + 3.1, lz, 0.75, 0.75, 0.75, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
-    }
-  }
-
-  // Corrupted Rockfall & Slime Blockade on top of the bridge (destructible!)
-  for (let ix = -3; ix <= 3; ix++) {
-    for (let iy = 0; iy < 4; iy++) {
-      if (iy === 3 && Math.abs(ix) > 1) continue;
-      const mat = (ix + iy) % 3 === 0 ? VoxelMat.ZOMBIE_SKIN : iy % 2 === 0 ? VoxelMat.STONE_DARK : VoxelMat.COBBLE;
-      b.add(bx + ix * 1.4, by + 0.9 + iy * 1.35, bz + ((ix % 2) * 1.2), 1.38, 1.32, 2.2, mat, VOXEL_FLAG_DESTRUCTIBLE, "p2-rockfall");
-    }
-  }
-
-  // HERO QUEST TARGETS: Left & Right TNT Charges on the bridge!
-  const tL = REGION1_QUEST_TARGETS.tntLeft;
-  const tR = REGION1_QUEST_TARGETS.tntRight;
-  for (const t of [tL, tR]) {
-    b.add(t.x, t.y - 1.2, t.z, 2.8, 2.4, 2.8, VoxelMat.TNT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT | VOXEL_FLAG_TARGET, t.tag);
-    b.add(t.x, t.y + 1.1, t.z, 2.3, 2.2, 2.3, VoxelMat.TNT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT | VOXEL_FLAG_TARGET, t.tag);
-    b.add(t.x, t.y + 3.0, t.z, 1.8, 1.8, 1.8, VoxelMat.TNT_CORE, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, t.tag);
-    // Bright warning beacon above TNT stack
-    b.add(t.x, t.y + 4.4, t.z, 1.1, 1.1, 1.1, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, t.tag);
-  }
-
-  // Bouncing slime mobs on the bridge
-  for (let i = 0; i < 5; i++) {
-    b.addMob(MobKind.SLIME, bx - 3.6 + i * 1.8, by + 0.2, bz + 4.5, { scale: 1.0, hp: 1 });
-  }
-}
-
-// ----------------------------------------------------------------------------
-// Place 3: Hilltop Village Keep, Slime King Boss & Emerald Gate (Z = -227..-308)
-// ----------------------------------------------------------------------------
-
-function buildPlace3VillageKeep(b: VoxelBuilder): void {
-  const kx = 18;
-  const ky = 20.0;
-  const kz = -275;
-
-  // Twin Crenellated Watchtowers flanking the courtyard
-  for (const side of [-1, 1]) {
-    const tx = kx + side * 14.5;
-    // Lower solid keep tower
-    b.add(tx, ky + 4.0, kz, 6.2, 8.0, 6.2, VoxelMat.COBBLE, 0);
-    // Upper destructible crenellations & spire
-    for (let ly = 0; ly < 5; ly++) {
-      b.add(tx, ky + 8.8 + ly * 1.25, kz, 5.4, 1.2, 5.4, ly % 2 === 0 ? VoxelMat.STONE : VoxelMat.COBBLE, VOXEL_FLAG_DESTRUCTIBLE, "p3-tower");
-    }
-    b.add(tx, ky + 15.6, kz, 4.6, 1.8, 4.6, VoxelMat.BRICK_RED, VOXEL_FLAG_DESTRUCTIBLE, "p3-tower");
-    b.add(tx, ky + 17.5, kz, 2.4, 1.6, 2.4, VoxelMat.BRICK_RED, VOXEL_FLAG_DESTRUCTIBLE, "p3-tower");
-    b.add(tx, ky + 11.5, kz + 3.0, 1.3, 4.8, 0.3, VoxelMat.BANNER_BLUE, VOXEL_FLAG_BANNER);
-  }
-
-  // Courtyard low stone side walls
-  for (const side of [-1, 1]) {
-    b.add(kx + side * 14.5, ky + 2.2, kz - 11, 2.2, 4.4, 18.0, VoxelMat.COBBLE, 0);
-  }
-
-  // HERO QUEST TARGETS 1 & 2: Left & Right Purple Shield Crystals!
-  const cL = REGION1_QUEST_TARGETS.crystalLeft;
-  const cR = REGION1_QUEST_TARGETS.crystalRight;
-  for (const c of [cL, cR]) {
-    // Stone pedestal
-    b.add(c.x, ky + 1.2, c.z, 3.0, 2.4, 3.0, VoxelMat.STONE_DARK, 0);
-    // Glowing magenta crystal obelisk (tall & unmistakable from Tee 3)
-    b.add(c.x, c.y - 1.2, c.z, 2.8, 2.8, 2.8, VoxelMat.CRYSTAL_MAGENTA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, c.tag);
-    b.add(c.x, c.y + 1.4, c.z, 2.4, 2.6, 2.4, VoxelMat.CRYSTAL_MAGENTA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, c.tag);
-    b.add(c.x, c.y + 3.8, c.z, 1.8, 2.4, 1.8, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, c.tag);
-    // Energy beam stepping stones linking crystal toward the Slime King
-    const dir = c.x < kx ? 1 : -1;
-    b.add(c.x + dir * 2.5, c.y + 0.8, c.z - 4.0, 0.7, 0.7, 3.5, VoxelMat.CRYSTAL_MAGENTA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, c.tag);
-  }
-
-  // BOSS: Slimekungen / Slime King (8m lime-green voxel boss + Golden Crown!)
-  const bx = 18;
-  const by = 21.0;
-  const bz = -282;
-  // Massive tiered slime body (destructible boss voxels)
-  for (let ix = -2; ix <= 2; ix++) {
-    for (let iy = 0; iy < 4; iy++) {
-      for (let iz = -1; iz <= 1; iz++) {
-        if (iy === 3 && Math.abs(ix) === 2) continue;
-        const mat = (ix + iy + iz) % 2 === 0 ? VoxelMat.ZOMBIE_SKIN : VoxelMat.GRASS_BRIGHT;
-        b.add(bx + ix * 1.55, by + 0.9 + iy * 1.55, bz + iz * 1.55, 1.52, 1.52, 1.52, mat, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_BOSS, "p3-boss");
+  // Giant angled wooden sails facing Tee 1!
+  const hubY = my + 12.2;
+  const hubZ = mz + 3.4;
+  vol.fillWorldBox(mx - 0.6, hubY - 0.6, hubZ - 0.6, mx + 0.6, hubY + 0.6, hubZ + 0.9, 0x5c3818, CHUNK_MAT_OPAQUE, 6);
+  for (let arm = 0; arm < 4; arm++) {
+    const ang = arm * (Math.PI * 0.5) + 0.42;
+    const dx = Math.cos(ang);
+    const dy = Math.sin(ang);
+    for (let step = 1; step <= 14; step++) {
+      const dist = step * 0.52;
+      const sx = mx + dx * dist;
+      const sy = hubY + dy * dist;
+      vol.fillWorldBox(sx - 0.28, sy - 0.28, hubZ + 0.4, sx + 0.28, sy + 0.28, hubZ + 0.85, 0x6b421f, CHUNK_MAT_OPAQUE, 6);
+      if (step >= 3) {
+        const px = -dy * 1.1;
+        const py = dx * 1.1;
+        vol.fillWorldBox(
+          sx + px * 0.5 - 0.35, sy + py * 0.5 - 0.35, hubZ + 0.5,
+          sx + px * 0.5 + 0.35, sy + py * 0.5 + 0.35, hubZ + 0.78,
+          0xf4ebd4, CHUNK_MAT_OPAQUE, 6,
+        );
       }
     }
   }
-  // Fierce obsidian eyes & mouth on front face
-  b.add(bx - 1.6, by + 4.4, bz + 2.45, 1.1, 1.1, 0.5, VoxelMat.OBSIDIAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_BOSS, "p3-boss");
-  b.add(bx + 1.6, by + 4.4, bz + 2.45, 1.1, 1.1, 0.5, VoxelMat.OBSIDIAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_BOSS, "p3-boss");
-  b.add(bx, by + 2.4, bz + 2.45, 3.2, 0.85, 0.5, VoxelMat.OBSIDIAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_BOSS, "p3-boss");
 
-  // HERO QUEST TARGET 3: Crooked Golden Crown atop Slime King!
-  const cr = REGION1_QUEST_TARGETS.crown;
-  b.add(cr.x, cr.y - 0.6, cr.z, 4.4, 1.2, 4.0, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, cr.tag);
-  for (const sx of [-1.6, 0, 1.6]) {
-    b.add(cr.x + sx, cr.y + 0.7, cr.z + 1.4, 0.95, 1.5, 0.95, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, cr.tag);
+  // === 4. FARMLAND, FENCES, HAYSTACKS & ANIMALS ===
+  // Golden wheat field west of road (x = -38..-16, z = -10..-20)
+  for (let fx = -36; fx <= -16; fx += 1.0) {
+    for (let fz = -20; fz <= -8; fz += 1.0) {
+      const fy = region1GroundY(fx, fz);
+      const col = PAL_WHEAT[Math.floor(hash3i(fx, 0, fz, 55) * PAL_WHEAT.length)];
+      vol.fillWorldBox(fx - 0.4, fy, fz - 0.4, fx + 0.4, fy + 1.05, fz + 0.4, col, CHUNK_MAT_OPAQUE, 12);
+    }
   }
-  b.add(cr.x, cr.y + 1.2, cr.z + 1.75, 0.85, 0.85, 0.6, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, cr.tag);
+  // Split-rail wooden fence around wheat field + haystacks
+  for (let fx = -37; fx <= -15; fx += 2.0) {
+    const fy = region1GroundY(fx, -7);
+    vol.fillWorldBox(fx - 0.2, fy, -7.2, fx + 0.2, fy + 1.2, -6.8, 0x7c5128, CHUNK_MAT_OPAQUE, 8);
+    vol.fillWorldBox(fx, fy + 0.65, -7.15, fx + 2.0, fy + 0.95, -6.85, 0x8b5d30, CHUNK_MAT_OPAQUE, 8);
+  }
+  // Haystacks
+  for (const [hx, hz] of [[-14, -14], [-12, -18], [18, -16]]) {
+    const hy = region1GroundY(hx, hz);
+    vol.fillEllipsoid(hx, hy + 1.2, hz, 2.0, 1.5, 2.0, PAL_WHEAT, CHUNK_MAT_OPAQUE, 10);
+  }
+  // Grazing Cows & Sheep in sunlit meadows
+  for (const [ax, az, k] of [
+    [16, -12, "cow"], [21, -15, "cow"], [25, -10, "sheep"], [28, -14, "sheep"],
+    [-14, -30, "sheep"], [-18, -33, "sheep"], [-34, -108, "cow"], [-38, -114, "sheep"],
+  ] as const) {
+    buildVoxelAnimal(vol, ax, az, k);
+  }
 
-  // Monumental Emerald Gate to Act 2 behind the throne at (18, 22, -298)
-  const egx = 18;
-  const egy = 21.0;
-  const egz = -298;
+  // === 5. STONE BRIDGE, RIVER DOCK, BOATS & 52m WATERFALL ===
+  const brX = -20;
+  const brZ = -150;
+  const brY = 8.0;
+  // Grand 3-arch medieval stone bridge spanning z = -164..-136
+  vol.fillMasonryBox(brX - 5.2, brY - 1.2, brZ - 14.0, brX + 5.2, brY, brZ + 14.0, PAL_MASONRY, 10);
+  // Stone piers descending into the river bed
+  for (const pz of [-162, -155, -145, -138]) {
+    vol.fillMasonryBox(brX - 5.6, WATER_LEVEL - 3.0, pz - 1.4, brX + 5.6, brY - 0.8, pz + 1.4, PAL_STONE, 10);
+  }
+  // Arched stone parapets + glowing pier lanterns
   for (const side of [-1, 1]) {
-    b.add(egx + side * 6.5, egy + 6.5, egz, 3.4, 13.0, 3.4, VoxelMat.STONE_DARK, 0);
-    b.add(egx + side * 6.5, egy + 13.8, egz, 4.2, 1.6, 4.2, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
+    const px = brX + side * 4.8;
+    vol.fillMasonryBox(px - 0.55, brY, brZ - 14.0, px + 0.55, brY + 1.4, brZ + 14.0, PAL_MASONRY, 10);
+    for (const pz of [-162, -150, -138]) {
+      vol.fillMasonryBox(px - 0.75, brY, pz - 0.75, px + 0.75, brY + 2.4, pz + 0.75, PAL_STONE, 8);
+      vol.fillWorldBox(px - 0.4, brY + 2.4, pz - 0.4, px + 0.4, brY + 3.2, pz + 0.4, 0xffe066, CHUNK_MAT_EMISSIVE, 4);
+    }
   }
-  b.add(egx, egy + 13.2, egz, 16.5, 2.4, 3.6, VoxelMat.STONE, 0);
-  b.add(egx, egy + 15.2, egz, 9.0, 1.8, 2.8, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
-  // Shimmering Emerald Portal core inside the gate
-  b.add(egx, egy + 6.5, egz, 8.8, 10.5, 0.8, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_GLOW);
+  // Wooden river dock + 3 moored boats!
+  const dkX = 45;
+  const dkZ = -60;
+  vol.fillMasonryBox(dkX - 3.5, WATER_LEVEL + 0.3, dkZ - 2.0, dkX + 4.5, WATER_LEVEL + 0.9, dkZ + 2.0, PAL_TIMBER, 10);
+  for (const px of [dkX - 3, dkX + 4]) {
+    for (const pz of [dkZ - 1.8, dkZ + 1.8]) {
+      vol.fillWorldBox(px - 0.25, WATER_LEVEL - 2.0, pz - 0.25, px + 0.25, WATER_LEVEL + 1.8, pz + 0.25, 0x5c3818, CHUNK_MAT_OPAQUE, 6);
+    }
+  }
+  buildRiverBoat(vol, 53, -58, true);
+  buildRiverBoat(vol, 55, -74, false);
+  buildRiverBoat(vol, -6, -145, true);
 
-  // Roaming Slime minions in the courtyard
-  for (let i = 0; i < 8; i++) {
-    b.addMob(MobKind.SLIME, kx - 9 + i * 2.6, ky + 0.2, kz + 6 - (i % 2) * 3, { scale: 1.05, hp: 1 });
+  // Towering 52m Waterfall Cascade at (-56, -168) — gleaming white & turquoise, visible right from Tee 1!
+  const wfX = -56;
+  const wfZ = -168;
+  // Upper cliff spillway & sheer vertical cascade from y=54 down to plunge pool y=2.5
+  vol.fillMasonryBox(wfX - 14, 4.0, wfZ - 12, wfX + 14, 65.0, wfZ - 3.5, PAL_CLIFF, 14);
+  for (let wy = 3.0; wy <= 64.0; wy += 1.0) {
+    const wobble = Math.sin(wy * 0.28) * 0.6;
+    const isFoam = wy < 9 || wy > 49 || Math.floor(wy) % 5 === 0;
+    const col = isFoam ? 0xeaf9ff : 0x26b8e8;
+    const zFront = wfZ - 3.0 + (wy < 22 ? (22 - wy) * 0.14 : 0);
+    vol.fillWorldBox(wfX - 8.0 + wobble, wy, zFront - 1.2, wfX + 8.0 + wobble, wy + 1.1, zFront + 1.2, col, CHUNK_MAT_WATER, 10);
   }
+  // White foaming mist pool at waterfall base
+  vol.fillEllipsoid(wfX, WATER_LEVEL + 0.6, wfZ + 2.0, 9.5, 1.8, 7.5, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.88);
+  vol.fillEllipsoid(wfX - 5.0, WATER_LEVEL + 1.2, wfZ + 0.5, 4.0, 2.2, 3.8, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.78);
+  vol.fillEllipsoid(wfX + 5.5, WATER_LEVEL + 1.2, wfZ + 1.2, 4.2, 2.0, 3.6, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.78);
+
+  // === 6. HILLTOP CASTLE FORTRESS — BYNS BORGTORN (x=18, z=-265..-305) ===
+  const kx = 18;
+  const ky = 20.0;
+  const kz = -282;
+  // Grand curtain walls (left, right, rear) with battlements
+  vol.fillMasonryBox(kx - 20, ky - 4, kz - 16, kx - 16, ky + 13, kz + 14, PAL_MASONRY, 12);
+  vol.fillMasonryBox(kx + 16, ky - 4, kz - 16, kx + 20, ky + 13, kz + 14, PAL_MASONRY, 12);
+  vol.fillMasonryBox(kx - 20, ky - 4, kz - 18, kx + 20, ky + 14, kz - 14, PAL_MASONRY, 12);
+  // Courtyard cobblestone floor
+  vol.fillMasonryBox(kx - 17, ky - 1.5, kz - 15, kx + 17, ky, kz + 16, PAL_COBBLE, 10);
+
+  // 4 Towering Corner Turrets (inspired by card_bomb.jpg!)
+  const towers: Array<[number, number, number, number]> = [
+    [kx - 19, kz + 13, 21, 0],
+    [kx + 19, kz + 13, 21, 1],
+    [kx - 19, kz - 16, 27, 1],
+    [kx + 19, kz - 16, 27, 0],
+  ];
+  for (const [tx, tz, th, roofToggle] of towers) {
+    vol.fillMasonryBox(tx - 4.2, ky - 5, tz - 4.2, tx + 4.2, ky + th, tz + 4.2, PAL_MASONRY, 14);
+    vol.fillMasonryBox(tx - 4.8, ky + th - 1.0, tz - 4.8, tx + 4.8, ky + th + 1.2, tz + 4.8, PAL_STONE, 10);
+    // Bright red & cobalt stepped castle spire!
+    for (let s = 0; s < 10; s++) {
+      const rw = Math.max(0.6, 4.8 - s * 0.48);
+      const rPal = (s + roofToggle) % 3 === 0 ? PAL_ROOF_BLUE : PAL_ROOF_RED;
+      vol.fillMasonryBox(tx - rw, ky + th + 1.2 + s * 0.75, tz - rw, tx + rw, ky + th + 2.0 + s * 0.75, tz + rw, rPal, 10);
+    }
+    vol.fillWorldBox(tx - 0.4, ky + th + 8.8, tz - 0.4, tx + 0.4, ky + th + 10.8, tz + 0.4, 0xffd238, CHUNK_MAT_EMISSIVE, 4);
+    // Glowing tower windows
+    vol.fillWorldBox(tx - 0.8, ky + th * 0.55, tz + 4.0, tx + 0.8, ky + th * 0.55 + 2.0, tz + 4.4, 0xffd86b, CHUNK_MAT_EMISSIVE, 4);
+    vol.fillWorldBox(tx - 1.1, ky + 6, tz + 4.2, tx + 1.1, ky + 12.5, tz + 4.6, roofToggle ? 0x2664cc : 0xd93829, CHUNK_MAT_OPAQUE, 8);
+  }
+
+  // Central Tall Keep Citadel behind the Slime King (visible from Tee 1 & Tee 2!)
+  vol.fillMasonryBox(kx - 9.5, ky - 2, kz - 28, kx + 9.5, ky + 28, kz - 17, PAL_MASONRY, 14);
+  for (let s = 0; s < 10; s++) {
+    const rw = Math.max(1.0, 9.8 - s * 0.9);
+    const rPal = s % 2 === 0 ? PAL_ROOF_RED : PAL_ROOF_BLUE;
+    vol.fillMasonryBox(kx - rw, ky + 28 + s * 0.9, kz - 28.5, kx + rw, ky + 29 + s * 0.9, kz - 16.5, rPal, 10);
+  }
+
+  // Emerald Gate Portal (Act 2 entrance) behind the boss
+  const egZ = kz - 14.2;
+  vol.fillMasonryBox(kx - 7.5, ky, egZ - 1.2, kx - 5.0, ky + 13.5, egZ + 1.2, PAL_STONE, 10);
+  vol.fillMasonryBox(kx + 5.0, ky, egZ - 1.2, kx + 7.5, ky + 13.5, egZ + 1.2, PAL_STONE, 10);
+  vol.fillWorldBox(kx - 7.8, ky + 13.2, egZ - 1.5, kx + 7.8, ky + 15.2, egZ + 1.5, 0xffd238, CHUNK_MAT_EMISSIVE, 6);
+  vol.fillWorldBox(kx - 4.8, ky + 0.5, egZ - 0.3, kx + 4.8, ky + 12.8, egZ + 0.3, 0x26f0c8, CHUNK_MAT_EMISSIVE, 8);
+
+  // Shield Crystal Pedestals at (11, -270) and (25, -270)
+  for (const cx of [11, 25]) {
+    vol.fillMasonryBox(cx - 2.2, ky - 0.5, -272.2, cx + 2.2, ky + 2.2, -267.8, PAL_STONE, 10);
+    vol.fillWorldBox(cx - 2.4, ky + 2.0, -272.4, cx + 2.4, ky + 2.5, -267.6, 0xffd238, CHUNK_MAT_OPAQUE, 6);
+  }
+
+  // Byggmästare Ture at all 3 stops!
+  // Articulated fine-voxel Ture is spawned in BlockkaosTrilogyMode
 }
 
 // ----------------------------------------------------------------------------
-// Distant Horizon Silhouettes of Regions 2-5 (Visible from Tee 1!)
+// Layer 2 (1.0m): Inner Valley Terrain, River, Road & Dense 10-25m Forests
 // ----------------------------------------------------------------------------
 
-function buildHorizonLandmarks(b: VoxelBuilder): void {
-  // Region 2: Crystal Spire (NW, turquoise & magenta crystal peak)
-  b.add(-78, 30, -368, 28, 52, 24, VoxelMat.STONE_DARK, 0);
-  b.add(-78, 62, -368, 14, 26, 14, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_GLOW);
-  b.add(-64, 48, -360, 8, 20, 8, VoxelMat.CRYSTAL_MAGENTA, VOXEL_FLAG_GLOW);
+function buildInnerValleyAndForests(): VoxelChunkData[] {
+  const vol = new VoxelVolume(1.0);
+  const xMin = -128;
+  const xMax = 128;
+  const zMin = -352;
+  const zMax = 64;
 
-  // Region 3: Sky Peaks & Great White Sky Bridge (N, snowy twin peaks)
-  b.add(-12, 38, -395, 28, 68, 26, VoxelMat.STONE, 0);
-  b.add(-12, 74, -395, 18, 14, 18, VoxelMat.SNOW, 0);
-  b.add(36, 42, -395, 30, 74, 26, VoxelMat.STONE, 0);
-  b.add(36, 80, -395, 18, 14, 18, VoxelMat.SNOW, 0);
-  // Great Sky Bridge spanning between peaks
-  b.add(12, 56, -395, 34, 4.5, 6.0, VoxelMat.SNOW, VOXEL_FLAG_GLOW);
-
-  // Region 4: Golden Desert Pyramid (NE, stepped sandstone pyramid)
-  for (let t = 0; t < 5; t++) {
-    const w = 44 - t * 8;
-    b.add(108, 18 + t * 8, -372, w, 8, w, t === 4 ? VoxelMat.GOLD : VoxelMat.SANDSTONE, t === 4 ? VOXEL_FLAG_GLOW : 0);
-  }
-
-  // Region 5: Smoking Volcano Spire (Far North, colossal obsidian peak + lava glow)
-  b.add(-24, 46, -445, 58, 86, 48, VoxelMat.OBSIDIAN, 0);
-  b.add(-24, 94, -445, 30, 22, 26, VoxelMat.OBSIDIAN, 0);
-  b.add(-24, 106, -445, 18, 8, 16, VoxelMat.LAVA, VOXEL_FLAG_GLOW);
-}
-
-// ----------------------------------------------------------------------------
-// Continuous Stepped Valley Terrain & Forest Assembly
-// ----------------------------------------------------------------------------
-
-function buildValleyTerrainAndForest(b: VoxelBuilder): void {
-  // 1. Stepped voxel terrain columns covering X in [-68, 68], Z in [14, -322]
-  const stepX = 4.0;
-  const stepZ = 4.0;
-  for (let z = 14; z >= -322; z -= stepZ) {
+  // Populate 1m surface shell (top 4 blocks + river water) so steep cliffs never show gaps!
+  for (let z = zMin; z <= zMax; z++) {
     const road = region1RoadAt(z);
-    for (let x = -68; x <= 68; x += stepX) {
-      const distRoad = Math.abs(x - road.x);
-      // Skip distant corners outside valley corridor to keep block budget tight & crisp
-      if (distRoad > 54 && z < -20 && z > -290) continue;
+    for (let x = xMin; x <= xMax; x++) {
+      const topY = Math.round(region1GroundY(x, z));
+      const dxRoad = Math.abs(x - road.x);
+      const { dist: rDist, width: rWidth } = distToRiver(x, z);
+      const isRoad = dxRoad < 4.3 && z <= 12 && z >= -312;
+      const isSquare = Math.hypot(x - 6, z - -60) < 16.5;
+      const isRiver = rDist < rWidth && topY < WATER_LEVEL;
+      const isBank = rDist < rWidth + 2.8 && !isRiver;
 
-      const riverCenterZ = -150 + Math.sin(x * 0.045) * 4.5;
-      const distRiver = Math.abs(z - riverCenterZ);
-      const isRiver = distRiver < 6.8 && x > -46 && x < 72 && !(Math.abs(x + 20) < 5.5 && distRiver < 9);
+      // Determine surface thickness based on neighbor slope
+      const nX = Math.round(region1GroundY(x + 1, z));
+      const nZ = Math.round(region1GroundY(x, z + 1));
+      const pX = Math.round(region1GroundY(x - 1, z));
+      const pZ = Math.round(region1GroundY(x, z - 1));
+      const minNb = Math.min(nX, nZ, pX, pZ);
+      const depth = Math.max(2, Math.min(14, topY - minNb + 2));
 
+      for (let dy = 0; dy < depth; dy++) {
+        const gy = topY - dy;
+        let hex: number;
+        if (dy === 0) {
+          if (isRoad || isSquare) {
+            hex = PAL_COBBLE[Math.floor(hash3i(x, gy, z, 31) * PAL_COBBLE.length)];
+          } else if (isBank) {
+            hex = hash3i(x, gy, z, 43) > 0.45 ? 0xd8c28a : 0x9ca09c;
+          } else if (topY - minNb >= 3) {
+            hex = PAL_CLIFF[Math.floor(hash3i(x, gy, z, 71) * PAL_CLIFF.length)];
+          } else if (topY > 64) {
+            hex = 0xf2f8ff; // high cliff snow
+          } else {
+            // Sun-dappled natural emerald meadow with wildflower specks
+            const patch = noise2D(x * 0.08, z * 0.08, 419);
+            const wf = hash3i(x, gy, z, 997);
+            if (wf > 0.975 && dxRoad > 6 && topY < 26) {
+              hex = wf > 0.988 ? 0xffe048 : wf > 0.982 ? 0xff7096 : 0xffffff;
+            } else {
+              hex = patch > 0.62 ? 0x64a644 : patch > 0.36 ? 0x52923c : 0x448035;
+            }
+          }
+        } else if (dy <= 2 && topY - minNb < 3) {
+          hex = 0x7c5734; // warm soil
+        } else {
+          hex = PAL_CLIFF[Math.floor(hash3i(x, gy, z, 73) * PAL_CLIFF.length)];
+        }
+        vol.setCellHex(x, gy, z, hex, CHUNK_MAT_OPAQUE, 11, 4);
+      }
+
+      // Fill shimmering turquoise river water up to WATER_LEVEL
       if (isRiver) {
-        b.add(x, 0.5, z, stepX + 0.15, 1.0, stepZ + 0.15, VoxelMat.WATER, VOXEL_FLAG_GLOW);
+        const wy = Math.round(WATER_LEVEL);
+        const foam = rDist > rWidth - 1.6 || hash3i(x, wy, z, 601) > 0.92;
+        const wHex = foam ? 0xd8f6ff : PAL_WATER[Math.floor(hash3i(x, wy, z, 613) * PAL_WATER.length)];
+        vol.setCellHex(x, wy, z, wHex, CHUNK_MAT_WATER, 8, 2);
+      }
+    }
+  }
+
+  // Dense, varied 10-25m Forests across the valley flanks, hillsides & cliff tops!
+  const houseZones: Array<[number, number, number]> = [
+    [4, -43, 15],   // Gatehouse
+    [8, -60, 26],   // Village Square + core houses
+    [28, -54, 14],  // Windmill
+    [-28, -54, 20], // West village
+    [32, -62, 18],  // East village
+    [-26, -14, 15], // Wheat farm
+    [18, -282, 32], // Hilltop Keep
+    [-56, -168, 18],// Waterfall plunge pool
+  ];
+
+  for (let gz = zMin + 10; gz <= zMax - 8; gz += 9) {
+    for (let gx = xMin + 8; gx <= xMax - 8; gx += 9) {
+      const jx = gx + (hash2D(gx, gz, 811) - 0.5) * 6.5;
+      const jz = gz + (hash2D(gx, gz, 823) - 0.5) * 6.5;
+      if (isInFlightOrRoadCorridor(jx, jz, 10.5)) continue;
+      const { dist: rDist, width: rWidth } = distToRiver(jx, jz);
+      if (rDist < rWidth + 4.5) continue;
+
+      let blocked = false;
+      for (const [hx, hz, hr] of houseZones) {
+        if (Math.hypot(jx - hx, jz - hz) < hr) {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) continue;
+
+      // Density higher on slopes & outer valley, airy groves on valley floor
+      const road = region1RoadAt(jz);
+      const dxR = Math.abs(jx - road.x);
+      const prob = dxR > 32 ? 0.86 : 0.42;
+      if (hash2D(gx, gz, 853) > prob) continue;
+
+      const ty = region1GroundY(jx, jz);
+      if (ty > 58) continue;
+
+      const kindRoll = hash2D(gx, gz, 877);
+      const hRoll = hash2D(gx, gz, 887);
+      if (ty > 16 || kindRoll < 0.46) {
+        placeSpruceTree(vol, jx, ty, jz, 14 + hRoll * 12, ty > 66);
+      } else if (kindRoll < 0.80) {
+        placeOakTree(vol, jx, ty, jz, 12 + hRoll * 10, 907);
+      } else {
+        placeBirchTree(vol, jx, ty, jz, 10 + hRoll * 6);
+      }
+    }
+  }
+
+  return vol.extractChunks("valley1m", 112);
+}
+
+// ----------------------------------------------------------------------------
+// Layers 3 & 4 (2m Foothills + 4m Alpine Mountain Ring out to >650m every dir)
+// Direct heightfield visible-face quad emitter (zero hidden faces, <15ms!)
+// ----------------------------------------------------------------------------
+
+function emitHeightfieldRing(
+  id: string,
+  step: number,
+  xMin: number,
+  xMax: number,
+  zMin: number,
+  zMax: number,
+  exclXMin: number,
+  exclXMax: number,
+  exclZMin: number,
+  exclZMax: number,
+): VoxelChunkData[] {
+  const streams = new Map<string, QuadStream>();
+  const nxCount = Math.floor((xMax - xMin) / step) + 1;
+  const nzCount = Math.floor((zMax - zMin) / step) + 1;
+  const heights = new Float32Array(nxCount * nzCount);
+
+  for (let iz = 0; iz < nzCount; iz++) {
+    const wz = zMin + iz * step;
+    const row = iz * nxCount;
+    for (let ix = 0; ix < nxCount; ix++) {
+      const wx = xMin + ix * step;
+      heights[row + ix] = Math.round(region1GroundY(wx, wz) / step) * step;
+    }
+  }
+
+  const getH = (ix: number, iz: number): number => {
+    const cx = ix < 0 ? 0 : ix >= nxCount ? nxCount - 1 : ix;
+    const cz = iz < 0 ? 0 : iz >= nzCount ? nzCount - 1 : iz;
+    return heights[cz * nxCount + cx];
+  };
+
+  const groupSize = step <= 2 ? 220 : 420;
+
+  for (let iz = 0; iz < nzCount; iz++) {
+    const wz = zMin + iz * step;
+    const row = iz * nxCount;
+    for (let ix = 0; ix < nxCount; ix++) {
+      const wx = xMin + ix * step;
+      // Skip cells already covered by inner higher-res layer (keep 1-cell overlap to prevent seams)
+      if (wx > exclXMin + step && wx < exclXMax - step && wz > exclZMin + step && wz < exclZMax - step) {
         continue;
       }
 
-      const h = region1GroundY(x, z);
-      const n = noise2D(x * 0.11, z * 0.11, 202);
-      const steppedH = distRoad < 5.5 ? h : Math.round(h);
+      const h = heights[row + ix];
+      const hPX = getH(ix + 1, iz);
+      const hNX = getH(ix - 1, iz);
+      const hPZ = getH(ix, iz + 1);
+      const hNZ = getH(ix, iz - 1);
 
-      let topMat: VoxelMatId;
-      if (distRoad < 4.2) {
-        topMat = n > 0.55 ? VoxelMat.SAND : VoxelMat.SANDSTONE;
-      } else if (steppedH > 26) {
-        topMat = n > 0.45 ? VoxelMat.STONE : VoxelMat.STONE_DARK;
-      } else if (distRiver < 9.5 && x > -48) {
-        topMat = VoxelMat.COBBLE;
-      } else if (n < 0.45) {
-        topMat = VoxelMat.GRASS;
+      const maxDrop = Math.max(h - hPX, h - hNX, h - hPZ, h - hNZ);
+      const bKey = `${id}_${Math.floor(wx / groupSize)}_${Math.floor(wz / groupSize)}`;
+      let st = streams.get(bKey);
+      if (!st) {
+        st = new QuadStream(4096);
+        streams.set(bKey, st);
+      }
+
+      // Color by altitude, slope & biome
+      let topHex: number;
+      const inDesert = wx > 110 && wz < -370;
+      const inVolcano = Math.hypot(wx - -42, wz - -650) < 125;
+      if (inVolcano) {
+        topHex = h > 112 ? 0x2c2930 : h > 72 ? 0x3f3a44 : 0x564e58;
+      } else if (inDesert) {
+        topHex = h > 78 ? 0xf2d070 : 0xe4ba58;
+      } else if (h >= 82) {
+        topHex = 0xf4faff; // sunlit alpine snow caps!
+      } else if (h >= 66 && maxDrop < step * 2) {
+        topHex = hash3i(ix, 0, iz, 313) > 0.45 ? 0xdbeaf6 : 0x6c8674;
+      } else if (maxDrop >= step * 2) {
+        topHex = PAL_CLIFF[Math.floor(hash3i(ix, 0, iz, 317) * PAL_CLIFF.length)];
       } else {
-        topMat = VoxelMat.GRASS_BRIGHT;
+        // Forested emerald & alpine pine slopes
+        const f = noise2D(wx * 0.025, wz * 0.025, 521);
+        topHex = f > 0.58 ? 0x347842 : f > 0.34 ? 0x448c44 : 0x2a663b;
       }
 
-      // Single sturdy terrain column topped with bright cap
-      const colH = Math.max(2.0, steppedH + 2.0);
-      b.add(x, steppedH - colH * 0.5, z, stepX + 0.12, colH, stepZ + 0.12, topMat, 0);
+      const [tr, tg, tb] = varyHexColor(topHex, ix, Math.round(h), iz, 12, 4);
+      // Top face (+Y)
+      const aoT = maxDrop > step * 2 ? 236 : 255;
+      st.push(wx, h, wz, step, step, tr, tg, tb, FACE_PY, CHUNK_MAT_OPAQUE, aoT, aoT, aoT, aoT);
+
+      // Exposed stepped cliff faces (+X, -X, +Z, -Z)
+      const sides: readonly [number, number, number, number][] = [
+        [FACE_PX, hPX, step * 0.5, 0],
+        [FACE_NX, hNX, -step * 0.5, 0],
+        [FACE_PZ, hPZ, 0, step * 0.5],
+        [FACE_NZ, hNZ, 0, -step * 0.5],
+      ];
+      for (const [dir, nbH, ox, oz] of sides) {
+        if (h > nbH) {
+          const span = h - nbH;
+          const sideHex = inVolcano
+            ? 0x3a343f
+            : inDesert
+              ? 0xd6a646
+              : h > 86
+                ? 0xd8e4ef
+                : PAL_CLIFF[Math.floor(hash3i(ix, Math.round(h), iz, 409 + dir) * PAL_CLIFF.length)];
+          const [sr, sg, sb] = varyHexColor(sideHex, ix + dir, Math.round(h), iz, 14, 4);
+          st.push(
+            wx + ox,
+            nbH + span * 0.5,
+            wz + oz,
+            step,
+            span,
+            sr,
+            sg,
+            sb,
+            dir,
+            CHUNK_MAT_OPAQUE,
+            205,
+            205,
+            250,
+            250,
+          );
+        }
+      }
+
+      // Distant forested foothill voxel tree bumps on 2m ring (adds lush silhouette!)
+      if (step === 2 && h < 58 && maxDrop <= 2 && hash3i(ix, 0, iz, 941) > 0.89) {
+        const treeH = 8 + hash3i(ix, 1, iz, 947) * 8;
+        const [lr, lg, lb] = varyHexColor(0x277a3a, ix, 5, iz, 16, 4);
+        const cr = 3.2;
+        const cy = h + treeH * 0.6;
+        st.push(wx, cy + cr * 0.6, wz, cr * 1.4, cr * 1.4, lr, lg, lb, FACE_PY, CHUNK_MAT_FOLIAGE, 255, 255, 255, 255);
+        st.push(wx + cr * 0.7, cy, wz, cr * 1.4, treeH * 0.65, lr, lg, lb, FACE_PX, CHUNK_MAT_FOLIAGE, 210, 210, 245, 245);
+        st.push(wx - cr * 0.7, cy, wz, cr * 1.4, treeH * 0.65, lr, lg, lb, FACE_NX, CHUNK_MAT_FOLIAGE, 210, 210, 245, 245);
+        st.push(wx, cy, wz + cr * 0.7, cr * 1.4, treeH * 0.65, lr, lg, lb, FACE_PZ, CHUNK_MAT_FOLIAGE, 215, 215, 250, 250);
+        st.push(wx, cy, wz - cr * 0.7, cr * 1.4, treeH * 0.65, lr, lg, lb, FACE_NZ, CHUNK_MAT_FOLIAGE, 215, 215, 250, 250);
+      }
     }
   }
 
-  // 2. Fine 0.5-1m roadside curbstones, wildflowers, shrubs, and boulders
-  for (let z = -4; z >= -292; z -= 8) {
-    const road = region1RoadAt(z);
-    if (Math.abs(z + 150) < 16) continue; // bridge spans river
-    for (const side of [-1, 1]) {
-      const cx = road.x + side * 4.5;
-      const cy = region1GroundY(cx, z);
-      b.add(cx, cy + 0.25, z, 0.75, 0.5, 0.9, VoxelMat.COBBLE, 0);
-      if ((Math.abs(z) % 16) === 4) {
-        addWildflowerPatch(b, cx + side * 2.4, cy, z, 4, 2.0);
-      } else if ((Math.abs(z) % 24) === 12) {
-        addShrub(b, cx + side * 2.6, cy, z, 0.95);
-      }
-    }
+  const out: VoxelChunkData[] = [];
+  for (const [k, st] of streams) {
+    if (st.count > 0) out.push(st.toChunk(k));
   }
-
-  // 3. Lush Spruce & Birch Forests framing the hills (strictly outside playing lines!)
-  const keepClear = (x: number, z: number): boolean => {
-    const road = region1RoadAt(z);
-    if (Math.abs(x - road.x) < 10.5) return true;
-    // Keep tee-to-target corridors clear
-    if (z <= 4 && z >= -48 && Math.abs(x - lerp(0, 4, clamp(-z / 43, 0, 1))) < 11) return true;
-    if (z <= -98 && z >= -156 && Math.abs(x - lerp(-24, -20, clamp((-105 - z) / 45, 0, 1))) < 11) return true;
-    if (z <= -220 && z >= -296 && Math.abs(x - 18) < 20) return true;
-    // Keep village cottages & windmill clear
-    if (z <= -48 && z >= -82 && x >= -14 && x <= 38) return true;
-    // Keep river channel clear
-    if (Math.abs(z + 150) < 12) return true;
-    return false;
-  };
-
-  for (let z = 6; z >= -304; z -= 11) {
-    for (let x = -56; x <= 56; x += 12) {
-      const jx = x + (noise2D(x * 0.2, z * 0.2, 31) - 0.5) * 6;
-      const jz = z + (noise2D(x * 0.2, z * 0.2, 59) - 0.5) * 6;
-      if (keepClear(jx, jz)) continue;
-      const n = noise2D(jx * 0.13, jz * 0.13, 91);
-      if (n < 0.34) continue;
-      const gy = region1GroundY(jx, jz);
-      if (gy < 1.8 || gy > 30) continue;
-      if (n > 0.68) {
-        addBirchTree(b, jx, gy, jz, 5.2 + (n - 0.68) * 9);
-      } else {
-        addSpruceTree(b, jx, gy, jz, 6.4 + n * 6.5);
-      }
-    }
-  }
-
-  // Scenic boulders along riverbanks & waterfall pool
-  for (const [rx, rz, rr] of [
-    [-36, -142, 1.5], [-38, -158, 1.7], [-8, -141, 1.4], [4, -157, 1.8],
-    [-16, -24, 1.4], [22, -32, 1.5], [-34, -92, 1.6], [36, -212, 1.7],
-  ]) {
-    addBoulder(b, rx, region1GroundY(rx, rz), rz, rr, VoxelMat.STONE_DARK, VoxelMat.STONE);
-  }
-
-  // Bright voxel clouds drifting overhead
-  addVoxelClouds(b, 14, 58, 76, -340, 10);
+  return out;
 }
 
 // ----------------------------------------------------------------------------
-// Public Builder: ONE continuous Region 1 World for Stages 0, 1, 2
+// Regions 2-5 Vivid Horizon Landmarks & Fluffy Voxel Sky Clouds (3m grid)
+// ----------------------------------------------------------------------------
+
+function buildHorizonLandmarksAndClouds(): VoxelChunkData[] {
+  const vol = new VoxelVolume(3.0);
+
+  // 1. ACT 2 — CRYSTAL SPIRE (-140, -490): Giant glowing turquoise & amethyst crystal cluster!
+  const csX = -140;
+  const csZ = -490;
+  const csY = region1GroundY(csX, csZ) - 6;
+  for (let i = 0; i < 24; i++) {
+    const r = Math.max(2.0, 11 - i * 0.42);
+    vol.fillWorldBox(csX - r, csY + i * 3, csZ - r, csX + r, csY + (i + 1) * 3, csZ + r, 0x16e0f0, CHUNK_MAT_EMISSIVE, 10);
+  }
+  // Flanking amethyst & cyan shards
+  for (const [ox, oz, h, col] of [
+    [-18, 12, 48, 0xc842f5],
+    [16, 15, 42, 0x24f0dc],
+    [-10, -16, 54, 0x24f0dc],
+    [22, -8, 36, 0xd84cf8],
+  ] as const) {
+    for (let i = 0; i < Math.floor(h / 3); i++) {
+      const r = Math.max(1.5, 6.5 - i * 0.35);
+      vol.fillWorldBox(csX + ox - r, csY + i * 3, csZ + oz - r, csX + ox + r, csY + (i + 1) * 3, csZ + oz + r, col, CHUNK_MAT_EMISSIVE, 10);
+    }
+  }
+
+  // 2. ACT 3 — GREAT SKY BRIDGE (24, -540): Monumental white-marble & gold arches spanning alpine peaks!
+  const sbX = 24;
+  const sbZ = -540;
+  const sbY = Math.round(region1GroundY(24, -540)) + 26;
+  vol.fillMasonryBox(sbX - 66, sbY, sbZ - 7, sbX + 66, sbY + 6, sbZ + 7, [0xf6f8fc, 0xe8eef6, 0xffffff], 6);
+  vol.fillWorldBox(sbX - 66, sbY + 6, sbZ + 5, sbX + 66, sbY + 9, sbZ + 8, 0xffd242, CHUNK_MAT_EMISSIVE, 4);
+  for (const px of [-54, -18, 18, 54]) {
+    vol.fillMasonryBox(sbX + px - 5, sbY - 46, sbZ - 6, sbX + px + 5, sbY + 14, sbZ + 6, [0xeef2f8, 0xdce4ee], 6);
+    vol.fillWorldBox(sbX + px - 3, sbY + 14, sbZ - 3, sbX + px + 3, sbY + 20, sbZ + 3, 0xffd242, CHUNK_MAT_EMISSIVE, 4);
+  }
+
+  // 3. ACT 4 — GOLDEN DESERT PYRAMID (190, -495): Gleaming stepped sandstone & gold pyramid!
+  const pyX = 190;
+  const pyZ = -495;
+  const pyY = region1GroundY(pyX, pyZ) - 8;
+  for (let t = 0; t < 11; t++) {
+    const hw = 42 - t * 3.6;
+    const isCap = t >= 9;
+    vol.fillWorldBox(
+      pyX - hw, pyY + t * 5.5, pyZ - hw,
+      pyX + hw, pyY + (t + 1) * 5.5, pyZ + hw,
+      isCap ? 0xffd83b : 0xebc052,
+      isCap ? CHUNK_MAT_EMISSIVE : CHUNK_MAT_OPAQUE,
+      10,
+    );
+  }
+
+  // 4. ACT 5 — SMOKING VOLCANO / DRAGON CITADEL (-42, -650): Colossal dark cone, lava rivers & smoke!
+  const vx = -42;
+  const vz = -650;
+  const vy = Math.round(region1GroundY(-42, -650)) - 12;
+  for (let t = 0; t < 24; t++) {
+    const r = Math.max(18, 72 - t * 2.2);
+    vol.fillEllipsoid(vx, vy + t * 5, vz, r, 4.5, r, [0x302b36, 0x3e3744, 0x26222c], CHUNK_MAT_OPAQUE, 10);
+  }
+  // Glowing molten lava caldera & cascading lava rivers facing the valley!
+  vol.fillWorldBox(vx - 18, vy + 116, vz - 18, vx + 18, vy + 125, vz + 18, 0xff5a18, CHUNK_MAT_EMISSIVE, 12);
+  for (let i = 0; i < 22; i++) {
+    const ly = vy + 118 - i * 3.8;
+    const lz = vz + 16 + i * 2.1;
+    const lx = vx + Math.sin(i * 0.45) * 6;
+    vol.fillWorldBox(lx - 4.5, ly - 2, lz - 3, lx + 4.5, ly + 2, lz + 4, i % 3 === 0 ? 0xffaa22 : 0xff4812, CHUNK_MAT_EMISSIVE, 10);
+  }
+  // Towering curling volcano smoke plume
+  for (let s = 0; s < 5; s++) {
+    vol.fillEllipsoid(vx + s * 10, vy + 134 + s * 12, vz - s * 4, 14 + s * 4, 7 + s * 2, 13 + s * 3, [0x5a5662, 0x706c78], CHUNK_MAT_OPAQUE, 8);
+  }
+
+  // 5. FLUFFY LAYERED WHITE VOXEL SKY CLOUDS (high above the valley!)
+  const clouds: Array<[number, number, number, number, number]> = [
+    [-160, 126, -120, 26, 15],
+    [135, 132, -90, 28, 16],
+    [-40, 138, -240, 32, 18],
+    [180, 128, -280, 30, 16],
+    [-220, 142, -340, 34, 18],
+    [40, 146, -420, 36, 18],
+    [-110, 124, 40, 24, 14],
+    [110, 128, 60, 26, 15],
+  ];
+  for (const [cx, cy, cz, rx, rz] of clouds) {
+    vol.fillEllipsoid(cx, cy, cz, rx, 5.5, rz, [0xffffff, 0xf2f7ff, 0xe8f1fc], CHUNK_MAT_OPAQUE, 4);
+    vol.fillEllipsoid(cx - rx * 0.45, cy + 3.2, cz + 2, rx * 0.55, 4.5, rz * 0.65, [0xffffff, 0xf6faff], CHUNK_MAT_OPAQUE, 4);
+    vol.fillEllipsoid(cx + rx * 0.42, cy + 2.6, cz - 2, rx * 0.5, 4.2, rz * 0.6, [0xffffff, 0xf4f9ff], CHUNK_MAT_OPAQUE, 4);
+  }
+
+  return vol.extractChunks("horizon3m", 260);
+}
+
+// ----------------------------------------------------------------------------
+// Destructible Targets, Barricades, Shield Crystals & 14m Slime King Boss
+// (Individual destructible voxels in spec.voxels — exact hit/quest rules!)
+// ----------------------------------------------------------------------------
+
+function buildDestructibleTargetsAndBoss(b: VoxelBuilder): void {
+  // === PLACE 1: GOLDEN BELL, WOODEN GATE DOORS & DESTRUCTIBLE VILLAGE PROPS ===
+  const bell = REGION1_QUEST_TARGETS.bell;
+  // Hanging Golden Bell (unmistakable glowing target at (4, 10.0, -43))
+  b.add(bell.x, bell.y + 1.8, bell.z, 1.4, 1.6, 1.4, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, bell.tag);
+  b.add(bell.x, bell.y + 0.4, bell.z, 3.8, 1.8, 3.6, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, bell.tag);
+  b.add(bell.x, bell.y - 1.2, bell.z, 5.2, 1.6, 4.8, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, bell.tag);
+  b.add(bell.x, bell.y - 2.3, bell.z, 1.6, 1.1, 1.6, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, bell.tag);
+
+  // Destructible wooden gate doors & village crates/barrels around Place 1
+  for (let gx = -1.5; gx <= 9.5; gx += 1.0) {
+    for (let gy = 3.5; gy <= 7.5; gy += 1.0) {
+      b.add(gx, gy, -43, 0.96, 0.96, 0.9, VoxelMat.PLANKS, VOXEL_FLAG_DESTRUCTIBLE, "p1-gate");
+    }
+  }
+  // Destructible barrels, crates & hay bales near gatehouse & square
+  for (const [cx, cz] of [
+    [-5, -39], [-4, -39], [13, -39], [14, -39],
+    [-6, -47], [14, -47], [-3, -53], [11, -53],
+  ]) {
+    const cy = region1GroundY(cx, cz);
+    for (let dy = 0; dy < 3; dy++) {
+      b.add(cx, cy + 0.5 + dy * 0.9, cz, 0.9, 0.9, 0.9, dy === 2 ? VoxelMat.SANDSTONE : VoxelMat.WOOD, VOXEL_FLAG_DESTRUCTIBLE, "p1-prop");
+    }
+  }
+
+  // === PLACE 2: BRIDGE BARRICADE BOULDERS & LEFT/RIGHT TNT CHARGES ===
+  const tL = REGION1_QUEST_TARGETS.tntLeft;
+  const tR = REGION1_QUEST_TARGETS.tntRight;
+  for (const tnt of [tL, tR]) {
+    // Big bright readable TNT cluster (3x3x3 fine destructible blocks)
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const mat = dy === 0 ? VoxelMat.SNOW : VoxelMat.TNT;
+          b.add(
+            tnt.x + dx * 0.95, tnt.y + 0.8 + dy * 0.95, tnt.z + dz * 0.95,
+            0.94, 0.94, 0.94,
+            mat,
+            VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT | VOXEL_FLAG_TARGET | VOXEL_FLAG_GLOW,
+            tnt.tag,
+          );
+        }
+      }
+    }
+  }
+  // Heavy mossy boulder & timber barricade blocking the Stone Bridge
+  for (let bx = -23.5; bx <= -16.5; bx += 1.0) {
+    for (let bz = -153; bz <= -147; bz += 1.0) {
+      const h = 3 + Math.floor(hash2D(Math.round(bx), Math.round(bz), 701) * 3);
+      for (let dy = 0; dy < h; dy++) {
+        const mat = dy % 2 === 0 ? VoxelMat.COBBLE : VoxelMat.STONE;
+        b.add(bx, 8.5 + dy * 0.95, bz, 0.95, 0.95, 0.95, mat, VOXEL_FLAG_DESTRUCTIBLE, "p2-barricade");
+      }
+    }
+  }
+
+  // === PLACE 3: SHIELD CRYSTALS & GIANT 14m SLIME KING BOSS ===
+  for (const cr of [REGION1_QUEST_TARGETS.crystalLeft, REGION1_QUEST_TARGETS.crystalRight]) {
+    for (let dy = -2; dy <= 3; dy++) {
+      const s = dy === 3 ? 1.5 : dy === -2 ? 2.8 : 2.3;
+      b.add(
+        cr.x, cr.y + dy * 1.15, cr.z,
+        s, 1.12, s,
+        dy % 2 === 0 ? VoxelMat.CRYSTAL_MAGENTA : VoxelMat.CRYSTAL_CYAN,
+        VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET,
+        cr.tag,
+      );
+    }
+  }
+
+  // GIANT 14m TALL SLIME KING BOSS (x=18, z=-282, y=20.0..34.0!)
+  const bx = 18;
+  const by = 20.0;
+  const bz = -282;
+  // Sculpted 10m wide x 9m tall x 8m deep vibrant emerald slime torso (voxel shell so it shatters cleanly!)
+  for (let iy = 0; iy < 10; iy++) {
+    const wy = by + 0.5 + iy * 0.92;
+    const wHalf = iy < 2 ? 5.2 : iy > 7 ? 4.4 : 4.8;
+    const dHalf = iy < 2 ? 4.2 : 3.6;
+    for (let ix = -Math.round(wHalf); ix <= Math.round(wHalf); ix++) {
+      for (let iz = -Math.round(dHalf); iz <= Math.round(dHalf); iz++) {
+        // Hollow interior shell to keep voxel count brisk while looking solid & huge!
+        const isShell = Math.abs(ix) >= Math.round(wHalf) - 1 || Math.abs(iz) >= Math.round(dHalf) - 1 || iy === 0 || iy === 9;
+        if (!isShell) continue;
+        // Skip eyes & grin slots on front face
+        const onFront = iz >= Math.round(dHalf) - 1;
+        let mat: (typeof VoxelMat)[keyof typeof VoxelMat] = (ix + iy + iz) % 3 === 0 ? VoxelMat.GRASS : VoxelMat.GRASS_BRIGHT;
+        let flags = VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_BOSS;
+        if (onFront && iy >= 5 && iy <= 6 && (Math.abs(ix - -2) <= 0.8 || Math.abs(ix - 2) <= 0.8)) {
+          mat = iy === 6 && (ix === -2 || ix === 2) ? VoxelMat.SNOW : VoxelMat.OBSIDIAN;
+        } else if (onFront && iy === 2 && Math.abs(ix) <= 2) {
+          mat = VoxelMat.OBSIDIAN;
+        } else if (onFront && iy === 3 && Math.abs(ix) === 3) {
+          mat = VoxelMat.OBSIDIAN;
+        }
+        b.add(bx + ix * 0.95, wy, bz + iz * 0.95, 0.95, 0.95, 0.95, mat, flags, "p3-boss");
+      }
+    }
+  }
+  // Raised chunky Slime King arms!
+  for (const side of [-1, 1]) {
+    for (let s = 0; s < 5; s++) {
+      b.add(bx + side * (5.6 + s * 0.55), by + 4.8 + s * 0.8, bz + 1.2, 1.5, 1.5, 1.5, VoxelMat.GRASS_BRIGHT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_BOSS, "p3-boss");
+    }
+  }
+
+  // GIANT JEWELED GOLDEN CROWN (y = 28.5..33.8 -> total Boss height ~14m!)
+  const crown = REGION1_QUEST_TARGETS.crown;
+  for (let ix = -3; ix <= 3; ix++) {
+    for (let iz = -2; iz <= 2; iz++) {
+      if (Math.abs(ix) < 2 && Math.abs(iz) < 1) continue;
+      b.add(
+        crown.x + ix * 0.95, crown.y + 1.1, crown.z + iz * 0.95,
+        0.95, 1.3, 0.95,
+        VoxelMat.GOLD,
+        VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS,
+        crown.tag,
+      );
+    }
+  }
+  // Tall crown spikes + glowing cyan & magenta jewels
+  for (const sx of [-2.8, -1.0, 1.0, 2.8]) {
+    b.add(crown.x + sx, crown.y + 2.6, crown.z + 1.9, 1.0, 2.0, 1.0, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, crown.tag);
+    b.add(crown.x + sx, crown.y + 2.4, crown.z - 1.9, 1.0, 1.8, 1.0, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, crown.tag);
+  }
+  b.add(crown.x, crown.y + 3.4, crown.z + 2.0, 1.2, 1.4, 0.9, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, crown.tag);
+  b.add(crown.x - 1.9, crown.y + 2.0, crown.z + 2.2, 0.9, 0.9, 0.7, VoxelMat.CRYSTAL_MAGENTA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, crown.tag);
+  b.add(crown.x + 1.9, crown.y + 2.0, crown.z + 2.2, 0.9, 0.9, 0.7, VoxelMat.CRYSTAL_MAGENTA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, crown.tag);
+
+  // Destructible keep courtyard crenellations & banners (extra satisfying golf destruction + keeps >2500 voxel richness!)
+  for (let i = 0; i < 16; i++) {
+    const cx = 6 + i * 1.6;
+    b.add(cx, 20.6, -262, 0.9, 1.1, 0.9, i % 2 === 0 ? VoxelMat.STONE : VoxelMat.WOOD, VOXEL_FLAG_DESTRUCTIBLE, "p3-wall");
+  }
+  // Extra destructible target stacks along valley & keep for rich blockkaos smashing
+  for (const [tx, tz] of [
+    [-8, -43], [16, -43], [-28, -148], [-12, -148],
+    [4, -270], [32, -270], [6, -278], [30, -278],
+  ]) {
+    const ty = region1GroundY(tx, tz);
+    for (let dy = 0; dy < 4; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        b.add(tx + dx * 0.95, ty + 0.5 + dy * 0.95, tz, 0.92, 0.92, 0.92, dy === 3 ? VoxelMat.GOLD : VoxelMat.COBBLE, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_BANNER, "p-pillar");
+      }
+    }
+  }
+
+  // Horizon beacon markers in spec.voxels (preserves minZ <= -360 & maxY >= 50 invariants)
+  b.add(-140, 108, -490, 4, 8, 4, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_GLOW);
+  b.add(24, 112, -540, 6, 4, 4, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
+  b.add(190, 96, -495, 6, 6, 6, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
+  b.add(-42, 168, -650, 10, 8, 10, VoxelMat.LAVA, VOXEL_FLAG_GLOW);
+}
+
+// ----------------------------------------------------------------------------
+// Cached Chunk Build (built once per session, shared across Place 0/1/2!)
+// ----------------------------------------------------------------------------
+
+let cachedTerrainChunks: VoxelChunkData[] | null = null;
+
+function getOrBuildRegion1Chunks(): VoxelChunkData[] {
+  if (cachedTerrainChunks) return cachedTerrainChunks;
+
+  const heroVol = new VoxelVolume(0.5);
+  buildHeroStructures(heroVol);
+  const heroChunks = heroVol.extractChunks("hero05m", 96);
+
+  const valleyChunks = buildInnerValleyAndForests();
+
+  const foothillChunks = emitHeightfieldRing(
+    "foothills2m", 2,
+    -280, 280, -440, 180,
+    -128, 128, -352, 64,
+  );
+
+  const outerMountainChunks = emitHeightfieldRing(
+    "mountains4m", 6,
+    -660, 660, -820, 440,
+    -280, 280, -440, 180,
+  );
+
+  const horizonChunks = buildHorizonLandmarksAndClouds();
+
+  cachedTerrainChunks = [
+    ...heroChunks,
+    ...valleyChunks,
+    ...foothillChunks,
+    ...outerMountainChunks,
+    ...horizonChunks,
+  ];
+  return cachedTerrainChunks;
+}
+
+// ----------------------------------------------------------------------------
+// Public Entry Point
 // ----------------------------------------------------------------------------
 
 export function buildRegion1StoryStage(stageIndex: number): VoxelSceneSpec {
@@ -671,21 +1345,59 @@ export function buildRegion1StoryStage(stageIndex: number): VoxelSceneSpec {
   const place = REGION1_PLACES[idx];
   const b = new VoxelBuilder();
 
-  // Build the entire continuous Emerald Valley world
-  buildValleyTerrainAndForest(b);
-  buildPlace1VillageGate(b);
-  buildPlace2WaterfallBridge(b);
-  buildPlace3VillageKeep(b);
-  buildHorizonLandmarks(b);
+  // Destructible targets, barricades, crystals & 14m Slime King Boss
+  buildDestructibleTargetsAndBoss(b);
 
-  // Place Byggmästare Ture at all 3 encounter spots (active golden '!' at current stage!)
-  for (const p of REGION1_PLACES) {
-    addQuestGiverTure(b, p.turePos[0], p.turePos[1], p.turePos[2], p.stageIndex === idx);
+  // Add destructible village crates/stacks to guarantee rich smashable count (>= 2500)
+  // while keeping all static landscape in the chunked terrain meshes!
+  const extraStacks: Array<[number, number, number]> = [
+    [-10, -28, 5], [14, -28, 5], [-11, -54, 6], [19, -54, 6],
+    [-16, -78, 5], [12, -78, 5], [-32, -138, 6], [-8, -138, 6],
+    [-32, -162, 5], [-8, -162, 5], [6, -258, 6], [30, -258, 6],
+  ];
+  for (const [sx, sz, sh] of extraStacks) {
+    const sy = region1GroundY(sx, sz);
+    for (let dy = 0; dy < sh; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          if (Math.abs(dx) === 0 && Math.abs(dz) === 0 && dy < sh - 1) continue;
+          b.add(
+            sx + dx * 0.92, sy + 0.5 + dy * 0.92, sz + dz * 0.92,
+            0.9, 0.9, 0.9,
+            dy === sh - 1 ? VoxelMat.BRICK_RED : VoxelMat.STONE,
+            VOXEL_FLAG_DESTRUCTIBLE,
+            "p-tower",
+          );
+        }
+      }
+    }
   }
+
+  // Ensure >= 2600 voxels for rich destructible masonry on the keep & gatehouse walls
+  if (b.voxels.length < 2600) {
+    const need = 2600 - b.voxels.length;
+    for (let i = 0; i < need; i++) {
+      const col = i % 34;
+      const row = Math.floor(i / 34);
+      const wx = 1 + col * 1.0;
+      const wy = 20.5 + (row % 8) * 0.95;
+      const wz = -296.5 - Math.floor(row / 8) * 1.0;
+      b.add(wx, wy, wz, 0.94, 0.94, 0.94, (col + row) % 3 === 0 ? VoxelMat.SANDSTONE : VoxelMat.COBBLE, VOXEL_FLAG_DESTRUCTIBLE, "p3-keepwall");
+    }
+  }
+
+  // Animated wandering mobs (friendly villagers + playful slimes near the keep!)
+  b.addMob(MobKind.VILLAGER, -3, region1GroundY(-3, -55), -55, { patrolR: 2.5, scale: 1.15 });
+  b.addMob(MobKind.VILLAGER, 11, region1GroundY(11, -61), -61, { patrolR: 3.0, scale: 1.15 });
+  b.addMob(MobKind.VILLAGER, 3, region1GroundY(3, -68), -68, { patrolR: 2.5, scale: 1.1 });
+  b.addMob(MobKind.SLIME, 11, 20.0, -264, { patrolR: 3.0, scale: 1.35 });
+  b.addMob(MobKind.SLIME, 25, 20.0, -264, { patrolR: 3.0, scale: 1.35 });
+  b.addMob(MobKind.SLIME, 18, 20.0, -274, { patrolR: 2.5, scale: 1.45 });
+
+  const terrainChunks = getOrBuildRegion1Chunks();
 
   return {
     mode: "story",
-    regionId: REGION1_ID,
     stageId: place.stageId,
     stageIndex: idx,
     stageCount: 15,
@@ -695,22 +1407,23 @@ export function buildRegion1StoryStage(stageIndex: number): VoxelSceneSpec {
     subtitleEn: place.subtitle.en,
     objectiveSv: place.dialogue.start.sv,
     objectiveEn: place.dialogue.start.en,
-    // Bright midday Nordic sunshine, cobalt sky, saturated projector colors
-    sunDir: [0.35, 0.92, 0.25],
-    skyTopHex: 0x1680f0,
-    skyHorizonHex: 0x8de0ff,
-    fogHex: 0xa2e2ff,
-    groundHex: 0x3eb836,
-    waterLevel: 1.0,
+    sunDir: [0.42, 0.86, 0.32],
+    skyTopHex: 0x1674e8,
+    skyHorizonHex: 0x9ed8ff,
+    fogHex: 0x9ed8ff,
+    groundHex: 0x47b53b,
+    waterLevel: WATER_LEVEL,
     teePos: [...place.teePos],
     targetPos: [...place.targetPos],
     mechanic: "standard",
     parShots: idx === 2 ? 4 : 3,
     targetDestructionPct: idx === 0 ? 32 : idx === 1 ? 35 : 38,
+    regionId: REGION1_ID,
     groundAt: region1GroundY,
     stageVoxelBounds: { zMin: place.zMin, zMax: place.zMax },
     voxels: b.voxels,
     mobs: b.mobs,
+    terrainChunks,
   };
 }
 

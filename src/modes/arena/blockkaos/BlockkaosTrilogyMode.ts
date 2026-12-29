@@ -29,6 +29,7 @@ import {
   type VoxelSceneSpec,
 } from "./palette";
 import { encodeVoxelPacket } from "./voxelPacket";
+import { buildThreeChunkMeshes, getVoxelMicroTexture, type ChunkMeshStats } from "./voxelChunkMesher";
 import { STORY_STAGES, buildStoryStage } from "./storyStages";
 import {
   REGION1_ID,
@@ -78,7 +79,7 @@ const DUMMY = new THREE.Object3D();
 export class BlockkaosTrilogyMode implements GameMode, HqSource {
   readonly id: ModeId;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.2, 650);
+  readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.2, 1800);
 
   trilogyMode: TrilogyModeId;
   stageIndex = 0;
@@ -137,6 +138,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private mobBodyMesh: THREE.InstancedMesh | null = null;
   private mobHeadMesh: THREE.InstancedMesh | null = null;
   private debrisMesh: THREE.InstancedMesh | null = null;
+  private skyDome: THREE.Mesh | null = null;
+  private sunLight: THREE.DirectionalLight | null = null;
+  chunkStats: ChunkMeshStats | null = null;
+  private tureNpcs: THREE.Group[] = [];
+  private questBeacons: THREE.Mesh[] = [];
   private debris: DebrisParticle[] = [];
   private chargeRing: THREE.Mesh | null = null;
   private ballMesh: THREE.Object3D;
@@ -177,11 +183,43 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.scene.background = new THREE.Color(0x52b4ff);
     this.scene.fog = new THREE.Fog(0x9cd8ff, 140, 420);
 
-    const hemi = new THREE.HemisphereLight(0xfff9ea, 0x4b8a42, 1.35);
+    const hemi = new THREE.HemisphereLight(0xc2e2ff, 0x3b6334, 0.68);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff5dc, 2.1);
-    sun.position.set(42, 92, 48);
+    const sun = new THREE.DirectionalLight(0xffe4b5, 2.55);
+    sun.position.set(88, 108, 62);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.near = 10;
+    sun.shadow.camera.far = 420;
+    sun.shadow.camera.left = -95;
+    sun.shadow.camera.right = 95;
+    sun.shadow.camera.top = 95;
+    sun.shadow.camera.bottom = -95;
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.04;
     this.scene.add(sun);
+    this.scene.add(sun.target);
+    this.sunLight = sun;
+    const fill = new THREE.DirectionalLight(0x8ec5ff, 0.2);
+    fill.position.set(-70, 52, -60);
+    this.scene.add(fill);
+    const skyGeo = new THREE.SphereGeometry(1350, 28, 16);
+    const skyPos = skyGeo.attributes.position;
+    const skyCols = new Float32Array(skyPos.count * 3);
+    const cZenith = new THREE.Color(0x1368de);
+    const cMid = new THREE.Color(0x47b0ff);
+    const cHoriz = new THREE.Color(0xc8ecff);
+    const tmpC = new THREE.Color();
+    for (let i = 0; i < skyPos.count; i++) {
+      const ny = Math.max(0, skyPos.getY(i) / 1350);
+      if (ny < 0.25) tmpC.copy(cHoriz).lerp(cMid, ny / 0.25);
+      else tmpC.copy(cMid).lerp(cZenith, Math.pow((ny - 0.25) / 0.75, 0.8));
+      skyCols[i * 3] = tmpC.r; skyCols[i * 3 + 1] = tmpC.g; skyCols[i * 3 + 2] = tmpC.b;
+    }
+    skyGeo.setAttribute("color", new THREE.BufferAttribute(skyCols, 3));
+    const skyMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
+    this.skyDome = new THREE.Mesh(skyGeo, skyMat);
+    this.scene.add(this.skyDome);
 
     this.scene.add(this.worldGroup, this.mobGroup, this.fxGroup);
 
@@ -287,7 +325,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     // Apply vivid sky & fog for this stage (wider horizon for continuous Region 1 valley)
     this.scene.background = new THREE.Color(this.spec.skyTopHex).lerp(new THREE.Color(this.spec.skyHorizonHex), 0.45);
-    this.scene.fog = new THREE.Fog(this.spec.fogHex, this.spec.regionId === REGION1_ID ? 190 : 150, this.spec.regionId === REGION1_ID ? 560 : 440);
+    if (this.sunLight) { const [tx, ty, tz] = this.spec.targetPos; this.sunLight.target.position.set(tx, ty, tz); this.sunLight.position.set(tx + 88, ty + 108, tz + 62); }
+    this.scene.fog = this.spec.regionId === REGION1_ID ? new THREE.FogExp2(0xabd4f2, 0.00145) : new THREE.Fog(this.spec.fogHex, 150, 440);
 
     if (!seamlessRegion1) this.rebuildWebMeshes();
     if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
@@ -344,6 +383,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (this.trilogyMode === "bomb") this.loadStage(this.stageIndex);
       else this.hudDirty = true;
     });
+    const gl = this.ctx.renderer as unknown as THREE.WebGLRenderer | undefined;
+    if (gl && gl.shadowMap) {
+      gl.shadowMap.enabled = true;
+      gl.shadowMap.type = THREE.PCFSoftShadowMap;
+      gl.toneMapping = THREE.ACESFilmicToneMapping;
+      gl.toneMappingExposure = 1.06;
+    }
     this.mountHud();
     this.storyQuestHud.mount();
     if (typeof window !== "undefined" && this.trilogyMode === "story") (window as unknown as Record<string, unknown>).__bkStory = this;
@@ -508,6 +554,16 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
 
     // 5. Update camera (including dramatic zoom-out for 500-TNT Globe & 500-Mobs Blast!)
+    const animT = performance.now() * 0.003;
+    for (let i = 0; i < this.tureNpcs.length; i++) {
+      const npc = this.tureNpcs[i];
+      npc.scale.y = 1 + Math.sin(animT + i) * 0.025;
+      const ex = npc.getObjectByName('questEx');
+      if (ex) { ex.position.y = 3.35 + Math.sin(animT * 1.6 + i) * 0.22; ex.rotation.y = animT * 0.8; }
+    }
+    for (let i = 0; i < this.questBeacons.length; i++) {
+      const b = this.questBeacons[i]; const sc = 1 + Math.sin(animT * 1.8 + i) * 0.07; b.scale.set(sc, sc, 1);
+    }
     this.updateCamera(dt);
 
     // 6. Sync Three.js ball visuals
@@ -1155,6 +1211,51 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   // Three.js Web Fallback Instanced Voxel Renderer
   // --------------------------------------------------------------------------
 
+  private spawnArticulatedTure(x: number, y: number, z: number, faceX: number, faceZ: number): THREE.Group {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = Math.atan2(faceX - x, faceZ - z);
+    const addPart = (px: number, py: number, pz: number, sx: number, sy: number, sz: number, hex: number, emissive = false) => {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(sx, sy, sz),
+        emissive ? new THREE.MeshBasicMaterial({ color: hex }) : new THREE.MeshStandardMaterial({ color: hex, roughness: 0.72, metalness: 0.05 })
+      );
+      m.position.set(px, py, pz); m.castShadow = !emissive; m.receiveShadow = !emissive; g.add(m); return m;
+    };
+    addPart(-0.32, 0.22, 0, 0.36, 0.44, 0.46, 0x3b2616);
+    addPart(0.32, 0.22, 0, 0.36, 0.44, 0.46, 0x3b2616);
+    addPart(-0.3, 0.68, 0, 0.38, 0.52, 0.42, 0x265cb8);
+    addPart(0.3, 0.68, 0, 0.38, 0.52, 0.42, 0x265cb8);
+    addPart(0, 1.32, 0, 1.18, 0.88, 0.68, 0xc83c28);
+    addPart(0, 1.18, 0.36, 0.84, 0.76, 0.1, 0x6b4322);
+    addPart(0, 1.0, 0.41, 0.3, 0.2, 0.08, 0xf2c63d);
+    addPart(-0.74, 1.35, 0.12, 0.32, 0.76, 0.34, 0xc83c28);
+    addPart(-0.74, 0.94, 0.22, 0.28, 0.26, 0.28, 0xf2c299);
+    addPart(0.76, 1.48, 0.22, 0.32, 0.72, 0.34, 0xc83c28);
+    addPart(0.78, 1.62, 0.44, 0.26, 0.26, 0.26, 0xf2c299);
+    addPart(0.78, 2.05, 0.48, 0.14, 1.15, 0.14, 0x7c4e24);
+    addPart(0.78, 2.55, 0.48, 0.56, 0.34, 0.32, 0x9aa4b2);
+    addPart(0, 2.18, 0, 0.96, 0.9, 0.88, 0xf4c79c);
+    addPart(0, 2.16, 0.48, 0.22, 0.18, 0.16, 0xe89878);
+    addPart(-0.22, 2.28, 0.45, 0.14, 0.16, 0.06, 0x1b2230);
+    addPart(0.22, 2.28, 0.45, 0.14, 0.16, 0.06, 0x1b2230);
+    addPart(-0.25, 2.32, 0.47, 0.06, 0.06, 0.04, 0xffffff, true);
+    addPart(0.19, 2.32, 0.47, 0.06, 0.06, 0.04, 0xffffff, true);
+    addPart(-0.23, 2.42, 0.47, 0.26, 0.1, 0.08, 0xd86b18);
+    addPart(0.23, 2.42, 0.47, 0.26, 0.1, 0.08, 0xd86b18);
+    addPart(0, 1.78, 0.42, 0.92, 0.62, 0.34, 0xe6761c);
+    addPart(0, 1.44, 0.44, 0.68, 0.36, 0.28, 0xd86814);
+    addPart(0, 1.22, 0.42, 0.42, 0.22, 0.22, 0xc85c10);
+    addPart(0, 2.72, 0, 1.08, 0.38, 1.02, 0xf2c230);
+    addPart(0, 2.58, 0.08, 1.18, 0.12, 1.12, 0xe0ae22);
+    addPart(0, 2.74, 0.54, 0.24, 0.22, 0.1, 0xfff0a0, true);
+    const ex = new THREE.Group(); ex.name = 'questEx'; ex.position.set(0, 3.35, 0);
+    const dot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial({ color: 0xffe44d }));
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.72, 0.24), new THREE.MeshBasicMaterial({ color: 0xffe44d }));
+    bar.position.set(0, 0.58, 0); ex.add(dot, bar); g.add(ex);
+    return g;
+  }
+
   private rebuildWebMeshes(): void {
     disposeObject3D(this.worldGroup);
     this.worldGroup.clear();
@@ -1176,10 +1277,37 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       list.push(i);
     }
 
+    this.tureNpcs = [];
+    this.questBeacons = [];
+    if (this.spec.regionId === REGION1_ID) {
+      for (const pl of REGION1_PLACES) {
+        const npc = this.spawnArticulatedTure(pl.turePos[0], pl.turePos[1], pl.turePos[2], pl.teePos[0], pl.teePos[2] + 9);
+        this.worldGroup.add(npc); this.tureNpcs.push(npc);
+      }
+      for (const tgt of [
+        { x: 4, y: 10.0, z: -43, r: 3.4, col: 0xffe048 },
+        { x: -24, y: 11.4, z: -146, r: 2.7, col: 0xff5533 },
+        { x: -16, y: 11.4, z: -153, r: 2.7, col: 0xff5533 },
+        { x: 11, y: 24.5, z: -270, r: 2.5, col: 0xff55ee },
+        { x: 25, y: 24.5, z: -270, r: 2.5, col: 0xff55ee },
+        { x: 18, y: 31.2, z: -282, r: 4.2, col: 0xffe048 },
+      ]) {
+        const ring = new THREE.Mesh(new THREE.RingGeometry(tgt.r * 0.85, tgt.r, 32), new THREE.MeshBasicMaterial({ color: tgt.col, side: THREE.DoubleSide, transparent: true, opacity: 0.78 }));
+        ring.position.set(tgt.x, tgt.y, tgt.z + 2.0); this.worldGroup.add(ring); this.questBeacons.push(ring);
+      }
+    }
+    if (this.spec.terrainChunks && this.spec.terrainChunks.length > 0) {
+      const built = buildThreeChunkMeshes(this.spec.terrainChunks);
+      this.worldGroup.add(built.group);
+      this.chunkStats = built.stats;
+    } else {
+      this.chunkStats = null;
+    }
+    const voxelTex = getVoxelMicroTexture();
     const cubeGeo = new THREE.BoxGeometry(1, 1, 1);
     for (const [matId, indices] of byMat) {
       const p = VOXEL_PALETTE[matId] ?? VOXEL_PALETTE[0];
-      const mat = new THREE.MeshStandardMaterial({
+      const mat = new THREE.MeshStandardMaterial({ map: p.emissive < 0.35 && voxelTex ? voxelTex : undefined,
         color: p.hex,
         roughness: p.rough,
         metalness: p.metal,
@@ -1198,6 +1326,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         mesh.setMatrixAt(k, DUMMY.matrix);
         map.set(vIdx, k);
       }
+      mesh.castShadow = p.emissive < 0.35;
+      mesh.receiveShadow = true;
       mesh.instanceMatrix.needsUpdate = true;
       this.worldGroup.add(mesh);
       this.instancedByMat.set(matId, { mesh, voxelToInst: map });

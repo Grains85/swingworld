@@ -1,3 +1,4 @@
+import type { VoxelChunkData } from "./voxelChunkMesher";
 // ============================================================================
 // Blockkaos Trilogy — Open-Source Saturated PBR Voxel Palette
 // Designed for high contrast & vivid readability on golf-simulator projectors
@@ -214,6 +215,8 @@ export type VoxelSceneSpec = {
   targetScale?: number;
   bombContentStart?: number;
   voxels: VoxelBlock[];
+  /** Optional static chunked visible-face terrain/architecture meshes (shared with Unreal HQ). */
+  terrainChunks?: VoxelChunkData[];
   mobs: VoxelMob[];
   /** Optional target greens for Range Scattered Greens / Classic */
   greens?: Array<{ name: string; x: number; y: number; z: number; radius: number; distM: number }>;
