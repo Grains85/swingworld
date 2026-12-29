@@ -491,12 +491,15 @@ if (isCartoon > 0.01)
     float cStone = CanopyOn * smoothstep(0.62, 0.70, cStoneN) * cStoneBand * swAut * (1.0 - wTee) * saturate(1.0 - cPx * 2.0);
     float3 cStoneC = lerp(float3(0.070, 0.068, 0.060), float3(0.20, 0.19, 0.17), SW_N(cP / 0.3 + 47.0));
     c = lerp(c, cStoneC, cStone * 0.85);
-    // v12 C: v9_e rough ground darkened under the fescue strips (roots), rough only
+    // v12 p3: ground under all fescue = straw-brown #685A3A..#7D6C46, never green; blends over 1 m into the first cut
     float uEdge = fairway + (SW_N(xz / 3.0 + 5.5) - 0.5) * 0.6;
-    float uRough = smoothstep(2.6, 3.6, uEdge) * swAut;
+    float uRough = smoothstep(2.0, 3.0, uEdge) * swAut;
     uRough *= smoothstep(1.30, 1.55, bunker) * smoothstep(1.14 + Fringe * 1.25, 1.30 + Fringe * 1.25, green) * smoothstep(2.6, 3.2, tee);
-    uRough *= smoothstep(1.25, 1.6, water) * (1.0 - wPath);
-    c = lerp(c, c * float3(0.62, 0.60, 0.52), uRough * 0.55);
+    uRough *= smoothstep(1.05, 1.25, water) * (1.0 - wPath);
+    float uVar = SW_N(xz / 6.0 + 21.0) * 0.6 + SW_N(xz / 1.7 + 23.0) * 0.4;
+    float3 uStraw = lerp(float3(0.1384, 0.1022, 0.0423), float3(0.2051, 0.1500, 0.0612), uVar);
+    uStraw *= 0.85 + 0.3 * SW_N(xz / 14.0 + 27.0);
+    c = lerp(c, uStraw, uRough);
 
     // Warm granular ivory-tan championship bunker sand (zero white plaster, zero moulded inner rim, zero dark halo!)
     float swRake = (SW_N(xz / 0.07 + 2.0) - 0.5) * 0.9 * saturate(1.0 - swPx * 10.0);
@@ -662,33 +665,38 @@ PLANT = (unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, unreal.MaterialU
 
 
 
-def build_fescue_strip_clumps():
-    # v12: each clump = 3 slightly curved atlas strips crossed at varied angles.
+def build_fescue_tuft_meshes():
+    # v12 p3: a tuft = 3 quads crossed at 60 degrees through the centre, 0.7-0.9 m wide, 0.55-0.75 m high,
+    # slightly curved outward at the top, sunk 6 cm. One mesh per atlas cell (2x2). Atlas UVs baked;
+    # OBJ V is written flipped because the importer flips V (roots at cell bottom = high V).
     import math, random
     nl = chr(10)
+    MG = 3.0 / 2048.0
 
-    def build(name, seed, width_cm, height_cm):
-        rng = random.Random(seed)
+    def build(name, cell, width_cm, height_cm):
+        rng = random.Random(100 + cell)
+        cx, cy = cell % 2, cell // 2
         verts, uvs, norms, faces = [], [], [], []
         base_ang = rng.uniform(0, math.pi)
         for k in range(3):
-            ang = base_ang + k * math.pi / 3.0 + rng.uniform(-0.25, 0.25)
+            ang = base_ang + k * math.pi / 3.0
             dx, dy = math.cos(ang), math.sin(ang)
             nx, ny = -dy, dx
-            w = width_cm * rng.uniform(0.9, 1.05)
-            h = height_cm * rng.uniform(0.85, 1.0)
-            bow = rng.uniform(4.0, 10.0) * rng.choice([-1, 1])  # slight curve across width
-            lean = rng.uniform(3.0, 9.0) * rng.choice([-1, 1])
-            NU, NV = 8, 4
+            w = width_cm
+            h = height_cm
+            NU, NV = 6, 4
             b0 = len(verts) + 1
             for j in range(NV + 1):
                 v = j / NV
                 for i in range(NU + 1):
                     u = i / NU
-                    x = (u - 0.5) * w
-                    curve = bow * (1.0 - (2.0 * u - 1.0) ** 2)
-                    verts.append((dx * x + nx * (curve + lean * v), dy * x + ny * (curve + lean * v), -5.0 + (h + 5.0) * v))
-                    uvs.append((u, v))
+                    x = (u - 0.5) * w * (1.0 + 0.12 * v)
+                    curve = 6.0 * v * v * (0.3 + abs(u - 0.5))  * (1 if k % 2 == 0 else -1)
+                    verts.append((dx * x + nx * curve, dy * x + ny * curve, -6.0 + (h + 6.0) * v))
+                    au = cx * 0.5 + MG + u * (0.5 - 2 * MG)
+                    # root (v=0) at bottom of cell = high V; tip at top of cell = low V
+                    av = (cy + 1) * 0.5 - MG - v * (0.5 - 2 * MG)
+                    uvs.append((au, 1.0 - av))
                     norms.append((0.0, 0.0, 1.0))
             for j in range(NV):
                 for i in range(NU):
@@ -701,7 +709,7 @@ def build_fescue_strip_clumps():
         obj_path = "/tmp/sw_%s.obj" % name
         with open(obj_path, "w") as f:
             for v in verts: f.write("v %.3f %.3f %.3f" % v + nl)
-            for u in uvs: f.write("vt %.4f %.4f" % u + nl)
+            for u in uvs: f.write("vt %.5f %.5f" % u + nl)
             for n in norms: f.write("vn %.3f %.3f %.3f" % n + nl)
             for a, bb, c in faces: f.write("f %d/%d/%d %d/%d/%d %d/%d/%d" % (a, a, a, bb, bb, bb, c, c, c) + nl)
         task = unreal.AssetImportTask()
@@ -725,12 +733,12 @@ def build_fescue_strip_clumps():
         if sm and mat:
             sm.set_material(0, mat)
             unreal.EditorAssetLibrary.save_loaded_asset(sm)
-        unreal.log("Built strip clump %s" % name)
+        unreal.log("Built fescue tuft %s" % name)
 
-    build("SM_FescueStrip", 11, 160.0, 55.0)
-    build("SM_FescueStripMid", 23, 240.0, 60.0)
-    build("SM_FescueStripFar", 37, 400.0, 65.0)
-
+    build("SM_FescueTuftA", 0, 80.0, 62.0)
+    build("SM_FescueTuftB", 1, 86.0, 70.0)
+    build("SM_FescueTuftC", 2, 76.0, 58.0)
+    build("SM_FescueTuftD", 3, 90.0, 66.0)
 
 
 def build_fescue_clump_mesh():
@@ -1007,37 +1015,20 @@ return float3(dx, dy, 0.0);
     number(wood, 0.12, P.MP_SPECULAR, 320)
     done(wood, *PLANT)
 
-    grass = material("M_Grass", tangent_space_normal=False, blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.45, **leafy)
+    grass = material("M_Grass", tangent_space_normal=False, blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.33, two_sided=True)
     uv = {"Uv": (node(grass, unreal.MaterialExpressionTextureCoordinate, -900, -400), "")}
     own_g = {"Own": (node(grass, unreal.MaterialExpressionPerInstanceRandom, -900, -320), "")}
     grass_alb = node(grass, unreal.MaterialExpressionTextureSampleParameter2D, -900, -240, parameter_name="Albedo", texture=tex["T_grass_A"])
-    strip_tex = node(grass, unreal.MaterialExpressionTextureObjectParameter, -1200, -240, parameter_name="StripAtlas", texture=tex["T_fescue_strip4_A"])
-    strip_smp = node(grass, unreal.MaterialExpressionTextureSampleParameter2D, -1200, -140, parameter_name="StripAlpha", texture=tex["T_fescue_strip4_A"])
+    strip_tex = node(grass, unreal.MaterialExpressionTextureObjectParameter, -1200, -240, parameter_name="StripAtlas", texture=tex["T_fescue_tuft_A"])
+    strip_smp = node(grass, unreal.MaterialExpressionTextureSampleParameter2D, -1200, -140, parameter_name="StripAlpha", texture=tex["T_fescue_tuft_A"])
     grass_nrm = node(grass, unreal.MaterialExpressionTextureSampleParameter2D, -700, 80, parameter_name="Normal", texture=tex["T_grass_N"], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
     colour = code(
         grass,
         """
-// v12: fescue strip atlas. 4 strips stacked vertically; pick one per instance.
-float strip = floor(frac(Own * 7.31 + 0.13) * 4.0);
-// Imported mesh UV: Uv.y = 1 at the root, 0 at the tip. Roots sit at the high-V end of each strip.
-float hgt = 1.0 - saturate(Uv.y);
-float mg = 3.0 / 2048.0;
-float2 auv = float2(Uv.x, lerp((strip + 1.0) / 4.0 - mg, strip / 4.0 + mg, hgt));
-float4 t = Texture2DSample(Strip, StripSampler, auv);
+// v12 p3: tuft atlas UVs are baked per mesh. Plain base colour = texture x per-instance tint (0.9-1.1).
+float4 t = Texture2DSample(Strip, StripSampler, Uv);
 float3 mul = (Amount > 0.5) ? float3(R, G, B) : float3(1.0, 1.0, 1.0);
-float3 c = t.rgb * mul;
-// target straw #B89A5E tips -> #6E5A34 low, about -30 % saturation
-float lum = dot(c, float3(0.2126, 0.7152, 0.0722));
-c = lerp(float3(lum, lum, lum), c, 0.70);
-float3 tipT = float3(0.4793, 0.3231, 0.1144);
-float3 lowT = float3(0.1559, 0.1046, 0.0343);
-float3 target = lerp(lowT, tipT, smoothstep(0.05, 0.95, hgt));
-float tl = max(dot(target, float3(0.2126, 0.7152, 0.0722)), 0.001);
-c = c * (target / tl) * 0.85;
-// 15-20 % muted green clumps
-float greenPick = step(frac(Own * 3.77 + 0.41), 0.18);
-c = lerp(c, c * float3(0.78, 1.02, 0.62), greenPick * 0.8);
-return c;
+return t.rgb * mul * 0.62; // p3 adjust: sunlit average was ~216,186,117 vs #B09A66
 """,
         {"Strip": (strip_tex, ""), **uv, **own_g, **tint_inputs(grass, 0)},
         3,
@@ -1047,27 +1038,18 @@ return c;
     cam = node(grass, unreal.MaterialExpressionCameraPositionWS, -1200, 600)
     wp = node(grass, unreal.MaterialExpressionWorldPosition, -1200, 680)
     plug(code(grass, """
-float strip = floor(frac(Own * 7.31 + 0.13) * 4.0);
-// Imported mesh UV: Uv.y = 1 at the root, 0 at the tip. Roots sit at the high-V end of each strip.
-float hgt = 1.0 - saturate(Uv.y);
-float mg = 3.0 / 2048.0;
-float2 auv = float2(Uv.x, lerp((strip + 1.0) / 4.0 - mg, strip / 4.0 + mg, hgt));
-float al = Texture2DSample(Strip, StripSampler, auv).a;
+float al = Texture2DSample(Strip, StripSampler, Uv).a;
 float d = length(WP - Cam) / 100.0;
 // dithered fade out beyond 220 m
-float fade = 1.0 - smoothstep(200.0, 225.0, d);
+float fade = 1.0 - smoothstep(145.0, 160.0, d);
 float2 pix = floor(Px);
 float dn = frac(52.9829189 * frac(dot(pix, float2(0.06711056, 0.00583715))));
 return al - 0.001 - (1.0 - fade) - (dn - 0.5) * 0.0 - step(fade, dn) * step(0.0001, 1.0 - fade);
 """, {"Strip": (strip_tex, ""), **uv, "Own": own_g["Own"], "Cam": (cam, ""), "WP": (wp, ""), "Px": (node(grass, unreal.MaterialExpressionScreenPosition, -1200, 760), "")}, 1, 620), P.MP_OPACITY_MASK)
     # A2: world-space normal straight up so blades take the same light as the ground
     plug(node(grass, unreal.MaterialExpressionConstant3Vector, -700, 80, constant=unreal.LinearColor(0.0, 0.0, 1.0, 0.0)), P.MP_NORMAL)
-    plug(
-        code(grass, "return C * float3(0.30, 0.26, 0.14) * lerp(0.25, 1.0, 1.0 - saturate(Uv.y));", {"C": (colour, ""), **uv}, 3, 0),
-        P.MP_SUBSURFACE_COLOR,
-    )
     plug(code(grass, "return lerp(0.78, 1.0, saturate(Uv.y));", uv, 1, 240), P.MP_AMBIENT_OCCLUSION)
-    number(grass, 0.82, P.MP_ROUGHNESS, 120)
+    number(grass, 0.90, P.MP_ROUGHNESS, 120)
     number(grass, 0.10, P.MP_SPECULAR, 180)
     # Lightweight root-anchored fescue breeze wave (base stays locked to ground via Uv.y^1.6)
     grass_sway = code(
@@ -1090,7 +1072,7 @@ return float3(w, w * 0.55, 0.0);
     plug(grass_sway, P.MP_WORLD_POSITION_OFFSET)
     done(grass, *PLANT)
     build_fescue_clump_mesh()
-    build_fescue_strip_clumps()
+    build_fescue_tuft_meshes()
     return {"leaf": leaf, "wood": wood, "grass": grass}
 
 

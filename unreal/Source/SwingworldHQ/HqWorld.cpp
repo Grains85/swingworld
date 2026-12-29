@@ -9474,12 +9474,12 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	if (Hole.SurfaceRes <= 0) return;
 
 	// Stage B: Real 3D tapered-blade SM_FescueClump (clean geometry, zero alpha-card overdraw, muted ochre/olive/russet)
-	UStaticMesh* Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueStrip.SM_FescueStrip"), nullptr, LOAD_NoWarn | LOAD_Quiet); // v12 atlas strips
+	UStaticMesh* Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueTuftA.SM_FescueTuftA"), nullptr, LOAD_NoWarn | LOAD_Quiet); // v12 atlas strips
 	if (!Clump) Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_grass.SM_grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Clump) return;
-	UStaticMesh* ClumpB = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueStripMid.SM_FescueStripMid"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	UStaticMesh* ClumpC = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueStripFar.SM_FescueStripFar"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	UStaticMesh* ClumpFar = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueV9.SM_FescueV9"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UStaticMesh* ClumpB = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueTuftB.SM_FescueTuftB"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UStaticMesh* ClumpC = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueTuftC.SM_FescueTuftC"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UStaticMesh* ClumpFar = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueTuftD.SM_FescueTuftD"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!ClumpB) ClumpB = Clump;
 	if (!ClumpC) ClumpC = Clump;
 	if (!ClumpFar) ClumpFar = Clump;
@@ -9578,7 +9578,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			const float Z = BaseZ + Dice.FRandRange(-StepM * 0.48f, StepM * 0.48f);
 			float Dens = 0.f, HScale = 1.f;
 			if (!EvalField(X, Z, Dens, HScale)) continue;
-			if (Dens < 0.92f && Dice.FRand() > Dens / 0.92f) continue;
+			if (Dens < 0.35f && Dice.FRand() > Dens / 0.35f) continue; // v12 p3: keep tuft density, thin only at zone edges
 
 			const float Y = Hole.HeightAt(X, Z);
 			if (Y < Hole.WaterLevel - 0.03f) continue;
@@ -9591,41 +9591,38 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			// 15-55 cm: taller clumps so hillsides keep a silhouette
 			// A2: mesh blades are 25-60 cm and 3-6 mm wide; keep XY scale near 1 so blades stay thin
 			// Combine: thin new clumps only within 25 m; v9 mass (v9 scales) beyond
-			if (DistC > 220.f) continue;
-			// v12 rings: 0-35 m near strips, 35-90 m wider, 90-220 m 4 m strips; dithered 5 m crossfade
-			int32 Ring = DistC < 35.f ? 0 : (DistC < 90.f ? 1 : 2);
-			if (Ring == 0 && DistC > 30.f && Dice.FRand() < FMath::SmoothStep(30.f, 35.f, DistC)) Ring = 1;
-			else if (Ring == 1 && DistC < 35.f) {}
-			if (Ring == 1 && DistC > 85.f && Dice.FRand() < FMath::SmoothStep(85.f, 90.f, DistC)) Ring = 2;
-			const float Sz = Dice.FRandRange(0.80f, 1.15f) * FMath::Lerp(0.85f, 1.f, HScale);
-			const float Sxy = Dice.FRandRange(0.85f, 1.15f);
+			if (DistC > 160.f) continue; // v12 p3: beyond 160 m only the straw ground
+			// dithered density fades between rings
+			float Keep = 1.f;
+			if (DistC > 22.f && DistC < 28.f) Keep = FMath::Lerp(1.f, 0.5f, FMath::SmoothStep(22.f, 28.f, DistC));
+			if (DistC > 150.f) Keep *= 1.f - FMath::SmoothStep(150.f, 160.f, DistC);
+			if (Keep < 1.f && Dice.FRand() > Keep) continue;
+			const float RingScale = DistC < 25.f ? 1.f : (DistC < 60.f ? 1.3f : 1.8f);
+			const float Sz = Dice.FRandRange(0.8f, 1.2f) * RingScale;
+			const float Sxy = RingScale * 1.25f * Dice.FRandRange(0.9f, 1.1f); // p3 adjust: close gaps
 			const FTransform Xf(
 				FRotator(0.f, Dice.FRand() * 360.f, 0.f),
 				Hq::ToUnreal(X, HqCourseArch::DrawnGroundHeight(Hole, X, Z), Z),
 				FVector(Sxy, Sxy, Sz));
-			if (Ring == 0) Where.Add(Xf);
-			else if (Ring == 1) WhereB.Add(Xf);
-			else WhereC.Add(Xf);
+			const int32 Cell = FMath::Clamp(FMath::FloorToInt(Dice.FRand() * 4.f), 0, 3);
+			if (Cell == 0) Where.Add(Xf);
+			else if (Cell == 1) WhereB.Add(Xf);
+			else if (Cell == 2) WhereC.Add(Xf);
+			else WhereFar.Add(Xf);
 
-			// per-instance colour from a 10-25 m noise patch: gold / olive / brown, +-12 %
+			// brightness 0.85-1.08; 15 % greener tufts in 10-25 m patches
 			const float PN = Noise(X / 16.f + 3.f, Z / 16.f + 9.f) * 0.65f + Noise(X / 10.f + 1.f, Z / 10.f + 5.f) * 0.35f;
-			FVector3f Tint;
-			if (Hole.bAutumn)
-			{
-				if (PN < 0.40f)      Tint = FVector3f(1.00f, 0.97f, 0.88f);  // gold
-				else if (PN < 0.72f) Tint = FVector3f(0.86f, 0.94f, 0.74f);  // olive
-				else                 Tint = FVector3f(0.92f, 0.84f, 0.70f);  // brown
-			}
-			else Tint = FVector3f(0.85f, 1.0f, 0.78f);
-			Tint *= Dice.FRandRange(0.88f, 1.12f);
-			TArray<float>& TT = (Ring == 0 ? Tints : (Ring == 1 ? TintsB : TintsC));
+			FVector3f Tint(1.f, 1.f, 1.f);
+			if (Hole.bAutumn && PN > 0.62f && Dice.FRand() < 0.5f) Tint = FVector3f(0.90f, 1.00f, 0.78f);
+			Tint *= Dice.FRandRange(0.85f, 1.08f);
+			TArray<float>& TT = (Cell == 0 ? Tints : (Cell == 1 ? TintsB : (Cell == 2 ? TintsC : TintsFar)));
 			TT.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
 		}
 	};
 
-	FillRing(0.f, 35.f, 0.63f); // ~2.5 clumps/m2
-	FillRing(35.f, 90.f, 1.0f); // ~1 per m2
-	FillRing(90.f, 220.f, 2.0f); // ~0.25 per m2
+	FillRing(0.f, 25.f, 0.447f); // 5 tufts/m2
+	FillRing(25.f, 60.f, 0.632f); // 2.5/m2
+	FillRing(60.f, 160.f, 1.118f); // 0.8/m2
 
 	auto Put = [](UHierarchicalInstancedStaticMeshComponent* C, const TArray<FTransform>& W, const TArray<float>& Tn)
 	{
