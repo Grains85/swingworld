@@ -2093,6 +2093,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.pendingClickShot = null;
     const it = this.shotToReachSteps(tx, tz);
     this.pendingClickShot = { tx, tz, it };
+    if (this.clickLog) this.clickLog.launched = true;
     this.advanceClickShot(FantasyCourseMode.CLICK_SLICE_MS);
   }
 
@@ -2383,8 +2384,52 @@ export class FantasyCourseMode implements GameMode, HqSource {
     if (!event.shiftKey && aimedPoint && Math.hypot(aimedPoint.x - this.ballPos.x, aimedPoint.z - this.ballPos.z) > 4) {
       this.showAimClick(aimedPoint.x, aimedPoint.y, aimedPoint.z);
     }
-    if (event.shiftKey && aimedPoint) this.shootAt(aimedPoint.x, aimedPoint.z);
+    if (event.shiftKey && aimedPoint) {
+      this.clickLog = this.clickLogOn()
+        ? { px: event.clientX, py: event.clientY, x: aimedPoint.x, y: aimedPoint.y, z: aimedPoint.z, shift: true, launched: false }
+        : null;
+      if (this.clickLog) this.logClick("aim");
+      this.shootAt(aimedPoint.x, aimedPoint.z);
+    } else if (this.clickLogOn() && aimedPoint) {
+      this.clickLog = { px: event.clientX, py: event.clientY, x: aimedPoint.x, y: aimedPoint.y, z: aimedPoint.z, shift: false, launched: false };
+      this.logClick("aim-only");
+    }
     return true;
+  }
+
+  /**
+   * ?clicklog=1: log each click's pixel, the world point under it, the camera it was read with and
+   * where the ball ends, so a click in the Unreal app window can be compared with the drawn scene.
+   */
+  private clickLog: { px: number; py: number; x: number; y: number; z: number; shift: boolean; launched: boolean } | null = null;
+  private clickLogOn(): boolean {
+    try {
+      return new URLSearchParams(window.location.search).get("clicklog") === "1";
+    } catch {
+      return false;
+    }
+  }
+  private logClick(stage: string, extra: Record<string, unknown> = {}): void {
+    const c = this.clickLog;
+    if (!c) return;
+    const cam = this.camera;
+    console.log(
+      "[clicklog]",
+      JSON.stringify({
+        stage,
+        px: Math.round(c.px),
+        py: Math.round(c.py),
+        inner: [window.innerWidth, window.innerHeight],
+        dpr: window.devicePixelRatio,
+        point: [+c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2)],
+        surf: this.field ? this.field.sampleSurface(c.x, c.z) : null,
+        cam: cam.position.toArray().map((v) => +v.toFixed(2)),
+        fov: cam.fov,
+        aspect: +cam.aspect.toFixed(4),
+        view: cam.view ? { enabled: cam.view.enabled, offsetX: +cam.view.offsetX.toFixed(1), fullWidth: cam.view.fullWidth } : null,
+        ...extra,
+      }),
+    );
   }
 
   /** Animated confirmation reticle with the distance from the ball, at a clicked world point. */
@@ -3207,6 +3252,20 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
   private finishShot(): void {
     this.inFlight = false;
+    if (this.clickLog && this.clickLog.launched) {
+      const c = this.clickLog;
+      const rest = this.ballPos;
+      const trail = this.trailPts.length ? this.trailPts[this.trailPts.length - 1] : null;
+      this.logClick("landed", {
+        rest: [+rest.x.toFixed(2), +rest.z.toFixed(2)],
+        restSurf: this.field.sampleSurface(rest.x, rest.z),
+        hazard: this.shotHazard,
+        lastTrail: trail ? [+trail.x.toFixed(2), +trail.z.toFixed(2)] : null,
+        restMissM: +Math.hypot(rest.x - c.x, rest.z - c.z).toFixed(2),
+        trailMissM: trail ? +Math.hypot(trail.x - c.x, trail.z - c.z).toFixed(2) : null,
+      });
+      this.clickLog = null;
+    }
     this.tracerFadeTimer = TRACER_STAYS_S + TRACER_GOES_S;
     const totalM = Math.hypot(this.ballPos.x - this.shotStartPos.x, this.ballPos.z - this.shotStartPos.z);
     const [statPinX, statPinZ] = this.field.pinPos;
