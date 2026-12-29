@@ -615,8 +615,34 @@ export class GardenAdventureMode implements GameMode {
   onImpact(): void {}
 
   /** Shift + click: the ball is played to the spot under the mouse. */
+  private kidsChest(): THREE.Vector3 | null {
+    const lead = this.kidsLead;
+    if (!isKidsMode() || !lead || !lead.group.visible || lead.stop !== this.stop.n) return null;
+    const g = lead.group;
+    const h = (g.userData.kidsHeight as number | undefined) ?? 2.8;
+    // upper body / chest: 60 % of the zombie's height
+    return g.position.clone().setY(g.position.y + h * g.scale.y * 0.6);
+  }
+
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
+    const chest = this.kidsChest();
+    const d = this.deeds.get(this.stop.n);
+    if (chest && d) {
+      // a click on the zombie's body or inside the displayed chest ring sends the ball to this stop
+      const c = kidsScreenOf(chest, this.camera);
+      const g = this.kidsLead!.group;
+      const h = ((g.userData.kidsHeight as number | undefined) ?? 2.8) * g.scale.y;
+      const top = kidsScreenOf(g.position.clone().setY(g.position.y + h), this.camera);
+      const feet = kidsScreenOf(g.position, this.camera);
+      const k = Math.min(1.25, Math.max(0.7, window.innerHeight / 1080));
+      const inRing = !!c && Math.hypot(event.clientX - c.x, event.clientY - c.y) <= 130 * k;
+      const inBody = !!c && !!top && !!feet && event.clientY >= top.y && event.clientY <= feet.y && Math.abs(event.clientX - c.x) <= Math.abs(feet.y - top.y) * 0.2;
+      if (inRing || inBody) {
+        const t = this.goal(d);
+        return { x: t.x, y: t.y, z: t.z };
+      }
+    }
     return groundUnderPointer(event, this.camera, this.from, { ground: (x, z) => groundY(x, z) + BALL_UP, reach: 60, solids: this.sleepers.map((s) => s.group) });
   }
 
@@ -1298,9 +1324,25 @@ export class GardenAdventureMode implements GameMode {
       if (s === lead && d) {
         s.group.visible = true;
         s.group.userData.kidsHidden = false;
-        const x = d.at.x, z = d.at.z + 1.5;
+        const x = d.at.x, z = d.at.z + 4;
         s.group.position.set(x, groundY(x, z), z);
-        s.group.scale.setScalar(4.2);
+        // about 32 % of the frame, with the whole head below the goal banner
+        if (s.group.userData.kidsHeight === undefined) {
+          s.group.scale.setScalar(1);
+          s.group.updateMatrixWorld(true);
+          const box = new THREE.Box3().setFromObject(s.group);
+          s.group.userData.kidsHeight = Math.max(1, box.max.y - s.group.position.y);
+        }
+        const height = s.group.userData.kidsHeight as number;
+        this.camera.updateMatrixWorld();
+        let sc = 3.2;
+        for (let k = 0; k < 3; k++) {
+          const feet = s.group.position.clone().project(this.camera);
+          const head = s.group.position.clone().setY(s.group.position.y + height * sc).project(this.camera);
+          const frac = Math.max(0.01, (head.y - feet.y) / 2);
+          sc *= 0.31 / frac;
+        }
+        s.group.scale.setScalar(sc);
         s.group.traverse((o) => {
           o.castShadow = true;
           // the zombie's own soft blob is a pale disc; kids get a darker contact shadow instead
@@ -1410,7 +1452,7 @@ export class GardenAdventureMode implements GameMode {
     this.kidsRim.target.updateMatrixWorld();
     if (this.kidsShadow) {
       this.kidsShadow.position.set(p.x, p.y + 0.06, p.z + 0.4);
-      this.kidsShadow.scale.set(4.2, 2.8, 1);
+      this.kidsShadow.scale.set(3.0, 2.0, 1);
     }
   }
 
@@ -1474,16 +1516,18 @@ export class GardenAdventureMode implements GameMode {
             off += tooIn ? 1.0 : -1.0;
             m = measure(off, sc);
           }
+          if (!m.behind && m.h > 0.18) { sc *= 0.165 / m.h; m = measure(off, sc); }
           item.scale.setScalar(sc);
           item.position.x = m.x;
           item.position.y = m.y;
-          item.visible = !m.behind && m.x1 > 0 && m.x0 < 1;
+          const base = new THREE.Vector3(m.x, m.y, wz).project(cam);
+          item.visible = !m.behind && m.h <= 0.2 && (side < 0 ? m.x1 <= 0.205 && m.x0 >= -0.01 : m.x0 >= 0.795 && m.x1 <= 1.01) && base.y >= -0.96;
         }
       }
       this.placeKidsZombieLight();
-      // kids: golden midday, at most +0.35 stop over the adult exposure (the AAA preset resets it every frame)
+      // kids: golden midday; keep the ground saturated (the AAA preset resets exposure every frame)
       if (this.kidsSavedExposure < 0) this.kidsSavedExposure = renderer.toneMappingExposure;
-      renderer.toneMappingExposure = this.kidsSavedExposure * 1.08;
+      renderer.toneMappingExposure = this.kidsSavedExposure * 0.94;
       const post = this.scene.userData.__aaaPost as { bloomStrength: number } | undefined;
       if (post && typeof post.bloomStrength === "number") {
         if (!this.kidsPostSaved) this.kidsPostSaved = { post, bloom: post.bloomStrength };
@@ -1519,9 +1563,9 @@ export class GardenAdventureMode implements GameMode {
         fog.near = Math.max(fog.near, 260);
         fog.far = Math.max(fog.far, 1400);
       }
-      // the ring sits on the zombies / gate of the current stop
+      // the ring sits on the chest of the big zombie, or on the current stop's gate
       const d = this.deeds.get(this.stop.n);
-      if (d) kidsTarget(d.at.clone().setY(d.at.y + 1.6), this.camera, undefined, renderer.domElement);
+      if (d) kidsTarget(this.kidsChest() ?? d.at.clone().setY(d.at.y + 1.6), this.camera, undefined, renderer.domElement);
     }
     this.world.beforeRender(renderer, this.camera);
     renderer.render(this.scene, this.camera);

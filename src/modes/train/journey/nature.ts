@@ -177,8 +177,8 @@ function dressGround(mat: THREE.MeshStandardMaterial): void {
           if (uKidsGarden > 0.5) {
             // kids: sunny green grass and a bright lane, whatever the land or the hour
             float lum = dot(alb, vec3(0.3, 0.59, 0.11));
-            vec3 grass = vec3(0.266, 0.610, 0.066) * (0.72 + 0.42 * lum);
-            vec3 lane = vec3(0.33, 0.60, 0.08) * (0.78 + 0.34 * lum);
+            vec3 grass = vec3(0.078, 0.342, 0.018) * (0.8 + 0.25 * clamp(lum, 0.0, 1.0));
+            vec3 lane = vec3(0.156, 0.479, 0.042) * (0.8 + 0.25 * clamp(lum, 0.0, 1.0));
             diffuseColor.rgb = mix(grass, lane, path);
           }
           gNr = nr; gAo = ao;
@@ -472,7 +472,7 @@ function sway(mat: THREE.MeshStandardMaterial, much: number, key: string, glow =
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying float vHigh;" + (key === "grass" ? "\nuniform float uKidsGarden;" : ""))
       .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.65));")
-      .replace("#include <color_fragment>", "#include <color_fragment>" + (key === "grass" ? "\n        if (uKidsGarden > 0.5) { float kl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = vec3(0.22, 0.56, 0.06) * (0.6 + 1.1 * kl); }" : ""))
+      .replace("#include <color_fragment>", "#include <color_fragment>" + (key === "grass" ? "\n        if (uKidsGarden > 0.5) { float kl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = vec3(0.078, 0.342, 0.018) * (0.7 + 0.7 * clamp(kl, 0.0, 1.0)); }" : ""))
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0
           reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * (0.05 + 0.2 * pow(saturate(dot(-normalize(vViewPosition), directionalLights[0].direction)), 3.0)) * vHigh;
