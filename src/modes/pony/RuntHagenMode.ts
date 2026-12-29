@@ -8,7 +8,8 @@ import { createBallState, stepBall, type BallState } from "../../physics/golfBal
 import { launchFromShot } from "../../physics/launch";
 import { planToRest, type RollToRest } from "../../physics/clickShot";
 import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
-import { AaaFxSystem, createAaaSceneHandle } from "../shared/aaaVisuals";
+import { AaaFxSystem } from "../shared/aaaVisuals";
+import { cosyRender } from "./forest/cosyKit";
 import {
   BallTrail,
   createGolfBall,
@@ -53,7 +54,6 @@ export class RuntHagenMode implements GameMode {
   private readonly readyRing = createReadyRing(0xffe46b, 0.34);
   private readonly trail = new BallTrail(0xfff4b8, 110);
   private readonly world: FarmWorldHandles;
-  private readonly aaa = createAaaSceneHandle(this.scene, "countryside-golden");
   private readonly fx = new AaaFxSystem(140);
 
   private horse: HorseActor | null = null;
@@ -539,7 +539,7 @@ export class RuntHagenMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
-    this.aaa.ensure(renderer);
+    cosyRender(renderer, this.scene);
     renderer.render(this.scene, this.camera);
   }
 
@@ -549,7 +549,6 @@ export class RuntHagenMode implements GameMode {
   }
 
   dispose(): void {
-    this.aaa.dispose();
     if (this.horse) {
       this.horse.dispose();
       this.horse = null;

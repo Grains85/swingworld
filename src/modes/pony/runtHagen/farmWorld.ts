@@ -1,8 +1,7 @@
 import * as THREE from "three";
 import { getRusticWoodTextures } from "../../shared/proceduralTextures";
-import { createArenaSandMaterial, createPastureGroundMaterial } from "../ponyScenery";
-import { buildSwedishCountryside } from "../swedishCountryside";
-import { createAtmosphere } from "../../../core/atmosphere";
+import { createArenaSandMaterial } from "../ponyScenery";
+import { applyCosyAtmosphere, buildCosyGround, buildCosyWoodland, type GroundPatch } from "../forest/cosyKit";
 import { buildFlowerBox, buildFlowerPlanterBox, buildOrganicDeciduousTree, buildPennantGarland } from "../ponyScenery";
 import {
   BRIDGE_CENTER,
@@ -172,7 +171,6 @@ export function createSaddleAndRosette(): THREE.Group {
 }
 
 export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
-  scene.fog = new THREE.Fog(0xd6e6dc, 320, 980);
 
   // Warm Nordic summer lighting
   const hemi = new THREE.HemisphereLight(0xfffcf2, 0x4b8738, 1.15);
@@ -193,10 +191,6 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
   sun.shadow.normalBias = 0.03;
   scene.add(sun);
 
-  // Same bright summer sky dome as the other horse games, instead of the golden photo sky
-  // (which showed a vertical seam and a grey, overcast cast behind the farm).
-  scene.background = new THREE.Color(0x78c7f7);
-  createAtmosphere(scene, "sunny-countryside", { radius: 460, horizonY: -12 });
 
   // Gentle floating golden pollen motes across the summer farm
   const pollenCount = 55;
@@ -217,32 +211,20 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
   const pollenDummy = new THREE.Object3D();
   scene.add(pollenMesh);
 
-  // Photorealistic 360° Swedish farm countryside horizon
-  // Cohesive sunlit 3D Swedish countryside beyond the farm instead of a flat photo panorama
-  scene.add(
-    buildSwedishCountryside({
-      centerX: 0,
-      centerZ: -32,
-      flatRect: { minX: -104, maxX: 104, minZ: -128, maxZ: 66 },
-      extent: 380,
-      lake: { x: 120, z: -190, rx: 50, rz: 26, rot: 0.2 },
-      frameTrees: 22,
-      seed: 12,
-    }),
-  );
 
   // Procedural PBR textures (headless-Node safe)
   const woodTex = getRusticWoodTextures();
 
-  // Main sprawling photorealistic Scandinavian pasture meadow (620m x 620m)
-  const meadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(620, 620),
-    createPastureGroundMaterial(52, 52),
-  );
-  meadow.rotation.x = -Math.PI / 2;
-  meadow.position.set(0, 0, -32);
-  meadow.receiveShadow = true;
-  scene.add(meadow);
+  // Cosy Forest Walk meadow: vivid vertex-coloured grass with a soft-edged sandy riding trail
+  // following the route (narrower than the old wide tan sand yard).
+  const trail: { x: number; z: number }[] = ROUTE_POINTS.map((p) => ({ x: p.x, z: p.z }));
+  const patches: GroundPatch[] = [
+    { kind: "path", points: trail, halfWidth: 1.7, feather: 0.9 },
+    { kind: "circle", x: 6, z: 16, r: 6.5, feather: 2.0 },
+    { kind: "rect", minX: -35, maxX: 9, minZ: -53, maxZ: -13, feather: 2.0 },
+    ...ROUTE_POINTS.map((p) => ({ kind: "circle" as const, x: p.x, z: p.z, r: 2.6, feather: 1.0 })),
+  ];
+  scene.add(buildCosyGround({ size: 640, centerZ: -32, y: -0.005, patches }));
 
   // Winding groomed sand riding trail connecting all route points
   const pathMat = createArenaSandMaterial(2.5, 2.5, 0xf8efe0);
@@ -255,6 +237,7 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
     seg.rotation.z = -Math.atan2(b.x - a.x, b.z - a.z);
     seg.position.set((a.x + b.x) / 2, 0.025, (a.z + b.z) / 2);
     seg.receiveShadow = true;
+    seg.visible = false;
     scene.add(seg);
   }
   // Smooth circular gravel pads at checkpoints
@@ -263,6 +246,7 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
     pad.rotation.x = -Math.PI / 2;
     pad.position.set(pt.x, 0.026, pt.z);
     pad.receiveShadow = true;
+    pad.visible = false;
     scene.add(pad);
   }
 
@@ -273,6 +257,7 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
   yardPad.rotation.x = -Math.PI / 2;
   yardPad.position.set(6, 0.02, 16);
   yardPad.receiveShadow = true;
+  yardPad.visible = false;
   scene.add(yardPad);
   for (const [fx, fz, rot] of [
     [-7.2, 8.5, 0.25], [7.2, 8.5, -0.25],
@@ -455,6 +440,7 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
   rodeoFloor.rotation.x = -Math.PI / 2;
   rodeoFloor.position.set(-13, 0.03, -33);
   rodeoFloor.receiveShadow = true;
+  rodeoFloor.visible = false;
   scene.add(rodeoFloor);
 
   // Fence builder helper (post + 2 rails)
@@ -879,6 +865,43 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
     droppedApples.push(item);
     return item;
   };
+
+  // Forest Walk woodland framing the whole farm route: birches, oaks, rocks, flowers and animals.
+  const trailPts = ROUTE_POINTS.map((p) => ({ x: p.x, z: p.z }));
+  const nearTrail = (x: number, z: number, d: number) => {
+    for (let k = 0; k < trailPts.length - 1; k++) {
+      const a = trailPts[k], b = trailPts[k + 1];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const l2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l2));
+      if (Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t)) < d) return true;
+    }
+    return false;
+  };
+  const woodland = buildCosyWoodland({
+    seed: 161,
+    minX: -170,
+    maxX: 170,
+    minZ: -200,
+    maxZ: 120,
+    spacing: 6.4,
+    keepOut: (x, z) =>
+      nearTrail(x, z, 9) ||
+      (x > -42 && x < 16 && z > -58 && z < -8) || // riding arena
+      (x > -14 && x < 20 && z > 0 && z < 30) || // stable yard
+      (Math.hypot(x - POND_CENTER.x, z - POND_CENTER.z) < POND_RADIUS + 5) ||
+      (x > -50 && x < -22 && z > -90 && z < -66) || // bridge & stream
+      (x > -10 && x < 42 && z > -104 && z < -74), // apple orchard
+    animals: [
+      { kind: "rabbit", x: -12, z: 12, faceYaw: 0.8 },
+      { kind: "deer", x: 30, z: -40, faceYaw: -1.6 },
+      { kind: "fox", x: -60, z: -30, faceYaw: 1.2 },
+      { kind: "squirrel", x: 40, z: -84, faceYaw: 2.4 },
+    ],
+  });
+  scene.add(woodland.group);
+
+  applyCosyAtmosphere(scene, { fogNear: 80, fogFar: 280 });
 
   return {
     streamMaterial,
