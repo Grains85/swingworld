@@ -28,6 +28,7 @@ import {
   feltSpeed,
   goodLine,
   headingTo,
+  inside,
   helped,
   newBall,
   nextTarget,
@@ -400,16 +401,65 @@ export class MiniGolfMode implements GameMode, HqSource {
     const dz = origin.z + direction.z * t - this.ball.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.25) return null;
-    const heading = Math.atan2(dx, -dz);
-    // Shift + click: the putt rolls to the clicked spot (slopes, sand and walls as the hole has them).
-    const tx = this.ball.x + dx, tz = this.ball.z + dz;
+    const clickHeading = Math.atan2(dx, -dz);
+    // Shift + click: the putt comes to rest on the clicked spot (slopes, sand and walls as the hole has them).
+    // A click off the green means the nearest point of the green. Heading and speed are both tried, and the
+    // shot whose rest is closest to that spot is played.
+    let tx = this.ball.x + dx, tz = this.ball.z + dz;
+    const rings = this.hole.outlines;
+    const onGreen = rings.some((ring) => inside(ring, tx, tz));
+    if (!onGreen) {
+      let bestD = Infinity;
+      const cx = tx, cz = tz;
+      for (const ring of rings) {
+        for (let i = 0; i < ring.length; i++) {
+          const a = ring[i], b = ring[(i + 1) % ring.length];
+          const ex = b[0] - a[0], ez = b[1] - a[1];
+          const len2 = ex * ex + ez * ez || 1;
+          const u = Math.max(0, Math.min(1, ((cx - a[0]) * ex + (cz - a[1]) * ez) / len2));
+          const px = a[0] + ex * u, pz = a[1] + ez * u;
+          const dd = Math.hypot(px - cx, pz - cz);
+          if (dd < bestD) {
+            bestD = dd;
+            // a little inside the border, so the ball can rest there
+            const nx = px - cx, nz = pz - cz;
+            const nl = Math.hypot(nx, nz) || 1;
+            tx = px + (nx / nl) * BALL_R;
+            tz = pz + (nz / nl) * BALL_R;
+          }
+        }
+      }
+    }
+    const cup = this.hole.cup;
+    const wantsCup = Math.hypot(tx - cup[0], tz - cup[1]) < 0.35;
+    let heading = clickHeading;
     let best = THREE.MathUtils.clamp(Math.sqrt(2 * 1.05 * d), 0.3, MAX_SPEED);
     let bestErr = Infinity;
-    for (let i = 0; i <= 60; i++) {
-      const speed = 0.3 + ((MAX_SPEED - 0.3) * i) / 60;
-      const o = tryShot(this.hole, this.ball.x, this.ball.z, heading, speed, this.clock);
-      const err = Math.hypot(o.x - tx, o.z - tz) - (o.state === "hole" ? 0.3 : 0);
-      if (err < bestErr - 1e-6) { bestErr = err; best = speed; }
+    let holed = false;
+    const consider = (h: number, speed: number) => {
+      const o = tryShot(this.hole, this.ball.x, this.ball.z, h, speed, this.clock);
+      if (wantsCup && o.state === "hole") {
+        if (!holed || Math.abs(h - clickHeading) < Math.abs(heading - clickHeading)) { holed = true; heading = h; best = speed; }
+        return;
+      }
+      if (holed) return;
+      const err = Math.hypot(o.x - tx, o.z - tz) + (o.state === "water" ? 5 : 0);
+      if (err < bestErr - 1e-6) { bestErr = err; best = speed; heading = h; }
+    };
+    const span = wantsCup ? 1.4 : onGreen ? 0.35 : 1.2;
+    for (let k = -12; k <= 12; k++) {
+      const h = clickHeading + (k / 12) * span;
+      for (let i = 0; i <= 40; i++) consider(h, 0.3 + ((MAX_SPEED - 0.3) * i) / 40);
+    }
+    // refine around the best shot
+    for (let round = 0; round < 3 && bestErr > 0.05; round++) {
+      const h0 = heading, s0 = best;
+      const dh = (span / 12) / Math.pow(3, round);
+      const ds = ((MAX_SPEED - 0.3) / 40) / Math.pow(2, round);
+      for (const fh of [-1, -0.5, 0, 0.5, 1]) for (const fs of [-1, -0.5, 0, 0.5, 1]) {
+        if (fh === 0 && fs === 0) continue;
+        consider(h0 + fh * dh, Math.max(0.3, Math.min(MAX_SPEED, s0 + fs * ds)));
+      }
     }
     return { heading, speed: best };
   }
