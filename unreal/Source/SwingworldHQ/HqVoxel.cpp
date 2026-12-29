@@ -1907,7 +1907,7 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 					Fx.Last().Rot = FRotator(R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f));
 				}
 			}
-				for (int32 I = 0; I < (StageId == TEXT("bomb-01-cabin") ? 180 : 350); I++)
+				for (int32 I = 0; I < (StageId == TEXT("bomb-01-cabin") ? 160 : 350); I++)
 				{
 					const float Az = R.FRandRange(0.f, UE_TWO_PI), El = R.FRandRange(-0.25f, 1.25f);
 					FVector Dir(FMath::Cos(Az) * FMath::Cos(El), FMath::Sin(Az) * FMath::Cos(El), FMath::Sin(El));
@@ -2081,7 +2081,7 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 			PL->SetupAttachment(FlashOwner->GetRootComponent());
 			PL->SetWorldLocation(FlashPosU + FVector(0.f, 250.f, 150.f));
 			PL->SetLightColor(FLinearColor::FromSRGBColor(FColor(0xFF, 0xAD, 0x52)));
-			PL->SetAttenuationRadius(StageId == TEXT("bomb-01-cabin") ? 1300.f : 1400.f);
+			PL->SetAttenuationRadius(StageId == TEXT("bomb-01-cabin") ? 600.f : 1400.f);
 			PL->SetCastShadows(false);
 			PL->RegisterComponent();
 			FlashLight = PL;
@@ -2093,7 +2093,7 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 			{
 				// short warm light: peak at 0.035 s, gone by 0.20 s
 				const float Up = FMath::Clamp(BlastClock / 0.035f, 0.f, 1.f);
-				const float Down = 1.f - FMath::Clamp((BlastClock - 0.035f) / 0.30f, 0.f, 1.f);
+				const float Down = 1.f - FMath::Clamp((BlastClock - 0.035f) / 0.145f, 0.f, 1.f);
 				K = Up * Down * Down;
 			}
 			FlashLight->SetIntensity((StageId == TEXT("bomb-01-cabin") ? 420000.f : 900000.f) * K);
@@ -2335,6 +2335,57 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 				ByMat.FindOrAdd(C.Mat).Add(FTransform(R, Hq::ToUnreal(P.X, P.Y, P.Z), FVector(Sz.Z, Sz.X, Sz.Y)));
 			}
 		}
+			// L01 r1m item 2: three fragment scales as extra instanced debris in the lodge's own materials.
+			// 15 chunks 0.6-1.4 m at 4-9 m/s, 130 masonry 0.12-0.4 m at 8-17 m/s, 450 chips 0.025-0.09 m at 12-28 m/s.
+			if (StageId == TEXT("bomb-01-cabin") && BlastClock > 0.03f && Column.Cubes.Num() > 0)
+			{
+				const float TT = BlastClock;
+				FRandomStream FR(4242);
+				const FVector BombC(FlashPosU.Y / 100.f, FlashPosU.Z / 100.f, -FlashPosU.X / 100.f - 1.0f);
+				const int32 N = Column.Cubes.Num();
+				for (int32 I = 0; I < 595; I++)
+				{
+					const int32 Cls = I < 15 ? 0 : (I < 145 ? 1 : 2);
+					const float Sz = Cls == 0 ? FR.FRandRange(0.6f, 1.4f) : (Cls == 1 ? FR.FRandRange(0.12f, 0.4f) : FR.FRandRange(0.025f, 0.09f));
+					const float Spd = Cls == 0 ? FR.FRandRange(4.f, 9.f) : (Cls == 1 ? FR.FRandRange(8.f, 17.f) : FR.FRandRange(12.f, 28.f));
+					const bool bUp = FR.FRand() < 0.65f;
+					const float El = FMath::DegreesToRadians(bUp ? FR.FRandRange(25.f, 70.f) : FR.FRandRange(-5.f, 20.f));
+					const float Az = FR.FRandRange(-0.1f, 1.1f) * PI; // toward the camera half (+Z game? use sin)
+					const float Birth = FR.FRandRange(0.03f, Cls == 2 ? 0.12f : 0.2f);
+					const float Spin = FR.FRandRange(120.f, 720.f) * (FR.FRand() < 0.5f ? -1.f : 1.f);
+					const float S2 = FR.FRandRange(120.f, 720.f);
+					const int32 Mat = Column.Cubes[(I * 7919) % N].Mat;
+					const float Age = TT - Birth;
+					if (Age <= 0.f) continue;
+					const FVector V(FMath::Cos(Az) * FMath::Cos(El) * Spd, FMath::Sin(El) * Spd, FMath::Sin(Az) * FMath::Cos(El) * Spd);
+					const FVector P0 = BombC + FVector(FR.FRandRange(-1.5f, 1.5f), FR.FRandRange(0.3f, 2.f), FR.FRandRange(0.f, 1.5f));
+					// ballistic with ground at y ~0.5, one small bounce, rest
+					const float G = 18.f;
+					const float THit = (V.Y + FMath::Sqrt(V.Y * V.Y + 2.f * G * FMath::Max(0.f, (float)P0.Y - 0.5f))) / G;
+					FVector P;
+					float Rot = Age;
+					if (Age < THit) P = P0 + V * Age - FVector(0.f, 0.5f * G * Age * Age, 0.f);
+					else
+					{
+						const FVector PH = P0 + V * THit - FVector(0.f, 0.5f * G * THit * THit, 0.f);
+						const float A2 = Age - THit;
+						const float Vy2 = FMath::Abs(V.Y - G * THit) * 0.28f;
+						const float Tb = 2.f * Vy2 / G;
+						if (A2 < Tb) { P = PH + FVector(V.X * 0.4f * A2, Vy2 * A2 - 0.5f * G * A2 * A2, V.Z * 0.4f * A2); }
+						else { P = PH + FVector(V.X * 0.4f * Tb, 0.f, V.Z * 0.4f * Tb); Rot = THit + Tb; }
+						P.Y = FMath::Max((float)P.Y, 0.5f + Sz * 0.5f);
+					}
+					// stay at the house: never let extra fragments roll onto the foreground path/grass
+					if (P.Z > -51.5f) { P.Z = -51.5f - 0.15f * (P.Z + 51.5f); }
+					float S = Sz;
+					// extra fragments are transient: shrink away 1.3-2.0 s (small bits persist only near the foundation)
+					if (TT > 1.3f && !(Cls == 2 && I % 3 == 0)) S *= FMath::Clamp((2.0f - TT) / 0.7f, 0.f, 1.f);
+					else if (TT > 2.6f) S *= FMath::Clamp((3.2f - TT) / 0.6f, 0.f, 1.f);
+					if (Cls == 2 && TT > 2.6f) S *= FMath::Clamp((3.2f - TT) / 0.6f, 0.f, 1.f);
+					if (S < 0.005f) continue;
+					ByMat.FindOrAdd(Mat).Add(FTransform(FRotator(Rot * Spin, Rot * S2, Rot * Spin * 0.5f), Hq::ToUnreal(P.X, P.Y, P.Z), FVector(S, S * 0.8f, S * 1.1f)));
+				}
+			}
 		else if (bHeapBuilt && BlastClock >= 0.9f)
 			for (const FHqVoxelDebris& Hp : Heap) ByMat.FindOrAdd(Hp.MatId).Add(FTransform(Hp.Rot, Hp.Pos, Hp.Scale3));
 		for (TPair<int32, TArray<FTransform>>& B : ByMat)
@@ -2439,16 +2490,16 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 				}
 				else if (StageId == TEXT("bomb-01-cabin"))
 				{
-					if (T > 0.35f) continue;
+					if (T > 0.18f || T < 0.015f) continue;
 					const FVector Dir(D.Spin.Pitch, D.Spin.Yaw, D.Spin.Roll);
-					const float Spd = D.Vel.X * 1.2f; // 16.8-38.4 m/s
+					const float Spd = FMath::Lerp(1800.f, 4200.f, FMath::Clamp((D.Vel.X - 1400.f) / 1800.f, 0.f, 1.f)); // 18-42 m/s
 					FVector P = Org + Dir * (30.f + Spd * Age);
 					P.Z -= 450.f * Age * Age;
 					const float Life = FMath::Clamp((D.MaxLife - D.Birth) , 0.2f, 0.33f);
 					const float Fade = 1.f - FMath::Clamp((Age - Life * 0.55f) / (Life * 0.45f + 0.02f), 0.f, 1.f);
-					const float End = 1.f - FMath::Clamp((T - 0.30f) / 0.05f, 0.f, 1.f);
-					const float Len = D.Scale3.X * 0.07f * 1.8f; // longer trails so they read at ~22 m
-					const float Thick = 0.11f + 0.06f * D.Birth;
+					const float End = 1.f - FMath::Clamp((T - 0.15f) / 0.03f, 0.f, 1.f);
+					const float Len = FMath::Lerp(0.2f, 0.9f, FMath::Clamp(D.Scale3.X * 0.07f / 0.65f, 0.f, 1.f));
+					const float Thick = 0.015f + 0.03f * D.Birth;
 					FT[2].Add(FTransform(D.Rot, P, FVector(Len, Thick, Thick) * Fade * End));
 					continue;
 				}
@@ -2544,7 +2595,7 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 				{
 					if (D.Region != 6) continue;
 					const int32 MyIdx = FlameIdx++;
-					if (StageId == TEXT("bomb-01-cabin") && ((MyIdx % 5) != 0 || T >= 0.32f)) continue;
+					if (StageId == TEXT("bomb-01-cabin")) continue; // r1m: no big flame cubes
 					const float Delay = D.Vel.Z;
 					if (T < Delay) continue;
 					const float td = T - Delay;
@@ -2731,68 +2782,43 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 			}
 		}
 	}
-			// L01 r1l: voxel fire. Hot flash at 0.05, 5 lobed fireball with bright core and orange/red edges at 0.25,
-			// orange lobes + embers fading out by 0.8 s. Opaque emissive cubes, never a translucent fog dome.
-			if (StageId == TEXT("bomb-01-cabin") && T >= 0.f && T < 0.8f)
+			// L01 r1m detonation: ONE emissive core 0-0.055 s (r 0.25->1.65 m), 35 small incandescent fragments 0.04-0.28 s.
+			// The big red/yellow/orange toy cubes and the soft fog dome are gone.
+			if (StageId == TEXT("bomb-01-cabin") && T >= 0.f && T < 0.3f)
 			{
-				auto Sm = [](float X) { X = FMath::Clamp(X, 0.f, 1.f); return X * X * (3.f - 2.f * X); };
-				if (UMaterialInstanceDynamic* M3 = Cast<UMaterialInstanceDynamic>(FlameISM[3] ? FlameISM[3]->GetMaterial(0) : nullptr))
-					M3->SetVectorParameterValue(TEXT("Tint"), FLinearColor::FromSRGBColor(FColor(0xC8, 0x3A, 0x18)));
 				if (UMaterialInstanceDynamic* M0 = Cast<UMaterialInstanceDynamic>(FlameISM[0] ? FlameISM[0]->GetMaterial(0) : nullptr))
-					M0->SetVectorParameterValue(TEXT("Tint"), FLinearColor::FromSRGBColor(FColor(0xFF, 0xF6, 0xC8)));
-				if (UMaterialInstanceDynamic* M2 = Cast<UMaterialInstanceDynamic>(FlameISM[2] ? FlameISM[2]->GetMaterial(0) : nullptr))
-					M2->SetVectorParameterValue(TEXT("Tint"), FLinearColor::FromSRGBColor(FColor(0xFF, 0x9A, 0x2E)));
+					M0->SetVectorParameterValue(TEXT("Tint"), FLinearColor::FromSRGBColor(FColor(0xFF, 0xFC, 0xE2)));
+				if (UMaterialInstanceDynamic* M1 = Cast<UMaterialInstanceDynamic>(FlameISM[1] ? FlameISM[1]->GetMaterial(0) : nullptr))
+					M1->SetVectorParameterValue(TEXT("Tint"), FLinearColor::FromSRGBColor(FColor(0xFF, 0xD3, 0x65)));
 				const FVector BC(FlashPosU.Y / 100.f, FlashPosU.Z / 100.f, -FlashPosU.X / 100.f - 1.0f);
-				FRandomStream FR(2027);
-				auto Put = [&](int32 B, const FVector& C, float Sz, const FRotator& Rot)
+				const FVector Core = BC + FVector(0.f, 1.2f, 0.8f);
+				if (T < 0.075f)
 				{
-					if (Sz < 0.04f) return;
-					FL[B].Add(FTransform(Rot, Hq::ToUnreal(C.X, C.Y, C.Z), FVector(Sz)));
-				};
-				// overall envelope: grows fast, full at 0.25, shrinks after 0.45, gone by 0.8
-				float Env;
-				if (T < 0.05f) Env = FMath::Lerp(0.35f, 0.72f, FMath::Sqrt(T / 0.05f));
-				else if (T < 0.25f) Env = FMath::Lerp(0.72f, 1.f, Sm((T - 0.05f) / 0.20f));
-				else if (T < 0.45f) Env = FMath::Lerp(1.f, 0.78f, Sm((T - 0.25f) / 0.20f));
-				else Env = FMath::Lerp(0.78f, 0.f, Sm((T - 0.45f) / 0.35f));
-				const float Rise = 1.2f * Sm(T / 0.3f);
-				// 5 lobes
-				const FVector LD[5] = { FVector(-1.f, 0.15f, 0.35f), FVector(1.f, 0.1f, 0.3f), FVector(-0.45f, 0.9f, 0.1f), FVector(0.5f, 0.95f, 0.15f), FVector(0.05f, 0.35f, 0.9f) };
-				for (int32 L = 0; L < 5; L++)
-				{
-					const float LR = (2.0f + 0.25f * (L % 3)) * Env;
-					const FVector LC = BC + LD[L] * (2.3f * Env) + FVector(0.f, Rise + 0.3f, 0.6f);
-					for (int32 J = 0; J < 9; J++)
-					{
-						const FVector O(FR.FRandRange(-1.f, 1.f), FR.FRandRange(-1.f, 1.f), FR.FRandRange(-1.f, 1.f));
-						const float Dist = O.Size();
-						const FVector C = LC + O * LR * 0.55f;
-						const float Sz = FR.FRandRange(0.55f, 0.95f) * FMath::Max(0.f, Env) * (J == 0 ? 1.25f : 1.f);
-						const int32 B = Dist > 0.95f ? 3 : (Dist > 0.55f ? 2 : 1);
-						Put(B, C, Sz, FRotator(FR.FRandRange(-25.f, 25.f), FR.FRandRange(0.f, 90.f), FR.FRandRange(-25.f, 25.f)));
-					}
+					const float K = FMath::Sqrt(FMath::Clamp(T / 0.055f, 0.f, 1.f));
+					const float Rad = FMath::Lerp(0.25f, 1.65f, K);
+					const float Fade = T < 0.055f ? 1.f : 1.f - (T - 0.055f) / 0.02f;
+					const float D = Rad * 2.f * FMath::Max(0.02f, Fade);
+					FL[1].Add(FTransform(FRotator(15.f, 30.f, 10.f), Hq::ToUnreal(Core.X, Core.Y, Core.Z), FVector(D * 1.12f)));
+					FL[0].Add(FTransform(FRotator(35.f, 10.f, 25.f), Hq::ToUnreal(Core.X, Core.Y, Core.Z + 0.05f), FVector(D * 0.82f)));
 				}
-				// bright core
+				if (T >= 0.04f && T < 0.28f)
 				{
-					const float CoreEnv = T < 0.12f ? Env * 1.05f : Env * FMath::Lerp(1.f, 0.55f, Sm((T - 0.12f) / 0.5f));
-					for (int32 J = 0; J < 10; J++)
+					FRandomStream FR(771);
+					for (int32 I = 0; I < 35; I++)
 					{
-						const FVector O(FR.FRandRange(-1.f, 1.f), FR.FRandRange(-1.f, 1.f), FR.FRandRange(-0.6f, 1.f));
-						const FVector C = BC + FVector(0.f, 1.3f + Rise * 0.6f, 1.0f) + O * 1.1f * CoreEnv;
-						Put(J < 6 ? 0 : 1, C, FR.FRandRange(0.7f, 1.15f) * CoreEnv * (J == 0 ? 1.5f : 1.f), FRotator(FR.FRandRange(-20.f, 20.f), FR.FRandRange(0.f, 90.f), 0.f));
+						const float Az = FR.FRandRange(-0.15f, 1.15f) * PI, El = FR.FRandRange(-0.2f, 1.2f);
+						const float Spd = FR.FRandRange(7.f, 18.f);
+						const float Sz = FR.FRandRange(0.06f, 0.18f);
+						const float Ph = FR.FRand();
+						const float Age = T - 0.04f;
+						FVector Dir(FMath::Cos(Az) * FMath::Cos(El), FMath::Sin(El), FMath::Sin(Az) * FMath::Cos(El) * 0.6f + 0.3f);
+						Dir.Normalize();
+						const FVector C = Core + Dir * Spd * Age - FVector(0.f, 6.f * Age * Age, 0.f);
+						const float Fade = 1.f - FMath::Clamp((T - 0.20f) / 0.08f, 0.f, 1.f);
+						FL[(Ph < 0.5f && T < 0.14f) ? 1 : 2].Add(FTransform(FRotator(Age * 400.f, I * 37.f, Age * 250.f), Hq::ToUnreal(C.X, C.Y, C.Z), FVector(Sz * FMath::Max(0.02f, Fade), Sz * 0.8f * Fade, Sz * 1.2f * Fade)));
 					}
-				}
-				// embers 0.25-0.8
-				if (T > 0.25f)
-				{
-					const float Age = T - 0.25f;
-					const float EF = 1.f - Sm((T - 0.55f) / 0.25f);
-					for (int32 I = 0; I < 30; I++)
-					{
-						const FVector P0(FR.FRandRange(-4.5f, 4.5f), FR.FRandRange(0.8f, 4.f), FR.FRandRange(0.2f, 3.f));
-						const FVector V(FR.FRandRange(-1.5f, 1.5f), FR.FRandRange(1.f, 3.f), FR.FRandRange(0.2f, 1.5f));
-						Put(I % 3 == 0 ? 1 : 2, BC + P0 + V * Age, FR.FRandRange(0.18f, 0.36f) * EF, FRotator(Age * 200.f, I * 30.f, 0.f));
-					}
+					if (UMaterialInstanceDynamic* M2 = Cast<UMaterialInstanceDynamic>(FlameISM[2] ? FlameISM[2]->GetMaterial(0) : nullptr))
+						M2->SetVectorParameterValue(TEXT("Tint"), FLinearColor::FromSRGBColor(T < 0.14f ? FColor(0xFF, 0xAF, 0x32) : FColor(0xE9, 0x58, 0x17)));
 				}
 			}
 			for (int32 c = 0; c < 4; c++)
