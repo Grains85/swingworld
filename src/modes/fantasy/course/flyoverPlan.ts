@@ -1,4 +1,4 @@
-// One flyover planner: a C2 spline from the tee camera to a point 32 m from the pin,
+// One flyover planner: a C2 spline from the tee camera to a point 25 m from the pin,
 // one raised-cosine speed profile, a 1 s hold, and a separately filtered look direction.
 import type { FlyGround, FlyObstacle, FlyPose } from "./flyoverPath";
 import { flyoverObstacles, flySurface, flyVerticalFov, flyHorizontalFov } from "./flyoverPath";
@@ -236,7 +236,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     const bx = -ax, bz = -az;
     const rx = bx * Math.cos(a) - bz * Math.sin(a);
     const rz = bx * Math.sin(a) + bz * Math.cos(a);
-    return [pinX + rx * 32, greenY + 11, pinZ + rz * 32];
+    return [pinX + rx * 25, greenY + 10, pinZ + rz * 25];
   };
   let F = makeF(1, 25);
   let best = Infinity;
@@ -284,7 +284,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   const step = straight < 220 ? 55 : 90;
   for (let d = Math.max(lead + 30, step); d < total - 48; d += step) {
     const q = alongLine(line, d);
-    const u = d <= swingStart ? 0 : smoother((d - swingStart) / Math.max(1, (total - 32) - swingStart));
+    const u = d <= swingStart ? 0 : smoother((d - swingStart) / Math.max(1, (total - 25) - swingStart));
     const off = latLen * u;
     const x = q.x + lx * off, z = q.z + lz * off;
     if (Math.hypot(x - pinX, z - pinZ) < 28) continue;

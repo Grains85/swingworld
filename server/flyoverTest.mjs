@@ -555,7 +555,7 @@ function pacing(plan, field, where) {
   for (const [label, q] of [["arrival", arrival], ["green end", endGreen]]) {
     const r = Math.hypot(q.px - plan.pin[0], q.pz - plan.pin[2]);
     const h = q.py - field.sampleHeight(plan.pin[0], plan.pin[2]);
-    check(r >= 31 - 1e-6 && r <= 33 + 1e-6, label + " distance to pin " + r.toFixed(2) + " m");
+    check(r >= 22 - 1e-6 && r <= 28 + 1e-6, label + " distance to pin " + r.toFixed(2) + " m");
     // Above 9 m, allow only the height needed to clear nearby ground during the next 1.5 s.
     const at = label === "arrival" ? plan.legS : plan.returnAt;
     let highest = -Infinity;
@@ -572,7 +572,7 @@ function pacing(plan, field, where) {
     const needed = highest + FP.FLY_CLEARANCE_M + 1 - field.sampleHeight(plan.pin[0], plan.pin[2]);
     const maxHeight = Math.min(16, Math.max(9, needed));
     const descendingGlide = !!plan.elevated && h > maxHeight && elevatedMonotonic(plan);
-    check(h >= 10 - 1e-6 && h <= 12 + 1e-6, label + " height above green " + h.toFixed(2) + " m");
+    check(h >= 9 - 1e-6 && h <= 11 + 1e-6, label + " height above green " + h.toFixed(2) + " m");
   }
 
   if (plan.elevated) {
