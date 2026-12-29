@@ -62,6 +62,9 @@ export type FlyoverPlan = {
   /** tall landmarks standing on the flight line, which the camera has to climb over */
   onLine: FlyObstacle[];
   cruiseY: number;
+  /** the flight ends over the green and fades back to the starting view */
+  fadeEnd: boolean;
+  legS: number;
 };
 
 export type FlyoverState = {
@@ -70,6 +73,10 @@ export type FlyoverState = {
   /** when set, the camera is returning from this pose and time */
   ret: { from: FlyPose; at: number; dur: number; track: Track } | null;
   done: boolean;
+  /** when set, a fade back to the starting view began at this time */
+  fadeAt: number | null;
+  fadeCut: boolean;
+  fadeFrom?: FlyPose;
 };
 
 const H = 1 / 60;
@@ -198,8 +205,7 @@ function cruiseRoute(g: FlyGround, ball: { x: number; z: number }): XZ[] {
   for (let i = 0; i <= N; i++) {
     const u = i / N;
     const p = centreAt(g, lerp(sBall, sEnd, u));
-    const back = 8 * (1 - smoother(u / 0.2));
-    pts.push({ x: p.x - p.tx * back, z: p.z - p.tz * back });
+    pts.push({ x: p.x, z: p.z });
   }
   // smooth the centre line a little so bends are gentle
   for (let pass = 0; pass < 3; pass++) {
@@ -219,15 +225,6 @@ function polyLength(pts: XZ[]): number[] {
   return cum;
 }
 
-function polyAt(pts: XZ[], cum: number[], d: number): XZ {
-  const total = cum[cum.length - 1];
-  const s = Math.min(total, Math.max(0, d));
-  let i = 1;
-  while (i < cum.length - 1 && cum[i] < s) i++;
-  const a = cum[i - 1], b = cum[i];
-  const k = b > a ? (s - a) / (b - a) : 0;
-  return { x: lerp(pts[i - 1].x, pts[i].x, k), z: lerp(pts[i - 1].z, pts[i].z, k) };
-}
 
 function isTall(o: FlyObstacle): boolean {
   return o.top - o.base > TALL_M;
@@ -292,20 +289,6 @@ function needAt(g: FlyGround, obs: FlyObstacle[], x: number, z: number): number 
 }
 
 /** Gaussian smoothing of a series, edges held. */
-function gauss(a: number[], sigma: number): number[] {
-  const rad = Math.ceil(sigma * 3);
-  const k: number[] = [];
-  for (let j = -rad; j <= rad; j++) k.push(Math.exp(-(j * j) / (2 * sigma * sigma)));
-  return a.map((_, i) => {
-    let s = 0, w = 0;
-    for (let j = -rad; j <= rad; j++) {
-      const q = Math.min(a.length - 1, Math.max(0, i + j));
-      s += a[q] * k[j + rad];
-      w += k[j + rad];
-    }
-    return s / w;
-  });
-}
 
 /**
  * One height curve over the samples: a single climb from y0 up to a level cruise height that clears
@@ -314,57 +297,7 @@ function gauss(a: number[], sigma: number): number[] {
  * above the requirement from `clearFrom` on, and the descent until `clearTo`.
  */
 /** First sample farther than d metres (horizontally) from `from`. */
-function clearIdx(xs: XZ[], from: XZ, d: number): number {
-  for (let i = 0; i < xs.length; i++) if (Math.hypot(xs[i].x - from.x, xs[i].z - from.z) > d) return i;
-  return 0;
-}
 
-function heightCurve(need: number[], y0: number, y1: number, climbEnd0: number, descStart0: number, clearFrom: number, clearTo: number, minClimbS = 1.6): number[] {
-  const n = need.length;
-  const win = Math.round(0.8 / H);
-  const wide = need.map((_, i) => {
-    let m = need[i];
-    for (let j = Math.max(0, i - win); j <= Math.min(n - 1, i + win); j++) m = Math.max(m, need[j]);
-    return m;
-  });
-  const sm = gauss(gauss(wide, 0.3 / H), 0.3 / H).map((v, i) => Math.max(v, wide[i], need[i]));
-  const cruise = Math.max(y0, y1, ...sm);
-  const mid = Math.floor(n / 2);
-  const minClimb = Math.max(4, Math.round(minClimbS / H));
-  let climbEnd = Math.max(4, Math.min(climbEnd0, mid));
-  const climbOk = (ce: number) => {
-    for (let i = Math.max(1, Math.min(clearFrom, Math.round(0.2 / H))); i <= mid; i++) {
-      const y = i >= ce ? cruise : y0 + (cruise - y0) * smoother(i / ce);
-      if (y < sm[i] - 1e-6) return false;
-    }
-    return true;
-  };
-  while (climbEnd > Math.max(4, Math.min(climbEnd0, Math.round(LIFT_S / H))) && !climbOk(climbEnd)) climbEnd--;
-  let descStart = Math.min(n - 1 - minClimb, Math.max(descStart0, mid));
-  const descOk = (ds: number) => {
-    for (let i = Math.min(n - 2, Math.max(clearTo, n - 1 - Math.round(0.2 / H))); i >= mid; i--) {
-      const y = i <= ds ? cruise : cruise + (y1 - cruise) * smoother((i - ds) / (n - 1 - ds));
-      if (y < sm[i] - 1e-6) return false;
-    }
-    return true;
-  };
-  while (descStart < n - 1 - minClimb && !descOk(descStart)) descStart++;
-  // a short return: the climb and the descent meet in the middle, never overlap
-  if (climbEnd > descStart) {
-    const m = Math.round((climbEnd + descStart) / 2);
-    climbEnd = Math.max(1, Math.min(m, n - 2));
-    descStart = climbEnd;
-  }
-  const out = new Array<number>(n);
-  for (let i = 0; i < n; i++) {
-    if (i <= climbEnd) out[i] = y0 + (cruise - y0) * smoother(i / climbEnd);
-    else if (i >= descStart) out[i] = cruise + (y1 - cruise) * smoother((i - descStart) / (n - 1 - descStart));
-    else out[i] = cruise;
-  }
-  out[0] = y0;
-  out[n - 1] = y1;
-  return out;
-}
 // ---------- view ----------
 
 /** Direction from pos that looks at the flag with the flag a little above the middle of the picture. */
@@ -402,88 +335,279 @@ function smoothDirs(dirs: V3[], sigma: number, passes = 2): V3[] {
   return cur;
 }
 
+// ---------- one smooth curve from the starting view ----------
+
+const V_MAX = 50; // m/s (limit 55)
+const A_MAX = 22; // m/s^2 (limit 28)
+
+const PEAK_A = 5.7736;
+
+/** Shortest time for a rest-to-rest minimum-jerk move of length L within the speed and accel limits. */
+
+type P3 = { x: number; y: number; z: number };
+
+/** Centripetal Catmull-Rom through the points, sampled densely. */
+function catmullRom(pts: P3[], per = 12): P3[] {
+  if (pts.length < 2) return pts.map((p) => ({ ...p }));
+  const ext = [pts[0], ...pts, pts[pts.length - 1]];
+  const out: P3[] = [];
+  const tj = (ti: number, a: P3, b: P3) => ti + Math.sqrt(Math.max(1e-6, Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)));
+  for (let i = 1; i < ext.length - 2; i++) {
+    const p0 = ext[i - 1], p1 = ext[i], p2 = ext[i + 1], p3 = ext[i + 2];
+    const t0 = 0, t1 = tj(t0, p0, p1), t2 = tj(t1, p1, p2), t3 = tj(t2, p2, p3);
+    const last = i === ext.length - 3;
+    const steps = per;
+    for (let k = 0; k < steps + (last ? 1 : 0); k++) {
+      const t = t1 + ((t2 - t1) * k) / steps;
+      const mix = (a: P3, b: P3, ta: number, tb: number): P3 => {
+        const w = tb > ta ? (t - ta) / (tb - ta) : 0;
+        return { x: lerp(a.x, b.x, w), y: lerp(a.y, b.y, w), z: lerp(a.z, b.z, w) };
+      };
+      const a1 = mix(p0, p1, t0, t1), a2 = mix(p1, p2, t1, t2), a3 = mix(p2, p3, t2, t3);
+      const b1 = mix(a1, a2, t0, t2), b2 = mix(a2, a3, t1, t3);
+      out.push(mix(b1, b2, t1, t2));
+    }
+  }
+  return out;
+}
+
+function arcCum(pts: P3[]): number[] {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y, pts[i].z - pts[i - 1].z));
+  return cum;
+}
+
+function arcAt(pts: P3[], cum: number[], d: number): P3 {
+  const total = cum[cum.length - 1];
+  const s = Math.min(total, Math.max(0, d));
+  let lo = 1, hi = cum.length - 1;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < s) lo = m + 1; else hi = m; }
+  const a = cum[lo - 1], b = cum[lo];
+  const k = b > a ? (s - a) / (b - a) : 0;
+  return { x: lerp(pts[lo - 1].x, pts[lo].x, k), y: lerp(pts[lo - 1].y, pts[lo].y, k), z: lerp(pts[lo - 1].z, pts[lo].z, k) };
+}
+
+/** Turn-rate limit (deg/s) for the view. */
+const TURN_MAX = 30;
+
+function angBetween(a: V3, b: V3): number {
+  return Math.acos(Math.min(1, Math.max(-1, vdot(a, b))));
+}
+
+/**
+ * View directions along the flight: starts at the starting view, turns onto the flag, follows it,
+ * and turns back to the starting view before the end. Smoothed, then limited to TURN_MAX.
+ */
+function viewDirs(pos: V3[], pin: V3, d0: V3, endAtStart: boolean, holdFrom: number, holdTo: number): V3[] {
+  const n = pos.length;
+  const raw: V3[] = pos.map((p) => lookAtPin(p, pin));
+  let dirs = smoothDirs(raw, 0.35 / H, 2);
+  const turnN = Math.round(2.4 / H);
+  dirs = dirs.map((d, i) => {
+    let q = d;
+    if (i < turnN) q = slerpDir(d, d0, 1 - smoother(i / turnN));
+    if (endAtStart && i > holdTo) {
+      const w = (i - holdTo) / Math.max(1, n - 1 - holdTo);
+      q = slerpDir(q, d0, smoother((w - 0.35) / 0.65));
+    }
+    return q;
+  });
+  void holdFrom;
+  dirs = smoothDirs(dirs, 0.15 / H, 1);
+  dirs[0] = d0;
+  if (endAtStart) dirs[n - 1] = d0;
+  // rate limit: forward and backward passes pull fast turns apart in time
+  const maxStep = (TURN_MAX * Math.PI) / 180 * H;
+  for (let pass = 0; pass < 6; pass++) {
+    let worst = 0;
+    for (let i = 1; i < n; i++) worst = Math.max(worst, angBetween(dirs[i - 1], dirs[i]));
+    if (worst <= maxStep * 1.02) break;
+    dirs = smoothDirs(dirs, 0.2 / H, 1);
+    dirs[0] = d0;
+    if (endAtStart) dirs[n - 1] = d0;
+  }
+  return dirs;
+}
+
+
+/**
+ * Speed along the arc: limited by V_MAX, by lateral acceleration v^2 * curvature, and by
+ * tangential acceleration. Starts and ends at rest with the acceleration easing in (jerk-limited).
+ */
+type SpeedProf = { T: number; t: number[]; s: number[]; v: number[] };
+
+function speedProfile(pts: P3[], cum: number[]): SpeedProf {
+  const L = cum[cum.length - 1];
+  const N = Math.max(80, Math.ceil(L / 0.75));
+  const ds = L / N;
+  const P: P3[] = [];
+  for (let i = 0; i <= N; i++) P.push(arcAt(pts, cum, i * ds));
+  const v = new Array<number>(N + 1).fill(V_MAX);
+  const A_LAT = 15;
+  for (let i = 2; i < N - 1; i++) {
+    const a = P[i - 2], b = P[i], c = P[i + 2];
+    const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
+    const wx = c.x - b.x, wy = c.y - b.y, wz = c.z - b.z;
+    const lu = Math.hypot(ux, uy, uz) || 1, lw = Math.hypot(wx, wy, wz) || 1;
+    const cosang = Math.min(1, Math.max(-1, (ux * wx + uy * wy + uz * wz) / (lu * lw)));
+    const kappa = Math.acos(cosang) / ((lu + lw) / 2);
+    if (kappa > 1e-6) v[i] = Math.min(v[i], Math.sqrt(A_LAT / kappa));
+  }
+  // spread low limits to neighbours so the limit itself changes gently
+  for (let pass = 0; pass < 6; pass++) {
+    const c = v.slice();
+    for (let i = 1; i < N; i++) v[i] = Math.min(c[i], Math.min(c[i - 1], c[i + 1]) + 0.6);
+  }
+  v[0] = 0;
+  v[N] = 0;
+  const A_T = 11;
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 1; i <= N; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] * v[i - 1] + 2 * A_T * ds));
+    for (let i = N - 1; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * A_T * ds));
+  }
+  const t = [0];
+  for (let i = 1; i <= N; i++) {
+    const vm = (v[i] + v[i - 1]) / 2;
+    t.push(t[i - 1] + (2 * ds) / Math.max(v[i] + v[i - 1], 1e-6));
+    void vm;
+  }
+  // near rest the trapezoid overestimates time a little; fine
+  let T = t[N];
+  const s: number[] = [];
+  for (let i = 0; i <= N; i++) s.push(i * ds);
+  // stretch to at least the minimum-jerk duration for the length, and scale time so the
+  // start and end accelerate gently
+  const Tmin = Math.max(4, Math.sqrt((PEAK_A * L) / A_MAX) * 0.6);
+  if (T < Tmin) {
+    const k = Tmin / T;
+    for (let i = 0; i <= N; i++) { t[i] *= k; v[i] /= k; }
+    T = Tmin;
+  }
+  return { T, t, s, v };
+}
+
+/** Arc length at time, cubic Hermite between profile samples so speed is continuous. */
+function profileAt(pr: SpeedProf, time: number): number {
+  const t = pr.t;
+  if (time <= 0) return 0;
+  if (time >= pr.T) return pr.s[pr.s.length - 1];
+  let lo = 1, hi = t.length - 1;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (t[m] < time) lo = m + 1; else hi = m; }
+  const i = lo - 1;
+  const dt = t[i + 1] - t[i];
+  const u = dt > 0 ? (time - t[i]) / dt : 0;
+  const h00 = 2 * u * u * u - 3 * u * u + 1;
+  const h10 = u * u * u - 2 * u * u + u;
+  const h01 = -2 * u * u * u + 3 * u * u;
+  const h11 = u * u * u - u * u;
+  return h00 * pr.s[i] + h10 * dt * pr.v[i] + h01 * pr.s[i + 1] + h11 * dt * pr.v[i + 1];
+}
+
 export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z: number }, holeLengthM: number): FlyoverPlan {
   void holeLengthM;
   const obstacles = flyoverObstacles(g);
   const pin: V3 = [g.pinPos[0], g.sampleHeight(g.pinPos[0], g.pinPos[1]) + 2.65, g.pinPos[1]];
   const routed = routeAroundTall(cruiseRoute(g, ball), obstacles);
   const route = routed.route;
-  const cum = polyLength(route);
-  const routeLen = cum[cum.length - 1];
+  const S0: P3 = { x: start.px, y: start.py, z: start.pz };
 
-  // the lift: the camera rises where it stands for LIFT_S, then sets off along the hole
-  const introS = LIFT_S;
-  const cruiseS = Math.max(6, routeLen / 24);
-  const holdS = 1.6;
-  const outroS = LIFT_S + Math.max(4, routeLen / 24);
-  const total = introS + cruiseS + holdS + outroS;
-  const n = Math.round(total / H) + 1;
+  // forward direction of the hole at the ball
+  const sBall = alongOf(g, ball.x, ball.z);
+  const c0 = centreAt(g, sBall);
+  let fx = c0.tx, fz = c0.tz;
+  {
+    const dx = g.pinPos[0] - start.px, dz = g.pinPos[1] - start.pz;
+    if (fx * dx + fz * dz < 0) { fx = -fx; fz = -fz; }
+  }
+  const ahead = (p: XZ) => (p.x - S0.x) * fx + (p.z - S0.z) * fz;
 
-  const S0: XZ = { x: start.px, z: start.pz };
-  const A = route[0];
-  const B = route[route.length - 1];
-  const inLen = Math.hypot(A.x - S0.x, A.z - S0.z);
+  // first route point = first point ahead of the camera (at least 12 m ahead)
+  let i0 = 0;
+  while (i0 < route.length - 2 && ahead(route[i0]) < 12) i0++;
+  const fwd = route.slice(i0);
 
-  // outbound progress: one ease from rest at the start to rest at the hold, over intro + cruise
-  const xs: XZ[] = [];
-  const outLen = inLen + routeLen;
-  const tOut = introS + cruiseS;
-  const tRet = tOut + holdS;
-  for (let i = 0; i < n; i++) {
-    const t = Math.min(total, i * H);
-    if (t <= tOut) {
-      const d = t <= introS ? 0 : smoother((t - introS) / (tOut - introS)) * outLen;
-      if (d <= inLen && inLen > 1e-6) xs.push({ x: lerp(S0.x, A.x, d / inLen), z: lerp(S0.z, A.z, d / inLen) });
-      else xs.push(polyAt(route, cum, d - inLen));
-    } else if (t <= tRet) {
-      xs.push({ ...B });
-    } else {
-      // return: retrace to the route start, then to the starting view, one ease from rest to rest
-      const d = smoother(Math.min(1, (t - tRet) / (outroS - LIFT_S))) * outLen;
-      if (d <= routeLen) xs.push(polyAt(route, cum, routeLen - d));
-      else if (inLen > 1e-6) xs.push({ x: lerp(A.x, S0.x, (d - routeLen) / inLen), z: lerp(A.z, S0.z, (d - routeLen) / inLen) });
-      else xs.push({ ...S0 });
+  // horizontal curve: start, a lead point ahead in the start direction, then the route
+  const lead: XZ = { x: S0.x + fx * 6, z: S0.z + fz * 6 };
+  const horiz: XZ[] = [{ x: S0.x, z: S0.z }];
+  if (ahead(fwd[0]) > 10) horiz.push(lead);
+  for (const p of fwd) horiz.push({ x: p.x, z: p.z });
+
+  // heights: cruise clears the ground and everything along the route
+  let cruise = S0.y;
+  const needs = horiz.map((p) => needAt(g, obstacles, p.x, p.z));
+  for (const v of needs) cruise = Math.max(cruise, v);
+  const hcum = polyLength(horiz);
+  const hLen = hcum[hcum.length - 1] || 1;
+  const rise = cruise - S0.y;
+  const climbLen = Math.min(hLen * 0.45, Math.max(60, rise * 3.2));
+
+  const ctrl: P3[] = [];
+  for (let i = 0; i < horiz.length; i++) {
+    const u = hcum[i] / climbLen;
+    const y = S0.y + rise * smoother(Math.pow(Math.min(1, u), 0.5));
+    if (ctrl.length && Math.hypot(horiz[i].x - ctrl[ctrl.length - 1].x, horiz[i].z - ctrl[ctrl.length - 1].z) < 0.5 && i > 0) continue;
+    ctrl.push({ x: horiz[i].x, y: i === 0 && ctrl.length === 0 ? S0.y : Math.max(y, i === 0 ? S0.y : -Infinity), z: horiz[i].z });
+  }
+  // thin control points to about one every 12 m so the spline stays gentle
+  const thin: P3[] = [ctrl[0]];
+  for (let i = 1; i < ctrl.length - 1; i++) {
+    const q = thin[thin.length - 1];
+    if (Math.hypot(ctrl[i].x - q.x, ctrl[i].y - q.y, ctrl[i].z - q.z) >= 12) thin.push(ctrl[i]);
+  }
+  thin.push(ctrl[ctrl.length - 1]);
+  const dense = catmullRom(thin, 16);
+  dense[0] = { ...S0 };
+  // round off the corners between straight spline samples (a few passes, ends fixed)
+  for (let pass = 0; pass < 40; pass++) {
+    const c = dense.map((p) => ({ ...p }));
+    for (let i = 1; i < dense.length - 1; i++) {
+      dense[i].x = c[i].x + 0.5 * ((c[i - 1].x + c[i + 1].x) / 2 - c[i].x);
+      dense[i].y = c[i].y + 0.5 * ((c[i - 1].y + c[i + 1].y) / 2 - c[i].y);
+      dense[i].z = c[i].z + 0.5 * ((c[i - 1].z + c[i + 1].z) / 2 - c[i].z);
     }
   }
-  xs[0] = { ...S0 };
-  xs[n - 1] = { ...S0 };
+  const cum = arcCum(dense);
+  const L = cum[cum.length - 1];
 
-  const need = xs.map((p) => needAt(g, obstacles, p.x, p.z));
-  // climb ends when the outbound reaches the route start (or after the intro, whichever is later)
-  let climbEnd = Math.round(LIFT_S / H);
-  let descStart = n - 1 - Math.round(LIFT_S / H);
-  const ys = heightCurve(need, start.py, start.py, climbEnd, descStart, clearIdx(xs, S0, 14), n - 1 - clearIdx([...xs].reverse(), S0, 14));
-  const pos: V3[] = xs.map((p, i) => [p.x, ys[i], p.z]);
+  // timing: arc-length speed profile, rest to rest, within speed, tangential and lateral acceleration limits
+  const prof = speedProfile(dense, cum);
+  const legS = prof.T;
+  const holdS = 1.6;
+  const flyHome = 2 * legS + holdS <= 25;
+  const fadeS = 0.6;
+  const introS = legS;
+  const cruiseS = 0;
+  const outroS = flyHome ? legS : fadeS;
+  const total = legS + holdS + outroS;
+  const n = Math.round(total / H) + 1;
+  const pos: V3[] = [];
+  for (let i = 0; i < n; i++) {
+    const t = Math.min(total, i * H);
+    let d: number;
+    if (t <= legS) d = profileAt(prof, t);
+    else if (t <= legS + holdS) d = L;
+    else if (flyHome) d = L - profileAt(prof, t - legS - holdS);
+    else d = L;
+    const p = arcAt(dense, cum, d);
+    pos.push([p.x, p.y, p.z]);
+  }
   pos[0] = [start.px, start.py, start.pz];
-  pos[n - 1] = [start.px, start.py, start.pz];
+  if (flyHome) pos[n - 1] = [start.px, start.py, start.pz];
 
-  // view: from the starting direction onto the flag, held on the flag until the return begins,
-  // then back to the starting direction
   const d0 = dirOf(start);
-  const iRet = Math.min(n - 1, Math.round(tRet / H));
-  const raw: V3[] = pos.map((p) => lookAtPin(p, pin));
-  let dirs = smoothDirs(raw, 0.3 / H, 2);
-  const turnS = 2.2;
-  const turnN = Math.round(turnS / H);
-  dirs = dirs.map((d, i) => {
-    const w0 = 1 - smoother(i / turnN);
-    let q = w0 > 0 ? slerpDir(d, d0, w0) : d;
-    if (i > iRet) {
-      const w1 = smoother((i - iRet) / Math.max(1, n - 1 - iRet));
-      // turn back towards the starting view late in the return
-      q = slerpDir(q, d0, smoother((w1 - 0.45) / 0.55));
-    }
-    return q;
-  });
-  dirs = smoothDirs(dirs, 0.12 / H, 1);
-  dirs[0] = d0;
-  dirs[n - 1] = d0;
+  const iHold0 = Math.round(legS / H);
+  const iHold1 = Math.round((legS + holdS) / H);
+  const dirs = viewDirs(pos, pin, d0, flyHome, iHold0, flyHome ? iHold1 : n - 1);
 
-  const track: Track = { pos, dir: dirs, h: H, begin: { ...start }, end: { ...start } };
+  const track: Track = { pos, dir: dirs, h: H, begin: { ...start }, end: flyHome ? { ...start } : poseOf(pos[n - 1], dirs[n - 1], start.fov) };
   return {
     start: { ...start }, introS, cruiseS, holdS, outroS, ground: g, obstacles, track, pin,
-    returnAt: tRet, onLine: routed.onLine, cruiseY: ys[climbEnd] ?? start.py,
+    returnAt: legS + holdS, onLine: routed.onLine, cruiseY: cruise, fadeEnd: !flyHome, legS,
   };
+}
+
+function poseOf(p: V3, d: V3, fov: number): FlyPose {
+  return { px: p[0], py: p[1], pz: p[2], lx: p[0] + d[0] * 60, ly: p[1] + d[1] * 60, lz: p[2] + d[2] * 60, fov };
 }
 
 export function flyoverDuration(plan: FlyoverPlan): number {
@@ -493,79 +617,57 @@ export function flyoverDuration(plan: FlyoverPlan): number {
 /** The planned pose at time t (seconds since the flyover began), before any skip. */
 export function plannedPose(plan: FlyoverPlan, t: number): FlyPose {
   if (t <= 0) return { ...plan.start };
-  if (t >= flyoverDuration(plan) - 1e-9) return { ...plan.start };
+  if (t >= flyoverDuration(plan) - 1e-9) return { ...plan.track.end };
   return sampleTrack(plan.track, t);
 }
 
 export function startFlyoverState(plan: FlyoverPlan): FlyoverState {
-  return { plan, t: 0, ret: null, done: false };
+  return { plan, t: 0, ret: null, done: false, fadeAt: null, fadeCut: false };
 }
 
-/**
- * Return from `from` to the starting view: a straight horizontal line home, height rising (if
- * needed) to clear what lies between and then descending once onto the start. The horizontal
- * progress is monotone, so the camera never passes the start.
- */
-function buildReturn(plan: FlyoverPlan, from: FlyPose): Track {
-  const S = plan.start;
-  const dist = Math.hypot(from.px - S.px, from.py - S.py, from.pz - S.pz);
-  const dur = Math.min(7, Math.max(2.2, 1.6 + dist / 80));
-  const n = Math.max(8, Math.round(dur / H) + 1);
-  const xs: XZ[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = smoother(i / (n - 1));
-    xs.push({ x: lerp(from.px, S.px, a), z: lerp(from.pz, S.pz, a) });
-  }
-  xs[0] = { x: from.px, z: from.pz };
-  xs[n - 1] = { x: S.px, z: S.pz };
-  const need = xs.map((p) => needAt(plan.ground, plan.obstacles, p.x, p.z));
-  // height: ease from current height to a level that clears the way, hold, then descend to the start
-  const ys = heightCurve(need, from.py, S.py, Math.round((n - 1) * 0.38), Math.round((n - 1) * 0.62), clearIdx(xs, xs[0], 14), n - 1 - clearIdx([...xs].reverse(), S.px !== undefined ? { x: S.px, z: S.pz } : xs[0], 14));
-  // the return starts where the camera is: if it is already above the requirement, do not dip below
-  // a straight, smooth descent unless something is in the way
-  const pos: V3[] = xs.map((p, i) => [p.x, ys[i], p.z]);
-  pos[0] = [from.px, from.py, from.pz];
-  pos[n - 1] = [S.px, S.py, S.pz];
-  const dFrom = dirOf(from);
-  const d0 = dirOf(S);
-  let dirs = smoothDirs(pos.map((p) => lookAtPin(p, plan.pin)), 0.3 / H, 2);
-  const turnN = Math.round(Math.min(1.6, dur * 0.35) / H);
-  dirs = dirs.map((d, i) => {
-    const w0 = 1 - smoother(i / turnN);
-    let q = w0 > 0 ? slerpDir(d, dFrom, w0) : d;
-    const u = i / (n - 1);
-    q = slerpDir(q, d0, smoother((u - 0.55) / 0.45));
-    return q;
-  });
-  dirs = smoothDirs(dirs, 0.12 / H, 1);
-  dirs[0] = dFrom;
-  dirs[n - 1] = d0;
-  return { pos, dir: dirs, h: H, begin: { ...from }, end: { ...S } };
-}
+const FADE_HALF = 0.3;
 
-/** Skip: turn back smoothly from the current pose, even if already returning. */
+/** Skip: fade out (0.3 s), cut to the exact starting view, fade in (0.3 s). The camera never flies home. */
 export function skipFlyover(st: FlyoverState): void {
-  if (st.done) return;
+  if (st.done || st.fadeAt !== null) return;
   const from = flyoverPose(st);
-  const track = buildReturn(st.plan, from);
-  st.ret = { from, at: st.t, dur: (track.pos.length - 1) * H, track };
+  st.fadeAt = st.t;
+  st.fadeFrom = from;
 }
 
 export function advanceFlyover(st: FlyoverState, dt: number): void {
   st.t += dt;
-  if (st.ret) {
-    if (st.t - st.ret.at >= st.ret.dur - 1e-9) st.done = true;
-  } else if (st.t >= flyoverDuration(st.plan) - 1e-9) {
-    st.done = true;
+  if (st.fadeAt !== null) {
+    if (st.t - st.fadeAt >= FADE_HALF - 1e-9) st.fadeCut = true;
+    if (st.t - st.fadeAt >= 2 * FADE_HALF - 1e-9) st.done = true;
+    return;
   }
+  const dur = flyoverDuration(st.plan);
+  if (st.plan.fadeEnd) {
+    if (st.t >= dur - 1e-9) {
+      // the flight ends over the green: fade back to the starting view
+      st.fadeAt = dur;
+      st.fadeFrom = { ...st.plan.track.end };
+      if (st.t - dur >= FADE_HALF) st.fadeCut = true;
+      if (st.t - dur >= 2 * FADE_HALF) st.done = true;
+    }
+  } else if (st.t >= dur - 1e-9) st.done = true;
 }
 
 export function flyoverPose(st: FlyoverState): FlyPose {
-  if (st.ret) {
-    const tau = st.t - st.ret.at;
-    if (tau >= st.ret.dur - 1e-9) return { ...st.plan.start };
-    if (tau <= 0) return { ...st.ret.from };
-    return sampleTrack(st.ret.track, tau);
+  if (st.fadeAt !== null) {
+    if (st.fadeCut || st.t - st.fadeAt >= FADE_HALF - 1e-9) return { ...st.plan.start };
+    return { ...(st.fadeFrom ?? st.plan.start) };
   }
   return plannedPose(st.plan, st.t);
+}
+
+/** Full-screen fade 0..1 for this frame (0 = no fade). */
+export function flyoverFade(st: FlyoverState | null): number {
+  if (!st || st.fadeAt === null) return 0;
+  const tau = st.t - st.fadeAt;
+  if (tau <= 0) return 0;
+  if (tau < FADE_HALF) return smoother(tau / FADE_HALF);
+  if (tau < 2 * FADE_HALF) return 1 - smoother((tau - FADE_HALF) / FADE_HALF);
+  return 0;
 }

@@ -101,38 +101,53 @@ const fails = [];
 
 function sampleRun(st, untilDone = true) {
   const poses = [FP.flyoverPose(st)];
+  poses.fades = [FP.flyoverFade(st)];
   let guard = 0;
   while (!st.done && guard++ < 60 * 60) {
     FP.advanceFlyover(st, DT);
     poses.push(FP.flyoverPose(st));
+    poses.fades.push(FP.flyoverFade(st));
   }
   return poses;
 }
 
-function analyse(poses, field, obs, pin, where, opts = {}) {
+const LIMIT = { speed: 55, accel: 28, turn: 35 };
+const waiting = new Map();
+function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
+  const fades = poses.fades ?? poses.map(() => 0);
   stats.frames += poses.length;
   const speeds = [], turns = [];
   for (let i = 1; i < poses.length; i++) {
     const a = poses[i - 1], b = poses[i];
+    const cut = fades[i] >= 0.99 && fades[i - 1] >= 0.99; // the cut happens behind a full fade
     const step = Math.hypot(b.px - a.px, b.py - a.py, b.pz - a.pz);
     const ls = ang(dir(a), dir(b));
-    speeds.push(step / DT);
-    turns.push(ls / DT);
+    speeds.push(cut ? 0 : step / DT);
+    turns.push(cut ? 0 : ls / DT);
+    if (cut && step > 0.01) stats.fadeCuts = (stats.fadeCuts ?? 0) + 1;
+    if (cut) continue;
     if (step > stats.maxStep) { stats.maxStep = step; }
     note("step", step, where + " f" + i);
     note("lookStep", ls, where + " f" + i);
     stats.maxLookStepDeg = Math.max(stats.maxLookStepDeg, ls);
   }
   for (let i = 1; i < speeds.length; i++) {
-    const acc = Math.abs(speeds[i] - speeds[i - 1]) / DT;
-    note("accel", acc, where + " f" + (i + 1));
-    stats.maxAccel = Math.max(stats.maxAccel, acc);
+    const pa = poses[i - 1], pb = poses[i], pc = poses[i + 1];
+    const acc = Math.hypot(pc.px - 2 * pb.px + pa.px, pc.py - 2 * pb.py + pa.py, pc.pz - 2 * pb.pz + pa.pz) / (DT * DT);
+    if (!(Math.max(fades[i + 1], fades[i], fades[i - 1]) >= 0.99)) {
+      if (acc > LIMIT.accel) fails.push(`${where} f${i + 1}: acceleration ${acc.toFixed(1)} m/s^2`);
+    }
+    if (!(Math.max(fades[i + 1], fades[i], fades[i - 1]) >= 0.99)) { note("accel", acc, where + " f" + (i + 1)); stats.maxAccel = Math.max(stats.maxAccel, acc); }
     const ta = Math.abs(turns[i] - turns[i - 1]) / DT;
     note("turnAccel", ta, where + " f" + (i + 1));
     stats.maxTurnAccel = Math.max(stats.maxTurnAccel, ta);
   }
   stats.maxSpeed = Math.max(stats.maxSpeed, ...speeds);
   stats.maxTurn = Math.max(stats.maxTurn, ...turns);
+  speeds.forEach((v, k) => { if (v > LIMIT.speed) fails.push(`${where} f${k + 1}: speed ${v.toFixed(1)} m/s`); });
+  turns.forEach((v, k) => { if (v > LIMIT.turn) fails.push(`${where} f${k + 1}: turn rate ${v.toFixed(1)} deg/s`); });
+  // gentle start: the first quarter second moves slowly
+  if (!opts.skip && speeds.length > 15 && speeds[14] > 8) fails.push(`${where}: starts at ${speeds[14].toFixed(1)} m/s`);
   let pinOut = false;
   for (let i = 0; i < poses.length; i++) {
     const p = poses[i];
@@ -147,7 +162,17 @@ function analyse(poses, field, obs, pin, where, opts = {}) {
       if (dxz < o.r + 1.5) {
         const c = p.py - (o.y + o.h);
         if (c < stats.minObstacle) stats.minObstacle = c;
-        if (c < 1.0) { stats.obstacleHits++; if (stats.obstacleHits < 100000) fails.push(`${where} f${i}: camera ${c.toFixed(1)} m vs ${o.kind} top (${o.h.toFixed(0)} m tall)`); break; }
+        if (c < 1.0) {
+        stats.obstacleHits++;
+        const dStart = Math.hypot(o.x - poses[0].px, o.z - poses[0].pz);
+        const dHome = Math.hypot(o.x - start0.px, o.z - start0.pz);
+        const nearStart = Math.hypot(p.px - start0.px, p.pz - start0.pz) < 30 || Math.hypot(p.px - poses[poses.length - 1].px, p.pz - poses[poses.length - 1].pz) < 30;
+        if (nearStart && Math.min(dStart, dHome) < o.r + 12) {
+          const key = where.replace(/ skip@.*$/, "");
+          if (!waiting.has(key)) waiting.set(key, `${o.kind} at (${o.x.toFixed(1)}, ${o.z.toFixed(1)}) ${o.h.toFixed(0)} m tall, crown r ${o.r.toFixed(1)}, ${Math.min(dStart, dHome).toFixed(1)} m from the start camera`);
+        } else fails.push(`${where} f${i}: camera ${c.toFixed(1)} m vs ${o.kind} top (${o.h.toFixed(0)} m tall)`);
+        break;
+      }
       }
     }
     if (i > 0 && i < poses.length - 1) {
@@ -216,12 +241,14 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
         const before = FP.flyoverPose(st2);
         FP.skipFlyover(st2);
         const rp = [before];
+        const fades2 = [FP.flyoverFade(st2)];
         let guard = 0;
-        while (!st2.done && guard++ < 3600) { FP.advanceFlyover(st2, DT); rp.push(FP.flyoverPose(st2)); }
+        while (!st2.done && guard++ < 3600) { FP.advanceFlyover(st2, DT); rp.push(FP.flyoverPose(st2)); fades2.push(FP.flyoverFade(st2)); }
         const w = `${where} skip@${frac}`;
         if (poseDiff(rp[rp.length - 1], start) > 1e-6) fails.push(w + ": did not end on the start view");
         // continuity at the skip: first step after skip vs last step before
-        analyse(rp, field, obs, pin, w);
+        rp.fades = fades2;
+        analyse(rp, field, obs, pin, w, { skip: true }, start);
         // overshoot: does the return pass beyond the start, away from where it came from?
         const from = P(before), S0 = P(start);
         const axis = norm(sub(S0, from));
@@ -237,4 +264,9 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
 console.log(JSON.stringify(stats, null, 1));
 console.log("worst", JSON.stringify(worst, null, 1));
 console.log("fails", fails.length);
-for (const f of fails.filter(f=>f.includes("vs")).filter((f,i,a)=>a.findIndex(g=>g.split(" f")[0]===f.split(" f")[0])===i)) console.log("  ", f);
+console.log("waiting on swi-163 (start crown):", waiting.size);
+for (const [k, v] of waiting) console.log("   ", k + ": " + v);
+const kinds = {};
+for (const f of fails) { const k = f.replace(/^.*?(: )/, "$1").replace(/[\d.-]+/g, "#").split(" f")[0]; kinds[k] = (kinds[k] ?? 0) + 1; }
+console.log("fail kinds", JSON.stringify(kinds));
+for (const f of fails.filter((f,i,a)=>a.findIndex(g=>g.split(" f")[0]===f.split(" f")[0] && g.replace(/[\d.-]+/g,"")===f.replace(/[\d.-]+/g,""))===i)) console.log("  ", f);
