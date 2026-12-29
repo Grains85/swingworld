@@ -960,7 +960,17 @@ function buildInnerValleyAndForests(): VoxelChunkData[] {
         } else {
           hex = PAL_CLIFF[Math.floor(hash3i(x, gy, z, 73) * PAL_CLIFF.length)];
         }
-        vol.setCellHex(x, gy, z, hex, CHUNK_MAT_OPAQUE, isRoad || isSquare ? 5 : 6, 3);
+        let meadow = false;
+        if (!isRoad && !isSquare && !isBank && !isRiver) {
+          const massif = storyMassifColour(x, z, dy === 0 ? topY : gy, dy === 0);
+          if (massif !== null) hex = massif;
+          else if (storySideAmount(x, z) > 0 && topY >= 5) {
+            hex = storyMeadowGreen(x, z);
+            if (dy > 0) hex = storyMix(hex, 0x62a646, 0.35);
+            meadow = true;
+          }
+        }
+        vol.setCellHex(x, gy, z, hex, CHUNK_MAT_OPAQUE, meadow ? 1 : isRoad || isSquare ? 5 : 6, meadow ? 0 : 3);
       }
 
       // Fill shimmering turquoise river water up to WATER_LEVEL
@@ -1150,16 +1160,72 @@ function storyMountainHeight(wx: number, wz: number, step: number): number {
     const q = Math.floor(mass / stepH) * stepH;
     return Math.round(Math.max(q, Math.min(mass, g)));
   }
-  // Green side hills: 1 m steps that follow the contour, broken by noise so they do not run as parallel rows.
-  const hillShelf = 1;
+  // Green side hills: smooth, irregular 1 m contours outside the playable valley (collision unchanged).
+  const side = storySideAmount(wx, wz);
+  if (side > 0) {
+    const ox = (noise2D(wx / 30, wz / 30, 1451) - 0.5) * 12;
+    const oz = (noise2D(wx / 30 + 4.7, wz / 30 - 3.1, 1452) - 0.5) * 12;
+    let sum = 0;
+    for (const [sx, sz, w] of [[0, 0, 4], [4, 0, 1], [-4, 0, 1], [0, 4, 1], [0, -4, 1]] as const) {
+      const v = region1GroundY(wx + ox + sx, wz + oz + sz);
+      sum += w * (v > 26 ? 26 + (v - 26) * 0.28 : v);
+    }
+    let centre = g > 26 ? 26 + (g - 26) * 0.28 : g;
+    const smooth = lerp(centre, sum / 8, side);
+    if (smooth > 6) {
+      const ripple = (noise2D(wx / 14, wz / 14, 1453) - 0.5) * 1.2 * side;
+      return Math.round(smooth + ripple);
+    }
+    return Math.round(smooth);
+  }
+  // Low valley floor: preserve the existing surface near roads, river and tees.
   const wobble = (noise2D(wx * 0.045, wz * 0.045, 1451) - 0.5) * 1.6;
-  const lowland = g > 6 ? 6 + Math.floor((Math.min(g, 26) - 6 + wobble) / hillShelf) * hillShelf : g;
-  let h = lowland;
   if (g > 26) {
     const compressed = 26 + (g - 26) * 0.28;
-    h = 26 + Math.floor((compressed - 26 + wobble) / hillShelf) * hillShelf;
+    return Math.round(26 + Math.floor(compressed - 26 + wobble));
   }
-  return Math.round(h);
+  return Math.round(g > 6 ? 6 + Math.floor(g - 6 + wobble) : g);
+}
+
+function storySideAmount(x: number, z: number): number {
+  const valleyHalfW = z > -95 ? 58 : z > -185 ? 52 : 48;
+  const dx = Math.abs(x - region1RoadAt(z).x);
+  const edge = (noise2D(x / 22, z / 22, 1454) - 0.5) * 10;
+  const river = distToRiver(x, z);
+  return smoothstep(valleyHalfW - 12, valleyHalfW + 2, dx + edge) * smoothstep(river.width + 3, river.width + 8, river.dist);
+}
+
+function storyMeadowGreen(x: number, z: number): number {
+  return storyMix(0x579b3f, 0x62a746, noise2D(x / 38, z / 38, 1461));
+}
+
+function storyMix(a: number, b: number, t: number): number {
+  const r = Math.round(lerp((a >> 16) & 255, (b >> 16) & 255, t));
+  const g = Math.round(lerp((a >> 8) & 255, (b >> 8) & 255, t));
+  const bl = Math.round(lerp(a & 255, b & 255, t));
+  return (r << 16) | (g << 8) | bl;
+}
+
+// 8-10 % pale blue distance haze on the mountain massif only.
+function storyMassifColour(x: number, z: number, h: number, top: boolean): number | null {
+  if ((x > 310 && z < -480) || Math.hypot(x + 340, z + 640) < 115) return null;
+  if (storyPeakMassHeight(x, z) <= 8) return null;
+  let colour: number;
+  const n = noise2D(x / 8, z / 8 + h / 40, 1471);
+  const rock = n < 0.40 ? 0x6f7f91 : n < 0.60 ? 0x78889a : 0x8191a2;
+  let relative = 0;
+  const mass = storyPeakMassHeight(x, z);
+  let peak = 0;
+  for (const pk of STORY_PEAK_DEFS) {
+    const d = Math.hypot((x - pk.x) / pk.rx, (z - pk.z) / pk.rz);
+    if (d < 1.2) peak = Math.max(peak, pk.h * Math.max(0, 1 - Math.max(0, d - 0.55)) );
+  }
+  relative = h / Math.max(40, peak || 80);
+  if (storySnowAt(x, z, h)) colour = top ? 0xeeede5 : 0xe2e5e3;
+  else if (top && relative < 0.45 && mass < 45) colour = 0x467d43;
+  else colour = rock;
+  const farther = smoothstep(120, 700, Math.hypot(x, z + 100));
+  return storyMix(colour, 0xa9c7e4, 0.08 + 0.02 * farther);
 }
 
 function buildStoryMountainLedges(): VoxelChunkData[] {
@@ -1270,11 +1336,16 @@ function emitHeightfieldRing(
         topHex = f > 0.62 ? 0x4f9a52 : f > 0.45 ? 0x468f4a : 0x3f8446;
       }
 
+      const massifTop = storyMassifColour(wx, wz, h, true);
+      const sideMeadow = massifTop === null && !inDesert && !inVolcano && storySideAmount(wx, wz) > 0 && h >= 5 && distToRiver(wx, wz).dist > distToRiver(wx, wz).width + 3;
+      if (massifTop !== null) topHex = massifTop;
+      else if (sideMeadow) topHex = storyMeadowGreen(wx, wz);
+
       // Distant peaks: calm horizontal rock strata (bands every ~12 m) instead of an empty white face
       // Story ch1: no horizontal strata bands; one stone tone, snow only on the caps.
-      const [tr, tg, tb] = varyHexColor(topHex, ix, Math.round(h), iz, h >= 42 ? 4 : 10, 3);
+      const [tr, tg, tb] = varyHexColor(topHex, ix, Math.round(h), iz, sideMeadow ? 1 : h >= 42 ? 4 : 10, sideMeadow ? 0 : 3);
       // Top face (+Y)
-      const aoT = maxDrop > step * 2 ? 236 : 255;
+      const aoT = maxDrop > step * 2 && !sideMeadow ? 236 : 255;
       st.push(wx, h, wz, step, step, tr, tg, tb, FACE_PY, CHUNK_MAT_OPAQUE, aoT, aoT, aoT, aoT);
 
       // Exposed stepped cliff faces (+X, -X, +Z, -Z)
@@ -1296,12 +1367,14 @@ function emitHeightfieldRing(
                 : h >= 42
                   ? 0x696e79
                   : 0x7f796e;
-          const [sr, sg, sb] = varyHexColor(sideHex, ix + dir, Math.round(h), iz, h >= 42 ? 3 : 8, 3);
+          const massifSide = storyMassifColour(wx, wz, Math.min(h, nbH + span * 0.5), false);
+          const finalSide = massifSide !== null ? massifSide : sideMeadow ? storyMix(storyMeadowGreen(wx, wz), 0x62a646, 0.35) : sideHex;
+          const [sr, sg, sb] = varyHexColor(finalSide, ix + dir, Math.round(h), iz, sideMeadow ? 1 : h >= 42 ? 3 : 8, sideMeadow ? 0 : 3);
           // Story ch1: side faces of mountain steps only slightly darker than tops, so terraces do not read as stripes.
           // Story ch1: alternate light/dark per terrace level so the larger steps read as clear bands.
           // Only the high rock mountains get alternating bands; green hills keep soft step sides (dark bands read as contours).
           const band = h >= 30 ? 236 : 205;
-          const sideAo = band;
+          const sideAo = sideMeadow ? 250 : band;
           st.push(
             wx + ox,
             nbH + span * 0.5,
