@@ -647,7 +647,18 @@ export class GardenAdventureMode implements GameMode {
       const top = g ? kidsScreenOf(g.position.clone().setY(g.position.y + h), this.camera) : null;
       const feet = g ? kidsScreenOf(g.position, this.camera) : null;
       const k = Math.min(1.25, Math.max(0.7, window.innerHeight / 1080));
-      const inRing = !!c && Math.hypot(event.clientX - c.x, event.clientY - c.y) <= Math.max(130 * k, window.innerHeight * 0.085);
+      let ringRadius = Math.max(130 * k, window.innerHeight * 0.085);
+      const bull = isKidsMode() && this.kidsChest() ? g?.getObjectByName("kids-chest-bullseye") : undefined;
+      if (bull && c) {
+        bull.updateMatrixWorld(true);
+        // the clickable target covers the whole displayed bullseye, including its outline
+        for (let i = 0; i < 16; i++) {
+          const a = i / 16 * Math.PI * 2;
+          const p = kidsScreenOf(bull.localToWorld(new THREE.Vector3(Math.cos(a), Math.sin(a), 0)), this.camera);
+          if (p) ringRadius = Math.max(ringRadius, Math.hypot(p.x - c.x, p.y - c.y) * 1.03);
+        }
+      }
+      const inRing = !!c && Math.hypot(event.clientX - c.x, event.clientY - c.y) <= ringRadius;
       const inBody = !!g && !!c && !!top && !!feet && event.clientY >= top.y && event.clientY <= feet.y && Math.abs(event.clientX - c.x) <= Math.abs(feet.y - top.y) * 0.2;
       if (inRing || inBody) {
         const t = this.goal(d);
@@ -1490,7 +1501,7 @@ export class GardenAdventureMode implements GameMode {
         s.group.scale.setScalar(sc);
         const bull = art?.group.getObjectByName("kids-chest-bullseye");
         if (bull) {
-          bull.position.set(0, 1.38, 0.66);
+          bull.position.set(0, 1.15, 0.66);
           s.group.updateMatrixWorld(true);
           // measure the projected diameter, including the small difference in depth
           let r = 0.74;
@@ -1499,7 +1510,7 @@ export class GardenAdventureMode implements GameMode {
             bull.updateMatrixWorld(true);
             const top = screen(bull.localToWorld(new THREE.Vector3(0, r, 0)));
             const bottom = screen(bull.localToWorld(new THREE.Vector3(0, -r, 0)));
-            r *= 0.20 / Math.max(.001, bottom.y - top.y);
+            r *= 0.23 / Math.max(.001, bottom.y - top.y);
           }
           bull.scale.setScalar(r);
         }
@@ -1676,13 +1687,13 @@ export class GardenAdventureMode implements GameMode {
     o.rotation.set(0, 0, 0);
     o.quaternion.copy(cam.quaternion);
     o.rotateZ(0.06);
-    const centre = point(0.55, 0.38 + bob, depth);
+    const centre = point(0.585, 0.38 + bob, depth);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(o.quaternion);
     const feet = centre.addScaledVector(up, -worldH * 0.5);
     o.position.copy(o.parent ? o.parent.worldToLocal(feet.clone()) : feet);
     const friendly = o.userData.kidsFriendly as KidsFriendlyZombie | undefined;
     const jumpBull = friendly?.group.getObjectByName("kids-chest-bullseye");
-    if (jumpBull) { jumpBull.position.set(0, 1.38, .66); jumpBull.scale.setScalar(.70); }
+    if (jumpBull) { jumpBull.position.set(0, 1.15, .66); jumpBull.scale.setScalar(.79); }
     const limbs = friendly ? { head: friendly.head, arms: friendly.arms, legs: friendly.legs } : o.userData.kidsLimbs as ZombieLimbs | undefined;
     if (limbs) {
       limbs.arms.forEach((arm, i) => {

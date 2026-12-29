@@ -332,17 +332,16 @@ export class KidsEnchantedGarden {
     const [bc, bx] = canvas(512, 512);
     for (let i = 0; i < 12; i++) {
       const a = -Math.PI / 2 + i * Math.PI / 6;
-      const col = i % 2 === 0 ? "255,246,171" : "255,207,50";
+      const col = i % 2 === 0 ? "255,244,173" : "255,228,91";
       const grad = bx.createRadialGradient(256, 256, 12, 256, 256, 256);
-      grad.addColorStop(0, "rgba(" + col + ",.98)");
-      grad.addColorStop(0.70, "rgba(" + col + ",.90)");
+      grad.addColorStop(0, "rgba(" + col + ",.48)");
+      grad.addColorStop(0.62, "rgba(" + col + ",.34)");
       grad.addColorStop(1, "rgba(" + col + ",0)");
       bx.fillStyle = grad;
       bx.beginPath();
-      bx.moveTo(256 + Math.cos(a) * 254, 256 + Math.sin(a) * 254);
-      bx.lineTo(256 + Math.cos(a + Math.PI / 12) * 40, 256 + Math.sin(a + Math.PI / 12) * 40);
-      bx.lineTo(256, 256);
-      bx.lineTo(256 + Math.cos(a - Math.PI / 12) * 40, 256 + Math.sin(a - Math.PI / 12) * 40);
+      bx.moveTo(256, 256);
+      bx.lineTo(256 + Math.cos(a - Math.PI / 24) * 254, 256 + Math.sin(a - Math.PI / 24) * 254);
+      bx.lineTo(256 + Math.cos(a + Math.PI / 24) * 254, 256 + Math.sin(a + Math.PI / 24) * 254);
       bx.closePath(); bx.fill();
     }
     this.celebrationBurst = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: texture(bc), transparent: true, depthWrite: false, depthTest: true, toneMapped: false, fog: false }));
@@ -351,6 +350,12 @@ export class KidsEnchantedGarden {
     this.celebrationBurst.frustumCulled = false;
     this.celebrationBurst.renderOrder = 10;
     this.celebrationBurst.raycast = () => {};
+    const dim = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+      color: 0x06251d, transparent: true, opacity: .24, depthWrite: false, depthTest: true, toneMapped: false, fog: false,
+    }));
+    dim.name = "kids-garden-celebration-dim";
+    dim.renderOrder = 9; dim.frustumCulled = false; dim.raycast = () => {};
+    this.celebrationBurst.add(dim);
     scene.add(this.celebrationBurst);
 
     const [s, z] = canvas(128, 128);
@@ -695,7 +700,7 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
       }
     }
 
-    // ---- round putting green at the end of the lane, with a small red flag
+    // ---- round putting green at the end of the lane
     {
       const center = ground(0.5, 0.470);
       const disc = (rx: number, ry: number, color: number, lift: number): void => {
@@ -720,30 +725,6 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
       };
       disc(0.125, 0.055, 0x78c629, 0.025);
       disc(0.098, 0.040, 0xb0e83e, 0.035);
-      // the flag stands just right of the ready zombie, so it is visible before and after the shot
-      const flagBase = ground(0.556, 0.445);
-      const fd = -flagBase.z;
-      const u = 2 * tan * fd;
-      const hole = put(G, this.sphere, this.mat(0x234b1c, 0.8), flagBase.x, 0.06, flagBase.z, u * 0.014, 0.025, u * 0.022);
-      hole.castShadow = false;
-      const poleH = u * 0.112;
-      const poleMat = new THREE.MeshBasicMaterial({ color: 0xfff8df, fog: false });
-      const pole = owned(put(G, new THREE.CylinderGeometry(u * 0.0024, u * 0.0024, poleH, 10), poleMat, flagBase.x, poleH / 2, flagBase.z));
-      pole.castShadow = false; pole.userData.noMerge = true; pole.userData.ownedMaterial = true;
-      const fg = new THREE.BufferGeometry();
-      fg.setAttribute("position", new THREE.Float32BufferAttribute([
-        0, 0, 0,
-        u * 0.030, -u * 0.006, 0,
-        u * 0.058, -u * 0.020, 0,
-        u * 0.030, -u * 0.029, 0,
-        0, -u * 0.040, 0,
-      ], 3));
-      fg.setIndex([0, 1, 4, 1, 3, 4, 1, 2, 3]);
-      fg.computeVertexNormals();
-      const flagMat = new THREE.MeshBasicMaterial({ color: 0xf02d32, side: THREE.DoubleSide, toneMapped: false, fog: false });
-      const flag = owned(put(G, fg, flagMat, flagBase.x, poleH, flagBase.z + 0.02));
-      flag.name = "kids-garden-red-flag";
-      flag.castShadow = false; flag.userData.noMerge = true; flag.userData.ownedMaterial = true;
     }
 
     // ---- leaves
@@ -1773,9 +1754,14 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
     if (drawFilter && this.celebrationBurst.visible && jumper) {
       const depthB = 10.8;
       const tB = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-      this.celebrationBurst.position.copy(camera.localToWorld(new THREE.Vector3((0.48 * 2 - 1) * tB * camera.aspect * depthB, (1 - 0.39 * 2) * tB * depthB, -depthB)));
+      this.celebrationBurst.position.copy(camera.localToWorld(new THREE.Vector3((0.48 * 2 - 1) * tB * camera.aspect * depthB, (1 - 0.40 * 2) * tB * depthB, -depthB)));
       this.celebrationBurst.quaternion.copy(camera.quaternion);
-      this.celebrationBurst.scale.setScalar(2 * tB * depthB * 0.72);
+      this.celebrationBurst.scale.setScalar(2 * tB * depthB * 0.84);
+      const dim = this.celebrationBurst.children[0];
+      if (dim) {
+        dim.position.set((.5 - .48) * camera.aspect / .84, (.40 - .5) / .84, -.002);
+        dim.scale.set(camera.aspect * 1.1 / .84, 1.1 / .84, 1);
+      }
       // draw the celebrating character after the burst so the rays never cover him
       jumper.traverse((o) => {
         if ((o as THREE.Mesh).isMesh && o.userData.kidsBurstOrder === undefined) {

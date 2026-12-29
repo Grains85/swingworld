@@ -84,13 +84,33 @@ export function buildKidsFriendlyZombie(): KidsFriendlyZombie {
     mesh.position.z = z;
     return mesh;
   };
+  {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const x = c.getContext("2d")!;
+    const g = x.createRadialGradient(128, 128, 96, 128, 128, 128);
+    g.addColorStop(0, "rgba(255,226,120,.62)");
+    g.addColorStop(.35, "rgba(255,226,120,.38)");
+    g.addColorStop(1, "rgba(255,226,120,0)");
+    x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const halo = new THREE.Mesh(new THREE.CircleGeometry(1.30, 64), new THREE.MeshBasicMaterial({
+      map, transparent: true, depthWrite: false, toneMapped: false, fog: false,
+    }));
+    halo.name = "kids-bullseye-halo";
+    halo.position.z = -0.10;
+    halo.renderOrder = 5;
+    halo.raycast = () => {};
+    bull.add(halo);
+  }
   bull.add(
-    ring(1.0, 0x25204b, 0),
-    ring(0.91, 0xffbc19, 0.004),
-    ring(0.70, 0x292052, 0.006), ring(0.675, 0xffffff, 0.008),
-    ring(0.48, 0x292052, 0.010), ring(0.455, 0xffbc19, 0.012),
-    ring(0.27, 0x292052, 0.014), ring(0.245, 0xffffff, 0.016),
-    ring(0.12, 0xe52535, 0.020)
+    ring(1.0, 0x302052, 0),
+    ring(0.939, 0xffcb29, 0.004),
+    ring(0.675, 0xfffdf2, 0.008),
+    ring(0.405, 0xffcb29, 0.012),
+    ring(0.255, 0xfffdf2, 0.016),
+    ring(0.17, 0xf23b42, 0.020)
   );
   bull.position.set(0, 1.42, 0.425);
   bull.position.z = 0.66;

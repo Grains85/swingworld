@@ -252,7 +252,7 @@ class KidsPlayHud {
     const W = window.innerWidth, H = window.innerHeight;
     let sx = Math.max(80, Math.min(W - 80, ix ?? W * 0.5));
     let sy = Math.max(160, Math.min(H - 80, iy ?? H * 0.55));
-    if (this.mode === "garden-adventure" && good) { sx = W * 0.385; sy = H * 0.38; }
+    if (this.mode === "garden-adventure" && good) { sx = W * 0.35; sy = H * 0.37; }
     const burst = document.createElement("div");
     burst.className = "kph-burst" + (good ? "" : " near");
     burst.style.left = sx + "px";
@@ -268,38 +268,49 @@ class KidsPlayHud {
       // same celebration component as Robotfältet: confetti, a glow behind the reward, one big reward and TRÄFF!
       let conf = "";
       const cols = ["#FF528F", "#FFD324", "#21D9D1", "#FFFFFF", "#FF8A3D", "#9B6BFF"];
-      const spots: [number, number][] = [];
       let seed = 167;
       const random = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-      for (let tries = 0; tries < 5000 && spots.length < 46; tries++) {
-        const x = .16 + random() * .68, y = .12 + random() * .66;
-        if (Math.hypot((x - .385) * W, (y - .38) * H) < H * .205) continue;
-        if (Math.abs(x - .55) * W < H * .115 && y > .12 && y < .40) continue;
-        if (Math.abs(x - .55) * W < H * .19 && y > .30 && y < .64) continue;
-        if (Math.abs(x - .50) * W < H * .22 && Math.abs(y - .67) * H < H * .085) continue;
-        if (spots.some(([px, py]) => Math.hypot((px - x) * W, (py - y) * H) < H * .055)) continue;
+      const spots: [number, number][] = [];
+      for (let tries = 0; tries < 5000 && spots.length < 40; tries++) {
+        const a = random() * Math.PI * 2;
+        const k = 1 + random() * .28;
+        const x = .46 + Math.cos(a) * .355 * k;
+        const y = .45 + Math.sin(a) * .355 * k;
+        if (x < .035 || x > .965 || y < .115 || y > .94) continue;
+        // keep confetti outside the stars, the zombie's face and the reward text
+        if (Math.hypot((x - .35) * W, (y - .37) * H) < H * .245) continue;
+        if (Math.abs(x - .585) * W < H * .20 && y > .10 && y < .66) continue;
+        if (Math.abs(x - .37) * W < H * .23 && y > .55 && y < .84) continue;
+        if (spots.some(([px, py]) => Math.hypot((px - x) * W, (py - y) * H) < H * .045)) continue;
         spots.push([x, y]);
       }
       spots.forEach(([fx, fy], i) => {
-        const size = 1.8 + (i % 4) * 0.4;
+        const size = 1.5 + (i % 4) * 0.5;
         conf += '<b style="left:' + (fx * W - sx - size * H / 300).toFixed(2) + 'px;top:' + (fy * H - sy - size * H / 200).toFixed(2) +
           'px;width:' + (size * 0.66).toFixed(2) + 'vh;height:' + size.toFixed(2) + 'vh;background:' + cols[i % cols.length] +
           ';transform:rotate(' + ((i * 47) % 120 - 60) + 'deg)"></b>';
       });
       const pts: string[] = [];
       for (let k = 0; k < 10; k++) {
-        const r = k % 2 === 0 ? 46 : 22.5;
+        const r = k % 2 === 0 ? 46 : 24.5;
         const a = -Math.PI / 2 + k * Math.PI / 5;
         pts.push((50 + Math.cos(a) * r).toFixed(2) + "," + (53 + Math.sin(a) * r).toFixed(2));
       }
-      // the visible star, including its 1 % H cream outline, fills a square view and measures 27 % H
-      const star = '<svg viewBox="0 -1 100 100" width="100%" height="100%" aria-hidden="true">' +
-        '<polygon points="' + pts.join(" ") + '" fill="#FFD52B" stroke="#FFF6D8" stroke-width="7.4" stroke-linejoin="round"/>' +
+      const p = pts.join(" ");
+      // viewBox height 89.8 matches the visible star and its cream rim exactly
+      const star = '<svg viewBox="5.1 3.3 89.8 89.8" width="100%" height="100%" aria-hidden="true" style="overflow:visible">' +
+        '<defs><linearGradient id="kphR16iGold" x1="0" y1="0" x2=".25" y2="1"><stop offset="0" stop-color="#FFF36A"/><stop offset=".48" stop-color="#FFD936"/><stop offset="1" stop-color="#FFB51B"/></linearGradient></defs>' +
+        '<polygon points="' + p + '" fill="#E99B0C" stroke="#E99B0C" stroke-width="7.2" stroke-linejoin="round" transform="translate(0,2)"/>' +
+        '<polygon points="' + p + '" fill="url(#kphR16iGold)" stroke="#FFF9DE" stroke-width="6.4" stroke-linejoin="round" paint-order="stroke"/>' +
+        '<path d="M45 24 L39 38 L25 40" fill="none" stroke="#FFFBE0" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>' +
         '<ellipse cx="42" cy="49" rx="3.2" ry="4.3" fill="#202044"/><ellipse cx="58" cy="49" rx="3.2" ry="4.3" fill="#202044"/>' +
         '<circle cx="43" cy="47.6" r="1.1" fill="#fff"/><circle cx="59" cy="47.6" r="1.1" fill="#fff"/>' +
         '<ellipse cx="35.5" cy="56" rx="3.6" ry="2.2" fill="#FF8290"/><ellipse cx="64.5" cy="56" rx="3.6" ry="2.2" fill="#FF8290"/>' +
         '<path d="M42 56 Q50 68 58 56 Z" fill="#202044" stroke="#202044" stroke-width="1.8" stroke-linejoin="round"/></svg>';
-      ico = '<div class="kph-confetti garden">' + conf + '</div><div class="kph-star3d">' + star + '</div>';
+      const mini = (cls: string): string => '<span class="kph-reward-star ' + cls + '"><svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true" style="overflow:visible">' +
+        '<polygon points="' + p + '" fill="url(#kphR16iGold)" stroke="#FFF9DE" stroke-width="10" stroke-linejoin="round" paint-order="stroke"/></svg></span>';
+      ico = '<div class="kph-confetti garden">' + conf + '</div><div class="kph-star3d"><div class="kph-star-glow"></div>' + star + '</div>' +
+        '<div class="kph-reward-stars">' + mini("a") + mini("b") + mini("c") + '</div>';
       for (const old of Array.from(this.root.querySelectorAll(".kph-dim"))) old.remove();
     }
     if (good && robots) {

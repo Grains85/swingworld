@@ -1477,3 +1477,31 @@ body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog .kph-slot
 body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog .kph-slot.earned {
   background: none; box-shadow: none; animation: none;
 }
+
+
+/* R16i: larger golden reward; the zombie stays clear on the right. */
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-burst-ico {
+  left: -19.5vh; top: -19.5vh; width: 39vh; height: 39vh; z-index: 2;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-star3d {
+  filter: drop-shadow(0 .5vh .6vh rgba(80,55,10,.22));
+}
+#kph .kph-star-glow {
+  position: absolute; left: -5.5vh; top: -5.5vh; width: 50vh; height: 50vh; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,230,120,.55) 0%, rgba(255,220,90,.30) 43%, rgba(255,220,90,0) 70%);
+  pointer-events: none;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-star3d > svg { position: relative; }
+#kph .kph-reward-stars {
+  position: absolute; left: 50%; top: calc(100% + 1vh); transform: translateX(-50%);
+  display: flex; align-items: flex-end; justify-content: center; gap: 1.6vh; z-index: 3;
+}
+#kph .kph-reward-star { display: block; width: 8.5vh; height: 8.5vh; filter: drop-shadow(0 .45vh 0 #c77e08) drop-shadow(0 0 .7vh rgba(255,220,90,.5)); }
+#kph .kph-reward-star.b { width: 10.5vh; height: 10.5vh; }
+#kph .kph-reward-star.a { transform: rotate(-12deg); }
+#kph .kph-reward-star.c { transform: rotate(12deg); }
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-confetti.garden { z-index: 1; }
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-burst-word {
+  left: 0; top: 36vh; font-size: 4.6vh; line-height: 4.8vh; white-space: nowrap;
+  -webkit-text-stroke: .7vh #202044;
+}
