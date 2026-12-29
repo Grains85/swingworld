@@ -1172,7 +1172,7 @@ function buildHorizonLandmarksAndClouds(): VoxelChunkData[] {
     vol.fillEllipsoid(vx, vy + t * 5, vz, r, 4.5, r, [0x302b36, 0x3e3744, 0x26222c], CHUNK_MAT_OPAQUE, 10);
   }
   // Glowing molten lava caldera & cascading lava rivers facing the valley!
-  vol.fillWorldBox(vx - 18, vy + 116, vz - 18, vx + 18, vy + 125, vz + 18, 0xff5a18, CHUNK_MAT_EMISSIVE, 12);
+  vol.fillWorldBox(vx - 18, vy + 96, vz - 18, vx + 18, vy + 104, vz + 18, 0xff5a18, CHUNK_MAT_EMISSIVE, 12);
   for (let i = 0; i < 22; i++) {
     const ly = vy + 118 - i * 3.8;
     const lz = vz + 16 + i * 2.1;

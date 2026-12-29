@@ -45,10 +45,10 @@ function addGothicWindow(
   vol.fillWorldBox(wx - w * 0.5 - 0.35, wy - 0.25, wz - 0.35, wx + w * 0.5 + 0.35, wy + h + 0.35, wz + 0.35, 0x4a4e5a, CHUNK_MAT_OPAQUE, 3);
   vol.fillWorldBox(wx - w * 0.5 - 0.5, wy - 0.5, wz - 0.45, wx + w * 0.5 + 0.5, wy - 0.1, wz + 0.55 * facingZ, 0xb8a07a, CHUNK_MAT_OPAQUE, 3);
   // Warm golden interior glass glow
-  vol.fillWorldBox(wx - w * 0.48, wy, wz + facingZ * 0.12, wx + w * 0.48, wy + h - 0.22, wz + facingZ * 0.46, 0xffe896, CHUNK_MAT_EMISSIVE, 3);
-  vol.fillWorldBox(wx - w * 0.28, wy + h - 0.22, wz + facingZ * 0.12, wx + w * 0.28, wy + h + 0.18, wz + facingZ * 0.46, 0xffe896, CHUNK_MAT_EMISSIVE, 3);
+  vol.fillWorldBox(wx - w * 0.48, wy, wz + facingZ * 0.12, wx + w * 0.48, wy + h - 0.22, wz + facingZ * 0.46, 0xe8a848, CHUNK_MAT_EMISSIVE, 3);
+  vol.fillWorldBox(wx - w * 0.28, wy + h - 0.22, wz + facingZ * 0.12, wx + w * 0.28, wy + h + 0.18, wz + facingZ * 0.46, 0xe8a848, CHUNK_MAT_EMISSIVE, 3);
   // Pointed Gothic arch crown
-  vol.fillWorldBox(wx - w * 0.28, wy + h - 0.25, wz + dz * 0.3 - 0.2, wx + w * 0.28, wy + h + 0.15, wz + dz * 0.3 + 0.2, 0xffe48a, CHUNK_MAT_EMISSIVE, 3);
+  vol.fillWorldBox(wx - w * 0.28, wy + h - 0.25, wz + dz * 0.3 - 0.2, wx + w * 0.28, wy + h + 0.15, wz + dz * 0.3 + 0.2, 0xe8a848, CHUNK_MAT_EMISSIVE, 3);
   // Fine 0.25 m vertical mullion bar
   vol.fillWorldBox(wx - 0.14, wy, wz + facingZ * 0.38, wx + 0.14, wy + h + 0.1, wz + facingZ * 0.56, 0x3b3f4a, CHUNK_MAT_OPAQUE, 2);
 }
@@ -62,7 +62,10 @@ function addTower025(
   withIvy = true,
 ): void {
   // Base plinth & flared stone foundation
-  vol.fillMasonryBox(tx - radius - 0.6, ty - 5.0, tz - radius - 0.6, tx + radius + 0.6, ty + 2.2, tz + radius + 0.6, PAL_QUOIN, 3);
+  vol.fillMasonryBox(tx - radius - 1.35, ty - 5.0, tz - radius - 1.35, tx + radius + 1.35, ty + 1.8, tz + radius + 1.35, PAL_QUOIN, 3);
+  vol.fillMasonryBox(tx - radius - 0.85, ty + 1.8, tz - radius - 0.85, tx + radius + 0.85, ty + 4.4, tz + radius + 0.85, PAL_QUOIN, 3);
+  // Stepped mid-tower stone stringcourse belt for architectural hierarchy
+  vol.fillMasonryBox(tx - radius - 0.35, ty + height * 0.52, tz - radius - 0.35, tx + radius + 0.35, ty + height * 0.52 + 0.65, tz + radius + 0.35, PAL_COURSE, 2);
   // Main ashlar shaft
   fillAshlarWall(vol, tx - radius, ty + 2.0, tz - radius, tx + radius, ty + height, tz + radius);
   // Dressed corner quoins & buttresses
@@ -86,7 +89,7 @@ function addTower025(
   }
   // Steep conical roof with real overhanging eaves + golden trim & finial + fluttering pennant!
   const roofSteps = Math.round(radius * 3.4);
-  const eaveR = radius + 1.15;
+  const eaveR = radius + 1.65;
   for (let s = 0; s < roofSteps; s++) {
     const t = s / roofSteps;
     const rw = Math.max(0.35, eaveR * (1 - t * 0.96));
@@ -136,6 +139,18 @@ export function buildGrandFairytaleCastle025(cx: number, cy: number, cz: number)
   fillAshlarWall(vol, cx - 13.5, cy + 19.5, cz - 13.0, cx + 13.5, cy + 24.5, cz - 8.5);
   // Dark recessed archway interior so bright emerald Slime King pops cleanly!
   vol.fillWorldBox(cx - 9.8, cy + 0.25, cz - 13.5, cx + 9.8, cy + 20.5, cz - 9.5, 0x0f1622, CHUNK_MAT_OPAQUE, 2);
+  // Environmental storytelling: Slime King occupation goo tendrils oozing over the gatehouse parapet & moss patches!
+  const PAL_GOO = [0x3ef558, 0x5eff6e, 0x28d644];
+  for (const [gx, gyDrop, gw] of [[-9.5, 4.5, 1.4], [-5.2, 6.2, 1.6], [4.8, 5.4, 1.5], [9.2, 3.8, 1.3]]) {
+    vol.fillMasonryBox(cx + gx - gw * 0.5, cy + 20.5 - gyDrop, cz - 8.7, cx + gx + gw * 0.5, cy + 24.6, cz - 8.0, PAL_GOO, 4);
+  }
+  // Weathered moss accumulation along courtyard plinth & lower walls
+  vol.fillMasonryBox(cx - 19.5, cy - 0.2, cz + 15.2, cx - 12.0, cy + 1.4, cz + 16.4, PAL_IVY, 5);
+  vol.fillMasonryBox(cx + 12.0, cy - 0.2, cz + 15.2, cx + 19.5, cy + 1.2, cz + 16.4, PAL_IVY, 5);
+  // Central Keep dormer window breaking up the tall royal-blue roof!
+  vol.fillMasonryBox(cx - 2.2, cy + 41.0, cz - 16.2, cx + 2.2, cy + 45.2, cz - 14.0, PAL_ASHLAR, 2);
+  addGothicWindow(vol, cx, cy + 41.5, cz - 14.0, 1.8, 2.8, 1);
+  vol.fillMasonryBox(cx - 2.6, cy + 45.0, cz - 16.5, cx + 2.6, cy + 46.6, cz - 13.6, PAL_ROOF_RED, 3);
   // Sculpted golden-stone voussoir arch ring
   for (let a = 0; a <= 12; a++) {
     const ang = (a / 12) * Math.PI;
@@ -196,8 +211,9 @@ export function buildSunlitMeadow025(
     const fwCol = stripe === 0 ? 0x82eb52 : 0x3da830;
     const x0 = Math.max(xMin, centerX - halfW);
     const x1 = Math.min(xMax, centerX + halfW);
-    const gy = Math.round(groundAt(centerX, z)) + 0.62;
-    vol.fillWorldBox(x0, gy - 0.15, z, x1, gy + 0.22, z + 0.5, fwCol, CHUNK_MAT_OPAQUE, 2);
+    const gy = 19.55;
+    vol.fillWorldBox(x0 - 0.8, gy - 0.05, z, x1 + 0.8, gy + 0.28, z + 0.5, 0x35962c, CHUNK_MAT_OPAQUE, 2);
+    vol.fillWorldBox(x0, gy + 0.22, z, x1, gy + 0.42, z + 0.5, fwCol, CHUNK_MAT_OPAQUE, 2);
   }
   // 2. RICH NATURAL MEADOW FRAMING BOTH SIDES: tall layered grass clusters, rounded shrubs & grouped wildflower beds!
   const flowerBeds = [0xffe042, 0xffffff, 0xff627e, 0x70c6ff, 0xffa838];
@@ -237,6 +253,11 @@ export function buildSunlitMeadow025(
         vol.fillWorldBox(jx - 0.45, gy + 0.35, jz - 0.35, jx + 0.35, gy + 0.58, jz + 0.35, 0x4fb53e, CHUNK_MAT_FOLIAGE, 4);
       }
     }
+  }
+  // Charming medieval timber fairway fence posts along left & right meadow edge
+  for (const [px, pz] of [[-17.5, -224], [-13.5, -238], [13.5, -228], [21.5, -242]]) {
+    vol.fillMasonryBox(px - 0.28, 19.4, pz - 0.28, px + 0.28, 21.3, pz + 0.28, PAL_TIMBER, 2);
+    vol.fillWorldBox(px - 0.34, 21.2, pz - 0.34, px + 0.34, 21.55, pz + 0.34, 0xffd242, CHUNK_MAT_OPAQUE, 2);
   }
   return vol.extractChunks("meadow025", 48);
 }
@@ -297,7 +318,7 @@ export function buildSlimeKingHeroRig(bx: number, by: number, bz: number): THREE
   }
 
   // Big expressive cartoon eyes (crisp white sclera, deep dark pupils, bright specular catchlights!)
-  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xecf4ee });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x0c1b12, roughness: 0.15 });
   for (const sx of [-1, 1]) {
     const sclera = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.7, 0.5), whiteMat);
@@ -358,7 +379,27 @@ export function buildSlimeKingHeroRig(bx: number, by: number, bz: number): THREE
     g.add(sideGem);
   }
 
-  g.scale.setScalar(1.42);
+  // Grounded dark-emerald contact shadow puddle beneath Slime King
+  const puddleMat = new THREE.MeshStandardMaterial({ color: 0x0b3818, roughness: 0.2, transparent: true, opacity: 0.65 });
+  const puddle = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.22, 11.8), puddleMat);
+  puddle.position.y = 0.08;
+  g.add(puddle);
+  // 8 suspended luminous internal voxel bubbles inside translucent jelly body!
+  const bubMat = new THREE.MeshBasicMaterial({ color: 0xeaff98, transparent: true, opacity: 0.72 });
+  for (const [bx2, by2, bz2, bs] of [[-3.8, 3.2, 2.2, 0.85], [4.1, 4.4, 1.8, 0.95], [-2.2, 8.6, 1.6, 0.65], [2.8, 8.8, 2.0, 0.72], [-4.6, 6.4, -1.2, 0.8], [4.5, 2.6, -0.8, 0.75], [0.4, 2.2, 2.8, 0.62], [-1.4, 5.2, -2.0, 0.9]]) {
+    const bub = new THREE.Mesh(new THREE.BoxGeometry(bs, bs, bs), bubMat);
+    bub.position.set(bx2, by2, bz2);
+    g.add(bub);
+  }
+  // Broad glossy white specular highlight patch on upper-right jelly dome!
+  const specPatch = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.3, 0.3), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.52 }));
+  specPatch.position.set(3.4, 9.6, 4.2);
+  g.add(specPatch);
+  // Taller central royal crown spire for unmistakable King authority!
+  const spire = new THREE.Mesh(new THREE.BoxGeometry(1.45, 2.1, 1.25), goldMat);
+  spire.position.set(0, 16.4, 2.9);
+  g.add(spire);
+    g.scale.setScalar(1.42);
   return g;
 }
 
