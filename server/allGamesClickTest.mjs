@@ -275,7 +275,7 @@ function stackFile(m) {
  * Compute whether the clicked point lies outside the area this game can play to.
  * The nearest point is derived from the boundary itself, then compared with the actual shot.
  */
-async function boundaryFor(id, mode, start, point, chosen) {
+async function boundaryFor(id, mode, start, point, chosen, bowlingRay = null) {
   if (!chosen) return null;
   const S = V3(chosen);
   const m = inner(mode);
@@ -293,10 +293,31 @@ async function boundaryFor(id, mode, start, point, chosen) {
       z = num("PIN_HEAD_Z") + Number(src.match(/PIN_CONTACT_Z\s*=\s*PIN_HEAD_Z\s*\+\s*([0-9.]+)/)?.[1] ?? 0);
       half = num("LANE_HALF_W") - num("BALL_RADIUS") - 0.08;
       const near = num("TEE_Z") - 2;
-      const q = new THREE.Vector3(THREE.MathUtils.clamp(point.x, -half, half), S.y, Math.min(point.z, near));
-      q.z = Math.max(q.z, z);
-      if (Math.abs(point.x) > half || point.z < z || point.z > near)
-        return { point: q, reason: "outside the bowling lane or beyond the pins; nearest point on the lane" };
+      // The bowling ball rolls on the lane, so project the camera ray onto the lane floor.
+      let q = new THREE.Vector3(point.x, S.y, point.z);
+      if (bowlingRay && bowlingRay.direction.y < -1e-5) {
+        const t = -bowlingRay.origin.y / bowlingRay.direction.y;
+        const floor = bowlingRay.origin.clone().addScaledVector(bowlingRay.direction, t);
+        if (t >= 0 && floor.z > z + 0.05) q = new THREE.Vector3(floor.x, S.y, floor.z);
+        else {
+          const tg = (z - bowlingRay.origin.z) / Math.min(-1e-5, bowlingRay.direction.z);
+          q = new THREE.Vector3(bowlingRay.origin.x + bowlingRay.direction.x * tg, S.y, z);
+        }
+      }
+      if (Math.abs(q.x) > half || q.z <= z || q.z > near || Math.abs(point.x) > half || point.z < z || point.z > near) {
+        if (q.z <= start.z - 1e-3) {
+          if (q.z > near) {
+            const k = (start.z - near) / (start.z - q.z);
+            q.x = start.x + (q.x - start.x) * k;
+            q.z = near;
+          }
+          clampAlongShot(q, start, { minX: -half, maxX: half, minZ: z });
+        } else {
+          q.z = near;
+          q.x = THREE.MathUtils.clamp(q.x, -half, half);
+        }
+        return { point: q, reason: "outside the bowling lane or beyond the pins; the ball follows the clicked direction to the edge of the lane" };
+      }
       return null;
     }
     z = num("GOAL_Z");
@@ -604,6 +625,7 @@ export async function measureGame(id, limit = GAMES[id] ?? 0.35) {
       : null;
     const snap = scenery ? snapshotScene(mode, b0v) : null;
 
+    const initialRay = ray.ray.clone();
     const start = phaseOf(mode);
     const t0 = performance.now();
     const how = click(mode, px, py, true);
@@ -739,7 +761,7 @@ export async function measureGame(id, limit = GAMES[id] ?? 0.35) {
           }
         }
         if (!accepted) {
-          const boundary = await boundaryFor(id, mode, b0, surf.point, chosen);
+          const boundary = await boundaryFor(id, mode, b0, surf.point, chosen, initialRay);
           if (boundary) {
             let d = boundary.plane
               ? Math.min(...path.map((p) => flat(p, boundary.point)))
