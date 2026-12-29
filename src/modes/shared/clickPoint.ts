@@ -94,7 +94,7 @@ export function groundUnderPointer(
               if (ok(mid)) lo = mid; else hi = mid;
             }
             const p = at(lo);
-            return { x: p.x, y: p.y, z: p.z };
+            return markScenery({ x: p.x, y: p.y, z: p.z }, camera, opts.scene!, ball, heightAt);
           }
         }
       } else if (first.kind === "target") {
@@ -138,6 +138,20 @@ export function groundUnderPointer(
   return { x: spot.x, y: spot.y, z: spot.z };
 }
 
+type SceneryContext = {
+  camera: THREE.Camera;
+  scene: THREE.Object3D;
+  ball: { x: number; z: number };
+  heightAt: (x: number, z: number) => number;
+};
+const sceneryContexts = new WeakMap<object, SceneryContext>();
+
+function markScenery(spot: ClickSpot, camera: THREE.Camera, scene: THREE.Object3D,
+  ball: { x: number; z: number }, heightAt: (x: number, z: number) => number): ClickSpot {
+  sceneryContexts.set(spot, { camera, scene, ball: { x: ball.x, z: ball.z }, heightAt });
+  return spot;
+}
+
 /** Keep a clicked spot inside a playing area by stopping where the shot's direction leaves that area. */
 export function clampAlongShot<T extends { x: number; y?: number; z: number }>(
   spot: T,
@@ -155,6 +169,37 @@ export function clampAlongShot<T extends { x: number; y?: number; z: number }>(
     t = Math.max(0, t);
     spot.x = from.x + (spot.x - from.x) * t;
     spot.z = from.z + (spot.z - from.z) * t;
+  }
+  const context = sceneryContexts.get(spot);
+  if (t < 1 && context) {
+    // The boundary brought the spot nearer; make sure the camera can see this nearer point too.
+    const b = context.ball;
+    const d0 = Math.hypot(spot.x - b.x, spot.z - b.z);
+    if (d0 > 1e-6) {
+      const ux = (spot.x - b.x) / d0, uz = (spot.z - b.z) / d0;
+      const ok = (d: number): boolean => {
+        const x = b.x + ux * d, z = b.z + uz * d;
+        return visibleRest(context.camera, context.scene, b,
+          new THREE.Vector3(x, context.heightAt(x, z) + 0.12, z), context.heightAt);
+      };
+      if (!ok(d0)) {
+        let hi = d0;
+        for (let d = d0 - 0.25; d > 0; d -= (d0 - d < 4 ? 0.25 : 1)) {
+          if (ok(d)) {
+            let lo = d;
+            for (let x = hi - 0.25; x > lo + 1e-6; x -= 0.25) {
+              if (ok(x)) { lo = x; break; }
+              hi = x;
+            }
+            spot.x = b.x + ux * lo;
+            spot.z = b.z + uz * lo;
+            if (typeof spot.y === "number") spot.y = context.heightAt(spot.x, spot.z);
+            break;
+          }
+          hi = d;
+        }
+      }
+    }
   }
   // if the starting point itself lies outside, still keep the result inside
   spot.x = Math.min(bounds.maxX ?? Infinity, Math.max(bounds.minX ?? -Infinity, spot.x));

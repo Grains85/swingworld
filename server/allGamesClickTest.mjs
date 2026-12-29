@@ -616,6 +616,10 @@ export async function measureGame(id, limit = GAMES[id] ?? 0.35) {
       if (id === "boss-battle" && bossImpact) { path.push(bossImpact.p.clone()); break; }
       if (id === "duck-pond" && moved && !m.flight) break;
       if (!moved && p.distanceTo(b0) > 0.02) { moved = true; launchMs = performance.now() - t0; }
+      if (moved && id === "runt-hagen" && m.phase !== "flight" && p.distanceTo(last) > 3) {
+        // after landing, Runt hagen moves the ball on to the next lie
+        break;
+      }
       if (moved) {
         // the game put the ball back for the next shot: that jump is not part of this shot
         const reset = p.distanceTo(b0) < 0.05 && last.distanceTo(b0) > 2;

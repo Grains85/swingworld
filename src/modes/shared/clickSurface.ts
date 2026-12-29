@@ -824,7 +824,12 @@ export function visibleRest(camera: THREE.Camera, scene: THREE.Object3D, ball: {
   }
   const sc = sceneryHits(ray, c.scenery, len - 0.15,
     (h) => !isClickTarget(h.object) && h.point.y - heightAt(h.point.x, h.point.z) > 0.3);
-  return !sc;
+  if (sc) return false;
+  // a horse standing between the camera and the resting point hides the ball too
+  for (const h of ray.intersectObjects(c.animals, false)) {
+    if (h.distance < len - 0.15 && h.point.y - heightAt(h.point.x, h.point.z) > 0.3) return false;
+  }
+  return true;
 }
 const DOWN = new THREE.Vector3(0, -1, 0);
 
