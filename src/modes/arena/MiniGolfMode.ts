@@ -188,6 +188,7 @@ export class MiniGolfMode implements GameMode, HqSource {
       onHole: (i) => this.goTo(i),
       onLevel: (seat) => setRoundPlayer(seat, { assist: ((playerAssistLevel(seat) % 5) + 1) as AssistLevel }),
       onCourse: (c) => this.chooseCourse(c),
+      onAgain: () => this.restart(),
     });
     this.hud.course = course;
     this.hud.holes = this.holes;
