@@ -5,7 +5,7 @@
 // Needs Google Chrome and a dev server (started here on port 5267 if none is running).
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { existsSync } from "node:fs";
+import { existsSync, openSync, writeSync, closeSync, readFileSync, unlinkSync } from "node:fs";
 
 const APP_PORT = +(process.env.SW_PORT || 5267);
 const PORT = +(process.env.SW_CDP_PORT || 9387);
@@ -21,6 +21,18 @@ if (!(await up())) {
   for (let i = 0; i < 60 && !(await up()); i++) await delay(500);
 }
 if (!(await up())) { console.error("kidsPlayableTest: dev server not reachable at " + BASE); process.exit(1); }
+// one run at a time: two runs share the debugging port and the Chrome profile and spoil each other's shots
+const LOCK = "/tmp/swingworld-kids-playable.lock";
+try {
+  const fd = openSync(LOCK, "wx"); writeSync(fd, String(process.pid)); closeSync(fd);
+} catch {
+  let other = 0; try { other = Number(readFileSync(LOCK, "utf8")); } catch {}
+  let alive = false; try { if (other > 0) { process.kill(other, 0); alive = true; } } catch {}
+  if (alive) { console.error("kidsPlayableTest: another run (pid " + other + ") is still going; wait for it"); process.exit(1); }
+  const fd = openSync(LOCK, "w"); writeSync(fd, String(process.pid)); closeSync(fd);
+}
+process.on("exit", () => { try { if (readFileSync(LOCK, "utf8") === String(process.pid)) unlinkSync(LOCK); } catch {} });
+
 if (!existsSync(chromePath)) { console.error("kidsPlayableTest: Chrome not found at " + chromePath); process.exit(1); }
 
 const chrome = spawn(chromePath, ["--headless=new", "--remote-debugging-port=" + PORT, "--window-size=1920,1080", "--no-first-run", "--use-angle=metal", "--enable-unsafe-swiftshader", "--user-data-dir=/tmp/swingworld-kids-playable", "about:blank"], { stdio: "ignore" });
@@ -32,7 +44,18 @@ for (let i = 0; i < 60; i++) { try { const l = await (await fetch("http://127.0.
 if (!ws) { console.error("kidsPlayableTest: Chrome debugger did not start"); process.exit(1); }
 await new Promise((res) => ws.addEventListener("open", res));
 let seq = 1;
-const rpc = (method, params = {}) => new Promise((res, rej) => { const id = seq++; const on = (e) => { const m = JSON.parse(e.data); if (m.id !== id) return; ws.removeEventListener("message", on); m.error ? rej(new Error(m.error.message)) : res(m.result); }; ws.addEventListener("message", on); ws.send(JSON.stringify({ id, method, params })); });
+// every browser call answers within 20 s, otherwise the test fails loudly instead of waiting forever
+const rpc = (method, params = {}) => new Promise((res, rej) => {
+  const id = seq++;
+  const timer = setTimeout(() => { ws.removeEventListener("message", on); rej(new Error("kidsPlayableTest: no answer to " + method + " within 20 s")); }, 20000);
+  const on = (e) => { const m = JSON.parse(e.data); if (m.id !== id) return; clearTimeout(timer); ws.removeEventListener("message", on); m.error ? rej(new Error(m.error.message)) : res(m.result); };
+  ws.addEventListener("message", on);
+  ws.send(JSON.stringify({ id, method, params }));
+});
+ws.addEventListener("close", () => { console.error("kidsPlayableTest: the Chrome connection closed"); process.exit(1); });
+// each game run gets at most 60 s (Crystal Front 180 s)
+// Crystal Front is slow in headless Chrome (its runs take more than 60 s) but does finish, so it gets 180 s
+const withLimit = (label, p) => { const ms = label.startsWith("crystal-front") ? 180000 : 60000; return Promise.race([p, delay(ms).then(() => { throw new Error("TIMEOUT " + label + " did not finish within " + ms / 1000 + " s"); })]); };
 const ev = async (x) => { const r = await rpc("Runtime.evaluate", { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) return "ERR " + JSON.stringify(r.exceptionDetails).slice(0, 300); return r.result?.value; };
 await rpc("Runtime.enable"); await rpc("Page.enable");
 await rpc("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
@@ -93,19 +116,21 @@ async function run(mode, bad, savedStop = null) {
 }
 
 for (const mode of ["garden-adventure", "robotfaltet", "crystal-front"]) {
-  const a = await run(mode, false);
+ try {
+  const a = await withLimit(mode + ": 5 aimed shots", run(mode, false));
   const hits = a.outcomes.filter(o => o === "hit").length;
   check(a.outcomes.length === 5 && hits === 5, mode + ": 5 aimed shots = " + hits + " hits " + JSON.stringify(a.outcomes) + " final " + JSON.stringify(a.final));
   if (mode === "garden-adventure") {
-    const c = await run(mode, false, 60);
+    const c = await withLimit(mode + ": saved round", run(mode, false, 60));
     const ch = c.outcomes.filter(o => o === "hit").length;
     check(c.outcomes.length === 5 && ch === 5, mode + ": saved round at stop 60, 5 aimed shots = " + ch + " hits " + JSON.stringify(c.outcomes));
   }
-  const b = await run(mode, true);
+  const b = await withLimit(mode + ": bad shot", run(mode, true));
   const aimed = b.outcomes.filter((o, i) => i !== 1);
   check(b.outcomes[1] === "miss", mode + ": bad shot misses " + JSON.stringify(b.outcomes));
   check(aimed.length >= 4 && aimed.every(o => o === "hit"), mode + ": aimed shots around the bad one hit");
   check(b.final && (b.final.phase === "results" || b.final.filled >= 4), mode + ": round finishes after the bad shot " + JSON.stringify(b.final));
+ } catch (e) { check(false, mode + ": " + (e && e.message ? e.message : e)); }
 }
 
 // Garden grass restore
