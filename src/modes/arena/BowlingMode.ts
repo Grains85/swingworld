@@ -933,6 +933,7 @@ export class BowlingMode implements GameMode, HqSource {
     }
     if (!this.hudBtn) {
       const btn = document.createElement("button");
+      btn.className = "bw-strike-btn";
       btn.type = "button";
       btn.dataset.bowlingStrikeToggle = "1";
       btn.style.position = "fixed";
@@ -1052,7 +1053,7 @@ export class BowlingMode implements GameMode, HqSource {
     this.ctx.setChoice(null);
     this.ctx.showResults(false);
     this.ctx.showStats(null);
-    this.ctx.setHint(L("Bowling! Strike-hjälp: ", "Bowling! Strike help: ") + this.modeShort());
+    this.ctx.setHint(L("Fäll käglorna!", "Knock them down!"));
     this.drawBanner(
       this.modeTitle(),
       this.modeLine(),

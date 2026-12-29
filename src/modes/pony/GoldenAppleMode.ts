@@ -496,7 +496,7 @@ export class GoldenAppleMode implements GameMode {
     this.spawnHorses();
     this.setupReady();
     this.phase = "ready";
-    this.ctx.setHint(L("Guldäpplejakt! Sikta på äppelträd, höbalar eller guldringar!", "Golden Apple Hunt! Aim for apple trees, hay bales, or golden rings!"));
+    this.ctx.setHint(L("Samla guldäpplen!", "Collect golden apples!"));
   }
 
   gates(): { ready: boolean; shot: boolean } {

@@ -549,7 +549,7 @@ export class PonySpaMode implements GameMode {
     this.spawnHorse();
     this.setupReady();
     this.phase = "ready";
-    this.ctx.setHint(L("Ponnyspa! Sikta på Borsta, Bubbelbad, Fläta & Rosett eller Sockerbit & Gos!", "Pony Spa! Aim for Brush, Bubble Bath, Braid & Bow, or Sugar Cube & Cuddles!"));
+    this.ctx.setHint(L("Pyssla om ponnyn!", "Pamper the pony!"));
   }
 
   gates(): { ready: boolean; shot: boolean } {

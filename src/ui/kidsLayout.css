@@ -28,7 +28,12 @@ body[data-profile="kids"] {
    ---------------------------------------------------------------------------- */
 body[data-profile="kids"] .hw-ready-pill.is-offline,
 body[data-profile="kids"] .hw-badge,
-body[data-profile="kids"] .hw-popover {
+body[data-profile="kids"] .hw-popover,
+body[data-profile="kids"] .sim-status,
+body[data-profile="kids"] .sim-popover,
+body[data-profile="kids"] .ready-pill.offline,
+body[data-profile="kids"] .ready-pill.is-offline,
+body[data-profile="kids"] .bw-strike-btn {
   display: none !important;
 }
 
@@ -149,11 +154,11 @@ body[data-profile="kids"] .world-menu .gs-card-title,
 body[data-profile="kids"] .world-menu .gs-card-name {
   background: var(--kids-white) !important;
   color: var(--kids-ink) !important;
-  font: 900 clamp(22px, 1.7vw, 32px)/1.12 var(--kids-font) !important;
+  font: 900 clamp(16px, 1.25vw, 22px)/1.15 var(--kids-font) !important; white-space: normal !important; overflow: visible !important; text-overflow: clip !important;
   letter-spacing: 0.01em !important;
   text-transform: none !important;
   text-shadow: none !important;
-  padding: 14px 18px !important;
+  padding: 10px 12px !important;
   width: 100% !important;
   left: 0 !important;
   right: 0 !important;
@@ -190,17 +195,17 @@ body[data-profile="kids"] .world-menu .gs-footer-hint {
 /* ----------------------------------------------------------------------------
    3. GOLF COURSE SELECTOR IN KIDS MODE — CLEAN BIG ILLUSTRATED CARD GRID
    ---------------------------------------------------------------------------- */
-body[data-profile="kids"] .gsp-root,
-.gsp-root[data-profile="kids"] {
+body[data-profile="kids"] .sw-selector,
+.sw-selector[data-profile="kids"] {
   font-family: var(--kids-font) !important;
 }
-.gsp-root[data-profile="kids"] .gsp-topbar {
+.sw-selector[data-profile="kids"] .gsp-topbar {
   height: 112px !important;
   padding: 22px 32px !important;
   background: linear-gradient(180deg, rgba(16, 39, 75, 0.72) 0%, rgba(16, 39, 75, 0) 100%) !important;
   border-bottom: 0 !important;
 }
-.gsp-root[data-profile="kids"] [data-gsp-back] {
+.sw-selector[data-profile="kids"] [data-gsp-back] {
   position: fixed !important;
   left: 28px !important;
   top: 22px !important;
@@ -216,43 +221,45 @@ body[data-profile="kids"] .gsp-root,
   font: 900 clamp(22px, 1.65vw, 30px)/1 var(--kids-font) !important;
   text-transform: none !important;
 }
-.gsp-root[data-profile="kids"] [data-gsp-title] {
+.sw-selector[data-profile="kids"] [data-gsp-title] {
   font: 900 clamp(34px, 3vw, 54px)/1 var(--kids-font) !important;
   color: var(--kids-white) !important;
   text-shadow: 0 4px 0 rgba(16, 39, 75, 0.85), 0 10px 22px rgba(16, 39, 75, 0.5) !important;
 }
-.gsp-root[data-profile="kids"] .gsp-search-wrap,
-.gsp-root[data-profile="kids"] [data-gsp-options-open],
-.gsp-root[data-profile="kids"] .gsp-view-toggle,
-.gsp-root[data-profile="kids"] .gsp-right-panel,
-.gsp-root[data-profile="kids"] .gsp-detail,
-.gsp-root[data-profile="kids"] .gsp-side,
-.gsp-root[data-profile="kids"] .gsp-thumb-badge,
-.gsp-root[data-profile="kids"] .gsp-thumb-todo,
-.gsp-root[data-profile="kids"] .gsp-course-meta,
-.gsp-root[data-profile="kids"] .gsp-course-pitch,
-.gsp-root[data-profile="kids"] .gsp-course-desc,
-.gsp-root[data-profile="kids"] .gsp-course-stars,
-.gsp-root[data-profile="kids"] .gsp-row-play,
-.gsp-root[data-profile="kids"] .gsp-modes-bar {
+.sw-selector[data-profile="kids"] .gsp-search-wrap,
+.sw-selector[data-profile="kids"] [data-gsp-options-open],
+.sw-selector[data-profile="kids"] .gsp-view-toggle,
+.sw-selector[data-profile="kids"] .gsp-sidebar,
+.sw-selector[data-profile="kids"] .gsp-right-panel,
+.sw-selector[data-profile="kids"] .gsp-detail,
+.sw-selector[data-profile="kids"] .gsp-side,
+.sw-selector[data-profile="kids"] .gsp-thumb-badge,
+.sw-selector[data-profile="kids"] .gsp-thumb-todo,
+.sw-selector[data-profile="kids"] .gsp-course-meta,
+.sw-selector[data-profile="kids"] .gsp-course-pitch,
+.sw-selector[data-profile="kids"] .gsp-course-desc,
+.sw-selector[data-profile="kids"] .gsp-course-stars,
+.sw-selector[data-profile="kids"] .gsp-row-play,
+.sw-selector[data-profile="kids"] .gsp-modes-bar {
   display: none !important;
 }
-.gsp-root[data-profile="kids"] .gsp-main,
-.gsp-root[data-profile="kids"] .gsp-body,
-.gsp-root[data-profile="kids"] .gsp-left {
+.sw-selector[data-profile="kids"] .gsp-main,
+.sw-selector[data-profile="kids"] .gsp-body,
+.sw-selector[data-profile="kids"] .gsp-left {
   display: block !important;
   width: 100% !important;
   max-width: 100% !important;
   padding: 12px 48px 36px !important;
   overflow-y: auto !important;
 }
-.gsp-root[data-profile="kids"] .gsp-list {
+.sw-selector[data-profile="kids"] .gsp-course-list,
+.sw-selector[data-profile="kids"] .gsp-list {
   display: grid !important;
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   gap: 28px !important;
   padding: 8px 0 32px !important;
 }
-.gsp-root[data-profile="kids"] .gsp-course-row {
+.sw-selector[data-profile="kids"] .gsp-course-row {
   display: flex !important;
   flex-direction: column !important;
   padding: 0 !important;
@@ -265,32 +272,32 @@ body[data-profile="kids"] .gsp-root,
   cursor: pointer !important;
   transition: transform 0.16s ease, border-color 0.16s ease !important;
 }
-.gsp-root[data-profile="kids"] .gsp-course-row:hover,
-.gsp-root[data-profile="kids"] .gsp-course-row.selected {
+.sw-selector[data-profile="kids"] .gsp-course-row:hover,
+.sw-selector[data-profile="kids"] .gsp-course-row.selected {
   transform: translateY(-5px) scale(1.02) !important;
   border-color: var(--kids-sun) !important;
   box-shadow: 0 10px 0 var(--kids-sun-dark), 0 18px 32px rgba(16, 39, 75, 0.42) !important;
 }
-.gsp-root[data-profile="kids"] .gsp-thumb {
+.sw-selector[data-profile="kids"] .gsp-thumb {
   width: 100% !important;
   height: 220px !important;
   border-radius: 0 !important;
   flex: none !important;
 }
-.gsp-root[data-profile="kids"] .gsp-thumb img {
+.sw-selector[data-profile="kids"] .gsp-thumb img {
   width: 100% !important;
   height: 100% !important;
   object-fit: cover !important;
 }
-.gsp-root[data-profile="kids"] .gsp-course-info {
+.sw-selector[data-profile="kids"] .gsp-course-info {
   padding: 16px 20px !important;
   background: var(--kids-white) !important;
   text-align: center !important;
 }
-.gsp-root[data-profile="kids"] .gsp-course-top {
+.sw-selector[data-profile="kids"] .gsp-course-top {
   justify-content: center !important;
 }
-.gsp-root[data-profile="kids"] .gsp-course-name {
+.sw-selector[data-profile="kids"] .gsp-course-name {
   font: 900 clamp(22px, 1.65vw, 30px)/1.15 var(--kids-font) !important;
   color: var(--kids-ink) !important;
   margin: 0 !important;
@@ -674,9 +681,9 @@ body[data-profile="kids"] .dt-hud .dt-slot {
 /* 5D. GOAL SHOTS — MOVE SPORT SWITCHER TO BOTTOM-LEFT SO IT NEVER CROWDS MENY */
 body[data-profile="kids"] .gs-goal-switcher {
   position: fixed !important;
-  top: auto !important;
+  top: 112px !important;
   left: 28px !important;
-  bottom: 26px !important;
+  bottom: auto !important;
   z-index: 55 !important;
   display: inline-flex !important;
   gap: 10px !important;
@@ -890,3 +897,15 @@ body[data-profile="kids"] .rail2 .rail2-speed {
   font-weight: 900 !important;
 }
 
+
+/* 6. ITERATION 2 POLISH */
+body[data-profile="kids"] .pony-stage .pony-play-hint { position: fixed !important; left: 50% !important; top: 22px !important; bottom: auto !important; transform: translateX(-50%) !important; z-index: 50 !important; min-height: 76px !important; padding: 14px 36px !important; border-radius: 34px !important; background: var(--kids-sun) !important; color: var(--kids-ink) !important; border: 4px solid var(--kids-white) !important; box-shadow: 0 6px 0 var(--kids-sun-dark), 0 12px 24px rgba(16, 39, 75, 0.3) !important; font: 900 clamp(24px, 1.9vw, 34px)/1.1 var(--kids-font) !important; text-shadow: none !important; display: inline-flex !important; align-items: center !important; }
+body[data-profile="kids"] .ja-hud .ja-talk p, body[data-profile="kids"] .ja-hud .ja-deed, body[data-profile="kids"] .ja-hud .fw-deed, body[data-profile="kids"] .train-panel > div, body[data-profile="kids"] .train-panel section { background: transparent !important; box-shadow: none !important; border: 0 !important; }
+body[data-profile="kids"] .ja-hud .ja-top { gap: 8px !important; padding: 10px 26px !important; }
+body[data-profile="kids"] .ja-hud .ja-road { background: rgba(16, 39, 75, 0.16) !important; height: 12px !important; border-radius: 999px !important; }
+body[data-profile="kids"] .gd-hud .gd-call { left: 50% !important; right: auto !important; transform: translateX(-50%) !important; margin-left: 0 !important; }
+body[data-profile="kids"] .rail2 .rail2-stage { position: fixed !important; top: 112px !important; left: 28px !important; background: var(--kids-white) !important; color: var(--kids-ink) !important; border: 4px solid var(--kids-sky) !important; border-radius: 22px !important; padding: 10px 18px !important; box-shadow: 0 5px 0 var(--kids-sky-dark) !important; font: 900 20px/1.1 var(--kids-font) !important; }
+body[data-profile="kids"] .rail2 .rail2-stage * { color: var(--kids-ink) !important; text-shadow: none !important; }
+body[data-profile="kids"][data-mode="bubble-shooter"] .hint { top: 12px !important; min-height: 54px !important; padding: 8px 26px !important; font-size: clamp(18px, 1.4vw, 24px) !important; }
+.sw-selector[data-profile="kids"] .gsp-body { grid-template-columns: 1fr !important; }
+.sw-selector[data-profile="kids"] .gsp-topbar { justify-content: center !important; }
