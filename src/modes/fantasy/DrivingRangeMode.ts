@@ -16,6 +16,7 @@ import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { createRealGolfBall, fitGolfBallToView } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
 import { spotUnderClick, solveClickLaunch } from "../shared/clickAim";
+import { clampAlongShot } from "../shared/clickPoint";
 import type { HqFrame, HqSource } from "./course/hq/hqHole";
 import { buildMiniGameHqHole } from "../shared/hqMiniGame";
 import {
@@ -1840,8 +1841,7 @@ export class DrivingRangeMode implements GameMode, HqSource {
       reach: 280,
     });
     if (spot.z > -1.5) return null;
-    const x = Math.max(-64, Math.min(64, spot.x));
-    const z = Math.max(-296, spot.z);
+    const { x, z } = clampAlongShot({ x: spot.x, z: spot.z }, { x: 0, z: 0 }, { minX: -64, maxX: 64, minZ: -296 });
     return { x, z };
   }
 

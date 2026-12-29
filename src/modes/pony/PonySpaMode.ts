@@ -11,7 +11,7 @@ import { clamp } from "../../core/events";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
 import { planToRest, type RollToRest } from "../../physics/clickShot";
-import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
+import { clampAlongShot, groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import {
   BallTrail,
   createGolfBall,
@@ -572,7 +572,7 @@ export class PonySpaMode implements GameMode {
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
     const spot = groundUnderPointer(event, this.camera, TEE_POS, { ground: 0, reach: 40, solids: this.stations.map((s) => s.group), scene: this.scene });
-    spot.z = Math.max(spot.z, -12.5);
+    clampAlongShot(spot, TEE_POS, { minZ: -12.5 });
     return spot;
   }
 

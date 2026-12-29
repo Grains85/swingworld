@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { writeFileSync, readFileSync } from "node:fs";
 import * as THREE from "three";
 import { fresh, click, ballOf, phaseOf, inner, W, H } from "./clickAimTest.mjs";
+const { clampAlongShot } = await import("../src/modes/shared/clickPoint.ts");
 
 const GRID = [];
 for (const fy of [0.45, 0.6, 0.75]) for (const fx of [0.3, 0.5, 0.7]) GRID.push([fx, fy]);
@@ -312,10 +313,10 @@ async function boundaryFor(id, mode, start, point, chosen) {
   // Rectangular field boundaries declared by the game.
   if (id === "pony") {
     const { PADDOCK: p } = await import("../src/modes/pony/PaddockWorld.ts");
-    const q = new THREE.Vector3(
-      THREE.MathUtils.clamp(point.x, p.minX + 0.7, p.maxX - 0.7), 0,
-      THREE.MathUtils.clamp(point.z, p.minZ + 0.7, Math.max(p.maxZ, start.z) + 0.7));
-    if (flat(q, point) > 0.01) return { point: q, reason: "outside the paddock fence; nearest point inside the fence" };
+    const q = clampAlongShot(new THREE.Vector3(point.x, 0, point.z), start, {
+      minX: p.minX + 0.7, maxX: p.maxX - 0.7, minZ: p.minZ + 0.7, maxZ: Math.max(p.maxZ, start.z) + 0.7,
+    });
+    if (flat(q, point) > 0.01) return { point: q, reason: "outside the paddock fence; last point inside the fence in the clicked direction" };
   }
   if (id === "garden-3d") {
     const src = readFileSync(new URL("../src/modes/train/GardenDefenceMode.ts", import.meta.url), "utf8");
@@ -330,13 +331,25 @@ async function boundaryFor(id, mode, start, point, chosen) {
       let c = point.clone();
       const d = flat(c, o);
       if (d > reach) { c.x = o.x + (c.x - o.x) * reach / d; c.z = o.z + (c.z - o.z) * reach / d; }
-      c.x = THREE.MathUtils.clamp(c.x, -half, half);
+      clampAlongShot(c, o, { minX: -half, maxX: half });
       if (!best || flat(c, S) < flat(best, S)) best = c;
     }
     void origin;
     q = best;
     if (Math.abs(point.x) > half && flat(q, S) < 0.5)
       return { point: q, reason: "outside the defended lawn; nearest point at the lawn's edge" };
+  }
+
+  // Games whose far edge is a straight line: stop at that line in the clicked direction.
+  const farLine = { ponnyspa: -12.5, guldapplejakt: -41.5 }[id];
+  if (farLine !== undefined && point.z < farLine) {
+    const q = clampAlongShot(new THREE.Vector3(point.x, 0, point.z), start, { minZ: farLine });
+    return { point: q, reason: "beyond the far edge of the playing area; last point inside it in the clicked direction" };
+  }
+
+  if (id === "driving-range" && (Math.abs(point.x) > 64 || point.z < -296)) {
+    const q = clampAlongShot(new THREE.Vector3(point.x, 0, point.z), new THREE.Vector3(), { minX: -64, maxX: 64, minZ: -296 });
+    return { point: q, reason: "outside the driving range; last point on the range in the clicked direction" };
   }
 
   // Radial reach: the chosen point lies on the declared maximum distance.

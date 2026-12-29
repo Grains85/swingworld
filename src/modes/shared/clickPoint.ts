@@ -138,6 +138,30 @@ export function groundUnderPointer(
   return { x: spot.x, y: spot.y, z: spot.z };
 }
 
+/** Keep a clicked spot inside a playing area by stopping where the shot's direction leaves that area. */
+export function clampAlongShot<T extends { x: number; y?: number; z: number }>(
+  spot: T,
+  from: { x: number; z: number },
+  bounds: { minX?: number; maxX?: number; minZ?: number; maxZ?: number },
+): T {
+  let t = 1;
+  const check = (a: number, b: number, min: number, max: number): void => {
+    if (b < min && b < a) t = Math.min(t, (min - a) / (b - a));
+    else if (b > max && b > a) t = Math.min(t, (max - a) / (b - a));
+  };
+  check(from.x, spot.x, bounds.minX ?? -Infinity, bounds.maxX ?? Infinity);
+  check(from.z, spot.z, bounds.minZ ?? -Infinity, bounds.maxZ ?? Infinity);
+  if (t < 1) {
+    t = Math.max(0, t);
+    spot.x = from.x + (spot.x - from.x) * t;
+    spot.z = from.z + (spot.z - from.z) * t;
+  }
+  // if the starting point itself lies outside, still keep the result inside
+  spot.x = Math.min(bounds.maxX ?? Infinity, Math.max(bounds.minX ?? -Infinity, spot.x));
+  spot.z = Math.min(bounds.maxZ ?? Infinity, Math.max(bounds.minZ ?? -Infinity, spot.z));
+  return spot;
+}
+
 /** Roots of the horses / ponies in a scene (their model nodes are named Horse...). */
 export function standingAnimals(scene: THREE.Object3D): THREE.Object3D[] {
   const out: THREE.Object3D[] = [];

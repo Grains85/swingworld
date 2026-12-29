@@ -6,7 +6,7 @@ import { clamp } from "../../core/events";
 import { BALL_RADIUS, createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
 import { planToRest } from "../../physics/clickShot";
-import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
+import { clampAlongShot, groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import { makeCanvasTexture } from "../../render/sky";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
@@ -1232,7 +1232,7 @@ export class GardenDefenceMode implements GameMode {
       scene: this.scene,
       solids: [...this.zombies.filter((z) => !z.knocked), ...this.powerUps.filter((p) => p.active)].map((x) => x.group),
     });
-    spot.x = clamp(spot.x, -LAWN_HALF_W + 0.1, LAWN_HALF_W - 0.1);
+    clampAlongShot(spot, TEE_POS, { minX: -LAWN_HALF_W + 0.1, maxX: LAWN_HALF_W - 0.1 });
     return spot;
   }
 
