@@ -346,7 +346,7 @@ class KidsPlayHud {
         '<polygon points="' + p + '" fill="url(#kphR16iGold)" stroke="#FFF9DE" stroke-width="10" stroke-linejoin="round" paint-order="stroke"/>' +
         '<path d="M45 24 L39 38 L25 40" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
       ico = '<div class="kph-confetti garden">' + conf + '</div><div class="kph-star3d"><div class="kph-star-glow"></div>' + star + '</div>' +
-        '<div class="kph-reward-stars">' + mini("a") + mini("b") + mini("c") + '</div>';
+        '<div class="kph-reward-stars">' + mini("a") + mini("b") + mini("c") + '</div><span class="kph-earned-fly">' + mini("b") + '</span>';
       for (const old of Array.from(this.root.querySelectorAll(".kph-dim"))) old.remove();
     }
     if (good && robots) {

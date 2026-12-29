@@ -158,7 +158,7 @@ export class KidsToyStage {
         shader.fragmentShader = "varying vec3 vToyNormal;\n" + shader.fragmentShader.replace("#include <opaque_fragment>", [
           "vec3 toyN = normalize(vToyNormal);",
           "float toyD = dot(toyN, normalize(vec3(-0.58, 0.66, 0.47)));",
-          "vec3 toyC = outgoingLight * mix(vec3(0.43, 0.46, 0.62), vec3(1.10, 1.02, 0.88), smoothstep(-0.45, 0.72, toyD));",
+          "vec3 toyC = outgoingLight * mix(vec3(0.725, 0.875, 1.0), vec3(1.0, 0.945, 0.796), smoothstep(-0.45, 0.72, toyD));",
           kind === "tin"
             ? "toyC += vec3(1.0, 0.91, 0.70) * pow(max(dot(toyN, normalize(vec3(-0.58, 0.66, 1.47))), 0.0), 18.0) * 0.16;"
             : "toyC += vec3(1.0, 0.91, 0.70) * pow(max(dot(toyN, normalize(vec3(-0.58, 0.66, 1.47))), 0.0), 18.0) * 0.12;",
@@ -326,7 +326,7 @@ export class KidsToyStage {
   private bullseye(p: THREE.Object3D, r: number): THREE.Group {
     const g = this.group(p);
     const rings: [number, number][] = [
-      [1, 0x10213d], [.955, 0xeee8d0], [.85, 0xf5bf20], [.65, 0xeee8d0], [.43, 0xee303b], [.16, 0xeee8d0],
+      [1, 0x10213d], [.94, 0xfff9e6], [.78, 0xff3048], [.60, 0xfff9e6], [.40, 0xff3048], [.16, 0xfff9e6],
     ];
     rings.forEach(([k, c], i) => {
       const geo = this.unitDisc();
@@ -767,7 +767,7 @@ export class KidsToyStage {
     this.ball.name = "kids-toy-ball";
 
     this.reward = this.group(w);
-    const dim = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .25, depthTest: false, depthWrite: false, toneMapped: false }));
+    const dim = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .32, depthTest: false, depthWrite: false, toneMapped: false }));
     dim.userData.ownGeometry = true; dim.material.userData.own = true;
     this.facing(dim, .5, .5, 15, 1.02, 1);
     dim.scale.x *= this.camera.aspect * 1.02;
@@ -832,6 +832,26 @@ export class KidsToyStage {
     this.tube(g, [new THREE.Vector3(-.12, 4.04, .31), new THREE.Vector3(0, 3.96, .32), new THREE.Vector3(.12, 4.04, .31)], .025, 0x243454);
   }
 
+  private thinSideProps(): void {
+    const scenery = this.world.children.filter((o) =>
+      o !== this.hero && o !== this.cheer && o.name !== "kids-toy-ground-and-lane" && o.name !== "kids-toy-lane-border" && o !== this.backdrop);
+    const side = scenery.filter((o) => {
+      const p = o.getWorldPosition(new THREE.Vector3()).project(this.camera);
+      const x = (p.x + 1) / 2;
+      return x < .26 || x > .74;
+    });
+    const drop = Math.round(side.length * .4);
+    side.sort((a, b) => a.position.x - b.position.x);
+    for (let i = 0; i < drop; i++) side[i * 2 % side.length].visible = false;
+    // keep the central 48 % clear of side props that lean inward
+    for (const o of scenery) {
+      if (!o.visible) continue;
+      const p = o.getWorldPosition(new THREE.Vector3()).project(this.camera);
+      const x = (p.x + 1) / 2;
+      if (x > .30 && x < .70 && o.name !== "kids-hill") o.visible = false;
+    }
+  }
+
   private frameHero(): void {
     // Keep the feet on the ground while placing a 19 % H bullseye at the requested centre.
     const b = this.hero.getObjectByName("kids-toy-bullseye")!;
@@ -847,8 +867,8 @@ export class KidsToyStage {
       const centre = projected(b.localToWorld(new THREE.Vector3()));
       const top = projected(b.localToWorld(new THREE.Vector3(0, radius, 0)));
       const bottom = projected(b.localToWorld(new THREE.Vector3(0, -radius, 0)));
-      scale *= (this.theme === "bullseye" ? .34 : .19) / (bottom - top);
-      feetY += (this.theme === "bullseye" ? .52 : .55) - centre;
+      scale *= (this.theme === "bullseye" ? .32 : .23) / (bottom - top);
+      feetY += .55 - centre;
     }
     this.hero.position.copy(this.ground(.5, feetY));
     this.hero.scale.setScalar(scale);
@@ -864,6 +884,22 @@ export class KidsToyStage {
       const pulse = new THREE.Mesh(new THREE.RingGeometry(radius * .96, radius * 1.075, 64), new THREE.MeshBasicMaterial({ color: 0xefd27a, transparent: true, opacity: .9, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
       pulse.userData.ownGeometry = true; pulse.material.userData.own = true;
       pulse.name = "kids-toy-outer-pulse";
+      const haloCanvas = document.createElement("canvas");
+      haloCanvas.width = haloCanvas.height = 128;
+      const hx = haloCanvas.getContext("2d")!;
+      const hg = hx.createRadialGradient(64, 64, 28, 64, 64, 64);
+      hg.addColorStop(0, "rgba(255,214,90,.55)");
+      hg.addColorStop(.55, "rgba(255,206,70,.22)");
+      hg.addColorStop(1, "rgba(255,206,70,0)");
+      hx.fillStyle = hg; hx.fillRect(0, 0, 128, 128);
+      const haloTex = new THREE.CanvasTexture(haloCanvas);
+      haloTex.colorSpace = THREE.SRGBColorSpace;
+      const halo = new THREE.Mesh(new THREE.PlaneGeometry(radius * 3.1, radius * 3.1), new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, depthWrite: false, toneMapped: false }));
+      halo.userData.ownGeometry = true; halo.material.userData.own = true;
+      halo.name = "kids-toy-golden-halo";
+      halo.position.z = -.04;
+      halo.renderOrder = 2;
+      b.add(halo);
       pulse.position.z = .005;
       pulse.renderOrder = 3;
       b.add(pulse);
@@ -1074,6 +1110,7 @@ export class KidsToyStage {
     this.chevrons = [];
     if (this.theme === "crystal") this.makeCrystalWorld(); else this.buildRobotWorld();
     if (this.theme === "bullseye") this.buildBullseyeHero();
+    this.thinSideProps();
     this.makeCommon();
     this.styleScenery();
     this.overlay(this.cheer, 25);
@@ -1114,7 +1151,7 @@ export class KidsToyStage {
             before.call(mat!, shader, renderer);
             shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", [
               "float sceneryLuma = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));",
-              "outgoingLight = mix(vec3(sceneryLuma), outgoingLight, 0.88);",
+              "outgoingLight = outgoingLight;",
               far ? "outgoingLight = mix(outgoingLight, vec3(0.40, 0.66, 0.65), " + (far === 1 ? "0.16" : "0.08") + ");" : "",
               far && !src.vertexColors
                 ? "diffuseColor.a *= mix(0.30, 1.0, smoothstep(0.0, 0.30, abs(normalize(vToyNormal).z)));"
@@ -1198,7 +1235,8 @@ export class KidsToyStage {
     const aiming = this.aimedAt >= 0 && ready;
     const bull = this.hero.getObjectByName("kids-toy-bullseye");
     if (bull) {
-      bull.scale.setScalar(1);
+      const aimPulse = aiming ? 1 + .04 * Math.sin(t * Math.PI * 2 / .65) : 1;
+      bull.scale.setScalar(aimPulse);
       const gold = bull.getObjectByName("kids-toy-gold-rim");
       if (gold) gold.visible = aiming;
       const pulse = bull.getObjectByName("kids-toy-outer-pulse") as THREE.Mesh | undefined;
@@ -1210,16 +1248,22 @@ export class KidsToyStage {
       }
     }
     const dx = THREE.MathUtils.clamp((this.aimX - .5) * .5, -.12, .12);
+    document.body.dataset.kidsAiming = aiming ? "1" : "0";
     this.chevrons.forEach((c, i) => {
+      const travel = aiming ? (((now - this.aimedAt) / 900 + i / 3) % 1) : 0;
+      const y = aiming ? .81 - travel * .12 : [.81, .75, .69][i];
       const k = (i + 1) / 3;
-      const phase = (((now - this.aimedAt) / 650 - i / 3) % 1 + 1) % 1;
-      const wave = aiming ? Math.pow(.5 + .5 * Math.cos(phase * Math.PI * 2), 2) : 0;
-      this.facing(c, aiming ? .5 + dx * k : .5,
-        [.802, .752, .702][i], 8 + i * .7, .050, 1.48);
+      this.facing(c, aiming ? .5 + dx * k * .35 : .5, y, 8 + i * .7, .040, 1.48);
+      const edge = (c.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
       const fill = (c.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial;
-      fill.color.set(0xfffce0);
-      if (aiming) fill.color.set(0xe9c75f).lerp(new THREE.Color(0xfffce0), wave);
-      fill.opacity = 1;
+      if (this.theme === "crystal") {
+        edge.color.set(aiming ? 0x21d9d1 : 0x1a6f78);
+        fill.color.set(0xffffff);
+      } else {
+        edge.color.set(0xffffff);
+        fill.color.set(aiming ? 0xffe349 : 0xfff1b0);
+      }
+      fill.opacity = aiming ? .55 + .45 * Math.sin(travel * Math.PI) : .92;
     });
     this.aimMark.visible = aiming && (Math.abs(this.aimX - .5) * window.innerWidth > window.innerHeight * .16 || this.aimY < .22 || this.aimY > .69);
     if (this.aimMark.visible) {
