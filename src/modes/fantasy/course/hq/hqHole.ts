@@ -199,7 +199,10 @@ function apron(field: CourseField, heightAt: (x: number, z: number) => number): 
       const isHeath = field.theme === "old-heath";
       const isDino = field.theme === "dino-safari";
       const isMagic = field.theme === "magic-golf";
-      const sea = y0 < field.waterLevel + (isCoastal ? 0.45 : 0.1);
+      // An inland ravine can dip under water at the edge of the playable grid.
+      // Let the opposite bank rise outside it instead of exporting open sea.
+      const inlandRavine = field.hole.terrainLayout === "canyon-chasm" && !field.hole.coastal && !isCoastal && !field.block;
+      const sea = !inlandRavine && y0 < field.waterLevel + (isCoastal ? 0.45 : 0.1);
       const isParkland = field.theme === "autumn-ridge";
       let far: number;
       if (sea) {
@@ -258,8 +261,12 @@ function apron(field: CourseField, heightAt: (x: number, z: number) => number): 
         const hills = 5 * Math.sin(x * 0.011 + 1.3) * Math.cos(z * 0.009) + 3 * Math.sin((x + z) * 0.021);
         far = Math.max(field.waterLevel + 1.5, y0 + hills + d * 0.035);
       }
+      if (inlandRavine) {
+        const ridge = 3 * Math.sin(x * 0.015 + z * 0.009);
+        far = Math.max(far, field.waterLevel + 14 + ridge);
+      }
       points[k++] = x;
-      const blendDist = isCoastal ? (sea ? 18 : 130) : (isParkland || isHeath) ? 185 : 220;
+      const blendDist = inlandRavine ? 95 : isCoastal ? (sea ? 18 : 130) : (isParkland || isHeath) ? 185 : 220;
       points[k++] = d === 0 ? y0 : y0 + (far - y0) * smooth(0, blendDist, d);
       points[k++] = z;
     }
