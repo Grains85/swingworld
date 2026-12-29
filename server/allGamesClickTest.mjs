@@ -51,6 +51,7 @@ export const GAMES = {
   train: 0.35,
   "crystal-front": 0.5,
   "desert-marksman": 0.35,
+  "mini-golf": 0.3,
 };
 const LAUNCH_LIMIT_MS = 700;
 const V3 = (p) => new THREE.Vector3(p.x, p.y ?? 0, p.z);
@@ -532,6 +533,7 @@ function cameraSees(mode, snap, end, heightAt) {
 export const clickTestScene = { surfacesUnderPixel, snapshotScene, cameraSees, ignoredEffect, objectBox, pathBoxDistance, closest };
 
 export async function measureGame(id, limit = GAMES[id] ?? 0.35) {
+  if (id === "mini-golf") return (await import("./allGamesClickMiniGolf.mjs")).measureMiniGolf(limit);
   if (EXTRA_GAMES.has(id)) return measureExtra(id, limit, GRID, clickTestScene);
   const rows = [];
   for (const [fx, fy] of GRID) {
@@ -943,6 +945,8 @@ if (process.argv[1] && process.argv[1].endsWith("allGamesClickTest.mjs")) {
           console.log("   scenery " + r.px.join("/") + ": " + r.reason);
         } else if (r.status === "fail" && r.angle !== undefined) {
           console.log("   FAIL " + r.px.join("/") + ": " + r.reason + " " + JSON.stringify({ at: r.at, chosen: r.chosen, end: r.end, moved: r.moved }));
+        } else if (r.status === "unreachable") {
+          console.log("   unreachable by physics " + r.px.join("/") + ": " + r.reason);
         } else if (r.status === "nearest" || r.status === "fail")
           console.log("   " + (r.status === "nearest" ? "nearest reachable" : "FAIL") + " " + r.px.join("/") +
             " miss " + r.miss + " m: " + (r.reason ?? JSON.stringify({ obj: r.obj, at: r.at, chosen: r.chosen, end: r.end, moved: r.moved, through: r.through })));

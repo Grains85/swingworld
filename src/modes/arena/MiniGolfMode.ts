@@ -42,6 +42,8 @@ import {
 } from "./minigolf/physics";
 import { coinsFor, leaders, newRound, nextUp, scoreName, shotEnded, toHole, type Round } from "./minigolf/round";
 import { boundsOf } from "./minigolf/build";
+import { laneEdge, prepareClickPutts, solveClickPutt } from "./minigolf/clickPutt";
+const preparedPutts = new WeakSet<Hole>();
 import { GROUND_Y, buildPark, type Park } from "./minigolf/park";
 import { buildHoleStage, type HoleStage } from "./minigolf/stage";
 import { MiniGolfHud, type HudPlayer } from "./minigolf/hud";
@@ -278,6 +280,14 @@ export class MiniGolfMode implements GameMode, HqSource {
   private setPhase(p: Phase): void {
     this.phase = p;
     this.phaseT = 0;
+    if (p === "aim" && typeof window !== "undefined" && typeof window.requestIdleCallback === "function" && !preparedPutts.has(this.hole)) {
+      const hole = this.hole;
+      preparedPutts.add(hole);
+      window.requestIdleCallback(() => {
+        if (this.hole === hole && this.phase === "aim") prepareClickPutts(hole, this.ball.x, this.ball.z, this.clock);
+        else preparedPutts.delete(hole);
+      }, { timeout: 1500 });
+    }
   }
 
   /** The active player's ball is laid down and the camera turned to the way ahead. */
@@ -423,34 +433,14 @@ export class MiniGolfMode implements GameMode, HqSource {
     const dz = origin.z + direction.z * t - this.ball.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.25) return null;
-    const clickHeading = Math.atan2(dx, -dz);
-    // Shift + click: the putt comes to rest on the clicked spot (slopes, sand and walls as the hole has them).
-    // A click off the green means the nearest point of the green. Heading and speed are both tried, and the
-    // shot whose rest is closest to that spot is played.
+    // Shift + click: putt straight towards the clicked spot with the strength to stop there.
+    // A click off the green goes along the same line to its edge.
     let tx = this.ball.x + dx, tz = this.ball.z + dz;
     const rings = this.hole.outlines;
     const onGreen = rings.some((ring) => inside(ring, tx, tz));
     if (!onGreen) {
-      let bestD = Infinity;
-      const cx = tx, cz = tz;
-      for (const ring of rings) {
-        for (let i = 0; i < ring.length; i++) {
-          const a = ring[i], b = ring[(i + 1) % ring.length];
-          const ex = b[0] - a[0], ez = b[1] - a[1];
-          const len2 = ex * ex + ez * ez || 1;
-          const u = Math.max(0, Math.min(1, ((cx - a[0]) * ex + (cz - a[1]) * ez) / len2));
-          const px = a[0] + ex * u, pz = a[1] + ez * u;
-          const dd = Math.hypot(px - cx, pz - cz);
-          if (dd < bestD) {
-            bestD = dd;
-            // a little inside the border, so the ball can rest there
-            const nx = px - cx, nz = pz - cz;
-            const nl = Math.hypot(nx, nz) || 1;
-            tx = px + (nx / nl) * BALL_R;
-            tz = pz + (nz / nl) * BALL_R;
-          }
-        }
-      }
+      // Outside the lane: keep the clicked direction and stop at the lane's edge along that line.
+      [tx, tz] = laneEdge(this.hole, this.ball.x, this.ball.z, tx, tz);
     }
     const cup = this.hole.cup;
     let wantsCup = Math.hypot(tx - cup[0], tz - cup[1]) < 0.35;
@@ -477,36 +467,12 @@ export class MiniGolfMode implements GameMode, HqSource {
       }
     }
     if (wantsCup) { tx = cup[0]; tz = cup[1]; }
-    let heading = clickHeading;
-    let best = THREE.MathUtils.clamp(Math.sqrt(2 * 1.05 * d), 0.3, MAX_SPEED);
-    let bestErr = Infinity;
-    let holed = false;
-    const consider = (h: number, speed: number) => {
-      const o = tryShot(this.hole, this.ball.x, this.ball.z, h, speed, this.clock);
-      if (wantsCup && o.state === "hole") {
-        if (!holed || Math.abs(h - clickHeading) < Math.abs(heading - clickHeading)) { holed = true; heading = h; best = speed; }
-        return;
-      }
-      if (holed) return;
-      const err = Math.hypot(o.x - tx, o.z - tz) + (o.state === "water" ? 5 : 0);
-      if (err < bestErr - 1e-6) { bestErr = err; best = speed; heading = h; }
-    };
-    const span = 1.5;
-    for (let k = -30; k <= 30; k++) {
-      const h = clickHeading + (k / 30) * span;
-      for (let i = 0; i <= 40; i++) consider(h, 0.3 + ((MAX_SPEED - 0.3) * i) / 40);
+    if (tx === this.ball.x && tz === this.ball.z) return null;
+    if (!e.shiftKey) {
+      // A plain click only turns the aim; it needs no strength search.
+      return { heading: Math.atan2(tx - this.ball.x, -(tz - this.ball.z)), speed: 0 };
     }
-    // refine around the best shot
-    for (let round = 0; round < 3 && bestErr > 0.05; round++) {
-      const h0 = heading, s0 = best;
-      const dh = (span / 30) / Math.pow(3, round);
-      const ds = ((MAX_SPEED - 0.3) / 40) / Math.pow(2, round);
-      for (const fh of [-1, -0.5, 0, 0.5, 1]) for (const fs of [-1, -0.5, 0, 0.5, 1]) {
-        if (fh === 0 && fs === 0) continue;
-        consider(h0 + fh * dh, Math.max(0.3, Math.min(MAX_SPEED, s0 + fs * ds)));
-      }
-    }
-    return { heading, speed: best };
+    return solveClickPutt(this.hole, this.ball.x, this.ball.z, tx, tz, this.clock, wantsCup, !onGreen && !wantsCup);
   }
 
   private hit(heading: number, speed: number): void {
