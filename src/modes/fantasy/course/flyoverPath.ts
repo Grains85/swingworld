@@ -196,10 +196,85 @@ export function flyoverObstacles(g: FlyGround): FlyObstacle[] {
 }
 
 /** Horizontal cruise route along the centre line, from just behind the ball to short of the green. */
+/** A finishing viewpoint in front of the green: far enough back to show the whole green,
+ *  its entrance and the surrounding hazards, and low enough for the flag to stand up in the picture. */
+const finishCache = new WeakMap<object, { key: string; view: V3 | null }>();
+function finishingView(g: FlyGround, ball: { x: number; z: number }, obstacles: FlyObstacle[], from: XZ): V3 | null {
+  const key = ball.x + "," + ball.z + "," + g.pinPos[0] + "," + g.pinPos[1];
+  const cached = finishCache.get(g);
+  if (cached && cached.key === key && obstacles.length > 0) return cached.view;
+  const view = chooseFinishingView(g, ball, obstacles, from);
+  finishCache.set(g, { key, view });
+  return view;
+}
+function chooseFinishingView(g: FlyGround, ball: { x: number; z: number }, obstacles: FlyObstacle[], from: XZ): V3 | null {
+  const pinX = g.pinPos[0], pinZ = g.pinPos[1];
+  const ground = g.sampleHeight(pinX, pinZ);
+  const total = Math.hypot(ball.x - pinX, ball.z - pinZ);
+  if (total < 35) return null;
+  const f = g as unknown as Partial<CourseField>;
+  const radius = f.hole?.greenRadius ?? 14;
+  const distance = Math.min(total * 0.72, Math.max(50, Math.min(68, radius * 1.7 + 27)));
+  const height = Math.max(20, Math.min(27, distance * 0.42));
+  let bx = from.x - pinX, bz = from.z - pinZ;
+  const sPin = alongOf(g, pinX, pinZ);
+  const S = g.samples;
+  // Approach along the last part of the hole.
+  for (let i = S.length - 1; i >= 0; i--) {
+    if (i / Math.max(1, S.length - 1) > sPin + 1e-6) continue;
+    if (Math.hypot(S[i].x - pinX, S[i].z - pinZ) >= distance * 0.8) {
+      bx = S[i].x - pinX; bz = S[i].z - pinZ;
+      break;
+    }
+  }
+  const len = Math.hypot(bx, bz) || 1;
+  bx /= len; bz /= len;
+  let best: V3 | null = null, bestCost = Infinity;
+  for (const deg of [0, 12, -12, 24, -24, 36, -36]) {
+    const a = deg * Math.PI / 180;
+    const x = pinX + (bx * Math.cos(a) - bz * Math.sin(a)) * distance;
+    const z = pinZ + (bx * Math.sin(a) + bz * Math.cos(a)) * distance;
+    let y = Math.max(ground + height, highGround(g, x, z, 8) + 10);
+    for (const o of obstacles) {
+      const d = Math.hypot(o.x - x, o.z - z);
+      if (d < o.r + 15) y = Math.max(y, o.top + OBSTACLE_CLEARANCE_M);
+    }
+    // Raise the viewpoint only as much as needed to see the cup and the whole flag.
+    for (let k = 1; k < 20; k++) {
+      const u = k / 20;
+      const sx = lerp(x, pinX, u), sz = lerp(z, pinZ, u);
+      const target = ground + 0.3;
+      const required = (g.sampleHeight(sx, sz) + 1.0 - target * u) / (1 - u);
+      y = Math.max(y, required);
+      for (const o of obstacles) {
+        if (Math.hypot(o.x - sx, o.z - sz) < o.r * 0.85) {
+          y = Math.max(y, (o.top + 1 - target * u) / (1 - u));
+        }
+      }
+    }
+    const cost = Math.abs(deg) * 0.13 + Math.max(0, y - ground - height) * 1.8;
+    if (cost < bestCost) { bestCost = cost; best = [x, y, z]; }
+  }
+  return best;
+}
+
 function cruiseRoute(g: FlyGround, ball: { x: number; z: number }): XZ[] {
   const sBall = alongOf(g, ball.x, ball.z);
   const sPin = alongOf(g, g.pinPos[0], g.pinPos[1]);
-  const sEnd = Math.max(sBall + 0.02, sPin - 0.1);
+  // Stop along the centre line before the green, leaving room for the finishing view.
+  const finishing = finishingView(g, ball, flyoverObstacles(g), g.samples[Math.round(sBall * (g.samples.length - 1))]);
+  let sStop = sPin - 0.1;
+  if (finishing) {
+    const S = g.samples;
+    const dEnd = Math.hypot(finishing[0] - g.pinPos[0], finishing[2] - g.pinPos[1]);
+    for (let i = Math.min(S.length - 1, Math.round(sPin * (S.length - 1))); i >= 0; i--) {
+      if (Math.hypot(S[i].x - g.pinPos[0], S[i].z - g.pinPos[1]) >= dEnd + 12) {
+        sStop = i / (S.length - 1);
+        break;
+      }
+    }
+  }
+  const sEnd = Math.max(sBall + 0.02, sStop);
   const N = 120;
   const pts: XZ[] = [];
   for (let i = 0; i <= N; i++) {
@@ -556,6 +631,10 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
   const horiz: XZ[] = [{ x: S0.x, z: S0.z }];
   if (ahead(fwd[0]) > 10) horiz.push(lead);
   for (const p of fwd) horiz.push({ x: p.x, z: p.z });
+  const finish = finishingView(g, ball, obstacles, { x: S0.x, z: S0.z });
+  if (finish) {
+    horiz.push({ x: finish[0], z: finish[2] });
+  }
 
   // heights: cruise clears the ground and everything along the route
   let cruise = S0.y;
@@ -572,6 +651,50 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
     const y = S0.y + rise * smoother(Math.pow(Math.min(1, u), 0.5));
     if (ctrl.length && Math.hypot(horiz[i].x - ctrl[ctrl.length - 1].x, horiz[i].z - ctrl[ctrl.length - 1].z) < 0.5 && i > 0) continue;
     ctrl.push({ x: horiz[i].x, y: i === 0 && ctrl.length === 0 ? S0.y : Math.max(y, i === 0 ? S0.y : -Infinity), z: horiz[i].z });
+  }
+  if (finish) {
+    // Descend once, smoothly, during the last stretch; keep clear of trees and landmarks.
+    const descentLen = Math.min(hLen * 0.55, 150);
+    const finalY = Math.min(cruise, finish[1]);
+    // ctrl may have dropped duplicate points, so use each control point's distance to the end.
+    const tail = new Array<number>(ctrl.length).fill(0);
+    for (let i = ctrl.length - 2; i >= 0; i--) tail[i] = tail[i + 1] + Math.hypot(ctrl[i + 1].x - ctrl[i].x, ctrl[i + 1].z - ctrl[i].z);
+    const envelope = ctrl.map((q, i) => {
+      const w = smoother(1 - tail[i] / Math.max(1, descentLen));
+      return lerp(q.y, Math.min(q.y, finalY), w);
+    });
+    for (let i = 1; i < ctrl.length; i++) {
+      const w = smoother(1 - tail[i] / Math.max(1, descentLen));
+      if (w <= 0) continue;
+      const q = ctrl[i];
+      let safe = highGround(g, q.x, q.z, 10) + 8;
+      for (const o of obstacles) {
+        const d = Math.hypot(o.x - q.x, o.z - q.z);
+        if (d < o.r + 15) {
+          const k = d <= o.r + 5 ? 1 : 1 - smoother((d - o.r - 5) / 10);
+          safe = Math.max(safe, lerp(safe, Math.max(safe, o.top + OBSTACLE_CLEARANCE_M), k));
+        }
+      }
+      q.y = Math.min(q.y, Math.max(envelope[i], safe));
+    }
+    // Keep the descent from jumping at individual trees: take a widened upper envelope,
+    // then smooth it. Only the descending part is changed.
+    const lower = ctrl.map((q) => q.y);
+    const widened = lower.slice();
+    for (let i = 1; i < ctrl.length; i++) {
+      if (tail[i] > descentLen) continue;
+      for (let j = Math.max(1, i - 1); j <= Math.min(ctrl.length - 1, i + 1); j++) {
+        const dd = Math.abs(tail[i] - tail[j]);
+        if (dd <= 8) widened[i] = Math.max(widened[i], lower[j]);
+      }
+    }
+    for (let pass = 0; pass < 5; pass++) {
+      const c = widened.slice();
+      for (let i = 1; i < ctrl.length - 1; i++) {
+        if (tail[i] < descentLen) widened[i] = (c[i - 1] + 2 * c[i] + c[i + 1]) / 4;
+      }
+    }
+    for (let i = 1; i < ctrl.length; i++) ctrl[i].y = widened[i];
   }
   // thin control points to about one every 12 m so the spline stays gentle
   const thin: P3[] = [ctrl[0]];
@@ -591,6 +714,34 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
       dense[i].z = c[i].z + 0.5 * ((c[i - 1].z + c[i + 1].z) / 2 - c[i].z);
     }
   }
+  if (finish) {
+    // Smoothing rounds off corners; restore clearance over obstacles on the descent.
+    // Spread each correction over neighbouring samples so it cannot create a kink.
+    const corrections: { i: number; rise: number }[] = [];
+    for (let i = 1; i < dense.length; i++) {
+      const q = dense[i];
+      let safe = g.sampleHeight(q.x, q.z) + 3;
+      for (const o of obstacles) {
+        if (Math.abs(o.x - q.x) > o.r + 4 || Math.abs(o.z - q.z) > o.r + 4) continue;
+        if (Math.hypot(o.x - q.x, o.z - q.z) < o.r + 4) safe = Math.max(safe, o.top + 3);
+      }
+      if (i > dense.length * 0.45 && q.y < safe) corrections.push({ i, rise: safe - q.y });
+    }
+    if (corrections.length) {
+      const c = dense.map((q) => q.y);
+      // Use the maximum correction in each local area.
+      const lift = new Array<number>(dense.length).fill(0);
+      const span = 48;
+      for (const k of corrections) {
+        for (let j = Math.max(1, k.i - span); j <= Math.min(dense.length - 1, k.i + span); j++) {
+          const w = 0.5 + 0.5 * Math.cos(Math.PI * Math.abs(j - k.i) / span);
+          lift[j] = Math.max(lift[j], k.rise * w);
+        }
+      }
+      for (let i = 1; i < dense.length; i++) dense[i].y = c[i] + lift[i];
+    }
+  }
+
   // resample the smooth curve at even steps of its own arc length, so the arc-length
   // parameter advances at the geometric speed (no ripple inside each spline piece)
   {
@@ -607,8 +758,9 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
   // timing: arc-length speed profile, rest to rest, within speed, tangential and lateral acceleration limits
   const prof = speedProfile(dense, cum);
   const legS = prof.T;
-  const holdS = 1.6;
-  const flyHome = 2 * legS + holdS <= 25;
+  // Every hole finishes with three clear seconds in front of the green, then fades back.
+  const holdS = 3.0;
+  const flyHome = false;
   const fadeS = 0.6;
   const introS = legS;
   const cruiseS = 0;

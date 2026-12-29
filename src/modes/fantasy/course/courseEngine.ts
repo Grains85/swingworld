@@ -3675,7 +3675,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.aimLine.visible = false;
     this.aimChevronMesh.visible = false;
     this.hud.setFlyoverActive(true);
-    this.hud.showCallout("Överflygning — tryck O, Esc eller klicka för tee-vyn", "Flyover — press O, Esc or click for tee view");
+    this.hud.showCallout("Överflygning", "Flyover");
   }
 
   /**
@@ -3716,6 +3716,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const fo = this.flyover;
     if (!fo) return;
     advanceFlyover(fo, dt);
+    // Show the green and flag unobstructed during the final hold.
+    this.hud.setFlyoverEnding(fo.plan.fadeEnd && fo.t >= fo.plan.legS - 0.4 && !fo.fadeCut);
     const pose = flyoverPose(fo);
     this.camera.position.set(pose.px, pose.py, pose.pz);
     this.camCurrentLook.set(pose.lx, pose.ly, pose.lz);

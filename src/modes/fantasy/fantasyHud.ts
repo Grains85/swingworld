@@ -10,6 +10,7 @@ import {
   wireBallDataSettings,
 } from "../../ui/ballDataPrefs";
 import { isKidsMode, onPlayerProfileChange } from "../../core/playerProfile";
+import { GOLF_HUD_POLISH_CSS } from "./golfHudPolish";
 import { placePinMarker, type HudRect, type PinMarkerInput } from "./course/pinMarker";
 import {
   formatToPar,
@@ -495,12 +496,12 @@ function ensureStyle(): void {
   if (typeof document === "undefined") return;
   const existing = document.getElementById(STYLE_ID);
   if (existing) {
-    existing.textContent = BASE_CSS;
+    existing.textContent = BASE_CSS + "\n" + GOLF_HUD_POLISH_CSS;
     return;
   }
   const style = document.createElement("style");
   style.id = STYLE_ID;
-  style.textContent = BASE_CSS;
+  style.textContent = BASE_CSS + "\n" + GOLF_HUD_POLISH_CSS;
   document.head.appendChild(style);
 }
 
@@ -556,6 +557,7 @@ export class FantasyHud {
     if (!force && now - this.layoutAt < 150) return;
     this.layoutAt = now;
     const W = window.innerWidth, H = window.innerHeight;
+    this.updateGolfPresentation();
     const visible = (el: HTMLElement | null): el is HTMLElement => {
       if (!el || !el.isConnected) return false;
       const r = el.getBoundingClientRect();
@@ -589,7 +591,7 @@ export class FantasyHud {
         if (wrap) {
           // leave room for at least a useful number of Ball Data rows on short screens
           const chrome = map.offsetHeight - wrap.offsetHeight;
-          const reserve = this.ballDataExpanded ? 34 + 3 * 36 : 34;
+          const reserve = this.ballDataExpanded ? (this.lastShot ? 46 + 3 * 54 : 46 + 76) : 56;
           const maxWrap = Math.max(90, H - 12 - top - reserve - 8 - chrome);
           set(wrap, "max-height", px(maxWrap));
         }
@@ -597,7 +599,7 @@ export class FantasyHud {
       if (this.dockGridEl) {
         const bottom = visible(map) ? map.getBoundingClientRect().top - 8 : H - 12;
         const bar = this.dockGridEl.getBoundingClientRect().top;
-        const start = bar > 0 && this.ballDataExpanded ? bar : top + 34;
+        const start = bar > 0 && this.ballDataExpanded ? bar : top + 46;
         set(this.dockGridEl, "max-height", px(Math.max(30, bottom - start)));
       }
       if (this.dockSettingsEl) {
@@ -671,7 +673,12 @@ export class FantasyHud {
     }
 
     const putt = this.root.querySelector<HTMLElement>(".fg-putt");
-    if (putt) set(putt, "bottom", px(bottom));
+    if (putt) {
+      set(putt, "bottom", px(bottom));
+      set(putt, "left", px(left));
+      set(putt, "max-width", px(avail));
+      set(putt, "flex-wrap", "wrap");
+    }
     const aim = this.root.querySelector<HTMLElement>(".fg-aim-arrows");
     if (aim) {
       set(aim, "left", px((left + right) / 2));
@@ -690,6 +697,75 @@ export class FantasyHud {
     if (opts) set(opts, "bottom", px(Math.max(168, bottom + 48)));
 
     this.panelCache = null;
+  }
+
+  /** Keep cinematic flyover and Kids styling limited to this golf course. */
+  private updateGolfPresentation(): void {
+    const root = this.root;
+    if (!root) return;
+    const kids = isKidsMode();
+    const b = document.body.classList;
+    if (!b.contains("fg-golf")) b.add("fg-golf");
+    if (b.contains("fg-golf-kids") !== kids) b.toggle("fg-golf-kids", kids);
+    if (b.contains("fg-golf-fly") !== this.flyoverActive) b.toggle("fg-golf-fly", this.flyoverActive);
+    const ending = this.flyoverActive && this.flyoverEnding;
+    if (b.contains("fg-golf-fly-end") !== ending) b.toggle("fg-golf-fly-end", ending);
+    if (this.hudKidsStyle !== kids) {
+      this.hudKidsStyle = kids;
+      this.pinBeaconKey = "";
+    }
+    if (!this.flySkipEl) {
+      const skip = document.createElement("button");
+      skip.type = "button";
+      skip.className = "fg-fly-skip";
+      for (const ev of ["pointerdown", "mousedown", "touchstart"]) skip.addEventListener(ev, (e) => e.stopPropagation());
+      skip.addEventListener("click", (e) => {
+        e.stopPropagation();
+        skip.blur();
+        if (this.flyoverActive) this.callbacks.onFlyover?.();
+      });
+      root.appendChild(skip);
+      this.flySkipEl = skip;
+    }
+    const skipText = kids ? L("⛳ Till bollen igen", "⛳ Back to my ball") : L("Tillbaka till bollen (O / Esc)", "Back to ball (O / Esc)");
+    if (this.flySkipEl.textContent !== skipText) this.flySkipEl.textContent = skipText;
+
+    if (!this.kidsGuideEl) {
+      const guide = document.createElement("div");
+      guide.className = "fg-kids-guide";
+      root.appendChild(guide);
+      this.kidsGuideEl = guide;
+    }
+    if (kids) {
+      let icon = "⛳", title = L("Sikta på flaggan!", "Aim for the flag!"), detail = L("Välj riktning med pilarna.", "Choose your direction with the arrows.");
+      const player = root.querySelector<HTMLElement>(".fg-player-chip.active");
+      const holing = player?.querySelector(".fg-p-dist")?.textContent;
+      if (this.flyoverActive) {
+        icon = ending ? "⛳" : "🌳";
+        title = ending ? L("Där är flaggan!", "There is the flag!") : L("Titta på hela hålet!", "Look at the whole hole!");
+        detail = ending ? L("Snart är det din tur att slå.", "Soon it is your turn to play.") : L("Se var vattnet och bunkrarna finns.", "See where the water and bunkers are.");
+      } else if (holing === L("I HÅL", "HOLED")) {
+        icon = "⭐"; title = L("I hål! Bra jobbat!", "In the hole! Well done!");
+        detail = L("Nu väntar nästa hål.", "The next hole is waiting.");
+      } else if (this.lastPutt) {
+        icon = "🎯"; title = L("Dags att putta!", "Time to putt!");
+        detail = L("Rulla bollen försiktigt mot hålet.", "Roll the ball gently towards the hole.");
+      }
+      const html = '<span class="fg-kids-guide-icon" aria-hidden="true">' + icon + '</span><div><strong>' + title + '</strong><span>' + detail + '</span></div>';
+      if (this.kidsGuideEl.innerHTML !== html) this.kidsGuideEl.innerHTML = html;
+      this.kidsGuideEl.style.position = "fixed";
+      this.kidsGuideEl.style.left = "12px";
+      const strip = root.querySelector<HTMLElement>(".fg-player-strip");
+      const below = strip ? strip.getBoundingClientRect().bottom + 8 : 90;
+      const top = Math.round(below) + "px";
+      if (this.kidsGuideEl.style.top !== top) this.kidsGuideEl.style.top = top;
+    }
+  }
+
+  setFlyoverEnding(ending: boolean): void {
+    if (this.flyoverEnding === ending) return;
+    this.flyoverEnding = ending;
+    this.layoutGolfHud(true);
   }
 
   private restoreGolfLayout(): void {
@@ -717,6 +793,10 @@ export class FantasyHud {
   private extraMenuEl: HTMLDivElement | null = null;
   private dynamics: BallDynamics = { gravity: "normal", assist: 1, boostPct: 100 };
   private flyoverActive = false;
+  private flyoverEnding = false;
+  private flySkipEl: HTMLButtonElement | null = null;
+  private kidsGuideEl: HTMLDivElement | null = null;
+  private hudKidsStyle: boolean | null = null;
   private lastFlyoverKeyAt = -Infinity;
   private flyoverKeyHeld = false;
   private canMulligan = false;
@@ -1777,7 +1857,7 @@ export class FantasyHud {
     if (this.dockHeadEl) {
       const title = L("BOLLDATA", "BALL DATA");
       const summary = this.ballDataExpanded || !data ? "" : carryGame + " m";
-      const chev = this.ballDataExpanded ? "▴" : "▾";
+      const chev = !isKidsMode() ? "" : this.ballDataExpanded ? "▴" : "▾";
       const want = '<span class="fg-dock-head-lbl">📊 ' + title + '</span>' +
         '<span class="fg-dock-head-sum">' + summary + '</span>' +
         '<span class="fg-dock-head-chev">' + chev + '</span>';
@@ -1792,7 +1872,15 @@ export class FantasyHud {
       }
     }
 
-    if (this.dockGridEl && this.ballDataExpanded) {
+    this.rightColEl?.classList.toggle("awaiting", !data);
+    if (this.dockGridEl && this.ballDataExpanded && !data) {
+      const title = L("Redo för första slaget", "Ready for your first shot");
+      const detail = L("Mätvärdena visas här efter slaget.", "Your measurements will appear here after the shot.");
+      const html = '<div class="fg-ball-ready">' + title + '<small>' + detail + '</small></div>';
+      if (this.dockGridEl.innerHTML !== html) this.dockGridEl.innerHTML = html;
+    }
+    if (this.dockGridEl && this.ballDataExpanded && data) {
+      if (this.dockGridEl.querySelector(".fg-ball-ready")) this.dockGridEl.replaceChildren();
       const all: [id: keyof typeof prefs.enabled, tile: Tile][] = [
         ["carry", vtile("CARRY", data ? carryGame + " m" : DASH, !data, live?.carry)],
         ["total", vtile("TOTAL", data ? totalLen + " m" : DASH, !data, live?.total)],
@@ -2030,6 +2118,7 @@ export class FantasyHud {
 
   setFlyoverActive(active: boolean): void {
     this.flyoverActive = active;
+    if (!active) this.flyoverEnding = false;
     this.renderTelemetryColumns(this.lastShot);
     this.layoutGolfHud(true);
     this.tbFlyoverBtn?.classList.toggle("active", active);
@@ -2483,7 +2572,7 @@ export class FantasyHud {
       }
       const sub = document.createElement("span");
       sub.className = "fg-p-sub";
-      sub.textContent = `${L("Slag", "Shot")} ${stroke} · ${toParTxt}`;
+      sub.textContent = isKidsMode() ? L("Slag " + stroke, "Shot " + stroke) + " · " + L("till flaggan", "to the flag") : (`${L("Slag", "Shot")} ${stroke} · ${toParTxt}`);
       main.append(name, sub);
       const distEl = document.createElement("span");
       distEl.className = "fg-p-dist";
@@ -2974,7 +3063,7 @@ export class FantasyHud {
     if (this.turnTimer !== null) window.clearTimeout(this.turnTimer);
     if (this.calloutTimer !== null) window.clearTimeout(this.calloutTimer);
     if (typeof document !== "undefined" && document.body) {
-      document.body.classList.remove("fantasy-active", this.theme.worldClass);
+      document.body.classList.remove("fantasy-active", this.theme.worldClass, "fg-golf", "fg-golf-kids", "fg-golf-fly", "fg-golf-fly-end");
     }
     this.pgaScorecard?.dispose();
     this.rendererBadgeWatch?.disconnect();
