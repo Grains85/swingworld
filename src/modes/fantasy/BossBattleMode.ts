@@ -726,7 +726,8 @@ export class BossBattleMode implements GameMode, HqSource {
       "fire-dragon": "boss-dragon",
       "kraken-ship": "boss-kraken",
     };
-    this.atmosphere = createAtmosphere(this.scene, bossAtmoMap[def.id] ?? "boss-cathedral", {
+    // kids: bright midday blue sky instead of the dusk/storm boss skies
+    this.atmosphere = createAtmosphere(this.scene, isKidsMode() ? "sunny-countryside" : bossAtmoMap[def.id] ?? "boss-cathedral", {
       radius: 430,
       centerZ: -45,
     });
@@ -2363,7 +2364,19 @@ export class BossBattleMode implements GameMode, HqSource {
 
   render(renderer: THREE.WebGLRenderer): void {
     this.aaa.ensure(renderer);
-    kidsTarget(this.bossRoot.position.clone().setY(this.bossRoot.position.y + 6.5), this.camera, undefined, renderer.domElement);
+    if (isKidsMode()) {
+      // kids: no body-part labels, only the active weak point is shown, ring on the boss's chest (core)
+      for (const z of this.zones) {
+        z.badgeSprite.visible = false;
+        if (!z.isActiveWeakness) z.group.visible = false;
+      }
+      if (this.arenaFog) this.arenaFog.density = Math.min(this.arenaFog.density, 0.0006);
+      const core = this.zones.find((z) => z.def.key === "core") ?? this.zones[0];
+      if (core) kidsTarget(core.group.getWorldPosition(new THREE.Vector3()), this.camera, undefined, renderer.domElement);
+      else kidsTarget(this.bossRoot.position.clone().setY(this.bossRoot.position.y + 19), this.camera, undefined, renderer.domElement);
+    } else {
+      kidsTarget(this.bossRoot.position.clone().setY(this.bossRoot.position.y + 6.5), this.camera, undefined, renderer.domElement);
+    }
     renderer.render(this.scene, this.camera);
   }
 
