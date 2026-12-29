@@ -1,4 +1,5 @@
 import type { VoxelChunkData } from "./voxelChunkMesher";
+import { buildRemainingBombWorld, getBombWorldSky } from "./voxelWorldAll20";
 // ============================================================================
 // Blockkaos Bomb — 20 Escalating Voxel Demolition Levels
 // Includes Johan's signature levels:
@@ -74,34 +75,19 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
   const isGlobe = meta.mechanic === "tnt-globe-500";
   const isMobs500 = meta.mechanic === "mobs-blast-500";
 
-  const worldBuilt =
-    meta.id === "bomb-01-cabin" ||
-    meta.id === "bomb-08-waterfall-dam" ||
-    meta.id === "bomb-13-obsidian-base";
-  let biome = "";
+  const skyPreset = getBombWorldSky(meta.id);
+  const worldBuilt = true;
+  const biome = skyPreset.biome;
   let terrainChunks: VoxelChunkData[] | undefined;
 
   if (meta.id === "bomb-01-cabin") {
-    biome = "alpine-clearing";
     terrainChunks = buildLevel01AlpineClearing(b);
   } else if (meta.id === "bomb-08-waterfall-dam") {
-    biome = "granite-gorge";
     terrainChunks = buildLevel08GraniteGorgeWorld(b);
   } else if (meta.id === "bomb-13-obsidian-base") {
-    biome = "volcanic-caldera";
     terrainChunks = buildLevel13VolcanicCalderaWorld(b);
   } else {
-    const groundMat = isIce ? VoxelMat.SNOW : isDesert ? VoxelMat.SAND : isVolcano ? VoxelMat.STONE_DARK : VoxelMat.GRASS;
-    b.addGroundAndTee(190, 240, groundMat, isDesert ? VoxelMat.SANDSTONE : VoxelMat.DIRT, 0);
-    b.addMountainBackdrop(
-      -170,
-      250,
-      10,
-      isVolcano ? VoxelMat.OBSIDIAN : isDesert ? VoxelMat.SANDSTONE : VoxelMat.STONE,
-      isVolcano ? VoxelMat.LAVA : VoxelMat.SNOW,
-      32,
-      70,
-    );
+    terrainChunks = buildRemainingBombWorld(meta.id, b);
   }
 
   const bombContentStart = b.voxels.length;
@@ -464,9 +450,9 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
     objectiveSv: meta.objectiveSv,
     objectiveEn: meta.objectiveEn,
     sunDir: [0.36, 0.84, 0.40],
-    skyTopHex: isVolcano ? 0x2b62c8 : meta.id === "bomb-08-waterfall-dam" ? 0x1674dc : isGlobe ? 0x1264d8 : 0x147ae8,
-    skyHorizonHex: isVolcano ? 0xffc088 : meta.id === "bomb-08-waterfall-dam" ? 0xb4e4ff : isGlobe ? 0x99dcff : 0xb8e8ff,
-    fogHex: isVolcano ? 0xf2b086 : meta.id === "bomb-08-waterfall-dam" ? 0xa6d8f5 : 0xaadcf8,
+    skyTopHex: skyPreset.skyTopHex,
+    skyHorizonHex: skyPreset.skyHorizonHex,
+    fogHex: skyPreset.fogHex,
     groundHex: isIce ? 0xeaf4ff : isDesert ? 0xf2d16b : isVolcano ? 0x4b515c : 0x3eb836,
     waterLevel: -4,
     teePos: [0, 0.25, 0],
