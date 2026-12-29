@@ -146,6 +146,11 @@ export function buildHeroTropicalSkyline(b: VoxelBuilder): [number, number, numb
     b.add(tx, (th + 1.8) * bs, tz, bs * 0.35, bs * 3.6, bs * 0.35, VoxelMat.GOLD, DG, "domino-" + i);
     void half;
   }
+  // Street-level TNT chain linking all 9 tropical skyline towers so kids topple them in 1-3 shots!
+  for (let x = -24; x <= 24; x += 6) {
+    b.add(x, 1.4, -58, 2.2, 2.2, 2.2, VoxelMat.TNT_CORE, DT, "domino-chain");
+    b.add(x, 1.4, -72, 2.2, 2.2, 2.2, VoxelMat.TNT_CORE, DT, "domino-chain");
+  }
   return [0, 14, -58];
 }
 
@@ -195,11 +200,13 @@ export function buildHeroGreatPyramid(b: VoxelBuilder): [number, number, number]
       }
     }
   }
-  // Ceremonial sandstone stairway + TNT heart inside recessed entrance!
+  // Ceremonial sandstone stairway + internal TNT chain inside the Great Pyramid so 1-3 hits detonate it spectacularly!
   for (let s = 0; s < 5; s++) {
     b.add(0, (s + 0.5) * 1.1, cz + 14 + (5 - s) * 1.8, 6.5, 1.1, 1.9, VoxelMat.SANDSTONE, D, "stair");
   }
-  b.add(0, 2.2, cz + 16, 2.2, 2.2, 2.2, VoxelMat.TNT_CORE, DT, "pyr");
+  for (const [tx, ty, tz] of [[0, 2.2, cz + 16], [0, 2.5, cz + 6], [-8, 2.5, cz], [8, 2.5, cz], [0, 8, cz], [0, 14, cz]] as const) {
+    b.add(tx, ty, tz, 2.3, 2.3, 2.3, VoxelMat.TNT_CORE, DT, "pyr");
+  }
   // Twin flanking golden-capped entrance pylons OUTSIDE the pyramid silhouette
   for (const px of [-24, 24]) {
     b.add(px, 5.5, cz + 18, 3.6, 11, 3.6, VoxelMat.SANDSTONE, D, "pylon");
@@ -259,6 +266,10 @@ export function buildHeroCrystalCavern(b: VoxelBuilder): [number, number, number
       const isTnt = y === 2;
       b.add(cx + (y * 0.14 * (i % 2 === 0 ? 1 : -1)), (y + 0.5) * 1.75, cz, w, 1.72, w, isTnt ? VoxelMat.TNT : mat, isTnt ? DT : D, "crys");
     }
+  }
+  // Glowing crystal-core TNT chain along the cavern floor so 1-3 hits shatter all 5 crystal spires!
+  for (let x = -16; x <= 20; x += 6) {
+    b.add(x, 1.4, -70, 2.2, 2.2, 2.2, VoxelMat.TNT_CORE, DT, "crys");
   }
   return [3, 12, -70];
 }

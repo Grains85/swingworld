@@ -190,7 +190,7 @@ function stampFarMountainChain(
   apronWater = false,
 ): void {
   fillCrust(
-    farVol, -350, 350, -440, -88,
+    farVol, -350, 350, -440, -76,
     (x, z) => {
       if (z > -155) {
         const blend = smoothstep((-z - 90) / 65);
@@ -649,9 +649,10 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
           const raw = Math.min(24, Math.pow((-19 - x) / 13, 1.2) * 17);
           return Math.floor(raw / 3.5) * 3.5 + (fbm2D(x * 0.06, z * 0.06, 1501, 2) - 0.5) * 1.4;
         }
-        const riverX = 25 + Math.sin(z * 0.07) * 5.0;
-        if (Math.abs(x - riverX) < 5.5 && z < -8) return -2.0;
-        return (fbm2D(x * 0.04, z * 0.04, 1507, 2) - 0.5) * 1.4 * smoothstep(Math.abs(x) / 16);
+        const riverX = 10 + Math.sin(z * 0.09) * 11.0; // S-shaped turquoise canyon creek weaving across the foreground!
+        if (Math.abs(x - riverX) < 4.5 && z < -10 && z > -42) return -2.0;
+        if (x > 26 && z < -18) return Math.floor(Math.min(12, (x - 26) * 0.55) / 3) * 3;
+        return (fbm2D(x * 0.045, z * 0.045, 1507, 2) - 0.45) * 2.2 * smoothstep(Math.abs(x) / 12);
       }, (_x, y) => {
         if (y < -0.9) return { hex: 0x1896c8, matFlags: CHUNK_MAT_WATER, vary: 8 };
         const band = Math.floor(y / 3.5) % 3;
@@ -702,23 +703,29 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
 
     case "bomb-19-windmill": {
       addTee(b, VoxelMat.COBBLE, VoxelMat.TIMBER_WARM);
+      // ROLLING DUTCH TULIP HILLS & CURVING DIAGONAL CANAL (zero straight road or flat rainbow test strips!)
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        if (x > 13 && x < 23 && z < 8 && z > -86) return -1.5;
-        return 0;
+        if (Math.hypot(x / 9, z / 8) < 1.0 || Math.hypot(x / 20, (z + 72) / 18) < 1.0) return 0;
+        const canalX = 16 + Math.sin(z * 0.065) * 9.0;
+        const onBridge = Math.abs(z + 26) < 3.2 && Math.abs(x - canalX) < 6.5;
+        if (!onBridge && Math.abs(x - canalX) < 5.0 && z < -6 && z > -86) return -1.8;
+        return (fbm2D(x * 0.038, z * 0.038, 1701, 2) - 0.35) * 4.2;
       }, (x, y, z) => {
-        if (y < -0.6) return { hex: 0x1c94d4, matFlags: CHUNK_MAT_WATER, vary: 6 };
-        if (Math.abs(x) < 6 && z > -56) return { hex: 0xc8b89a, vary: 10 };
-        if (x < -10 && z < -6 && z > -64) {
-          const band = Math.abs(Math.floor(z / 4.5)) % 4;
-          const cols = [0xf23842, 0xffd828, 0xa848ec, 0xff7c24];
-          return { hex: cols[band], matFlags: CHUNK_MAT_FOLIAGE, vary: 10 };
+        if (y < -0.6) return { hex: 0x1688cc, matFlags: CHUNK_MAT_WATER, vary: 8 };
+        const roadX = -Math.sin(z * 0.075) * 6.5;
+        if (Math.abs(x - roadX) < 2.6 && z > -60) return { hex: 0xcab898, vary: 10 };
+        const canalX = 16 + Math.sin(z * 0.065) * 9.0;
+        if (x < canalX - 6 && z < -10 && z > -62 && Math.abs(x - roadX) > 3.5) {
+          const patch = Math.abs(Math.floor((z + Math.sin(x * 0.12) * 5) / 6.5)) % 4;
+          const cols = [0xe2343f, 0xf78a24, 0xf3ca2e, 0x58a638];
+          return { hex: cols[patch], matFlags: CHUNK_MAT_FOLIAGE, vary: 10 };
         }
-        if (x > 25 && z < -6 && z > -64) {
-          const band = Math.abs(Math.floor(z / 4.5)) % 3;
-          const cols = [0xffd828, 0xf23842, 0xff80b4];
-          return { hex: cols[band], matFlags: CHUNK_MAT_FOLIAGE, vary: 10 };
+        if (x > canalX + 6 && z < -12 && z > -64) {
+          const patch = Math.abs(Math.floor((z - x * 0.3) / 6.5)) % 3;
+          const cols = [0xf3ca2e, 0xe2343f, 0x58a638];
+          return { hex: cols[patch], matFlags: CHUNK_MAT_FOLIAGE, vary: 10 };
         }
-        return { hex: 0x62c43a, vary: 14 };
+        return { hex: 0x58b838, vary: 14 };
       });
       near.fillWorldBox(12, 0.5, -28, 24, 1.3, -23, 0x946032, CHUNK_MAT_OPAQUE, 8, 3);
       stampSailboat(near, 18, -0.4, -44, 0xf8f4e8);
