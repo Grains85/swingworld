@@ -396,7 +396,29 @@ export class MiniGolfMode implements GameMode, HqSource {
     const { origin, direction } = this.ray.ray;
     const flat = Math.hypot(direction.x, direction.z);
     if (flat < 1e-4) return null;
-    const t = direction.y < -0.01 ? Math.min(60, (this.ball.y - origin.y) / direction.y) : 60;
+    // meet the drawn green, not the ball's centre height: on a raised or sunken green the centre plane is short of the pixel
+    let t = direction.y < -0.01 ? Math.min(60, (this.ball.y - origin.y) / direction.y) : 60;
+    if (direction.y < -0.01) {
+      // march from the camera: the first place the ray goes under the drawn green (a raised green such as the volcano
+      // is met on its near side; starting at the ball's height and refining can jump over it to the ground behind)
+      const step = 0.05;
+      let prev = 0;
+      let found = -1;
+      for (let s = step; s <= 60; s += step) {
+        const y = origin.y + direction.y * s;
+        if (y < this.hole.height(origin.x + direction.x * s, origin.z + direction.z * s, this.clock)) { found = s; break; }
+        prev = s;
+        if (y < -5) break;
+      }
+      if (found > 0) {
+        let lo = prev, hi = found;
+        for (let k = 0; k < 12; k++) {
+          const mid = (lo + hi) / 2;
+          if (origin.y + direction.y * mid < this.hole.height(origin.x + direction.x * mid, origin.z + direction.z * mid, this.clock)) hi = mid; else lo = mid;
+        }
+        t = hi;
+      }
+    }
     const dx = origin.x + direction.x * t - this.ball.x;
     const dz = origin.z + direction.z * t - this.ball.z;
     const d = Math.hypot(dx, dz);
@@ -446,15 +468,15 @@ export class MiniGolfMode implements GameMode, HqSource {
       const err = Math.hypot(o.x - tx, o.z - tz) + (o.state === "water" ? 5 : 0);
       if (err < bestErr - 1e-6) { bestErr = err; best = speed; heading = h; }
     };
-    const span = wantsCup ? 1.4 : onGreen ? 0.35 : 1.2;
-    for (let k = -12; k <= 12; k++) {
-      const h = clickHeading + (k / 12) * span;
+    const span = 1.5;
+    for (let k = -30; k <= 30; k++) {
+      const h = clickHeading + (k / 30) * span;
       for (let i = 0; i <= 40; i++) consider(h, 0.3 + ((MAX_SPEED - 0.3) * i) / 40);
     }
     // refine around the best shot
     for (let round = 0; round < 3 && bestErr > 0.05; round++) {
       const h0 = heading, s0 = best;
-      const dh = (span / 12) / Math.pow(3, round);
+      const dh = (span / 30) / Math.pow(3, round);
       const ds = ((MAX_SPEED - 0.3) / 40) / Math.pow(2, round);
       for (const fh of [-1, -0.5, 0, 0.5, 1]) for (const fs of [-1, -0.5, 0, 0.5, 1]) {
         if (fh === 0 && fs === 0) continue;
