@@ -90,9 +90,9 @@ measurements after streaming and shader warmup.
   Verify recognition from child eye height under projector lighting. No
   usability claim follows from a still image.
 
-## First load on a cold machine
+## Reproducing the rejected R5 tree trial at 3d49bbf
 
-R5 uses four additional assemblies from the local Megaplant library. Prepare
+Skip this step at R6. R5 uses four additional assemblies from the local Megaplant library. Prepare
 their Nanite data once after changing engine, cache or assets. This step uses
 the installed meshes and fails on a missing asset. Never commit the content
 or cache. Run from the repository root, outside any other Unreal lock.
@@ -107,3 +107,37 @@ tools/agents/unreal_lock.sh prepare-grove "/Users/Shared/Epic Games/UE_5.9/Engin
 Check for all four Prepared entries and confirm the same four HQ_STAND names
 during capture. Count preparation separately from game startup and frame time.
 A cold start that times out is a loading defect even if a warm run passes.
+
+## Why six trials have not closed the gap
+
+* **Landscape.** R6 constructs a separate lip at the material mask boundary.
+  At the foreground bunker the line separates from the sand in places.
+  Marching a raster at 0.6–1.5 m intervals, then fitting a rim only centimetres
+  wide to a separately interpolated surface, cannot guarantee a common edge.
+  Use a single authored boundary for sand, turf and vertical face. Validate
+  shared vertices and UVs at each join, then inspect at ground height and
+  from above. Keep the physics surface and its existing acceptance tests.
+* **Vegetation.** R5 added 270.9 seconds of first-time tree preparation on this
+  machine and lost three paired views. Neither the number nor the file size
+  of the species solved the repeated forest layers. Look at silhouette
+  coverage against the sky, understory gaps and trunk contact before adding
+  more purchased trees. The range of costs from background hide tests
+  (about 0.15 ms for distant trees, 2.6 ms for all trees) does not support a
+  60 FPS claim. Repeat in focus before deciding on an optimization.
+* **Runtime geometry.** The server checks planned trees. Unreal also adds
+  decorative instances. In R6 the audit reads the packet's actual stride
+  (12 floats), while a second counter reproduces the previous five-float
+  walk. It reports 13 violations vs 12 on that legacy walk, both failing.
+  There were 17 and 26 with the old walk on R4 and R5. The first five R6
+  samples are all Plant_Common_Bulrush_01_A. HqWorld, HqCourseArch and
+  HqAutumnRidge generate overlapping pond decoration. HqAutumnRidge stage C
+  emitted 260 instances, sizes by imported bounds, and does not check the
+  final corridor. Log each offending source and its runtime bounds, unify
+  the placement rules and validate all instances. Do not ignore reeds or
+  alter clearance limits. A geometric warning alone does not prove a shot
+  collision.
+* **Motion.** A focused gameplay frame averaged around 25 ms on the M4 Pro.
+  Recover about 8–9 ms to reach 16.67 ms, plus headroom for variance.
+  Profile the GPU during flight and near the green, including WebKit and
+  presentation costs. Measure any proposed preset as a unit. Savings from
+  individual render passes can overlap. No acceptance on background frames.

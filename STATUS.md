@@ -2,9 +2,9 @@
 
 `main` is the game the owner plays. The five branches below are pushed and unmerged. **No major area has reached 9/10 in independent review.** Work on them stopped for the handover, not because they were finished.
 
-## Reference hole trial, 2026-12-30
+## BLOCKED after six attempts — Autumn Ridge 1, 2026-12-30
 
-Owner requested a single hole first. Autumn Ridge 1, Höst, is being evaluated
+Owner requested a single hole first. Autumn Ridge 1, Höst, was evaluated
 on codex/autumn-reference. Preserve the earlier six-attempt blocks for golf,
 kids and gate. See REFERENCE_HOLE.md for causes and the capture procedure.
 The other courses and integration work remain on hold. No visual acceptance.
@@ -39,6 +39,34 @@ The other courses and integration work remain on hold. No visual acceptance.
   dimensional bank vegetation. Claude identified the shared skinned tree
   representations as a potential cost. Measure the actual savings before
   replacing the existing trees. Keep ball physics unchanged.
+
+### Final three trials
+
+Paired independent comparisons against the four owner references. Requested
+gpt-6.3-astra xhigh with no fallback. The subscription CLI does not attest
+which model served a request. Scores for the same frames vary between reviews.
+Read the paired changes, not cross-review hundredths.
+
+| Commit | Change | Tee / flyover / rough / green | Candidate vs prior | Lowest category |
+| --- | --- | --- | --- | --- |
+| 5bada1c | Coppices, 3D fescue, sand contour | 7.0 / 6.9 / 6.1 / 6.8 | 6.70 vs 6.65 | 4.3 |
+| 3d49bbf | Mature species and close infill | 6.64 / 6.83 / 6.50 / 6.66 | 6.66 vs 6.76 | 5.0 |
+| 2a5647f | Restore R4 species, add bank colonies and profiled lip | 6.7 / 6.6 / 6.8 / 6.1 | 6.55 vs 6.75 | 5.1 |
+
+Use R4 as the best visual comparison point. Neither successor won its paired
+comparison. R6 regressed at the bunker in particular. Preserve the captures
+and audit evidence in ~/swingworld-handover/reviews/reference by commit.
+Do not merge the trial head or apply it to other holes. The tree plan,
+tree collisions, sightlines and HQ checks passed, as did web and Unreal
+builds. The separate runtime audit still flagged 13 placements. See
+REFERENCE_HOLE.md for the diagnosis. No test threshold was reduced. The
+capture tool's hole-shown timeout was restored from a temporary 120 s to
+the original 60 s. R5 required separate cache preparation.
+
+The screen was locked for R4–6. All 899 R6 samples lacked focus and are
+ineligible. No live HUD, landing, putting or sustained 60 FPS sign-off.
+A new milestone needs shared terrain geometry and a focused GPU profile
+before further visual trials. No new hole has been started.
 
 ## On main
 Implemented: 14 courses x 18 holes x 4 styles, Unreal rendering, mini-games, central click-to-aim (all but Driving Range), Blockkaos Bomb and Boss Battle first versions, mini-golf Solskensparken (reviewed 8.6), horse game theme (8.0-8.7), Dart, Bullseye, cartoon zombies.
