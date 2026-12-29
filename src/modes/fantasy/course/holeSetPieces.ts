@@ -487,6 +487,13 @@ function fillLayout(field: CourseField, layout: SetPieceLayout): SetPieceLayout 
       // stand (water, sand) the gate is moved along the hole a little
       for (const shift of [0, 0.04, -0.04, 0.08, -0.08, 0.12, -0.12, 0.17, -0.17, 0.22, -0.22]) {
         const l = lineAt(piece.t + shift);
+        // Both pillars can be clear while the span crosses a forward tee or its camera.
+        if (piece.arch && field.forwardTees.some((tee) => {
+          const dx = l.x - tee.x, dz = l.z - tee.z;
+          const ahead = dx * tee.tx + dz * tee.tz;
+          const across = Math.abs(dx * tee.tz - dz * tee.tx);
+          return ahead >= -15 && ahead <= 8 && across <= Math.max(25, piece.gap / 2 + piece.radius);
+        })) continue;
         const off = piece.gap / 2 + piece.radius;
         const ax = l.x - l.rx * off;
         const az = l.z - l.rz * off;
