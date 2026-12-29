@@ -1,5 +1,17 @@
 #include "HqWorld.h"
 static float GHqFrameMsEma = 16.6f;
+static float GHqFrameRing[30] = { 16.6f };
+static int32 GHqFrameRingIdx = 0;
+static int32 GHqFrameRingCount = 0;
+static float GetHqMedianFrameMs()
+{
+	if (GHqFrameRingCount <= 0) return GHqFrameMsEma;
+	TArray<float> Tmp;
+	Tmp.Reserve(GHqFrameRingCount);
+	for (int32 i = 0; i < GHqFrameRingCount; ++i) Tmp.Add(GHqFrameRing[i]);
+	Tmp.Sort();
+	return Tmp[Tmp.Num() / 2];
+}
 #include "HqMiniGames.h"
 #include "HqTeeSign.h"
 #include "HqCourseArch.h"
@@ -390,7 +402,7 @@ void AHqWorld::Hear(const FString& Text)
 		const FString File = O->GetStringField(TEXT("file"));
 		if (!File.IsEmpty())
 		{
-			UE_LOG(LogTemp, Display, TEXT("[HQ_FPS] hole=%s fps=%.1f frameMs=%.2f"), *Hole.Key, 1000.f / FMath::Max(0.1f, GHqFrameMsEma), GHqFrameMsEma);
+			const float MedMs = GetHqMedianFrameMs(); UE_LOG(LogTemp, Display, TEXT("[HQ_FPS] hole=%s fps=%.1f frameMs=%.2f emaFps=%.1f"), *Hole.Key, 1000.f / FMath::Max(0.1f, MedMs), MedMs, 1000.f / FMath::Max(0.1f, GHqFrameMsEma));
 		FScreenshotRequest::RequestScreenshot(File, false, false);
 			UE_LOG(LogHq, Display, TEXT("WS Screenshot requested: %s"), *File);
 		}
@@ -3049,7 +3061,15 @@ void AHqWorld::BuildPlants()
 					: (bHeroScaleCourse
 						? ((Hole.Course == TEXT("dino-safari")) ? 1.32 : ((Hole.Course == TEXT("pirate-island")) ? 1.40 : 1.32))
 						: ((Hole.Course == TEXT("candy-land")) ? 1.38 : ((Hole.Course == TEXT("giant-garden")) ? 1.36 : ((Name == TEXT("spruce") || Name == TEXT("pine")) ? 1.14 : 1.24))));
-				(bNear ? WhereNear[V] : WhereFar[V]).Add(FTransform(Turn, At, FVector(Scale * T[5] * CrownBoost, Scale * T[5] * CrownBoost, Scale)));
+				double EffXY = Scale * T[5] * CrownBoost;
+				const double RawRadM = FMath::Max(SkBox.Max.X - SkBox.Min.X, SkBox.Max.Y - SkBox.Min.Y) * 0.5 * EffXY / 100.0;
+				if (!bLow && RawRadM > 11.5)
+				{
+					EffXY *= (11.5 / RawRadM);
+				}
+				const float ActualRadM = (float)(FMath::Max(SkBox.Max.X - SkBox.Min.X, SkBox.Max.Y - SkBox.Min.Y) * 0.5 * EffXY / 100.0);
+				if (!bLow && !Hole.IsClearOfPlayable(T[1], T[3], ActualRadM + 3.0f)) continue;
+				(bNear ? WhereNear[V] : WhereFar[V]).Add(FTransform(Turn, At, FVector(EffXY, EffXY, Scale)));
 			}
 			for (int32 V = 0; V < Buckets; V++)
 			{
@@ -3197,8 +3217,8 @@ void AHqWorld::BuildPlants()
 			TArray<TArray<FTransform>> SapXforms, UndXforms;
 			for (int32 I = 0; I < Saplings.Num(); I++)
 			{
-				UInstancedSkinnedMeshComponent* C = AddSkinnedPlants(Saplings[I], 220.f, 340.f);
-				C->SetCastShadow(Hole.Course != TEXT("magic-golf"));
+				UInstancedSkinnedMeshComponent* C = AddSkinnedPlants(Saplings[I], 160.f, 250.f);
+				C->SetCastShadow(false);
 				const FString SapTint = bCoastBiome ? TEXT("coastal_sapling") : (bHeathBiome ? TEXT("sapling") : ((I == 0) ? TEXT("maple") : TEXT("sapling")));
 				ApplyMegaplantSeasonTint(C, Saplings[I], SapTint, I, Hole.bAutumn);
 				SapComps.Add(C);
@@ -3207,7 +3227,7 @@ void AHqWorld::BuildPlants()
 			}
 			for (int32 I = 0; I < Understory.Num(); I++)
 			{
-				UInstancedSkinnedMeshComponent* C = AddSkinnedPlants(Understory[I], 140.f, 210.f);
+				UInstancedSkinnedMeshComponent* C = AddSkinnedPlants(Understory[I], 110.f, 170.f);
 				C->SetCastShadow(false);
 				ApplyMegaplantSeasonTint(C, Understory[I], bCoastBiome ? TEXT("coastal_understory") : TEXT("understory"), I + 1, Hole.bAutumn);
 				UndComps.Add(C);
@@ -6572,7 +6592,7 @@ void AHqWorld::BuildCourseProps()
 				const float FwdFrac = 0.06f + (i / 24.f) * 0.96f;
 				const float LatM = 21.f + ((i * 11 + Seed) % 24);
 				FVector2D P;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * FwdFrac) + Right2 * (Side * LatM), Side, 8.5f, P)) continue;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * FwdFrac) + Right2 * (Side * LatM), Side, 18.0f, P)) continue;
 				const float GY = Hole.HeightAt(P.X, P.Y);
 				if (GY < Hole.WaterLevel + 0.3f) continue;
 				const float TreeH = 16.f + ((i * 7 + Hole.Number) % 12);

@@ -245,7 +245,7 @@ bool FHqHole::IsClearOfPlayable(float X, float Z, float MarginM) const
 	if (FVector2D::Distance(P, Closest) < FMath::Max(EffMargin, 22.f)) return false;
 
 	// Direct surface check (dogleg-aware via baked fairway/tee/green/bunker distance fields)
-	const float Direct = FMath::Min(EffMargin, 12.f);
+	const float Direct = FMath::Min(EffMargin, 11.5f);
 	FSurfaceSample S;
 	if (SampleSurface(X, Z, S))
 	{

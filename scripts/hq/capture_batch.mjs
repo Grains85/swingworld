@@ -21,6 +21,7 @@ const outDir = process.argv.find((a) => a.startsWith("--out="))?.split("=")[1] ?
 const preset = process.argv.find((a) => a.startsWith("--preset="))?.split("=")[1] ?? "ar1_host";
 const resW = process.argv.find((a) => a.startsWith("--width="))?.split("=")[1] ?? "1280";
 const resH = process.argv.find((a) => a.startsWith("--height="))?.split("=")[1] ?? "720";
+const execCmds = (process.argv.find(a => a.startsWith("--exec=")) || "").slice(7);
 mkdirSync(outDir, { recursive: true });
 
 const sun = { x: 0.5, y: 0.6, z: 0.4 };
@@ -56,17 +57,31 @@ function makeViews(field, head) {
     const y = Math.max(field.sampleHeight(x, z), head.waterLevel + 0.5) + hAbove;
     return [x, y, z];
   };
+  const clPt = (frac, hAbove) => {
+    const ss = field.samples;
+    const p = ss[Math.max(0, Math.min(ss.length - 1, Math.round(frac * (ss.length - 1))))];
+    const y = Math.max(field.sampleHeight(p.x, p.z), head.waterLevel + 0.5) + hAbove;
+    return [p.x, y, p.z];
+  };
   return [
-    { name: "tee",   cam: pt(-6.5, 0, 2.3),          look: pt(95, 0, 1.5),        fov: 56 },
-    { name: "fly1",  cam: pt(hd * 0.25, -4, 16),     look: pt(hd * 0.60, 0, 2),   fov: 56 },
-    { name: "fly2",  cam: pt(hd * 0.52, 0, 13),      look: pt(hd * 0.85, 0, 2),   fov: 56 },
-    { name: "fly3",  cam: pt(hd * 0.76, 4, 12),      look: pt(hd, 0, 1.5),        fov: 56 },
-    { name: "green", cam: pt(hd - 46, -6, 6.5),      look: pt(hd + 8, 0, 1.2),    fov: 56 },
+    { name: "tee",   cam: pt(-6.5, 0, 2.3),          look: clPt(Math.min(0.45, 95 / Math.max(100, hd)), 1.5), fov: 56 },
+    { name: "fly1",  cam: clPt(0.25, 16),            look: clPt(0.60, 2.0),       fov: 56 },
+    { name: "fly2",  cam: clPt(0.52, 14),            look: clPt(0.86, 2.0),       fov: 56 },
+    { name: "fly3",  cam: clPt(0.76, 12),            look: clPt(1.00, 1.5),       fov: 56 },
+    { name: "green", cam: clPt(Math.max(0.55, 1 - 46 / Math.max(100, hd)), 7.0), look: clPt(1.00, 1.2), fov: 56 },
   ];
 }
 
 const jobs = [];
-if (preset === "p1_verify") {
+if (preset === "part_bc_verify") {
+  for (const style of ["host", "sommar", "block", "tecknat"]) {
+    jobs.push({ course: "autumn-ridge", holeNum: 1, style, views: ["tee"] });
+  }
+  jobs.push({ course: "autumn-ridge", holeNum: 2, style: "host", views: ["tee", "fly2"] });
+  for (const c of ["candy-land", "giant-garden", "magic-golf", "zombie-garden", "pirate-island"]) {
+    jobs.push({ course: c, holeNum: 1, style: "sommar", views: ["tee", "fly2", "green"] });
+  }
+} else if (preset === "p1_verify") {
   for (const c of ["giant-garden", "candy-land", "zombie-garden", "pirate-island"]) {
     jobs.push({ course: c, holeNum: 1, style: "sommar", views: ["tee", "fly2", "green"] });
   }
@@ -175,7 +190,7 @@ const ueBin = "/Users/Shared/Epic Games/UE_5.9/Engine/Binaries/Mac/UnrealEditor.
 const uproj = path.resolve("unreal/SwingworldHQ.uproject");
 const child = spawn(ueBin, [
   uproj, "-game", "-ResX=" + resW, "-ResY=" + resH, "-WINDOWED", "-WinX=40", "-WinY=40",
-  `-HqPort=${PORT}`, "-nosplash", "-Unattended", "-NoSound", "-stdout", "-FullStdOutLogOutput"
+  `-HqPort=${PORT}`, ...(execCmds ? [`-ExecCmds=${execCmds}`] : []), "-nosplash", "-Unattended", "-NoSound", "-stdout", "-FullStdOutLogOutput"
 ], { stdio: ["ignore", "pipe", "pipe"] });
 
 let logBuf = "";
