@@ -1385,8 +1385,8 @@ export function instanceCosyDecor(scene: THREE.Scene): void {
         (mesh.name === "CosyBarkMark" && g === barkMarkGeos.get((g as THREE.BoxGeometry).parameters?.width));
       if (eligible && mesh.matrixWorld.determinant() > 0) {
         const e = mesh.matrixWorld.elements;
-        const cx = Math.floor(e[12] / 120);
-        const cz = Math.floor(e[14] / 120);
+        const cx = Math.floor(e[12] / 360);
+        const cz = Math.floor(e[14] / 360);
         const key = [g.uuid, mesh.material.uuid, mesh.castShadow ? 1 : 0, mesh.receiveShadow ? 1 : 0, mesh.layers.mask, mesh.renderOrder, cx, cz].join("|");
         let b = batches.get(key);
         if (!b) {
