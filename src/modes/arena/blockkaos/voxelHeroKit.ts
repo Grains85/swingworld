@@ -778,7 +778,7 @@ const VILLAGE_HOUSES_025: House025[] = [
 ];
 // [tile, darker course line, lighter highlight]
 const ROOF_TILES = [
-  [0xd6483a, 0x7e1f16, 0xf0705a],
+  [0xc93328, 0x8e221c, 0xd23a2e], // saturated red tiles; the old light lip 0xf0705a read as pink stripes
   [0x2e66cc, 0x14306e, 0x5a8ee8],
   [0xd8b25a, 0x8a6a24, 0xf0d488],
   [0x6d7c8c, 0x36404c, 0x9aa8b8],

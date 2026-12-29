@@ -156,9 +156,9 @@ float camD = length(Wp - CamPos) / 100.0;
 float2 uv = Wp.xy * 0.01;
 float macro = sin(uv.x * 0.26 + sin(uv.y * 0.20) * 1.2) * 0.55 + sin(uv.y * 0.32 - uv.x * 0.15) * 0.45;
 float mid = sin(uv.x * 0.85 + uv.y * 0.62);
-float3 deepEmerald  = float3(0.072, 0.305, 0.018);
-float3 springGreen  = float3(0.148, 0.435, 0.030);
-float3 sunlitMeadow = float3(0.210, 0.480, 0.036);
+float3 deepEmerald  = float3(0.040, 0.300, 0.020);
+float3 springGreen  = float3(0.070, 0.430, 0.028);
+float3 sunlitMeadow = float3(0.095, 0.500, 0.034);
 float3 baseGrass = lerp(deepEmerald, springGreen, smoothstep(0.18, 0.70, macro * 0.5 + 0.5));
 baseGrass = lerp(baseGrass, sunlitMeadow, smoothstep(0.55, 0.92, macro * 0.5 + 0.5));
 // Block-scale two-tone mowing: 1 m cells, about +-7%, so the lawn reads as voxels not cloth.
@@ -212,6 +212,11 @@ def build_block():
     nrm = code(m, NORMAL, {"Wn": (wn, "")}, 3, 40)
     plug(col, unreal.MaterialProperty.MP_BASE_COLOR)
     plug(nrm, unreal.MaterialProperty.MP_NORMAL)
+    # Match M_VoxelBlock: low specular so red roofs stay saturated instead of washing pink.
+    rough = node(m, unreal.MaterialExpressionConstant, -250, 320, r=0.78)
+    spec = node(m, unreal.MaterialExpressionConstant, -250, 380, r=0.28)
+    plug(rough, unreal.MaterialProperty.MP_ROUGHNESS)
+    plug(spec, unreal.MaterialProperty.MP_SPECULAR)
     done(m)
     say("built M_StoryVoxelCalm")
 
