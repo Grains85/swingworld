@@ -244,6 +244,7 @@ const onData = (d) => {
   const s = d.toString("utf8");
   logBuf += s;
   for (const line of s.split(/\r?\n/)) {
+    if (line.includes("[HQ_MAT_PARAMS]")) { console.log(line.slice(line.indexOf("[HQ_MAT_PARAMS]"))); }
     if (line.includes("[HQ_FPS]")) { console.log(line.slice(line.indexOf("[HQ_FPS]"))); }
     if (line.includes("[HQ_AUDIT]")) {
       const idx = line.indexOf("[HQ_AUDIT]");
