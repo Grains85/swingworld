@@ -314,6 +314,22 @@ const PAL_WHEAT = [0xe6be42, 0xf0cc52, 0xd8ae34] as const;
 // Flight Corridor Clearance Check (keeps golf sightlines & shots wide open!)
 // ----------------------------------------------------------------------------
 
+
+// Clear cone from the waterfall arrival camera (25.8, -110) to the curtain (-56, -172), 20 % wider than the curtain.
+function inWaterfallViewWedge(x: number, z: number): boolean {
+  const ax = 25.8, az = -110;
+  const bx = -56, bz = -172;
+  const dx = bx - ax, dz = bz - az;
+  const len = Math.hypot(dx, dz);
+  const t = ((x - ax) * dx + (z - az) * dz) / (len * len);
+  if (t < 0.02 || t > 1.08) return false;
+  const px = ax + dx * t, pz = az + dz * t;
+  const lat = Math.hypot(x - px, z - pz);
+  const halfCurtain = 20;
+  const half = 2.0 + (halfCurtain * 1.2 - 2.0) * Math.min(1, t);
+  return lat < half;
+}
+
 function isInFlightOrRoadCorridor(x: number, z: number, pad = 9.5): boolean {
   const road = region1RoadAt(z);
   if (Math.abs(x - road.x) < pad) return true;
@@ -770,12 +786,13 @@ function buildHeroStructures(vol: VoxelVolume): void {
   const PAL_WARM_CLIFF = [0xb2a688, 0xa29678, 0xbfb395, 0x94896f] as const;
   const PAL_MOSS = [0x68b83a, 0x7ecc44, 0x54a230, 0x8ed84a] as const;
   // 1. Solid left backing shoulder (seals far-left sky notch) + sculpted receding mossy terraces (trimmed on right!)
-  vol.fillMasonryBox(wfX - 32, 0.0, wfZ - 22, wfX + 15, 22.0, wfZ - 4.5, PAL_WARM_CLIFF, 12);
-  vol.fillMasonryBox(wfX - 32, 22.0, wfZ - 22, wfX + 15, 24.5, wfZ - 3.8, PAL_MOSS, 10);
-  vol.fillMasonryBox(wfX - 28, 23.5, wfZ - 24, wfX + 12, 39.0, wfZ - 8.0, PAL_WARM_CLIFF, 12);
-  vol.fillMasonryBox(wfX - 28, 39.0, wfZ - 24, wfX + 12, 41.5, wfZ - 7.2, PAL_MOSS, 10);
-  vol.fillMasonryBox(wfX - 22, 40.5, wfZ - 26, wfX + 8, 54.0, wfZ - 11.5, PAL_WARM_CLIFF, 12);
-  vol.fillMasonryBox(wfX - 22, 54.0, wfZ - 26, wfX + 8, 56.8, wfZ - 10.8, PAL_MOSS, 10);
+  // Story ch1: cliff widened so the curtain can be 12-16 % of the arrival frame and still have a rock frame on both sides.
+  vol.fillMasonryBox(wfX - 46, 0.0, wfZ - 22, wfX + 40, 22.0, wfZ - 4.5, PAL_WARM_CLIFF, 12);
+  vol.fillMasonryBox(wfX - 46, 22.0, wfZ - 22, wfX + 40, 24.5, wfZ - 3.8, PAL_MOSS, 10);
+  vol.fillMasonryBox(wfX - 42, 23.5, wfZ - 24, wfX + 38, 39.0, wfZ - 8.0, PAL_WARM_CLIFF, 12);
+  vol.fillMasonryBox(wfX - 42, 39.0, wfZ - 24, wfX + 38, 41.5, wfZ - 7.2, PAL_MOSS, 10);
+  vol.fillMasonryBox(wfX - 38, 40.5, wfZ - 26, wfX + 36, 54.0, wfZ - 11.5, PAL_WARM_CLIFF, 12);
+  vol.fillMasonryBox(wfX - 38, 54.0, wfZ - 26, wfX + 36, 56.8, wfZ - 10.8, PAL_MOSS, 10);
   // 2. Grounded rocky-mossy foothill shoulder right of falls (no floating shelves!)
   vol.fillMasonryBox(wfX + 13, 0.0, wfZ - 18, wfX + 21, 16.0, wfZ - 6.0, PAL_WARM_CLIFF, 8);
   vol.fillMasonryBox(wfX + 13, 16.0, wfZ - 18, wfX + 21, 18.2, wfZ - 5.5, PAL_MOSS, 8);
@@ -787,11 +804,11 @@ function buildHeroStructures(vol: VoxelVolume): void {
   // rock shoulders on both sides. Curtains and trees stay on the rock beside the fall, never in it.
   const fallFrontZ = wfZ - 4.2; // just in front of the lower cliff face (wfZ - 4.5)
   // Moss curtains only on the rock shoulders left and right of the fall
-  for (const [vx, vyTop, vyBot, vz] of [[-80, 30, 12, -173.2], [-77, 22, 8, -172.8], [-39, 20, 7, -173.0], [-36.5, 14, 5, -172.6]] as const) {
+  for (const [vx, vyTop, vyBot, vz] of [[-98, 30, 12, -173.2], [-94, 22, 8, -172.8], [-18, 20, 7, -173.0], [-14, 14, 5, -172.6]] as const) {
     vol.fillMasonryBox(vx - 1.2, vyBot, vz - 0.6, vx + 1.2, vyTop, vz + 0.6, PAL_MOSS, 10);
   }
   // Ledge trees on the shoulders, clear of the water
-  for (const [tx, ty, tz, th] of [[-82, 24.5, -176, 10], [-78, 41.5, -179, 9], [-38, 18.2, -176, 9], [-36, 31.2, -179, 8]] as const) {
+  for (const [tx, ty, tz, th] of [[-100, 24.5, -176, 10], [-96, 41.5, -179, 9], [-16, 18.2, -176, 9], [-12, 31.2, -179, 8]] as const) {
     vol.fillWorldBox(tx - 0.6, ty, tz - 0.6, tx + 0.6, ty + th * 0.45, tz + 0.6, 0x6e4726, CHUNK_MAT_OPAQUE, 6);
     for (let layer = 0; layer < 4; layer++) {
       const rad = 3.2 - layer * 0.7;
@@ -812,22 +829,22 @@ function buildHeroStructures(vol: VoxelVolume): void {
     const face = cliffFaceZ(Math.min(y, 51.5));
     const jagL = noise2D(y * 0.21, 1.7, 811) > 0.6 ? 0.5 : 0.0;
     const jagR = noise2D(y * 0.17, 4.3, 812) > 0.64 ? 0.5 : 0.0;
-    vol.carveWorldBox(wfX - 4.5 - jagL, y, face - 1.5, wfX + 4.5 + jagR, y + 0.5, wfZ + 1.0);
+    vol.carveWorldBox(wfX - 20.0 - jagL, y, face - 1.5, wfX + 20.0 + jagR, y + 0.5, wfZ + 1.0);
   }
   // Recessed back wall (wet darker rock)
   for (let y = footY; y < lipY + 1.0; y += 0.5) {
     const face = cliffFaceZ(Math.min(y, 51.5));
-    vol.fillMasonryBox(wfX - 5.5, y, face - 2.5, wfX + 5.5, y + 0.5, face - 1.5, [0x7d7566, 0x8a8272, 0x726b5d], 8);
+    vol.fillMasonryBox(wfX - 21.5, y, face - 2.5, wfX + 21.5, y + 0.5, face - 1.5, [0x5e5a52, 0x6a655c, 0x56524b], 8);
   }
   // Rock lip across the top, behind the water that pours over it
-  vol.fillMasonryBox(wfX - 6.5, lipY, wfZ - 15.0, wfX + 6.5, lipY + 2.5, cliffFaceZ(51) - 0.5, PAL_WARM_CLIFF, 10);
+  vol.fillMasonryBox(wfX - 22.5, lipY, wfZ - 15.0, wfX + 22.5, lipY + 2.5, cliffFaceZ(51) - 0.5, PAL_WARM_CLIFF, 10);
   // Seven unequal vertical ribbons
   const ribbonW = [0.9, 1.3, 0.8, 1.5, 1.0, 1.2, 1.3];
   const ribbonOff = [0.1, 0.3, 0.0, 0.35, 0.15, 0.25, 0.05];
   const ribbonSum = ribbonW.reduce((q, w) => q + w, 0);
   for (let y = footY; y < lipY + 0.5; y += 0.5) {
     const t = Math.min(1, Math.max(0, (lipY - y) / (lipY - footY)));
-    const halfW = (7.0 + 2.0 * t) * 0.5;
+    const halfW = (36.0 + 4.0 * t) * 0.5; // ~36 m at lip, ~40 m at foot: 12-16 % of the arrival frame
     const face = cliffFaceZ(Math.min(y, 51.5));
     let rx = wfX - halfW;
     for (let k = 0; k < ribbonW.length; k++) {
@@ -842,10 +859,8 @@ function buildHeroStructures(vol: VoxelVolume): void {
       rx += w;
     }
   }
-  // One rock poking through at the left side, low
-  vol.fillMasonryBox(wfX - 4.6, 9.0, cliffFaceZ(9) - 0.5, wfX - 3.4, 11.0, cliffFaceZ(9) + 1.1, PAL_WARM_CLIFF, 8);
   // White foam along the whole impact line at the foot
-  for (let x = wfX - 5.5; x < wfX + 5.5; x += 0.5) {
+  for (let x = wfX - 21.0; x < wfX + 21.0; x += 0.5) {
     for (let z = cliffFaceZ(2) + 0.4; z < cliffFaceZ(2) + 3.2; z += 0.5) {
       const n = noise2D(x * 0.9, z * 0.9, 833);
       if (n < 0.25) continue;
@@ -975,6 +990,8 @@ function buildInnerValleyAndForests(): VoxelChunkData[] {
       const jx = gx + (hash2D(gx, gz, 811) - 0.5) * 6.5;
       const jz = gz + (hash2D(gx, gz, 823) - 0.5) * 6.5;
       if (isInFlightOrRoadCorridor(jx, jz, 10.5)) continue;
+      // Story ch1: keep the arrival-camera wedge to the waterfall curtain clear of trees.
+      if (inWaterfallViewWedge(jx, jz)) continue;
       const { dist: rDist, width: rWidth } = distToRiver(jx, jz);
       if (rDist < rWidth + 4.5) continue;
 
