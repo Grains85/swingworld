@@ -9574,7 +9574,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			if (Y < Hole.WaterLevel - 0.03f) continue;
 
 			const float Sz = FMath::Clamp(HScale * Dice.FRandRange(0.72f, 1.22f), 0.35f, 1.15f);
-			const float Sxy = Dice.FRandRange(0.95f, 1.48f);
+			const float Sxy = Dice.FRandRange(1.15f, 1.65f);
 			Where.Add(FTransform(
 				FRotator(Dice.FRandRange(-7.f, 7.f), Dice.FRand() * 360.f, Dice.FRandRange(-7.f, 7.f)),
 				Hq::ToUnreal(X, Y - 0.02f, Z),
@@ -9600,8 +9600,8 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	};
 
 	// Dense organic carpet inside rough fields (0..26m step 0.44m, 26..62m step 0.76m)
-	FillRing(0.f, 26.f, 0.44f);
-	FillRing(26.f, 62.f, 0.76f);
+	FillRing(0.f, 22.f, 0.56f);
+	FillRing(22.f, 54.f, 0.96f);
 
 	if (Where.Num() > 0)
 	{

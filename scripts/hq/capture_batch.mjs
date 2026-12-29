@@ -22,6 +22,8 @@ const preset = process.argv.find((a) => a.startsWith("--preset="))?.split("=")[1
 const resW = process.argv.find((a) => a.startsWith("--width="))?.split("=")[1] ?? "1280";
 const resH = process.argv.find((a) => a.startsWith("--height="))?.split("=")[1] ?? "720";
 const execCmds = (process.argv.find(a => a.startsWith("--exec=")) || "").slice(7);
+const warmMs = Number(process.argv.find((a) => a.startsWith("--warm="))?.split("=")[1] ?? "0");
+const doProfile = process.argv.includes("--profile");
 mkdirSync(outDir, { recursive: true });
 
 const sun = { x: 0.5, y: 0.6, z: 0.4 };
@@ -222,7 +224,7 @@ try {
 
 const child = spawn(ueBin, [
   uproj, "-game", "-ResX=" + resW, "-ResY=" + resH, "-WINDOWED", "-WinX=40", "-WinY=40",
-  `-HqPort=${PORT}`, ...(execCmds ? [`-ExecCmds=${execCmds}`] : []), "-nosplash", "-Unattended", "-NoSound", "-stdout", "-FullStdOutLogOutput"
+  `-HqPort=${PORT}`, ...(execCmds ? [`-ExecCmds=${execCmds}`] : []), ...(doProfile ? ["-HqProfile"] : []), "-nosplash", "-Unattended", "-NoSound", "-stdout", "-FullStdOutLogOutput"
 ], { stdio: ["ignore", "pipe", "pipe"] });
 
 let childKilled = false;
@@ -245,7 +247,8 @@ const onData = (d) => {
   logBuf += s;
   for (const line of s.split(/\r?\n/)) {
     if (line.includes("[HQ_MAT_PARAMS]")) { console.log(line.slice(line.indexOf("[HQ_MAT_PARAMS]"))); }
-    if (line.includes("[HQ_FPS]")) { console.log(line.slice(line.indexOf("[HQ_FPS]"))); }
+    if (doProfile && (line.includes("ms ") || line.includes("ProfileGPU") || line.includes("Total Time"))) console.log("[GPU] " + line.trim());
+      if (line.includes("[HQ_FPS]")) { console.log(line.slice(line.indexOf("[HQ_FPS]"))); }
     if (line.includes("[HQ_AUDIT]")) {
       const idx = line.indexOf("[HQ_AUDIT]");
       const jsonStr = line.slice(idx + 10).trim();
@@ -292,6 +295,7 @@ try {
     viewSock.send(JSON.stringify({ type: "hole", key }));
     await shownP;
     console.log("Hole shown:", key);
+  if (warmMs > 0) { console.log("Warming " + warmMs + "ms..."); await sleep(warmMs); }
     await sleep(2200);
 
     if (job.views) {
