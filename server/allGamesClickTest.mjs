@@ -804,6 +804,28 @@ export async function measureGame(id, limit = GAMES[id] ?? 0.35) {
     } else if (decorative) {
       row.status = "sky";
     }
+    // Garden War: the friendly sunflowers stand on the starting wall, right in front of the launcher.
+    // There is no visible ground between the launcher and a sunflower, so the ball is expected to
+    // land on the ground behind it, under the same point on the screen.
+    if (id === "tradgardskriget" && scenery && row.status === "fail" && moved) {
+      let friendly = false;
+      for (const c of m.crystals ?? []) {
+        let root = c.head;
+        while (root?.parent && root.parent !== mode.scene) root = root.parent;
+        for (let p = scenery.mesh; p && root; p = p.parent) if (p === root) friendly = true;
+      }
+      const behind = surf.point;
+      if (friendly && behind && behind.z < scenery.point.z) {
+        const end = path[path.length - 1];
+        const d = flat(end, behind);
+        if (d <= limit && Math.abs(end.y - behind.y) <= 0.6) {
+          Object.assign(row, {
+            sky: false, at: arr(behind), miss: r2(d), status: "ok",
+            reason: "friendly sunflower on the starting wall; ball landed on the ground behind it",
+          });
+        }
+      }
+    }
     rows.push(row);
     mode.dispose?.();
   }
