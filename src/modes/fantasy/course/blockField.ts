@@ -76,6 +76,8 @@ export function withBlockWorld(holes: GolfHoleSpec[], theme: CourseThemeId): Gol
       bunkers: h.bunkers.filter((b) => Math.hypot(b.x - h.teePos[0], b.z - h.teePos[1]) > Math.max(60, 13 + tower * 0.5 + 16)),
       // the sea far below is the hazard on an island in the sky; a pond up there would have to float
       waterHazards: biome === "sky-islands" ? [] : h.waterHazards,
+      // (and with its water gone the hole has nothing for a bridge to cross)
+      hasBridge: biome === "sky-islands" ? false : h.hasBridge,
     };
   });
 }
@@ -129,9 +131,16 @@ export type BlockEnv = {
   bunkerNorm(x: number, z: number): number;
   waterNorm(x: number, z: number): number;
   pointAt(t: number): { x: number; z: number; tx: number; tz: number };
+  /** What the hole itself cuts into and lays over its land (a river, the view from the tee, the valley's roll). */
+  sculpt(x: number, z: number, h: number, cl: BlockClosest): number;
 };
 
-export type BlockCell = { h: number; type: BlockType; solid: boolean };
+/**
+ * One column. `h` is its top, with the hole's own shaping in it: what is drawn, and what the ball
+ * hits wherever the column is drawn (`solid`). `land` is the top before that shaping: ground that
+ * is not drawn as a column blends to it and is shaped at the very point asked for, so it stays smooth.
+ */
+export type BlockCell = { h: number; land: number; type: BlockType; solid: boolean };
 
 export class BlockField {
   readonly biome: BlockBiome;
@@ -147,11 +156,12 @@ export class BlockField {
   /** Volcano centre and size (volcano holes only). */
   readonly volcano: { x: number; z: number; r: number; h: number; base: number; toward: number } | null = null;
   private readonly H: Float32Array;
+  private readonly L: Float32Array;
   private readonly T: Uint8Array;
   private readonly S: Uint8Array;
   private readonly env: BlockEnv;
   private readonly towerR1: number;
-  private readonly scratch: BlockCell = { h: 0, type: BlockType.Grass, solid: false };
+  private readonly scratch: BlockCell = { h: 0, land: 0, type: BlockType.Grass, solid: false };
 
   constructor(env: BlockEnv) {
     this.env = env;
@@ -168,6 +178,7 @@ export class BlockField {
     this.nx = Math.ceil((env.bounds.maxX - this.ox) / C);
     this.nz = Math.ceil((env.bounds.maxZ - this.oz) / C);
     this.H = new Float32Array(this.nx * this.nz).fill(Number.NaN);
+    this.L = new Float32Array(this.nx * this.nz);
     this.T = new Uint8Array(this.nx * this.nz);
     this.S = new Uint8Array(this.nx * this.nz);
     if (this.biome === "volcano") {
@@ -223,11 +234,13 @@ export class BlockField {
     if (Number.isNaN(this.H[i])) {
       this.compute(ix, iz, out);
       this.H[i] = out.h;
+      this.L[i] = out.land;
       this.T[i] = out.type;
       this.S[i] = out.solid ? 1 : 0;
       return out;
     }
     out.h = this.H[i];
+    out.land = this.L[i];
     out.type = this.T[i] as BlockType;
     out.solid = this.S[i] === 1;
     return out;
@@ -437,7 +450,9 @@ export class BlockField {
       }
     }
 
-    out.h = Math.round(h);
+    out.land = Math.round(h);
+    // (the void is no ground: there is nothing there to shape)
+    out.h = type === BlockType.Void ? out.land : Math.round(env.sculpt(x, z, h, cl));
     out.type = type;
     // drawn as columns only where the whole column lies in the scenery (see blend)
     const inScenery = cl.dist >= halfFw + 8.5 || (inTower && teeD > 13.5);

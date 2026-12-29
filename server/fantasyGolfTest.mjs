@@ -209,9 +209,22 @@ for (const [id, holes] of allHoleSets) {
   assert.equal(field.sampleSurface(hole1.teePos[0], hole1.teePos[1]), "tee", `${id} tee surface`);
   assert.equal(field.sampleSurface(hole1.greenPos[0], hole1.greenPos[1]), "green", `${id} green surface`);
 
-  // Midpoint along centerline must be fairway
-  const mid = field.samples[Math.floor(field.samples.length * 0.5)];
-  assert.equal(field.sampleSurface(mid.x, mid.z), "fairway", `${id} mid-corridor must be fairway`);
+  // Candy Land 1 has a mapped water carry at the middle waypoint.
+  const atFraction = (t) => field.samples[Math.floor(field.samples.length * t)];
+  const mid = atFraction(0.5);
+  if (id === "candy-land") {
+    const pond = hole1.waterHazards.find((w) => w.kind === "pond");
+    assert.ok(pond && Math.hypot(mid.x - pond.x, mid.z - pond.z) < Math.min(pond.rx, pond.rz),
+      "Candy Land 1 midpoint must remain inside its mapped pond");
+    assert.equal(field.sampleSurface(mid.x, mid.z), "water");
+    assert.ok(field.sampleHeight(mid.x, mid.z) < field.waterLevel);
+    for (const t of [0.3, 0.7]) {
+      const p = atFraction(t);
+      assert.equal(field.sampleSurface(p.x, p.z), "fairway", `Candy Land 1 fairway at ${t}`);
+    }
+  } else {
+    assert.equal(field.sampleSurface(mid.x, mid.z), "fairway", `${id} mid-corridor must be fairway`);
+  }
 
   // Bunkers must classify as bunker and be recessed below lip (first hole of the course that has one)
   const bunkerHole = holes.find((h) => h.bunkers.length > 0);

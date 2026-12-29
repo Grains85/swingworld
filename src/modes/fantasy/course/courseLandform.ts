@@ -345,6 +345,18 @@ export function designLandform(hole: GolfHoleSpec, theme: CourseThemeId): Landfo
   // a fairway is walked and played: beyond the tee shot's carry it is never steeper than a hillside one can stand on
   const steepest = hole.par === 3 ? 0.38 : 0.135;
   const carry = hole.par === 3 ? 0 : 0.24;
+  // (a stretch that begins within the carry and ends beyond it was held to the tee shot's allowance
+  // along its whole length: where that leaves it too steep it is cut at the carry, and the part one
+  // walks is held to the fairway's own limit)
+  const over = knots.findIndex((k, i) => i + 1 < knots.length && k.t < carry && knots[i + 1].t > carry);
+  if (over >= 0) {
+    const a = knots[over];
+    const b = knots[over + 1];
+    if (Math.abs(b.y - a.y) > steepest * (b.t - a.t) * length) {
+      const [x, z] = pointOnLine(hole, carry);
+      knots.splice(over + 1, 0, { t: carry, y: Math.min(rough(carry), bankCeiling(hole, x, z) * 0.8) });
+    }
+  }
   // (where two points are too far apart in height the higher one comes down: water and banks are
   // low points and stay, and nothing is ever pushed up past what its banks can carry)
   const most = (a: Knot, b: Knot) => (a.t < carry ? 0.42 : steepest) * (b.t - a.t) * length;

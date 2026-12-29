@@ -47,11 +47,17 @@ export function courseBridgeSpan(field: BridgeGround): BridgeSpan | null {
     let found = false;
     for (let r = 2; r <= 60 && !found; r += 2) {
       for (let a = 0; a < 24; a++) {
-        const x = pos[0] + Math.cos((a * Math.PI) / 12) * r;
-        const z = pos[1] + Math.sin((a * Math.PI) / 12) * r;
+        const ux = Math.cos((a * Math.PI) / 12);
+        const uz = Math.sin((a * Math.PI) / 12);
+        const x = pos[0] + ux * r;
+        const z = pos[1] + uz * r;
         if (wet(x, z)) {
-          cx = x;
-          cz = z;
+          // (and out to the middle of it: measured from its very edge, the shortest way over was to
+          //  clip a corner of the shore, and the bridge stood on dry land)
+          let over = 0;
+          while (over < MAX_BRIDGE_M && wet(x + ux * (over + 0.5), z + uz * (over + 0.5))) over += 0.5;
+          cx = x + (ux * over) / 2;
+          cz = z + (uz * over) / 2;
           found = true;
           break;
         }

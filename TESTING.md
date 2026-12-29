@@ -17,6 +17,16 @@ Passing: aimClickRemaining, audio, ballOffset, clickAim, clickShot, courseArchit
 Retested 2026-12-29: test:players passes including 583 forward tees across 14 courses. Gate placement now checks the span as well as both supports. clickCap passed five consecutive runs (worst 268 ms). Previously the first click holed out on hole 7, so the second click advanced the hole and the remaining points tested hole 8. Each measurement now starts on the requested tee.
 
 Retested 2026-12-29: ballDynamics passes with retired morning values defaulting to day and all three supported selections round-tripping. i18n passes after adding English Blockkaos group and trilogy entries (107 UI keys, 45 games, 6 groups).
+
+On codex/repair-tests, fantasyGolf, smartAim, realisticDetail, blockWorld, courseTees,
+clickCap and test:hq passed on 2026-12-29. Candy Land 1 has a mapped pond centred
+near the middle waypoint. The test now checks the water and its depth at the
+midpoint and checks fairway on both sides. The previous midpoint expectation
+contradicted the mapped carry. Höstparken 13 now checks its actual landing line,
+with a separate >10° dogleg on hole 1. The aim sweep covers 2,036 layups on 14 courses.
+Block coverage includes 95,056 columns. The apron test checked 930,006 vertices.
+Visual review is pending. These results do not describe main.
+
 | Test | Message | Note |
 | --- | --- | --- |
 | courseTees | block-valley hole 6: a gate stands -5 m behind blue | real layout fault |

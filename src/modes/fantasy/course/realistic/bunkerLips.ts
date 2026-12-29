@@ -124,6 +124,11 @@ export function buildRealisticBunkerLips(bunkers: ReadonlyArray<BunkerLipSource>
           room = Math.max(0.07, d - 0.06);
           break;
         }
+        // (and round a pot bunker of a few paces it goes no further than belongs to that bunker's edge)
+        if (at > 1.38) {
+          room = Math.max(0.07, d - 0.06);
+          break;
+        }
         last = at;
       }
       const squeeze = Math.min(1, (room - 0.06) / (0.82 - 0.06));
