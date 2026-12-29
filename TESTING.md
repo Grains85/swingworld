@@ -23,7 +23,7 @@ ground clicks through empty space near an ear or between legs. Five idle allGame
 runs passed. With Unreal rendering, Galopplopp and Pony passed five times (worst
 0.04 m and 0.13 m). The full suite passed runs 1, 3, 4 and 5. During concurrent
 terrain tests run 2 missed the Driving Range latency limit (3122 ms) and mini-golf
-distance limit (0.48 m on hills). B-14 still needs five consecutive loaded passes.
+distance limit (0.48 m on hills). The next five loaded runs passed consecutively with Unreal on Autumn Ridge 1, without parallel terrain tests. Driving Range peaked at 506 ms in that batch.
 
 | Test | Message | Note |
 | --- | --- | --- |
