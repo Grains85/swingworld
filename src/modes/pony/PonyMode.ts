@@ -182,7 +182,7 @@ export class PonyMode implements GameMode {
   /** Shift + click: the ball is played to the spot under the mouse. */
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
-    const spot = groundUnderPointer(event, this.camera, TEE, { ground: BALL_REST_Y });
+    const spot = groundUnderPointer(event, this.camera, TEE, { ground: BALL_REST_Y, scene: this.scene });
     // the paddock's fence keeps the ball in
     spot.x = clamp(spot.x, PADDOCK.minX + 0.7, PADDOCK.maxX - 0.7);
     spot.z = clamp(spot.z, PADDOCK.minZ + 0.7, Math.max(PADDOCK.maxZ, TEE.z) + 0.7);

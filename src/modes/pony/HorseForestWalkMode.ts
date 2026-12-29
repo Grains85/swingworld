@@ -660,7 +660,7 @@ export class HorseForestWalkMode implements GameMode {
   }
 
   clickTarget(event: PointerEvent): { x: number; y: number; z: number } | null {
-    return groundUnderPointer(event, this.camera, this.ball.position, { ground: (x, z) => groundY(x, z) });
+    return groundUnderPointer(event, this.camera, this.ball.position, { ground: (x, z) => groundY(x, z), scene: this.scene });
   }
 
   gates(): { ready: boolean; shot: boolean } {

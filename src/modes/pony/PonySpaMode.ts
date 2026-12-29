@@ -571,7 +571,7 @@ export class PonySpaMode implements GameMode {
   /** Shift + click: the ball is played to the spot under the mouse. */
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
-    const spot = groundUnderPointer(event, this.camera, TEE_POS, { ground: 0.095, reach: 40, solids: this.stations.map((s) => s.group) });
+    const spot = groundUnderPointer(event, this.camera, TEE_POS, { ground: 0.095, reach: 40, solids: this.stations.map((s) => s.group), scene: this.scene });
     spot.z = Math.max(spot.z, -12.5);
     return spot;
   }

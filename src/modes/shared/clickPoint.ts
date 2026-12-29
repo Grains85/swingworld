@@ -35,15 +35,29 @@ export function groundUnderPointer(
   event: PointerEvent,
   camera: THREE.Camera,
   ball: { x: number; z: number },
-  opts: { ground?: number | ((x: number, z: number) => number); reach?: number; solids?: THREE.Object3D[] } = {},
+  opts: { ground?: number | ((x: number, z: number) => number); reach?: number; solids?: THREE.Object3D[]; scene?: THREE.Object3D } = {},
 ): ClickSpot {
   // One shared aiming function decides the spot (clickAim.spotUnderClick).
-  const { ground = 0, reach = 120, solids } = opts;
+  const { ground = 0, reach = 120 } = opts;
+  // horses and ponies standing in the picture can be clicked too: the spot is the ground they stand on
+  
+  const solids = opts.scene ? [...(opts.solids ?? []), ...standingAnimals(opts.scene)] : opts.solids;
   const heightAt = typeof ground === "number" ? () => ground : ground;
   const spot = spotUnderClick(event, camera, { ground, reach, surfaces: solids, ball });
   // something standing in front of the ground means the ground it stands on
   if (spot.onObject) return { x: spot.x, y: heightAt(spot.x, spot.z), z: spot.z };
   return { x: spot.x, y: spot.y, z: spot.z };
+}
+
+/** Roots of the horses / ponies in a scene (their model nodes are named Horse...). */
+export function standingAnimals(scene: THREE.Object3D): THREE.Object3D[] {
+  const out: THREE.Object3D[] = [];
+  scene.traverse((o) => {
+    if (!/^Horse/.test(o.name)) return;
+    for (let p = o.parent; p; p = p.parent) if (/^Horse/.test(p.name)) return;
+    out.push(o);
+  });
+  return out;
 }
 
 /** In front of a goal: the spot on the ground, or, from the goal line on, the point of the goal's plane. */
