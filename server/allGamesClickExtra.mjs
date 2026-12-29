@@ -12,7 +12,7 @@ function rayAt(camera, px, py) {
   return r;
 }
 
-export async function measureExtra(id, limit, grid) {
+export async function measureExtra(id, limit, grid, T) {
   const rows = [];
   for (const [fx, fy] of grid) {
     const mode = await fresh(id);
@@ -50,6 +50,73 @@ export async function measureExtra(id, limit, grid) {
         if (d <= limit && depth >= -0.01 && depth <= 0.6) {
           row.status = "ok";
           row.reason = "on the clicked camera ray, " + r2(depth) + " m in front of the picture";
+        }
+      }
+    } else if (id === "crystal-front") {
+      const { getCrystalFrontMapHeight: H } = await import("../src/modes/scifi/crystalFront/mapLayout.ts");
+      const start = new THREE.Vector3(m.playerX, H(m.playerX, m.playerZ) + 2.2, m.playerZ);
+      const { hits } = T.surfacesUnderPixel(mode, px, py, null);
+      let first = hits.find((h) => h.sky || !T.ignoredEffect(h.mesh)) ?? { sky: true };
+      // The player's own rover is drawn in front of the battlefield. Clicking it aims at the terrain behind it.
+      const ownRover = (o) => {
+        for (let p = o; p && p !== mode.scene; p = p.parent) {
+          if (p.parent?.parent === mode.scene && Math.hypot(p.position.x - m.playerX, p.position.z - m.playerZ) < 0.5) return true;
+        }
+        return false;
+      };
+      if (!first.sky && ownRover(first.mesh)) {
+        first = hits.find((h) => !h.sky && !ownRover(h.mesh) && !T.ignoredEffect(h.mesh)) ?? first;
+      }
+      const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+      const snap = T.snapshotScene(mode, null);
+      let impact = null;
+      const ri = m.resolveImpact.bind(m);
+      m.resolveImpact = (p) => { impact = p.clone(); return ri(p); };
+      const t0 = performance.now();
+      row.how = click(mode, px, py, true);
+      row.clickMs = r2(performance.now() - t0);
+      for (let i = 0; i < 60 * 10 && m.totalShots > 0; i++) {
+        mode.update(1 / 60);
+        const p = V(m.ballState.pos);
+        if (!row.moved && p.distanceTo(start) > 0.02) { row.moved = true; row.launchMs = Math.round(performance.now() - t0); }
+        if (impact || m.phase !== "flying") break;
+      }
+      if (first.sky && !impact && m.totalShots === 0) row.sky = true, row.status = "sky";
+      else if (!first.sky) {
+        const at = first.point;
+        row.at = arr(at);
+        row.obj = first.object;
+        if (impact) {
+          row.moved = true;
+          row.end = arr(impact);
+          const scenery = at.y - H(at.x, at.z) > 0.35;
+          const ground = scenery ? new THREE.Vector3(at.x, H(at.x, at.z), at.z) : at;
+          const d = flat(impact, at);
+          row.miss = r2(d);
+          const angle = Math.abs(Math.atan2(
+            (at.x - start.x) * (impact.z - start.z) - (at.z - start.z) * (impact.x - start.x),
+            (at.x - start.x) * (impact.x - start.x) + (at.z - start.z) * (impact.z - start.z))) * 180 / Math.PI;
+          if (!scenery && d <= limit && Math.abs(impact.y - at.y) <= limit) {
+            row.status = "ok";
+          } else if (scenery && angle <= 1.5 && flat(start, impact) <= flat(start, at) + limit) {
+            const sight = T.cameraSees(mode, snap, new THREE.Vector3(impact.x, impact.y + 0.3, impact.z), H);
+            Object.assign(row, { angle: r2(angle), visible: sight.visible });
+            if (sight.visible) {
+              row.status = "scenery";
+              row.miss = null;
+              row.reason = "clicked scenery; direction " + r2(angle) + " deg, resting point visible; stopped in front";
+            } else {
+              row.reason = "clicked scenery; resting point hidden by " + sight.by;
+            }
+          }
+          // Artillery cannot fire closer than 18 m. A nearer click goes to the minimum range in the same direction.
+          if (row.status === "fail" && angle <= 1.5) {
+            const g = flat(start, ground);
+            if (g < 18 && Math.abs(flat(start, impact) - 18) <= limit) {
+              row.status = "nearest";
+              row.reason = "closer than the artillery's minimum range of 18 m; fired at 18 m in the clicked direction";
+            }
+          }
         }
       }
     } else {

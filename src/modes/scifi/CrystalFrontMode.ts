@@ -6,6 +6,7 @@ import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
 import { getProfileForgiveness } from "../../core/playerProfile";
 import { BALL_RADIUS, createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
+import { groundUnderPointer } from "../shared/clickPoint";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import type { GameMode, ModeContext } from "../types";
@@ -829,23 +830,25 @@ export class CrystalFrontMode implements GameMode {
     const len = Math.max(0.01, Math.hypot(dx, dz));
     const baseDir = Math.atan2(dx / len, -(dz / len));
     const startY = getCrystalFrontMapHeight(this.playerX, this.playerZ) + 2.2;
-    let lo = 12;
+    let lo = 4;
+    let best = 12, bestMiss = Infinity;
     let hi = 92;
-    for (let iter = 0; iter < 10; iter++) {
+    for (let iter = 0; iter < 16; iter++) {
       const mid = (lo + hi) * 0.5;
       const probe = createBallState({ x: this.playerX, y: startY, z: this.playerZ }, mid, launchAngleRad, baseDir, 2200, 0);
       let t = 0;
       while (t < 8.5) {
         const gy = getCrystalFrontMapHeight(probe.pos.x, probe.pos.z);
-        stepBall(probe, 1 / 30, gy);
-        t += 1 / 30;
+        stepBall(probe, 1 / 60, gy);
+        t += 1 / 60;
         if (probe.pos.y <= getCrystalFrontMapHeight(probe.pos.x, probe.pos.z) + BALL_RADIUS + 0.15) break;
       }
       const landedDist = Math.hypot(probe.pos.x - this.playerX, probe.pos.z - this.playerZ);
+      if (Math.abs(landedDist - d) < bestMiss) { bestMiss = Math.abs(landedDist - d); best = mid; }
       if (landedDist < d) lo = mid;
       else hi = mid;
     }
-    this.fireShellWithLaunch((lo + hi) * 0.5, launchAngleRad, 0, 2200, 0);
+    this.fireShellWithLaunch(best, launchAngleRad, 0, 2200, 0);
   }
 
   private fireShellWithLaunch(
@@ -1369,7 +1372,30 @@ export class CrystalFrontMode implements GameMode {
     this.raycaster.setFromCamera(ndc, this.camera);
     const hits = this.raycaster.intersectObject(this.world.terrain, false);
     if (hits.length > 0) {
-      const p = hits[0].point;
+      // Same rule as the other games: the first visible surface, or the playable ground in front of scenery.
+      const from = { x: this.playerX, z: this.playerZ };
+      const canvasLike = { getBoundingClientRect: () => rect };
+      const p = groundUnderPointer(
+        { clientX: ev.clientX, clientY: ev.clientY, currentTarget: canvasLike } as unknown as PointerEvent,
+        this.camera, from, { ground: getCrystalFrontMapHeight, reach: 235, scene: this.scene },
+      );
+      if (Math.hypot(p.x, p.z) > 126) {
+        // Walk back along the shot to the edge of the circular map.
+        const dx = p.x - from.x, dz = p.z - from.z;
+        let lo = 0, hi = 1;
+        for (let i = 0; i < 24; i++) {
+          const mid = (lo + hi) / 2;
+          if (Math.hypot(from.x + dx * mid, from.z + dz * mid) > 126) hi = mid; else lo = mid;
+        }
+        p.x = from.x + dx * lo;
+        p.z = from.z + dz * lo;
+      }
+      const range = Math.hypot(p.x - from.x, p.z - from.z);
+      if (range > 1e-3 && range < 18) {
+        // The artillery cannot fire closer than 18 m: keep the clicked direction at that minimum range.
+        p.x = from.x + (p.x - from.x) * 18 / range;
+        p.z = from.z + (p.z - from.z) * 18 / range;
+      }
       const aimed = this.aimAtWorldPoint(p.x, p.z);
       this.audio.ui();
       if (ev.shiftKey && this.phase === "ready") {
