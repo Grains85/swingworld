@@ -205,11 +205,11 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		UMaterialInterface* BaseM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (SphM && BaseM)
 		{
-			const FColor HillCols[3] = { FColor(92, 196, 108), FColor(118, 192, 168), FColor(136, 184, 224) };
-			for (int32 hi = 0; hi < 9; ++hi)
+			const FColor HillCols[4] = { FColor(94, 206, 106), FColor(116, 202, 164), FColor(142, 194, 236), FColor(176, 180, 238) };
+			for (int32 hi = 0; hi < 12; ++hi)
 			{
 				UMaterialInstanceDynamic* HM = UMaterialInstanceDynamic::Create(BaseM, Owner);
-				HM->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(HillCols[hi % 3]));
+				HM->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(HillCols[hi % 4]));
 				UStaticMeshComponent* HC = NewObject<UStaticMeshComponent>(Owner);
 				HC->SetupAttachment(Owner->GetRootComponent());
 				HC->SetMobility(EComponentMobility::Static);
@@ -217,16 +217,57 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				HC->SetMaterial(0, HM);
 				HC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				HC->SetCastShadow(false);
-				const float Ang = ((float)hi / 8.f * 2.f - 1.f) * 1.35f;
-				const float Dist = HoleLen + 260.f + (hi % 3) * 110.f;
+				const float Ang = ((float)hi / 11.f * 2.f - 1.f) * 1.45f;
+				const int32 Layer = hi % 3;
+				const float Dist = HoleLen + 110.f + Layer * 78.f;
 				const FVector2D HP = Tee2D + (Fwd * FMath::Cos(Ang) + Right * FMath::Sin(Ang)) * Dist;
-				const float HRadXY = 140.f + (hi % 3) * 55.f;
-				const float HRadZ  = 65.f + (hi % 3) * 32.f;
-				HC->SetWorldLocation(Hq::ToUnreal(HP.X, Hole.Pin.Y - 22.f, HP.Y));
+				const float HRadXY = 148.f + Layer * 58.f;
+				const float HRadZ  = 118.f + Layer * 48.f;
+				HC->SetWorldLocation(Hq::ToUnreal(HP.X, Hole.Pin.Y - 28.f, HP.Y));
 				HC->SetWorldScale3D(FVector(HRadXY, HRadXY, HRadZ));
 				HC->RegisterComponent();
 				HoleParts.Add(HC);
 			}
+			// Abundant 3D pastel storybook wildflower clusters scattered across the rough!
+			const FColor FlwCols[5] = { FColor(255, 118, 178), FColor(255, 224, 68), FColor(255, 248, 238), FColor(178, 134, 255), FColor(255, 152, 82) };
+			TArray<UInstancedStaticMeshComponent*> FlwISMs;
+			for (int32 ci = 0; ci < 5; ++ci)
+			{
+				UMaterialInstanceDynamic* FM = UMaterialInstanceDynamic::Create(BaseM, Owner);
+				FM->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(FlwCols[ci]));
+				UInstancedStaticMeshComponent* FC = NewObject<UInstancedStaticMeshComponent>(Owner);
+				FC->SetupAttachment(Owner->GetRootComponent());
+				FC->SetMobility(EComponentMobility::Static);
+				FC->SetStaticMesh(SphM);
+				FC->SetMaterial(0, FM);
+				FC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				FC->SetCastShadow(false);
+				FC->RegisterComponent();
+				HoleParts.Add(FC);
+				FlwISMs.Add(FC);
+			}
+			FRandomStream FDice(Hole.Number * 4517 + 19);
+			TArray<TArray<FTransform>> FlwXfs; FlwXfs.SetNum(5);
+			for (int32 k = 0; k < 280; ++k)
+			{
+				const float FwdM = FDice.FRandRange(10.f, FMath::Max(160.f, HoleLen * 1.05f));
+				const float SideS = (k % 2 == 0) ? -1.f : 1.f;
+				const float LatM = SideS * FDice.FRandRange(12.f, 52.f);
+				const FVector2D FP = Tee2D + Fwd * FwdM + Right * LatM;
+				if (!Hole.IsClearOfPlayable(FP.X, FP.Y, 4.5f)) continue;
+				const float FY = Hole.HeightAt(FP.X, FP.Y);
+				if (FY < Hole.WaterLevel + 0.35f) continue;
+				const int32 Ci = k % 5;
+				const int32 Blossoms = 4 + (k % 4);
+				for (int32 b = 0; b < Blossoms; ++b)
+				{
+					const float Ox = FDice.FRandRange(-1.4f, 1.4f), Oz = FDice.FRandRange(-1.4f, 1.4f);
+					const float BY = Hole.HeightAt(FP.X + Ox, FP.Y + Oz);
+					const float Sc = FDice.FRandRange(0.28f, 0.56f);
+					FlwXfs[Ci].Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(FP.X + Ox, BY + Sc * 0.35f, FP.Y + Oz), FVector(Sc, Sc, Sc * 0.65f)));
+				}
+			}
+			for (int32 ci = 0; ci < 5; ++ci) if (FlwXfs[ci].Num() > 0) FlwISMs[ci]->AddInstances(FlwXfs[ci], false, true, false);
 		}
 	}
 	if (PeakMeshes.Num() > 0 && !Hole.bBlock && !Hole.bCartoon)

@@ -1428,9 +1428,12 @@ namespace HqCourseArch
 		static const TCHAR* HeatherSK = TEXT("/Game/Megaplant_Library/Plant_Heather/Plant_Heather_01/Plant_Heather_01_A.Plant_Heather_01_A");
 
 		HqCourseArchDetail::SpawnFoliage(Ctx, Ctx.LipGrass, nullptr, TEXT("/Game/SW/M_Grass.M_Grass"), 16000);
-		HqCourseArchDetail::SpawnFoliage(Ctx, Ctx.Reeds, ReedSK, TEXT("/Game/SW/M_Reed.M_Reed"), 24000);
-		HqCourseArchDetail::SpawnFoliage(Ctx, Ctx.Sedge, nullptr, TEXT("/Game/SW/M_Grass.M_Grass"), 18000);
-		HqCourseArchDetail::SpawnFoliage(Ctx, Ctx.BankBracken, FernSK, TEXT("/Game/SW/M_Grass.M_Grass"), 18000);
+		if (!Hole.bBlock && !Hole.bCartoon)
+		{
+			HqCourseArchDetail::SpawnFoliage(Ctx, Ctx.Reeds, ReedSK, TEXT("/Game/SW/M_Reed.M_Reed"), 24000);
+			HqCourseArchDetail::SpawnFoliage(Ctx, Ctx.Sedge, nullptr, TEXT("/Game/SW/M_Grass.M_Grass"), 18000);
+			HqCourseArchDetail::SpawnFoliage(Ctx, Ctx.BankBracken, FernSK, TEXT("/Game/SW/M_Grass.M_Grass"), 18000);
+		}
 		HqCourseArchDetail::SpawnFoliage(Ctx, Ctx.BankHeather, HeatherSK, TEXT("/Game/SW/M_Grass.M_Grass"), 18000);
 		HqCourseArchDetail::SpawnFoliage(Ctx, Ctx.UnderBracken, FernSK, TEXT("/Game/SW/M_Grass.M_Grass"), 18000);
 		HqCourseArchDetail::SpawnFoliage(Ctx, Ctx.UnderHeather, HeatherSK, TEXT("/Game/SW/M_Grass.M_Grass"), 18000);

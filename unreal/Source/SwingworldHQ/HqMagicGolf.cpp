@@ -685,8 +685,10 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		{
 			// Pass 6: Asymmetric organic botanical drifts with generous negative space (no repetitive purple blob rows!)
 			const float Side = (Fi % 3 == 0) ? -1.f : 1.f;
-			const float Along = (Fi < 8) ? FR.FRandRange(8.5f, 26.f) : FR.FRandRange(34.f, 78.f);
-			const float Lat = Side * ((Fi < 8) ? FR.FRandRange(9.5f, 16.5f) : FR.FRandRange(18.f, 30.f));
+			const float Along = (Fi < 8) ? FR.FRandRange(12.f, 28.f) : FR.FRandRange(34.f, 78.f);
+			const float Lat = Side * ((Fi < 8) ? FR.FRandRange(12.f, 19.f) : FR.FRandRange(18.f, 30.f));
+			const FVector2D FP2D = Tee2D + Fwd * Along + Right * Lat;
+			if (!Hole.IsClearOfPlayable(FP2D.X, FP2D.Y, 6.0f)) continue;
 			const FVector FP = At(Along, Lat, -0.08f);
 			if (bBlock)
 			{

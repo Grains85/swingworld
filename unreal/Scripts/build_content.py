@@ -301,14 +301,14 @@ if (isCartoon > 0.01)
     float3 cFairB = lerp(float3(0.132, 0.365, 0.072), float3(0.158, 0.325, 0.062), Autumn);
     float3 cFairC = lerp(cFairA, cFairB, stripeC * 0.78 + brush * 0.22);
     float3 cGreenC = lerp(float3(0.088, 0.315, 0.070), float3(0.145, 0.395, 0.088), stripeC * 0.55 + brush * 0.25);
-    float3 cRoughC = lerp(float3(0.068, 0.295, 0.058), float3(0.135, 0.275, 0.052), Autumn);
-    cRoughC = lerp(cRoughC, float3(0.118, 0.385, 0.074), brush * 0.60 + fineBrush * 0.25);
-    float flwDot = smoothstep(0.76, 0.92, sin(xz.x * 1.8 + wander * 5.5) * cos(xz.y * 2.0 - wander * 4.8));
-    float3 flwCol = lerp(float3(0.92, 0.38, 0.66), float3(0.98, 0.82, 0.18), smoothstep(0.25, 0.75, fineBrush));
-    cRoughC = lerp(cRoughC, flwCol, flwDot * 0.55 * (1.0 - wSemi));
-    float3 cWoodC = lerp(float3(0.044, 0.138, 0.042), float3(0.36, 0.14, 0.040), Autumn) * lerp(0.85, 1.18, brush);
-    float3 cSandC = float3(0.46, 0.37, 0.22) * lerp(0.90, 1.08, fineBrush) * lerp(0.94, 1.06, rake);
-    float3 cSandWallC = float3(0.42, 0.31, 0.17) * lerp(0.90, 1.08, fineBrush);
+    float3 cRoughC = lerp(float3(0.105, 0.435, 0.082), float3(0.165, 0.355, 0.068), Autumn);
+    cRoughC = lerp(cRoughC, float3(0.168, 0.535, 0.098), brush * 0.60 + fineBrush * 0.30);
+    float flwDot = smoothstep(0.66, 0.88, sin(xz.x * 1.45 + wander * 4.5) * cos(xz.y * 1.55 - wander * 4.2));
+    float3 flwCol = lerp(float3(0.98, 0.44, 0.74), float3(1.00, 0.88, 0.22), smoothstep(0.25, 0.75, fineBrush));
+    cRoughC = lerp(cRoughC, flwCol, flwDot * 0.72 * (1.0 - wSemi));
+    float3 cWoodC = lerp(float3(0.090, 0.385, 0.072), float3(0.44, 0.22, 0.055), Autumn) * lerp(0.92, 1.14, brush);
+    float3 cSandC = float3(0.62, 0.52, 0.31) * lerp(0.95, 1.05, fineBrush);
+    float3 cSandWallC = float3(0.54, 0.43, 0.24) * lerp(0.95, 1.05, fineBrush);
     float3 cPathC = float3(0.38, 0.35, 0.31) * lerp(0.90, 1.08, brush);
     float3 cCliffC = lerp(float3(0.14, 0.17, 0.16), float3(0.24, 0.28, 0.22), strata * 0.7 + fineBrush * 0.3);
     float3 cc = cRoughC;
@@ -316,7 +316,7 @@ if (isCartoon > 0.01)
     cc = lerp(cc, lerp(cRoughC, cFairC, 0.55), wSemi);
     cc = lerp(cc, cFairC, max(wFair, wTee));
     cc = lerp(cc, cGreenC, wGreen);
-    cc = lerp(cc, cRoughC * 0.88, wLip * 0.35);
+    cc = lerp(cc, cRoughC * 0.96, wLip * 0.12);
     cc = lerp(cc, lerp(cSandC, cSandWallC, wSandInnerWall * 0.86), wSand);
     cc = lerp(cc, cPathC, wPath);
     cc = lerp(cc, cCliffC, cliffMask * 0.92);
@@ -382,7 +382,7 @@ if (isCartoon > 0.01)
     float3 swWallCol = float3(0.25, 0.195, 0.128) * lerp(0.90, 1.08, swTuft);
     float swSoftEdge = smoothstep(0.985, 1.006, bunker + (swTuft - 0.5) * 0.028);
     c = lerp(c, lerp(swSandCol, swWallCol, saturate(wSandInnerWall) * 0.32), (1.0 - swSoftEdge) * swReal);
-    c = lerp(c, c * 0.92, saturate(wLip) * 0.38 * swReal);
+    c = lerp(c, c * 0.84, saturate(wLip) * 0.52 * swReal);
     #undef SW_N
 }
 return c;
@@ -761,8 +761,26 @@ float3 fanRefl = float3(0.22, 0.48, 0.68);
 float3 fanCol = lerp(fanDeep, fanEmerald, smoothstep(0.25, 0.75, patchN * 0.65 + swell * 0.35));
 fanCol += float3(0.025, 0.165, 0.145) * caustic * (0.25 + 0.75 * ndv);
 fanCol = lerp(fanCol, fanRefl, saturate(fresnel * 0.62));
+// Coastal ~3.0: Block pixelated voxel azure water (crisp 1.5m voxel cells, sparkling blue, no dark mirror!)
+float isBlockWater = smoothstep(2.5, 3.2, Coastal) * (1.0 - smoothstep(3.5, 4.0, Coastal));
+float2 vCell = floor(p / 1.45);
+float vHash = frac(sin(dot(vCell, float2(127.1, 311.7))) * 43758.5453);
+float vWave = 0.5 + 0.5 * sin(vCell.x * 0.55 + vCell.y * 0.42 + Time * 1.4);
+float3 blkCol = lerp(float3(0.055, 0.34, 0.72), float3(0.14, 0.56, 0.88), vHash * 0.55 + vWave * 0.45);
+blkCol += float3(0.12, 0.22, 0.28) * step(0.84, vHash * 0.6 + vWave * 0.4);
+
+// Coastal ~4.0: Tecknat storybook illustrated turquoise water (bright inviting Kids-card palette!)
+float isCartWater = smoothstep(3.5, 4.2, Coastal);
+float cBand = 0.5 + 0.5 * sin(p.x * 0.35 + p.y * 0.28 + sin(p.y * 0.18) * 2.2 + Time * 0.9);
+float cSpark = smoothstep(0.82, 0.95, 0.5 + 0.5 * sin(p.x * 1.2 - p.y * 0.9 + Time * 1.3));
+float3 cartCol = lerp(float3(0.075, 0.52, 0.78), float3(0.20, 0.74, 0.90), smoothstep(0.2, 0.8, cBand));
+cartCol = lerp(cartCol, float3(0.74, 0.94, 0.98), cSpark * 0.35);
+
 #undef SW_WN
-return lerp(baseWater, fanCol, isFantasyWater);
+float3 outW = lerp(baseWater, fanCol, isFantasyWater);
+outW = lerp(outW, blkCol, isBlockWater);
+outW = lerp(outW, cartCol, isCartWater);
+return outW;
 """
 
 OCEAN_FOAM_CODE = """
@@ -812,8 +830,8 @@ def water(tex):
         "Coastal": (coastal, ""),
         "Autumn": (autumn, ""),
     }, 3, -180)
-    rough = code(m, "float isOcean = saturate(Coastal) * (1.0 - step(1.5, Coastal)); return lerp(0.020, 0.28, isOcean);", {"Coastal": (coastal, "")}, 1, 20)
-    spec = code(m, "float isOcean = saturate(Coastal) * (1.0 - step(1.5, Coastal)); return lerp(0.72, 0.08, isOcean);", {"Coastal": (coastal, "")}, 1, 90)
+    rough = code(m, "float isOcean = saturate(Coastal) * (1.0 - step(1.5, Coastal)); float isStyl = step(2.5, Coastal); return lerp(lerp(0.020, 0.28, isOcean), 0.30, isStyl);", {"Coastal": (coastal, "")}, 1, 20)
+    spec = code(m, "float isOcean = saturate(Coastal) * (1.0 - step(1.5, Coastal)); float isStyl = step(2.5, Coastal); return lerp(lerp(0.72, 0.08, isOcean), 0.14, isStyl);", {"Coastal": (coastal, "")}, 1, 90)
     plug(spec, P.MP_SPECULAR)
     plug(col, P.MP_BASE_COLOR)
     number(m, 0.06, P.MP_METALLIC, -40)
