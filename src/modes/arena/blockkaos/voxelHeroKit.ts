@@ -196,8 +196,8 @@ export function buildSunlitMeadow025(
     const fwCol = stripe === 0 ? 0x82eb52 : 0x3da830;
     const x0 = Math.max(xMin, centerX - halfW);
     const x1 = Math.min(xMax, centerX + halfW);
-    const gy = Math.round(groundAt(centerX, z)) + 0.54;
-    vol.fillWorldBox(x0, gy - 0.12, z, x1, gy + 0.24, z + 0.5, fwCol, CHUNK_MAT_OPAQUE, 2);
+    const gy = Math.round(groundAt(centerX, z)) + 0.62;
+    vol.fillWorldBox(x0, gy - 0.15, z, x1, gy + 0.22, z + 0.5, fwCol, CHUNK_MAT_OPAQUE, 2);
   }
   // 2. RICH NATURAL MEADOW FRAMING BOTH SIDES: tall layered grass clusters, rounded shrubs & grouped wildflower beds!
   const flowerBeds = [0xffe042, 0xffffff, 0xff627e, 0x70c6ff, 0xffa838];
