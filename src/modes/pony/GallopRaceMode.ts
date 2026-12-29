@@ -1,9 +1,8 @@
 import * as THREE from "three";
 import { L, t } from "../../i18n/index";
-import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
-import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
-import { buildFlowerPlanterBox, buildSpectatorStand, buildWildflowerMeadow, createPastureGroundMaterial } from "./ponyScenery";
-import { buildSwedishCountryside } from "./swedishCountryside";
+import { AaaFxSystem } from "../shared/aaaVisuals";
+import { applyCosyAtmosphere, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
+import { buildFlowerPlanterBox, buildWildflowerMeadow } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -50,10 +49,7 @@ export class GallopRaceMode implements GameMode {
   readonly id = "galopplopp" as const;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 700);
-  private readonly aaa = createAaaSceneHandle(this.scene, "countryside-golden");
-  private atmosphere: AtmosphereHandle | null = null;
   private readonly fx = new AaaFxSystem(90);
-  private countryside: CountrysideHandle | null = null;
 
   private readonly assets: HorseAssets;
   private readonly audio: GameAudio;
@@ -86,11 +82,33 @@ export class GallopRaceMode implements GameMode {
     this.audio = audio;
     this.ctx = ctx;
     this.buildTrack();
+    // Shared cosy horse look from Horse Forest Walk: woodland frame, bushes, flower clumps and animals.
+    {
+      const wood = buildCosyWoodland({
+        seed: 165,
+        minX: -150,
+        maxX: 150,
+        minZ: -220,
+        maxZ: 60,
+        spacing: 6.4,
+        keepOut: (x, z) => (x > -17 && x < 17 && z > -140 && z < 24),
+        animals: [{ kind: "rabbit", x: -19, z: -8, faceYaw: 1.1 }, { kind: "deer", x: 24, z: -60, faceYaw: -1.7 }],
+      });
+      this.scene.add(wood.group);
+      this.scene.add(
+        scatterCosyDetails({
+          seed: 215,
+          count: 120,
+          area: { minX: -60, maxX: 60, minZ: -130, maxZ: 30 },
+          keepOut: (x, z) => (x > -17 && x < 17 && z > -140 && z < 24),
+        }),
+      );
+      applyCosyAtmosphere(this.scene, { fogNear: 80, fogFar: 280 });
+    }
   }
 
   private buildTrack(): void {
     this.scene.background = new THREE.Color(0x78c7f7);
-    this.scene.fog = new THREE.Fog(0xd6e6dc, 320, 980);
 
     this.scene.add(new THREE.HemisphereLight(0xf6fbff, 0x4f913d, 1.2));
     const sun = new THREE.DirectionalLight(0xfff1cf, 1.55);
@@ -106,36 +124,17 @@ export class GallopRaceMode implements GameMode {
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     this.scene.add(sun);
-    this.atmosphere = createAtmosphere(this.scene, "sunny-countryside", { radius: 460, horizonY: -12 });
-    this.countryside = buildCountrysideBackdrop({
-      includeTrees: false,
-      radius: 74,
-    });
-    this.scene.add(
-      buildSwedishCountryside({
-        centerX: 0,
-        centerZ: -55,
-        flatRect: { minX: -30, maxX: 30, minZ: -150, maxZ: 30 },
-        lake: { x: 78, z: -170, rx: 36, rz: 20, rot: 0.1 },
-        frameTrees: 10,
-        seed: 21,
-      }),
-    );
-    this.scene.add(this.countryside.group, this.fx.group);
+    this.scene.add(this.fx.group);
 
     // Wide photorealistic Scandinavian meadow
-    const meadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(520, 520),
-      createPastureGroundMaterial(50, 50),
-    );
-    meadow.rotation.x = -Math.PI / 2;
+    const meadow = buildCosyGround({ size: 520, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 3.2 } });
     meadow.position.set(0, 0, -55);
     meadow.receiveShadow = true;
     this.scene.add(meadow);
 
     // Four vivid alternating sunlit Swedish Derby racing turf lanes
-    const laneMatLight = createPastureGroundMaterial(0.8, 36, 0xbef87a);
-    const laneMatDark = createPastureGroundMaterial(0.8, 36, 0x86db54);
+    const laneMatLight = cosyStd(0x62d24a, 0.9);
+    const laneMatDark = cosyStd(0x45b83c, 0.9);
     for (let i = 0; i < 4; i++) {
       const lane = new THREE.Mesh(
         new THREE.PlaneGeometry(2.6, 150),
@@ -148,7 +147,7 @@ export class GallopRaceMode implements GameMode {
     }
 
     // White lane dividers + white side rails with bunting flags
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xfaf8f2, roughness: 0.55 });
+    const railMat = cosyStd(COSY.fenceRail, 0.82);
     const buntingColors = [0xff5964, 0xffd23f, 0x3bceac, 0x4ea8de, 0xf77fbe];
     for (const side of [-1, 1]) {
       const rx = side * 6.2;
@@ -190,9 +189,9 @@ export class GallopRaceMode implements GameMode {
     // Derby spectator grandstands + flower planter boxes lining both rails
     for (let i = 0; i < 3; i++) {
       const gz = -14 - i * 38;
-      const rightStand = buildSpectatorStand({ length: 13, seed: 41 + i * 5, facing: -1 });
+      const rightStand = buildCosyStandFromOpts({ length: 13, seed: 41 + i * 5, facing: -1 });
       rightStand.position.set(10.8, 0, gz);
-      const leftStand = buildSpectatorStand({ length: 13, seed: 61 + i * 5, facing: 1 });
+      const leftStand = buildCosyStandFromOpts({ length: 13, seed: 61 + i * 5, facing: 1 });
       leftStand.position.set(-10.8, 0, gz - 14);
       this.scene.add(rightStand, leftStand);
     }
@@ -459,7 +458,6 @@ export class GallopRaceMode implements GameMode {
   }
 
   update(dt: number): void {
-    this.countryside?.update(dt);
     this.fx.update(dt);
     this.clock += dt;
     for (const r of this.racers) r.actor.update(dt);
@@ -563,7 +561,7 @@ export class GallopRaceMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
-    this.aaa.ensure(renderer);
+    cosyRender(renderer, this.scene);
     renderer.render(this.scene, this.camera);
   }
 
@@ -573,13 +571,15 @@ export class GallopRaceMode implements GameMode {
   }
 
   dispose(): void {
-    this.atmosphere?.dispose();
-    this.atmosphere = null;
-    this.aaa.dispose();
     this.fx.dispose();
     this.clearSparks();
     for (const r of this.racers) r.actor.dispose();
     this.racers = [];
     disposeObject3D(this.scene);
   }
+}
+
+/** Cosy wooden stand using the old spectator-stand call shape. */
+function buildCosyStandFromOpts(opts: { length?: number; seed?: number; facing?: 1 | -1 } = {}): THREE.Group {
+  return buildCosyStand(Math.min(opts.length ?? 9, 9), opts.facing ?? -1);
 }
