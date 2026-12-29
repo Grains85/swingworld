@@ -784,7 +784,7 @@ function buildHeroStructures(vol: VoxelVolume): void {
   // Sunlit Emerald Falls v6 — broken mossy cliff terraces, cliff-ledge trees, organic rushing whitewater cascades!
   const wfX = -56; const wfZ = -168;
   const PAL_WARM_CLIFF = [0xb2a688, 0xa29678, 0xbfb395, 0x94896f] as const;
-  const PAL_MOSS = [0x68b83a, 0x7ecc44, 0x54a230, 0x8ed84a] as const;
+  const PAL_MOSS = [0x6d675c, 0x767066, 0x635e55, 0x7c766b] as const; // Story ch1: cliff ledges are dark rock, not grass shelves in front of the curtain
   // 1. Solid left backing shoulder (seals far-left sky notch) + sculpted receding mossy terraces (trimmed on right!)
   // Story ch1: cliff widened so the curtain can be 12-16 % of the arrival frame and still have a rock frame on both sides.
   vol.fillMasonryBox(wfX - 46, 0.0, wfZ - 22, wfX + 40, 22.0, wfZ - 4.5, PAL_WARM_CLIFF, 12);
@@ -808,7 +808,7 @@ function buildHeroStructures(vol: VoxelVolume): void {
     vol.fillMasonryBox(vx - 1.2, vyBot, vz - 0.6, vx + 1.2, vyTop, vz + 0.6, PAL_MOSS, 10);
   }
   // Ledge trees on the shoulders, clear of the water
-  for (const [tx, ty, tz, th] of [[-100, 24.5, -176, 10], [-96, 41.5, -179, 9], [-16, 18.2, -176, 9], [-12, 31.2, -179, 8]] as const) {
+  for (const [tx, ty, tz, th] of [[-104, 24.5, -178, 10], [-100, 41.5, -181, 9], [-8, 18.2, -178, 9], [-4, 31.2, -181, 8]] as const) {
     vol.fillWorldBox(tx - 0.6, ty, tz - 0.6, tx + 0.6, ty + th * 0.45, tz + 0.6, 0x6e4726, CHUNK_MAT_OPAQUE, 6);
     for (let layer = 0; layer < 4; layer++) {
       const rad = 3.2 - layer * 0.7;
@@ -1096,61 +1096,68 @@ function storyPeaks(): StoryPeak[] {
   return peaks;
 }
 
+type StoryPeakDef = { x: number; z: number; rx: number; rz: number; h: number; arms: number; phase: number; snow: number };
+const STORY_PEAK_DEFS: StoryPeakDef[] = [
+  // Back massif behind the village gate and the castle. Base width 100-140 m, base/height ~1.6-2.2.
+  { x: -100, z: -330, rx: 64, rz: 56, h: 92, arms: 4, phase: 0.4, snow: 0.76 },
+  { x: -8, z: -338, rx: 58, rz: 52, h: 68, arms: 5, phase: 1.7, snow: 0.82 },
+  { x: 86, z: -326, rx: 64, rz: 56, h: 98, arms: 4, phase: 2.6, snow: 0.76 },
+  { x: -150, z: -300, rx: 58, rz: 52, h: 88, arms: 3, phase: 0.9, snow: 0.78 },
+  { x: 140, z: -300, rx: 58, rz: 52, h: 94, arms: 4, phase: 3.4, snow: 0.78 },
+  // Side massifs, left and right of the castle views.
+  { x: -185, z: -230, rx: 62, rz: 56, h: 84, arms: 4, phase: 1.2, snow: 0.78 },
+  { x: 168, z: -190, rx: 60, rz: 54, h: 90, arms: 3, phase: 2.1, snow: 0.78 },
+];
+
 function storyPeakMassHeight(wx: number, wz: number): number {
-  // Triangular stepped peaks: height falls from the summit toward a wide base, with offset shoulder lobes.
   let best = 0;
-  for (const pk of storyPeaks()) {
-    const m0 = pk.masses[0];
-    const summit = pk.masses[Math.min(4, pk.masses.length - 1)];
-    const dx = (wx - summit.x) / Math.max(8, m0.rx);
-    const dz = (wz - summit.z) / Math.max(8, m0.rz);
-    const d = Math.hypot(dx, dz);
-    if (d < 1.15) {
-      const t = Math.max(0, 1 - d / 1.05);
-      const ridge = 0.86 + 0.14 * Math.cos(Math.atan2(dz, dx) * 3 + m0.x * 0.01);
-      best = Math.max(best, 16 + (summit.top - 16) * Math.pow(t, 0.82) * ridge);
-    }
-    for (let i = 1; i < pk.masses.length; i++) {
-      const m = pk.masses[i];
-      if (m.rx > 12) continue; // shoulder lobes only
-      const sx = (wx - m.x) / Math.max(4, m.rx * 2.2);
-      const sz = (wz - m.z) / Math.max(4, m.rz * 2.2);
-      const sd = Math.hypot(sx, sz);
-      if (sd < 1) best = Math.max(best, m.top * (1 - sd * 0.35));
-    }
+  for (const pk of STORY_PEAK_DEFS) {
+    const warpX = (noise2D(wx / 45, wz / 45, 1601) - 0.5) * 2 * 0.18;
+    const warpZ = (noise2D(wx / 45 + 7.3, wz / 45 - 2.1, 1602) - 0.5) * 2 * 0.18;
+    const dx = (wx - pk.x) / pk.rx + warpX;
+    const dz = (wz - pk.z) / pk.rz + warpZ;
+    let d = Math.hypot(dx, dz);
+    const ang = Math.atan2(dz, dx);
+    const arm = Math.pow(Math.max(0, Math.cos(pk.arms * (ang - pk.phase))), 3);
+    d -= 0.25 * arm;
+    const t = Math.max(0, 1 - d);
+    if (t <= 0) continue;
+    best = Math.max(best, pk.h * Math.pow(t, 1.15));
   }
   return best;
 }
 
 function storySnowAt(wx: number, wz: number, h: number): boolean {
-  for (const pk of storyPeaks()) {
-    const jag = noise2D(wx * 0.16, wz * 0.16, 1201) * 5 + noise2D(wx * 0.05, wz * 0.05, 1202) * 3;
-    if (h < pk.snowLine + jag - 3) continue;
-    for (const m of pk.masses) {
-      if (Math.abs(wx - m.x) < m.rx * 1.3 && Math.abs(wz - m.z) < m.rz * 1.3 && h <= m.top + 1.5 && m.top > pk.snowLine - 6) return true;
-    }
+  // Top 20-25 % of the local peak, ragged lower edge.
+  let peakH = 0;
+  for (const pk of STORY_PEAK_DEFS) {
+    const d = Math.hypot((wx - pk.x) / pk.rx, (wz - pk.z) / pk.rz);
+    if (d < 1.2) peakH = Math.max(peakH, pk.h);
   }
-  return false;
+  if (peakH < 40) return false;
+  const frac = 0.75 + noise2D(wx * 0.07, wz * 0.07, 1201) * 0.05;
+  return h >= peakH * frac;
 }
 
 function storyMountainHeight(wx: number, wz: number, step: number): number {
   void step;
   const g = region1GroundY(wx, wz);
   const mass = storyPeakMassHeight(wx, wz);
-  // green hills: broad irregular shelves 2-4 m apart instead of one-voxel contour stairs
-  const hillShelf = 2 + Math.floor(noise2D(wx * 0.018, wz * 0.018, 1451) * 3);
-  const lowland = g > 6 ? 6 + Math.floor((Math.min(g, 26) - 6) / hillShelf) * hillShelf : g;
-  let h = Math.max(lowland, mass);
-  if (mass > lowland) {
-    const edge = storyPeakMassHeight(wx + 2, wz) < mass || storyPeakMassHeight(wx - 2, wz) < mass || storyPeakMassHeight(wx, wz + 2) < mass || storyPeakMassHeight(wx, wz - 2) < mass;
-    const n = noise2D(wx * 0.35, wz * 0.35, 1301);
-    if (edge && n > 0.45) h -= 1 + Math.floor(n * 3);
-    else if (!edge && n > 0.8) h -= 1;
-  } else if (g > 26) {
-    const shelf = 3 + Math.floor(noise2D(wx * 0.012, wz * 0.012, 1401) * 3);
-    // compress the old tall smooth slopes into low broken foothills so the new peaks form the skyline
+  // Irregular ledges: step height 3-7 m chosen per 10-16 m noise cell, so one step never rings the mountain.
+  const cell = 10 + noise2D(wx * 0.012, wz * 0.012, 1711) * 6;
+  const stepH = 3 + Math.floor(noise2D(Math.floor(wx / cell) * 1.7, Math.floor(wz / cell) * 1.7, 1712) * 5);
+  if (mass > 8) {
+    const q = Math.floor(mass / stepH) * stepH;
+    return Math.round(Math.max(q, Math.min(mass, g)));
+  }
+  // Green side hills: 1 m steps that follow the contour, broken by noise so they do not run as parallel rows.
+  const hillShelf = 1;
+  const wobble = (noise2D(wx * 0.045, wz * 0.045, 1451) - 0.5) * 1.6;
+  const lowland = g > 6 ? 6 + Math.floor((Math.min(g, 26) - 6 + wobble) / hillShelf) * hillShelf : g;
+  let h = lowland;
+  if (g > 26) {
     const compressed = 26 + (g - 26) * 0.28;
-    h = 26 + Math.floor((compressed - 26) / shelf) * shelf;
+    h = 26 + Math.floor((compressed - 26 + wobble) / hillShelf) * hillShelf;
   }
   return Math.round(h);
 }
@@ -1166,6 +1173,7 @@ function buildStoryMountainLedges(): VoxelChunkData[] {
         const ly = storyMountainHeight(lx, lz, 1);
         if (ly < 20 || storySnowAt(lx, lz, ly)) continue;
         const w = 2 + Math.floor(hash3i(lx, 3, lz, 1502) * 3);
+        if (ly > 28) continue;
         vol.fillMasonryBox(lx - w, ly, lz - w, lx + w, ly + 1, lz + w, [0x4f9a45, 0x5aa84c, 0x468c3e], 8);
         if (hash3i(lx, 5, lz, 1503) > 0.4) {
           vol.fillWorldBox(lx - 0.5, ly + 1, lz - 0.5, lx + 0.5, ly + 3, lz + 0.5, 0x6b4626, CHUNK_MAT_OPAQUE, 6);
