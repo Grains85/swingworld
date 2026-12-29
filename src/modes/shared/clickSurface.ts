@@ -615,9 +615,12 @@ export function prepareClickScene(scene: THREE.Object3D): void {
   if (!c.prepared) prepare(c);
 }
 
-/** Proxy picking objects for the horses and ponies, cached with the scene. */
+/** Visible horse surfaces for direct pointer picking. */
 export function cachedAnimals(scene: THREE.Object3D, ball: { x: number; z: number }): THREE.Object3D[] {
-  return sceneCache(scene, ball).animals;
+  // Test the actual animated silhouette for the pointer. The coarser bone
+  // volumes used in the repeated visibility search can span empty space
+  // between legs or beside a moving ear and steal a click on the ground.
+  return sceneCache(scene, ball).horseMeshes.filter(solidSurface);
 }
 
 type Scenery = {
