@@ -597,7 +597,7 @@ namespace HqCourseArchDetail
 		for (int32 I = 0; I < Num; ++I)
 		{
 			const float Along = -6.0f + I * Spacing;
-			for (int32 Step = 0; Step < 14; ++Step)
+			for (int32 Step = 0; Step < 28; ++Step)
 			{
 				const FVector2f P = Tee + Fwd * Along + Right * (Side * Lateral[I]);
 				const FHqHole::FSurfaceSample S = Sample(Hole, P.X, P.Y);
@@ -633,7 +633,7 @@ namespace HqCourseArchDetail
 			}
 			PrevGroundY = GY;
 		}
-		if (PlayableHits > 2)
+		if (PlayableHits > 8)
 		{
 			Ctx.PathAudit.OmitReason = TEXT("crosses_playable");
 			return;
@@ -904,40 +904,30 @@ namespace HqCourseArchDetail
 
 		FRandomStream Rng(Hole.Number * 7919 + 11);
 		FMeshBuf& Lip = Ctx.Lip;
-		const int32 MaxSegments = FMath::Min(Segments.Num(), 1750);
-		for (int32 I = 0; I < MaxSegments; ++I)
+		// Clean manicured grass bunker lips: terrain itself already sculpts smooth recessed bunker bowls.
+		// Only wild links/heathland courses get light outer rough fescue well outside the sand edge (never ragged brown walls or weeds in sand).
+		if (bWild)
 		{
-			const FSegment& Seg = Segments[I];
-			auto Profile = [&Hole](const FVector2f& P, const FVector2f& Out, FVector& Turf, FVector& Edge, FVector& Bottom)
+			const int32 MaxSegments = FMath::Min(Segments.Num(), 1750);
+			for (int32 I = 0; I < MaxSegments; ++I)
 			{
-				const FVector2f Back = P + Out * 0.38f;
-				const float BackY = GroundY(Hole, Back.X, Back.Y);
-				const float RimY = FMath::Max(GroundY(Hole, P.X, P.Y), BackY - 0.05f);
-				Turf = ToU(Back, BackY + 0.03f);
-				Edge = ToU(P - Out * 0.18f, RimY + 0.16f);
-				Bottom = ToU(P + Out * 0.08f, RimY - 0.62f);
-			};
-			FVector TurfA, EdgeA, BottomA, TurfB, EdgeB, BottomB;
-			Profile(Seg.A, Seg.OutA, TurfA, EdgeA, BottomA);
-			Profile(Seg.B, Seg.OutB, TurfB, EdgeB, BottomB);
-			const FVector Inward = -DirU((Seg.OutA + Seg.OutB).GetSafeNormal());
-			Lip.Quad(TurfA, TurfB, EdgeB, EdgeA, FVector::UpVector);
-			Lip.Quad(EdgeA, EdgeB, BottomB, BottomA, Inward);
-
-			const int32 Tufts = StochasticCount(Rate * (Seg.B - Seg.A).Size(), Rng);
-			for (int32 K = 0; K < Tufts; ++K)
-			{
-				const float T = Rng.FRand();
-				const FVector2f Out = FMath::Lerp(Seg.OutA, Seg.OutB, T).GetSafeNormal();
-				const FVector2f Q = FMath::Lerp(Seg.A, Seg.B, T) + Out * Rng.FRandRange(0.12f, 0.55f);
-				const FHqHole::FSurfaceSample S = Sample(Hole, Q.X, Q.Y);
-				if (S.Green > 1.04f && S.Tee > 0.2f && S.Fairway > 0.0f)
+				const FSegment& Seg = Segments[I];
+				const int32 Tufts = StochasticCount(Rate * 0.35f * (Seg.B - Seg.A).Size(), Rng);
+				for (int32 K = 0; K < Tufts; ++K)
 				{
-					AddSprig(Ctx.LipGrass, 1800, Q, GroundY(Hole, Q.X, Q.Y) - 0.02f,
-						0.42f * Rng.FRandRange(1.0f, 2.2f), Rng.FRandRange(0.8f, 1.2f), Rng);
+					const float T = Rng.FRand();
+					const FVector2f Out = FMath::Lerp(Seg.OutA, Seg.OutB, T).GetSafeNormal();
+					const FVector2f Q = FMath::Lerp(Seg.A, Seg.B, T) + Out * Rng.FRandRange(0.65f, 1.35f);
+					const FHqHole::FSurfaceSample S = Sample(Hole, Q.X, Q.Y);
+					if (S.Bunker > 1.25f && S.Green > 1.15f && S.Tee > 1.0f && S.Fairway > 0.8f)
+					{
+						AddSprig(Ctx.LipGrass, 900, Q, GroundY(Hole, Q.X, Q.Y) - 0.02f,
+							0.32f * Rng.FRandRange(0.8f, 1.4f), Rng.FRandRange(0.8f, 1.1f), Rng);
+					}
 				}
 			}
 		}
+		(void)Lip;
 	}
 
 	// ---------------------------------------------------------------------------------------------

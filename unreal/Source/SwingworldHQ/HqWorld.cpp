@@ -135,10 +135,12 @@ void AHqWorld::BeginPlay()
 
 	USkyAtmosphereComponent* Air = nullptr;
 	Add(Air);
-	Air->RayleighScatteringScale = 0.034f;
-	Air->MieScatteringScale = 0.0044f;
-	Air->MieAnisotropy = 0.82f;
-	Air->AerialPespectiveViewDistanceScale = 0.42f;
+	Air->RayleighScattering = FLinearColor(0.105f, 0.335f, 0.960f, 1.f);
+	Air->RayleighScatteringScale = 0.046f;
+	Air->MieScatteringScale = 0.0016f;
+	Air->MieAnisotropy = 0.78f;
+	Air->MultiScatteringFactor = 1.18f;
+	Air->AerialPespectiveViewDistanceScale = 0.38f;
 	Air->RegisterComponent();
 	SkyAtmo = Air;
 
@@ -179,11 +181,11 @@ void AHqWorld::BeginPlay()
 
 	UExponentialHeightFogComponent* Fog = nullptr;
 	Add(Fog);
-	Fog->FogDensity = 0.00066f;
-	Fog->FogHeightFalloff = 0.14f;
-	Fog->StartDistance = 16500.f;
-	Fog->FogMaxOpacity = 0.21f;
-	Fog->FogInscatteringLuminance = FLinearColor(0.42f, 0.54f, 0.74f, 1.f);
+	Fog->FogDensity = 0.00036f;
+	Fog->FogHeightFalloff = 0.16f;
+	Fog->StartDistance = 18000.f;
+	Fog->FogMaxOpacity = 0.18f;
+	Fog->FogInscatteringLuminance = FLinearColor(0.48f, 0.72f, 0.98f, 1.f);
 	Fog->DirectionalInscatteringExponent = 4.0f;
 	Fog->DirectionalInscatteringStartDistance = 18000.f;
 	Fog->DirectionalInscatteringLuminance = FLinearColor(0.95f, 0.70f, 0.42f, 1.f);
@@ -381,6 +383,15 @@ void AHqWorld::Hear(const FString& Text)
 	else if (Type == TEXT("hole"))
 	{
 		FetchHole(O->GetStringField(TEXT("key")));
+	}
+	else if (Type == TEXT("screenshot"))
+	{
+		const FString File = O->GetStringField(TEXT("file"));
+		if (!File.IsEmpty())
+		{
+			FScreenshotRequest::RequestScreenshot(File, false, false);
+			UE_LOG(LogHq, Display, TEXT("WS Screenshot requested: %s"), *File);
+		}
 	}
 	else if (Type == TEXT("frame"))
 	{
@@ -1051,12 +1062,11 @@ void AHqWorld::BuildHole()
 		const float AzBK = Hole.TeeHeading + 0.88f;
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzBK) * FMath::Cos(ElevRadBK), FMath::Sin(ElevRadBK), -FMath::Cos(AzBK) * FMath::Cos(ElevRadBK))).GetSafeNormal();
 	}
-	if (Hole.bAutumn && (bBlockCourse || Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath")))
 	{
-		// Warm golden autumn sunlight (46-47 deg realistic / 39-44 deg block: cinematic warmth with ZERO dark fairway shadows on projector!)
-		const float ElevRadA = FMath::DegreesToRadians(bBlockKingdom ? 39.0f : (bBlockCourse ? 44.0f : 46.5f));
-		const float AzA = Hole.TeeHeading + ((Hole.Number % 2 == 0) ? -0.78f : 0.78f);
-		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzA) * FMath::Cos(ElevRadA), FMath::Sin(ElevRadA), -FMath::Cos(AzA) * FMath::Cos(ElevRadA))).GetSafeNormal();
+		// Bright high midday sun (60 deg realistic / 55 deg block) across ALL courses & styles so shadows stay short and never darken tees or fairways!
+		const float ElevRadMid = FMath::DegreesToRadians(bBlockCourse ? 55.0f : 60.0f);
+		const float AzMid = Hole.TeeHeading + ((Hole.Number % 2 == 0) ? -0.52f : 0.52f);
+		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzMid) * FMath::Cos(ElevRadMid), FMath::Sin(ElevRadMid), -FMath::Cos(AzMid) * FMath::Cos(ElevRadMid))).GetSafeNormal();
 	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
 	// Pass 6: Keep Hole.Sun synced with actual midday SunDirUnreal so tee-box sun-ray shadow exclusions match real sun!
@@ -1338,21 +1348,23 @@ void AHqWorld::BuildHole()
 		else if (bHeath)       SunBaseTemp = Hole.bAutumn ? 5000.f : 5600.f;
 		else if (bAutumnRidge) SunBaseTemp = Hole.bAutumn ? 4900.f : 5900.f;
 	}
-	const float SunBaseInt = bSoftDay ? 10.8f : (bAfternoon ? 14.2f : 14.8f);
-	const float SkyBaseInt = bSoftDay ? 1.48f : (bAfternoon ? 1.02f : (Hole.bAutumn && bRealBenchmark ? 1.06f : 1.14f));
-	SunLight->Temperature = SunBaseTemp;
+	const float SunBaseInt = bSoftDay ? 9.8f : 11.4f;
+	const float SkyBaseInt = bSoftDay ? 2.15f : 1.95f;
+	SunLight->Temperature = FMath::Max(SunBaseTemp, 5650.f);
 	SunLight->SetIntensity(SunBaseInt);
+	SunLight->LightSourceAngle = 1.6f; // Softer midday shadow penumbra
 	if (SkyLight)
 	{
 		SkyLight->SetIntensity(SkyBaseInt);
+		SkyLight->IndirectLightingIntensity = 1.35f;
 		SkyLight->LowerHemisphereColor = Hole.bAutumn
-			? FLinearColor(0.095f, 0.072f, 0.044f, 1.f)
-			: (bCoastal ? FLinearColor(0.045f, 0.088f, 0.105f, 1.f) : (bHeath ? FLinearColor(0.068f, 0.062f, 0.085f, 1.f) : FLinearColor(0.056f, 0.084f, 0.052f, 1.f)));
+			? FLinearColor(0.18f, 0.15f, 0.10f, 1.f)
+			: (bCoastal ? FLinearColor(0.11f, 0.18f, 0.22f, 1.f) : FLinearColor(0.14f, 0.19f, 0.13f, 1.f));
 	}
 	if (PostProcess)
 	{
-		const float Sat = bRealBenchmark ? 1.08f : 1.18f;
-		PostProcess->Settings.AutoExposureBias = bSoftDay ? 0.32f : (bRealBenchmark ? 0.24f : 0.28f);
+		const float Sat = bRealBenchmark ? 1.12f : 1.18f;
+		PostProcess->Settings.AutoExposureBias = bSoftDay ? 0.16f : 0.08f;
 		PostProcess->Settings.ColorSaturation = FVector4(Sat, Sat, Sat, 1.f);
 		PostProcess->Settings.ColorContrast = FVector4(bRealBenchmark ? 1.08f : 1.10f, bRealBenchmark ? 1.08f : 1.10f, bRealBenchmark ? 1.08f : 1.10f, 1.f);
 		PostProcess->Settings.ColorGain = (bAfternoon || (Hole.bAutumn && bRealBenchmark))
@@ -3476,7 +3488,7 @@ void AHqWorld::BuildMarkers()
 			const float Bunker = Hole.SurfaceA[I + 2] / 100.f;
 			const float Tee = (Hole.SurfaceA[I + 3] - 128) / 10.f;
 			const float WaterB = Hole.SurfaceB[I + 1] / 100.f;
-			const bool bNearBunkerLip = (Bunker > 1.12f && Bunker < 1.62f && Fairway > 2.2f);
+			const bool bNearBunkerLip = false; // Keep bunker edges clean & manicured
 			const bool bRoughSlope = (Fairway > 5.5f && Fairway < 26.f && RockDice.FRand() < 0.35f);
 			if ((!bNearBunkerLip && !bRoughSlope) || Green < 1.32f || Tee < 5.0f || WaterB < 1.12f) continue;
 			const float X = Hole.MinX + U * Hole.Width;

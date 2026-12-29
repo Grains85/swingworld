@@ -248,70 +248,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// =========================================================================
 	// Keeping the valley floor and sightlines completely unobstructed from tee to green.
 
-	// =========================================================================
-	// 3. NATURAL ARCHED GRANITE STONE BRIDGE (Framed cleanly beside the lake!)
-	// =========================================================================
-	{
-		// Place along the right/left lake bank where it frames the mirror lake from Tee 1 without blocking play
-		FVector2D BridgeCenter = Tee2D + Fwd * FMath::Clamp(HoleLen * 0.24f, 88.f, 145.f) + Right * (HS * 26.f);
-		// Search near water shoreline for the most natural bridge crossing
-		bool bFoundWater = false;
-		for (float FwdTry = 65.f; FwdTry <= FMath::Min(HoleLen * 0.48f, 210.f) && !bFoundWater; FwdTry += 12.f)
-		{
-			for (float LatTry = 14.f; LatTry <= 46.f; LatTry += 6.f)
-			{
-				const FVector2D TryP = Tee2D + Fwd * FwdTry + Right * (HS * LatTry);
-				float Fw, Gr, Bk, Te, Wa;
-				if (SampleSurface(Hole, TryP.X, TryP.Y, Fw, Gr, Bk, Te, Wa) && Fw > 5.5f && Wa < 1.06f)
-				{
-					BridgeCenter = TryP;
-					bFoundWater = true;
-					break;
-				}
-			}
-		}
-
-		const float BaseY = FMath::Max(Hole.WaterLevel - 0.15f, Hole.HeightAt(BridgeCenter.X, BridgeCenter.Y) - 0.3f);
-		const float SpanM = 14.5f;
-		const float ArchRiseM = 3.2f;
-		const float DeckW = 3.2f;
-		const FVector2D SpanDir = (Right * 0.85f + Fwd * 0.52f).GetSafeNormal();
-		const FVector2D CrossDir(-SpanDir.Y, SpanDir.X);
-		const float BridgeYaw = FMath::RadiansToDegrees(FMath::Atan2(SpanDir.X, -SpanDir.Y));
-
-		FMeshBuf StoneBuf, TimberBuf;
-		constexpr int32 ArchSegs = 14;
-		for (int32 i = 0; i < ArchSegs; i++)
-		{
-			const float T0 = ((float)i / ArchSegs) * 2.f - 1.f;
-			const float T1 = ((float)(i + 1) / ArchSegs) * 2.f - 1.f;
-			const float Tm = 0.5f * (T0 + T1);
-			const float H0 = ArchRiseM * (1.f - T0 * T0);
-			const float H1 = ArchRiseM * (1.f - T1 * T1);
-			const float Hm = 0.5f * (H0 + H1);
-			const float SegLen = (SpanM / ArchSegs) * 100.f;
-			const float SlopePitch = FMath::RadiansToDegrees(FMath::Atan2(H1 - H0, SpanM / ArchSegs));
-			const FVector2D P = BridgeCenter + SpanDir * (Tm * SpanM * 0.5f);
-			// Arch voussoir ring
-			StoneBuf.AddBox(Hq::ToUnreal(P.X, BaseY + Hm + 0.35f, P.Y), FVector(SegLen * 0.56f, DeckW * 50.f, 38.f), FRotator(SlopePitch, BridgeYaw, 0.f));
-			// Low dressed granite parapet walls on both sides
-			for (const float Side : { -1.f, 1.f })
-			{
-				const FVector2D PP = P + CrossDir * (Side * (DeckW * 0.5f - 0.18f));
-				StoneBuf.AddBox(Hq::ToUnreal(PP.X, BaseY + Hm + 1.05f, PP.Y), FVector(SegLen * 0.55f, 22.f, 44.f), FRotator(SlopePitch, BridgeYaw, 0.f));
-			}
-			// Timber walkway deck plank
-			TimberBuf.AddBox(Hq::ToUnreal(P.X, BaseY + Hm + 0.76f, P.Y), FVector(SegLen * 0.48f, (DeckW - 0.45f) * 50.f, 8.f), FRotator(SlopePitch, BridgeYaw, 0.f));
-		}
-		// Solid stone abutments at both ends
-		for (const float End : { -1.f, 1.f })
-		{
-			const FVector2D EP = BridgeCenter + SpanDir * (End * (SpanM * 0.5f + 0.9f));
-			StoneBuf.AddBox(Hq::ToUnreal(EP.X, BaseY + 0.2f, EP.Y), FVector(135.f, DeckW * 56.f, 130.f), FRotator(0.f, BridgeYaw, 0.f));
-		}
-		StoneBuf.Flush(Owner, HoleParts, Hole.bBlock && MatVoxel ? MatVoxel : MatRock, true);
-		TimberBuf.Flush(Owner, HoleParts, Hole.bBlock && MatVoxel ? MatVoxel : MatDarkTimber, true);
-	}
+	// 3. Disconnected pond bridges removed; bridges only exist where the cart path crosses water bank-to-bank.
 
 	// =========================================================================
 	// 4. PHOTO-SCANNED SHORELINE & HILLSIDE BOULDERS (LandscapePackOne + Megascans)
@@ -442,8 +379,8 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				const FVector2D P = Tee2D + Fwd * FwdM + Right * LatM;
 				float Fw, Gr, Bk, Te, Wa;
 				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
-				const bool bBunkerLip = (Bk >= 0.96f && Bk <= 1.24f && Fw >= 0.5f && Gr >= 1.05f);
-				if (!bBunkerLip && (Fw < 2.2f || Te < 4.5f || Bk < 1.18f || Wa < 1.10f)) continue;
+				// Never spawn weeds on bunker rims; keep bunker lips clean & manicured
+				if (Fw < 2.2f || Te < 4.5f || Bk < 1.38f || Wa < 1.10f) continue;
 				const float Y = Hole.HeightAt(P.X, P.Y);
 				if (Y < Hole.WaterLevel + 0.18f) continue;
 				const float S = (Dice.FRandRange(0.62f, 1.35f) * 100.f) / MeshH;
@@ -513,35 +450,54 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	}
 
 	// =========================================================================
-	// 6. MOUNTAIN-LODGE TIMBER & GRANITE TEE MARKERS (Clean, low-profile!)
+	// 6. CLEAN COLOURED GOLF TEE MARKERS (Matches each tee's colour cleanly!)
 	// =========================================================================
 	{
-		FMeshBuf MarkerBase, MarkerCap;
-		auto EmitTeePair = [&](const FVector2D& Pos, float HeadingRad, float AheadM)
+		UMaterialInterface* BaseMarkerMat = LoadMat(TEXT("M_TeeMarker"));
+		UStaticMesh* SphereM = LoadSM(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+		auto EmitColouredPair = [&](const FVector2D& Pos, float HeadingRad, float AheadM, const FLinearColor& Col)
 		{
+			if (!SphereM || !BaseMarkerMat) return;
+			UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(BaseMarkerMat, Owner);
+			if (Mid)
+			{
+				Mid->SetVectorParameterValue(TEXT("Color"), Col);
+				Mid->SetVectorParameterValue(TEXT("Tint"), Col);
+				Mid->SetVectorParameterValue(TEXT("BaseColor"), Col);
+			}
 			const float TC = FMath::Cos(HeadingRad), TS = FMath::Sin(HeadingRad);
 			const float Cx = Pos.X + TS * AheadM;
 			const float Cz = Pos.Y - TC * AheadM;
 			const float BaseY = Hole.HeightAt(Pos.X, Pos.Y);
-			const float TYaw = -FMath::RadiansToDegrees(HeadingRad);
 			for (const float Side : { -2.05f, 2.05f })
 			{
 				const float X = Cx + TC * Side;
 				const float Z = Cz + TS * Side;
 				const float Y = Hole.HeightAt(X, Z);
 				if (Y <= Hole.WaterLevel || FMath::Abs(Y - BaseY) > 0.85f) continue;
-				// Slim, refined mountain-lodge dark-timber plinth + subtle bronze cap (16cm x 11cm)
-				MarkerBase.AddBox(Hq::ToUnreal(X, Y + 0.045f, Z), FVector(9.f, 11.f, 5.f), FRotator(0.f, TYaw, 0.f));
-				MarkerCap.AddBox(Hq::ToUnreal(X, Y + 0.105f, Z), FVector(7.5f, 9.5f, 2.2f), FRotator(0.f, TYaw, 0.f));
+				UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(Owner);
+				Comp->SetupAttachment(Owner->GetRootComponent());
+				Comp->SetMobility(EComponentMobility::Static);
+				Comp->SetStaticMesh(SphereM);
+				Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Comp->SetCastShadow(false);
+				Comp->SetWorldLocation(Hq::ToUnreal(X, Y + 0.085f, Z));
+				Comp->SetWorldScale3D(FVector(0.14f, 0.14f, 0.10f));
+				Comp->SetMaterial(0, Mid ? (UMaterialInterface*)Mid : BaseMarkerMat);
+				Comp->RegisterComponent();
+				HoleParts.Add(Comp);
 			}
 		};
-		EmitTeePair(Tee2D, Hole.TeeHeading, 0.f);
+		EmitColouredPair(Tee2D, Hole.TeeHeading, 0.f, FLinearColor(0.95f, 0.96f, 0.97f, 1.f));
 		for (const FHqTeeMarker& TM : Hole.Tees)
 		{
-			EmitTeePair(FVector2D(TM.Pos.X, TM.Pos.Z), TM.Heading, TM.Ahead);
+			FLinearColor C(0.95f, 0.80f, 0.08f, 1.f);
+			if (TM.Id.Equals(TEXT("white"), ESearchCase::IgnoreCase))       C = FLinearColor(0.95f, 0.96f, 0.97f, 1.f);
+			else if (TM.Id.Equals(TEXT("blue"), ESearchCase::IgnoreCase))  C = FLinearColor(0.08f, 0.36f, 0.92f, 1.f);
+			else if (TM.Id.Equals(TEXT("red"), ESearchCase::IgnoreCase))   C = FLinearColor(0.88f, 0.12f, 0.12f, 1.f);
+			else if (TM.Id.Equals(TEXT("orange"), ESearchCase::IgnoreCase))C = FLinearColor(0.96f, 0.45f, 0.05f, 1.f);
+			EmitColouredPair(FVector2D(TM.Pos.X, TM.Pos.Z), TM.Heading, TM.Ahead, C);
 		}
-		MarkerBase.Flush(Owner, HoleParts, MatDarkTimber ? MatDarkTimber : MatTimber, true);
-		MarkerCap.Flush(Owner, HoleParts, MatBronze ? MatBronze : MatRock, true);
 	}
 
 	// =========================================================================

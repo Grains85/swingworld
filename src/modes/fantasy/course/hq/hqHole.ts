@@ -194,7 +194,7 @@ function surfaceMaps(field: CourseField, o: HqHoleOptions): { res: number; a: Ui
     const sa = ground.splatA.image.data as unknown as Uint16Array;
     const sb = ground.splatB.image.data as unknown as Uint16Array;
     for (let k = 0; k < sa.length; k += 4) put(k, h(sa[k]), h(sa[k + 1]), h(sa[k + 2]), h(sa[k + 3]), h(sb[k]), h(sb[k + 1]));
-    stampCartPath();
+    // 3D cart path is built cleanly by HqCourseArch::BuildPath; never paint blurry terrain path patches.
     return { res, a, b };
   }
   const { minX, maxX, minZ, maxZ } = field.bounds;
@@ -240,7 +240,7 @@ function surfaceMaps(field: CourseField, o: HqHoleOptions): { res: number; a: Ui
       }
     }
   }
-  stampCartPath();
+  // 3D cart path is built cleanly by HqCourseArch::BuildPath; never paint blurry terrain path patches.
   return { res, a, b };
 }
 
