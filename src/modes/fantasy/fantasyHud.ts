@@ -950,6 +950,7 @@ export class FantasyHud {
   private calloutTimer: number | null = null;
   private unsubLocale: () => void = () => {};
   private unsubProfile: () => void = () => {};
+  private showShotDetails = false;
   private ballDataExpanded = !isKidsMode() || FantasyHud.savedKidsBallDataOpen();
   private dockHeadEl: HTMLButtonElement | null = null;
   private static savedKidsBallDataOpen(): boolean {
@@ -1750,8 +1751,12 @@ export class FantasyHud {
     dockHead.dataset.fgBallToggle = "1";
     dockHead.onclick = (e) => {
       e.stopPropagation();
-      // Ball Data is always open on golf courses outside Kids mode
-      if (!isKidsMode()) return;
+      // The adult header toggles additional measurements, never the main panel.
+      if (!isKidsMode()) {
+        this.showShotDetails = !this.showShotDetails;
+        this.renderTelemetryColumns(this.lastShot);
+        return;
+      }
       this.ballDataExpanded = !this.ballDataExpanded;
       if (!this.ballDataExpanded) this.setDockSettingsOpen(false);
       if (isKidsMode()) { try { localStorage.setItem("swingworld.ballData.kidsOpen", this.ballDataExpanded ? "1" : "0"); } catch { /* ignore */ } }
@@ -1952,7 +1957,7 @@ export class FantasyHud {
   }
 
   private renderTelemetryColumns(data: ShotTelemetryData | null): void {
-    // The dock stays on screen and open on every golf course (before the first shot it shows dashes);
+    // The dock stays on screen and open on every golf course;
     // only Kids mode starts it collapsed, and only Kids mode can fold it with its toggle.
     if (!isKidsMode()) this.ballDataExpanded = true;
     if (this.rightColEl) {
@@ -1982,12 +1987,15 @@ export class FantasyHud {
     if (this.dockHeadEl) {
       const title = L("BOLLDATA", "BALL DATA");
       const summary = this.ballDataExpanded || !data ? "" : carryGame + " m";
-      const chev = !isKidsMode() ? "" : this.ballDataExpanded ? "▴" : "▾";
+      const open = isKidsMode() ? this.ballDataExpanded : this.showShotDetails;
+      const chev = open ? "▴" : "▾";
+      this.dockHeadEl.title = isKidsMode() ? title : open
+        ? L("Visa huvudvärden", "Show main metrics") : L("Visa alla valda värden", "Show all selected metrics");
       const want = '<span class="fg-dock-head-lbl">📊 ' + title + '</span>' +
         '<span class="fg-dock-head-sum">' + summary + '</span>' +
         '<span class="fg-dock-head-chev">' + chev + '</span>';
       if (this.dockHeadEl.innerHTML !== want) this.dockHeadEl.innerHTML = want;
-      this.dockHeadEl.setAttribute("aria-expanded", String(this.ballDataExpanded));
+      this.dockHeadEl.setAttribute("aria-expanded", String(open));
     }
     if (this.dockGearEl) {
       const t = L("Inställningar för bolldata", "Ball Data settings");
@@ -2057,8 +2065,12 @@ export class FantasyHud {
         items.push({ tile: vtile(sv ? "SPELAS SOM" : "PLAYS LIKE", metres(pi.playsLikeM) + " m", false), tier: "putt" });
         items.push({ tile: vtile(cm > 0 ? (sv ? "UPPFÖR" : "UPHILL") : cm < 0 ? (sv ? "NEDFÖR" : "DOWNHILL") : (sv ? "PLANT" : "LEVEL"), Math.abs(cm) + " cm", false), tier: "putt" });
       }
+      // Preserve explicitly selected readings and always show a value if
+      // the player enabled only secondary measurements.
+      const summary = sorted.filter(([id]) => tierOf(id) === "p" || prefs.chosen?.[id]);
+      const readings = isKidsMode() || this.showShotDetails || !summary.length ? sorted : summary;
       let lastGroup = "";
-      for (const [id, t] of sorted) {
+      for (const [id, t] of readings) {
         const tier = tierOf(id);
         const g = tier === "q" ? groupOf(id) : "";
         if (g && g !== lastGroup) {
@@ -2070,8 +2082,11 @@ export class FantasyHud {
       }
       const compact = !data && !this.shotSeen && !putting;
       if (compact) {
-        // Before the first shot: only the three primary metrics with a dash, plus a one-line note.
-        for (let k = items.length - 1; k >= 0; k--) if (items[k].tier !== "p") items.splice(k, 1);
+        // Keep Ball Data available without a row of empty numbers.
+        if (!isKidsMode() && !this.showShotDetails) items.length = 0;
+        else if (isKidsMode()) {
+          for (let k = items.length - 1; k >= 0; k--) if (items[k].tier !== "p") items.splice(k, 1);
+        }
         items.push({ tile: vtile(sv ? "Slå första slaget" : "Hit your first shot", "", true), tier: "note" });
       }
       if (!chosen.length) items.push({ tile: vtile(sv ? "INGA VÄRDEN VALDA" : "NO METRICS SELECTED", "⚙", true), tier: "s" });

@@ -40,9 +40,9 @@ export type PinPlacement = {
 
 /** Whole flight marker height as a fraction of the frame. The marker never fades out. */
 export function flyoverMarkerFraction(cameraToPinM: number): number {
-  const t = Math.min(1, Math.max(0, (cameraToPinM - 50) / 10));
+  const t = Math.min(1, Math.max(0, (cameraToPinM - 50) / 100));
   const near = 1 - t * t * (3 - 2 * t);
-  return 0.065 + (0.04 - 0.065) * near;
+  return 0.06 + (0.04 - 0.06) * near;
 }
 
 /** The marker stays up during play and flyover; only a ball on the green close to the cup hides it. */

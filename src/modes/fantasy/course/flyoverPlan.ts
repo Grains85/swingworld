@@ -559,7 +559,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   }
   // Lift the middle of the route without changing the endpoints or decreasing
   // obstacle clearance. A broad arch keeps the extra curvature low.
-  const lift = 8 * smoother((D - 155) / 190);
+  const lift = 11 * smoother((D - 140) / 180);
   const yOfD = env.map((y, i) => {
     const r = radAt(i);
     if (r < 1) return y;
@@ -614,13 +614,13 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   const pad = 0.40;
   const padEndPlan = 0.10;
   const centre = 6 + 0.022 * L;
-  const target = Math.max(1, centre - pad - padEndPlan);
+  const target = Math.max(1, centre * 0.95 - pad - padEndPlan);
 
   // Curvature cap uses 14 m/s^2 lateral by default. If even cruise 55 cannot reach the
   // target time, allow up to 23 m/s^2 lateral, still well under the 36 m/s^2 test limit,
   // and slow down only close to each bend.
   let lat = 14, span = 15;
-  const buildProfile = (cruise: number) => speedProfile(pts, ds, L, cruise, { lat, accel: 10, endAccel: 7, endWithin: 54, span });
+  const buildProfile = (cruise: number) => speedProfile(pts, ds, L, cruise, { lat, accel: 11.5, endAccel: 8, endWithin: 50, span });
 
   let lo = 6, hi = 55;
   let prof = buildProfile(hi);

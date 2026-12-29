@@ -991,12 +991,12 @@ void AHqHud::DrawWorldMarkers(float W, float H, float U)
 				PlayerOwner->GetPlayerViewPoint(ViewAt, ViewRot);
 				PinDist = (float)FVector::DistXY(ViewAt, World->PinMarkBase) / 100.f;
 			}
-			// Whole marker, including its pointer: 6.5 % of the frame, shrinking to 4 % by 50 m.
+			// Whole marker, including its pointer: 6 % of the frame, shrinking to 4 % by 50 m.
 			// Only the size changes; the marker stays fully opaque.
-			const float Near = 1.f - FMath::SmoothStep(0.f, 1.f, FMath::Clamp((PinDist - 50.f) / 10.f, 0.f, 1.f));
-			const float Fraction = FMath::Lerp(0.065f, 0.04f, Near);
+			const float Near = 1.f - FMath::SmoothStep(0.f, 1.f, FMath::Clamp((PinDist - 50.f) / 100.f, 0.f, 1.f));
+			const float Fraction = FMath::Lerp(0.06f, 0.04f, Near);
 			const float Units = (bElev ? 7.f + 25.f + 4.f + 1.f + 4.f + 15.f + 6.f : 7.f + 25.f + 6.f) + 6.f + 30.f;
-			PinRefS = H * 0.065f / Units;
+			PinRefS = H * 0.06f / Units;
 			S = H * Fraction / Units;
 			PinDrawScale = S / FMath::Max(0.001f, PinRefS);
 		}
