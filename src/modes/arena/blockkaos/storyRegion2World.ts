@@ -222,7 +222,47 @@ function buildPlace1Quarry(vol: VoxelVolume): void {
   }
 }
 
-/** Place 2 (Stage 4) & Place 3 (Stage 5) stubs — expanded in Commits 2 & 3! */
+
+/** Place 2 (Stage 4): Resonance Hall — Sunlit Open-Roof Crystal Cathedral, Lagoon, Colonnades & Resonance Arch */
+function buildPlace2ResonanceHall(vol: VoxelVolume): void {
+  // 1. Stepped circular amphitheater stone rim around the shimmering cyan lagoon (z = -132..-164)
+  for (const sx of [-1, 1]) {
+    const cx = sx * 26;
+    // Cathedral colonnade pillars along the east & west amphitheater walls (leaving wide sunlit sky opening!)
+    for (const cz of [-128, -144, -160, -176, -192]) {
+      vol.fillMasonryBox(cx - 2.6, 4.0, cz - 2.6, cx + 2.6, 26.0, cz + 2.6, PAL_SLATE, 10);
+      vol.fillMasonryBox(cx - 3.2, 25.0, cz - 3.2, cx + 3.2, 27.5, cz + 3.2, PAL_SANDSTONE, 8);
+      // Glowing cyan & amethyst crystal sconces mounted on each cathedral pillar
+      const col = cz % 32 === 0 ? 0x22e8ff : 0xd478ff;
+      vol.fillWorldBox(cx - sx * 2.9, 15.0, cz - 0.9, cx - sx * 2.3, 18.5, cz + 0.9, col, CHUNK_MAT_EMISSIVE, 6);
+    }
+    // Flanking amethyst crystal clusters bursting out of the amphitheater walls
+    buildCrystalSpire(vol, sx * 30, 12, -150, 3.6, 28, -sx * 0.22, 0.04, PAL_AMETHYST);
+    buildCrystalSpire(vol, sx * 28, 10, -184, 4.0, 32, -sx * 0.16, -0.04, PAL_CYAN_CRYSTAL);
+  }
+
+  // 2. Monumental stepped dais & 3 carved stone pedestals for the Cyan, Amethyst & Gold Resonance Pillars!
+  vol.fillMasonryBox(-24, 6.0, -184, 24, 10.5, -165, PAL_SANDSTONE, 10);
+  vol.fillMasonryBox(-21, 10.5, -181, 21, 11.4, -168, PAL_SLATE, 8);
+  for (const [px, pz, trimCol] of [[-16, -172, 0x22e8ff], [0, -178, 0xd478ff], [16, -172, 0xffd84d]] as const) {
+    vol.fillMasonryBox(px - 3.0, 10.5, pz - 3.0, px + 3.0, 13.0, pz + 3.0, PAL_SLATE, 8);
+    vol.fillWorldBox(px - 3.2, 12.6, pz - 3.2, px + 3.2, 13.3, pz + 3.2, trimCol, CHUNK_MAT_EMISSIVE, 6);
+  }
+
+  // 3. Grand Cathedral Resonance Vault Archway behind the pillars (z = -194) framing the distant 68m Crystal Spire!
+  vol.fillMasonryBox(-22, 10.0, -197, -14, 34.0, -191, PAL_SLATE, 10);
+  vol.fillMasonryBox(14, 10.0, -197, 22, 34.0, -191, PAL_SLATE, 10);
+  vol.fillMasonryBox(-24, 32.0, -198, 24, 37.0, -190, PAL_SANDSTONE, 10);
+  vol.fillWorldBox(-14, 33.5, -194.8, 14, 35.5, -193.2, 0x22e8ff, CHUNK_MAT_EMISSIVE, 6);
+
+  // 4. Stepped stone boardwalk along Tee 5 amphitheater lip + glowing crystal stepping stones across the lagoon!
+  vol.fillMasonryBox(-12, 7.0, -124, 12, 8.2, -112, PAL_SANDSTONE, 8);
+  for (const sz of [-138, -146, -154]) {
+    vol.fillMasonryBox(-3.0, 4.5, sz - 2.0, 3.0, 6.2, sz + 2.0, PAL_SANDSTONE, 6);
+  }
+}
+
+/** Place 3 (Stage 5) foundations — expanded in Commit 3! */
 function buildPlace2And3Foundations(vol: VoxelVolume): void {
   // Overhead sunlit stone cavern arches spanning the gorge (letting bright midday sun flood the amphitheater!)
   buildCavernArch(vol, -102, 54, 58, 7);
@@ -278,6 +318,7 @@ function buildInnerGorgeTerrain(): VoxelChunkData[] {
   }
 
   buildPlace1Quarry(vol);
+  buildPlace2ResonanceHall(vol);
   buildPlace2And3Foundations(vol);
   return vol.extractChunks("r2-gorge", 32);
 }
