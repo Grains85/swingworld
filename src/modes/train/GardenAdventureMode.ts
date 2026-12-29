@@ -615,7 +615,7 @@ export class GardenAdventureMode implements GameMode {
   /** Shift + click: the ball is played to the spot under the mouse. */
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
-    return groundUnderPointer(event, this.camera, this.from, { ground: (x, z) => groundY(x, z) + BALL_UP, reach: 60, solids: this.sleepers.map((s) => s.group) });
+    return groundUnderPointer(event, this.camera, this.from, { ground: (x, z) => groundY(x, z), reach: 60, solids: this.sleepers.map((s) => s.group) });
   }
 
   onShot(event: ShotEvent): void {
