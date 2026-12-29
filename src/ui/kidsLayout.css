@@ -1338,3 +1338,9 @@ body[data-mode="garden-adventure"] #kph .kph-ring { display: none !important; an
 /* R16: Garden confetti uses screen positions; keep the central figures clear */
 #kph .kph-burst.clean.garden .kph-confetti.garden,
 #kph .kph-burst.garden .kph-confetti.garden { left: 0; top: 0; }
+
+/* R16f: reward on the left, celebrating zombie fully visible on the right */
+#kph .kph-burst.clean.garden .kph-burst-ico { left: -12vh; top: -18vh; width: 24vh; height: 24vh; }
+#kph .kph-burst.clean.garden .kph-burst-ico > svg { width: 24vh; height: 24vh; }
+#kph .kph-burst.clean.garden .kph-burst-word { top: 8vh; left: 0; font-size: 6.5vh; line-height: 7vh; padding: .6vh 2.4vh; }
+#kph .kph-burst.clean.garden .kph-rays::before { left: -18vh; top: -24vh; width: 36vh; height: 36vh; }

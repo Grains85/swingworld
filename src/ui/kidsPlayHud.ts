@@ -168,8 +168,9 @@ class KidsPlayHud {
     if (!active()) return;
     const spec = this.spec();
     const W = window.innerWidth, H = window.innerHeight;
-    const sx = Math.max(80, Math.min(W - 80, ix ?? W * 0.5));
-    const sy = Math.max(160, Math.min(H - 80, iy ?? H * 0.55));
+    let sx = Math.max(80, Math.min(W - 80, ix ?? W * 0.5));
+    let sy = Math.max(160, Math.min(H - 80, iy ?? H * 0.55));
+    if (this.mode === "garden-adventure" && good) { sx = W * 0.35; sy = H * 0.48; }
     const burst = document.createElement("div");
     burst.className = "kph-burst" + (good ? "" : " near");
     burst.style.left = sx + "px";
@@ -227,8 +228,8 @@ class KidsPlayHud {
     burst.innerHTML = '<div class="kph-rays">' + rays + '</div><div class="kph-burst-ico">' + ico + '</div><div class="kph-burst-word">' + word + "</div>";
     if (good && (garden || robots)) {
       burst.classList.add("clean");
-      burst.style.left = Math.round(W * 0.5) + "px";
-      burst.style.top = Math.round(H * (garden ? 0.43 : 0.62)) + "px";
+      burst.style.left = Math.round(garden ? sx : W * 0.5) + "px";
+      burst.style.top = Math.round(garden ? sy : H * 0.62) + "px";
       this.ringHiddenUntil = performance.now() + 1900;
       // R15: the instruction pill steps aside during the celebration
       document.body.classList.add("kph-celebrating");

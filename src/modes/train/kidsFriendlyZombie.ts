@@ -11,6 +11,12 @@ export function buildKidsFriendlyZombie(): KidsFriendlyZombie {
   const mat = (color: number, rough = 0.6) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0 });
   const flat = (color: number) => new THREE.MeshBasicMaterial({ color, toneMapped: false });
   const skin = mat(0x83df98, 0.55);
+  // slight warm rim separates the green head and arms from the green garden
+  skin.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
+      "float kidsRim = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2);\noutgoingLight += vec3(1.0, 0.91, 0.48) * kidsRim * 0.38;\n#include <opaque_fragment>");
+  };
+  skin.customProgramCacheKey = () => "kids-friendly-skin-rim";
   const cloth = mat(0x7651c9, 0.7);
   const clothDark = mat(0x5d3da8, 0.7);
   const shoe = mat(0x4a2f8c, 0.6);
