@@ -1,3 +1,4 @@
+import { stampForegroundApproach, stampOrganicMountainHorizon, stampTallBanner } from "./voxelArchKit";
 // ============================================================================
 // Blockkaos Bomb — All 17 Remaining Unique Chunked Voxel Worlds (0.5m/2m/4.5m)
 // Each level is a distinct place with its own biome, landmark, silhouette,
@@ -176,7 +177,7 @@ function stampSailboat(vol: VoxelVolume, wx: number, wy: number, wz: number, sai
   vol.fillWorldBox(wx + 0.25, wy + 2.0, wz - 0.25, wx + 3.0, wy + 6.0, wz + 0.25, sailHex, CHUNK_MAT_OPAQUE, 6, 2);
 }
 
-function stampBanner(vol: VoxelVolume, wx: number, by: number, wz: number, colHex: number): void {
+export function stampBanner(vol: VoxelVolume, wx: number, by: number, wz: number, colHex: number): void {
   vol.fillWorldBox(wx - 0.25, by, wz - 0.25, wx + 0.25, by + 6.0, wz + 0.25, 0x6c4828, CHUNK_MAT_OPAQUE, 6, 2);
   vol.fillWorldBox(wx - 0.25, by + 3.5, wz - 0.25, wx + 2.2, by + 5.6, wz + 0.25, colHex, CHUNK_MAT_OPAQUE, 8, 3);
 }
@@ -384,34 +385,52 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
 
     case "bomb-05-tnt-pyramid": {
       addTee(b, VoxelMat.SANDSTONE, VoxelMat.GOLD, VoxelMat.SAND);
-      // WIDE OPEN GOLDEN DESERT & CURVING NILE OASIS LAGOON (zero flanking walls!)
-      fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        const oasisD = Math.hypot((x - 18) / 22, (z + 28) / 18);
-        if (oasisD < 1.0 && Math.abs(x) > 7) return -1.6;
-        if (Math.hypot(x / 8, z / 7) < 1.0 || Math.hypot(x / 28, (z + 76) / 24) < 1.0) return 0;
-        return Math.sin(x * 0.07 + z * 0.05) * 3.2 + (fbm2D(x * 0.035, z * 0.035, 503, 2) - 0.45) * 3.8;
+      fillCrust(near, -48, 48, -96, 12, (x, z) => {
+        const oasisD = Math.hypot((x - 19) / 20, (z + 24) / 14);
+        const oasisL = Math.hypot((x + 22) / 16, (z + 26) / 12);
+        if ((oasisD < 1.0 || oasisL < 1.0) && Math.abs(x) > 8.5) return -1.8;
+        if (Math.hypot(x / 10, z / 8) < 1.0 || Math.hypot(x / 32, (z + 62) / 30) < 1.0) return 0;
+        return Math.sin(x * 0.065 + z * 0.05) * 2.8 + (fbm2D(x * 0.032, z * 0.032, 503, 2) - 0.45) * 3.4;
       }, (x, y, z) => {
-        if (y < -0.6) return { hex: 0x1aa8b8, matFlags: CHUNK_MAT_WATER, vary: 8 };
+        if (y < -0.5) return { hex: 0x16b6c8, matFlags: CHUNK_MAT_WATER, vary: 8 };
+        const nearWater = Math.hypot((x - 19) / 23, (z + 24) / 17) < 1.0 || Math.hypot((x + 22) / 19, (z + 26) / 15) < 1.0;
+        if (nearWater && Math.abs(x) > 8.5) return { hex: 0x54b644, subHex: 0xc99c48, vary: 12, warm: 4 };
         const ripple = Math.sin(x * 0.35 + z * 0.2) > 0;
-        return { hex: ripple ? 0xf2cf74 : 0xe4bc5c, subHex: 0xc99c48, vary: 10, warm: 6 };
+        return { hex: ripple ? 0xf5d47a : 0xe6be60, subHex: 0xc89a44, vary: 10, warm: 6 };
       });
-      for (const [px, pz, l] of [[19, -14, 1.2], [24, -22, -1.0], [28, -36, 1.4], [18, -42, -1.2], [-22, -20, -1.2]] as const) {
-        stampPalm(near, px, 0, pz, 9.5, l);
+      stampForegroundApproach(near, {
+        pathHex: 0xe6c884,
+        pathAltHex: 0xd4b26a,
+        wallHex: 0xc99c58,
+        wallCapHex: 0xf0d68a,
+        flowerHexA: 0xffb82e,
+        flowerHexB: 0xe84858,
+        bushHex: 0x4ca83e,
+        zStart: -6,
+        zEnd: -28,
+        corridorHalfW: 11.5,
+      });
+      stampTallBanner(near, -14.5, 0, -24, 0xd83232, 0xffd848, 9.5);
+      stampTallBanner(near, 14.5, 0, -24, 0x1e6ed8, 0xffd848, 9.5);
+      for (const [px, pz, l] of [[18, -14, 1.3], [26, -20, -1.1], [30, -32, 1.4], [-22, -16, -1.3], [-28, -28, 1.2], [-20, -38, -1.0]] as const) {
+        stampPalm(near, px, 0, pz, 10.5, l);
       }
-      for (const z of [-16, -34]) {
-        for (const sx of [-12, 12]) {
-          near.fillWorldBox(sx - 1.2, 0, z - 1.2, sx + 1.2, 8.5, z + 1.2, 0xdcb46c, CHUNK_MAT_OPAQUE, 8, 4);
-          near.fillWorldBox(sx - 0.8, 8.5, z - 0.8, sx + 0.8, 10.0, z + 0.8, 0xffd242, CHUNK_MAT_EMISSIVE, 6, 2);
-        }
-      }
-      for (const [px, pz, ph] of [[-110, -250, 62], [118, -280, 54]] as const) {
+      for (const [px, pz, ph] of [[-125, -240, 68], [130, -255, 58]] as const) {
         for (let y = 0; y < ph; y += 4.5) {
           const half = (ph - y) * 0.95;
-          far.fillWorldBox(px - half, y, pz - half, px + half, y + 4.5, pz + half, y > ph - 10 ? 0xffd858 : 0xe6be72, CHUNK_MAT_OPAQUE, 8, 4);
+          far.fillWorldBox(px - half, y, pz - half, px + half, y + 4.5, pz + half, y > ph - 10 ? 0xffd858 : 0xe8c074, CHUNK_MAT_OPAQUE, 8, 4);
         }
       }
-      stampFarMountainChain(far, -95, -295, 112, 0x783d29, 0xb96535, 0xd88848, 0xc87844, 505, 0xc47e42, false);
-      stampClouds(far, [[-140, 102, -330, 44, 18], [90, 110, -360, 48, 20]], 0xfff8ea, 0xf2d8b4);
+      stampOrganicMountainHorizon(far, {
+        baseHex: 0xb66e38,
+        midHex: 0xd8924e,
+        peakHex: 0xf4c47a,
+        hazeHex: 0xe6b67c,
+        seed: 505,
+        maxHeight: 96,
+        snowLine: 82,
+      });
+      stampClouds(far, [[-140, 102, -330, 46, 18], [105, 112, -350, 50, 20]], 0xfff8ea, 0xf2d8b4);
       break;
     }
 
@@ -775,34 +794,52 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
 
     case "bomb-17-500-mobs": {
       addTee(b, VoxelMat.GRANITE_LIGHT, VoxelMat.GOLD);
-      for (let i = 0; i < 32; i++) {
-        const a = (i / 32) * Math.PI * 2;
-        const rx = Math.cos(a) * 26, rz = -62 + Math.sin(a) * 24;
-        b.add(rx, 1.0, rz, 1.4, 2.0, 1.4, i % 2 === 0 ? VoxelMat.SANDSTONE : VoxelMat.GRANITE_LIGHT, VOXEL_FLAG_STATIC_PROP);
-        b.add(rx, 2.6, rz, 0.9, 1.2, 0.9, i % 3 === 0 ? VoxelMat.BANNER_RED : i % 3 === 1 ? VoxelMat.BANNER_BLUE : VoxelMat.GOLD, VOXEL_FLAG_STATIC_PROP);
-      }
-      // OPEN SUNLIT FESTIVAL VALLEY WITH GENTLE ROLLING MEADOWS & CIRCULAR AMPHITHEATRE VISTA (zero flanking walls!)
-      fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        const dArena = Math.hypot(x / 36, (z + 76) / 34);
-        if (dArena < 1.0 || Math.hypot(x / 10, z / 8) < 1.0) return 0;
-        return (fbm2D(x * 0.032, z * 0.032, 1901, 2) - 0.45) * 4.0;
+      fillCrust(near, -48, 48, -96, 12, (x, z) => {
+        const dArena = Math.hypot(x / 34, (z + 56) / 32);
+        if (dArena < 1.0 || Math.hypot(x / 12, z / 10) < 1.0) return 0;
+        return (fbm2D(x * 0.032, z * 0.032, 1901, 2) - 0.42) * 5.2;
       }, (x, _y, z) => {
+        const dArena = Math.hypot(x / 27, (z + 56) / 26);
+        if (dArena < 1.0) {
+          const ring = Math.floor(dArena * 5) % 2 === 0;
+          return { hex: ring ? 0xe8d49c : 0xdcc282, vary: 8 };
+        }
         const n = noise2D(x * 0.14, z * 0.14, 1909);
-        return { hex: n > 0.52 ? 0x68c63e : 0x4eab34, vary: 14 };
+        return { hex: n > 0.52 ? 0x62c43c : 0x48a832, vary: 14 };
       });
-      for (const [tx, tz] of [[-26, -16], [-30, -38], [26, -16], [30, -38]] as const) {
-        stampDeciduous(near, tx, 2, tz, 9.5, 0x6c442a, 0xff9ad0, 0xf874b8, 1910 + tx);
+      stampForegroundApproach(near, {
+        pathHex: 0xd8dce4,
+        pathAltHex: 0xc2c8d4,
+        wallHex: 0xc8b896,
+        wallCapHex: 0xf2e4c4,
+        flowerHexA: 0xff5a8a,
+        flowerHexB: 0xffd838,
+        bushHex: 0x3ea83c,
+        zStart: -6,
+        zEnd: -26,
+        corridorHalfW: 11.5,
+      });
+      for (const [bx, bz, c] of [[-14, -14, 0xe8323c], [14, -14, 0x2482f2], [-18, -26, 0xffc824], [18, -26, 0xe8323c]] as const) {
+        stampTallBanner(near, bx, 0, bz, c, 0xffdf52, 10.0);
       }
-      for (const [bx, bz, c] of [[-18, -12, 0xf23842], [18, -12, 0x2688f4], [-18, -28, 0xffd024], [18, -28, 0x38cc52]] as const) {
-        stampBanner(near, bx, 0, bz, c);
+      for (const [tx, tz] of [[-29, -18], [-35, -36], [29, -18], [35, -36], [-38, -56], [38, -56]] as const) {
+        stampDeciduous(near, tx, 1.5, tz, 11.0, 0x6c442a, 0xff94cc, 0xf66cb2, 1910 + tx);
       }
-      for (const [hx, hy, hz, c1, c2] of [[-90, 68, -220, 0xf23842, 0xffd828], [105, 76, -240, 0x2692f8, 0xffffff], [-15, 86, -280, 0xa848f0, 0xff8828]] as const) {
-        far.fillWorldBox(hx - 12, hy, hz - 12, hx + 12, hy + 18, hz + 12, c1, CHUNK_MAT_OPAQUE, 6, 2);
-        far.fillWorldBox(hx - 13, hy + 6, hz - 13, hx + 13, hy + 12, hz + 13, c2, CHUNK_MAT_OPAQUE, 6, 2);
-        far.fillWorldBox(hx - 4, hy - 9, hz - 4, hx + 4, hy - 3, hz + 4, 0x8a542c, CHUNK_MAT_OPAQUE, 6, 2);
+      for (const [hx, hy, hz, c1, c2] of [[-78, 62, -185, 0xf23842, 0xffd828], [86, 68, -195, 0x2692f8, 0xffffff], [-8, 78, -235, 0xa848f0, 0xff9428]] as const) {
+        far.fillWorldBox(hx - 14, hy, hz - 14, hx + 14, hy + 22, hz + 14, c1, CHUNK_MAT_OPAQUE, 6, 2);
+        far.fillWorldBox(hx - 15, hy + 7, hz - 15, hx + 15, hy + 14, hz + 15, c2, CHUNK_MAT_OPAQUE, 6, 2);
+        far.fillWorldBox(hx - 4, hy - 10, hz - 4, hx + 4, hy - 3, hz + 4, 0x8a542c, CHUNK_MAT_OPAQUE, 6, 2);
       }
-      stampFarMountainChain(far, 72, -295, 118, 0x429246, 0x728aa6, 0xf6faff, 0xb2e2fa, 1919);
-      stampClouds(far, [[-160, 100, -320, 44, 20], [180, 96, -290, 40, 18]]);
+      stampOrganicMountainHorizon(far, {
+        baseHex: 0x449648,
+        midHex: 0x748ea8,
+        peakHex: 0xf6fbff,
+        hazeHex: 0x98c6ea,
+        seed: 1919,
+        maxHeight: 118,
+        snowLine: 84,
+      });
+      stampClouds(far, [[-155, 98, -310, 46, 20], [175, 96, -285, 42, 18]]);
       break;
     }
 

@@ -554,7 +554,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         }
         if (this.spec.mechanic === "wrecking-ball") {
           // Wrecking-ball rips straight through layers keeping 94% momentum!
-          this.detonateAt(v.x, v.y, v.z, 4.2 * (this.spec.targetScale ?? 1), 22, "wreck");
+          this.detonateAt(v.x, v.y, v.z, (isKidsMode() ? 9.5 : 4.2) * (this.spec.targetScale ?? 1), 24, "wreck");
           this.ballState.vx *= 0.94;
           this.ballState.vz *= 0.94;
           this.ballState.vy *= 0.95;
@@ -562,7 +562,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         }
         // Standard impact or TNT hit
         const isTnt = (v.flags & VOXEL_FLAG_TNT) !== 0;
-        const kidsBoost = isKidsMode() && this.missStreak >= 2 ? 1.55 : 1.0;
+        const kidsBoost = isKidsMode() ? (this.missStreak >= 1 ? 3.1 : 2.75) : 1.0;
         const radius = (isTnt ? 7.8 : this.spec.mechanic === "range-aerial" ? 4.4 : 4.8) * kidsBoost * (this.spec.targetScale ?? 1);
         this.detonateAt(v.x, v.y, v.z, radius, isTnt ? 28 : 16, isTnt ? "tnt" : this.spec.mechanic === "range-aerial" ? "shatter" : "bomb");
         if (this.spec.mechanic === "range-aerial") {
@@ -658,7 +658,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
     this.mobsBlasted += count;
     this.score += count * 25;
-    this.hqExplosionQueue.push({ x: cx, y: cy + 1.0, z: cz, radius: 42, power: 40, kind: "mob", colorHex: 0xffc828 });
+    this.hqExplosionQueue.unshift({ x: cx, y: cy + 1.0, z: cz, radius: 42, power: 40, kind: "mob", colorHex: 0xffc828 });
     this.spawnWebDebris(cx, cy + 2, cz, 120, 0xffc828, 28);
     this.showCallout(L("BOOM! " + count + " MOBS I LUFTEN!", "BOOM! " + count + " MOBS LAUNCHED!"), 3.2);
     this.hudDirty = true;

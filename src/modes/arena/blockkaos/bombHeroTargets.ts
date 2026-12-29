@@ -1,3 +1,4 @@
+import { addButtress, addGrandStairs, addTntBarrelStack, weatheredMat } from "./voxelArchKit";
 import {
   MobKind,
   VOXEL_FLAG_DESTRUCTIBLE,
@@ -180,9 +181,10 @@ export function buildHeroMarketSquare(b: VoxelBuilder): [number, number, number]
 
 /** L5: Monumental 12-tier Stepped Great Pyramid (42m wide, 25m tall) with recessed portal, grand stairway, golden capstone & architectural TNT bands! */
 export function buildHeroGreatPyramid(b: VoxelBuilder): [number, number, number] {
-  const tiers = 12;
-  const bs = 1.9;
-  const cz = -76;
+  // MONUMENTAL GOLDEN STEP PYRAMID — fills 65%+ of the frame at cz=-62 with temple portico, grand stairs, obelisks & TNT veins!
+  const tiers = 14;
+  const bs = 2.0;
+  const cz = -62;
   for (let t = 0; t < tiers; t++) {
     const w = (tiers - t) * 2 + 1;
     const half = ((w - 1) * bs) * 0.5;
@@ -190,29 +192,60 @@ export function buildHeroGreatPyramid(b: VoxelBuilder): [number, number, number]
       for (let iz = 0; iz < w; iz++) {
         const edge = ix === 0 || ix === w - 1 || iz === 0 || iz === w - 1;
         if (!edge && t < tiers - 2) continue;
-        const isFrontPortal = iz === w - 1 && t < 4 && Math.abs(ix - (w - 1) / 2) <= 1;
-        if (isFrontPortal && t < 3) continue;
-        const isGoldCap = t >= tiers - 2;
-        const isTntBand = !isGoldCap && (t === 2 || t === 6) && ix % 3 === 1 && iz === w - 1;
-        const isCourseTrim = !isGoldCap && t % 3 === 0;
-        const mat = isGoldCap ? VoxelMat.GOLD : isTntBand ? VoxelMat.TNT : isCourseTrim ? VoxelMat.SAND : VoxelMat.SANDSTONE;
-        b.add(-half + ix * bs, (t + 0.5) * bs, cz - half + iz * bs, bs * 0.98, bs * 0.98, bs * 0.98, mat, isTntBand ? DT : D, "pyr");
+        const isFront = iz === w - 1;
+        const cxIdx = (w - 1) / 2;
+        const isFrontPortal = isFront && t < 5 && Math.abs(ix - cxIdx) <= 2;
+        if (isFrontPortal && t < 4 && Math.abs(ix - cxIdx) <= 1) continue;
+        const isGoldCap = t >= tiers - 3;
+        const isLapisBand = !isGoldCap && (t === 4 || t === 9) && ix % 2 === 0;
+        const isTntVein = !isGoldCap && isFront && (t === 2 || t === 6 || t === 8) && Math.abs(ix - cxIdx) <= 6 && ix % 2 === 0;
+        const mat = isGoldCap
+          ? VoxelMat.GOLD
+          : isTntVein
+            ? VoxelMat.TNT
+            : isLapisBand
+              ? VoxelMat.BANNER_BLUE
+              : weatheredMat(ix, t, iz, VoxelMat.SANDSTONE, VoxelMat.SAND, VoxelMat.SANDSTONE_WARM, 0);
+        b.add(-half + ix * bs, (t + 0.5) * bs, cz - half + iz * bs, bs * 0.99, bs * 0.99, bs * 0.99, mat, isTntVein ? DT : isGoldCap ? DG : D, "pyr");
       }
     }
   }
-  // Ceremonial sandstone stairway + internal TNT chain inside the Great Pyramid so 1-3 hits detonate it spectacularly!
-  for (let s = 0; s < 5; s++) {
-    b.add(0, (s + 0.5) * 1.1, cz + 14 + (5 - s) * 1.8, 6.5, 1.1, 1.9, VoxelMat.SANDSTONE, D, "stair");
+
+  // Corner temple buttresses anchoring the pyramid base
+  for (const sx of [-1, 1]) {
+    addButtress(b, sx * 27.5, 0, cz + 25.5, 11, VoxelMat.SANDSTONE, VoxelMat.GOLD, "pyr-buttress");
   }
-  for (const [tx, ty, tz] of [[0, 2.2, cz + 16], [0, 2.5, cz + 6], [-8, 2.5, cz], [8, 2.5, cz], [0, 8, cz], [0, 14, cz]] as const) {
-    b.add(tx, ty, tz, 2.3, 2.3, 2.3, VoxelMat.TNT_CORE, DT, "pyr");
+
+  // Recessed grand temple portico with flanking lotus columns, golden frieze & glowing braziers!
+  for (const sx of [-1, 1]) {
+    b.add(sx * 5.2, 5.2, cz + 28.5, 2.4, 10.4, 2.4, VoxelMat.SANDSTONE, D, "portico");
+    b.add(sx * 5.2, 10.8, cz + 28.5, 3.0, 1.4, 3.0, VoxelMat.GOLD, DG, "portico");
+    b.add(sx * 8.6, 3.8, cz + 29.8, 1.8, 7.6, 1.8, VoxelMat.SANDSTONE_WARM, D, "portico");
+    b.add(sx * 8.6, 8.2, cz + 29.8, 1.6, 1.4, 1.6, VoxelMat.WINDOW_GLOW, DG, "portico");
   }
-  // Twin flanking golden-capped entrance pylons OUTSIDE the pyramid silhouette
-  for (const px of [-24, 24]) {
-    b.add(px, 5.5, cz + 18, 3.6, 11, 3.6, VoxelMat.SANDSTONE, D, "pylon");
-    b.add(px, 11.8, cz + 18, 2.6, 2.0, 2.6, VoxelMat.GOLD, DG, "pylon");
+  b.add(0, 11.4, cz + 28.5, 14.5, 2.1, 3.2, VoxelMat.GOLD, DG, "portico");
+  b.add(0, 13.0, cz + 28.2, 11.5, 1.3, 2.6, VoxelMat.BANNER_BLUE, D, "portico");
+
+  // Grand ceremonial sandstone staircase with balustrades & entry lanterns leading right toward the tee!
+  addGrandStairs(b, 0, 0, cz + 35.5, 6, 8.4, 0.95, 1.65, VoxelMat.SANDSTONE, VoxelMat.GOLD, "pyr-stair");
+
+  // Glowing explosive inner sanctum & chain-detonation TNT core so 1-3 hits shatter the entire pyramid!
+  addTntBarrelStack(b, 0, 1.2, cz + 25.5, 4, "pyr");
+  for (const [tx, ty, tz] of [
+    [0, 3.0, cz + 22], [0, 3.0, cz + 15], [0, 3.0, cz + 8], [-6, 3.0, cz + 14], [6, 3.0, cz + 14], [-10, 3.0, cz + 6], [10, 3.0, cz + 6],
+    [-12, 3.0, cz - 4], [12, 3.0, cz - 4], [0, 9.5, cz], [0, 16.5, cz],
+  ] as const) {
+    b.add(tx, ty, tz, 2.6, 2.6, 2.6, VoxelMat.TNT_CORE, DT | VOXEL_FLAG_GLOW, "pyr");
   }
-  return [0, 12, cz];
+
+  // Twin monumental hieroglyphic obelisks wide on left & right edges (never blocking pyramid silhouette!)
+  for (const px of [-31, 31]) {
+    b.add(px, 1.5, cz + 22, 4.8, 3.0, 4.8, VoxelMat.SANDSTONE_WARM, D, "obelisk");
+    b.add(px, 8.5, cz + 22, 3.2, 11.5, 3.2, VoxelMat.SANDSTONE, D, "obelisk");
+    b.add(px, 15.6, cz + 22, 2.5, 2.8, 2.5, VoxelMat.GOLD, DG, "obelisk");
+    b.add(px, 17.6, cz + 22, 1.5, 1.6, 1.5, VoxelMat.GOLD, DG, "obelisk");
+  }
+  return [0, 12.5, cz + 6];
 }
 
 /** L6: WHOLE GRAND MEDIEVAL CASTLE — 4 octagonal-feel corner towers with royal-blue spires, battlemented curtain walls, arched portcullis gatehouse & 30m central citadel keep! */

@@ -6,6 +6,7 @@
 // Destructible targets remain in VoxelBuilder for full golf physics & TNT.
 // ============================================================================
 
+import { addButtress, addGrandStairs, addRecessedWindow, addTntBarrelStack, stampForegroundApproach, stampOrganicMountainHorizon, stampTallBanner, weatheredMat } from "./voxelArchKit";
 import { VoxelBuilder } from "./builder";
 import {
   VOXEL_FLAG_DESTRUCTIBLE,
@@ -697,8 +698,33 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
     stampSpruce(midVol, mx, my, mz, 13 + (i % 4) * 2.2, 700 + i);
   }
 
-  // Far open alpine horizon: asymmetric snow hero peak on left + genuinely distant castle on right-far ridge!
+  // Rich foreground garden path, mossy stone walls, warm lanterns & alpine wildflowers (no empty lawn!)
+  stampForegroundApproach(nearVol, {
+    pathHex: 0xa4acb6,
+    pathAltHex: 0x8e98a4,
+    wallHex: 0x76828e,
+    wallCapHex: 0x9aa4b0,
+    flowerHexA: 0xffd83b,
+    flowerHexB: 0xf4526a,
+    bushHex: 0x3b9c3a,
+    zStart: -6,
+    zEnd: -34,
+    corridorHalfW: 11.5,
+  });
+  stampTallBanner(nearVol, -16.5, l1TerrainHeight(-16.5, -36), -36, 0xd83434, 0xffd848, 8.5);
+  stampTallBanner(nearVol, 16.5, l1TerrainHeight(16.5, -36), -36, 0x2678d8, 0xffd848, 8.5);
+
+  // Far open alpine horizon: layered organic snow-capped peaks + distant castle ridge!
   addOpenAlpineFarVista(farVol, -72, -265, 134, 96, -248, 101);
+  stampOrganicMountainHorizon(farVol, {
+    baseHex: 0x3d8242,
+    midHex: 0x6c829e,
+    peakHex: 0xf4f9ff,
+    hazeHex: 0x88b4da,
+    seed: 101,
+    maxHeight: 122,
+    snowLine: 86,
+  });
 
   return [
     ...nearVol.extractChunks("l1_near", 96),
@@ -708,120 +734,126 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
 }
 
 export function buildLevel01TimberCabinTarget(b: VoxelBuilder): [number, number, number] {
-  // GRAND ALPINE TIMBER CHALET LODGE — iconic front-facing gable peak, overhanging roof, stone chimney, warm porch, TNT!
-  const cz = -60;
-  const s = 1.65;
-  const halfW = 6;
+  // GRAND ALPINE TIMBER & STONE LODGE — Hytale / Minecraft Dungeons architecture kit!
+  const cz = -53;
+  const s = 1.72;
+  const halfW = 7;
 
-  // Heavy cobblestone foundation
+  // Weathered mossy cobblestone plinth foundation
   for (let ix = -halfW - 1; ix <= halfW + 1; ix++) {
     for (let iz = -3; iz <= 4; iz++) {
-      const mat = (Math.abs(ix) + Math.abs(iz)) % 3 === 0 ? VoxelMat.STONE_DARK : VoxelMat.STONE;
-      b.add(ix * s, 0.75, cz + iz * s, s, 1.5, s, mat, VOXEL_FLAG_DESTRUCTIBLE, "lodge-base");
+      const mat = weatheredMat(ix, 0, iz, VoxelMat.STONE, VoxelMat.COBBLE, VoxelMat.STONE_DARK, 0.22);
+      b.add(ix * s, 0.85, cz + iz * s, s, 1.7, s, mat, VOXEL_FLAG_DESTRUCTIBLE, "lodge-base");
     }
   }
 
-  // Main timber log walls
+  // Tapered corner stone buttresses for strong architectural silhouette
+  for (const sx of [-1, 1]) {
+    addButtress(b, sx * (halfW * s + 0.9), 0, cz + 2 * s + 0.8, 9.2, VoxelMat.STONE, VoxelMat.GRANITE_LIGHT, "lodge-buttress");
+    addButtress(b, sx * (halfW * s + 0.9), 0, cz - 3 * s - 0.5, 9.2, VoxelMat.STONE, VoxelMat.GRANITE_LIGHT, "lodge-buttress");
+  }
+
+  // Main timber-framed walls with corner quoins & weathered stone lower course
   for (let iy = 0; iy < 5; iy++) {
-    const wy = 1.5 + (iy + 0.5) * s;
+    const wy = 1.7 + (iy + 0.5) * s;
     for (let ix = -halfW; ix <= halfW; ix++) {
       for (let iz = -3; iz <= 2; iz++) {
         const isWall = Math.abs(ix) === halfW || iz === -3 || iz === 2;
         if (!isWall) continue;
         const isDoor = iz === 2 && Math.abs(ix) <= 1 && iy <= 2;
-        const isWin = iz === 2 && (Math.abs(ix) === 3 || Math.abs(ix) === 4) && (iy === 1 || iy === 2);
-        if (isDoor) continue;
-        if (isWin) {
-          b.add(ix * s, wy, cz + iz * s - 0.35, s * 0.88, s * 0.88, 0.55, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-win");
-          if (iy === 1) b.add(ix * s, wy - s * 0.45, cz + iz * s + 0.35, s * 1.1, 0.32, 0.55, VoxelMat.TIMBER_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-sill");
-          continue;
-        }
+        const isWin = iz === 2 && (Math.abs(ix) === 4 || Math.abs(ix) === 5) && (iy === 1 || iy === 2);
+        if (isDoor || isWin) continue;
         const isCorner = Math.abs(ix) === halfW && (iz === -3 || iz === 2);
-        const mat = isCorner ? VoxelMat.TIMBER_DARK : (iy % 2 === 0 ? VoxelMat.TIMBER_WARM : VoxelMat.WOOD);
+        const mat = isCorner
+          ? VoxelMat.TIMBER_DARK
+          : iy === 0
+            ? weatheredMat(ix, iy, iz, VoxelMat.STONE, VoxelMat.COBBLE, VoxelMat.GRASS_MOSS, 0.25)
+            : (iy % 2 === 0 ? VoxelMat.TIMBER_WARM : VoxelMat.WOOD);
         b.add(ix * s, wy, cz + iz * s, s, s, s, mat, VOXEL_FLAG_DESTRUCTIBLE, "lodge-wall");
       }
     }
   }
 
-  // Main overhanging pitched roof
-  const roofBaseY = 1.5 + 5 * s;
-  for (let step = 0; step <= 4; step++) {
-    const wy = roofBaseY + (step + 0.5) * 1.25;
-    const zSpan = 4 - step;
+  // Recessed glowing leaded windows with sills, lintels & dark timber shutters!
+  addRecessedWindow(b, -4.5 * s, 1.7 + 2.0 * s, cz + 2 * s, 2.8, 3.0, VoxelMat.TIMBER_DARK, 1, "lodge-win");
+  addRecessedWindow(b, 4.5 * s, 1.7 + 2.0 * s, cz + 2 * s, 2.8, 3.0, VoxelMat.TIMBER_DARK, 1, "lodge-win");
+
+  // Main overhanging pitched terracotta/shingle roof with dark timber bargeboards & ridge beam
+  const roofBaseY = 1.7 + 5 * s;
+  for (let step = 0; step <= 5; step++) {
+    const wy = roofBaseY + (step + 0.5) * 1.28;
+    const zSpan = 4.6 - step * 0.85;
     for (let ix = -halfW - 1; ix <= halfW + 1; ix++) {
-      for (let iz = -zSpan; iz <= zSpan; iz++) {
-        const isEdge = Math.abs(iz) === zSpan || step === 4;
-        const isGable = Math.abs(ix) === halfW && Math.abs(iz) < zSpan;
+      for (let iz = -4; iz <= 4; iz++) {
+        if (Math.abs(iz) > Math.ceil(zSpan)) continue;
+        const isEdge = Math.abs(iz) >= Math.floor(zSpan) || step === 5;
+        const isGable = Math.abs(ix) === halfW && Math.abs(iz) < Math.floor(zSpan);
         if (isEdge) {
-          const mat = (Math.abs(ix) === halfW + 1 || step === 4) ? VoxelMat.TIMBER_DARK : VoxelMat.BRICK_RED;
-          b.add(ix * s, wy, cz + iz * s * 0.92, s, 1.25, s * 0.95, mat, VOXEL_FLAG_DESTRUCTIBLE, "lodge-roof");
+          const isTrim = Math.abs(ix) === halfW + 1 || step === 5 || step === 0;
+          const mat = isTrim ? VoxelMat.TIMBER_DARK : ((ix + step) % 2 === 0 ? VoxelMat.BRICK_RED : VoxelMat.SANDSTONE_WARM);
+          b.add(ix * s, wy, cz + iz * s * 0.88, s * 1.02, 1.3, s * 0.96, mat, VOXEL_FLAG_DESTRUCTIBLE, "lodge-roof");
         } else if (isGable) {
-          b.add(ix * s, wy, cz + iz * s * 0.92, s, 1.25, s * 0.95, VoxelMat.WOOD, VOXEL_FLAG_DESTRUCTIBLE, "lodge-gable");
+          b.add(ix * s, wy, cz + iz * s * 0.88, s, 1.3, s * 0.95, VoxelMat.TIMBER_WARM, VOXEL_FLAG_DESTRUCTIBLE, "lodge-gable");
         }
       }
     }
   }
 
-  // ICONIC FRONT-FACING CHALET GABLE PEAK + DORMER WINDOW (breaks the flat roof rectangle!)
-  for (let step = 0; step <= 4; step++) {
-    const wy = roofBaseY + (step + 0.5) * 1.3;
-    const xSpan = 3 - Math.floor(step * 0.72);
+  // Iconic front-facing steep chalet gable dormer + upper glowing window & timber balcony
+  for (let step = 0; step <= 5; step++) {
+    const wy = roofBaseY + (step + 0.5) * 1.34;
+    const xSpan = Math.max(0, 3 - Math.floor(step * 0.65));
     for (let ix = -xSpan - 1; ix <= xSpan + 1; ix++) {
-      const isTrim = Math.abs(ix) === xSpan + 1 || step === 4;
-      const isWin = step <= 2 && Math.abs(ix) <= 1;
+      const isTrim = Math.abs(ix) === xSpan + 1 || step === 5;
+      const isWin = step >= 1 && step <= 2 && Math.abs(ix) <= 1;
       const mat = isTrim ? VoxelMat.TIMBER_DARK : isWin ? VoxelMat.WINDOW_GLOW : VoxelMat.TIMBER_WARM;
       b.add(
         ix * s * 0.92,
         wy,
-        cz + 4.4,
-        s * 0.95,
-        1.3,
-        1.8,
+        cz + 4.8,
+        s * 0.98,
+        1.34,
+        2.1,
         mat,
         VOXEL_FLAG_DESTRUCTIBLE | (isWin ? VOXEL_FLAG_GLOW : 0),
         "lodge-front-gable",
       );
     }
   }
+  b.add(0, roofBaseY + 0.45, cz + 6.1, 7.2, 0.7, 0.6, VoxelMat.TIMBER_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-balcony");
 
-  for (let iy = 0; iy < 5; iy++) {
-    const wy = 1.5 + (iy + 0.5) * s;
-    for (const sx of [-1, 1]) {
-      b.add(sx * (halfW * s + 0.65), wy, cz + 2 * s, 0.85, 0.72, 0.72, VoxelMat.TIMBER_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-logend");
-    }
-  }
-  b.add(0, 1.5 + 4.35 * s, cz + 2.35 * s, (halfW * 2 + 1.4) * s, 0.55, 0.65, VoxelMat.TIMBER_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-beam");
-  b.add(0, roofBaseY + 0.35, cz + 5.2, 6.4, 0.55, 0.45, VoxelMat.TIMBER_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-balcony");
-  for (let ix = -halfW; ix <= halfW; ix += 2) {
-    b.add(ix * s, roofBaseY - 0.1, cz + 4.2 * s, 0.48, 0.48, 1.4, VoxelMat.TIMBER_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-rafter");
-  }
-  b.add(0, 0.45, cz + 4.65 * s, 5.4, 0.85, 1.6, VoxelMat.GRANITE_LIGHT, VOXEL_FLAG_DESTRUCTIBLE, "lodge-steps");
-
-  // Front porch timber pillars + warm lantern beams
-  for (const px of [-halfW, -2, 2, halfW]) {
+  // Front porch timber pillars, hanging warm lanterns & crimson banners
+  for (const px of [-halfW, -2.5, 2.5, halfW]) {
     for (let iy = 0; iy < 4; iy++) {
-      b.add(px * s, 1.5 + (iy + 0.5) * s, cz + 3.6 * s, 0.85, s, 0.85, VoxelMat.TIMBER_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-porch");
+      b.add(px * s, 1.7 + (iy + 0.5) * s, cz + 3.8 * s, 0.95, s, 0.95, VoxelMat.TIMBER_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-porch");
     }
   }
-  b.add(-2 * s, 1.5 + 3.6 * s, cz + 3.9 * s, 0.75, 0.75, 0.75, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "porch-lamp");
-  b.add(2 * s, 1.5 + 3.6 * s, cz + 3.9 * s, 0.75, 0.75, 0.75, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "porch-lamp");
-
-  // Prominent tall stone chimney rising visibly above the roofline on the right!
-  for (let iy = 0; iy < 12; iy++) {
-    const mat = iy % 2 === 0 ? VoxelMat.STONE : VoxelMat.STONE_DARK;
-    b.add(8.2, 1.5 + iy * 1.45, cz - 1.5, 2.3, 1.5, 2.3, mat, VOXEL_FLAG_DESTRUCTIBLE, "lodge-chimney");
+  for (const bx of [-2.5 * s, 2.5 * s]) {
+    b.add(bx, 1.7 + 3.5 * s, cz + 4.2 * s, 0.85, 0.85, 0.85, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "porch-lamp");
+    b.add(bx, 1.7 + 2.1 * s, cz + 4.35 * s, 1.1, 2.8, 0.35, VoxelMat.BANNER_RED, VOXEL_FLAG_DESTRUCTIBLE, "porch-banner");
   }
 
-  // High-contrast red/gold TNT powder kegs & explosive barrels in the porch & interior
-  for (const [tx, ty, tz] of [
-    [0, 2.4, cz + 4.5], [-1.7, 2.4, cz + 4.2], [1.7, 2.4, cz + 4.2], [0, 4.1, cz + 4.2],
-    [0, 2.5, cz], [-3.2, 2.5, cz], [3.2, 2.5, cz], [0, 4.4, cz],
-    [-11.8, 2.2, cz + 2.5], [11.8, 2.2, cz + 2.5],
-  ] as const) {
-    b.add(tx, ty, tz, 1.75, 1.75, 1.75, VoxelMat.TNT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT, "lodge-tnt");
-  }
+  // Grand stepped stone porch stairs with balustrades & warm entry lanterns!
+  addGrandStairs(b, 0, 0, cz + 5.2 * s, 3, 6.2, 0.65, 1.35, VoxelMat.GRANITE_LIGHT, VoxelMat.STONE_DARK, "lodge-steps");
 
-  return [0, 6.2, cz + 2.5];
+  // Prominent tall weathered stone chimney with cap rising high above the roof
+  for (let iy = 0; iy < 13; iy++) {
+    const mat = weatheredMat(8, iy, -2, VoxelMat.STONE, VoxelMat.COBBLE, VoxelMat.STONE_DARK, 0.15);
+    const cw = iy < 3 ? 2.8 : 2.35;
+    b.add(9.2, 1.5 + iy * 1.48, cz - 1.5, cw, 1.52, cw, mat, VOXEL_FLAG_DESTRUCTIBLE, "lodge-chimney");
+  }
+  b.add(9.2, 1.5 + 13 * 1.48, cz - 1.5, 3.0, 0.65, 3.0, VoxelMat.STONE_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-chimney");
+
+  // High-contrast glowing TNT powder-keg stacks on porch, doorway & interior!
+  addTntBarrelStack(b, 0, 1.7, cz + 5.1, 4, "lodge-tnt");
+  addTntBarrelStack(b, 0, 4.8, cz + 2.5, 3, "lodge-tnt");
+  addTntBarrelStack(b, -3.5, 1.7, cz + 3.2, 3, "lodge-tnt");
+  addTntBarrelStack(b, 3.5, 1.7, cz + 3.2, 3, "lodge-tnt");
+  addTntBarrelStack(b, 0, 1.7, cz, 4, "lodge-tnt");
+  addTntBarrelStack(b, -6.2, 1.7, cz + 2.2, 3, "lodge-tnt");
+  addTntBarrelStack(b, 6.2, 1.7, cz + 2.2, 3, "lodge-tnt");
+
+  return [0, 6.5, cz + 2.5];
 }
 
 // ============================================================================
