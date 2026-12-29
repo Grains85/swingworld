@@ -460,7 +460,8 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				FMath::Sqrt(FMath::Square(Q0.X - Packet.Tee.X) + FMath::Square(Q0.Z - Packet.Tee.Z)),
 				FMath::Sqrt(FMath::Square(QM.X - Packet.Tee.X) + FMath::Square(QM.Z - Packet.Tee.Z)));
 			const bool bIsFarOrCoarse = (Q0.Su >= 1.5f || Q0.Sv >= 1.5f || DistFromTee > 80.f);
-			const bool bCastChunkShadow = (!bIsFarOrCoarse && DistFromTee < 60.f);
+			// Story ch1: shadow pass cost ~30 ms GPU at the village tee (45 ms -> 12 ms with shadows off).
+			const bool bCastChunkShadow = !bStoryChunks && (!bIsFarOrCoarse && DistFromTee < 60.f);
 			PMC->SetCastShadow(bCastChunkShadow);
 			PMC->bAffectDistanceFieldLighting = false;
 			PMC->bUseAsyncCooking = false;
