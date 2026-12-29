@@ -292,7 +292,7 @@ float3 rockWarm = lerp(float3(0.096, 0.088, 0.076), float3(0.088, 0.076, 0.068),
 float3 cliffCol = lerp(rockDark, rockWarm, strata * 0.68 + fineRock * 0.22);
 c = lerp(c, cliffCol, cliffMask * 0.94);
 // Painterly animated fantasy golf turf (CourseBiome >= 4.5 -> Tecknat / Cartoon style, Kena / Pixar quality — ZERO neon lime!)
-float isCartoon = smoothstep(4.5, 5.5, CourseBiome);
+float isCartoon = smoothstep(4.2, 4.8, CourseBiome);
 if (isCartoon > 0.01)
 {
     float2 acrossC = float2(cos(Heading), sin(Heading));
@@ -420,7 +420,7 @@ baseR = lerp(baseR, 0.75, wGreen * 0.55);
 baseR = lerp(baseR, 0.92, max(wSand * 0.80, wPath * 0.88));
 baseR = lerp(baseR, 0.84, cliffMask * 0.90);
 baseR = lerp(baseR, 0.24, wMud * 0.82);
-float isCartoonN = smoothstep(4.5, 5.5, CourseBiome);
+float isCartoonN = smoothstep(4.2, 4.8, CourseBiome);
 nrm = normalize(lerp(nrm, Up, isCartoonN * 0.94));
 baseR = lerp(baseR, 0.88, isCartoonN * 0.90);
 return float4(nrm, baseR);
