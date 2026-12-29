@@ -31,7 +31,6 @@ body[data-profile="kids"] .gs-hero-kicker,
 body[data-profile="kids"] .gs-hero-sub,
 body[data-profile="kids"] .gs-section-head,
 body[data-profile="kids"] .controls,
-body[data-profile="kids"] .topbar,
 body[data-profile="kids"] [data-swing-hint],
 body[data-profile="kids"] .hud-bottom-bar,
 body[data-profile="kids"] .bw-strike-btn,
@@ -319,7 +318,7 @@ body[data-profile="kids"] .sw-selector .gsp-course-tags,
 body[data-profile="kids"] .sw-selector .gsp-course-len {
   display: none !important;
 }
-body[data-profile="kids"] .sw-selector {
+body[data-profile="kids"] .sw-selector:not(.hidden) {
   display: flex !important;
   flex-direction: column !important;
   height: 100vh !important;
@@ -775,6 +774,10 @@ body[data-profile="kids"][data-mode-kind="minigame"] .dm-banner.show {
   text-shadow: 0 4px 0 var(--kids-ink) !important;
   z-index: 75 !important;
   white-space: nowrap !important;
+  height: auto !important;
+  bottom: auto !important;
+  width: auto !important;
+  max-width: 82vw !important;
 }
 
 /* R4b fixes: Driving Range adult clutter, Golf Selector 3x2 height, Launch Monitor badge */
@@ -807,4 +810,69 @@ body[data-profile="kids"] .sw-selector .gsp-course-list {
 body[data-profile="kids"] .sw-selector .gsp-course-card {
   height: 100% !important;
   min-height: 280px !important;
+}
+
+/* R4c: universal top-left Meny button, hide .sim-status / .gf-frame / .mg-plate / .bb-telemetry */
+body[data-profile="kids"] .sim-status,
+body[data-profile="kids"] .sim-popover,
+body[data-profile="kids"] .gf-frame,
+body[data-profile="kids"] .gf-turn,
+body[data-profile="kids"] .mg-plate,
+body[data-profile="kids"] .bb-boss-tabs,
+body[data-profile="kids"] .bb-player-bar,
+body[data-profile="kids"] .bb-top-right,
+body[data-profile="kids"] .bb-zone-card,
+body[data-profile="kids"] .bb-telemetry,
+body[data-profile="kids"] .dm-hud > div:first-child:not(.dm-banner) {
+  display: none !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .topbar {
+  position: fixed !important;
+  top: 0 !important; left: 0 !important; right: auto !important; bottom: auto !important;
+  background: none !important; border: none !important; box-shadow: none !important;
+  padding: 0 !important; margin: 0 !important; z-index: 65 !important;
+  display: block !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .topbar > *:not([data-back]) {
+  display: none !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .topbar > button[data-back] {
+  position: fixed !important;
+  top: 28px !important; left: 36px !important;
+  height: 82px !important; min-width: 210px !important; padding: 0 30px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--kids-blue-hi) 0%, var(--kids-blue) 100%) !important;
+  color: #fff !important; border: 6px solid #fff !important;
+  box-shadow: 0 7px 0 var(--kids-blue-deep), var(--kids-shadow) !important;
+  font-size: 34px !important; font-weight: 900 !important;
+  display: inline-flex !important; align-items: center !important; justify-content: center !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .topbar > button[data-back]::before {
+  content: "← ";
+}
+body[data-profile="kids"] .bb-boss-bar {
+  position: fixed !important;
+  top: 28px !important; left: 50% !important; transform: translateX(-50%) !important;
+  min-width: 480px !important; padding: 14px 36px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--kids-sun-hi) 0%, var(--kids-sun) 100%) !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 7px 0 var(--kids-sun-deep), var(--kids-shadow) !important;
+  color: var(--kids-ink) !important;
+}
+body[data-profile="kids"] .bb-boss-name {
+  font-size: 34px !important; font-weight: 900 !important; color: var(--kids-ink) !important;
+}
+body[data-profile="kids"] .bb-hp-num,
+body[data-profile="kids"] .bb-phase-badge {
+  display: none !important;
+}
+body[data-profile="kids"] .bb-callout.show {
+  position: fixed !important;
+  top: 156px !important; left: 50% !important; transform: translateX(-50%) !important;
+  padding: 20px 56px !important; border-radius: 999px !important;
+  background: linear-gradient(180deg, #ff7a18 0%, #f43f5e 100%) !important;
+  color: #fff !important; border: 8px solid var(--kids-sun) !important;
+  box-shadow: 0 10px 0 var(--kids-ink), 0 18px 42px rgba(0, 0, 0, 0.55) !important;
+  font-size: clamp(46px, 4vw, 68px) !important; font-weight: 900 !important;
 }
