@@ -21,6 +21,7 @@ class UHierarchicalInstancedStaticMeshComponent;
 class UInstancedSkinnedMeshComponent;
 class USkeletalMesh;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UPostProcessComponent;
 class UProceduralMeshComponent;
 class USkyAtmosphereComponent;
@@ -160,6 +161,8 @@ private:
 	void BuildMarkers();
 	void BuildCourseProps();
 	void PlaceGrass(const FVector& Round);
+	void UpdateRoughBlades();
+	void ForgetRoughBlades();
 	void ShowFrame(float DeltaSeconds);
 	void ForwardKeys();
 
@@ -187,6 +190,9 @@ private:
 	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Grass2;
 	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Grass3;
 	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> GrassFar;
+	/** Short 3D blades in the rough near the player, a mesh for each square tile of ground (drawing only). */
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> RoughBlades;
+	UPROPERTY() TObjectPtr<UMaterialInterface> RoughBladeMat;
 	UPROPERTY() TArray<TObjectPtr<UActorComponent>> HoleParts;
 	UPROPERTY() TObjectPtr<UTexture2D> SurfaceA;
 	UPROPERTY() TObjectPtr<UTexture2D> SurfaceB;
@@ -252,6 +258,21 @@ private:
 	FVector GrassBall = FVector(1e9, 1e9, 1e9);
 	FVector GrassBallSeen = FVector(1e9, 1e9, 1e9);
 	double GrassBallSince = 0.0;
+	/** The tile each of RoughBlades holds, the tiles still to be laid, and the clump cells under the gravel path. */
+	TArray<FIntPoint> RoughBladeTiles;
+	TArray<FIntPoint> RoughBladeQueue;
+	TSet<FIntPoint> RoughBladePath;
+	bool bRoughPathRead = false;
+	/** What the blades are laid round, and how long the camera has stood still. */
+	FVector RoughBladeAt = FVector(1e9, 1e9, 1e9);
+	FVector RoughBladeBall = FVector(1e9, 1e9, 1e9);
+	float RoughBladeBallR = 2.1f;
+	FVector RoughCamSeen = FVector(1e9, 1e9, 1e9);
+	double RoughCamSince = 0.0;
+	/** Of the latest laying, for the log. */
+	int32 RoughBladeCount = 0;
+	double RoughBladeMs = 0.0;
+	double RoughBladeWorstMs = 0.0;
 	/** Ball-trail bookkeeping (ShowFrame). */
 	void ResetTrail();
 	void UpdateTrail(const FHqFrame& A, const FHqFrame& B, const FVector& BallAt, float DeltaSeconds);

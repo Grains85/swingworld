@@ -931,6 +931,7 @@ void AHqWorld::ClearHole()
 	Grass2 = nullptr;
 	Grass3 = nullptr;
 	GrassFar = nullptr;
+	ForgetRoughBlades();
 	TeeSignTex = nullptr;
 	TeeSignMat = nullptr;
 	FlagTex = nullptr;
@@ -1032,6 +1033,7 @@ void AHqWorld::BuildHole()
 	Grass2 = nullptr;
 	Grass3 = nullptr;
 	GrassFar = nullptr;
+	ForgetRoughBlades();
 	TeeSignTex = nullptr;
 	TeeSignMat = nullptr;
 	FlagTex = nullptr;
@@ -9633,6 +9635,478 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 }
 
 // ---------------------------------------------------------------------------
+// Short blades in the rough, near the player
+// ---------------------------------------------------------------------------
+
+/**
+ * The tufts of PlaceGrass are 40-80 cm cards and the ground is a flat picture; nothing between them had the
+ * size of mown rough. Here every blade is a tapered, bent strip of its own, 1-12 cm high, rooted in the drawn
+ * triangles. Which blades there can be is decided by the place in the world alone; the distance from the ball
+ * only says how many of them are kept, and how wide those are.
+ */
+namespace HqRough
+{
+	constexpr float TileM = 4.f;
+	constexpr int32 TileClumps = 25;
+	constexpr float ClumpM = TileM / TileClumps;
+	/** All blades within this distance of the ball (m), then fewer and wider, none beyond ReachM. */
+	constexpr float FullM = 3.5f;
+	constexpr float ReachM = 14.f;
+	constexpr float BladesPerM2 = 540.f;
+	constexpr int32 MaxBlades = 64000;
+	constexpr int32 MaxTiles = 64;
+	const FIntPoint NoTile(MAX_int32, MAX_int32);
+
+	struct FField
+	{
+		FVector2f Focus = FVector2f::ZeroVector;
+		FVector2f BallXZ = FVector2f::ZeroVector;
+		float BallCm = 2.1f;
+		float Biome = 0.f;
+		const TSet<FIntPoint>* Path = nullptr;
+	};
+
+	struct FBuf
+	{
+		TArray<FVector> Verts, Normals;
+		TArray<FColor> Colours;
+		TArray<int32> Tris;
+	};
+
+	/** The value noise of M_Ground and PlaceGrass. */
+	static float Noise(float X, float Z)
+	{
+		const float IX = FMath::FloorToFloat(X), IZ = FMath::FloorToFloat(Z);
+		float FX = X - IX, FZ = Z - IZ;
+		FX = FX * FX * (3.f - 2.f * FX);
+		FZ = FZ * FZ * (3.f - 2.f * FZ);
+		auto H = [](float A, float B) { const float V = FMath::Sin(A * 127.1f + B * 311.7f) * 43758.5453f; return V - FMath::FloorToFloat(V); };
+		return FMath::Lerp(FMath::Lerp(H(IX, IZ), H(IX + 1.f, IZ), FX), FMath::Lerp(H(IX, IZ + 1.f), H(IX + 1.f, IZ + 1.f), FX), FZ);
+	}
+
+	/** About the mean colour (linear) M_Ground gives the rough at a spot, so that a blade grows out of its own ground. */
+	static FVector3f TurfColour(const FHqHole& Hole, float Biome, float X, float Z, float Fairway, float Shade, float WaterN)
+	{
+		if (Hole.bCartoon)
+		{
+			const FVector3f Painted = Hole.bAutumn ? FVector3f(0.175f, 0.365f, 0.072f) : FVector3f(0.105f, 0.430f, 0.082f);
+			return FMath::Lerp(Painted, FVector3f(0.178f, 0.545f, 0.108f), 0.5f);
+		}
+		const bool bHeath = Biome > 1.75f && Biome < 2.5f;
+		const bool bLush = Biome > 2.75f;
+		FVector3f Base = Hole.bAutumn ? FVector3f(0.028f, 0.060f, 0.015f) : FVector3f(0.020f, 0.056f, 0.012f);
+		if (Biome > 3.75f) Base = FVector3f(0.022f, 0.042f, 0.048f);
+		else if (Biome > 3.25f) Base = FVector3f(0.044f, 0.072f, 0.016f);
+		else if (bLush) Base = FVector3f(0.022f, 0.056f, 0.016f);
+		else if (bHeath) Base = FVector3f(0.022f, 0.046f, 0.015f);
+		else if (Biome > 0.75f) Base = FVector3f(0.036f, 0.060f, 0.015f);
+
+		FVector3f Col = Base;
+		if (bHeath)
+		{
+			const float Blend = Noise(X / 43.f, Z / 43.f) * 0.6f + Noise(X / 5.3f + 13.1f, Z / 5.3f + 13.1f) * 0.4f;
+			Col = FMath::Lerp(FVector3f(0.018f, 0.048f, 0.013f), FVector3f(0.054f, 0.095f, 0.022f), FMath::SmoothStep(0.20f, 0.78f, Blend));
+			const float Drift = Noise((X * 0.80f + Z * 0.60f) / 19.f, (-X * 0.60f + Z * 0.80f) / 7.f);
+			Col = FMath::Lerp(Col, FVector3f(0.160f, 0.131f, 0.038f), FMath::SmoothStep(0.46f, 0.74f, Drift) * 0.62f);
+		}
+		else if (Hole.bAutumn)
+		{
+			// (the p5 palette of M_Ground, as in PlaceGrass)
+			const FVector3f Liv(0.034f, 0.072f, 0.017f), Dry(0.058f, 0.076f, 0.020f), Och(0.090f, 0.074f, 0.021f), Tha(0.041f, 0.031f, 0.012f);
+			const float Patch = Noise(X / 5.0f + 14.2f, Z / 5.0f + 14.2f) * 0.65f + Noise(X / 3.4f + 2.7f, Z / 3.4f + 2.7f) * 0.35f;
+			const float Drift = Noise((X * 0.80f + Z * 0.60f) / 6.0f + 5.5f, (-X * 0.60f + Z * 0.80f) / 18.0f + 5.5f);
+			const float Sel = FMath::Clamp(Patch * 0.6f + Drift * 0.4f, 0.f, 1.f);
+			Col = FMath::Lerp(Liv, Dry, FMath::SmoothStep(0.42f, 0.62f, Sel));
+			Col = FMath::Lerp(Col, Och, FMath::SmoothStep(0.56f, 0.76f, Sel) * 0.8f);
+			const float CutN = (Noise(X / 4.0f + 6.0f, Z / 4.0f + 6.0f) - 0.5f) * 3.0f;
+			Col = FMath::Lerp(Col, Liv, (1.f - FMath::SmoothStep(2.0f, 4.5f, Fairway - 3.0f - CutN)) * 0.8f);
+			Col = FMath::Lerp(Col, Tha * 1.15f, FMath::SmoothStep(0.35f, 0.75f, Shade) * 0.35f);
+			Col = FMath::Lerp(Col, Liv, (1.f - FMath::SmoothStep(1.30f, 1.75f, WaterN)) * 0.7f);
+		}
+		else if (!bLush)
+		{
+			const float Warp = FMath::Sin(X * 0.19f + Z * 0.14f) * 3.1f + FMath::Cos(X * 0.43f - Z * 0.37f) * 1.55f;
+			const float Patch = FMath::SmoothStep(0.32f, 0.84f, 0.52f + 0.32f * FMath::Sin(X * 0.055f + Z * 0.042f) + 0.22f * FMath::Cos(X * 0.11f - Z * 0.085f));
+			const float Straw = FMath::SmoothStep(4.2f, 14.5f, Fairway + Warp * 0.65f) * Patch * FMath::Lerp(0.16f, 0.72f, Hole.Arch.FescueProminence);
+			Col = FMath::Lerp(Col, FVector3f(0.105f, 0.088f, 0.026f), FMath::Clamp(Straw * 0.72f, 0.f, 1.f));
+		}
+		// the first cut, and the shade the ground has under the trees
+		const FVector3f Semi = FMath::Lerp(Base * 1.16f, FVector3f(0.028f, 0.068f, 0.015f), 0.35f);
+		Col = FMath::Lerp(Semi, Col, FMath::SmoothStep(0.95f, 2.55f, Fairway));
+		return Col * FMath::Lerp(1.f, 0.72f, FMath::SmoothStep(0.28f, 0.90f, Shade));
+	}
+
+	/** Grows the blades of one tile into Out, as seen from Origin (Unreal, cm). Returns how many. */
+	static int32 GrowTile(const FHqHole& Hole, const FField& Field, const FIntPoint& Tile, const FVector& Origin, FBuf& Out)
+	{
+		// The drawn ground: the corners of its triangles under this tile, then the same triangles as BuildGround.
+		const float StepX = Hole.Width / (Hole.Nx - 1), StepZ = Hole.Depth / (Hole.Nz - 1);
+		const float X0 = Tile.X * TileM, Z0 = Tile.Y * TileM;
+		constexpr float Rim = 0.4f;
+		const int32 I0 = FMath::Clamp(FMath::FloorToInt((X0 - Rim - Hole.MinX) / StepX), 0, Hole.Nx - 2);
+		const int32 J0 = FMath::Clamp(FMath::FloorToInt((Z0 - Rim - Hole.MinZ) / StepZ), 0, Hole.Nz - 2);
+		const int32 I1 = FMath::Clamp(FMath::FloorToInt((X0 + TileM + Rim - Hole.MinX) / StepX) + 1, I0 + 1, Hole.Nx - 1);
+		const int32 J1 = FMath::Clamp(FMath::FloorToInt((Z0 + TileM + Rim - Hole.MinZ) / StepZ) + 1, J0 + 1, Hole.Nz - 1);
+		const int32 Row = I1 - I0 + 1;
+		TArray<float> Corner;
+		Corner.Reserve(Row * (J1 - J0 + 1));
+		for (int32 J = J0; J <= J1; J++)
+		for (int32 I = I0; I <= I1; I++) Corner.Add(HqCourseArch::DrawnGroundHeight(Hole, Hole.MinX + I * StepX, Hole.MinZ + J * StepZ));
+		auto GroundAt = [&](float X, float Z, float& OutY, float& OutDx, float& OutDz)
+		{
+			const float Gu = (X - Hole.MinX) / StepX, Gv = (Z - Hole.MinZ) / StepZ;
+			const int32 I = FMath::Clamp(FMath::FloorToInt(Gu), I0, I1 - 1), J = FMath::Clamp(FMath::FloorToInt(Gv), J0, J1 - 1);
+			const float A = FMath::Clamp(Gu - I, 0.f, 1.f), B = FMath::Clamp(Gv - J, 0.f, 1.f);
+			const float* H = Corner.GetData() + (J - J0) * Row + (I - I0);
+			const float H00 = H[0], H10 = H[1], H01 = H[Row], H11 = H[Row + 1];
+			const bool bFirst = A + B <= 1.f;
+			OutDx = bFirst ? H10 - H00 : H11 - H01;
+			OutDz = bFirst ? H01 - H00 : H11 - H10;
+			OutY = bFirst ? H00 + A * OutDx + B * OutDz : H11 - (1.f - A) * OutDx - (1.f - B) * OutDz;
+			OutDx /= StepX;
+			OutDz /= StepZ;
+		};
+
+		const int32 Res = Hole.SurfaceRes;
+		const uint8* MapA = Hole.SurfaceA.GetData();
+		const uint8* MapB = Hole.SurfaceB.GetData();
+		const float FringeEnd = 1.f + Hole.FringeNorm * 1.25f;
+		int32 Grown = 0;
+
+		for (int32 Cj = 0; Cj < TileClumps; Cj++)
+		for (int32 Ci = 0; Ci < TileClumps; Ci++)
+		{
+			const FIntPoint Cell(Tile.X * TileClumps + Ci, Tile.Y * TileClumps + Cj);
+			const uint32 Hash = HashCombine(HashCombine(GetTypeHash(Cell.X), GetTypeHash(Cell.Y)), GetTypeHash(Hole.Number));
+			FRandomStream Dice((int32)Hash);
+			const float Px = (Cell.X + Dice.FRand() * 1.2f - 0.1f) * ClumpM;
+			const float Pz = (Cell.Y + Dice.FRand() * 1.2f - 0.1f) * ClumpM;
+			const float Size = Dice.FRand(), Lush = Dice.FRand(), Rest = Dice.FRand();
+
+			const float Dist = FVector2f::Distance(FVector2f(Px, Pz), Field.Focus);
+			if (Dist >= ReachM) continue;
+			if (Field.Path && Field.Path->Contains(Cell)) continue;
+
+			// the surface maps, read between their dots as M_Ground does
+			const float U = (Px - Hole.MinX) / Hole.Width * Res - 0.5f, V = (Pz - Hole.MinZ) / Hole.Depth * Res - 0.5f;
+			const int32 Mi = FMath::FloorToInt(U), Mj = FMath::FloorToInt(V);
+			if (Mi < 1 || Mj < 1 || Mi >= Res - 2 || Mj >= Res - 2) continue;
+			const int32 K = (Mj * Res + Mi) * 4, KDown = K + Res * 4;
+			const float Fu = U - Mi, Fv = V - Mj;
+			auto Map = [&](const uint8* M, int32 Ch)
+			{
+				return FMath::Lerp(FMath::Lerp((float)M[K + Ch], (float)M[K + 4 + Ch], Fu), FMath::Lerp((float)M[KDown + Ch], (float)M[KDown + 4 + Ch], Fu), Fv);
+			};
+			const float Edge = Noise(Px / 1.7f + 9.1f, Pz / 1.7f + 4.3f) - 0.5f;
+			const float FairwayRaw = (Map(MapA, 0) - 128.f) / 10.f;
+			const float Fairway = FairwayRaw + Edge * 0.9f;
+			const float Green = Map(MapA, 1) / 100.f;
+			const float Bunker = Map(MapA, 2) / 100.f + Edge * 0.06f;
+			const float TeeD = (Map(MapA, 3) - 128.f) / 10.f + Edge * 0.6f;
+			const float Shade = Map(MapB, 0) / 170.f;
+			const float WaterN = Map(MapB, 1) / 100.f;
+
+			float Cover = FMath::SmoothStep(1.0f, 1.9f, Fairway) * FMath::SmoothStep(1.0f, 1.8f, TeeD)
+				* FMath::SmoothStep(FringeEnd + 0.02f, FringeEnd + 0.14f, Green) * FMath::SmoothStep(1.10f, 1.24f, Bunker)
+				* FMath::SmoothStep(1.05f, 1.16f, WaterN) * (1.f - 0.8f * FMath::SmoothStep(0.50f, 1.0f, Shade)); // (litter lies under the trees)
+			if (Cover < 0.02f) continue;
+
+			float Py = 0.f, Dx = 0.f, Dz = 0.f;
+			GroundAt(Px, Pz, Py, Dx, Dz);
+			if (Py < Hole.WaterLevel + 0.03f) continue;
+			Cover *= FMath::SmoothStep(0.80f, 0.88f, 1.f / FMath::Sqrt(1.f + Dx * Dx + Dz * Dz)); // (steeper is drawn as rock)
+
+			// Uneven at two sizes: patches of about a metre, and tussocks a few hands wide inside them
+			const float Vigour = FMath::SmoothStep(0.28f, 0.72f, Noise(Px / 1.3f + 21.7f, Pz / 1.3f + 3.9f) * 0.55f + Noise(Px / 0.42f + 5.1f, Pz / 0.42f + 17.3f) * 0.45f);
+			const float Thin = Dist <= FullM ? 1.f : FMath::Pow(FullM / Dist, 2.4f);
+			const float Fade = 1.f - FMath::SmoothStep(ReachM * 0.70f, ReachM, Dist);
+			const int32 Count = FMath::FloorToInt(BladesPerM2 * ClumpM * ClumpM * Cover * FMath::Lerp(0.35f, 1.5f, Vigour) * FMath::Lerp(0.5f, 1.4f, Lush) * Thin * Fade + Rest);
+			if (Count <= 0) continue;
+
+			// Low in the first cut and beside tee, green and sand, full height a few metres out
+			const float Rise = FMath::Min(
+				FMath::Min(FMath::Lerp(0.24f, 1.f, FMath::SmoothStep(2.2f, 4.6f, Fairway)), FMath::Lerp(0.30f, 1.f, FMath::SmoothStep(1.5f, 3.5f, TeeD))),
+				FMath::Min(FMath::Lerp(0.30f, 1.f, FMath::SmoothStep(FringeEnd, FringeEnd + 0.30f, Green)), FMath::Lerp(0.45f, 1.f, FMath::SmoothStep(1.20f, 1.50f, Bunker))));
+			const float Tall = 9.5f * Rise * FMath::Lerp(0.62f, 1.3f, Vigour) * (1.f - 0.55f * FMath::SmoothStep(ReachM * 0.55f, ReachM, Dist));
+			const float Wide = FMath::Min(2.4f, 1.f / FMath::Sqrt(Thin));
+			const float Radius = FMath::Lerp(0.035f, 0.10f, Size);
+			const float Contrast = 1.f - 0.55f * FMath::SmoothStep(5.f, ReachM, Dist);
+			const bool bSimple = Dist > 6.f;
+
+			const FVector3f Turf = TurfColour(Hole, Field.Biome, Px, Pz, FairwayRaw, Shade, WaterN);
+			const FVector GroundN = SlopeNormal(Dx, Dz);
+			const float WindA = Noise(Px / 3.1f + 1.3f, Pz / 3.1f + 8.8f) * UE_TWO_PI * 1.5f;
+			const FVector2f Wind(FMath::Cos(WindA), FMath::Sin(WindA));
+			// M_StylizedFoliage tints its vertex colour by the slope of the normal and a slow dapple: worked out here, taken out below
+			const float Wx = -Pz, Wy = Px, Wz = Py;
+			const float Dapple = 0.5f + 0.5f * FMath::Sin(Wx * 2.4f + Wy * 1.9f + Wz * 2.1f) * FMath::Cos(Wx * 1.7f - Wy * 2.6f + Wz * 1.4f);
+			const float Fine = 0.5f + 0.5f * FMath::Sin(Wx * 6.5f - Wy * 5.8f + Wz * 5.2f);
+
+			for (int32 Blade = 0; Blade < Count; Blade++)
+			{
+				// (each blade has its own dice, so that leaving some out never moves the others)
+				FRandomStream Own((int32)HashCombine(Hash, GetTypeHash(Blade + 1)));
+				const bool bBetween = (Blade & 3) == 3; // short ones between the tussocks: no bare rings round them
+				const float Ang = Own.FRand() * UE_TWO_PI;
+				const float Rad = FMath::Sqrt(Own.FRand()) * (bBetween ? ClumpM * 0.85f : Radius);
+				const float Growth = Own.FRand(), Bend = Own.FRand(), Girth = Own.FRand(), Turn = Own.FRand();
+				const float Tone = Own.FRand(), Straw = Own.FRand(), Chance = Own.FRand();
+				const FVector2f Dir(FMath::Cos(Ang), FMath::Sin(Ang));
+				const FVector2f At = FVector2f(Px, Pz) + Dir * Rad;
+				float High = FMath::Min(12.f, Tall * FMath::Lerp(0.6f, 1.1f, Growth) * (bBetween ? 0.6f : 1.f));
+				FVector2f Lean = Dir * (bBetween ? 0.3f : 0.8f) + Wind * 0.55f;
+
+				// The ball lies in the grass, not in a clearing: blades reach right up to it but stay under the
+				// line of sight to it, each by its own measure, and bend away from it.
+				const FVector2f FromBall = At - Field.BallXZ;
+				const float FromBallCm = FromBall.Size() * 100.f;
+				if (FromBallCm < 60.f)
+				{
+					const float Gap = FromBallCm - Field.BallCm;
+					if (Gap < 0.3f) continue;
+					High = FMath::Min(High, Field.BallCm * FMath::Lerp(0.5f, 0.8f, Tone) + Gap * FMath::Lerp(0.17f, 0.30f, Turn));
+					Lean += FromBall.GetSafeNormal() * (1.4f * (1.f - FromBallCm / 60.f));
+				}
+				if (High < 0.8f) continue;
+
+				float RootY = 0.f, RootDx = 0.f, RootDz = 0.f;
+				GroundAt(At.X, At.Y, RootY, RootDx, RootDz);
+				const FVector Root = Hq::ToUnreal(At.X, RootY, At.Y) - Origin - FVector(0.0, 0.0, 1.0);
+				const FVector LeanU = FVector(-Lean.Y, Lean.X, 0.0).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+				const float Twist = (Turn - 0.5f) * 1.2f;
+				const float Half = FMath::Min(FMath::Lerp(0.45f, 0.70f, Girth) * Wide, High * 0.30f);
+				const FVector Side = (FVector(-LeanU.Y, LeanU.X, 0.0) * FMath::Cos(Twist) + LeanU * FMath::Sin(Twist)) * Half;
+				const float Over = High * FMath::Lerp(0.20f, 0.75f, Bend);
+				const FVector Tip = Root + LeanU * Over + FVector(0.0, 0.0, 1.0 + High * (1.f - 0.18f * Bend));
+				const FVector N = (GroundN * 0.8 + LeanU * 0.3).GetSafeNormal();
+
+				const float Lit = FMath::Clamp(FMath::SmoothStep(-0.35f, 0.85f, (float)N.Z) * 0.72f + Dapple * 0.22f + Fine * 0.08f, 0.f, 1.f);
+				const FVector3f Undo(1.f / FMath::Lerp(0.46f, 1.24f, Lit), 1.f / FMath::Lerp(0.62f, 1.18f, Lit), 1.f / FMath::Lerp(0.72f, 0.92f, Lit));
+				FVector3f Body = Turf * FMath::Lerp(0.86f, 1.14f, Tone);
+				if (Straw < 0.09f) Body = Body * FVector3f(1.55f, 1.15f, 1.05f);
+				Body = Body * Undo * 255.f;
+				// (bytes are coarse this dark: rounded by chance, so that the mean is right)
+				auto Paint = [&Body, Contrast, Chance](float Gain)
+				{
+					const float G = FMath::Lerp(1.f, Gain, Contrast);
+					auto ToByte = [Chance](float C) { return (uint8)FMath::Clamp(FMath::FloorToInt(C + Chance), 0, 255); };
+					return FColor(ToByte(Body.X * G), ToByte(Body.Y * G), ToByte(Body.Z * G), 255);
+				};
+
+				// (every triangle both ways round: the material is one-sided)
+				const int32 V0 = Out.Verts.Num();
+				if (bSimple)
+				{
+					Out.Verts.Append({ Root - Side, Root + Side, Tip });
+					Out.Colours.Append({ Paint(0.72f), Paint(0.72f), Paint(1.22f) });
+					Out.Tris.Append({ V0, V0 + 1, V0 + 2, V0, V0 + 2, V0 + 1 });
+				}
+				else
+				{
+					const FVector Mid = Root + LeanU * (Over * 0.32f) + FVector(0.0, 0.0, 1.0 + High * 0.58f);
+					Out.Verts.Append({ Root - Side, Root + Side, Mid - Side * 0.8, Mid + Side * 0.8, Tip });
+					Out.Colours.Append({ Paint(0.58f), Paint(0.58f), Paint(0.95f), Paint(0.95f), Paint(1.25f) });
+					Out.Tris.Append({ V0, V0 + 1, V0 + 2, V0 + 1, V0 + 3, V0 + 2, V0 + 2, V0 + 3, V0 + 4,
+						V0, V0 + 2, V0 + 1, V0 + 1, V0 + 2, V0 + 3, V0 + 2, V0 + 4, V0 + 3 });
+				}
+				for (int32 Vi = V0; Vi < Out.Verts.Num(); Vi++) Out.Normals.Add(N);
+				Grown++;
+			}
+		}
+		return Grown;
+	}
+}
+
+/** (The meshes themselves are parts of the hole and go with it.) */
+void AHqWorld::ForgetRoughBlades()
+{
+	RoughBlades.Reset();
+	RoughBladeTiles.Reset();
+	RoughBladeQueue.Reset();
+	RoughBladePath.Reset();
+	bRoughPathRead = false;
+	RoughBladeAt = RoughBladeBall = RoughCamSeen = FVector(1e9, 1e9, 1e9);
+	RoughCamSince = 0.0;
+	RoughBladeCount = 0;
+	RoughBladeMs = RoughBladeWorstMs = 0.0;
+}
+
+/**
+ * Drawing only. Lays the short blades round the ball at rest or, with no ball near, before a camera that
+ * stands still. A new place is worked off a few tiles a frame, nearest first; otherwise nothing is done.
+ */
+void AHqWorld::UpdateRoughBlades()
+{
+	if (!bShown || !Camera || !Ground || VoxelEngine.IsActive() || Hole.Nx < 2 || Hole.Nz < 2 || !HqCourseArch::IsEnabledFor(Hole)
+		|| HqMiniGames::IsMiniGame(Hole.Course)) return;
+
+	const double Now = FPlatformTime::Seconds();
+	const bool bHasBall = Frames.Num() > 0;
+	if (!bHasBall || !Frames.Last().bFlying)
+	{
+		const FVector CamPos = Camera->GetActorLocation();
+		if (FVector::DistSquared(CamPos, RoughCamSeen) > FMath::Square(3.0))
+		{
+			RoughCamSeen = CamPos;
+			RoughCamSince = Now;
+		}
+		const FVector BallAt = bHasBall ? Frames.Last().Ball : FVector(1e9, 1e9, 1e9);
+		// (turning the aim swings the camera round the ball: the grass then stays as it is)
+		const bool bByBall = bHasBall && FVector::DistSquaredXY(CamPos, BallAt) < FMath::Square(1800.0);
+		FVector Focus = BallAt;
+		bool bLay = false;
+		if (bByBall)
+		{
+			bLay = FVector::DistSquaredXY(BallAt, GrassBallSeen) <= 1.0 && Now - GrassBallSince > 0.1
+				&& FVector::DistSquaredXY(BallAt, RoughBladeAt) > FMath::Square(2.0);
+		}
+		else if (Now - RoughCamSince > 0.15)
+		{
+			const FVector Ahead = Camera->GetActorForwardVector();
+			Focus = CamPos + FVector(Ahead.X, Ahead.Y, 0.0).GetSafeNormal() * 500.0;
+			const double UnderCam = Hole.HeightAt((float)(CamPos.Y / 100.0), (float)(-CamPos.X / 100.0));
+			bLay = CamPos.Z / 100.0 - UnderCam < 14.0 && FVector::DistSquaredXY(Focus, RoughBladeAt) > FMath::Square(150.0);
+		}
+		if (bLay)
+		{
+			RoughBladeAt = Focus;
+			RoughBladeBall = BallAt;
+			RoughBladeBallR = bHasBall ? FMath::Clamp((float)Frames.Last().BallR, 2.f, 8.f) : 2.1f;
+			RoughBladeCount = 0;
+			RoughBladeMs = RoughBladeWorstMs = 0.0;
+			RoughBladeQueue.Reset();
+			const FVector2f At((float)(Focus.Y / 100.0), (float)(-Focus.X / 100.0));
+			auto Middle = [](const FIntPoint& T) { return FVector2f((T.X + 0.5f) * HqRough::TileM, (T.Y + 0.5f) * HqRough::TileM); };
+			const int32 Span = FMath::CeilToInt(HqRough::ReachM / HqRough::TileM);
+			const FIntPoint Home(FMath::FloorToInt(At.X / HqRough::TileM), FMath::FloorToInt(At.Y / HqRough::TileM));
+			for (int32 J = -Span; J <= Span; J++)
+			for (int32 I = -Span; I <= Span; I++)
+			{
+				const FIntPoint T = Home + FIntPoint(I, J);
+				const FVector2f Off = Middle(T) - At;
+				const FVector2f Beyond(FMath::Max(0.f, FMath::Abs(Off.X) - HqRough::TileM * 0.5f), FMath::Max(0.f, FMath::Abs(Off.Y) - HqRough::TileM * 0.5f));
+				if (Beyond.SizeSquared() < FMath::Square(HqRough::ReachM)) RoughBladeQueue.Add(T);
+			}
+			RoughBladeQueue.Sort([&](const FIntPoint& A, const FIntPoint& B)
+			{
+				const float Da = FVector2f::DistSquared(Middle(A), At), Db = FVector2f::DistSquared(Middle(B), At);
+				return Da != Db ? Da < Db : (A.X != B.X ? A.X < B.X : A.Y < B.Y);
+			});
+			if (RoughBladeQueue.Num() > HqRough::MaxTiles) RoughBladeQueue.SetNum(HqRough::MaxTiles);
+			// (tiles that stay in reach keep their old blades until their turn comes)
+			for (int32 K = 0; K < RoughBlades.Num(); K++)
+			{
+				if (RoughBladeTiles[K] == HqRough::NoTile || RoughBladeQueue.Contains(RoughBladeTiles[K])) continue;
+				if (RoughBlades[K]) RoughBlades[K]->ClearAllMeshSections();
+				RoughBladeTiles[K] = HqRough::NoTile;
+			}
+		}
+	}
+	if (RoughBladeQueue.Num() == 0) return;
+
+	if (!RoughBladeMat) RoughBladeMat = Asset<UMaterialInterface>(TEXT("/Game/SW/M_StylizedFoliage.M_StylizedFoliage")); // opaque, coloured by vertex
+	if (!RoughBladeMat)
+	{
+		RoughBladeQueue.Reset();
+		return;
+	}
+	if (!bRoughPathRead)
+	{
+		// The gravel path is a mesh of HqCourseArch and is not in the surface maps: no blades where it stands above the ground
+		bRoughPathRead = true;
+		for (UActorComponent* Piece : HoleParts)
+		{
+			UProceduralMeshComponent* Gravel = Cast<UProceduralMeshComponent>(Piece);
+			UMaterialInterface* Mat = Gravel ? Gravel->GetMaterial(0) : nullptr;
+			if (!Mat || !Mat->GetName().StartsWith(TEXT("M_GravelPath"))) continue;
+			const FProcMeshSection* Section = Gravel->GetProcMeshSection(0);
+			if (!Section) continue;
+			for (const FProcMeshVertex& Vertex : Section->ProcVertexBuffer)
+			{
+				const FVector P = Gravel->GetComponentTransform().TransformPosition(Vertex.Position);
+				const float X = (float)(P.Y / 100.0), Z = (float)(-P.X / 100.0);
+				if (P.Z / 100.0 < HqCourseArch::DrawnGroundHeight(Hole, X, Z) + 0.02) continue;
+				constexpr float NearM = 0.42f; // (its points are about 0.5 m by 0.6 m apart)
+				for (int32 J = FMath::FloorToInt((Z - NearM) / HqRough::ClumpM); J <= FMath::FloorToInt((Z + NearM) / HqRough::ClumpM); J++)
+				for (int32 I = FMath::FloorToInt((X - NearM) / HqRough::ClumpM); I <= FMath::FloorToInt((X + NearM) / HqRough::ClumpM); I++)
+				{
+					const FVector2f Off((I + 0.5f) * HqRough::ClumpM - X, (J + 0.5f) * HqRough::ClumpM - Z);
+					if (Off.SizeSquared() < NearM * NearM) RoughBladePath.Add(FIntPoint(I, J));
+				}
+			}
+		}
+	}
+
+	HqRough::FField Field;
+	Field.Focus = FVector2f((float)(RoughBladeAt.Y / 100.0), (float)(-RoughBladeAt.X / 100.0));
+	Field.BallXZ = FVector2f((float)(RoughBladeBall.Y / 100.0), (float)(-RoughBladeBall.X / 100.0));
+	Field.BallCm = RoughBladeBallR;
+	Field.Biome = GetHqWorldFrame(Hole.Course).GroundBiomeId;
+	Field.Path = &RoughBladePath;
+
+	// (before the hole is revealed there is time to spare; after that no new tile is begun once 3 ms are spent)
+	const double BudgetMs = bShownSent ? 3.0 : 12.0;
+	const double Began = FPlatformTime::Seconds();
+	double SpentMs = 0.0;
+	int32 Done = 0;
+	while (Done < RoughBladeQueue.Num() && SpentMs < BudgetMs)
+	{
+		const FIntPoint Tile = RoughBladeQueue[Done++];
+		int32 Slot = RoughBladeTiles.Find(Tile);
+		HqRough::FBuf Buf;
+		const float MidX = (Tile.X + 0.5f) * HqRough::TileM, MidZ = (Tile.Y + 0.5f) * HqRough::TileM;
+		const FVector Origin = Hq::ToUnreal(MidX, Hole.HeightAt(MidX, MidZ), MidZ);
+		if (RoughBladeCount < HqRough::MaxBlades) RoughBladeCount += HqRough::GrowTile(Hole, Field, Tile, Origin, Buf);
+		if (Buf.Tris.Num() == 0)
+		{
+			if (Slot != INDEX_NONE)
+			{
+				if (RoughBlades[Slot]) RoughBlades[Slot]->ClearAllMeshSections();
+				RoughBladeTiles[Slot] = HqRough::NoTile;
+			}
+		}
+		else
+		{
+			if (Slot == INDEX_NONE) Slot = RoughBladeTiles.Find(HqRough::NoTile);
+			if (Slot == INDEX_NONE)
+			{
+				UProceduralMeshComponent* Made = NewObject<UProceduralMeshComponent>(this);
+				Made->SetupAttachment(RootComponent);
+				Made->SetMobility(EComponentMobility::Movable);
+				Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Made->SetCanEverAffectNavigation(false);
+				Made->SetCastShadow(false);
+				Made->bAffectDynamicIndirectLighting = false;
+				Made->bAffectDistanceFieldLighting = false;
+				Made->bReceivesDecals = false;
+				Made->SetCullDistance(6000.f);
+				Made->SetVisibility(!Grass || Grass->IsVisible());
+				Made->RegisterComponent();
+				Made->SetMaterial(0, RoughBladeMat);
+				HoleParts.Add(Made);
+				Slot = RoughBlades.Add(Made);
+				RoughBladeTiles.Add(HqRough::NoTile);
+			}
+			UProceduralMeshComponent* Patch = RoughBlades[Slot];
+			RoughBladeTiles[Slot] = Tile;
+			Patch->SetWorldLocation(Origin);
+			Patch->CreateMeshSection(0, Buf.Verts, Buf.Tris, Buf.Normals, TArray<FVector2D>(), Buf.Colours, TArray<FProcMeshTangent>(), false);
+		}
+		SpentMs = (FPlatformTime::Seconds() - Began) * 1000.0;
+	}
+	RoughBladeQueue.RemoveAt(0, Done);
+	RoughBladeMs += SpentMs;
+	RoughBladeWorstMs = FMath::Max(RoughBladeWorstMs, SpentMs);
+	if (RoughBladeQueue.Num() == 0)
+	{
+		int32 Used = 0;
+		for (const FIntPoint& T : RoughBladeTiles) Used += T != HqRough::NoTile ? 1 : 0;
+		UE_LOG(LogHq, Display, TEXT("[HQ_ROUGH_BLADES] blades=%d tiles=%d meshes=%d buildMs=%.1f worstFrameMs=%.1f pathCells=%d at=(%.2f,%.2f)"),
+			RoughBladeCount, Used, RoughBlades.Num(), RoughBladeMs, RoughBladeWorstMs, RoughBladePath.Num(), Field.Focus.X, Field.Focus.Y);
+	}
+}
+
+// ---------------------------------------------------------------------------
 // The picture
 // ---------------------------------------------------------------------------
 
@@ -9690,6 +10164,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 						if (Grass2) Grass2->SetVisibility(Want[0] != 0);
 						if (Grass3) Grass3->SetVisibility(Want[0] != 0);
 						if (GrassFar) GrassFar->SetVisibility(Want[0] != 0);
+						for (UProceduralMeshComponent* Patch : RoughBlades) if (Patch) Patch->SetVisibility(Want[0] != 0);
 						int32 NReed = 0, NTree = 0;
 						for (UActorComponent* Part : HoleParts)
 						{
@@ -9817,6 +10292,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 	if (!bWebUiActive) ForwardKeys();
 	VoxelEngine.Tick(DeltaSeconds);
 	ShowFrame(DeltaSeconds);
+	UpdateRoughBlades();
 }
 
 void AHqWorld::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
