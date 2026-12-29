@@ -755,3 +755,91 @@ export function buildCosyFraming(opts: {
   }
   return g;
 }
+
+export type ReliefHill = { x: number; z: number; r: number; h: number; sz?: number };
+
+/** Height of rounded banks/hills (smooth cosine bumps), 0 on flat ground. */
+export function reliefHeight(hills: ReliefHill[], x: number, z: number): number {
+  let h = 0;
+  for (const b of hills) {
+    const dx = (x - b.x) / b.r;
+    const dz = (z - b.z) / (b.r * (b.sz ?? 1));
+    const d = Math.hypot(dx, dz);
+    if (d >= 1) continue;
+    const k = 0.5 + 0.5 * Math.cos(Math.PI * d);
+    h = Math.max(h, b.h * k) + b.h * k * 0.25;
+  }
+  return h;
+}
+
+/** Builds banks/hills and plants the woodland on top of them. Returns the height sampler. */
+export function buildCosyRelief(opts: {
+  hills: ReliefHill[];
+  seed?: number;
+  area: { minX: number; maxX: number; minZ: number; maxZ: number };
+  keepOut?: KeepOut;
+  treeSpacing?: number;
+  treeScale?: number;
+  segments?: number;
+}): { group: THREE.Group; heightAt: (x: number, z: number) => number } {
+  const heightAt = (x: number, z: number) => reliefHeight(opts.hills, x, z);
+  const g = new THREE.Group();
+  g.name = "CosyRelief";
+  const w = opts.area.maxX - opts.area.minX;
+  const l = opts.area.maxZ - opts.area.minZ;
+  const seg = opts.segments ?? 160;
+  const geo = new THREE.PlaneGeometry(w, l, seg, Math.round(seg * (l / w)));
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const ox = (opts.area.minX + opts.area.maxX) / 2;
+  const oz = (opts.area.minZ + opts.area.maxZ) / 2;
+  const colors = new Float32Array(pos.count * 3);
+  const cGrass = new THREE.Color(COSY.grass);
+  const cDark = new THREE.Color(COSY.grassDark);
+  const cTmp = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) + ox;
+    const z = pos.getZ(i) + oz;
+    const h = heightAt(x, z);
+    pos.setY(i, h > 0.02 ? h : -0.05);
+    const noise = Math.sin(x * 0.21 + z * 0.15) * 0.5 + 0.5;
+    cTmp.copy(cGrass).lerp(cDark, noise * 0.3 + Math.min(0.45, h * 0.05));
+    colors[i * 3] = cTmp.r;
+    colors[i * 3 + 1] = cTmp.g;
+    colors[i * 3 + 2] = cTmp.b;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02 }));
+  mesh.position.set(ox, 0, oz);
+  mesh.receiveShadow = true;
+  g.add(mesh);
+  const wood = buildCosyWoodland({
+    seed: opts.seed ?? 77,
+    minX: opts.area.minX + 4,
+    maxX: opts.area.maxX - 4,
+    minZ: opts.area.minZ + 4,
+    maxZ: opts.area.maxZ - 4,
+    spacing: opts.treeSpacing ?? 5.6,
+    treeScale: opts.treeScale ?? 0.9,
+    groundY: heightAt,
+    keepOut: (x, z) => heightAt(x, z) < 0.35 || (opts.keepOut?.(x, z) ?? false),
+  });
+  g.add(wood.group);
+  const det = scatterCosyDetails({
+    seed: (opts.seed ?? 77) + 9,
+    count: 160,
+    area: opts.area,
+    groundY: heightAt,
+    keepOut: (x, z) => heightAt(x, z) < 0.15 || (opts.keepOut?.(x, z) ?? false),
+  });
+  g.add(det);
+  return { group: g, heightAt };
+}
+
+/** Big foreground tree for frame corners: tall trunk, crown high up. */
+export function buildCosyHeroTree(kind: "birch" | "oak", scale = 2.2): THREE.Group {
+  const t = kind === "birch" ? buildCosyBirch("b") : buildCosyOak("a");
+  t.scale.setScalar(scale);
+  return t;
+}

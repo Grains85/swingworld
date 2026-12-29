@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { L, t } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
-import { applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
+import { applyCosyAtmosphere, buildCosyFraming, buildCosyRelief, buildCosyHeroTree, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
 import { getFaluRedPlankTextures, getRusticWoodTextures } from "../shared/proceduralTextures";
 import { buildFlowerBox, buildFlowerPlanterBox, buildPennantGarland, buildWildflowerMeadow, createArenaSandMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
@@ -103,7 +103,7 @@ export class ShowJumpingMode implements GameMode {
         minZ: -220,
         maxZ: 60,
         spacing: 6.4,
-        keepOut: (x, z) => (x > -20 && x < 21 && z > -112 && z < 24),
+        keepOut: () => true,
         animals: [{ kind: "rabbit", x: -22, z: -4, faceYaw: 1.0 }, { kind: "fox", x: 27, z: -50, faceYaw: -2.0 }],
       });
       this.scene.add(wood.group);
@@ -112,11 +112,46 @@ export class ShowJumpingMode implements GameMode {
           seed: 214,
           count: 120,
           area: { minX: -60, maxX: 60, minZ: -130, maxZ: 30 },
-          keepOut: (x, z) => (x > -20 && x < 21 && z > -112 && z < 24),
+          keepOut: () => true,
         }),
       );
       applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
     this.scene.add(buildCosyFraming({ seed: 302, camX: 0, camZ: 12.5, side: 11.5, fenceReturns: true, hay: true }));
+    // Structural cosy landscape: banks and wooded hills rising right outside the arena on both sides,
+    // a wooded hillside closing the far end, and big foreground trees framing the top corners.
+    {
+      const hills = [];
+      for (let z = 22; z >= -120; z -= 13) {
+        const wob = Math.sin(z * 0.21) * 2.5;
+        hills.push({ x: -27 + wob, z, r: 15, h: 5.5 + 2.2 * Math.sin(z * 0.13 + 1) ** 2, sz: 1.25 });
+        hills.push({ x: 28 - wob, z: z - 6, r: 15, h: 5.5 + 2.2 * Math.cos(z * 0.11) ** 2, sz: 1.25 });
+      }
+      for (let x = -60; x <= 60; x += 14) {
+        hills.push({ x, z: -128 - Math.abs(x) * 0.08, r: 20, h: 11 + 3 * Math.sin(x * 0.17) ** 2, sz: 1.1 });
+      }
+      for (let x = -70; x <= 70; x += 16) {
+        hills.push({ x, z: -165, r: 26, h: 18, sz: 1.0 });
+      }
+      const relief = buildCosyRelief({
+        hills,
+        seed: 501,
+        area: { minX: -170, maxX: 170, minZ: -230, maxZ: 50 },
+        treeSpacing: 5.4,
+        treeScale: 1.0,
+      });
+      this.scene.add(relief.group);
+      const hero: [number, number, number, "birch" | "oak", number][] = [
+        [-10.5, 10.5, 0, "birch", 2.6],
+        [10.8, 10, 0, "oak", 2.6],
+        [-16, -3, 0, "oak", 2.4],
+        [16.5, -5, 0, "birch", 2.5],
+      ];
+      for (const [hx, hz, , kind, sc] of hero) {
+        const t = buildCosyHeroTree(kind, sc);
+        t.position.set(hx, relief.heightAt(hx, hz) - 0.15, hz);
+        this.scene.add(t);
+      }
+    }
     }
   }
 
