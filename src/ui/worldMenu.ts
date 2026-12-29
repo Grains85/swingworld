@@ -16,7 +16,7 @@ const KIDS_CARD_ICONS: Record<string, string> = {
 };
 const KIDS_SHORT_LABELS_SV: Record<string, string> = {
   "fantasy-golf": "Golf", "pony-world": "Häst", "sports": "Sport", "blocks": "Blockkaos", "robot-zombie": "Robotar",
-  "bullseye": "Pricka mitten", "bubble-shooter": "Bubblor",
+  "horse-walk": "Skogsritt", "bullseye": "Pricka mitten", "bubble-shooter": "Bubblor",
   "blockkaos-story": "Äventyr", "blockkaos-bomb": "Bomba", "blockkaos-range": "Träna",
   "boss-battle": "Bossen", "train": "Robottåget", "robotfaltet": "Robotar", "zombietaget": "Zombier",
   "tradgardskriget": "Trädgården", "garden-3d": "Försvara", "garden-adventure": "Äventyret",
