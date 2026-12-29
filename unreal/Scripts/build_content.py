@@ -1007,7 +1007,7 @@ return float3(dx, dy, 0.0);
     number(wood, 0.12, P.MP_SPECULAR, 320)
     done(wood, *PLANT)
 
-    grass = material("M_Grass", tangent_space_normal=False, blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.33, **leafy)
+    grass = material("M_Grass", tangent_space_normal=False, blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.45, **leafy)
     uv = {"Uv": (node(grass, unreal.MaterialExpressionTextureCoordinate, -900, -400), "")}
     own_g = {"Own": (node(grass, unreal.MaterialExpressionPerInstanceRandom, -900, -320), "")}
     grass_alb = node(grass, unreal.MaterialExpressionTextureSampleParameter2D, -900, -240, parameter_name="Albedo", texture=tex["T_grass_A"])
@@ -1019,10 +1019,25 @@ return float3(dx, dy, 0.0);
         """
 // v12: fescue strip atlas. 4 strips stacked vertically; pick one per instance.
 float strip = floor(frac(Own * 7.31 + 0.13) * 4.0);
-float2 auv = float2(Uv.x, (strip + 1.0 - saturate(Uv.y)) / 4.0);
+// Imported mesh UV: Uv.y = 1 at the root, 0 at the tip. Roots sit at the high-V end of each strip.
+float hgt = 1.0 - saturate(Uv.y);
+float mg = 3.0 / 2048.0;
+float2 auv = float2(Uv.x, lerp((strip + 1.0) / 4.0 - mg, strip / 4.0 + mg, hgt));
 float4 t = Texture2DSample(Strip, StripSampler, auv);
 float3 mul = (Amount > 0.5) ? float3(R, G, B) : float3(1.0, 1.0, 1.0);
-return t.rgb * mul;
+float3 c = t.rgb * mul;
+// target straw #B89A5E tips -> #6E5A34 low, about -30 % saturation
+float lum = dot(c, float3(0.2126, 0.7152, 0.0722));
+c = lerp(float3(lum, lum, lum), c, 0.70);
+float3 tipT = float3(0.4793, 0.3231, 0.1144);
+float3 lowT = float3(0.1559, 0.1046, 0.0343);
+float3 target = lerp(lowT, tipT, smoothstep(0.05, 0.95, hgt));
+float tl = max(dot(target, float3(0.2126, 0.7152, 0.0722)), 0.001);
+c = c * (target / tl) * 0.85;
+// 15-20 % muted green clumps
+float greenPick = step(frac(Own * 3.77 + 0.41), 0.18);
+c = lerp(c, c * float3(0.78, 1.02, 0.62), greenPick * 0.8);
+return c;
 """,
         {"Strip": (strip_tex, ""), **uv, **own_g, **tint_inputs(grass, 0)},
         3,
@@ -1033,7 +1048,10 @@ return t.rgb * mul;
     wp = node(grass, unreal.MaterialExpressionWorldPosition, -1200, 680)
     plug(code(grass, """
 float strip = floor(frac(Own * 7.31 + 0.13) * 4.0);
-float2 auv = float2(Uv.x, (strip + 1.0 - saturate(Uv.y)) / 4.0);
+// Imported mesh UV: Uv.y = 1 at the root, 0 at the tip. Roots sit at the high-V end of each strip.
+float hgt = 1.0 - saturate(Uv.y);
+float mg = 3.0 / 2048.0;
+float2 auv = float2(Uv.x, lerp((strip + 1.0) / 4.0 - mg, strip / 4.0 + mg, hgt));
 float al = Texture2DSample(Strip, StripSampler, auv).a;
 float d = length(WP - Cam) / 100.0;
 // dithered fade out beyond 220 m
@@ -1045,7 +1063,7 @@ return al - 0.001 - (1.0 - fade) - (dn - 0.5) * 0.0 - step(fade, dn) * step(0.00
     # A2: world-space normal straight up so blades take the same light as the ground
     plug(node(grass, unreal.MaterialExpressionConstant3Vector, -700, 80, constant=unreal.LinearColor(0.0, 0.0, 1.0, 0.0)), P.MP_NORMAL)
     plug(
-        code(grass, "return C * float3(0.30, 0.26, 0.14) * lerp(0.25, 1.0, saturate(Uv.y));", {"C": (colour, ""), **uv}, 3, 0),
+        code(grass, "return C * float3(0.30, 0.26, 0.14) * lerp(0.25, 1.0, 1.0 - saturate(Uv.y));", {"C": (colour, ""), **uv}, 3, 0),
         P.MP_SUBSURFACE_COLOR,
     )
     plug(code(grass, "return lerp(0.78, 1.0, saturate(Uv.y));", uv, 1, 240), P.MP_AMBIENT_OCCLUSION)
