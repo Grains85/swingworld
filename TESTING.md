@@ -12,7 +12,9 @@ More tests live in `server/*Test.mjs`. Run one with `node --experimental-strip-t
 
 Passing: aimClickRemaining, audio, ballOffset, clickAim, clickShot, courseArchitecture, courseFlight, crystalFront, dart, desertMarksman, drivingRangeClick, followCamera, golfAnalytics, launchMonitor, openConnect, party, playerProfile, pointerTarget, puttGrid, roundSettingsPreview, zoomCamera.
 
-## Known failures on main
+## Historical failures on main at 6c9005d
+
+Retested 2026-12-29: ballDynamics passes with retired morning values defaulting to day and all three supported selections round-tripping. i18n passes after adding English Blockkaos group and trilogy entries (107 UI keys, 45 games, 6 groups).
 | Test | Message | Note |
 | --- | --- | --- |
 | courseTees | block-valley hole 6: a gate stands -5 m behind blue | real layout fault |

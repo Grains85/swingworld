@@ -23,6 +23,10 @@ export const GROUP_EN: Record<string, LocalizedMeta> = {
     name: "Sports",
     tagline: "Penalties, strikes and bullseyes — all with a golf club",
   },
+  blocks: {
+    name: "Blockkaos",
+    tagline: "Choose a block adventure — Story, Bomb or Range",
+  },
   "robot-zombie": {
     name: "Robots & Zombies",
     tagline: "Beat the giant bosses, stop the robot train, clear the battlefield, and defend the garden from zombies",
@@ -82,9 +86,17 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Bowling",
     tagline: "Roll straight into the pocket and knock down all ten pins for a perfect strike",
   },
-  blocks: {
-    name: "Block Chaos",
-    tagline: "Blast castles, pyramids, and powder chains in a huge open voxel world",
+  "blockkaos-story": {
+    name: "Blockkaos Story",
+    tagline: "Explore caves, cross bridges and face bosses in a world of blocks",
+  },
+  "blockkaos-bomb": {
+    name: "Blockkaos Bomb",
+    tagline: "Aim for the explosives and bring down the building",
+  },
+  "blockkaos-range": {
+    name: "Blockkaos Range",
+    tagline: "Practise your shots on five ranges, from Classic to Volcano Siege",
   },
   train: {
     name: "Robot Train",
