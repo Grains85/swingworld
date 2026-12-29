@@ -193,11 +193,11 @@ export function buildSunlitMeadow025(
     const centerX = -8 + t * 24 + Math.sin(t * Math.PI * 1.4) * 3.8;
     const halfW = 7.6 + Math.sin(z * 0.14) * 1.5 + Math.cos(z * 0.27) * 0.8;
     const stripe = Math.floor((z + 300) / 3.2) % 2;
-    const fwCol = stripe === 0 ? 0x68d446 : 0x4bb536;
+    const fwCol = stripe === 0 ? 0x76de4a : 0x49b836;
     const x0 = Math.max(xMin, centerX - halfW);
     const x1 = Math.min(xMax, centerX + halfW);
-    const gy = groundAt(centerX, z);
-    vol.fillWorldBox(x0, gy - 0.1, z, x1, gy + 0.18, z + 0.5, fwCol, CHUNK_MAT_OPAQUE, 3);
+    const gy = Math.round(groundAt(centerX, z)) + 0.50;
+    vol.fillWorldBox(x0, gy - 0.15, z, x1, gy + 0.16, z + 0.5, fwCol, CHUNK_MAT_OPAQUE, 2);
   }
   // 2. RICH NATURAL MEADOW FRAMING BOTH SIDES: tall layered grass clusters, rounded shrubs & grouped wildflower beds!
   const flowerBeds = [0xffe042, 0xffffff, 0xff627e, 0x70c6ff, 0xffa838];
@@ -214,7 +214,7 @@ export function buildSunlitMeadow025(
       const jz = z + Math.cos(idx * 19.3) * 0.55;
       const distEdge = Math.abs(jx - centerX) - halfW;
       if (distEdge < 0) continue;
-      const gy = groundAt(jx, jz);
+      const gy = Math.round(groundAt(jx, jz)) + 0.50;
       const h = (idx * 37) % 100;
       if (distEdge > 3.6 && h < 16) {
         const r = 0.85 + (h % 3) * 0.28;

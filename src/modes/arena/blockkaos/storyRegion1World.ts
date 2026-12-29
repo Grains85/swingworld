@@ -1032,11 +1032,11 @@ function emitHeightfieldRing(
       } else if (inDesert) {
         topHex = h > 78 ? 0xf2d070 : 0xe4ba58;
       } else if (h >= 94) {
-        topHex = 0xdfeefb;
+        topHex = 0xb8d7ef;
       } else if (h >= 64) {
-        topHex = 0x769ec2;
+        topHex = 0x7faad0;
       } else if (h >= 42) {
-        topHex = 0x5d9098;
+        topHex = 0x6799b4;
       } else {
         const f = noise2D(wx * 0.025, wz * 0.025, 521);
         topHex = f > 0.5 ? 0x468f5c : 0x3b7f52;
@@ -1062,10 +1062,10 @@ function emitHeightfieldRing(
             : inDesert
               ? 0xd6a646
               : h >= 94
-                ? 0xcfe2f4
+                ? 0xb4d3ec
                 : h >= 64
-                  ? 0x678eb3
-                  : 0x527d87;
+                  ? 0x79a4ca
+                  : 0x6394af;
           const [sr, sg, sb] = varyHexColor(sideHex, ix + dir, Math.round(h), iz, 14, 4);
           st.push(
             wx + ox,
@@ -1116,7 +1116,7 @@ function buildHorizonLandmarksAndClouds(): VoxelChunkData[] {
   const vol = new VoxelVolume(3.0);
 
   // 1. ACT 2 — CRYSTAL SPIRE (-140, -490): Giant glowing turquoise & amethyst crystal cluster!
-  const csX = -140;
+  const csX = -340;
   const csZ = -490;
   const csY = region1GroundY(csX, csZ) - 6;
   for (let i = 0; i < 24; i++) {
@@ -1137,7 +1137,7 @@ function buildHorizonLandmarksAndClouds(): VoxelChunkData[] {
   }
 
   // 2. ACT 3 — GREAT SKY BRIDGE (24, -540): Monumental white-marble & gold arches spanning alpine peaks!
-  const sbX = -240;
+  const sbX = -360;
   const sbZ = -540;
   const sbY = Math.round(region1GroundY(24, -540)) + 26;
   vol.fillMasonryBox(sbX - 66, sbY, sbZ - 7, sbX + 66, sbY + 6, sbZ + 7, [0xf6f8fc, 0xe8eef6, 0xffffff], 6);
@@ -1191,7 +1191,7 @@ function buildHorizonLandmarksAndClouds(): VoxelChunkData[] {
     [-145, 162, -380, 34, 18],
     [210, 158, -360, 30, 16],
     [-250, 168, -460, 36, 18],
-    [85, 178, -520, 32, 16],
+    [-125, 152, -450, 32, 16],
     [-110, 124, 40, 24, 14],
     [110, 128, 60, 26, 15],
   ];

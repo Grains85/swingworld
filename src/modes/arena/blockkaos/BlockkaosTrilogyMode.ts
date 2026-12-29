@@ -194,7 +194,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const hemi = new THREE.HemisphereLight(0x9fd0ff, 0x4b8e3d, 0.78);
     this.scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xffe1a6, 3.25);
-    sun.position.set(-92, 92, -172);
+    sun.position.set(114, 90, -168);
     sun.target.position.set(18, 22, -262);
     this.scene.add(sun.target);
     sun.castShadow = true;

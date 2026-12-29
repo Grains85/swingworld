@@ -634,12 +634,15 @@ export function buildThreeChunkMeshes(chunks: readonly VoxelChunkData[]): {
       const vx = basis[6] * sv * 0.5, vy = basis[7] * sv * 0.5, vz = basis[8] * sv * 0.5;
 
       // Subtle directional face shading (keeps midday bright while giving crisp block edges)
-      const faceShade = dir === FACE_PY ? 1.07 : dir === FACE_NX ? 1.05 : dir === FACE_PZ ? 1.01 : dir === FACE_PX ? 0.74 : dir === FACE_NZ ? 0.78 : 0.72;
-      const isCoolShade = dir === FACE_PX || dir === FACE_NZ;
-      const isWarmSun = dir === FACE_PY || dir === FACE_NX || dir === FACE_PZ;
-      const lr = srgbToLinear(r8) * faceShade * (isCoolShade ? 0.92 : isWarmSun ? 1.03 : 1.0);
-      const lg = srgbToLinear(g8) * faceShade * (isCoolShade ? 0.96 : isWarmSun ? 1.01 : 1.0);
-      const lb = srgbToLinear(b8) * faceShade * (isCoolShade ? 1.08 : isWarmSun ? 0.95 : 1.0);
+      const isFarMtn = chunk.id.startsWith("mountains") || chunk.id.startsWith("foothills");
+      const faceShade = isFarMtn
+        ? (dir === FACE_PY ? 1.02 : dir === FACE_NX ? 0.92 : 0.98)
+        : (dir === FACE_PY ? 1.08 : dir === FACE_PX ? 1.06 : dir === FACE_PZ ? 1.03 : dir === FACE_NX ? 0.70 : dir === FACE_NZ ? 0.76 : 0.68);
+      const isCoolShade = !isFarMtn && (dir === FACE_NX || dir === FACE_NZ);
+      const isWarmSun = !isFarMtn && (dir === FACE_PY || dir === FACE_PX || dir === FACE_PZ);
+      const lr = srgbToLinear(r8) * faceShade * (isCoolShade ? 0.89 : isWarmSun ? 1.04 : 0.94);
+      const lg = srgbToLinear(g8) * faceShade * (isCoolShade ? 0.95 : isWarmSun ? 1.01 : 0.99);
+      const lb = srgbToLinear(b8) * faceShade * (isCoolShade ? 1.11 : isWarmSun ? 0.94 : 1.08);
 
       const q = cursors[bucket]++;
       const vBase = q * 4;
