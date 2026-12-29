@@ -47,7 +47,7 @@ export const WORLD_CATALOG: Catalog = {
     blocks: {
       id: "blocks",
       name: "Blockkaos",
-      tagline: "Välj ditt blockäventyr i Unreal HQ — Story, Bomb (500 TNT & 500 Mobs) eller 5 Voxel Ranges!",
+      tagline: "Välj ditt blockäventyr — Story, Bomb (500 TNT & 500 Mobs) eller 5 Voxel Ranges!",
       background: "/menu/arena.jpg",
       children: ["blockkaos-story", "blockkaos-bomb", "blockkaos-range"],
     },

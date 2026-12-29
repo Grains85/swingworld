@@ -805,7 +805,8 @@ export class FantasyHud {
       const unreal = document.documentElement.classList.contains("hq-overlay-active");
       badge.classList.toggle("unreal", unreal);
       badge.classList.toggle("web", !unreal);
-      badgeText.textContent = unreal ? "UNREAL HQ" : "WEB 3D";
+      badgeText.textContent = unreal ? "" : "WEB 3D";
+      badge.style.display = unreal ? "none" : "";
       badge.title = unreal
         ? L("Banan ritas av Unreal HQ", "The course is drawn by Unreal HQ")
         : L("Banan ritas av webbens 3D", "The course is drawn by the web 3D");
@@ -1346,6 +1347,8 @@ export class FantasyHud {
     dockHead.dataset.fgBallToggle = "1";
     dockHead.onclick = (e) => {
       e.stopPropagation();
+      // Ball Data is always open on golf courses outside Kids mode
+      if (!isKidsMode()) return;
       this.ballDataExpanded = !this.ballDataExpanded;
       if (!this.ballDataExpanded) this.setDockSettingsOpen(false);
       this.renderTelemetryColumns(this.lastShot);
@@ -1545,8 +1548,9 @@ export class FantasyHud {
   }
 
   private renderTelemetryColumns(data: ShotTelemetryData | null): void {
-    // The dock stays on screen on every golf course (before the first shot it shows dashes);
-    // only Kids mode starts it collapsed.
+    // The dock stays on screen and open on every golf course (before the first shot it shows dashes);
+    // only Kids mode starts it collapsed, and only Kids mode can fold it with its toggle.
+    if (!isKidsMode()) this.ballDataExpanded = true;
     if (this.rightColEl) {
       this.rightColEl.style.display = "";
       this.rightColEl.classList.toggle("collapsed", !this.ballDataExpanded);

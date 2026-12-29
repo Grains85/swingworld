@@ -1,4 +1,5 @@
 import { describeLandform } from "./courseLandform";
+import { buildFlyover, startFlyoverState, skipFlyover, advanceFlyover, flyoverPose, type FlyoverState } from "./flyoverPath";
 import { smartAimHeading } from "./smartAim";
 import { contactTurf, spinFromLaunch, stepVelocity, touchesGround } from "../../../physics/flight";
 import { CartoonBlades } from "./cartoonTurf";
@@ -170,7 +171,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
   /** Forgiveness the shot in flight was struck with (levels can differ between players). */
   private shotAssist: AssistProfile = assistProfile(1);
   /** Running hole flyover (key O): seconds elapsed, length, and how long the last frame has been held. */
-  private flyover: { t: number; duration: number; hold: number } | null = null;
+  private flyover: FlyoverState | null = null;
+  private flyoverReturn: { pos: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
   /** Zoom & scouting camera (+ / -): steps, eased factor. */
   private readonly zoomCam = new ZoomCamera();
   private zoomHud: ZoomCameraHud | null = null;
@@ -2139,7 +2141,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
   onCanvasPointer(event: PointerEvent): boolean {
     if (this.flyover) {
-      this.stopFlyover();
+      this.skipFlyoverBack();
       return true;
     }
     if (this.inFlight || !this.builtTerrain) return true;
@@ -3623,29 +3625,62 @@ export class FantasyCourseMode implements GameMode, HqSource {
   // ---------------------------------------------------------------------------
 
   private toggleFlyover(): void {
-    if (this.flyover) this.stopFlyover();
+    if (this.flyover) this.skipFlyoverBack();
     else this.startFlyover();
+  }
+
+  /** O, Esc or a click during the flyover: glide back to the view it started from. */
+  private skipFlyoverBack(): void {
+    if (this.flyover) skipFlyover(this.flyover);
   }
 
   private startFlyover(): void {
     if (this.inFlight || !this.field || this.session.roundFinished) return;
     this.closeZoomCamera();
-    this.flyover = { t: 0, duration: Math.min(14, Math.max(7.5, 5.5 + this.field.hole.distanceM / 42)), hold: 0 };
+    // the view as it is on screen now: the flyover leaves from here and comes back exactly here
+    const c = this.camera.position;
+    const l = this.camCurrentLook;
+    const plan = buildFlyover(
+      { px: c.x, py: c.y, pz: c.z, lx: l.x, ly: l.y, lz: l.z, fov: this.camera.fov },
+      this.field,
+      { x: this.ballPos.x, z: this.ballPos.z },
+      this.field.hole.distanceM,
+    );
+    this.flyover = startFlyoverState(plan);
+    this.flyoverReturn = {
+      pos: c.clone(),
+      look: l.clone(),
+      fov: this.camera.fov,
+    };
     this.aimLine.visible = false;
     this.aimChevronMesh.visible = false;
     this.hud.setFlyoverActive(true);
     this.hud.showCallout("Överflygning — tryck O, Esc eller klicka för tee-vyn", "Flyover — press O, Esc or click for tee view");
   }
 
-  /** Straight back to the view over the ball. */
-  private stopFlyover(): void {
+  /**
+   * End the flyover. `snap` is for a shot or a ball action, which takes the camera at once;
+   * otherwise the camera is already back on the starting view.
+   */
+  private stopFlyover(snap = true): void {
     if (!this.flyover) return;
     this.flyover = null;
     this.hud.setFlyoverActive(false);
-    this.syncCameraToAim();
-    this.camera.position.copy(this.camTargetPos);
-    this.camCurrentLook.copy(this.camLookAt);
-    this.camera.lookAt(this.camCurrentLook);
+    if (!snap && this.flyoverReturn) {
+      this.camera.position.copy(this.flyoverReturn.pos);
+      this.camCurrentLook.copy(this.flyoverReturn.look);
+      if (Math.abs(this.camera.fov - this.flyoverReturn.fov) > 1e-6) {
+        this.camera.fov = this.flyoverReturn.fov;
+        this.camera.updateProjectionMatrix();
+      }
+      this.camera.lookAt(this.camCurrentLook);
+    } else {
+      this.syncCameraToAim();
+      this.camera.position.copy(this.camTargetPos);
+      this.camCurrentLook.copy(this.camLookAt);
+      this.camera.lookAt(this.camCurrentLook);
+    }
+    this.flyoverReturn = null;
     this.aimChevronMesh.visible = true;
     this.updateAimLine();
   }
@@ -3659,45 +3694,17 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private stepFlyover(dt: number): void {
     const fo = this.flyover;
     if (!fo) return;
-    const first = fo.t === 0;
-    fo.t += dt;
-    const u = Math.min(1, fo.t / fo.duration);
-    const e = u * u * u * (u * (u * 6 - 15) + 10);
-    const S = this.field.samples;
-    const n = S.length - 1;
-    const at = (s: number): { x: number; z: number; tx: number; tz: number } => {
-      const f = Math.min(1, Math.max(0, s)) * n;
-      const i = Math.min(n - 1, Math.floor(f));
-      const k = f - i;
-      return { x: S[i].x + (S[i + 1].x - S[i].x) * k, z: S[i].z + (S[i + 1].z - S[i].z) * k, tx: S[i].tx, tz: S[i].tz };
-    };
-    const sm = (a: number, b: number, x: number): number => {
-      const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-      return t * t * (3 - 2 * t);
-    };
-    const p = at(e * 0.84);
-    const back = 15 * (1 - sm(0, 0.3, u));
-    const drift = Math.sin(u * Math.PI * 2) * Math.min(9, this.field.hole.fairwayWidth * 0.3);
-    const cx = p.x - p.tx * back - p.tz * drift;
-    const cz = p.z - p.tz * back + p.tx * drift;
-    // high over the middle of the hole, low at both ends; always clear of the ground ahead
-    const lift = 7 + 15 * Math.sin(Math.PI * u) * Math.min(1, this.field.hole.distanceM / 180 + 0.35);
-    const ground = Math.max(this.field.sampleHeight(cx, cz), this.field.sampleHeight(cx + p.tx * 12, cz + p.tz * 12));
-    const ahead = at(Math.min(1, e * 0.84 + 0.27));
-    const [pinX, pinZ] = this.field.pinPos;
-    const toPin = sm(0.5, 0.95, u);
-    const lx = ahead.x + (pinX - ahead.x) * toPin;
-    const lz = ahead.z + (pinZ - ahead.z) * toPin;
-    const k = first ? 1 : 1 - Math.exp(-5 * dt);
-    this.camTargetPos.set(cx, ground + lift, cz);
-    this.camLookAt.set(lx, this.field.sampleHeight(lx, lz) + 1.2, lz);
-    this.camera.position.lerp(this.camTargetPos, k);
-    this.camCurrentLook.lerp(this.camLookAt, k);
+    advanceFlyover(fo, dt);
+    const pose = flyoverPose(fo);
+    this.camera.position.set(pose.px, pose.py, pose.pz);
+    this.camCurrentLook.set(pose.lx, pose.ly, pose.lz);
+    this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this.camCurrentLook);
-    if (u >= 1) {
-      fo.hold += dt;
-      if (fo.hold > 1.6) this.stopFlyover();
+    if (Math.abs(this.camera.fov - pose.fov) > 1e-4) {
+      this.camera.fov = pose.fov;
+      this.camera.updateProjectionMatrix();
     }
+    if (fo.done) this.stopFlyover(false);
   }
 
   // ---------------------------------------------------------------------------
@@ -3980,7 +3987,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private hqMarkers(): NonNullable<HqFrame["markers"]> {
     const out: NonNullable<HqFrame["markers"]> = {};
     if (!this.field) return out;
-    const idle = !this.flyover && !this.session.roundFinished;
+    // the flag marker stays up through the flyover (its distance is from the ball, not the camera)
+    const idle = !this.session.roundFinished;
     const [pinX, pinZ] = this.field.pinPos;
     const pinY = this.field.sampleHeight(pinX, pinZ);
     const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);

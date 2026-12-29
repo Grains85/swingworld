@@ -450,12 +450,12 @@ export function hqCurtainMarkup(): string {
     '<div class="hq-load-art"><img data-hl-art alt="" decoding="sync" draggable="false" /></div>' +
     '<div class="hq-load-shade"></div>' +
     '<div class="hq-load-brand"><span class="hq-load-wordmark">SWINGWORLD</span>' +
-    '<span class="hq-load-pill"><i></i>UNREAL HQ</span></div>' +
+    "</div>" +
     '<div class="hq-load-hero">' +
     '<div class="hq-load-kicker" data-hl-kicker></div>' +
     '<div class="hq-load-title" data-hl-title></div>' +
     '<div class="hq-load-bar"><i></i></div>' +
-    `<div class="hq-load-step">${L("Förbereder bana och ljus i Unreal HQ…", "Preparing course & lighting in Unreal HQ…")}</div>` +
+    `<div class="hq-load-step">${L("Förbereder bana och ljus…", "Preparing course & lighting…")}</div>` +
     "</div>"
   );
 }
