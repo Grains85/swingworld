@@ -9617,13 +9617,6 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			if (DistC > 60.f) FarShrink = FMath::Lerp(1.f, 0.7f, FMath::SmoothStep(60.f, 80.f, DistC));
 			float Sxy = FMath::Lerp(0.55f, 0.90f, Dice.FRand()) * FarShrink * FMath::Lerp(0.75f, 1.f, HScale);
 			float Sz = FMath::Lerp(0.55f, 0.92f, Dice.FRand()) * FarShrink * HScale;
-			if (Hole.IsReferenceStand())
-			{
-				// Replace uniform straw fans in the playing rough with a short, broken understorey.
-				const float Marsh = FMath::SmoothStep(0.52f, 0.76f, VarN);
-				Sz *= 0.38f + 0.47f * Marsh;
-				Sxy *= 0.62f + 0.26f * Marsh;
-			}
 			if (BallD < 3.f)
 			{
 				// Tips stay under a line rising 0.30 m per metre from the ball, so it is seen from every side
@@ -9800,6 +9793,7 @@ namespace HqRough
 		const uint8* MapB = Hole.SurfaceB.GetData();
 		const float FringeEnd = 1.f + Hole.FringeNorm * 1.25f;
 		int32 Grown = 0;
+		const bool bMeadow = Hole.IsReferenceStand();
 
 		for (int32 Cj = 0; Cj < TileClumps; Cj++)
 		for (int32 Ci = 0; Ci < TileClumps; Ci++)
@@ -9848,7 +9842,12 @@ namespace HqRough
 			const float Vigour = FMath::SmoothStep(0.28f, 0.72f, Noise(Px / 1.3f + 21.7f, Pz / 1.3f + 3.9f) * 0.55f + Noise(Px / 0.42f + 5.1f, Pz / 0.42f + 17.3f) * 0.45f);
 			const float Thin = Dist <= FullM ? 1.f : FMath::Pow(FullM / Dist, 2.4f);
 			const float Fade = 1.f - FMath::SmoothStep(ReachM * 0.70f, ReachM, Dist);
-			const int32 Count = FMath::FloorToInt(BladesPerM2 * ClumpM * ClumpM * Cover * FMath::Lerp(0.35f, 1.5f, Vigour) * FMath::Lerp(0.5f, 1.4f, Lush) * Thin * Fade + Rest);
+			// Concentrate geometry near the lie. Fall off continuously before the
+			// existing terrain-scale tuft layer takes over. Density is in stems/m².
+			const float Density = bMeadow
+				? 160.f + 10200.f / FMath::Square(1.f + Dist * Dist * 1.15f)
+				: BladesPerM2;
+			const int32 Count = FMath::FloorToInt(Density * ClumpM * ClumpM * Cover * FMath::Lerp(0.35f, 1.5f, Vigour) * FMath::Lerp(0.5f, 1.4f, Lush) * Thin * Fade + Rest);
 			if (Count <= 0) continue;
 
 			// Low in the first cut and beside tee, green and sand, full height a few metres out
@@ -9860,7 +9859,6 @@ namespace HqRough
 			const float Radius = FMath::Lerp(0.035f, 0.10f, Size);
 			const float Contrast = 1.f - 0.55f * FMath::SmoothStep(5.f, ReachM, Dist);
 			const bool bSimple = Dist > 6.f;
-			const bool bMeadow = Hole.IsReferenceStand();
 
 			const FVector3f Turf = TurfColour(Hole, Field.Biome, Px, Pz, FairwayRaw, Shade, WaterN);
 			const FVector GroundN = SlopeNormal(Dx, Dz);
@@ -9875,7 +9873,7 @@ namespace HqRough
 			{
 				// (each blade has its own dice, so that leaving some out never moves the others)
 				FRandomStream Own((int32)HashCombine(Hash, GetTypeHash(Blade + 1)));
-				const bool bBetween = (Blade & 3) == 3; // short ones between the tussocks: no bare rings round them
+				const bool bBetween = bMeadow ? (Blade % 3 != 0) : (Blade & 3) == 3; // short ones between the tussocks: no bare rings round them
 				const float Ang = Own.FRand() * UE_TWO_PI;
 				const float Rad = FMath::Sqrt(Own.FRand()) * (bBetween ? ClumpM * 0.85f : Radius);
 				const float Growth = Own.FRand(), Bend = Own.FRand(), Girth = Own.FRand(), Turn = Own.FRand();
@@ -9903,9 +9901,11 @@ namespace HqRough
 				const FVector Root = Hq::ToUnreal(At.X, RootY, At.Y) - Origin - FVector(0.0, 0.0, 1.0);
 				const FVector LeanU = FVector(-Lean.Y, Lean.X, 0.0).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
 				const float Twist = (Turn - 0.5f) * 1.2f;
-				const float Half = FMath::Min(FMath::Lerp(0.29f, 0.49f, Girth) * Wide, High * 0.30f);
+				const float Half = bMeadow
+					? FMath::Min(FMath::Lerp(0.085f, 0.18f, Girth) * (1.f + FMath::SmoothStep(0.8f, 4.f, Dist)), High * 0.13f)
+					: FMath::Min(FMath::Lerp(0.29f, 0.49f, Girth) * Wide, High * 0.30f);
 				const FVector Side = (FVector(-LeanU.Y, LeanU.X, 0.0) * FMath::Cos(Twist) + LeanU * FMath::Sin(Twist)) * Half;
-				const float Over = High * (bMeadow ? FMath::Lerp(0.38f, 1.22f, Bend * Bend) : FMath::Lerp(0.20f, 0.75f, Bend));
+				const float Over = High * (bMeadow ? FMath::Lerp(0.28f, 1.15f, Bend) : FMath::Lerp(0.20f, 0.75f, Bend));
 				const FVector Tip = Root + LeanU * Over + FVector(0.0, 0.0, 1.0 + High * (1.f - 0.18f * Bend));
 				const FVector N = (GroundN * 0.8 + LeanU * 0.3).GetSafeNormal();
 
@@ -9924,7 +9924,23 @@ namespace HqRough
 
 				// (every triangle both ways round: the material is one-sided)
 				const int32 V0 = Out.Verts.Num();
-				if (bSimple)
+				if (bMeadow && Dist < 2.4f)
+				{
+					// Three intervals on a quadratic centreline. Rotate the section
+					// as it narrows, so neighbouring tips catch different highlights.
+					const FVector Up(0, 0, High);
+					const FVector Low = Root + FVector::UpVector + Up * 0.34 + LeanU * (Over * 0.12);
+					const FVector Upper = Root + FVector::UpVector + Up * (0.76 - 0.07 * Bend) + LeanU * (Over * 0.52);
+					const FVector BladeEdge = Side * 0.76 + LeanU * (Half * Twist * 0.50);
+					const FVector End = Side * 0.31 + LeanU * (Half * Twist * 0.66);
+					Out.Verts.Append({ Root - Side, Root + Side, Low - BladeEdge, Low + BladeEdge, Upper - End, Upper + End, Tip });
+					Out.Colours.Append({ Paint(0.19f), Paint(0.23f), Paint(0.58f), Paint(0.79f), Paint(1.02f), Paint(1.16f), Paint(1.44f) });
+					for (int32 I = V0; I < V0 + 5; I++)
+					{
+						Out.Tris.Append({ I, I + 1, I + 2, I, I + 2, I + 1 });
+					}
+				}
+				else if (bSimple)
 				{
 					Out.Verts.Append({ Root - Side, Root + Side, Tip });
 					Out.Colours.Append({ Paint(0.72f), Paint(0.72f), Paint(1.22f) });
