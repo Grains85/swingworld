@@ -61,6 +61,28 @@ type ModeSpec = { icon: IconName; goal: string; progress: IconName; slots: numbe
 // One table: game id -> goal icon, short Swedish goal (max 3 words), progress icon, progress count, target ring [x, y, px], praise.
 
 /** Picture-only Garden instructions and progress. */
+function pictureHud(mode: string): boolean {
+  return mode === "garden-adventure" || mode === "robotfaltet" || mode === "crystal-front";
+}
+function toyFace(mode: string, on: boolean, target: boolean): string {
+  const bull = target ? '<circle cx="50" cy="72" r="15" fill="#FFCB29" stroke="#302052" stroke-width="2.5"/><circle cx="50" cy="72" r="8" fill="#FFFDF2"/><circle cx="50" cy="72" r="3.5" fill="#F23B42"/>' : '';
+  if (mode === "crystal-front") {
+    const c = on ? "#FF55C8" : "#E5A0EE";
+    return '<path d="M50 5L79 32L68 83L50 95L32 83L21 32Z" fill="' + c + '" stroke="#FFFFFF" stroke-width="12" stroke-linejoin="round"/>' +
+      '<path d="M50 5L79 32L68 83L50 95L32 83L21 32Z" fill="' + c + '" stroke="#302052" stroke-width="2.5" stroke-linejoin="round"/>' +
+      '<path d="M21 32L50 23L79 32L50 43Z" fill="#FFD0F2"/><path d="M50 43V90" stroke="#C934AE" stroke-width="2"/>' +
+      '<circle cx="41" cy="52" r="4" fill="#302052"/><circle cx="59" cy="52" r="4" fill="#302052"/>' +
+      '<path d="M42 61Q50 69 58 61" fill="none" stroke="#302052" stroke-width="3.5" stroke-linecap="round"/>' + bull;
+  }
+  const c = on ? "#FFD438" : "#FFAB45";
+  return '<path d="M50 10V23" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>' +
+    '<rect x="13" y="21" width="74" height="70" rx="20" fill="' + c + '" stroke="#FFFFFF" stroke-width="12"/>' +
+    '<rect x="13" y="21" width="74" height="70" rx="20" fill="' + c + '" stroke="#302052" stroke-width="2.5"/>' +
+    '<circle cx="50" cy="11" r="7" fill="#F23B42" stroke="#FFFFFF" stroke-width="3"/>' +
+    '<rect x="22" y="32" width="56" height="44" rx="13" fill="#FFFDF2"/>' +
+    '<circle cx="37" cy="47" r="5.5" fill="#302052"/><circle cx="63" cy="47" r="5.5" fill="#302052"/>' +
+    '<path d="M37 60Q50 72 63 60" fill="none" stroke="#302052" stroke-width="4" stroke-linecap="round"/>' + bull;
+}
 function gardenPicture(kind: "ball" | "arrow" | "zombie"): string {
   const open = '<svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true">';
   if (kind === "ball") return open +
@@ -254,15 +276,15 @@ class KidsPlayHud {
     const W = window.innerWidth, H = window.innerHeight;
     let sx = Math.max(80, Math.min(W - 80, ix ?? W * 0.5));
     let sy = Math.max(160, Math.min(H - 80, iy ?? H * 0.55));
-    if (this.mode === "garden-adventure" && good) { sx = W * 0.375; sy = H * 0.34; }
+    if (pictureHud(this.mode) && good) { sx = W * 0.375; sy = H * 0.34; }
     const burst = document.createElement("div");
     burst.className = "kph-burst" + (good ? "" : " near");
     burst.style.left = sx + "px";
     burst.style.top = sy + "px";
     let rays = "";
     for (let i = 0; i < 12; i++) rays += '<i style="transform:rotate(' + i * 30 + 'deg)"></i>';
-    const garden = this.mode === "garden-adventure";
-    const robots = this.mode === "robotfaltet";
+    const garden = pictureHud(this.mode);
+    const robots = false; // Robotfältet uses the shared picture HUD and reward
     if (garden) burst.classList.add("garden");
     if (robots) burst.classList.add("robots");
     let ico = svg(good ? spec.progress : "star");
@@ -415,8 +437,8 @@ class KidsPlayHud {
     const spec = this.spec();
     let html = "";
     for (let i = 0; i < spec.slots; i++) {
-      const icon = this.mode === "garden-adventure"
-        ? '<svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true">' + gardenFace(i < this.filled) + '</svg>'
+      const icon = pictureHud(this.mode)
+        ? '<svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true">' + (this.mode === "garden-adventure" ? gardenFace(i < this.filled) : toyFace(this.mode, i < this.filled, false)) + '</svg>'
         : slotSvg(spec.progress, i < this.filled);
       html += '<span class="kph-slot' + (i < this.filled ? " on" : "") + '">' + icon + "</span>";
     }
@@ -425,7 +447,7 @@ class KidsPlayHud {
 
   private placeRing(): void {
     const ring = this.spec().ring;
-    const special = this.mode === "garden-adventure" || this.mode === "robotfaltet";
+    const special = pictureHud(this.mode);
     const hidden = special && performance.now() < this.ringHiddenUntil;
     const tgt = ring && !hidden ? kidsTargetNow() : null;
     this.ring.style.display = tgt ? "block" : "none";
@@ -446,8 +468,8 @@ class KidsPlayHud {
     if (mode !== this.mode) {
       this.mode = mode;
       this.filled = 0;
-      this.goalIcon.innerHTML = mode === "garden-adventure"
-        ? '<span class="kph-pic-part">' + gardenPicture("ball") + '</span><span class="kph-pic-arrow">' + gardenPicture("arrow") + '</span><span class="kph-pic-part">' + gardenPicture("zombie") + "</span>"
+      this.goalIcon.innerHTML = pictureHud(mode)
+        ? '<span class="kph-pic-part">' + gardenPicture("ball") + '</span><span class="kph-pic-arrow">' + gardenPicture("arrow") + '</span><span class="kph-pic-part">' + (mode === "garden-adventure" ? gardenPicture("zombie") : '<svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true">' + toyFace(mode, true, true) + '</svg>') + "</span>"
         : svg(this.spec().icon);
       this.renderProgress();
       const ring = this.spec().ring;
@@ -479,7 +501,7 @@ class KidsPlayHud {
     const lost = state === "offline" || (this.monitorWasConnected && state !== "" && state !== "connected");
     this.connection.style.display = lost ? "inline-flex" : "none";
     const bd = this.bdBtn;
-    const gardenIcon = this.mode === "garden-adventure";
+    const gardenIcon = pictureHud(this.mode);
     if (bd.dataset.garden !== String(gardenIcon)) {
       bd.dataset.garden = String(gardenIcon);
       if (!this.defaultBdIcon) this.defaultBdIcon = bd.innerHTML;

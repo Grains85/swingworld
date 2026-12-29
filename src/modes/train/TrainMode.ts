@@ -12,8 +12,9 @@ import type { GameMode } from "../types";
 import { createAaaSceneHandle } from "../shared/aaaVisuals";
 import { TrainWorld, elements } from "./TrainWorld";
 import { ShotCamera } from "./shotCamera";
-import { kidsResult, kidsScreenOf, kidsTarget } from "../../ui/kidsResult";
+import { kidsClearTarget, kidsResult, kidsScreenOf, kidsTargetScreen } from "../../ui/kidsResult";
 import { KidsRobotField } from "./KidsRobotField";
+import { KidsToyStage } from "../shared/kidsToyStage";
 import { isKidsMode } from "../../core/playerProfile";
 
 type Phase = "travel" | "wait" | "ready" | "shot" | "resolve" | "results";
@@ -71,6 +72,7 @@ export class TrainMode implements GameMode {
   private speed = 0;
   private readonly previous = new THREE.Vector3();
   private readonly kidsField: KidsRobotField;
+  private kidsStage: KidsToyStage | null = null;
 
   constructor(audio: GameAudio, hud: TrainHud, renderer: THREE.WebGLRenderer, id: "train" | "robotfaltet" = "train") {
     this.id = id;
@@ -124,6 +126,11 @@ export class TrainMode implements GameMode {
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready" && this.phase !== "wait") return null;
     if (this.id === "robotfaltet" && isKidsMode()) {
+      if (this.kidsStage) {
+        const active = this.world.swarm.kidsActive();
+        if (active && this.kidsStage.contains(event)) return { x: active.x, y: 0.48, z: active.z };
+        return groundUnderPointer(event, this.camera, this.world.energy.position, { ground: 0.48, reach: 100 });
+      }
       // clicking a visible robot plays the ball to its feet
       for (const r of this.world.swarm.kidsRobots()) {
         const foot = new THREE.Vector3(r.pos.x, 0.48, r.pos.z);
@@ -143,6 +150,7 @@ export class TrainMode implements GameMode {
 
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready" && this.phase !== "wait") return;
+    this.kidsStage?.reset();
     if (event.side === "unknown") {
       this.hud.setHint(L("Kunde inte läsa riktningen. Slå igen!", "Could not read direction. Swing again!"));
       this.audio.retry();
@@ -215,7 +223,6 @@ export class TrainMode implements GameMode {
   render(): void {
     const kids = this.id === "robotfaltet" && isKidsMode();
     this.syncKids();
-    const tee = this.phase === "travel" || this.phase === "wait" || this.phase === "ready";
     if (kids && (this.phase === "wait" || this.phase === "ready")) {
       this.kidsField.layout(this.camera);
       this.kidsField.apply(true, this.camera);
@@ -223,8 +230,31 @@ export class TrainMode implements GameMode {
     // kids: companions stay hidden in every phase, also during the celebration after a hit
     if (kids) this.kidsField.companions(this.camera);
     // kids: no foreground wireframe reticle; the glowing chest is the target
-    const chest = this.kidsField.apply(kids, this.camera);
-    if (kids && chest && tee) kidsTarget(chest, this.camera, undefined, this.rendererRef.domElement);
+    this.kidsField.apply(kids, this.camera);
+    if (kids) {
+      if (!this.kidsStage) {
+        this.kidsStage = new KidsToyStage("robot");
+        this.world.scene.userData.kidsToyStage = this.kidsStage;
+      }
+      const ready = this.phase === "ready" || this.phase === "wait";
+      let miss = 0;
+      const end = this.path[this.path.length - 1];
+      const active = this.world.swarm.kidsActive();
+      if (end && active && Math.abs(end.x - active.x) > Math.max(1.8, this.world.swarm.kidsActiveScale() * .9)) {
+        miss = THREE.MathUtils.clamp((end.x - active.x) / 25, -.4, .4);
+      }
+      this.kidsStage.render(this.rendererRef, this.camera.aspect, {
+        ready,
+        flight: this.phase === "shot" ? this.timer / Math.max(.001, this.duration) : null,
+        miss,
+        hero: !!active && !this.world.swarm.kidsHold && !this.world.swarm.kidsShotPendingCentre(),
+      });
+      if (ready && active) {
+        const t = this.kidsStage.target();
+        kidsTargetScreen(t, t.r * 2);
+      } else kidsClearTarget();
+      return;
+    }
     this.aaa.ensure(this.rendererRef);
     const exposure = this.rendererRef.toneMappingExposure;
     if (kids) this.rendererRef.toneMappingExposure = exposure * 1.05;
@@ -256,6 +286,8 @@ export class TrainMode implements GameMode {
   }
 
   dispose(): void {
+    this.kidsStage?.dispose();
+    delete this.world.scene.userData.kidsToyStage;
     this.aaa.dispose();
     for (const pass of this.composer.passes) pass.dispose();
     this.composer.dispose();

@@ -1542,3 +1542,120 @@ body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.ga
 body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
   left: 12vw; top: 47vh; font-size: 4.6vh; line-height: 4.8vh;
 }
+
+/* R17: the same picture HUD for Robotfältet and Crystal Front. */
+body.kph-on[data-mode="horse-walk"] .fw-hud .ja-call,
+body.kph-on:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) .ja-hud .ja-call { display: none !important; }
+body:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-ring {
+  box-shadow: 0 0 0 6px rgba(16,33,61,.55), 0 0 22px 6px rgba(255,225,77,.45);
+}
+body:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-ring {
+  border: 14px solid #f2b632;
+  box-shadow: inset 0 0 0 4px #fff, 0 0 0 5px rgba(16,33,61,.45), 0 0 18px 4px rgba(255,205,70,.4);
+}
+body:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-ring { border-width: .9vh; }
+body:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-ring { display: none !important; animation: none; }
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-slot.on {
+  background: #FFD438; box-shadow: inset 0 0 0 .35vh #fff, 0 0 .8vh rgba(255,212,56,.65);
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-slot.earned {
+  position: relative; z-index: 5; animation: kphG16Earned 1.9s ease-out forwards;
+}
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) .topbar > button[data-back] {
+  box-sizing: border-box !important; height: 6vh !important; min-width: 16vh !important;
+  padding: 0 2.3vh !important; border-width: .45vh !important; font-size: 2.8vh !important;
+  top: 3.2vh !important; box-shadow: 0 .5vh 0 var(--kids-blue-deep), var(--kids-shadow) !important;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal {
+  box-sizing: border-box; height: 7.5vh; min-width: 0; top: 2.4vh; padding: 0 2.8vh 0 1.4vh;
+  gap: 1.5vh; border-width: .55vh; box-shadow: 0 .55vh 0 var(--kids-sun-deep), var(--kids-shadow);
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal-ico {
+  width: 15.2vh; height: 5.8vh; flex: 0 0 15.2vh; align-items: center; justify-content: center; gap: .35vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal-txt { font-size: 3vh; line-height: 1; padding: 0; }
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-bd {
+  box-sizing: border-box; left: calc(36px + 17.3vh); top: 3.2vh; width: 6vh; height: 6vh; border-width: .35vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-connection { left: calc(36px + 17.3vh); }
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal {
+  top: 3.5vh; height: 7vh; width: auto; min-width: 0; max-width: none;
+  padding: 0; gap: 0; border: 0; background: none; box-shadow: none; border-radius: 0;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal-ico {
+  width: 27vh; height: 7vh; flex: 0 0 27vh; gap: 3vh; justify-content: center;
+  filter: drop-shadow(0 .3vh .35vh rgba(16,33,29,.35));
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-pic-part {
+  width: 7vh; height: 7vh; flex: 0 0 7vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-pic-arrow {
+  display: inline-flex; width: 7vh; height: 7vh; flex: 0 0 7vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal-txt { display: none; }
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-prog {
+  top: 4.25vh; right: 3vh; height: 5.5vh; min-width: 0; padding: 0; gap: 1.2vh;
+  background: none; border: 0; border-radius: 0; box-shadow: none;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-prog .kph-slot {
+  display: inline-flex; width: 5.5vh; height: 5.5vh; min-width: 0; min-height: 0;
+  flex: 0 0 5.5vh; background: none; box-shadow: none; border-radius: 0;
+  filter: drop-shadow(0 .25vh .3vh rgba(16,33,29,.3));
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-prog .kph-slot.on {
+  filter: drop-shadow(0 0 .5vh rgba(255,230,120,.65));
+}
+body.kph-celebrating[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) .topbar > button[data-back] {
+  opacity: .65 !important; transition: opacity .15s;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-prog .kph-slot.on,
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-prog .kph-slot.earned {
+  background: none; box-shadow: none; animation: none;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-burst-ico {
+  left: -19.5vh; top: -19.5vh; width: 39vh; height: 39vh; z-index: 2;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-star3d {
+  filter: drop-shadow(0 .5vh .6vh rgba(80,55,10,.22));
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-star3d > svg { position: relative; }
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-confetti.garden { z-index: 1; }
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-burst-word {
+  left: 0; top: 36vh; font-size: 4.6vh; line-height: 4.8vh; white-space: nowrap;
+  -webkit-text-stroke: .7vh #202044;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal.kph-goal {
+  top: 2.8vh; height: 8.4vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal .kph-goal-ico {
+  width: 31.2vh; height: 8.4vh; flex: 0 0 31.2vh; gap: 3vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal .kph-pic-part,
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal .kph-pic-arrow {
+  width: 8.4vh; height: 8.4vh; flex: 0 0 8.4vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-prog.kph-prog {
+  top: 3.6vh; right: 2.5vh; height: 6vh; gap: 1.2vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-prog .kph-slot.kph-slot {
+  width: 6vh; height: 6vh; flex: 0 0 6vh; opacity: 1;
+  filter: drop-shadow(0 .3vh .35vh rgba(10,30,25,.65));
+}
+body.kph-celebrating[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal,
+body.kph-celebrating[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-prog {
+  visibility: hidden; opacity: 0; pointer-events: none;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden #kph-none,
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-reward-stars {
+  left: calc(50% + 12vw); top: calc(50% + 24vh); gap: 2.4vh; align-items: flex-start;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-reward-star {
+  width: 12vh; height: 12vh; margin-top: 1.5vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-reward-star.b {
+  width: 15vh; height: 15vh; margin-top: 0;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
+  left: 12vw; top: 47vh; font-size: 4.6vh; line-height: 4.8vh;
+}
+body[data-profile="kids"][data-mode="crystal-front"] #kph .kph-ring { display: none !important; animation: none; }
