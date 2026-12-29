@@ -860,6 +860,19 @@ export class Overlay {
   }
 
   setTheme(mode: "menu" | "pony" | "train" | "arena", modeId?: string): void {
+    if (typeof document !== "undefined" && document.body) {
+      const mId = modeId ?? mode;
+      document.body.dataset.mode = mId;
+      document.body.dataset.modeKind =
+        mId === "menu" ? "menu"
+        : new Set(["autumn-ridge","cliff-coast","old-heath","block-kingdom","magic-golf","robot-golf","block-valley","zombie-garden","giant-garden","horse-golf","dino-safari","pirate-island","space-hop","candy-land"]).has(mId) ? "golf"
+        : new Set(["blockkaos-story","blockkaos-bomb","blockkaos-range"]).has(mId) ? "blockkaos"
+        : "minigame";
+      if (isKidsMode()) {
+        this.statsExpanded = false;
+        this.statsSettingsOpen = false;
+      }
+    }
     this.root.dataset.theme = mode;
     this.root.dataset.mode = modeId ?? mode;
     this.setGameBack(mode !== "menu");

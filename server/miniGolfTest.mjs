@@ -154,7 +154,7 @@ for (const h of HOLES) assert.deepEqual(P.tryShot(h, 0, 0, 0.07, 6.3, 1.3), P.tr
   assert.deepEqual(R.leaders([[2, 3], [1, 3], [4, 0]]), [1, 2]);
   assert.equal(R.toPar([1, 3, 0], [2, 2, 3]), 0);
   assert.equal(R.parText(-2), "\u22122");
-  assert.equal(R.scoreName(1, 3, true)[0], "HOLE IN ONE!");
+  assert.equal(R.scoreName(1, 3, true)[0], "PÅ ETT SLAG!");
   assert.equal(R.scoreName(2, 3, true)[0], "BIRDIE!");
   assert.ok(R.coinsFor(1, 2, true) > R.coinsFor(2, 2, true));
   assert.equal(R.coinsFor(7, 2, false), 0);

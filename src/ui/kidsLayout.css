@@ -1,0 +1,892 @@
+/* ============================================================================
+   SWINGWORLD SUNSHINE — SHARED KIDS LAYOUT SYSTEM (body[data-profile="kids"])
+   Designed for ages 4-9 on a 4 m wide projector screen at 3.4 m distance.
+   Adult mode (data-profile="adult"), golf-course HUD (mode-kind="golf"), and
+   Blockkaos Bomb/Story HUD (mode-kind="blockkaos") are untouched.
+   ============================================================================ */
+
+body[data-profile="kids"] {
+  --kids-font: "Nunito", "Fredoka", "Arial Rounded MT Bold", "Avenir Next", system-ui, sans-serif;
+  --kids-ink: #10274b;
+  --kids-blue: #0862d5;
+  --kids-blue-dark: #0846a6;
+  --kids-sky: #38c9ff;
+  --kids-sky-dark: #0d91d4;
+  --kids-sun: #ffda32;
+  --kids-sun-dark: #e58c09;
+  --kids-mint: #5df0bd;
+  --kids-green: #25d77c;
+  --kids-green-dark: #159955;
+  --kids-pink: #ff59ae;
+  --kids-pink-dark: #c92b7e;
+  --kids-ice: #e8f8ff;
+  --kids-white: #ffffff;
+}
+
+/* ----------------------------------------------------------------------------
+   1. HIDE ALL TECHNICAL / DEVELOPER / OBSERVER NOISE IN KIDS MODE
+   ---------------------------------------------------------------------------- */
+body[data-profile="kids"] .hw-ready-pill.is-offline,
+body[data-profile="kids"] .hw-badge,
+body[data-profile="kids"] .hw-popover {
+  display: none !important;
+}
+
+/* ----------------------------------------------------------------------------
+   2. MENUS — WORLD MENU & SUBMENUS (body[data-profile="kids"] .world-menu)
+   ---------------------------------------------------------------------------- */
+body[data-profile="kids"] .world-menu {
+  font-family: var(--kids-font);
+}
+
+body[data-profile="kids"] .world-menu .gs-topbar {
+  padding: 22px 32px 8px !important;
+  background: linear-gradient(180deg, rgba(16, 39, 75, 0.52) 0%, rgba(16, 39, 75, 0) 100%) !important;
+  border-bottom: 0 !important;
+  backdrop-filter: none !important;
+}
+
+body[data-profile="kids"] .world-menu [data-back-sign] {
+  position: fixed !important;
+  left: 28px !important;
+  top: 22px !important;
+  z-index: 40 !important;
+  min-width: 196px !important;
+  height: 76px !important;
+  padding: 0 26px !important;
+  border-radius: 26px !important;
+  background: var(--kids-blue) !important;
+  color: var(--kids-white) !important;
+  border: 4px solid var(--kids-white) !important;
+  box-shadow: 0 6px 0 var(--kids-blue-dark), 0 12px 24px rgba(16, 39, 75, 0.36) !important;
+  font: 900 clamp(22px, 1.65vw, 30px)/1 var(--kids-font) !important;
+  letter-spacing: 0.01em !important;
+  text-transform: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 10px !important;
+}
+body[data-profile="kids"] .world-menu [data-back-sign].hidden {
+  display: none !important;
+}
+body[data-profile="kids"] .world-menu [data-back-sign]:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+}
+
+body[data-profile="kids"] .world-menu .gs-top-tag {
+  font: 900 clamp(16px, 1.1vw, 20px)/1 var(--kids-font) !important;
+  color: var(--kids-white) !important;
+  background: rgba(16, 39, 75, 0.62) !important;
+  padding: 10px 18px !important;
+  border-radius: 999px !important;
+  border: 2px solid rgba(255, 255, 255, 0.45) !important;
+  letter-spacing: 0.08em !important;
+}
+
+body[data-profile="kids"] .world-menu .gs-brand {
+  font-family: var(--kids-font) !important;
+  transform: scale(1.22);
+}
+
+body[data-profile="kids"] .world-menu .gs-lang-switch,
+body[data-profile="kids"] .world-menu [data-menu-full] {
+  border-radius: 999px !important;
+  border: 3px solid rgba(255, 255, 255, 0.85) !important;
+  background: rgba(16, 39, 75, 0.72) !important;
+  box-shadow: 0 4px 12px rgba(16, 39, 75, 0.35) !important;
+}
+body[data-profile="kids"] .world-menu .gs-lang-btn,
+body[data-profile="kids"] .world-menu [data-menu-full] {
+  font: 900 15px/1 var(--kids-font) !important;
+  padding: 9px 14px !important;
+}
+body[data-profile="kids"] .world-menu .gs-profile-btn.active[data-profile="kids"] {
+  background: var(--kids-green) !important;
+  color: var(--kids-ink) !important;
+}
+
+body[data-profile="kids"] .world-menu .gs-hero {
+  margin-top: 6px !important;
+  padding-top: 10px !important;
+  padding-bottom: 10px !important;
+}
+body[data-profile="kids"] .world-menu .gs-hero-kicker {
+  display: none !important;
+}
+body[data-profile="kids"] .world-menu .gs-hero-title {
+  font: 900 clamp(44px, 4.2vw, 72px)/1.02 var(--kids-font) !important;
+  color: var(--kids-white) !important;
+  letter-spacing: 0.01em !important;
+  text-shadow:
+    0 5px 0 rgba(16, 39, 75, 0.85),
+    0 10px 26px rgba(16, 39, 75, 0.55) !important;
+  margin-bottom: 4px !important;
+}
+body[data-profile="kids"] .world-menu .gs-hero-sub {
+  display: none !important;
+}
+
+/* Chunky, joyful, high-contrast menu cards — NO extra small icons on cards */
+body[data-profile="kids"] .world-menu .gs-card,
+body[data-profile="kids"] .world-menu .gs-root-golf,
+body[data-profile="kids"] .world-menu .gs-root-tile {
+  border: 5px solid var(--kids-white) !important;
+  border-radius: 28px !important;
+  overflow: hidden !important;
+  box-shadow: 0 8px 0 rgba(16, 39, 75, 0.42), 0 16px 32px rgba(16, 39, 75, 0.36) !important;
+  transition: transform 0.16s ease, box-shadow 0.16s ease !important;
+}
+body[data-profile="kids"] .world-menu .gs-card:hover,
+body[data-profile="kids"] .world-menu .gs-card.focused {
+  transform: translateY(-6px) scale(1.025) !important;
+  border-color: var(--kids-sun) !important;
+  box-shadow: 0 10px 0 var(--kids-sun-dark), 0 20px 36px rgba(16, 39, 75, 0.45) !important;
+}
+body[data-profile="kids"] .world-menu .gs-card-label,
+body[data-profile="kids"] .world-menu .gs-card-title,
+body[data-profile="kids"] .world-menu .gs-card-name {
+  background: var(--kids-white) !important;
+  color: var(--kids-ink) !important;
+  font: 900 clamp(22px, 1.7vw, 32px)/1.12 var(--kids-font) !important;
+  letter-spacing: 0.01em !important;
+  text-transform: none !important;
+  text-shadow: none !important;
+  padding: 14px 18px !important;
+  width: 100% !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  text-align: center !important;
+  border-top: 3px solid rgba(16, 39, 75, 0.08) !important;
+}
+body[data-profile="kids"] .world-menu .gs-card-sub,
+body[data-profile="kids"] .world-menu .gs-card-badge,
+body[data-profile="kids"] .world-menu .gs-card-kicker {
+  display: none !important;
+}
+body[data-profile="kids"] .world-menu .gs-section-label {
+  font: 900 clamp(18px, 1.3vw, 24px)/1 var(--kids-font) !important;
+  background: var(--kids-sun) !important;
+  color: var(--kids-ink) !important;
+  border: 3px solid var(--kids-white) !important;
+  border-radius: 999px !important;
+  padding: 8px 20px !important;
+  box-shadow: 0 4px 0 var(--kids-sun-dark) !important;
+  letter-spacing: 0.04em !important;
+}
+body[data-profile="kids"] .world-menu .gs-footer-hint {
+  background: rgba(16, 39, 75, 0.78) !important;
+  color: var(--kids-white) !important;
+  border: 3px solid rgba(255, 255, 255, 0.6) !important;
+  border-radius: 999px !important;
+  padding: 10px 26px !important;
+  font: 800 clamp(18px, 1.25vw, 22px)/1.1 var(--kids-font) !important;
+  display: inline-block !important;
+  margin: 0 auto 14px !important;
+}
+
+/* ----------------------------------------------------------------------------
+   3. GOLF COURSE SELECTOR IN KIDS MODE — CLEAN BIG ILLUSTRATED CARD GRID
+   ---------------------------------------------------------------------------- */
+body[data-profile="kids"] .gsp-root,
+.gsp-root[data-profile="kids"] {
+  font-family: var(--kids-font) !important;
+}
+.gsp-root[data-profile="kids"] .gsp-topbar {
+  height: 112px !important;
+  padding: 22px 32px !important;
+  background: linear-gradient(180deg, rgba(16, 39, 75, 0.72) 0%, rgba(16, 39, 75, 0) 100%) !important;
+  border-bottom: 0 !important;
+}
+.gsp-root[data-profile="kids"] [data-gsp-back] {
+  position: fixed !important;
+  left: 28px !important;
+  top: 22px !important;
+  z-index: 40 !important;
+  min-width: 196px !important;
+  height: 76px !important;
+  padding: 0 26px !important;
+  border-radius: 26px !important;
+  background: var(--kids-blue) !important;
+  color: var(--kids-white) !important;
+  border: 4px solid var(--kids-white) !important;
+  box-shadow: 0 6px 0 var(--kids-blue-dark), 0 12px 24px rgba(16, 39, 75, 0.36) !important;
+  font: 900 clamp(22px, 1.65vw, 30px)/1 var(--kids-font) !important;
+  text-transform: none !important;
+}
+.gsp-root[data-profile="kids"] [data-gsp-title] {
+  font: 900 clamp(34px, 3vw, 54px)/1 var(--kids-font) !important;
+  color: var(--kids-white) !important;
+  text-shadow: 0 4px 0 rgba(16, 39, 75, 0.85), 0 10px 22px rgba(16, 39, 75, 0.5) !important;
+}
+.gsp-root[data-profile="kids"] .gsp-search-wrap,
+.gsp-root[data-profile="kids"] [data-gsp-options-open],
+.gsp-root[data-profile="kids"] .gsp-view-toggle,
+.gsp-root[data-profile="kids"] .gsp-right-panel,
+.gsp-root[data-profile="kids"] .gsp-detail,
+.gsp-root[data-profile="kids"] .gsp-side,
+.gsp-root[data-profile="kids"] .gsp-thumb-badge,
+.gsp-root[data-profile="kids"] .gsp-thumb-todo,
+.gsp-root[data-profile="kids"] .gsp-course-meta,
+.gsp-root[data-profile="kids"] .gsp-course-pitch,
+.gsp-root[data-profile="kids"] .gsp-course-desc,
+.gsp-root[data-profile="kids"] .gsp-course-stars,
+.gsp-root[data-profile="kids"] .gsp-row-play,
+.gsp-root[data-profile="kids"] .gsp-modes-bar {
+  display: none !important;
+}
+.gsp-root[data-profile="kids"] .gsp-main,
+.gsp-root[data-profile="kids"] .gsp-body,
+.gsp-root[data-profile="kids"] .gsp-left {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  padding: 12px 48px 36px !important;
+  overflow-y: auto !important;
+}
+.gsp-root[data-profile="kids"] .gsp-list {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 28px !important;
+  padding: 8px 0 32px !important;
+}
+.gsp-root[data-profile="kids"] .gsp-course-row {
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  border-radius: 28px !important;
+  border: 5px solid var(--kids-white) !important;
+  background: var(--kids-white) !important;
+  overflow: hidden !important;
+  box-shadow: 0 8px 0 rgba(16, 39, 75, 0.38), 0 14px 28px rgba(16, 39, 75, 0.32) !important;
+  cursor: pointer !important;
+  transition: transform 0.16s ease, border-color 0.16s ease !important;
+}
+.gsp-root[data-profile="kids"] .gsp-course-row:hover,
+.gsp-root[data-profile="kids"] .gsp-course-row.selected {
+  transform: translateY(-5px) scale(1.02) !important;
+  border-color: var(--kids-sun) !important;
+  box-shadow: 0 10px 0 var(--kids-sun-dark), 0 18px 32px rgba(16, 39, 75, 0.42) !important;
+}
+.gsp-root[data-profile="kids"] .gsp-thumb {
+  width: 100% !important;
+  height: 220px !important;
+  border-radius: 0 !important;
+  flex: none !important;
+}
+.gsp-root[data-profile="kids"] .gsp-thumb img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+}
+.gsp-root[data-profile="kids"] .gsp-course-info {
+  padding: 16px 20px !important;
+  background: var(--kids-white) !important;
+  text-align: center !important;
+}
+.gsp-root[data-profile="kids"] .gsp-course-top {
+  justify-content: center !important;
+}
+.gsp-root[data-profile="kids"] .gsp-course-name {
+  font: 900 clamp(22px, 1.65vw, 30px)/1.15 var(--kids-font) !important;
+  color: var(--kids-ink) !important;
+  margin: 0 !important;
+}
+
+/* ----------------------------------------------------------------------------
+   4. SHARED MINI-GAME HUD (body[data-profile="kids"][data-mode-kind="minigame"])
+   ---------------------------------------------------------------------------- */
+
+/* 4A. TOP-LEFT MENU BUTTON — EXACT SAME PLACE & LOOK IN EVERY MINI-GAME */
+body[data-profile="kids"][data-mode-kind="minigame"] .game-back.gs-game-back,
+body[data-profile="kids"][data-mode-kind="minigame"] .dr-menu-btn,
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-menu-btn {
+  position: fixed !important;
+  left: 28px !important;
+  top: 22px !important;
+  z-index: 60 !important;
+  min-width: 184px !important;
+  height: 76px !important;
+  padding: 0 24px !important;
+  border-radius: 26px !important;
+  background: var(--kids-blue) !important;
+  color: var(--kids-white) !important;
+  border: 4px solid var(--kids-white) !important;
+  box-shadow: 0 6px 0 var(--kids-blue-dark), 0 12px 24px rgba(16, 39, 75, 0.34) !important;
+  font: 900 clamp(22px, 1.65vw, 30px)/1 var(--kids-font) !important;
+  letter-spacing: 0.01em !important;
+  text-transform: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 10px !important;
+  pointer-events: auto !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .game-back.gs-game-back.hidden {
+  display: none !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .game-back.gs-game-back .gs-btn-icon {
+  font-size: 1.15em !important;
+  line-height: 1 !important;
+}
+
+/* 4B. TOP-CENTER GOAL PILL (.hint & mode goal bars) */
+body[data-profile="kids"][data-mode-kind="minigame"] .hint {
+  position: fixed !important;
+  left: 50% !important;
+  top: 22px !important;
+  bottom: auto !important;
+  transform: translateX(-50%) !important;
+  z-index: 50 !important;
+  max-width: min(880px, calc(100vw - 520px)) !important;
+  min-height: 76px !important;
+  padding: 14px 32px !important;
+  border-radius: 34px !important;
+  background: var(--kids-sun) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-white) !important;
+  box-shadow: 0 6px 0 var(--kids-sun-dark), 0 12px 24px rgba(16, 39, 75, 0.3) !important;
+  font: 900 clamp(22px, 1.75vw, 32px)/1.18 var(--kids-font) !important;
+  letter-spacing: 0.01em !important;
+  text-align: center !important;
+  text-shadow: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  white-space: normal !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .hint.hidden,
+body[data-profile="kids"][data-mode-kind="minigame"] .hint:empty {
+  display: none !important;
+}
+
+/* 4C. TOP-RIGHT CLUSTER (.gf-frame): HIDE TINY GAME THUMBNAIL & 1-2-3-4 ADULT BAR */
+body[data-profile="kids"][data-mode-kind="minigame"] .gf-frame {
+  top: 22px !important;
+  right: 28px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  padding: 0 !important;
+  gap: 8px !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .gf-card,
+body[data-profile="kids"][data-mode-kind="minigame"] .gf-count {
+  display: none !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .gf-players {
+  display: flex !important;
+  gap: 10px !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .gf-player,
+body[data-profile="kids"][data-mode-kind="minigame"] .gf-p {
+  background: var(--kids-white) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-sky) !important;
+  border-radius: 26px !important;
+  padding: 12px 22px !important;
+  font: 900 clamp(20px, 1.5vw, 26px)/1 var(--kids-font) !important;
+  box-shadow: 0 6px 0 var(--kids-sky-dark), 0 10px 20px rgba(16, 39, 75, 0.28) !important;
+}
+
+/* 4D. BOTTOM-RIGHT COLLAPSED BALL DATA (.shot-stats & .kids-balldata-toggle) */
+body[data-profile="kids"][data-mode-kind="minigame"] .shot-stats {
+  position: fixed !important;
+  right: 28px !important;
+  bottom: 26px !important;
+  top: auto !important;
+  left: auto !important;
+  z-index: 55 !important;
+  background: var(--kids-white) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-blue) !important;
+  border-radius: 26px !important;
+  box-shadow: 0 6px 0 var(--kids-sky-dark), 0 12px 24px rgba(16, 39, 75, 0.3) !important;
+  font-family: var(--kids-font) !important;
+  padding: 12px 18px !important;
+  min-width: 210px !important;
+  pointer-events: auto !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .shot-stats.hidden {
+  display: none !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .shot-stats * {
+  color: var(--kids-ink) !important;
+  font-family: var(--kids-font) !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .shot-stats-toggle,
+body[data-profile="kids"][data-mode-kind="minigame"] .kids-balldata-toggle {
+  position: fixed !important;
+  right: 28px !important;
+  bottom: 26px !important;
+  z-index: 56 !important;
+  height: 70px !important;
+  padding: 0 24px !important;
+  border-radius: 26px !important;
+  background: var(--kids-ice) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-blue) !important;
+  box-shadow: 0 5px 0 var(--kids-sky-dark), 0 10px 20px rgba(16, 39, 75, 0.28) !important;
+  font: 900 clamp(20px, 1.45vw, 26px)/1 var(--kids-font) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  cursor: pointer !important;
+  pointer-events: auto !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .shot-stats .shot-stats-toggle {
+  position: static !important;
+  height: auto !important;
+  padding: 6px 12px !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+/* 4E. CELEBRATION / REWARD BANNERS — BIG, JOYFUL, CENTER-UPPER SAFE ZONE */
+body[data-profile="kids"][data-mode-kind="minigame"] .sw-banner,
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-call.show,
+body[data-profile="kids"][data-mode-kind="minigame"] .bub-call.show,
+body[data-profile="kids"][data-mode-kind="minigame"] .gd-call.show,
+body[data-profile="kids"][data-mode-kind="minigame"] .rail2-call.show,
+body[data-profile="kids"][data-mode-kind="minigame"] .dm-banner.show,
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-callout.show,
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-callout.show,
+body[data-profile="kids"][data-mode-kind="minigame"] .dr-callout.show {
+  top: 130px !important;
+  bottom: auto !important;
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  background: var(--kids-sun) !important;
+  color: var(--kids-ink) !important;
+  border: 6px solid var(--kids-white) !important;
+  border-radius: 38px !important;
+  padding: 18px 44px !important;
+  box-shadow: 0 9px 0 var(--kids-sun-dark), 0 18px 36px rgba(16, 39, 75, 0.38) !important;
+  font: 900 clamp(32px, 3.2vw, 58px)/1.08 var(--kids-font) !important;
+  text-shadow: none !important;
+  letter-spacing: 0.01em !important;
+  pointer-events: none !important;
+  z-index: 65 !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .sw-banner strong,
+body[data-profile="kids"][data-mode-kind="minigame"] .sw-banner b,
+body[data-profile="kids"][data-mode-kind="minigame"] .sw-banner span {
+  color: var(--kids-ink) !important;
+  font-family: var(--kids-font) !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .sw-card {
+  background: var(--kids-white) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-sky) !important;
+  border-radius: 26px !important;
+  box-shadow: 0 6px 0 var(--kids-sky-dark), 0 10px 22px rgba(16, 39, 75, 0.28) !important;
+  font-family: var(--kids-font) !important;
+  padding: 10px 20px !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .sw-card b,
+body[data-profile="kids"][data-mode-kind="minigame"] .sw-card span,
+body[data-profile="kids"][data-mode-kind="minigame"] .sw-card em {
+  color: var(--kids-ink) !important;
+  font-size: clamp(18px, 1.3vw, 24px) !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .sw-card .sw-bar {
+  background: rgba(16, 39, 75, 0.14) !important;
+  height: 10px !important;
+}
+
+/* ----------------------------------------------------------------------------
+   5. PER-GAME KIDS OVERRIDES
+   ---------------------------------------------------------------------------- */
+
+/* 5A. DRIVING RANGE — HIDE ADULT ANALYSIS, SHOW KIDS GOAL + COLLAPSED BALL DATA */
+body[data-profile="kids"] .dr-hud .dr-pill,
+body[data-profile="kids"] .dr-hud .dr-wind-pill,
+body[data-profile="kids"] .dr-hud .dr-right-panel,
+body[data-profile="kids"] .dra-toggle,
+body[data-profile="kids"] .dra-panel {
+  display: none !important;
+}
+body[data-profile="kids"] .dr-hud .dr-telemetry-bar {
+  display: none !important;
+}
+body[data-profile="kids"] .dr-hud .dr-telemetry-bar.kids-open {
+  display: flex !important;
+  position: fixed !important;
+  right: 28px !important;
+  bottom: 112px !important;
+  left: auto !important;
+  transform: none !important;
+  flex-wrap: wrap !important;
+  width: 440px !important;
+  gap: 12px !important;
+  padding: 18px !important;
+  background: var(--kids-white) !important;
+  border: 4px solid var(--kids-blue) !important;
+  border-radius: 28px !important;
+  box-shadow: 0 8px 0 var(--kids-sky-dark), 0 16px 32px rgba(16, 39, 75, 0.35) !important;
+}
+body[data-profile="kids"] .dr-hud .dr-telemetry-bar.kids-open .dr-metric {
+  background: var(--kids-ice) !important;
+  border-radius: 16px !important;
+  padding: 10px 14px !important;
+  min-width: 180px !important;
+  flex: 1 1 180px !important;
+}
+body[data-profile="kids"] .dr-hud .dr-telemetry-bar.kids-open .dr-metric-label,
+body[data-profile="kids"] .dr-hud .dr-telemetry-bar.kids-open .dr-metric-val,
+body[data-profile="kids"] .dr-hud .dr-telemetry-bar.kids-open .dr-metric-sub {
+  color: var(--kids-ink) !important;
+  font-family: var(--kids-font) !important;
+}
+body[data-profile="kids"] .dr-kids-goal {
+  position: fixed !important;
+  left: 50% !important;
+  top: 22px !important;
+  transform: translateX(-50%) !important;
+  z-index: 50 !important;
+  min-height: 76px !important;
+  padding: 14px 36px !important;
+  border-radius: 34px !important;
+  background: var(--kids-sun) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-white) !important;
+  box-shadow: 0 6px 0 var(--kids-sun-dark), 0 12px 24px rgba(16, 39, 75, 0.3) !important;
+  font: 900 clamp(24px, 1.9vw, 34px)/1.1 var(--kids-font) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+}
+body:not([data-profile="kids"]) .dr-kids-goal,
+body:not([data-profile="kids"]) .kids-balldata-toggle {
+  display: none !important;
+}
+
+/* 5B. BOSS BATTLE — HIDE ADULT TACTICAL PANELS & COLLAPSE BALL DATA */
+body[data-profile="kids"] .bb-hud .bb-boss-tabs,
+body[data-profile="kids"] .bb-hud .bb-player-bar,
+body[data-profile="kids"] .bb-hud .bb-top-right,
+body[data-profile="kids"] .bb-hud .bb-phase-badge,
+body[data-profile="kids"] .bb-hud .bb-hp-num,
+body[data-profile="kids"] .bb-hud .bb-dist-pill {
+  display: none !important;
+}
+body[data-profile="kids"] .bb-hud .bb-telemetry {
+  display: none !important;
+}
+body[data-profile="kids"] .bb-hud .bb-telemetry.kids-open {
+  display: flex !important;
+  position: fixed !important;
+  right: 28px !important;
+  bottom: 112px !important;
+  left: auto !important;
+  transform: none !important;
+  width: 440px !important;
+  flex-wrap: wrap !important;
+  background: var(--kids-white) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-blue) !important;
+  border-radius: 28px !important;
+  padding: 16px !important;
+  box-shadow: 0 8px 0 var(--kids-sky-dark) !important;
+}
+body[data-profile="kids"] .bb-hud .bb-boss-bar {
+  top: 22px !important;
+  width: min(760px, calc(100vw - 520px)) !important;
+  background: var(--kids-sun) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-white) !important;
+  border-radius: 32px !important;
+  padding: 12px 26px !important;
+  box-shadow: 0 6px 0 var(--kids-sun-dark), 0 12px 24px rgba(16, 39, 75, 0.34) !important;
+  font-family: var(--kids-font) !important;
+}
+body[data-profile="kids"] .bb-hud .bb-boss-name {
+  color: var(--kids-ink) !important;
+  font: 900 clamp(22px, 1.75vw, 32px)/1.1 var(--kids-font) !important;
+  text-shadow: none !important;
+}
+body[data-profile="kids"] .bb-hud .bb-hp-track {
+  height: 22px !important;
+  border-radius: 999px !important;
+  background: rgba(16, 39, 75, 0.22) !important;
+  border: 3px solid var(--kids-white) !important;
+  margin-top: 6px !important;
+}
+body[data-profile="kids"] .bb-hud .bb-hp-fill {
+  background: linear-gradient(90deg, #ff595e, #ff9f1c) !important;
+  border-radius: 999px !important;
+}
+body[data-profile="kids"] .bb-hud .bb-weak-pill {
+  background: var(--kids-white) !important;
+  color: var(--kids-ink) !important;
+  border-radius: 999px !important;
+  padding: 5px 14px !important;
+  font: 800 clamp(15px, 1.1vw, 19px)/1.2 var(--kids-font) !important;
+}
+
+/* 5C. DART — HIDE ADULT 501/301/SHIFT+KLICK CLUTTER, CHUNKY KIDS SCORE CARD */
+body[data-profile="kids"] .dt-hud .dt-top-left,
+body[data-profile="kids"] .dt-hud .dt-footer-hint,
+body[data-profile="kids"] .dt-hud .dt-stats,
+body[data-profile="kids"] .dt-hud .dt-checkout {
+  display: none !important;
+}
+body[data-profile="kids"] .dt-hud .dt-board-card {
+  position: fixed !important;
+  top: 22px !important;
+  right: 28px !important;
+  width: 260px !important;
+  background: var(--kids-white) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-sky) !important;
+  border-radius: 28px !important;
+  padding: 16px 22px !important;
+  box-shadow: 0 6px 0 var(--kids-sky-dark), 0 12px 24px rgba(16, 39, 75, 0.34) !important;
+  font-family: var(--kids-font) !important;
+}
+body[data-profile="kids"] .dt-hud .dt-card-kicker,
+body[data-profile="kids"] .dt-hud .dt-card-round,
+body[data-profile="kids"] .dt-hud .dt-score-sub,
+body[data-profile="kids"] .dt-hud .dt-visit-sum {
+  color: var(--kids-ink) !important;
+  font-family: var(--kids-font) !important;
+  font-weight: 900 !important;
+  font-size: 18px !important;
+}
+body[data-profile="kids"] .dt-hud .dt-score-big {
+  color: var(--kids-blue) !important;
+  font: 900 54px/1 var(--kids-font) !important;
+}
+body[data-profile="kids"] .dt-hud .dt-slot {
+  background: var(--kids-ice) !important;
+  color: var(--kids-ink) !important;
+  border: 2px solid var(--kids-sky) !important;
+  border-radius: 12px !important;
+  font: 900 20px/1 var(--kids-font) !important;
+}
+
+/* 5D. GOAL SHOTS — MOVE SPORT SWITCHER TO BOTTOM-LEFT SO IT NEVER CROWDS MENY */
+body[data-profile="kids"] .gs-goal-switcher {
+  position: fixed !important;
+  top: auto !important;
+  left: 28px !important;
+  bottom: 26px !important;
+  z-index: 55 !important;
+  display: inline-flex !important;
+  gap: 10px !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+  border: 4px solid var(--kids-sky) !important;
+  border-radius: 28px !important;
+  padding: 8px !important;
+  box-shadow: 0 6px 0 var(--kids-sky-dark), 0 12px 24px rgba(16, 39, 75, 0.3) !important;
+}
+body[data-profile="kids"] .gs-goal-tab {
+  font: 900 clamp(18px, 1.35vw, 24px)/1 var(--kids-font) !important;
+  padding: 12px 20px !important;
+  border-radius: 20px !important;
+  color: var(--kids-ink) !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+body[data-profile="kids"] .gs-goal-tab.active {
+  background: var(--kids-green) !important;
+  color: var(--kids-ink) !important;
+  box-shadow: 0 3px 0 var(--kids-green-dark) !important;
+}
+
+/* 5E. MINI-GOLF — SIMPLIFIED CHUNKY BOTTOM-LEFT CARD (HIDE 9-HOLE ADULT TABLE) */
+body[data-profile="kids"] .mg-hud .mg-card {
+  display: none !important;
+}
+body[data-profile="kids"] .mg-hud .mg-plate {
+  left: 28px !important;
+  bottom: 26px !important;
+  background: var(--kids-white) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-green) !important;
+  border-radius: 28px !important;
+  padding: 14px 20px !important;
+  box-shadow: 0 6px 0 var(--kids-green-dark), 0 12px 24px rgba(16, 39, 75, 0.3) !important;
+  font-family: var(--kids-font) !important;
+  min-width: 340px !important;
+}
+body[data-profile="kids"] .mg-hud .mg-courses {
+  display: flex !important;
+  gap: 8px !important;
+  margin-bottom: 10px !important;
+}
+body[data-profile="kids"] .mg-hud .mg-courses button {
+  font: 900 17px/1 var(--kids-font) !important;
+  padding: 9px 14px !important;
+  border-radius: 16px !important;
+  background: var(--kids-ice) !important;
+  color: var(--kids-ink) !important;
+  border: 2px solid transparent !important;
+}
+body[data-profile="kids"] .mg-hud .mg-courses button.now {
+  background: var(--kids-sun) !important;
+  border-color: var(--kids-sun-dark) !important;
+  color: var(--kids-ink) !important;
+}
+body[data-profile="kids"] .mg-hud .mg-no {
+  background: var(--kids-green) !important;
+  color: var(--kids-ink) !important;
+  font: 900 28px/1 var(--kids-font) !important;
+  width: 46px !important;
+  height: 46px !important;
+  border-radius: 16px !important;
+}
+body[data-profile="kids"] .mg-hud .mg-name {
+  color: var(--kids-ink) !important;
+  font: 900 24px/1.1 var(--kids-font) !important;
+}
+body[data-profile="kids"] .mg-hud .mg-dist,
+body[data-profile="kids"] .mg-hud .mg-par {
+  color: var(--kids-ink) !important;
+  font: 800 16px/1.1 var(--kids-font) !important;
+}
+body[data-profile="kids"] .mg-hud .mg-dist b,
+body[data-profile="kids"] .mg-hud .mg-par b {
+  color: var(--kids-blue) !important;
+  font-size: 22px !important;
+}
+
+/* 5F. DUCK POND — SUNSHINE TOP-CENTER PILL (HIDE DUPLICATE BOTTOM HINT) */
+body[data-profile="kids"] .duck-hud {
+  top: 22px !important;
+  min-height: 76px !important;
+  padding: 14px 34px !important;
+  border-radius: 34px !important;
+  background: var(--kids-sun) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-white) !important;
+  box-shadow: 0 6px 0 var(--kids-sun-dark), 0 12px 24px rgba(16, 39, 75, 0.3) !important;
+  font: 900 clamp(22px, 1.75vw, 32px)/1.1 var(--kids-font) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+body[data-profile="kids"][data-mode="duck-pond"] .hint {
+  display: none !important;
+}
+
+/* 5G. HORSE FOREST WALK & GARDEN ADVENTURE & GARDEN 3D/WAR */
+body[data-profile="kids"] .gd-hud .gd-bar,
+body[data-profile="kids"] .ja-hud .ja-top {
+  top: 22px !important;
+  background: var(--kids-sun) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-white) !important;
+  border-radius: 34px !important;
+  padding: 12px 28px !important;
+  box-shadow: 0 6px 0 var(--kids-sun-dark), 0 12px 24px rgba(16, 39, 75, 0.3) !important;
+  font-family: var(--kids-font) !important;
+  max-width: min(860px, calc(100vw - 520px)) !important;
+}
+body[data-profile="kids"] .gd-hud .gd-bar strong,
+body[data-profile="kids"] .ja-hud .ja-deed,
+body[data-profile="kids"] .ja-hud .ja-deed strong,
+body[data-profile="kids"] .ja-hud .ja-deed em {
+  color: var(--kids-ink) !important;
+  font: 900 clamp(20px, 1.6vw, 28px)/1.15 var(--kids-font) !important;
+  text-shadow: none !important;
+}
+body[data-profile="kids"] .ja-hud .ja-talk {
+  top: 114px !important;
+  left: 28px !important;
+  background: var(--kids-white) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-pink) !important;
+  border-radius: 26px !important;
+  padding: 14px 20px !important;
+  box-shadow: 0 6px 0 var(--kids-pink-dark), 0 12px 24px rgba(16, 39, 75, 0.28) !important;
+  max-width: 380px !important;
+}
+body[data-profile="kids"] .ja-hud .ja-talk p {
+  color: var(--kids-ink) !important;
+  font: 800 clamp(18px, 1.3vw, 22px)/1.25 var(--kids-font) !important;
+}
+body[data-profile="kids"] .fw-hud .fw-coat-btn {
+  top: 22px !important;
+  right: 28px !important;
+  height: 76px !important;
+  padding: 0 24px !important;
+  border-radius: 26px !important;
+  background: var(--kids-pink) !important;
+  color: var(--kids-white) !important;
+  border: 4px solid var(--kids-white) !important;
+  box-shadow: 0 6px 0 var(--kids-pink-dark), 0 12px 24px rgba(16, 39, 75, 0.3) !important;
+  font: 900 clamp(20px, 1.5vw, 26px)/1 var(--kids-font) !important;
+}
+body[data-profile="kids"][data-mode="tradgardskriget"] .hint {
+  top: 108px !important;
+  min-height: 58px !important;
+  padding: 10px 26px !important;
+  background: var(--kids-white) !important;
+  border-color: var(--kids-green) !important;
+  box-shadow: 0 5px 0 var(--kids-green-dark) !important;
+  font-size: clamp(18px, 1.4vw, 24px) !important;
+}
+
+/* 5H. CRYSTAL FRONT — HIDE ADULT TOWER-SHOP & MINIMAP CLUTTER, CLEAN TOP GOAL */
+body[data-profile="kids"] #crystal-front-hud > div:nth-child(2),
+body[data-profile="kids"] #crystal-front-hud canvas {
+  display: none !important;
+}
+body[data-profile="kids"] #crystal-front-hud > div:first-child {
+  top: 22px !important;
+  background: var(--kids-sun) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-white) !important;
+  border-radius: 34px !important;
+  padding: 12px 28px !important;
+  box-shadow: 0 6px 0 var(--kids-sun-dark), 0 12px 24px rgba(16, 39, 75, 0.3) !important;
+  font: 900 clamp(20px, 1.5vw, 26px)/1.1 var(--kids-font) !important;
+}
+
+/* 5I. DESERT MARKSMAN — CLEAN BOTTOM-LEFT SCORE CARD */
+body[data-profile="kids"] .dm-hud .dm-card,
+body[data-profile="kids"] .dm-hud > div:first-child {
+  top: auto !important;
+  bottom: 26px !important;
+  left: 28px !important;
+  background: var(--kids-white) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-sun-dark) !important;
+  border-radius: 26px !important;
+  padding: 14px 22px !important;
+  box-shadow: 0 6px 0 var(--kids-sun-dark), 0 12px 24px rgba(16, 39, 75, 0.3) !important;
+  font-family: var(--kids-font) !important;
+}
+
+/* 5J. TRAIN / RAIL SHOOTER / ROBOTFÄLTET */
+body[data-profile="kids"] .train-panel {
+  top: 114px !important;
+  left: 28px !important;
+  background: var(--kids-white) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-sky) !important;
+  border-radius: 26px !important;
+  padding: 12px 20px !important;
+  box-shadow: 0 6px 0 var(--kids-sky-dark) !important;
+  font-family: var(--kids-font) !important;
+}
+body[data-profile="kids"] .train-panel * {
+  color: var(--kids-ink) !important;
+}
+body[data-profile="kids"] .rail2 .rail2-bar,
+body[data-profile="kids"] .rail2 .rail2-speed {
+  background: var(--kids-sun) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-white) !important;
+  border-radius: 26px !important;
+  box-shadow: 0 5px 0 var(--kids-sun-dark) !important;
+  font-family: var(--kids-font) !important;
+  font-weight: 900 !important;
+}
+

@@ -817,8 +817,13 @@ export class GolfCourseSelector {
           this.launchSelected();
           return;
         }
-        // Clicking a course selects it and shows its details — Play (or a double click) launches.
+        // In Kids mode, a single click on a big course card launches right away!
         this.selectCourse(originalIndex);
+        if (getPlayerProfile() === "kids") {
+          e.preventDefault();
+          e.stopPropagation();
+          this.launchSelected();
+        }
       });
       row.addEventListener("dblclick", (e) => {
         e.preventDefault();

@@ -286,7 +286,7 @@ export class DesertMarksmanMode implements GameMode {
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.ctx.setHint(L("Slå bollen mot rävarna. Klicka för att flytta siktet.", "Hit the ball at the foxes. Click to move the sight."));
+    this.ctx.setHint(L("Träffa rävarna!", "Hit the foxes!"));
   }
 
   /** Immediately snap camera & active targets to a sector (used on start, restart, and tests). */

@@ -1079,6 +1079,7 @@ export class BossBattleMode implements GameMode, HqSource {
       '</div>',
 
       '<div class="bb-callout" data-bb-callout></div>',
+      '<button class="kids-balldata-toggle" data-bb-kids-bd type="button">↗ ' + L("Slagdata", "Ball Data") + ' ⌃</button>',
       '<div class="bb-telemetry" data-bb-telemetry></div>',
 
       '<div class="bb-victory" data-bb-victory>',
@@ -1128,6 +1129,11 @@ export class BossBattleMode implements GameMode, HqSource {
       root.querySelector(sel)?.addEventListener("pointerdown", (e) => e.stopPropagation());
     }
     bindClick("[data-bb-menu]", () => this.returnToMenu());
+    bindClick("[data-bb-kids-bd]", () => {
+      const open = this.telemetryEl?.classList.toggle("kids-open") ?? false;
+      const btn = root.querySelector("[data-bb-kids-bd]");
+      if (btn) btn.textContent = "↗ " + L("Slagdata", "Ball Data") + (open ? " ⌄" : " ⌃");
+    });
     bindClick("[data-bb-restart]", () => this.loadBoss(this.activeBossIdx));
     bindClick("[data-bb-vnext]", () => this.loadBoss(this.activeBossIdx + 1));
     bindClick("[data-bb-vreplay]", () => this.loadBoss(this.activeBossIdx));
