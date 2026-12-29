@@ -926,6 +926,7 @@ void AHqWorld::ClearHole()
 	Ground = nullptr;
 	GroundTurf = nullptr;
 	Grass = nullptr;
+	Grass2 = nullptr;
 	TeeSignTex = nullptr;
 	TeeSignMat = nullptr;
 	FlagTex = nullptr;
@@ -1024,6 +1025,7 @@ void AHqWorld::BuildHole()
 	HoleParts.Reset();
 	Ground = nullptr;
 	Grass = nullptr;
+	Grass2 = nullptr;
 	TeeSignTex = nullptr;
 	TeeSignMat = nullptr;
 	FlagTex = nullptr;
@@ -1165,10 +1167,10 @@ void AHqWorld::BuildHole()
 		else if (bDino)
 		{
 			// Dino Safari: vivid sunlit jungle foreground (0-360m) + soft blue-grey atmospheric distance on alpine horizon
-			HeightFog->FogDensity = 0.00064f;
-			HeightFog->FogHeightFalloff = 0.07f;
-			HeightFog->StartDistance = 36000.f;
-			HeightFog->FogMaxOpacity = 0.66f;
+			HeightFog->FogDensity = 0.00088f;
+			HeightFog->FogHeightFalloff = 0.055f;
+			HeightFog->StartDistance = 18000.f;
+			HeightFog->FogMaxOpacity = 0.74f;
 			HeightFog->FogInscatteringLuminance = FLinearColor(0.48f, 0.66f, 0.84f, 1.f);
 			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.08f, 0.84f, 0.50f, 1.f);
 		}
@@ -4517,9 +4519,10 @@ void AHqWorld::BuildCourseProps()
 	}
 
 	// =========================================================================
-	// 8. POND SHORELINE REEDS & CATTAILS (Iteration 8)
+	// 8. POND SHORELINE REEDS & CATTAILS (open-source fallback only when Megaplant reeds absent)
 	// =========================================================================
-	if (Hole.SurfaceRes > 0 && !Hole.bBlock && !Hole.bCartoon)
+	const bool bHasRealReeds = (Hole.Course == TEXT("autumn-ridge")) && (LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Megaplant_Library/Plant_Dry_Common_Reeds/Plant_Dry_Common_Reeds_01/Plant_Dry_Common_Reed_A.Plant_Dry_Common_Reed_A"), nullptr, LOAD_NoWarn | LOAD_Quiet) != nullptr);
+	if (Hole.SurfaceRes > 0 && !Hole.bBlock && !Hole.bCartoon && !bHasRealReeds)
 	{
 		UProceduralMeshComponent* Reeds = NewObject<UProceduralMeshComponent>(this);
 		Reeds->SetupAttachment(RootComponent);
@@ -9475,139 +9478,138 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	if (Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley"))
 	{
 		if (Grass) Grass->ClearInstances();
+		if (Grass2) Grass2->ClearInstances();
 		return;
 	}
 	if (FVector::DistSquaredXY(Round, GrassAt) < FMath::Square(1600.0)) return;
 	GrassAt = Round;
-	const bool bCleanGrassCourse = (Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath") || HqThemedWorlds::IsThemedCourse(Hole.Course) || HqMiniGames::IsMiniGame(Hole.Course));
-	const TArray<UStaticMesh*> LocalGrass = bCleanGrassCourse ? TArray<UStaticMesh*>() : FindLocalMegascansMeshes(TEXT("grass"));
-	UStaticMesh* Clump = LocalGrass.Num() > 0
-		? LocalGrass[0]
-		: LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueClump.SM_FescueClump"), nullptr, LOAD_NoWarn | LOAD_Quiet); if (!Clump) Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_grass.SM_grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	if (!Clump || Hole.SurfaceRes <= 0) return;
+	if (Hole.SurfaceRes <= 0) return;
+
+	// Stage B: Real 3D tapered-blade SM_FescueClump (clean geometry, zero alpha-card overdraw, muted ochre/olive/russet)
+	UStaticMesh* Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueClump.SM_FescueClump"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Clump) Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_grass.SM_grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Clump) return;
+
 	if (!Grass)
 	{
-		Grass = AddPlants(Clump, 70.f, 102.f);
+		Grass = AddPlants(Clump, 62.f, 92.f);
 		Grass->bEvaluateWorldPositionOffset = false;
 		Grass->SetMobility(EComponentMobility::Movable);
 		Grass->SetCastShadow(false);
 	}
 	Grass->ClearInstances();
+	if (Grass2) Grass2->ClearInstances();
+
 	const float Cx = (float)(Round.Y / 100.0);
 	const float Cz = (float)(-Round.X / 100.0);
 	FRandomStream Dice(Hole.Number * 977 + 5);
+
 	TArray<FTransform> Where;
 	TArray<float> Tints;
-	Where.Reserve(42000);
-	constexpr int32 Tries = 7500;
-	for (int32 K = 0; K < Tries; K++)
+	Where.Reserve(16000);
+
+	// Natural irregular golf rough fields (5-20 m wide outside first cut, on slopes, pond bank & forest edge):
+	// NEVER a drawn ring around bunkers or tight line along the fairway edge; feathers out organically at borders!
+	auto EvalField = [&](float X, float Z, float& OutDensity, float& OutHeightScale) -> bool
 	{
-		const float R = 74.f * FMath::Pow(Dice.FRand(), 0.65f);
-		const float A = Dice.FRand() * UE_TWO_PI;
-		const float X = Cx + FMath::Cos(A) * R;
-		const float Z = Cz + FMath::Sin(A) * R;
 		const float U = (X - Hole.MinX) / Hole.Width;
 		const float V = (Z - Hole.MinZ) / Hole.Depth;
-		if (U <= 0.f || V <= 0.f || U >= 1.f || V >= 1.f) continue;
+		if (U <= 0.f || V <= 0.f || U >= 1.f || V >= 1.f) return false;
 		const int32 I = (FMath::FloorToInt(V * Hole.SurfaceRes) * Hole.SurfaceRes + FMath::FloorToInt(U * Hole.SurfaceRes)) * 4;
 		const float Fairway = (Hole.SurfaceA[I] - 128) / 10.f;
-		const float GrVal = Hole.SurfaceA[I + 1] / 100.f;
-		const float BkVal = Hole.SurfaceA[I + 2] / 100.f;
-		const float Tee = (Hole.SurfaceA[I + 3] - 128) / 10.f;
-		const float WaVal = Hole.SurfaceB[I + 1] / 100.f;
-		const bool bPathTex = (Hole.SurfaceB[I + 2] > 90);
-		const float Noise = FMath::Sin(X * 0.21f + Z * 0.17f) * 2.4f
-		                  + FMath::Cos(X * 0.47f - Z * 0.39f) * 1.25f
-		                  + FMath::Sin(X * 1.07f + Z * 0.83f) * 0.5f;
-		const float EdgeFairway = Fairway + Noise * 0.32f;
-		const bool bBunkerRim = (BkVal >= 1.06f && BkVal <= 1.30f && GrVal >= 1.04f && Tee > 2.0f);
-		const bool bPondRim = (WaVal >= 0.96f && WaVal <= 1.38f && Tee > 2.0f && GrVal >= 1.08f);
-		if (!bBunkerRim && !bPondRim)
-		{
-			if (EdgeFairway < 1.35f || Tee < 1.5f || GrVal < 1.02f + Hole.FringeNorm * 1.15f || BkVal < 1.05f || WaVal < 0.98f || bPathTex) continue;
-		}
-		else
-		{
-			if (BkVal < 1.05f || WaVal < 0.97f || bPathTex) continue;
-		}
-		const float Y = Hole.HeightAt(X, Z);
-		if (Y < Hole.WaterLevel - 0.02f) continue;
-		const float Shade = Hole.SurfaceB[I] / 170.f;
-		if (!bBunkerRim && !bPondRim && Dice.FRand() < Shade * 0.58f) continue;
-		const float ClumpWave = 0.5f + 0.5f * FMath::Sin(X * 0.62f + Noise * 0.4f) * FMath::Cos(Z * 0.58f - Noise * 0.35f);
-		if (!bBunkerRim && !bPondRim && Fairway > 4.2f && Dice.FRand() > 0.48f + ClumpWave * 0.52f) continue;
-		if (bCleanGrassCourse && !bBunkerRim && !bPondRim)
-		{
-			if (Tee < 2.8f) continue;
-			if (Tee < 7.5f && Dice.FRand() < 0.55f) continue;
-		}
-		const float TeeRamp = FMath::SmoothStep(2.2f, 9.5f, Tee + Noise * 0.4f);
-		const float FarRamp = FMath::SmoothStep(1.4f, 9.5f, Fairway + Noise * 1.1f);
-		float Tall = FMath::Lerp(0.42f, 0.92f, FarRamp * FMath::Lerp(0.45f, 1.0f, TeeRamp)) * Dice.FRandRange(0.75f, 1.25f);
-		float Wide = Dice.FRandRange(0.75f, 1.32f);
-		float YOff = -0.015f;
-		if (bBunkerRim)
-		{
-			Tall = Dice.FRandRange(0.55f, 1.05f);
-			Wide = Dice.FRandRange(0.85f, 1.38f);
-			YOff = 0.08f;
-		}
-		else if (bPondRim)
-		{
-			Tall = Dice.FRandRange(0.95f, 1.65f);
-			Wide = Dice.FRandRange(0.95f, 1.48f);
-		}
-		const float Dry = Hole.bAutumn
-			? FMath::Clamp((bPondRim || bBunkerRim ? 0.58f : 0.42f) + 0.48f * ClumpWave + Dice.FRandRange(0.f, 0.16f), 0.f, 1.f)
-			: FMath::Clamp(FMath::SmoothStep(1.4f, 9.0f, Fairway + Noise * 2.8f) + 0.12f, 0.f, 1.f) * 0.48f * Dice.FRandRange(0.65f, 1.08f);
-		const FVector3f Green = Hole.bAutumn ? FVector3f(0.115f, 0.158f, 0.030f) : FVector3f(0.052f, 0.148f, 0.024f);
-		const FVector3f Straw = Hole.bAutumn ? FVector3f(0.365f, 0.255f, 0.068f) : FVector3f(0.180f, 0.192f, 0.048f);
-		const int32 ClusterN = (bPondRim || bBunkerRim) ? 3 : 2;
-		for (int32 Cl = 0; Cl < ClusterN; Cl++)
-		{
-			const float Ox = (Cl == 0) ? 0.f : Dice.FRandRange(-0.55f, 0.55f);
-			const float Oz = (Cl == 0) ? 0.f : Dice.FRandRange(-0.55f, 0.55f);
-			const float CX = X + Ox, CZ = Z + Oz;
-			const float CY = (Cl == 0) ? Y : Hole.HeightAt(CX, CZ);
-			const float CTall = Tall * Dice.FRandRange(0.82f, 1.18f);
-			const float CWide = Wide * Dice.FRandRange(0.85f, 1.20f);
-			Where.Add(FTransform(FRotator(Dice.FRandRange(-8.f, 8.f), Dice.FRand() * 360.f, Dice.FRandRange(-8.f, 8.f)), Hq::ToUnreal(CX, CY + YOff, CZ), FVector(CWide, CWide, CTall)));
-			const FVector3f Tint = FMath::Lerp(Green, Straw, FMath::Clamp(Dry + Dice.FRandRange(-0.12f, 0.12f), 0.f, 1.f)) * Dice.FRandRange(0.82f, 1.16f);
-			Tints.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
-		}
-	}
-	// Lush dense green fescue border ribbon right along the front & sides of the tee deck (Whispering Pines signature!)
-	if (!bCleanGrassCourse)
+		const float GrVal   = Hole.SurfaceA[I + 1] / 100.f;
+		const float BkVal   = Hole.SurfaceA[I + 2] / 100.f;
+		const float Tee     = (Hole.SurfaceA[I + 3] - 128) / 10.f;
+		const float Shade   = Hole.SurfaceB[I] / 170.f;
+		const float WaVal   = Hole.SurfaceB[I + 1] / 100.f;
+		const bool bPathTex = (Hole.SurfaceB[I + 2] > 85);
+
+		// Keep tee, fairway, first cut, green, fringe, bunker & its manicured lip, and cart path 100% clean
+		if (Tee < 2.8f || GrVal < 1.14f + Hole.FringeNorm * 1.25f || BkVal < 1.24f || WaVal < 0.99f || bPathTex) return false;
+
+		// Multi-scale organic warp so inner borders meander naturally by 3-7 m (never geometric contours!)
+		const float Warp = FMath::Sin(X * 0.11f + Z * 0.09f) * 3.4f
+		                 + FMath::Cos(X * 0.23f - Z * 0.19f) * 1.7f
+		                 + FMath::Sin(X * 0.47f + Z * 0.41f) * 0.65f;
+		const float DriftNoise = 0.5f + 0.30f * FMath::Sin(X * 0.075f - Z * 0.065f + Warp * 0.35f)
+		                              + 0.20f * FMath::Cos(X * 0.16f + Z * 0.13f);
+
+		// 1) Irregular pond-bank fescue field (outside tee & fairway, meandering 2-7 m back from water)
+		const float PondField = (Tee > 3.5f && Fairway > 1.4f)
+			? FMath::SmoothStep(1.85f + Warp * 0.08f, 1.03f, WaVal) * FMath::SmoothStep(0.16f, 0.52f, DriftNoise)
+			: 0.f;
+
+		// 2) Sweeping 5-20 m rough fields well outside the first cut, on slopes and up to forest edge
+		const float EdgeFw = Fairway + Warp * 1.15f;
+		const float RoughField = FMath::SmoothStep(3.8f, 9.5f, EdgeFw)
+		                       * (1.f - FMath::SmoothStep(0.75f, 1.05f, Shade))
+		                       * FMath::SmoothStep(0.22f, 0.62f, DriftNoise);
+
+		const float D = FMath::Max(PondField, RoughField);
+		if (D < 0.06f) return false;
+
+		OutDensity = D;
+		OutHeightScale = FMath::Lerp(0.45f, 0.98f, D);
+		return true;
+	};
+
+	auto FillRing = [&](float MinR, float MaxR, float StepM)
 	{
-		const float TC = FMath::Cos(Hole.TeeHeading);
-		const float TS = FMath::Sin(Hole.TeeHeading);
-		for (int32 K = 0; K < 2400; K++)
+		const int32 Cells = FMath::CeilToInt(MaxR / StepM);
+		for (int32 Gz = -Cells; Gz <= Cells; Gz++)
+		for (int32 Gx = -Cells; Gx <= Cells; Gx++)
 		{
-			const float Fwd = Dice.FRandRange(4.4f, 9.2f);
-			const float Lat = Dice.FRandRange(-9.5f, 9.5f);
-			const float X = Hole.Tee.X + TC * Lat + TS * Fwd;
-			const float Z = Hole.Tee.Z + TS * Lat - TC * Fwd;
-			const float U = (X - Hole.MinX) / Hole.Width;
-			const float V = (Z - Hole.MinZ) / Hole.Depth;
-			if (U <= 0.f || V <= 0.f || U >= 1.f || V >= 1.f) continue;
-			const int32 I = (FMath::FloorToInt(V * Hole.SurfaceRes) * Hole.SurfaceRes + FMath::FloorToInt(U * Hole.SurfaceRes)) * 4;
-			const float Tee = (Hole.SurfaceA[I + 3] - 128) / 10.f;
-			if (Tee < 0.28f || Tee > 3.9f || Hole.SurfaceB[I + 1] < 105 || Hole.SurfaceB[I + 2] > 85) continue;
+			const float BaseX = Cx + Gx * StepM;
+			const float BaseZ = Cz + Gz * StepM;
+			const float R2 = (BaseX - Cx) * (BaseX - Cx) + (BaseZ - Cz) * (BaseZ - Cz);
+			if (R2 < MinR * MinR || R2 > MaxR * MaxR) continue;
+			const float X = BaseX + Dice.FRandRange(-StepM * 0.46f, StepM * 0.46f);
+			const float Z = BaseZ + Dice.FRandRange(-StepM * 0.46f, StepM * 0.46f);
+			float Dens = 0.f, HScale = 1.f;
+			if (!EvalField(X, Z, Dens, HScale)) continue;
+			// Probabilistic feathering at borders so fields thin organically into manicured rough
+			if (Dens < 0.78f && Dice.FRand() > FMath::Pow(Dens / 0.78f, 1.25f)) continue;
+
 			const float Y = Hole.HeightAt(X, Z);
-			if (Y < Hole.WaterLevel + 0.15f) continue;
-			const float EdgeFade = 1.f - FMath::SmoothStep(2.2f, 3.9f, Tee);
-			const float Tall = FMath::Lerp(0.16f, 0.34f, EdgeFade) * Dice.FRandRange(0.75f, 1.25f);
-			const float Wide = Dice.FRandRange(0.78f, 1.18f);
-			Where.Add(FTransform(FRotator(Dice.FRandRange(-6.f, 6.f), Dice.FRand() * 360.f, Dice.FRandRange(-6.f, 6.f)), Hq::ToUnreal(X, Y - 0.02, Z), FVector(Wide, Wide, Tall)));
-			const FVector3f LushGreen = Hole.bAutumn ? FVector3f(0.056f, 0.128f, 0.022f) : FVector3f(0.036f, 0.140f, 0.018f);
-			const FVector3f GoldTip   = FVector3f(0.205f, 0.150f, 0.042f);
-			const FVector3f Tint = FMath::Lerp(LushGreen, GoldTip, FMath::SmoothStep(1.4f, 3.8f, Tee) * 0.55f) * Dice.FRandRange(0.82f, 1.16f);
+			if (Y < Hole.WaterLevel - 0.03f) continue;
+
+			const float Sz = FMath::Clamp(HScale * Dice.FRandRange(0.72f, 1.22f), 0.35f, 1.15f);
+			const float Sxy = Dice.FRandRange(0.95f, 1.48f);
+			Where.Add(FTransform(
+				FRotator(Dice.FRandRange(-7.f, 7.f), Dice.FRand() * 360.f, Dice.FRandRange(-7.f, 7.f)),
+				Hq::ToUnreal(X, Y - 0.02f, Z),
+				FVector(Sxy, Sxy, Sz)));
+
+			// Muted natural dormant ochre / olive / straw / russet (never bright neon yellow!)
+			const float PalPick = Dice.FRand();
+			FVector3f Tint;
+			if (Hole.bAutumn)
+			{
+				if (PalPick < 0.45f)      Tint = FVector3f(0.185f, 0.165f, 0.062f); // muted dormant straw / ochre
+				else if (PalPick < 0.78f) Tint = FVector3f(0.115f, 0.148f, 0.044f); // muted olive-green fescue
+				else if (PalPick < 0.93f) Tint = FVector3f(0.175f, 0.125f, 0.046f); // soft russet
+				else                      Tint = FVector3f(0.088f, 0.126f, 0.036f); // deep olive
+			}
+			else
+			{
+				Tint = FMath::Lerp(FVector3f(0.052f, 0.142f, 0.026f), FVector3f(0.145f, 0.162f, 0.048f), PalPick);
+			}
+			Tint *= Dice.FRandRange(0.84f, 1.16f);
 			Tints.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
 		}
+	};
+
+	// Dense organic carpet inside rough fields (0..26m step 0.44m, 26..62m step 0.76m)
+	FillRing(0.f, 26.f, 0.44f);
+	FillRing(26.f, 62.f, 0.76f);
+
+	if (Where.Num() > 0)
+	{
+		const TArray<int32> Ids = Grass->AddInstances(Where, true, true, false);
+		for (int32 I = 0; I < Ids.Num(); I++) Grass->SetCustomData(Ids[I], MakeArrayView(Tints.GetData() + I * 4, 4), false);
+		Grass->MarkRenderStateDirty();
 	}
-	const TArray<int32> Ids = Grass->AddInstances(Where, true, true, false);
-	for (int32 I = 0; I < Ids.Num(); I++) Grass->SetCustomData(Ids[I], MakeArrayView(Tints.GetData() + I * 4, 4), false);
-	Grass->MarkRenderStateDirty();
+	UE_LOG(LogHq, Display, TEXT("[HQ_MAT_PARAMS] [HQ_GRASS_COUNT] mesh=SM_FescueClump total=%d center=(%.1f,%.1f)"), Where.Num(), Cx, Cz);
 }
 
 // ---------------------------------------------------------------------------
