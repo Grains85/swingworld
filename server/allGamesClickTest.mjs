@@ -13,7 +13,7 @@ import { fresh, click, ballOf, phaseOf, inner, W, H } from "./clickAimTest.mjs";
 const { clampAlongShot } = await import("../src/modes/shared/clickPoint.ts");
 
 const { measureExtra } = await import("./allGamesClickExtra.mjs");
-export const EXTRA_GAMES = new Set(["train", "crystal-front"]);
+export const EXTRA_GAMES = new Set(["train", "crystal-front", "desert-marksman"]);
 
 const GRID = [];
 for (const fy of [0.45, 0.6, 0.75]) for (const fx of [0.3, 0.5, 0.7]) GRID.push([fx, fy]);
@@ -50,6 +50,7 @@ export const GAMES = {
   dart: 0.3,
   train: 0.35,
   "crystal-front": 0.5,
+  "desert-marksman": 0.35,
 };
 const LAUNCH_LIMIT_MS = 700;
 const V3 = (p) => new THREE.Vector3(p.x, p.y ?? 0, p.z);

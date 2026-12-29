@@ -119,6 +119,34 @@ export async function measureExtra(id, limit, grid, T) {
           }
         }
       }
+    } else if (id === "desert-marksman") {
+      // Desert Marksman fires an instant shot; the outcome returned by the game holds its impact point.
+      const { hits } = T.surfacesUnderPixel(mode, px, py, null);
+      const first = hits.find((h) => h.sky || !T.ignoredEffect(h.mesh)) ?? { sky: true };
+      let outcome = null;
+      const fire = m.fireAtNdc.bind(m);
+      m.fireAtNdc = (...args) => { outcome = fire(...args); return outcome; };
+      const t0 = performance.now();
+      row.how = click(mode, px, py, true);
+      row.clickMs = r2(performance.now() - t0);
+      if (first.sky) {
+        row.sky = true;
+        row.status = "sky";
+      } else {
+        row.at = arr(first.point);
+        row.obj = first.object;
+        if (outcome?.impactPoint) {
+          const end = V(outcome.impactPoint);
+          row.moved = true;
+          row.launchMs = Math.round(row.clickMs);
+          row.end = arr(end);
+          row.miss = r2(end.distanceTo(first.point));
+          if (end.distanceTo(first.point) <= limit) {
+            row.status = outcome.hit ? "object" : "ok";
+            if (outcome.hit) row.reason = "hit the clicked target";
+          }
+        }
+      }
     } else {
       throw new Error("no measurement for " + id);
     }
