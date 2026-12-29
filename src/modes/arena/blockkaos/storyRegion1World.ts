@@ -799,67 +799,78 @@ function buildHeroStructures(vol: VoxelVolume): void {
       vol.fillEllipsoid(tx, ly, tz, rad, 1.5, rad, PAL_OAK_LEAVES, CHUNK_MAT_FOLIAGE, 10, 0.85);
     }
   }
-  // Rock lip the water pours over, at the top of the fall
-  vol.fillMasonryBox(wfX - 13, 52.0, wfZ - 12.0, wfX + 12, 55.0, fallFrontZ + 0.6, PAL_WARM_CLIFF, 10);
-  // Story ch1 waterfall v7: cliff recess with three uneven drops over rock ledges.
-  // Water #269DAE, highlights #72E2DF, white foam at every lip and at the base, mist at the foot.
-  const W_DEEP = 0x269dae, W_MID = 0x3fbcc6, W_HI = 0x72e2df, W_FOAM = 0xf4feff;
-  const recessBackZ = wfZ - 11.0;
-  // recess back wall (dark wet rock) behind the water
-  vol.fillMasonryBox(wfX - 12.5, 1.0, recessBackZ - 1.0, wfX + 11.5, 53.0, recessBackZ, [0x6e6656, 0x7a7262, 0x655e50], 10);
-  type Drop = { top: number; bot: number; z: number; x0: number; x1: number };
-  const drops: Drop[] = [
-    { top: 53.5, bot: 39.0, z: recessBackZ + 1.2, x0: wfX - 9.0, x1: wfX + 7.5 },
-    { top: 39.0, bot: 22.5, z: recessBackZ + 4.0, x0: wfX - 10.5, x1: wfX + 9.0 },
-    { top: 22.5, bot: 2.2, z: recessBackZ + 6.8, x0: wfX - 12.0, x1: wfX + 10.5 },
-  ];
-  // rock ledges under each drop (the water lands on them and spills over)
-  const ledge = (y: number, z0: number, z1: number, x0: number, x1: number) => {
-    vol.fillMasonryBox(x0, y - 1.6, z0, x1, y, z1, PAL_WARM_CLIFF, 10);
-    vol.fillMasonryBox(x0 + 0.5, y, z0, x1 - 0.5, y + 0.5, z1 - 0.6, PAL_MOSS, 10);
-  };
-  ledge(39.0, recessBackZ, recessBackZ + 4.6, wfX - 11.5, wfX + 10.0);
-  ledge(22.5, recessBackZ, recessBackZ + 7.4, wfX - 12.5, wfX + 11.0);
-  for (const d of drops) {
-    const h = d.top - d.bot;
-    for (let wy = d.bot; wy <= d.top; wy += 0.5) {
-      const t = (d.top - wy) / h; // 0 at top, 1 at bottom
-      const spread = t * 0.8;
-      const wob = Math.sin(wy * 0.37 + d.z) * 0.35;
-      const leftEdge = d.x0 - spread + wob;
-      const rightEdge = d.x1 + spread + wob * 0.5;
-      for (let wx = leftEdge; wx <= rightEdge; wx += 0.5) {
-        const lipFoam = wy > d.top - 1.2;
-        const landing = wy < d.bot + 1.4;
-        // lighter foam streaks moving down: narrow columns that drift sideways with height
-        const col = wx - Math.sin(wy * 0.11) * 1.2;
-        const streakN = noise2D(col * 0.55, 3.1, 91);
-        const streak = streakN > 0.66;
-        const hi = noise2D(wx * 0.23, wy * 0.3, 17) > 0.55;
-        let c = streak ? W_HI : hi ? W_MID : W_DEEP;
-        if (lipFoam || landing) c = W_FOAM;
-        // sheet thickness grows slightly toward the bottom; front face steps forward down each drop
-        const zf = d.z + t * 0.5;
-        vol.fillWorldBox(wx, wy, zf - 0.45, wx + 0.52, wy + 0.52, zf + 0.45, c, CHUNK_MAT_WATER, 6);
+  // Story ch1 waterfall v8: ONE continuous curtain from lip to pool.
+  // Channel ~9 m wide cut into the cliff, back rock recessed 1.5 m behind the water, irregular rock edges.
+  // Water 7 m wide at the lip widening to 9 m at the foot, front ~0.5 m in front of the cliff face,
+  // seven unequal vertical ribbons offset 0-0.35 m in depth. No ledges, no crossbars, no horizontal seams.
+  const W_BASE = 0x38bfde, W_STREAK = 0x94edfa, W_FOAM = 0xe8fcff;
+  const cliffFaceZ = (y: number) => (y < 22 ? wfZ - 4.5 : y < 39 ? wfZ - 8.0 : wfZ - 11.5);
+  const lipY = 52.0;
+  const footY = WATER_LEVEL - 0.5;
+  // Cut the channel out of the cliff down to the recessed back wall
+  for (let y = footY; y < lipY + 1.0; y += 0.5) {
+    const face = cliffFaceZ(Math.min(y, 51.5));
+    const jagL = noise2D(y * 0.21, 1.7, 811) > 0.6 ? 0.5 : 0.0;
+    const jagR = noise2D(y * 0.17, 4.3, 812) > 0.64 ? 0.5 : 0.0;
+    vol.carveWorldBox(wfX - 4.5 - jagL, y, face - 1.5, wfX + 4.5 + jagR, y + 0.5, wfZ + 1.0);
+  }
+  // Recessed back wall (wet darker rock)
+  for (let y = footY; y < lipY + 1.0; y += 0.5) {
+    const face = cliffFaceZ(Math.min(y, 51.5));
+    vol.fillMasonryBox(wfX - 5.5, y, face - 2.5, wfX + 5.5, y + 0.5, face - 1.5, [0x7d7566, 0x8a8272, 0x726b5d], 8);
+  }
+  // Rock lip across the top, behind the water that pours over it
+  vol.fillMasonryBox(wfX - 6.5, lipY, wfZ - 15.0, wfX + 6.5, lipY + 2.5, cliffFaceZ(51) - 0.5, PAL_WARM_CLIFF, 10);
+  // Seven unequal vertical ribbons
+  const ribbonW = [0.9, 1.3, 0.8, 1.5, 1.0, 1.2, 1.3];
+  const ribbonOff = [0.1, 0.3, 0.0, 0.35, 0.15, 0.25, 0.05];
+  const ribbonSum = ribbonW.reduce((q, w) => q + w, 0);
+  for (let y = footY; y < lipY + 0.5; y += 0.5) {
+    const t = Math.min(1, Math.max(0, (lipY - y) / (lipY - footY)));
+    const halfW = (7.0 + 2.0 * t) * 0.5;
+    const face = cliffFaceZ(Math.min(y, 51.5));
+    let rx = wfX - halfW;
+    for (let k = 0; k < ribbonW.length; k++) {
+      const w = (ribbonW[k] / ribbonSum) * halfW * 2;
+      const front = face + 0.5 + ribbonOff[k];
+      for (let x = rx; x < rx + w - 0.01; x += 0.5) {
+        const n = noise2D(x * 1.6 + Math.sin(y * 0.05) * 0.4, y * 0.09, 820 + k);
+        let c = n > 0.62 ? W_STREAK : W_BASE;
+        if (y > lipY - 1.0) c = W_FOAM;
+        vol.fillWorldBox(x, y, front - 0.5, x + 0.5, y + 0.5, front, c, CHUNK_MAT_WATER, 3);
       }
-    }
-    // white lip where the water comes over the edge above this drop
-    vol.fillWorldBox(d.x0 - 0.3, d.top - 0.2, d.z - 0.6, d.x1 + 0.3, d.top + 0.7, d.z + 0.9, W_FOAM, CHUNK_MAT_WATER, 6);
-  }
-  // Rock sides of the recess, closed from the back wall to in front of the lowest drop, stepped outward
-  for (const side of [-1, 1]) {
-    for (let ry = 1.0; ry <= 56.0; ry += 1.0) {
-      const jag = Math.floor(ry / 4) % 3 === 0 ? 1.0 : 0.0;
-      const sx0 = side < 0 ? wfX - 19.0 - jag : wfX + 11.5;
-      const sx1 = side < 0 ? wfX - 12.5 : wfX + 18.0 + jag;
-      const front = ry < 23 ? recessBackZ + 8.4 : ry < 39 ? recessBackZ + 5.6 : recessBackZ + 2.8;
-      const moss = Math.floor(ry) % 7 === 6 || Math.floor(ry) % 11 === 3;
-      vol.fillMasonryBox(sx0, ry, recessBackZ - 1.0, sx1, ry + 1.0, front, moss ? PAL_MOSS : PAL_WARM_CLIFF, 10);
+      rx += w;
     }
   }
-  // mist at the base: soft pale puffs around the plunge
-  for (const [mx, my, mz, r] of [[wfX - 7, 4.5, recessBackZ + 9.5, 3.2], [wfX + 1, 5.5, recessBackZ + 10.5, 3.8], [wfX + 7, 4.0, recessBackZ + 9.0, 3.0], [wfX - 2, 7.5, recessBackZ + 9.0, 2.6]] as const) {
-    vol.fillEllipsoid(mx, my, mz, r, r * 0.55, r * 0.7, [0xeafaff, 0xf6feff], CHUNK_MAT_EMISSIVE, 4, 0.8);
+  // One rock poking through at the left side, low
+  vol.fillMasonryBox(wfX - 4.6, 9.0, cliffFaceZ(9) - 0.5, wfX - 3.4, 11.0, cliffFaceZ(9) + 1.1, PAL_WARM_CLIFF, 8);
+  // White foam along the whole impact line at the foot
+  for (let x = wfX - 5.5; x < wfX + 5.5; x += 0.5) {
+    for (let z = cliffFaceZ(2) + 0.4; z < cliffFaceZ(2) + 3.2; z += 0.5) {
+      const n = noise2D(x * 0.9, z * 0.9, 833);
+      if (n < 0.25) continue;
+      const h = 0.25 + Math.floor(n * 3) * 0.25;
+      vol.fillWorldBox(x, WATER_LEVEL, z, x + 0.5, WATER_LEVEL + h, z + 0.5, W_FOAM, CHUNK_MAT_WATER, 3);
+    }
+  }
+  // A little mist just above the plunge
+  for (const [mx, my, mz, r] of [[wfX - 3.5, 4.2, cliffFaceZ(2) + 2.2, 1.8], [wfX + 3.0, 4.6, cliffFaceZ(2) + 2.6, 2.0]] as const) {
+    vol.fillEllipsoid(mx, my, mz, r, r * 0.6, r * 0.7, [0xe8fcff, 0xf4feff], CHUNK_MAT_EMISSIVE, 3, 0.7);
+  }
+  // Left white gap: rays through it hit no geometry, it is a sight line to the pale horizon.
+  // Carry the mountain mass across it: stepped rock ridge from the left cliff shoulder back to the dark mountain.
+  for (let z = wfZ - 70.0; z <= wfZ - 2.0; z += 1.0) {
+    const u = (z - (wfZ - 70.0)) / 54.0;
+    const cx = -146.0 + u * 40.0;
+    const top = 58.0 + u * 10.0 + Math.round(noise2D(z * 0.08, 2.2, 845) * 6.0);
+    for (let x = cx - 26.0; x <= cx + 22.0; x += 1.0) {
+      const e = Math.abs(x - cx) / 26.0;
+      const h = Math.round(top * (1 - e * e * 0.55) - noise2D(x * 0.15, z * 0.15, 846) * 3.0);
+      const ground = 0;
+      if (h <= ground) continue;
+      vol.fillMasonryBox(x, ground, z, x + 1.0, h, z + 1.0, [0x85848a, 0x7e7e85, 0x8c8b91], 6);
+      if (h > 36) vol.fillMasonryBox(x, h, z, x + 1.0, h + 1.0, z + 1.0, [0xeeede5, 0xe6e5dc], 4);
+    }
   }
   // Plunge pool foam: wide white ring where the fall hits, turquoise pool beyond
   vol.fillEllipsoid(wfX - 0.5, WATER_LEVEL + 0.5, fallFrontZ + 4.0, 15.0, 1.2, 6.5, PAL_FOAM, CHUNK_MAT_WATER, 6, 0.9);
@@ -893,7 +904,8 @@ function buildInnerValleyAndForests(): VoxelChunkData[] {
   for (let z = zMin; z <= zMax; z++) {
     const road = region1RoadAt(z);
     for (let x = xMin; x <= xMax; x++) {
-      const topY = Math.round(region1GroundY(x, z));
+      // Story ch1 mountains v2: visual height of the valley-flank mountains follows the new stepped masses (collision still uses region1GroundY).
+      const topY = Math.round(storyMountainHeight(x, z, 1));
       const dxRoad = Math.abs(x - road.x);
       const { dist: rDist, width: rWidth } = distToRiver(x, z);
       const isRoad = dxRoad < 4.3 && z <= 12 && z >= -312;
@@ -1004,6 +1016,136 @@ function buildInnerValleyAndForests(): VoxelChunkData[] {
 // Direct heightfield visible-face quad emitter (zero hidden faces, <15ms!)
 // ----------------------------------------------------------------------------
 
+
+// ----------------------------------------------------------------------------
+// Story ch1 mountains v2: massive stepped rock built from overlapping masses.
+// 6 peaks, each the union of 5 stacked masses (each rising 5-13 m, contracting 12-30 %,
+// shifted 2-6 m sideways) plus buttresses, then eroded by 1-3 m irregular notches.
+// ----------------------------------------------------------------------------
+type StoryMass = { x: number; z: number; rx: number; rz: number; top: number; p: number };
+type StoryPeak = { masses: StoryMass[]; snowLine: number };
+let storyPeaksCache: StoryPeak[] | null = null;
+
+function storyPeaks(): StoryPeak[] {
+  if (storyPeaksCache) return storyPeaksCache;
+  const defs: Array<[number, number, number, number, number, number]> = [
+    [-150, -300, 52, 96, 11, 76],
+    [-20, -345, 46, 92, 23, 74],
+    [95, -320, 50, 94, 37, 75],
+    [-175, -150, 44, 80, 41, 66],
+    [165, -120, 48, 78, 53, 64],
+    [-150, -215, 40, 86, 67, 70],
+  ];
+  const peaks: StoryPeak[] = [];
+  for (const [cx, cz, w, hgt, seed, snowLine] of defs) {
+    const rnd = (k: number) => hash3i(seed, k, 7, 9173);
+    const masses: StoryMass[] = [];
+    let rx = w * 0.5;
+    let rz = w * 0.5 * (0.7 + rnd(1) * 0.3);
+    let x = cx;
+    let z = cz;
+    let top = 14 + rnd(2) * 6;
+    masses.push({ x, z, rx, rz, top, p: 3 + rnd(3) * 3 });
+    for (let i = 1; i < 5; i++) {
+      top += 9 + rnd(10 + i) * 9; // stacked masses reach the peak height
+      rx *= 1 - (0.12 + rnd(20 + i) * 0.18);
+      rz *= 1 - (0.12 + rnd(30 + i) * 0.18);
+      const ang = rnd(40 + i) * Math.PI * 2;
+      const shift = 2 + rnd(50 + i) * 4;
+      x += Math.cos(ang) * shift;
+      z += Math.sin(ang) * shift;
+      masses.push({ x, z, rx, rz, top: Math.min(top, hgt), p: 3 + rnd(60 + i) * 3 });
+    }
+    for (let b = 0; b < 3; b++) {
+      const ang = rnd(70 + b) * Math.PI * 2;
+      const bw = 6 + rnd(80 + b) * 6;
+      const d = w * 0.5 * (0.55 + rnd(90 + b) * 0.25);
+      masses.push({
+        x: cx + Math.cos(ang) * d,
+        z: cz + Math.sin(ang) * d * 0.8,
+        rx: bw * 0.5,
+        rz: bw * 0.5 * (0.8 + rnd(95 + b) * 0.5),
+        top: 16 + rnd(85 + b) * 18,
+        p: 4 + rnd(75 + b) * 2,
+      });
+    }
+    peaks.push({ masses, snowLine });
+  }
+  storyPeaksCache = peaks;
+  return peaks;
+}
+
+function storyPeakMassHeight(wx: number, wz: number): number {
+  let best = 0;
+  for (const pk of storyPeaks()) {
+    for (const m of pk.masses) {
+      const dx = Math.abs(wx - m.x) / m.rx;
+      const dz = Math.abs(wz - m.z) / m.rz;
+      const d = Math.pow(Math.pow(dx, m.p) + Math.pow(dz, m.p), 1 / m.p);
+      if (d < 1) best = Math.max(best, m.top);
+    }
+  }
+  return best;
+}
+
+function storySnowAt(wx: number, wz: number, h: number): boolean {
+  for (const pk of storyPeaks()) {
+    const jag = noise2D(wx * 0.16, wz * 0.16, 1201) * 5 + noise2D(wx * 0.05, wz * 0.05, 1202) * 3;
+    if (h < pk.snowLine + jag - 3) continue;
+    for (const m of pk.masses) {
+      if (Math.abs(wx - m.x) < m.rx * 1.3 && Math.abs(wz - m.z) < m.rz * 1.3 && h <= m.top + 1.5 && m.top > pk.snowLine - 6) return true;
+    }
+  }
+  return false;
+}
+
+function storyMountainHeight(wx: number, wz: number, step: number): number {
+  void step;
+  const g = region1GroundY(wx, wz);
+  const mass = storyPeakMassHeight(wx, wz);
+  // green hills: broad irregular shelves 2-4 m apart instead of one-voxel contour stairs
+  const hillShelf = 2 + Math.floor(noise2D(wx * 0.018, wz * 0.018, 1451) * 3);
+  const lowland = g > 6 ? 6 + Math.floor((Math.min(g, 26) - 6) / hillShelf) * hillShelf : g;
+  let h = Math.max(lowland, mass);
+  if (mass > lowland) {
+    const edge = storyPeakMassHeight(wx + 2, wz) < mass || storyPeakMassHeight(wx - 2, wz) < mass || storyPeakMassHeight(wx, wz + 2) < mass || storyPeakMassHeight(wx, wz - 2) < mass;
+    const n = noise2D(wx * 0.35, wz * 0.35, 1301);
+    if (edge && n > 0.45) h -= 1 + Math.floor(n * 3);
+    else if (!edge && n > 0.8) h -= 1;
+  } else if (g > 26) {
+    const shelf = 3 + Math.floor(noise2D(wx * 0.012, wz * 0.012, 1401) * 3);
+    // compress the old tall smooth slopes into low broken foothills so the new peaks form the skyline
+    const compressed = 26 + (g - 26) * 0.28;
+    h = 26 + Math.floor((compressed - 26) / shelf) * shelf;
+  }
+  return Math.round(h);
+}
+
+function buildStoryMountainLedges(): VoxelChunkData[] {
+  const vol = new VoxelVolume(1.0);
+  for (const pk of storyPeaks()) {
+    for (const m of pk.masses) {
+      for (let k = 0; k < 7; k++) {
+        const ang = hash3i(Math.round(m.x), k, Math.round(m.z), 1501) * Math.PI * 2;
+        const lx = Math.round(m.x + Math.cos(ang) * m.rx * 0.92);
+        const lz = Math.round(m.z + Math.sin(ang) * m.rz * 0.92);
+        const ly = storyMountainHeight(lx, lz, 1);
+        if (ly < 20 || storySnowAt(lx, lz, ly)) continue;
+        const w = 2 + Math.floor(hash3i(lx, 3, lz, 1502) * 3);
+        vol.fillMasonryBox(lx - w, ly, lz - w, lx + w, ly + 1, lz + w, [0x4f9a45, 0x5aa84c, 0x468c3e], 8);
+        if (hash3i(lx, 5, lz, 1503) > 0.4) {
+          vol.fillWorldBox(lx - 0.5, ly + 1, lz - 0.5, lx + 0.5, ly + 3, lz + 0.5, 0x6b4626, CHUNK_MAT_OPAQUE, 6);
+          for (let t = 0; t < 3; t++) {
+            const r = 2.6 - t * 0.7;
+            vol.fillWorldBox(lx - r, ly + 2.5 + t * 1.6, lz - r, lx + r, ly + 4.1 + t * 1.6, lz + r, 0x2f7d3a, CHUNK_MAT_FOLIAGE, 8);
+          }
+        }
+      }
+    }
+  }
+  return vol.extractChunks("mtnledge1m", 96);
+}
+
 function emitHeightfieldRing(
   id: string,
   step: number,
@@ -1030,8 +1172,8 @@ function emitHeightfieldRing(
       // parallel staircase bands; shelves break at ridges instead of circling the mountain.
       // Story ch1: no per-cell datum offset. It made neighbouring terrace tops differ by small amounts,
       // which drew thin contour stripes. Larger, level terraces with clear steps instead.
-      const terrace = step * 2.2;
-      heights[row + ix] = Math.round(region1GroundY(wx, wz) / terrace) * terrace;
+      // Story ch1 mountains v2: background and side mountains come from stepped rock masses, not a quantised smooth heightfield.
+      heights[row + ix] = storyMountainHeight(wx, wz, step);
     }
   }
 
@@ -1075,12 +1217,12 @@ function emitHeightfieldRing(
         topHex = h > 112 ? 0x2c2930 : h > 72 ? 0x3f3a44 : 0x564e58;
       } else if (inDesert) {
         topHex = h > 78 ? 0xf2d070 : 0xe4ba58;
-      } else if (h >= 80) {
-        topHex = 0xf4f8fc; // snow caps
+      } else if (!inVolcano && !inDesert && storySnowAt(wx, wz, h)) {
+        topHex = 0xeeede5; // snow caps: solid masses with a ragged lower edge
       } else if (h >= 64) {
-        topHex = 0x9c958a; // one stone tone
+        topHex = wz < -300 || Math.abs(wx) > 300 ? 0x92959e : 0x85848a;
       } else if (h >= 42) {
-        topHex = 0x9c958a;
+        topHex = wz < -300 || Math.abs(wx) > 300 ? 0x92959e : 0x85848a;
       } else {
         const f = noise2D(wx * 0.02, wz * 0.02, 521) * 0.6 + noise2D(wx * 0.07, wz * 0.07, 522) * 0.4;
         topHex = f > 0.62 ? 0x4f9a52 : f > 0.45 ? 0x468f4a : 0x3f8446;
@@ -1107,17 +1249,16 @@ function emitHeightfieldRing(
             ? 0x3a343f
             : inDesert
               ? 0xd6a646
-              : h >= 94
-                ? 0xd5dde6
-                : h >= 64
-                  ? 0x8e877b
+                : storySnowAt(wx, wz, h)
+                ? 0xe2e1d9
+                : h >= 42
+                  ? 0x696e79
                   : 0x7f796e;
           const [sr, sg, sb] = varyHexColor(sideHex, ix + dir, Math.round(h), iz, h >= 42 ? 3 : 8, 3);
           // Story ch1: side faces of mountain steps only slightly darker than tops, so terraces do not read as stripes.
           // Story ch1: alternate light/dark per terrace level so the larger steps read as clear bands.
-          const lvl = Math.round(h / (step * 2.2));
           // Only the high rock mountains get alternating bands; green hills keep soft step sides (dark bands read as contours).
-          const band = h >= 42 && !inVolcano && !inDesert ? (lvl % 2 === 0 ? 255 : 196) : (h >= 30 ? 236 : 205);
+          const band = h >= 30 ? 236 : 205;
           const sideAo = band;
           st.push(
             wx + ox,
@@ -1387,16 +1528,18 @@ function getOrBuildRegion1Chunks(): VoxelChunkData[] {
   const valleyChunks = buildInnerValleyAndForests();
 
   const foothillChunks = emitHeightfieldRing(
-    "foothills2m", 2,
+    "foothills2m", 1,
     -280, 280, -440, 180,
     -128, 128, -352, 64,
   );
 
   const outerMountainChunks = emitHeightfieldRing(
-    "mountains4m", 6,
+    "mountains4m", 1,
     -660, 660, -820, 440,
     -280, 280, -440, 180,
   );
+
+  const mountainLedgeChunks = buildStoryMountainLedges();
 
   const castle025Chunks = buildGrandFairytaleCastle025(18, 20.0, -282);
   const meadow025Chunks = buildSunlitMeadow025(-60, 64, -262, -176, region1GroundY);
@@ -1408,6 +1551,7 @@ function getOrBuildRegion1Chunks(): VoxelChunkData[] {
     ...valleyChunks,
     ...foothillChunks,
     ...outerMountainChunks,
+    ...mountainLedgeChunks,
     ...horizonChunks,
     ...castle025Chunks,
     ...meadow025Chunks,
