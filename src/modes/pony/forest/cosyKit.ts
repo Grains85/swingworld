@@ -23,8 +23,8 @@ export const COSY = {
   oakTrunk: 0x6e4726,
   leafA: 0x42bf4a,
   leafB: 0x6fd24a,
-  fencePost: 0x9a6434,
-  fenceRail: 0xb47942,
+  fencePost: 0xa86c36,
+  fenceRail: 0xc98a4e,
   wood: 0x8c5528,
   woodLight: 0xb87b44,
   hay: 0xf2c94c,
@@ -287,8 +287,27 @@ export function buildCosyBirch(leaf: "a" | "b" | "c" = "a"): THREE.Group {
   c2.position.set(0.55, 4.5, 0.2);
   c2.scale.set(0.62, 0.7, 0.62);
   c1.castShadow = true;
-  tree.add(c1);
+  tree.add(c1, c2);
+  const c3 = new THREE.Mesh(canopyGeo, leaf === "c" ? m.leafA : m.leafC);
+  c3.position.set(-0.6, 4.7, -0.15);
+  c3.scale.set(0.58, 0.66, 0.58);
+  tree.add(c3);
+  // small charcoal bark marks on the cream trunk
+  const markMat = birchMarkMat();
+  for (const [my, ma, mw] of [[1.3, 0.4, 0.2], [2.4, 2.3, 0.26], [3.3, 4.1, 0.18], [4.1, 1.2, 0.22]] as const) {
+    const r = 0.25 - (my / 5.2) * 0.07;
+    const mark = new THREE.Mesh(new THREE.BoxGeometry(mw, 0.09, 0.05), markMat);
+    mark.position.set(Math.sin(ma) * (r + 0.01), my, Math.cos(ma) * (r + 0.01));
+    mark.rotation.y = ma;
+    tree.add(mark);
+  }
   return tree;
+}
+
+let birchMark: THREE.MeshStandardMaterial | null = null;
+function birchMarkMat() {
+  if (!birchMark) birchMark = cosyStd(0x3a3a3a, 0.9);
+  return birchMark;
 }
 
 /** Lush brown oak with a rounded green crown, as in Forest Walk. */
@@ -304,12 +323,22 @@ export function buildCosyOak(leaf: "a" | "b" | "c" = "b"): THREE.Group {
   c1.scale.set(1.25, 1.0, 1.2);
   c1.castShadow = true;
   tree.add(c1);
+  const o2 = new THREE.Mesh(canopyGeo, leaf === "b" ? m.leafC : m.leafB);
+  o2.position.set(1.15, 4.35, 0.35);
+  o2.scale.set(0.78, 0.68, 0.76);
+  const o3 = new THREE.Mesh(canopyGeo, leaf === "a" ? m.leafB : m.leafA);
+  o3.position.set(-1.05, 4.5, -0.3);
+  o3.scale.set(0.72, 0.64, 0.72);
+  const o4 = new THREE.Mesh(canopyGeo, m.leafC);
+  o4.position.set(0.2, 6.05, -0.2);
+  o4.scale.set(0.7, 0.6, 0.7);
+  tree.add(o2, o3, o4);
   return tree;
 }
 
 export function buildCosyTree(rand: () => number): THREE.Group {
   const leaf = (["a", "b", "c"] as const)[Math.floor(rand() * 3)];
-  return rand() < 0.5 ? buildCosyBirch(leaf) : buildCosyOak(leaf);
+  return rand() < 0.45 ? buildCosyBirch(leaf) : buildCosyOak(leaf);
 }
 
 /** Honey-brown round-post fence run (the Forest Walk start paddock style). */
