@@ -166,6 +166,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private storyQuestHud = new StoryQuestHud();
   private shotSerial = 0;
   private crownedShots = new Set<number>();
+  private bossImpactShot = -1;
   travelFromStage = -1;
   travelToStage = -1;
   travelTimer = 0;
@@ -701,6 +702,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     for (let i = 0; i < this.spec.voxels.length; i++) {
       const v = this.spec.voxels[i];
       if (!v.alive || !(v.flags & VOXEL_FLAG_DESTRUCTIBLE)) continue;
+      if (this.bossImpactShot === this.shotSerial && (v.tag === "p3-boss" || v.tag === "quest-crown")) continue;
       if (
         Math.abs(bx - v.x) <= v.sx * 0.5 + ballR &&
         Math.abs(by - v.y) <= v.sy * 0.5 + ballR &&
@@ -877,6 +879,24 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           this.tntQueuedSet.add(i);
           this.tntQueue.push({ voxelIdx: i, delay: 0.08 + Math.sqrt(d2) * 0.022 });
           continue;
+        }
+        // Boss rule: the Slime King's body and crown stay solid until he is defeated, so every
+        // later shot still hits him (a fine 0.8 m shell would otherwise be tunnelled through by
+        // the first blast and the next shots would fly through the hole). Hits still count below.
+        const bossStaysSolid = this.trilogyMode === "story" && (v.tag === "p3-boss" || v.tag === "quest-crown") && !this.storyQuestProgress.region1.bossDefeated;
+        if (bossStaysSolid) {
+          // One boss impact per shot: the ball bounces off him instead of re-detonating every frame.
+          if (this.bossImpactShot === this.shotSerial) continue;
+          this.bossImpactShot = this.shotSerial;
+          if (this.stageIndex === 2 && this.storyQuestProgress.region1.crystalLeft && this.storyQuestProgress.region1.crystalRight) {
+            const qRes = applyQuestHit(this.storyQuestProgress, this.stageIndex, this.shotSerial, "p3-boss", [v.x, v.y, v.z], radius, this.crownedShots);
+            if (qRes.callout) this.showCallout(L(qRes.callout.sv, qRes.callout.en), 2.4);
+            if (qRes.changed) this.hudDirty = true;
+          }
+          this.ballState.vx *= 0.55;
+          this.ballState.vz *= -0.35;
+          this.ballState.vy = Math.max(2, Math.abs(this.ballState.vy) * 0.4);
+          return;
         }
         v.alive = false;
         newlyDestroyed++;
