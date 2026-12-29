@@ -1002,6 +1002,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				for (int32 k = 0; k < 5; k++)
 				{
 					const FVector2D TP = Base + FVector2D(Dice.FRandRange(-16.f, 16.f), Dice.FRandRange(-16.f, 16.f));
+					if (!Hole.IsClearOfPlayable(TP.X, TP.Y, 18.f) || Hole.IsInsideLandmarkExclusion(TP.X, TP.Y, 8.f)) continue;
 					float Fw, Gr, Bk, Te, Wa;
 					if (!SampleSurface(Hole, TP.X, TP.Y, Fw, Gr, Bk, Te, Wa)) continue;
 					if (Fw < 11.f || Gr < 1.8f || Te < 18.f || Wa < 1.15f) continue;

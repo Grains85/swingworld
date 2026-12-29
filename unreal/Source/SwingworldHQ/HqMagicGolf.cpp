@@ -593,7 +593,8 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	{
 		// Placed well left of the launch corridor (Lat = -15.5m, Along = 14.5m) with bCastShadow=false
 		// so the launch window is 100% open and ZERO dark shadow ever crosses the tee or ball!
-		const FVector2D Tree2D = Tee2D + Fwd * 14.5f + Right * (-15.5f);
+		FVector2D Tree2D = Tee2D + Fwd * 14.5f + Right * (-24.0f);
+		Hole.FindClearLandmarkSpot(Tree2D, -Right, 18.f, Tree2D, 40.f);
 		const FVector TreeBase = Hq::ToUnreal(Tree2D.X, GroundY(Tree2D) - 0.35f, Tree2D.Y);
 		if (bBlock)
 		{

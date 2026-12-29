@@ -422,6 +422,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			const float V = Dice.FRandRange(0.05f, 0.95f);
 			const float X = Hole.MinX + U * Hole.Width;
 			const float Z = Hole.MinZ + V * Hole.Depth;
+			if (!Hole.IsClearOfPlayable(X, Z, 14.f)) continue;
 			float Fw, Gr, Bk, Te, Wa;
 			if (!SampleSurface(Hole, X, Z, Fw, Gr, Bk, Te, Wa)) continue;
 			const bool bShore = (Wa >= 0.96f && Wa <= 1.18f && Fw >= 2.8f && Te >= 5.0f);
@@ -491,9 +492,10 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				const float SideSign = (K % 3 == 0) ? 1.f : -1.f; // Extra weight on left bare hillside!
 				const float LatM = SideSign * Dice.FRandRange(18.f, 68.f);
 				const FVector2D P = Tee2D + Fwd * FwdM + Right * LatM;
+				if (!Hole.IsClearOfPlayable(P.X, P.Y, 20.f) || Hole.IsInsideLandmarkExclusion(P.X, P.Y, 10.f)) continue;
 				float Fw, Gr, Bk, Te, Wa;
 				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
-				if (Fw < 7.5f || Te < 18.f || Bk < 1.30f || Wa < 1.18f || Gr < 1.40f) continue;
+				if (Fw < 11.5f || Te < 18.f || Bk < 1.30f || Wa < 1.18f || Gr < 1.40f) continue;
 				const float Y = Hole.HeightAt(P.X, P.Y);
 				if (Y < Hole.WaterLevel + 0.4f) continue;
 				const float H = Dice.FRandRange(Trees[TIdx].MinH, Trees[TIdx].MaxH);

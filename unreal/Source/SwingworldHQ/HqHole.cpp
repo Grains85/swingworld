@@ -216,32 +216,61 @@ bool FHqHole::IsClearOfPlayable(float X, float Z, float MarginM) const
 	const FVector2D P(X, Z);
 	const FVector2D T(Tee.X, Tee.Z);
 	const FVector2D G(Pin.X, Pin.Z);
-	if (FVector2D::Distance(P, T) < MarginM + 10.f) return false;
-	if (FVector2D::Distance(P, G) < MarginM + 18.f) return false;
-	const FVector2D Closest = FMath::ClosestPointOnSegment2D(P, T, G);
-	if (FVector2D::Distance(P, Closest) < FMath::Max(MarginM, 18.f)) return false;
+	const float EffMargin = FMath::Max(MarginM, 12.f);
 
-	const float Direct = FMath::Min(MarginM, 11.5f);
+	// Clear active tee and EVERY tee box on the hole (red/yellow/white/blue/championship)
+	if (FVector2D::Distance(P, T) < EffMargin + 14.f) return false;
+	for (const FHqTeeMarker& Tm : Tees)
+	{
+		const FVector2D TmXZ(Tm.Pos.X, Tm.Pos.Z);
+		if (FVector2D::Distance(P, TmXZ) < EffMargin + 14.f) return false;
+		const FVector2D ClosestTm = FMath::ClosestPointOnSegment2D(P, TmXZ, G);
+		if (FVector2D::Distance(P, ClosestTm) < FMath::Max(EffMargin, 22.f)) return false;
+	}
+
+	// Clear green + behind-green apron (40m deep, 26m half-width) so greens always breathe cleanly
+	if (FVector2D::Distance(P, G) < EffMargin + 22.f) return false;
+	const FVector2D Fwd = (G - T).GetSafeNormal();
+	if (!Fwd.IsNearlyZero())
+	{
+		const FVector2D Right(-Fwd.Y, Fwd.X);
+		const FVector2D RelPin = P - G;
+		const float AlongPin = FVector2D::DotProduct(RelPin, Fwd);
+		const float LatPin = FMath::Abs(FVector2D::DotProduct(RelPin, Right));
+		if (AlongPin >= -12.f && AlongPin <= 40.f + EffMargin * 0.5f && LatPin < FMath::Max(EffMargin, 26.f))
+			return false;
+	}
+
+	const FVector2D Closest = FMath::ClosestPointOnSegment2D(P, T, G);
+	if (FVector2D::Distance(P, Closest) < FMath::Max(EffMargin, 22.f)) return false;
+
+	// Direct surface check (dogleg-aware via baked fairway/tee/green/bunker distance fields)
+	const float Direct = FMath::Min(EffMargin, 12.f);
 	FSurfaceSample S;
 	if (SampleSurface(X, Z, S))
 	{
 		if (S.Fairway < Direct || S.Tee < Direct || S.Green < 1.35f || S.Bunker < 1.25f) return false;
 	}
 
+	// Concentric 12-direction footprint scan (catches large cliff/gorge footprints and dogleg bends)
 	static const FVector2D Dirs[] = {
 		{1.f, 0.f}, {-1.f, 0.f}, {0.f, 1.f}, {0.f, -1.f},
-		{0.707f, 0.707f}, {-0.707f, 0.707f}, {0.707f, -0.707f}, {-0.707f, -0.707f}
+		{0.866f, 0.5f}, {-0.866f, 0.5f}, {0.866f, -0.5f}, {-0.866f, -0.5f},
+		{0.5f, 0.866f}, {-0.5f, 0.866f}, {0.5f, -0.866f}, {-0.5f, -0.866f}
 	};
 	auto HitsPlayable = [this](const FVector2D& Q) -> bool
 	{
 		FSurfaceSample C;
 		return SampleSurface(Q.X, Q.Y, C) &&
-			(C.Fairway <= 2.5f || C.Tee <= 2.5f || C.Green < 1.20f || C.Bunker < 1.10f);
+			(C.Fairway <= 3.0f || C.Tee <= 3.0f || C.Green < 1.22f || C.Bunker < 1.12f);
 	};
 	if (HitsPlayable(P)) return false;
+	const float R1 = EffMargin * 0.35f;
+	const float R2 = EffMargin * 0.70f;
+	const float R3 = EffMargin;
 	for (const FVector2D& D : Dirs)
 	{
-		if (HitsPlayable(P + D * (MarginM * 0.5f)) || HitsPlayable(P + D * MarginM)) return false;
+		if (HitsPlayable(P + D * R1) || HitsPlayable(P + D * R2) || HitsPlayable(P + D * R3)) return false;
 	}
 	return true;
 }
