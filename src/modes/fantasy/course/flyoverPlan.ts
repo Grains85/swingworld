@@ -149,7 +149,8 @@ export function speedProfile(
   ds: number,
   L: number,
   cruise: number,
-  limits: { lat: number; accel: number; endAccel: number; endWithin: number },
+  /** span: metres either side over which the tightest curvature is held and then averaged */
+  limits: { lat: number; accel: number; endAccel: number; endWithin: number; span?: number },
 ): { v: number[]; time: number[]; T: number } {
   const n = pts.length;
   const kappa = new Array<number>(n).fill(0);
@@ -165,7 +166,7 @@ export function speedProfile(
     kappa[0] = kappa[1] || 0;
     kappa[n - 1] = kappa[n - 2] || 0;
   }
-  const span = Math.max(1, Math.round(15 / ds));
+  const span = Math.max(1, Math.round((limits.span ?? 15) / ds));
   const kmin = kappa.map((_, i) => {
     let m = 0;
     for (let k = Math.max(0, i - span); k <= Math.min(n - 1, i + span); k++) m = Math.max(m, kappa[k]);
@@ -238,6 +239,10 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     const rz = bx * Math.sin(a) + bz * Math.cos(a);
     return [pinX + rx * 25, greenY + 10, pinZ + rz * 25];
   };
+  // Clearance at the hold. Smaller than the en-route margin, so ground rising behind the
+  // green does not push the arrival out of its 9-11 m band above the green.
+  const ARRIVE_OVER = 8.25;
+  const arrivalY = (q: V3) => Math.max(greenY + 10, surface(g, q[0], q[2]) + ARRIVE_OVER);
   let F = makeF(1, 25);
   let best = Infinity;
   for (const side of [-1, 1]) {
@@ -250,6 +255,8 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
       for (const o of obs) {
         if (o.top + 2 > cand[1] && Math.hypot(o.x - cand[0], o.z - cand[2]) < o.r + 15) score += 200;
       }
+      // Ground too high here to hold both the clearance and the arrival height.
+      if (arrivalY(cand) > greenY + 10.9) score += 1000;
       if (score < best) { best = score; F = cand; }
     }
   }
@@ -355,7 +362,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   const TALL = 18;
   const MIN_GAP = 50;
 
-  F[1] = Math.max(F[1], surface(g, F[0], F[2]) + OVER);
+  F[1] = arrivalY(F);
 
   const savedY0 = p0[1], savedYF = F[1];
   p0[1] = 0; F[1] = 0;
@@ -515,6 +522,10 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     const x = lerp(planPts[j][0], planPts[j + 1][0], k);
     const z = lerp(planPts[j][2], planPts[j + 1][2], k);
     if (d >= 28 && d <= D - 12) req[i] = corridorTop(g, [], x, z) + OVER;
+    // Climb-out: the margin over rising ground grows from 2 m to OVER.
+    else if (d >= 6 && d < 28) req[i] = surface(g, x, z) + 2 + (OVER - 2) * (d - 6) / 22;
+    // Last metres into the hold: keep the clearance without lifting F.
+    else if (d > D - 12 && d < D - 1) req[i] = surface(g, x, z) + ARRIVE_OVER - 0.05;
     if (d > 8 && d < D - 4) {
       for (const o of obs) {
         if (Math.hypot(o.x - x, o.z - z) < o.r + KEEP - 0.25) req[i] = Math.max(req[i], o.top + OVER);
@@ -561,8 +572,11 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
 
   const yAtPlan = (d: number): number => {
     const f = clamp(d / dd, 0, nH);
-    const i = Math.min(nH - 1, Math.floor(f));
-    return lerp(yOfD[i], yOfD[i + 1], f - i);
+    const i = Math.min(nH - 1, Math.floor(f)), k = f - i;
+    // Catmull-Rom: linear steps on this 1 m grid read as false curvature in the speed profile.
+    const b = yOfD[i], c = yOfD[i + 1];
+    const a = i > 0 ? yOfD[i - 1] : 2 * b - c, e = i + 2 <= nH ? yOfD[i + 2] : 2 * c - b;
+    return b + 0.5 * k * (c - a + k * (2 * a - 5 * b + 4 * c - e + k * (3 * (b - c) + e - a)));
   };
 
   // 3D curve, then resample by 3D arc length at 0.5 m.
@@ -600,14 +614,21 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   const target = Math.max(1, centre - pad - padEndPlan);
 
   // Curvature cap uses 14 m/s^2 lateral by default. If even cruise 55 cannot reach the
-  // target time, allow up to 20 m/s^2 lateral, still well under the 36 m/s^2 test limit.
-  let lat = 14;
-  const buildProfile = (cruise: number) => speedProfile(pts, ds, L, cruise, { lat, accel: 9, endAccel: 6, endWithin: 60 });
+  // target time, allow up to 23 m/s^2 lateral, still well under the 36 m/s^2 test limit,
+  // and slow down only close to each bend.
+  let lat = 14, span = 15;
+  const buildProfile = (cruise: number) => speedProfile(pts, ds, L, cruise, { lat, accel: 9, endAccel: 6, endWithin: 60, span });
 
   let lo = 6, hi = 55;
   let prof = buildProfile(hi);
   if (prof.T > target) {
     lat = 20;
+    span = 5;
+    prof = buildProfile(hi);
+  }
+  // Still close to the slow end of the window (+30 %): take the bends a little harder.
+  if (prof.T + pad + padEndPlan > centre * 1.27) {
+    lat = 23;
     prof = buildProfile(hi);
   }
   // Longer time means the flight is too slow, so a lower cruise is the wrong way.
@@ -740,15 +761,95 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     for (let i = n - 2; i >= 0; i--) r[i] = clamp(cone[i], r[i + 1] - step, r[i + 1] + step);
     return f.map((v, i) => (v + r[i]) / 2);
   };
-  const yaw = gauss1(rateLimit(yawGoal, 30));
-  const pit = gauss1(rateLimit(pitGoal, 12));
-
   const extS = nExt * dt120;
   const flightFrames = Math.max(2, Math.round(extS / H));
   const flightS = flightFrames * H;
+  const step120 = nExt / flightFrames;
+
+  const asp = aspect > 0.2 ? aspect : 16 / 9;
+  const aerial = flyVerticalFov(66.5, asp);
+  const green = flyVerticalFov(58, asp);
+  const teeH = flyHorizontalFov(start.fov, asp);
+  const short = Math.hypot(ball.x - pinX, ball.z - pinZ) < 200;
+  const narrow = flyVerticalFov(teeH - 3, asp);
+  const fovAt = (seconds: number): number => {
+    const t = Math.min(flightS, seconds);
+    if (short) return lerp(start.fov, narrow, smoother(t / Math.max(3.2, flightS)));
+    const up = lerp(start.fov, aerial, smoother(t / 4.0));
+    return lerp(up, green, smoother((t - flightS * 0.55) / Math.max(1.2, flightS * 0.45)));
+  };
+
+  const pit = gauss1(rateLimit(pitGoal, 12));
+  let yaw = gauss1(rateLimit(yawGoal, 30));
+
+  // The path passes tall things at a safe distance, but looking across one on the way past can
+  // fill the picture with it. Turn the look away just enough, on the side that needs least.
+  {
+    const COVER_LANDMARK = 0.36, COVER_TREE = 0.30;
+    const TURN_STEP = 0.5 * Math.PI / 180, TURN_STEPS = 70;
+    const EASE = 144; // samples (1.2 s) to turn away, and to turn back
+    const limitOf = (o: FlyObstacle) => (o.landmark ? COVER_LANDMARK : COVER_TREE);
+    const tvs = smoothPos.map((_, i) => Math.tan(fovAt(i / step120 * H) * Math.PI / 360));
+    const tvMin = tvs.reduce((q, x) => Math.min(q, x), Infinity);
+    // Beyond this distance the projected box cannot reach the limit.
+    const reach2 = (o: FlyObstacle) => 2 * o.r * (o.top - o.base) / (tvMin * tvMin * asp * limitOf(o));
+    const samples: number[] = [];
+    for (let i = 0; i < nExt; i += 2) {
+      if (vlen(vsub(smoothPos[i], p0)) >= 12) samples.push(i);
+    }
+    const within = (o: FlyObstacle, i: number) =>
+      (o.x - smoothPos[i][0]) ** 2 + (o.z - smoothPos[i][2]) ** 2 <= reach2(o);
+    const close = obs.filter((o) => samples.some((i) => within(o, i)));
+    /** Fraction of the picture covered by the box around an obstacle; same measure as viewCoverage in flyoverPath. */
+    const coverage = (o: FlyObstacle, i: number, yv: number): number => {
+      const c = smoothPos[i], tv = tvs[i], th = tv * asp;
+      const sy = Math.sin(yv), cy = Math.cos(yv), sp = Math.sin(pit[i]), cp = Math.cos(pit[i]);
+      const dx = o.x - c[0], dy = o.base + (o.top - o.base) * 0.55 - c[1], dz = o.z - c[2];
+      const ahead = dx * sy + dz * cy;
+      const z = ahead * cp + dy * sp;
+      if (z <= 1) return 0;
+      const sx = (dz * sy - dx * cy) / (z * th), su = (dy * cp - ahead * sp) / (z * tv);
+      const hw = o.r / (z * th), hh = (o.top - o.base) * 0.5 / (z * tv);
+      const w = Math.min(1, sx + hw) - Math.max(-1, sx - hw);
+      const h = Math.min(1, su + hh) - Math.max(-1, su - hh);
+      return w > 0 && h > 0 ? w * h / 4 : 0;
+    };
+    const turn = new Array<number>(nExt + 1).fill(0);
+    for (let pass = 0; close.length && pass < 3; pass++) {
+      let changed = false;
+      const extra = new Array<number>(nExt + 1).fill(0);
+      for (const o of close) {
+        const over = samples.filter((i) => within(o, i) && coverage(o, i, yaw[i]) > limitOf(o));
+        if (!over.length) continue;
+        let pick: number[] | null = null, pickMax = Infinity, pickSide = 1;
+        for (const side of [-1, 1]) {
+          const need = over.map((i) => {
+            for (let k = 1; k <= TURN_STEPS; k++) {
+              if (coverage(o, i, yaw[i] + side * k * TURN_STEP) <= limitOf(o)) return k * TURN_STEP;
+            }
+            return Infinity;
+          });
+          const most = Math.max(...need);
+          if (most < pickMax) { pick = need; pickMax = most; pickSide = side; }
+        }
+        if (!pick) continue;
+        changed = true;
+        over.forEach((at, q) => {
+          for (let i = Math.max(0, at - EASE); i <= Math.min(nExt, at + EASE); i++) {
+            const v = pick![q] * 0.5 * (1 + Math.cos(Math.PI * (i - at) / EASE));
+            if (v > Math.abs(extra[i])) extra[i] = pickSide * v;
+          }
+        });
+      }
+      if (!changed) break;
+      // The first and last looks stay on the tee view and the pin.
+      for (let i = 0; i <= nExt; i++) turn[i] += extra[i] * smoother(i / EASE) * smoother((nExt - i) / EASE);
+      yaw = gauss1(rateLimit(yawGoal.map((v, i) => v + turn[i]), 30));
+    }
+  }
+
   const pos: V3[] = [];
   const dirs: V3[] = [];
-  const step120 = nExt / flightFrames;
   for (let i = 0; i <= flightFrames; i++) {
     const f = Math.min(nExt, i * step120);
     const i0 = Math.min(nExt - 1, Math.floor(f));
@@ -759,18 +860,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   }
   for (let k = 0; k < holdN; k++) { pos.push([...pos[pos.length - 1]]); dirs.push([...dirs[dirs.length - 1]]); }
 
-  const asp = aspect > 0.2 ? aspect : 16 / 9;
-  const aerial = flyVerticalFov(66.5, asp);
-  const green = flyVerticalFov(58, asp);
-  const teeH = flyHorizontalFov(start.fov, asp);
-  const short = Math.hypot(ball.x - pinX, ball.z - pinZ) < 200;
-  const narrow = flyVerticalFov(teeH - 3, asp);
-  const fov = pos.map((_, i) => {
-    const t = Math.min(flightS, i * H);
-    if (short) return lerp(start.fov, narrow, smoother(t / Math.max(3.2, flightS)));
-    const up = lerp(start.fov, aerial, smoother(t / 4.0));
-    return lerp(up, green, smoother((t - flightS * 0.55) / Math.max(1.2, flightS * 0.45)));
-  });
+  const fov = pos.map((_, i) => fovAt(i * H));
   fov[0] = start.fov;
 
   return {
