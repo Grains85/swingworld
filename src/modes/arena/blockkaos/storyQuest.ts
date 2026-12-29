@@ -437,6 +437,32 @@ export function completeRegion1StageByDestruction(progress: StoryQuestProgress, 
 }
 
 /** Reset a single stage's transient flags when the player explicitly replays/rebuilds it. */
+export type Region1RingId = "bell" | "tntLeft" | "tntRight" | "crystalLeft" | "crystalRight" | "crown";
+
+/**
+ * Target rings: only the active quest's rings show, and a ring disappears the moment its own
+ * target is hit. Castle rings (crystals, crown) never show before the bridge is repaired.
+ */
+export function region1RingVisible(r1: Region1QuestState, ring: Region1RingId): boolean {
+  const bridgeDone = r1.tntLeft && r1.tntRight;
+  if (!r1.bellRung) return ring === "bell";
+  if (!bridgeDone) {
+    if (ring === "tntLeft") return !r1.tntLeft;
+    if (ring === "tntRight") return !r1.tntRight;
+    return false;
+  }
+  if (r1.bossDefeated) return false;
+  if (ring === "crystalLeft") return !r1.crystalLeft;
+  if (ring === "crystalRight") return !r1.crystalRight;
+  if (ring === "crown") return r1.crystalLeft && r1.crystalRight && r1.crownHits === 0;
+  return false;
+}
+
+/** Bell hoist: 0 = hanging in the gate, 1 = raised into the belfry above the gate roof. */
+export const BELL_HOIST_LIFT = 12.0;
+export const BELL_SWING_END = 3.2;
+export const BELL_HOIST_SECONDS = 1.0;
+
 export function resetRegion1StageObjectives(progress: StoryQuestProgress, stageIndex: number): void {
   const r1 = progress.region1;
   if (stageIndex === 0) {
@@ -458,13 +484,20 @@ export function resetRegion1StageObjectives(progress: StoryQuestProgress, stageI
 
 const TRAVEL_CURVE_0_TO_1 = new THREE.CatmullRomCurve3(
   [
-    new THREE.Vector3(0, 8.5, 12.5),
-    new THREE.Vector3(3, 7.2, -22),
-    new THREE.Vector3(4, 6.3, -43),
-    new THREE.Vector3(5, 7.4, -59),
-    new THREE.Vector3(-6, 16.5, -74),
-    new THREE.Vector3(-17, 13.5, -86),
-    new THREE.Vector3(-24, 13.45, -92.5),
+    // 6-8 m above the road (ground 2 -> 7 along this leg). The village bell is hoisted into the
+    // belfry above the gate roof before travel starts, so the gate is passed level at ~10 (7 m up),
+    // centred between the jambs. After the gate the road bends left past a blue-roofed house
+    // (x -8..4, z -83..-90, roof ~18): the path swings left early to stay >= 5 m from it.
+    new THREE.Vector3(0, 9.4, 12.5),
+    new THREE.Vector3(3, 9.8, -22),
+    new THREE.Vector3(3.8, 10.0, -35),
+    new THREE.Vector3(4, 10.0, -43.5),
+    new THREE.Vector3(4.2, 10.6, -52),
+    new THREE.Vector3(1.5, 12.4, -60),
+    new THREE.Vector3(-9, 14.2, -70),
+    new THREE.Vector3(-16.5, 14.6, -80),
+    new THREE.Vector3(-20.5, 14.4, -87),
+    new THREE.Vector3(-24, 14.2, -92.5),
   ],
   false,
   "centripetal",
@@ -512,7 +545,9 @@ export function sampleRegion1CameraTravel(fromStage: number, toStage: number, ra
   const destLook = new THREE.Vector3(dest.targetPos[0], dest.targetPos[1] - 1, dest.targetPos[2]);
 
   // Brief scenic glance toward the 33m waterfall when crossing the stone bridge (1 -> 2)
-  let look = ahead.clone().lerp(destLook, Math.max(0, (u - 0.55) / 0.45));
+  // Look at the next landmark the whole trip so it stays in the frame centre.
+  let look = destLook.clone();
+  void ahead;
   if (fromStage === 1 && toStage === 2 && u > 0.22 && u < 0.58) {
     const wWeight = Math.sin(((u - 0.22) / 0.36) * Math.PI) * 0.45;
     look.lerp(new THREE.Vector3(-48, 16, -153), wWeight);

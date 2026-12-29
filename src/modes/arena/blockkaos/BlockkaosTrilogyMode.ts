@@ -50,6 +50,8 @@ import {
   resetStoryQuestProgress,
   resetRegion1StageObjectives,
   sampleRegion1CameraTravel,
+  region1RingVisible,
+  BELL_HOIST_LIFT,
   saveStoryQuestProgress,
   type StoryQuestProgress,
 } from "./storyQuest";
@@ -156,6 +158,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   // Chapter hit reactions (real game reactions driven by quest progress changes)
   private rxPrev: { bell: boolean; crown: number; boss: boolean } | null = null;
   private bellSwingT = -1;
+  /** 0 = bell hanging in the gate, 1 = hoisted into the belfry (after the bell celebration). */
+  private bellHoist = 0;
+  private bellHoistT = -1;
+  private bellWebLifted = false;
+  private hqBellWasLifted = false;
+  private mkWebShown = new Map<number, boolean>();
   private kingHitT = -1;
   private kingBurstT = -1;
   private rxShock: THREE.Mesh | null = null;
@@ -414,6 +422,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   nextStage(): void {
+    if (this.bellBlocksTravel()) return;
     this.loadStage(this.stageIndex + 1);
   }
 
@@ -705,15 +714,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const vd = this.worldChangesGroup.getObjectByName('victoryDebrisBurst');
       if (vd) vd.visible = r1.bossDefeated;
       if (this.questBeacons.length >= 6) {
-        this.questBeacons[0].visible = !r1.bellRung;
-        this.questBeacons[1].visible = !r1.tntLeft;
-        this.questBeacons[2].visible = !r1.tntRight;
-        this.questBeacons[3].visible = false;
-        this.questBeacons[4].visible = false;
-        this.questBeacons[5].visible = r1.crystalLeft && r1.crystalRight && !r1.bossDefeated && r1.crownHits === 0;
-        // crystal rings guide the first part of the castle task
-        this.questBeacons[3].visible = !r1.crystalLeft;
-        this.questBeacons[4].visible = !r1.crystalRight;
+        const ringIds = ["bell", "tntLeft", "tntRight", "crystalLeft", "crystalRight", "crown"] as const;
+        for (let bi = 0; bi < ringIds.length; bi++) this.questBeacons[bi].visible = region1RingVisible(r1, ringIds[bi]);
       }
       {
         // the rubble barricade is gone from the start: the broken bridge shows a clear gap instead
@@ -1235,6 +1237,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   /** Advance exactly once from a cleared stage (timer, ball-ready, key or shot); later triggers are ignored. */
   private advanceFromClear(): void {
     if (this.phase !== "stageClear") return;
+    if (this.bellBlocksTravel()) { this.autoAdvanceTimer = 0.1; return; }
     this.autoAdvanceTimer = -1;
     this.nextStage();
   }
@@ -1394,10 +1397,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (!tag) continue;
       if (tag.startsWith('mk-')) {
         const base = tag.replace('-arrow', '');
-        const done = base === 'mk-bell' ? r1.bellRung
-          : base === 'mk-tnt-left' ? r1.tntLeft
-          : base === 'mk-tnt-right' ? r1.tntRight
-          : !(r1.crystalLeft && r1.crystalRight) || r1.bossDefeated || r1.crownHits > 0;
+        const ringId = base === 'mk-bell' ? 'bell' : base === 'mk-tnt-left' ? 'tntLeft' : base === 'mk-tnt-right' ? 'tntRight' : 'crown';
+        const done = !region1RingVisible(r1, ringId);
         if (done) { this.hqPark(vi); continue; }
         const pulse = 1 + Math.sin(t * 5.5) * 0.08;
         const cx = base === 'mk-bell' ? 4 : base === 'mk-tnt-left' ? -24 : base === 'mk-tnt-right' ? -16 : 18;
@@ -1409,11 +1410,15 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         const k = 1 + Math.min(1, this.bellSwingT / 1.4) * 9;
         this.hqMove(vi, 4 + (v.x - 4) * k, 10 + (v.y + 300) * k, v.z, 0, 1, 1, 1);
       } else if (tag === 'quest-bell') {
-        if (this.bellSwingT < 0) continue;
+        const lift = this.bellHoist * BELL_HOIST_LIFT;
+        if (this.bellSwingT < 0) {
+          if (lift > 0 || this.hqBellWasLifted) { this.hqBellWasLifted = lift > 0; this.hqMove(vi, v.x, v.y + lift, v.z, 0, 1, 1, 1); }
+          continue;
+        }
         const bt = this.bellSwingT;
         const ang = bt < 3.2 ? Math.sin(bt * 9) * 0.42 * Math.exp(-bt * 0.9) : 0;
         const dy = v.y - 12.6;
-        this.hqMove(vi, v.x - dy * Math.sin(ang), 12.6 + dy * Math.cos(ang), v.z, ang, 1, 1, 1);
+        this.hqMove(vi, v.x - dy * Math.sin(ang), 12.6 + dy * Math.cos(ang) + lift, v.z, ang, 1, 1, 1);
       } else if (tag === 'p3-boss') {
         if (r1.bossDefeated) continue;
         // At rest the king keeps his authored transform: never spend the moved budget on ~8000 idle body voxels.
@@ -2072,6 +2077,52 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     return b;
   }
 
+  /**
+   * After the bell is rung and its celebration (swing + shockwave) ends, hoist it up into the
+   * belfry above the gate roof over ~1 s so the road through the gate is free for the travel camera.
+   * A reload with bellRung already true starts with the bell raised.
+   */
+  private updateBellHoist(dt: number, bellRung: boolean, prev: { bell: boolean } | null): void {
+    if (!bellRung) { this.bellHoist = 0; this.bellHoistT = -1; this.bellWebLifted = false; return; }
+    if (this.bellHoist < 1 && this.bellHoistT < 0) {
+      if (prev === null) this.bellHoist = 1;
+      else if (this.bellSwingT < 0) this.bellHoistT = 0;
+    }
+    if (this.bellHoistT >= 0 && this.bellHoist < 1) {
+      this.bellHoistT += dt;
+      const k = Math.min(1, this.bellHoistT / 1.0);
+      this.bellHoist = k * k * (3 - 2 * k);
+      if (k >= 1) { this.bellHoist = 1; this.bellHoistT = -1; }
+    }
+    if (this.bellSwingT < 0 && (this.bellHoist > 0 || this.bellWebLifted)) {
+      this.bellWebLifted = this.bellHoist > 0;
+      for (let vi = 0; vi < this.spec.voxels.length; vi++) {
+        const v = this.spec.voxels[vi];
+        if (v.tag !== 'quest-bell' || !v.alive) continue;
+        const b = this.rxBaseOf(vi);
+        this.rxSetVoxel(vi, b.x, b.y + this.bellHoist * BELL_HOIST_LIFT, b.z, b.sx, b.sy, b.sz, 0);
+      }
+    }
+    const r1 = this.storyQuestProgress.region1;
+    for (let vi = 0; vi < this.spec.voxels.length; vi++) {
+      const v = this.spec.voxels[vi];
+      const tag = v.tag;
+      if (!tag || !tag.startsWith('mk-')) continue;
+      const base = tag.replace('-arrow', '');
+      const ringId = base === 'mk-bell' ? 'bell' : base === 'mk-tnt-left' ? 'tntLeft' : base === 'mk-tnt-right' ? 'tntRight' : 'crown';
+      const show = region1RingVisible(r1, ringId);
+      if (this.mkWebShown.get(vi) === show) continue;
+      this.mkWebShown.set(vi, show);
+      if (!show) this.hideWebVoxel(vi, v.mat);
+      else { const b = this.rxBaseOf(vi); this.rxSetVoxel(vi, b.x, b.y, b.z, b.sx, b.sy, b.sz, 0); }
+    }
+  }
+
+  /** Travel out of the village waits until the bell has been hoisted clear of the gate. */
+  private bellBlocksTravel(): boolean {
+    return this.spec.regionId === REGION1_ID && this.stageIndex === 0 && this.storyQuestProgress.region1.bellRung && this.bellHoist < 1;
+  }
+
   private updateChapterReactions(dt: number): void {
     if (this.spec.regionId !== REGION1_ID) return;
     const r1 = this.storyQuestProgress.region1;
@@ -2082,6 +2133,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (r1.bossDefeated && !prev.boss) { this.kingBurstT = 0; this.kingHitT = -1; this.spawnSlimeBurst(); }
     }
     this.rxPrev = { bell: r1.bellRung, crown: r1.crownHits, boss: r1.bossDefeated };
+    this.updateBellHoist(dt, r1.bellRung, prev);
     // Bell swings around its beam and sends out a golden shockwave ring
     if (this.bellSwingT >= 0) {
       this.bellSwingT += dt;
@@ -2093,7 +2145,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         if (v.tag !== 'quest-bell' || !v.alive) continue;
         const b = this.rxBaseOf(vi);
         const dy = b.y - pivotY;
-        this.rxSetVoxel(vi, b.x - dy * Math.sin(ang) , pivotY + dy * Math.cos(ang), b.z, b.sx, b.sy, b.sz, ang);
+        this.rxSetVoxel(vi, b.x - dy * Math.sin(ang) , pivotY + dy * Math.cos(ang) + this.bellHoist * BELL_HOIST_LIFT, b.z, b.sx, b.sy, b.sz, ang);
       }
       if (!this.rxShock) {
         this.rxShock = new THREE.Mesh(new THREE.TorusGeometry(1, 0.16, 8, 40), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.95 }));

@@ -1548,6 +1548,18 @@ export function buildRegion1StoryStage(stageIndex: number): VoxelSceneSpec {
     const side = i % 2 === 0 ? -1 : 1;
     b.add(-23.6 + i * 1.2, 7.6 - (i % 3) * 0.25, -150 + side * 2.9, 1.0, 0.22, 2.6, VoxelMat.WOOD, 0, 'bk-plank');
   }
+  // small open belfry above the gate roof (roof top ~17.5): the rung bell is hoisted up into it (lift 12 m)
+  for (const px of [-0.4, 8.4]) {
+    for (const pz of [-44.6, -41.4]) {
+      for (let py = 17.4; py <= 25.6; py += 0.8) b.add(px, py, pz, 0.7, 0.8, 0.7, VoxelMat.WOOD, 0, 'belfry');
+    }
+    for (let pz = -44.6; pz <= -41.4; pz += 0.8) b.add(px, 25.8, pz, 0.7, 0.6, 0.8, VoxelMat.WOOD, 0, 'belfry');
+  }
+  for (const pz of [-44.6, -41.4]) for (let px = -0.4; px <= 8.4; px += 0.8) b.add(px, 26.3, pz, 0.8, 0.5, 0.7, VoxelMat.WOOD, 0, 'belfry');
+  for (let px = -1.2; px <= 9.2; px += 0.8) {
+    const k = 1 - Math.abs(px - 4) / 5.6;
+    for (let pz = -45.4; pz <= -40.6; pz += 0.8) b.add(px, 26.8 + k * 1.6, pz, 0.8, 0.4, 0.8, VoxelMat.BANNER_BLUE, 0, 'belfry');
+  }
   // village bunting across the opened gate (after the bell)
   for (let i = 0; i < 10; i++) {
     const col = [VoxelMat.BANNER_GOLD, VoxelMat.BANNER_RED, VoxelMat.BANNER_BLUE][i % 3];
