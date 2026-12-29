@@ -892,6 +892,8 @@ export class FantasyHud {
   private lastSession: FantasySession | null = null;
   private lastTelemetry: CourseTelemetry | null = null;
   private lastShot: ShotTelemetryData | null = null;
+  /** A shot has landed on this hole: Ball Data stays full size and keeps the last values while aiming. */
+  private shotSeen = false;
   private lastWind: { wind: GolfWindState; aimHeading: number } | null = null;
   private lastPutt: PuttInfo | null = null;
   private puttEl: HTMLDivElement | null = null;
@@ -2010,8 +2012,15 @@ export class FantasyHud {
         }
         items.push({ tile: t, tier, group: g || undefined });
       }
+      const compact = !data && !this.shotSeen && !putting;
+      if (compact) {
+        // Before the first shot: only the three primary metrics with a dash, plus a one-line note.
+        for (let k = items.length - 1; k >= 0; k--) if (items[k].tier !== "p") items.splice(k, 1);
+        items.push({ tile: vtile(sv ? "Slå första slaget" : "Hit your first shot", "", true), tier: "note" });
+      }
       if (!chosen.length) items.push({ tile: vtile(sv ? "INGA VÄRDEN VALDA" : "NO METRICS SELECTED", "⚙", true), tier: "s" });
       const grid = this.dockGridEl;
+      this.rightColEl?.classList.toggle("fg-bd-compact", compact);
       const sig = items.map((it) => it.tier + (it.group ?? "")).join(",");
       if (grid.dataset.sig !== sig) {
         grid.dataset.sig = sig;
@@ -2798,11 +2807,13 @@ export class FantasyHud {
 
   showShotTelemetry(data: ShotTelemetryData): void {
     this.lastShot = data;
+    this.shotSeen = true;
     this.renderTelemetryColumns(data);
   }
 
   hideShotTelemetry(): void {
     this.lastShot = null;
+    this.shotSeen = false;
     this.renderTelemetryColumns(null);
   }
 
