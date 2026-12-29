@@ -15,6 +15,14 @@ Left: magenta bush on the tee (source unknown), orange/green bands on the left s
 Capture: `node --experimental-strip-types scripts/hq/_cap_s1_tmp.mjs --out=DIR --width=1600 --height=900 --jobs='autumn-ridge:1:host:tee,fly2,roughball,green'`. That script is untracked and only in this worktree.
 
 ### swi-164-golf-hud, 84e81b9, `~/swi164/wt`
+**B-03 paused at attempt 4 on codex/integrate-hud, 007f2fe.** Owner prioritised a reference hole.
+Started from 7c36437, excluding 84e81b9. Reproduced 78 failures before and after integrating main.
+855 flights passed after repairs, plus a separate 16:10 sweep. Magic Golf 7 web showed 338 m,
+flag only in flight, then 338 m. Two Unreal films scored 8.7/8.4 (8.6 overall). Web flyover 7.7,
+adult HUD 7.9 and kids 8.5. Default adult data now measures three full rows. The text overflow
+probe still flags primary values, so recheck glyph bounds. Eight holes rely on near-object hiding.
+No visual approval. See local attempts/flyover.md. Original handover follows.
+
 **Start from 7c36437.** The last commit raised cruise height and made the suite worse (142 to 726 failures).
 Blind scores: 8.7/8.3 for an earlier film, 8.2/8.2 for the latest (Autumn Ridge 1 / Magic Golf 7). HUD: adult 7.8, kids 8.7.
 Done: starts from the tee camera; the return flight is replaced by 0.8 s hold, 0.7 s fade out, exact tee pose, 0.7 s fade in; arrival 25 m from the pin, 10 m above the green.
