@@ -35,6 +35,7 @@ const assets = { sol: await horse("sol"), chestnut: await horse("horse"), white:
 const audio = new Proxy({}, { get: () => noop });
 const W = 1920, H = 1080;
 const canvas = mkEl();
+canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1920, height: 1080, right: 1920, bottom: 1080 });
 const ctx = { assets, audio, renderer: { domElement: canvas, getPixelRatio: () => 1, getSize: (v) => v?.set(W, H), getDrawingBufferSize: (v) => v.set(W, H) }, overlay: new Proxy({}, { get: (o, k) => o[k] ?? (k === "train" ? new Proxy({}, { get: () => noop }) : noop) }), setHint: noop, setChoice: noop, showResults: noop, showStats: noop, switchMode: noop, enterWorld: noop, onPonyReward: noop, onPonySelect: noop, onTrainResults: noop };
 
 const V = (p) => new THREE.Vector3(p.x, p.y ?? 0, p.z);
