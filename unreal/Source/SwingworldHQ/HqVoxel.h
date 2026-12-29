@@ -88,6 +88,8 @@ struct FHqVoxelDebris
 	float Birth = 0.f;    // blast clock when launched
 	int32 ClusterId = -1; // rigid cluster this piece moves with, -1 = free
 	FVector LocalOff = FVector::ZeroVector;
+	bool bHeap = false;
+	float FinalZ = 0.f;
 };
 
 struct FHqCluster
@@ -166,6 +168,9 @@ private:
 	void ReleaseCluster(int32 Ci);
 	void UpdateClusters(float Dt);
 	TArray<FHqCluster> Clusters;
+	TArray<FHqVoxelDebris> Heap;
+	bool bHeapBuilt = false;
+	void BuildAuthoredHeap();
 	int32 BuildingCluster = -1;
 	TArray<int32> PendingLodge;
 	FVector BuildingPivot = FVector::ZeroVector;

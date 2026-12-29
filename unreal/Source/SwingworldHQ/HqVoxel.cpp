@@ -233,7 +233,7 @@ void FHqVoxelEngine::Reset()
 	BuiltVoxels.Reset();
 	LaunchedBlocks = 0;
 	bCollapseDone = false;
-	Wave1.Reset(); Wave2.Reset(); Wave3.Reset(); BlastClock = -1.f; WaveBudget = 220; WaveLaunched = 0; BarrelDebrisSpawned = 0; LodgeDebrisSpawned = 0; NextTrackId = 0; TrackIds[0] = TrackIds[1] = TrackIds[2] = -1; Fx.Reset(); bLodgeFxSpawned = false; PendingLodge.Reset(); Clusters.Reset();
+	Wave1.Reset(); Wave2.Reset(); Wave3.Reset(); BlastClock = -1.f; WaveBudget = 220; WaveLaunched = 0; BarrelDebrisSpawned = 0; LodgeDebrisSpawned = 0; NextTrackId = 0; TrackIds[0] = TrackIds[1] = TrackIds[2] = -1; Fx.Reset(); bLodgeFxSpawned = false; PendingLodge.Reset(); Clusters.Reset(); Heap.Reset(); bHeapBuilt = false;
 }
 
 void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray<TObjectPtr<UActorComponent>>& OutParts)
@@ -1586,6 +1586,81 @@ void FHqVoxelEngine::DropWave(TArray<int32>& Wave, int32 Budget)
 	Wave.Reset();
 }
 
+
+void FHqVoxelEngine::BuildAuthoredHeap()
+{
+	bHeapBuilt = true;
+	Heap.Reset();
+	// Authored rubble from the lodge's own materials. Local axes: A = game x (left/right, m), B = game z (depth, m; + toward tee), H = height above terrain top.
+	const float GroundZ = 52.f;
+	auto Place = [&](int32 Mat, float A, float B, float H, float Sx, float Sz, float Sy, float Pitch, float Yaw, float Roll)
+	{
+		FHqVoxelDebris D;
+		D.MatId = Mat;
+		D.bHeap = true;
+		D.bSettled = true;
+		D.MaxLife = 999.f;
+		D.Pos = FVector(LodgeCenterU.X - B * 100.f, LodgeCenterU.Y + A * 100.f, GroundZ + H * 100.f);
+		D.FinalZ = D.Pos.Z;
+		D.Scale3 = FVector(Sz, Sx, Sy);
+		D.Rot = FRotator(Pitch, Yaw, Roll);
+		Heap.Add(D);
+	};
+	FRandomStream Rng(1651);
+	// Base mound: solid courses so the lake is never visible through the footprint. Two peaks at A=-3.6 and A=+3.2.
+	const float Cell = 1.25f;
+	for (float A = -7.6f; A <= 7.6f; A += Cell)
+	{
+		for (float B = -4.6f; B <= 4.4f; B += Cell)
+		{
+			const float E = FMath::Clamp(1.f - FMath::Square(A / 8.0f), 0.f, 1.f) * FMath::Clamp(1.f - FMath::Square(B / 5.2f), 0.f, 1.f);
+			const float P1 = 4.4f * FMath::Exp(-(FMath::Square(A + 3.6f) / 9.f + FMath::Square(B + 0.4f) / 7.f));
+			const float P2 = 3.8f * FMath::Exp(-(FMath::Square(A - 3.2f) / 8.f + FMath::Square(B - 0.2f) / 7.f));
+			float Top = FMath::Max(1.9f * E + 0.6f, FMath::Max(P1, P2));
+			if (FMath::Abs(A) < 1.3f && B > 0.6f) Top = FMath::Min(Top, 0.9f); // dark interior opening in the middle front
+			for (float H = 0.45f; H < Top; H += 0.85f)
+			{
+				const float Roll = Rng.FRand();
+				int32 Mat = (H < 1.2f) ? (Roll < 0.6f ? 38 : 5) : (Roll < 0.42f ? 71 : (Roll < 0.62f ? 70 : (Roll < 0.80f ? 69 : (Roll < 0.92f ? 38 : 72))));
+				if (FMath::Abs(A) < 1.3f && B > -0.4f && H > 0.6f) Mat = 69; // dark recess
+				Place(Mat, A + Rng.FRandRange(-0.15f, 0.15f), B + Rng.FRandRange(-0.15f, 0.15f), FMath::Min(H, Top - 0.4f), Cell * 1.02f, Cell * 1.02f, 0.9f, 0.f, Rng.FRandRange(-12.f, 12.f), 0.f);
+			}
+		}
+	}
+	// Solid rear curtain of the lodge's own wall materials: the lake must not show through the footprint.
+	for (float A = -7.8f; A <= 7.8f; A += 1.2f)
+		for (float H = 0.6f; H <= 2.6f; H += 1.0f)
+			Place((int(H * 10.f) % 2) ? 70 : 69, A, -4.9f, H, 1.25f, 0.7f, 1.05f, 0.f, 0.f, 0.f);
+	// Dark interior opening: black back wall
+	Place(31, 0.f, -0.6f, 1.6f, 2.6f, 0.4f, 2.6f, 0.f, 0.f, 0.f);
+	Place(31, 0.f, 0.2f, 1.3f, 2.2f, 0.3f, 2.0f, 0.f, 0.f, 0.f);
+	// 4 recognisable roof slabs at angles
+	Place(71, -4.6f, 1.6f, 3.3f, 3.4f, 2.6f, 0.45f, 24.f, 12.f, -8.f);
+	Place(71, -1.8f, -1.8f, 4.3f, 3.2f, 2.8f, 0.45f, -18.f, -20.f, 10.f);
+	Place(72, 2.6f, 1.2f, 3.5f, 3.6f, 2.6f, 0.45f, 20.f, -14.f, 14.f);
+	Place(71, 4.8f, -1.4f, 3.1f, 3.0f, 2.6f, 0.45f, -26.f, 18.f, -6.f);
+	// 9 beams sticking out
+	const float BeamA[9] = { -6.2f, -4.4f, -2.6f, -0.8f, 1.0f, 2.8f, 4.6f, 6.0f, -5.4f };
+	for (int32 I = 0; I < 9; I++)
+	{
+		const float A = BeamA[I];
+		const float B = (I % 2) ? 1.8f : -1.2f;
+		const float H = 1.6f + 0.9f * ((I * 7) % 3) / 2.f + ((I == 2 || I == 5) ? 0.8f : 0.f);
+		Place((I % 3) ? 70 : 69, A, B, H, 0.32f, 0.32f, 2.8f, 0.f, Rng.FRandRange(-25.f, 25.f), ((I % 2) ? 1.f : -1.f) * Rng.FRandRange(12.f, 32.f));
+	}
+	// Grey plinth wall corners left standing at both ends, 2-3 m
+	for (int32 Side = -1; Side <= 1; Side += 2)
+	{
+		for (int32 K = 0; K < 3; K++)
+			Place((K % 2) ? 5 : 38, Side * 7.9f, 3.6f - K * 0.1f, 0.5f + K * 0.8f, 1.5f, 1.3f, 0.8f, 0.f, Side * 4.f, 0.f);
+		Place(38, Side * 7.9f, 2.2f, 1.2f, 1.3f, 1.4f, 2.2f, 0.f, 0.f, Side * 3.f);
+	}
+	// Chimney stump
+	Place(4, 5.6f, -2.6f, 1.9f, 1.1f, 1.1f, 1.0f, 0.f, 8.f, 0.f);
+	Place(4, 5.6f, -2.6f, 2.8f, 1.0f, 1.0f, 0.9f, 0.f, 14.f, 5.f);
+	UE_LOG(LogTemp, Display, TEXT("VOXEL_HEAP: pieces=%d center=(%.0f,%.0f)"), Heap.Num(), LodgeCenterU.X, LodgeCenterU.Y);
+}
+
 void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Power, const FString& Kind)
 {
 	const bool bLodgeBlast = bCollapseDone || Kind == TEXT("tnt");
@@ -1732,6 +1807,23 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 		BlastClock += DeltaSeconds;
 		for (int32 Ci = 0; Ci < Clusters.Num(); Ci++)
 			if (!Clusters[Ci].bReleased && BlastClock >= Clusters[Ci].Release) ReleaseCluster(Ci);
+		if (!bHeapBuilt && !LodgeCenterU.IsNearlyZero()) BuildAuthoredHeap();
+		if (bHeapBuilt)
+		{
+			const float Rise = FMath::Clamp((BlastClock - 0.9f) / 0.6f, 0.f, 1.f);
+			const float Ease = Rise * Rise * (3.f - 2.f * Rise);
+			for (FHqVoxelDebris& Hp : Heap) Hp.Pos.Z = Hp.FinalZ - (1.f - Ease) * 650.f;
+			if (BlastClock >= 1.0f)
+			{
+				for (int32 I = Debris.Num() - 1; I >= 0; I--)
+				{
+					FHqVoxelDebris& D = Debris[I];
+					if (D.MatId < 0 || D.bBarrel || D.ClusterId >= 0) continue;
+					const float DX = (D.Pos.X - LodgeCenterU.X) / 560.f, DY = (D.Pos.Y - LodgeCenterU.Y) / 820.f;
+					if (DX * DX + DY * DY < 1.f && D.Pos.Z < 560.f) Debris.RemoveAtSwap(I);
+				}
+			}
+		}
 	}
 	// Sub-steps: cover the real frame delta in steps of at most 1/60 s (never clamp time away).
 	const float RealDt = FMath::Min(DeltaSeconds, 0.5f);
@@ -1934,6 +2026,21 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 		{
 			if (D.MatId < 0) continue;
 			ByMat.FindOrAdd(D.MatId).Add(FTransform(D.Rot, D.Pos, D.Scale3));
+		}
+		if (bHeapBuilt && BlastClock >= 0.9f)
+			for (const FHqVoxelDebris& Hp : Heap) ByMat.FindOrAdd(Hp.MatId).Add(FTransform(Hp.Rot, Hp.Pos, Hp.Scale3));
+		for (TPair<int32, TArray<FTransform>>& B : ByMat)
+		{
+			if (DebrisMatISMs.Contains(B.Key) || !OwnerWorld || !DebrisCubeMesh) continue;
+			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(OwnerWorld);
+			C->SetupAttachment(OwnerWorld->GetRootComponent());
+			C->SetMobility(EComponentMobility::Movable);
+			C->SetStaticMesh(DebrisCubeMesh);
+			if (UInstancedStaticMeshComponent** Src = MatISMs.Find(B.Key)) if (*Src) C->SetMaterial(0, (*Src)->GetMaterial(0));
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCastShadow(false);
+			C->RegisterComponent();
+			DebrisMatISMs.Add(B.Key, C);
 		}
 		for (TPair<int32, UInstancedStaticMeshComponent*>& P : DebrisMatISMs)
 		{
