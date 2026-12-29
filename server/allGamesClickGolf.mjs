@@ -190,6 +190,27 @@ function chooseTargets(mode, kind) {
     const c = pool.find((q) => onDrawnTerrain(mode, q));
     add(c, c?.surf ?? "ground");
   }
+  // Sculpted ground can leave too few targets on the usual tee distances: look further over
+  // visible fairway and first cut, nearer and at smaller steps.
+  if (kind === "tee" && chosen.length < 3) {
+    const extra = [];
+    for (let d = 25; d <= 220; d += 5) for (let deg = -40; deg <= 40; deg += 2) {
+      const a = heading + deg * Math.PI / 180;
+      const x = b.x + Math.sin(a) * d, z = b.z - Math.cos(a) * d;
+      const surf = f.sampleSurface(x, z);
+      if (surf !== "fairway" && surf !== "semi") continue;
+      const sl = slope(f, x, z);
+      if (sl > 0.2 || Math.hypot(x - f.pinPos[0], z - f.pinPos[1]) < 2) continue;
+      extra.push({ x, z, d, deg, surf, slope: sl });
+    }
+    const score = (c) => Math.abs(c.d - 110) + Math.abs(c.deg) * 2 + (c.surf === "semi" ? 40 : 0);
+    extra.sort((a, c) => score(a) - score(c));
+    for (const c of extra) {
+      if (chosen.length >= 3) break;
+      if (!separate(c) || !visible(mode, c.x, c.z)) continue;
+      if (onDrawnTerrain(mode, c)) add(c, c.surf);
+    }
+  }
   return chosen;
 }
 
@@ -307,6 +328,8 @@ export async function measureGolf(id, opts = {}) {
           plainMs: r2(plainMs), handlerMs: r2(handlerMs), launchMs: r2(launched),
           rollM: rollM === null ? null : r2(rollM),
           trials: m.clickTrials ?? null,
+          gridTrials: m.clickGridTrials ?? null,
+          work: m.clickWork ?? null,
           status: !ok ? "fail" : steep ? (bankRest ? "stopped near spot" : "landed on spot, then rolled " + (rollM ?? 0).toFixed(1) + " m") : "ok",
         };
         rows.push(row);

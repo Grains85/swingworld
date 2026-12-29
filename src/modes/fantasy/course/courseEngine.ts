@@ -1868,6 +1868,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     let landX: number | undefined;
     let landZ: number | undefined;
     for (let t = h; t < limit; t += h) {
+      this.clickWork++;
       const ground = knownGround ?? height(pos.x, pos.z);
       stepVelocity(vel, spin, pos.y > ground + 0.2, gravity, h, acc);
       if (pos.y > ground + 0.35 && this.wind.speedMs > 0.05) {
@@ -1952,16 +1953,22 @@ export class FantasyCourseMode implements GameMode, HqSource {
     type Tried = { ballSpeedMs: number; launchAngle: number; heading: number; missM: number; along: number; side: number; lost: boolean; wet: boolean; restM?: number; landM?: number; rollM?: number };
     const baseHeading = Math.atan2(dx, -dz);
     const good = Math.max(0.3, dist * 0.004);
-    const searchStart = this.clickShotAt || performance.now();
-    // Reserve the end of the time budget for checking the best candidates against the exact ground.
-    // Leave time at the end of the budget for checking the chosen shot on the exact ground.
-    const overBudget = (): boolean => performance.now() - searchStart > FantasyCourseMode.CLICK_CAP_MS - 170;
-    const timeLeft = (): boolean => performance.now() - searchStart < FantasyCourseMode.CLICK_CAP_MS - 12;
+    // Budgets count simulated work, so the same click gives the same shot when the computer is loaded.
+    // One unit is one simulation step. The grid search has its own budget, leaving the rest for
+    // checking candidates on the exact ground.
+    this.clickWork = 0;
+    const overBudget = (): boolean => this.clickGridTrials >= FantasyCourseMode.CLICK_GRID_TRIALS || this.clickWork >= 80000;
+    // Exact checks get their own budget, whatever the grid search used.
+    let exactStart: number | null = null;
+    const exactWork = (): number => exactStart === null ? 0 : this.clickWork - exactStart;
+    const timeLeft = (): boolean => exactWork() < FantasyCourseMode.CLICK_WORK_LIMIT;
+    this.clickGridTrials = 0;
 
     // one trial flight; the caller yields after each, so the search can be spread over frames
     const tried: Tried[] = [];
     const grid = new Map<number, number>();
     const trial = (ballSpeedMs: number, launchAngle: number, heading: number, full = false): Tried => {
+      if (!full) this.clickGridTrials++;
       this.aimHeading = heading;
       const prep = this.launchOf({ speed: 0, direction: 0, loft: 0, ballSpeedMs, launchAngle }, true);
       // cheap predictor (half the steps) while searching; the full step for the last candidates
@@ -2117,12 +2124,12 @@ export class FantasyCourseMode implements GameMode, HqSource {
       }
 
       // Check the putt on the exact ground and correct it there if the fast grid was off.
-      if (putt && performance.now() - searchStart < FantasyCourseMode.CLICK_CAP_MS) {
+      if (putt) {
         const checked = trial(best!.ballSpeedMs, best!.launchAngle, best!.heading, true);
         yield;
         let bestExact = checked;
         let last = checked;
-        for (let i = 0; i < 5 && bestExact.missM > 0.2 && performance.now() - searchStart < FantasyCourseMode.CLICK_CAP_MS - 15; i++) {
+        for (let i = 0; i < 5 && bestExact.missM > 0.2 && timeLeft(); i++) {
           const ratio = last.lost || last.along <= 0 ? 1 : Math.sqrt(Math.max(0.25, Math.min(4, dist / last.along)));
           const speed = Math.max(0.4, last.ballSpeedMs * (1 + (ratio - 1) * 0.85));
           const heading = last.lost ? last.heading : last.heading - Math.atan2(last.side, dist);
@@ -2137,6 +2144,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       // near a fringe or slope; if the exact miss is outside 0.8 of the tolerance, search locally
       // around the best few candidates, including low shots and headings up to 6 degrees off.
       let chosen: Tried = best!;
+      if (!putt) exactStart = this.clickWork;
       if (!putt) {
         const ranked = [...tried].sort((a, c) => a.missM - c.missM);
         const seeds: Tried[] = [];
@@ -2148,7 +2156,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
         let bestExact: Tried | null = null;
         const exactSeeds: Tried[] = [];
         for (const c of seeds) {
-          if (!timeLeft()) break;
+          // The chosen shot is always checked on the exact ground at least once.
+          if (c !== seeds[0] && !timeLeft()) break;
           const r = exact(c.ballSpeedMs, c.launchAngle, c.heading, onBank);
           yield;
           if (beyondReach && (r.lost || r.wet)) continue;
@@ -2157,6 +2166,31 @@ export class FantasyCourseMode implements GameMode, HqSource {
           if (bestExact.missM <= accept) break;
         }
         if (bestExact) chosen = bestExact;
+
+        // On a steep bank, try several launch angles straight at the click on the exact ground.
+        // The grid can be well off on sculpted slopes; correct each angle's speed from its landing.
+        if (onBank && chosen.missM > accept && timeLeft()) {
+          bankLanding: for (const loft of [0.6, 0.4, 0.25, 0.3, 0.5, 0.7, 0.35, 0.2, 0.15, 0.1]) {
+            let heading = baseHeading;
+            let v = Math.min(90, Math.max(0.4, Math.sqrt((dist * gravity) / Math.sin(2 * Math.max(0.2, loft)))));
+            let lo = 0.4, hi = 90;
+            for (let i = 0; i < 6; i++) {
+              // Keep part of the budget for the sideways local search and the bank's rest search.
+              if (!timeLeft() || exactWork() >= FantasyCourseMode.CLICK_WORK_LIMIT * 0.6) break bankLanding;
+              const r = exact(v, loft, heading, true);
+              yield;
+              if (!(beyondReach && (r.lost || r.wet)) && r.missM < chosen.missM) chosen = r;
+              if (chosen.missM <= accept) break bankLanding;
+              if (r.along > dist) hi = v;
+              else lo = v;
+              let next = r.along > 1 ? v * Math.sqrt(dist / r.along) : (lo + hi) / 2;
+              if (lo < hi && (next <= lo || next >= hi)) next = (lo + hi) / 2;
+              if (lo >= hi) { lo = 0.4; hi = 90; }
+              v = Math.max(0.4, Math.min(90, next));
+              if (!r.lost) heading -= 0.8 * Math.atan2(r.side, Math.max(1, r.along));
+            }
+          }
+        }
 
         if (!toWater && chosen.missM > accept && timeLeft()) {
           const bases = exactSeeds.length ? exactSeeds : seeds;
@@ -2226,8 +2260,14 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
   /** A click shot whose search is still running, spread over frames so no frame stalls. */
   private pendingClickShot: { tx: number; tz: number; it: Generator<void, { ballSpeedMs: number; launchAngle: number; heading: number; missM: number }, void>; timer: ReturnType<typeof setTimeout> | null } | null = null;
-  /** Click to launch is never longer than this (ms): after it the best shot found so far is played. */
-  static readonly CLICK_CAP_MS = 250;
+  /** Safety cap from click to launch (ms): after it the best shot found so far is played. */
+  static readonly CLICK_CAP_MS = 400;
+  /** Maximum cheap grid trials before moving on to the exact ground. */
+  private static readonly CLICK_GRID_TRIALS = 140;
+  /** Maximum simulated steps for the exact-ground part of one click search. */
+  private static readonly CLICK_WORK_LIMIT = 160000;
+  clickWork = 0;
+  clickGridTrials = 0;
   /** Trial flights tried for click shots, for tests. */
   clickTrials = 0;
   private clickBestExact: { ballSpeedMs: number; launchAngle: number; heading: number; missM: number; lost: boolean; wet: boolean } | null = null;
