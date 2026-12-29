@@ -692,7 +692,13 @@ export class FantasyHud {
       }
     }
     const pill = this.root.querySelector<HTMLElement>(".fg-shotopt-pill");
-    if (pill) set(pill, "bottom", px(Math.max(124, bottom + 4)));
+    if (pill) {
+      // Sit above the club box and, on the green, above the putting panel.
+      let pillBottom = bottom + 6;
+      if (visible(putt)) pillBottom = Math.max(pillBottom, H - putt.getBoundingClientRect().top + 6);
+      set(pill, "left", px(left));
+      set(pill, "bottom", px(pillBottom));
+    }
     const opts = this.root.querySelector<HTMLElement>(".fg-shotopt");
     if (opts) set(opts, "bottom", px(Math.max(168, bottom + 48)));
 
