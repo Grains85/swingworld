@@ -8,6 +8,14 @@
 
 import { VoxelBuilder } from "./builder";
 import {
+  buildLevel01AlpineClearing,
+  buildLevel01TimberCabinTarget,
+  buildLevel08GraniteGorgeWorld,
+  buildLevel08DamTarget,
+  buildLevel13VolcanicCalderaWorld,
+  buildLevel13ObsidianBaseTarget,
+} from "./voxelWorld";
+import {
   MobKind,
   VOXEL_FLAG_DESTRUCTIBLE,
   VOXEL_FLAG_GLOW,
@@ -65,17 +73,34 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
   const isGlobe = meta.mechanic === "tnt-globe-500";
   const isMobs500 = meta.mechanic === "mobs-blast-500";
 
-  const groundMat = isIce ? VoxelMat.SNOW : isDesert ? VoxelMat.SAND : isVolcano ? VoxelMat.STONE_DARK : VoxelMat.GRASS;
-  b.addGroundAndTee(190, 240, groundMat, isDesert ? VoxelMat.SANDSTONE : VoxelMat.DIRT, 0);
-  b.addMountainBackdrop(
-    -170,
-    250,
-    10,
-    isVolcano ? VoxelMat.OBSIDIAN : isDesert ? VoxelMat.SANDSTONE : VoxelMat.STONE,
-    isVolcano ? VoxelMat.LAVA : VoxelMat.SNOW,
-    32,
-    70,
-  );
+  const worldBuilt =
+    meta.id === "bomb-01-cabin" ||
+    meta.id === "bomb-08-waterfall-dam" ||
+    meta.id === "bomb-13-obsidian-base";
+  let biome = "";
+
+  if (meta.id === "bomb-01-cabin") {
+    biome = "alpine-clearing";
+    buildLevel01AlpineClearing(b);
+  } else if (meta.id === "bomb-08-waterfall-dam") {
+    biome = "granite-gorge";
+    buildLevel08GraniteGorgeWorld(b);
+  } else if (meta.id === "bomb-13-obsidian-base") {
+    biome = "volcanic-caldera";
+    buildLevel13VolcanicCalderaWorld(b);
+  } else {
+    const groundMat = isIce ? VoxelMat.SNOW : isDesert ? VoxelMat.SAND : isVolcano ? VoxelMat.STONE_DARK : VoxelMat.GRASS;
+    b.addGroundAndTee(190, 240, groundMat, isDesert ? VoxelMat.SANDSTONE : VoxelMat.DIRT, 0);
+    b.addMountainBackdrop(
+      -170,
+      250,
+      10,
+      isVolcano ? VoxelMat.OBSIDIAN : isDesert ? VoxelMat.SANDSTONE : VoxelMat.STONE,
+      isVolcano ? VoxelMat.LAVA : VoxelMat.SNOW,
+      32,
+      70,
+    );
+  }
 
   const bombContentStart = b.voxels.length;
   let targetPos: [number, number, number] = [0, 8, -72];
@@ -174,10 +199,7 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
   } else {
     switch (meta.id) {
       case "bomb-01-cabin":
-        b.addCottage(0, 0, -64, 2.1, VoxelMat.BRICK_RED, "cabin");
-        b.addDestructibleWall(-12, 0, -64, 3, 3, 1.8, VoxelMat.WOOD, 2);
-        b.addDestructibleWall(12, 0, -64, 3, 3, 1.8, VoxelMat.WOOD, 2);
-        targetPos = [0, 5, -64];
+        targetPos = buildLevel01TimberCabinTarget(b);
         break;
 
       case "bomb-02-wrecking-walls":
@@ -243,11 +265,7 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
         break;
 
       case "bomb-08-waterfall-dam":
-        b.addWaterfall(0, 0, -88, 28, 18);
-        b.addDestructibleWall(0, 0, -68, 14, 7, 2.0, VoxelMat.STONE, 4, "dam");
-        b.addTower(-16, 0, -68, 3, 8, 1.9, VoxelMat.STONE_DARK, VoxelMat.GOLD, true, "dam-l");
-        b.addTower(16, 0, -68, 3, 8, 1.9, VoxelMat.STONE_DARK, VoxelMat.GOLD, true, "dam-r");
-        targetPos = [0, 8, -68];
+        targetPos = buildLevel08DamTarget(b);
         break;
 
       case "bomb-09-sky-islands":
@@ -302,12 +320,7 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
         break;
 
       case "bomb-13-obsidian-base":
-        b.add(0, 0.08, -56, 58, 0.4, 10, VoxelMat.LAVA, VOXEL_FLAG_GLOW);
-        b.addDestructibleWall(0, 0, -66, 11, 6, 1.9, VoxelMat.OBSIDIAN, 2, "bunker");
-        b.addTower(-14, 0, -80, 4, 9, 1.9, VoxelMat.OBSIDIAN, VoxelMat.LAVA, true, "bunker");
-        b.addTower(14, 0, -80, 4, 9, 1.9, VoxelMat.OBSIDIAN, VoxelMat.LAVA, true, "bunker");
-        b.addTower(0, 0, -84, 5, 11, 1.9, VoxelMat.OBSIDIAN, VoxelMat.TNT, true, "core");
-        targetPos = [0, 10, -76];
+        targetPos = buildLevel13ObsidianBaseTarget(b);
         break;
 
       case "bomb-14-wrecking-fortress":
@@ -449,9 +462,9 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
     objectiveSv: meta.objectiveSv,
     objectiveEn: meta.objectiveEn,
     sunDir: [0.36, 0.84, 0.40],
-    skyTopHex: isVolcano ? 0x2659b8 : isGlobe ? 0x1264d8 : 0x1878e6,
-    skyHorizonHex: isVolcano ? 0xffb37a : isGlobe ? 0x99dcff : 0xa6e0ff,
-    fogHex: isVolcano ? 0xf09c6e : 0x9cd8ff,
+    skyTopHex: isVolcano ? 0x2b62c8 : meta.id === "bomb-08-waterfall-dam" ? 0x1674dc : isGlobe ? 0x1264d8 : 0x147ae8,
+    skyHorizonHex: isVolcano ? 0xffc088 : meta.id === "bomb-08-waterfall-dam" ? 0xb4e4ff : isGlobe ? 0x99dcff : 0xb8e8ff,
+    fogHex: isVolcano ? 0xf2b086 : meta.id === "bomb-08-waterfall-dam" ? 0xa6d8f5 : 0xaadcf8,
     groundHex: isIce ? 0xeaf4ff : isDesert ? 0xf2d16b : isVolcano ? 0x4b515c : 0x3eb836,
     waterLevel: -4,
     teePos: [0, 0.25, 0],
@@ -462,6 +475,8 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
     parShots: meta.parShots,
     targetDestructionPct: meta.targetPct,
     bombContentStart,
+    worldBuilt,
+    biome,
     voxels: b.voxels,
     mobs: b.mobs,
   };

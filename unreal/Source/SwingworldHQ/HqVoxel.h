@@ -41,6 +41,8 @@ struct FHqVoxelPacket
 	FString StageId;
 	FString Title;
 	FString Mechanic;
+	bool bWorldBuilt = false;
+	FString Biome;
 	FVector3f Sun = FVector3f(0.35f, 0.85f, 0.39f);
 	FLinearColor SkyTop = FLinearColor(0.09f, 0.47f, 0.90f, 1.f);
 	FLinearColor SkyHorizon = FLinearColor(0.65f, 0.88f, 1.0f, 1.f);

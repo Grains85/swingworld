@@ -94,6 +94,10 @@ bool FHqVoxelPacket::Read(const TArray<uint8>& Bytes, FString& Error)
 	O->TryGetStringField(TEXT("stageId"), StageId);
 	O->TryGetStringField(TEXT("title"), Title);
 	O->TryGetStringField(TEXT("mechanic"), Mechanic);
+	bWorldBuilt = false;
+	O->TryGetBoolField(TEXT("worldBuilt"), bWorldBuilt);
+	Biome.Empty();
+	O->TryGetStringField(TEXT("biome"), Biome);
 	Sun = ReadVec3f(O, TEXT("sun"), FVector3f(0.35f, 0.85f, 0.39f));
 	Tee = ReadVec3f(O, TEXT("tee"), FVector3f(0.f, 0.25f, 0.f));
 	Target = ReadVec3f(O, TEXT("target"), FVector3f(0.f, 8.f, -72.f));
@@ -331,7 +335,11 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		const int32 MatId = Pair.Key;
 		const FHqVoxelPal Pal = Packet.Palette.IsValidIndex(MatId) ? Packet.Palette[MatId] : FHqVoxelPal();
 		const bool bGlow = Pal.Emissive >= 0.45f;
-		UMaterialInstanceDynamic* DynMat = MakeMat(Pal.Color, bGlow);
+		float Ch = 0.08f;
+		if (MatId == 0 || MatId == 1 || MatId == 10 || MatId == 11 || (MatId >= 32 && MatId <= 34) || (MatId >= 60 && MatId <= 64)) Ch = 0.30f;
+		else if (MatId == 8 || MatId == 9 || MatId == 69 || MatId == 70) Ch = 0.55f;
+		else if (MatId == 14 || MatId == 50 || MatId == 55 || MatId == 75 || MatId == 76 || MatId == 77) Ch = 0.95f;
+		UMaterialInstanceDynamic* DynMat = MakeMat(Pal.Color, bGlow, Ch, !Packet.bWorldBuilt);
 		UInstancedStaticMeshComponent* ISM = MakeISM(CubeMesh, DynMat, !bGlow);
 		ISM->AddInstances(Pair.Value, false, false);
 		MatISMs.Add(MatId, ISM);
@@ -343,13 +351,28 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		}
 	}
 
-	// 1B. Lush Striped Emerald Voxel Fairway & Rolling Meadow Backdrop (matches magical Blockkaos cards!)
+	// 1B. Lush Striped Emerald Voxel Fairway & Rolling Meadow Backdrop (only for legacy levels without their own biome world!)
 	const bool bIsStory = Packet.Mode.Equals(TEXT("story"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/story/"));
 	const bool bIsBomb = Packet.Mode.Equals(TEXT("bomb"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/bomb/"));
 	const bool bIsRange = Packet.Mode.Equals(TEXT("range"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/range/"));
 	const bool bZombieRange = Packet.Mechanic.Contains(TEXT("zombie"), ESearchCase::IgnoreCase);
 	const float TargetZ = FMath::Min(-72.f, Packet.Target.Z);
 
+	if (Packet.bWorldBuilt)
+	{
+		if (Packet.Biome.Equals(TEXT("alpine-clearing"), ESearchCase::IgnoreCase))
+		{
+			SpawnVoxelSkel(
+				TEXT("/Game/Fab/Voxel/Pets/Bunny/Bunny/SkeletalMeshes/Bunny.Bunny"),
+				TEXT("/Game/Fab/Voxel/Pets/Bunny/Bunny/SkeletalMeshes/BunnyJump.BunnyJump"),
+				-15.5f, 0.f, -12.f, 1.4f, 55.f, 0.02f);
+			SpawnVoxelSkel(
+				TEXT("/Game/Fab/Voxel/Pets/Chick/Chick/SkeletalMeshes/Chick.Chick"),
+				TEXT("/Game/Fab/Voxel/Pets/Chick/Chick/SkeletalMeshes/ChickJump.ChickJump"),
+				15.5f, 0.f, -14.f, 1.25f, -65.f, 0.02f);
+		}
+	}
+	else
 	{
 		// Pass 3 non-fluorescent natural moss/emerald/olive PBR voxel grass (MatChannel 0.30 grass, 0.08 stone/earth)
 		UInstancedStaticMeshComponent* StripeLightISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(50, 80, 38)), false, 0.30f, false), false);

@@ -22,6 +22,8 @@ export function encodeVoxelPacket(key: string, spec: VoxelSceneSpec): ArrayBuffe
     stageId: spec.stageId,
     title: spec.titleEn,
     mechanic: spec.mechanic,
+    worldBuilt: !!spec.worldBuilt,
+    biome: spec.biome ?? "",
     sun: spec.sunDir,
     skyTop: spec.skyTopHex,
     skyHorizon: spec.skyHorizonHex,

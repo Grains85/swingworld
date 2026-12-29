@@ -119,6 +119,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private readonly worldGroup = new THREE.Group();
   private readonly mobGroup = new THREE.Group();
   private readonly fxGroup = new THREE.Group();
+  private skyDome: THREE.Mesh | null = null;
+  private voxelTex: THREE.CanvasTexture | null = null;
   private instancedByMat = new Map<number, { mesh: THREE.InstancedMesh; voxelToInst: Map<number, number> }>();
   private mobBodyMesh: THREE.InstancedMesh | null = null;
   private mobHeadMesh: THREE.InstancedMesh | null = null;
@@ -150,13 +152,16 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     // Bright midday sun + vivid saturated sky for Web fallback
     this.scene.background = new THREE.Color(0x52b4ff);
-    this.scene.fog = new THREE.Fog(0x9cd8ff, 140, 420);
+    this.scene.fog = new THREE.Fog(0xaadcf8, 125, 360);
 
-    const hemi = new THREE.HemisphereLight(0xfff9ea, 0x4b8a42, 1.35);
+    const hemi = new THREE.HemisphereLight(0xe4f3ff, 0x5c7c48, 1.25);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff5dc, 2.1);
-    sun.position.set(42, 92, 48);
+    const sun = new THREE.DirectionalLight(0xfff4d8, 2.25);
+    sun.position.set(48, 96, 52);
     this.scene.add(sun);
+    const rim = new THREE.DirectionalLight(0xa8d4ff, 0.55);
+    rim.position.set(-54, 42, -36);
+    this.scene.add(rim);
 
     this.scene.add(this.worldGroup, this.mobGroup, this.fxGroup);
 
@@ -226,9 +231,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.spec.voxels.reduce((acc, v) => acc + ((v.flags & VOXEL_FLAG_DESTRUCTIBLE) ? 1 : 0), 0),
     );
 
-    // Apply vivid sky & fog for this stage
-    this.scene.background = new THREE.Color(this.spec.skyTopHex).lerp(new THREE.Color(this.spec.skyHorizonHex), 0.45);
-    this.scene.fog = new THREE.Fog(this.spec.fogHex, 150, 440);
+    // Apply vivid gradient sky & atmospheric depth fog for this stage
+    this.scene.background = new THREE.Color(this.spec.skyTopHex).lerp(new THREE.Color(this.spec.skyHorizonHex), 0.42);
+    this.scene.fog = new THREE.Fog(this.spec.fogHex, this.spec.worldBuilt ? 120 : 150, this.spec.worldBuilt ? 360 : 440);
+    this.updateSkyDome(this.spec.skyTopHex, this.spec.skyHorizonHex);
 
     this.rebuildWebMeshes();
     this.resetBallToTee();
@@ -1041,6 +1047,70 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   // Three.js Web Fallback Instanced Voxel Renderer
   // --------------------------------------------------------------------------
 
+  private getVoxelBevelTexture(): THREE.CanvasTexture | null {
+    if (this.voxelTex) return this.voxelTex;
+    if (typeof document === "undefined") return null;
+    const c = document.createElement("canvas");
+    c.width = 64;
+    c.height = 64;
+    const g = c.getContext("2d");
+    if (!g) return null;
+    g.fillStyle = "#f4f4f4";
+    g.fillRect(0, 0, 64, 64);
+    for (let y = 0; y < 64; y += 4) {
+      for (let x = 0; x < 64; x += 4) {
+        const n = ((Math.sin(x * 12.7 + y * 31.3) * 43758.5) % 1 + 1) % 1;
+        const v = Math.round(234 + n * 18);
+        g.fillStyle = "rgb(" + v + "," + v + "," + v + ")";
+        g.fillRect(x, y, 4, 4);
+      }
+    }
+    g.strokeStyle = "rgba(255,255,255,0.28)";
+    g.lineWidth = 3;
+    g.strokeRect(2.5, 2.5, 59, 59);
+    g.strokeStyle = "rgba(20,28,40,0.16)";
+    g.lineWidth = 2;
+    g.strokeRect(1, 1, 62, 62);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this.voxelTex = tex;
+    return tex;
+  }
+
+  private updateSkyDome(topHex: number, horizonHex: number): void {
+    if (typeof document === "undefined") return;
+    if (this.skyDome) {
+      this.scene.remove(this.skyDome);
+      this.skyDome.geometry.dispose();
+      const m = this.skyDome.material as THREE.MeshBasicMaterial;
+      m.map?.dispose();
+      m.dispose();
+      this.skyDome = null;
+    }
+    const c = document.createElement("canvas");
+    c.width = 16;
+    c.height = 256;
+    const g = c.getContext("2d");
+    if (!g) return;
+    const top = new THREE.Color(topHex);
+    const hor = new THREE.Color(horizonHex);
+    const mid = top.clone().lerp(hor, 0.45);
+    const grad = g.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0.0, "#" + top.getHexString());
+    grad.addColorStop(0.38, "#" + mid.getHexString());
+    grad.addColorStop(0.55, "#" + hor.getHexString());
+    grad.addColorStop(1.0, "#" + hor.getHexString());
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 16, 256);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const geo = new THREE.SphereGeometry(420, 24, 16);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false });
+    this.skyDome = new THREE.Mesh(geo, mat);
+    this.skyDome.position.set(0, 0, -60);
+    this.scene.add(this.skyDome);
+  }
+
   private rebuildWebMeshes(): void {
     disposeObject3D(this.worldGroup);
     this.worldGroup.clear();
@@ -1062,18 +1132,23 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       list.push(i);
     }
 
+    const tex = this.getVoxelBevelTexture();
     const cubeGeo = new THREE.BoxGeometry(1, 1, 1);
+    const tmpCol = new THREE.Color();
     for (const [matId, indices] of byMat) {
       const p = VOXEL_PALETTE[matId] ?? VOXEL_PALETTE[0];
       const mat = new THREE.MeshStandardMaterial({
-        color: p.hex,
+        color: 0xffffff,
+        map: tex,
         roughness: p.rough,
         metalness: p.metal,
         emissive: p.emissive > 0 ? p.hex : 0x000000,
-        emissiveIntensity: p.emissive * 0.6,
+        emissiveIntensity: p.emissive * 0.65,
       });
       const mesh = new THREE.InstancedMesh(cubeGeo, mat, indices.length);
       const map = new Map<number, number>();
+      const baseCol = new THREE.Color(p.hex);
+      const useJitter = !!this.spec.worldBuilt && p.emissive < 0.4;
       for (let k = 0; k < indices.length; k++) {
         const vIdx = indices[k];
         const v = this.spec.voxels[vIdx];
@@ -1082,9 +1157,18 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         DUMMY.scale.set(v.sx, v.sy, v.sz);
         DUMMY.updateMatrix();
         mesh.setMatrixAt(k, DUMMY.matrix);
+        if (useJitter) {
+          const h = Math.sin(v.x * 12.9898 + v.y * 78.233 + v.z * 37.719) * 43758.5453;
+          const j = (h - Math.floor(h) - 0.5) * 0.10;
+          tmpCol.copy(baseCol).offsetHSL(j * 0.08, j * 0.15, j * 0.55);
+          mesh.setColorAt(k, tmpCol);
+        } else {
+          mesh.setColorAt(k, baseCol);
+        }
         map.set(vIdx, k);
       }
       mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       this.worldGroup.add(mesh);
       this.instancedByMat.set(matId, { mesh, voxelToInst: map });
     }
