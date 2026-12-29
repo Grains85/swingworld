@@ -192,55 +192,60 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
 
       case "bomb-02-wrecking-walls":
         for (let w = 0; w < 5; w++) {
-          const mat = w % 2 === 0 ? VoxelMat.BRICK_RED : VoxelMat.PLANKS;
-          b.addDestructibleWall(0, 0, -48 - w * 11, 8, 5, 1.9, mat, 3, "wall-" + w);
+          const mat = w % 2 === 0 ? VoxelMat.BRICK_RED : VoxelMat.SANDSTONE;
+          b.addDestructibleWall(0, 0, -48 - w * 11, 11, 7, 1.95, mat, 3, "wall-" + w);
         }
         targetPos = [0, 6, -68];
         break;
 
       case "bomb-03-domino-towers":
         for (let i = 0; i < 5; i++) {
-          b.addTower(0, 0, -50 - i * 13, 3, 8 + i, 1.8, i % 2 === 0 ? VoxelMat.COBBLE : VoxelMat.PLANKS, VoxelMat.GOLD, true, "domino-" + i);
+          const ox = i === 0 ? 0 : (i % 2 === 0 ? -1 : 1) * (i * 2.2);
+          b.addTower(ox, 0, -50 - i * 13, 4, 12 + i * 2, 1.95, i % 2 === 0 ? VoxelMat.GRANITE_LIGHT : VoxelMat.SLATE_BLUE, VoxelMat.WINDOW_GLOW, true, "domino-" + i);
         }
-        targetPos = [0, 8, -50];
+        targetPos = [0, 11, -50];
         break;
 
       case "bomb-04-village-square":
-        b.addCottage(-16, 0, -58, 1.7, VoxelMat.BRICK_RED);
-        b.addCottage(16, 0, -58, 1.7, VoxelMat.BANNER_BLUE);
-        b.addCottage(-14, 0, -80, 1.7, VoxelMat.BANNER_GOLD);
-        b.addCottage(14, 0, -80, 1.7, VoxelMat.BRICK_RED);
-        b.addTower(0, 0, -70, 4, 9, 1.8, VoxelMat.STONE, VoxelMat.GOLD, true, "steeple");
+        b.addCottage(-19, 0, -56, 2.2, VoxelMat.BRICK_RED);
+        b.addCottage(19, 0, -56, 2.2, VoxelMat.BANNER_BLUE);
+        b.addCottage(-16, 0, -78, 2.2, VoxelMat.BANNER_GOLD);
+        b.addCottage(16, 0, -78, 2.2, VoxelMat.BRICK_RED);
+        b.addTower(0, 0, -68, 5, 13, 2.0, VoxelMat.GRANITE_LIGHT, VoxelMat.GOLD, true, "steeple");
         for (let i = 0; i < 12; i++) b.addMob(MobKind.VILLAGER, -18 + i * 3.3, 0, -46);
-        targetPos = [0, 8, -70];
+        targetPos = [0, 11, -68];
         break;
 
       case "bomb-05-tnt-pyramid": {
-        const tiers = 7;
+        const tiers = 11;
         for (let t = 0; t < tiers; t++) {
           const w = (tiers - t) * 2 + 1;
-          const bs = 1.9;
+          const bs = 2.15;
           const half = ((w - 1) * bs) * 0.5;
           for (let ix = 0; ix < w; ix++) {
             for (let iz = 0; iz < w; iz++) {
               const edge = ix === 0 || ix === w - 1 || iz === 0 || iz === w - 1;
               if (!edge && t < tiers - 2) continue;
-              const isTnt = (ix + iz) % 2 === 0;
-              b.add(-half + ix * bs, (t + 0.5) * bs, -74 - half + iz * bs, bs * 0.96, bs * 0.96, bs * 0.96, isTnt ? VoxelMat.TNT : VoxelMat.SANDSTONE, VOXEL_FLAG_DESTRUCTIBLE | (isTnt ? VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW : 0), "pyr");
+              const isGoldCap = t >= tiers - 2;
+              const isTnt = !isGoldCap && (ix + iz) % 2 === 0;
+              const mat = isGoldCap ? VoxelMat.GOLD : isTnt ? VoxelMat.TNT : VoxelMat.SANDSTONE;
+              b.add(-half + ix * bs, (t + 0.5) * bs, -76 - half + iz * bs, bs * 0.97, bs * 0.97, bs * 0.97, mat, VOXEL_FLAG_DESTRUCTIBLE | (isTnt ? VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW : 0), "pyr");
             }
           }
         }
-        targetPos = [0, 8, -74];
+        targetPos = [0, 12, -76];
         break;
       }
 
       case "bomb-06-wrecking-castle":
-        b.addDestructibleWall(0, 0, -52, 10, 5, 1.9, VoxelMat.COBBLE, 3, "outer");
-        b.addTower(-12, 0, -68, 4, 8, 1.8, VoxelMat.STONE, VoxelMat.BANNER_RED, true, "tower");
-        b.addTower(12, 0, -68, 4, 8, 1.8, VoxelMat.STONE, VoxelMat.BANNER_RED, true, "tower");
-        b.addDestructibleWall(0, 0, -68, 7, 6, 1.9, VoxelMat.STONE, 2, "mid");
-        b.addTower(0, 0, -84, 5, 10, 1.9, VoxelMat.COBBLE, VoxelMat.GOLD, true, "keep");
-        targetPos = [0, 8, -68];
+        b.addDestructibleWall(0, 0, -52, 14, 7, 2.0, VoxelMat.COBBLE, 3, "outer");
+        b.addTower(-18, 0, -54, 4, 11, 2.0, VoxelMat.STONE, VoxelMat.BANNER_RED, true, "gate-l");
+        b.addTower(18, 0, -54, 4, 11, 2.0, VoxelMat.STONE, VoxelMat.BANNER_RED, true, "gate-r");
+        b.addTower(-14, 0, -70, 5, 13, 2.0, VoxelMat.GRANITE_LIGHT, VoxelMat.BANNER_BLUE, true, "tower-l");
+        b.addTower(14, 0, -70, 5, 13, 2.0, VoxelMat.GRANITE_LIGHT, VoxelMat.BANNER_BLUE, true, "tower-r");
+        b.addDestructibleWall(0, 0, -70, 10, 8, 2.0, VoxelMat.STONE, 2, "mid");
+        b.addTower(0, 0, -84, 6, 16, 2.1, VoxelMat.COBBLE, VoxelMat.GOLD, true, "keep");
+        targetPos = [0, 11, -68];
         break;
 
       case "bomb-07-crystal-cavern":

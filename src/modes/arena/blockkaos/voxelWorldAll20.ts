@@ -262,20 +262,21 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
   switch (id) {
     case "bomb-02-wrecking-walls": {
       addTee(b, VoxelMat.SANDSTONE, VoxelMat.WOOD);
+      // ASYMMETRIC CANYON RIM: wide open turquoise quarry lake across the ENTIRE LEFT, towering terraced limestone cliff ONLY on the right!
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        const m = flatCorridor(x, z, 15, -86);
-        if (x < -16 && z < -8 && z > -46) return -1.8;
-        const raw = Math.min(18, Math.pow(Math.max(0, Math.abs(x) - 16) / 12, 1.2) * 12) + (fbm2D(x * 0.06, z * 0.06, 201, 2) - 0.5) * 2.5;
-        return Math.floor(raw / 2.5) * 2.5 * m;
+        const lakeEdge = -11 - Math.sin(z * 0.07) * 4.5;
+        if (x < lakeEdge && z < -6) return -2.2;
+        if (x > 16) {
+          const raw = Math.min(22, Math.pow((x - 16) / 11, 1.25) * 14) + (fbm2D(x * 0.06, z * 0.06, 201, 2) - 0.5) * 2.0;
+          return Math.floor(raw / 2.5) * 2.5;
+        }
+        return (fbm2D(x * 0.05, z * 0.05, 205, 2) - 0.5) * 0.7 * smoothstep(Math.abs(x) / 14);
       }, (x, y, z) => {
         const n = noise2D(x * 0.2, z * 0.2, 211);
-        if (y < -1.0) return { hex: 0x5c686e };
-        if (Math.abs(x) < 15) return { hex: n > 0.55 ? 0xd8c494 : 0xcab482, vary: 12 };
-        return { hex: y > 13 ? 0x62b83a : (Math.floor(y / 2.5) % 2 === 0 ? 0xe0c892 : 0xc6a870), vary: 12 };
+        if (y < -1.2) return { hex: 0x189ed2, matFlags: CHUNK_MAT_WATER, vary: 8 };
+        if (x <= 16) return { hex: n > 0.55 ? 0xd8c494 : 0xcab482, vary: 12 };
+        return { hex: y > 16 ? 0x62b83a : (Math.floor(y / 2.5) % 2 === 0 ? 0xe4cc94 : 0xc4a46c), vary: 12 };
       });
-      for (let z = -44; z <= -10; z += 0.5) for (let x = -40; x <= -17; x += 0.5) {
-        near.setCellHex(Math.round(x * 2), -1, Math.round(z * 2), 0x1ca4d8, CHUNK_MAT_WATER, 8, 2);
-      }
       near.fillWorldBox(17, 0, -24, 19, 11, -22, 0x82542c, CHUNK_MAT_OPAQUE, 8, 3);
       near.fillWorldBox(15, 10, -24, 24, 11.5, -22, 0x9c6838, CHUNK_MAT_OPAQUE, 8, 3);
       near.fillWorldBox(20, 0, -16, 23, 2.5, -13, 0xd8c08a, CHUNK_MAT_OPAQUE, 8, 3);
@@ -311,14 +312,16 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
 
     case "bomb-03-domino-towers": {
       addTee(b, VoxelMat.GRANITE_LIGHT, VoxelMat.TIMBER_WARM);
+      // ANGLED HARBOUR QUAY: wide open sparkling azure bay across the ENTIRE RIGHT (x > 9), bustling port quay on the left!
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        if (Math.abs(x) < 16) return 0;
-        if (x < -28 && z < -30) return 6 + fbm2D(x * 0.08, z * 0.08, 303, 2) * 5;
-        return -1.6;
-      }, (x, y) => {
-        if (y < -0.5) return { hex: 0x1686c8, matFlags: CHUNK_MAT_WATER, vary: 8 };
-        if (x < -28) return { hex: y > 7.5 ? 0x5ec43c : 0x8e969e, vary: 12 };
-        return { hex: Math.abs(x) > 14 ? 0xa69478 : 0xd6cab6, vary: 10 };
+        const quayEdge = 11 - (z + 40) * 0.14;
+        if (x > quayEdge && z < -6) return -1.8;
+        if (x < -26 && z < -28) return 6 + fbm2D(x * 0.08, z * 0.08, 303, 2) * 5;
+        return 0;
+      }, (x, y, z) => {
+        if (y < -0.6) return { hex: 0x1482c6, matFlags: CHUNK_MAT_WATER, vary: 8 };
+        if (x < -26 && z < -28) return { hex: y > 7.5 ? 0x5ec43c : 0x8e969e, vary: 12 };
+        return { hex: (Math.floor(x / 4) + Math.floor(z / 4)) % 2 === 0 ? 0x9aa0aa : 0x888f9a, vary: 8 };
       });
       for (let iy = 0; iy < 16; iy++) {
         near.fillWorldBox(-36, 8 + iy * 1.2, -52, -31, 8 + (iy + 1) * 1.2, -47, iy % 2 === 0 ? 0xf6f6f4 : 0xd8382c, CHUNK_MAT_OPAQUE, 6, 2);
@@ -352,19 +355,24 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
 
     case "bomb-04-village-square": {
       addTee(b, VoxelMat.COBBLE, VoxelMat.TIMBER_WARM);
+      // OPEN ROLLING GOLDEN COUNTRYSIDE PLAIN (zero flanking walls!) with curved S-bend cobble lane!
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        const m = flatCorridor(x, z, 18, -86);
-        return (Math.pow(Math.max(0, Math.abs(x) - 18) / 22, 1.4) * 11 + (fbm2D(x * 0.04, z * 0.04, 401, 3) - 0.45) * 3.5) * m;
+        const roadX = Math.sin(z * 0.07) * 5.5;
+        const onRoad = Math.abs(x - roadX) < 4.5 || Math.hypot(x / 26, (z + 68) / 20) < 1.0;
+        if (onRoad || Math.hypot(x / 7, z / 6) < 1.0) return 0;
+        return (fbm2D(x * 0.032, z * 0.032, 401, 3) - 0.45) * 4.5 + (x > 24 ? (x - 24) * 0.16 : 0);
       }, (x, _y, z) => {
         const n = noise2D(x * 0.18, z * 0.18, 419);
-        if (Math.abs(x) < 16) return { hex: n > 0.5 ? 0xcac0ae : 0xb8ae9c, vary: 10 };
-        if (x < -18) return { hex: Math.floor(z / 4) % 2 === 0 ? 0xe6be46 : 0xd4a432, vary: 12 };
-        if (x > 20 && z > -48) return { hex: Math.floor(z / 3.5) % 2 === 0 ? 0x9864d8 : 0x5cb83c, vary: 12 };
-        return { hex: n > 0.5 ? 0x74c83e : 0x56a834, vary: 14 };
+        const roadX = Math.sin(z * 0.07) * 5.5;
+        if (Math.abs(x - roadX) < 2.8 && z > -56) return { hex: n > 0.5 ? 0xd0c4ae : 0xbcb09a, vary: 10 };
+        if (Math.hypot(x / 24, (z + 68) / 18) < 1.0) return { hex: 0xc4b8a4, vary: 10 };
+        if (x < -12 && z > -48) return { hex: Math.floor(z / 4) % 2 === 0 ? 0xe8c246 : 0xd6a632, vary: 12 };
+        if (x > 16 && z > -46) return { hex: Math.floor(z / 3.5) % 2 === 0 ? 0x9c68dc : 0x5eb83c, vary: 12 };
+        return { hex: n > 0.5 ? 0x74c83e : 0x58aa34, vary: 14 };
       });
-      for (let z = -12; z >= -54; z -= 10) {
-        stampCypress(near, -17, 0.5, z, 9.5);
-        stampCypress(near, 17, 0.5, z, 9.5);
+      // Scattered hillside cypresses & orchard trees (no straight lane rows!)
+      for (const [cx, cz] of [[-24, -14], [-32, -32], [-18, -38], [26, -18], [34, -36], [22, -46]] as const) {
+        stampCypress(near, cx, 1.0, cz, 10.0);
       }
       near.fillWorldBox(-14, 0, -18, -11, 1.8, -15, 0x945c2e, CHUNK_MAT_OPAQUE, 8, 3);
       near.fillWorldBox(-14, 1.8, -18, -11, 2.4, -15, 0xd83c32, CHUNK_MAT_OPAQUE, 8, 3);
@@ -375,11 +383,12 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
 
     case "bomb-05-tnt-pyramid": {
       addTee(b, VoxelMat.SANDSTONE, VoxelMat.GOLD, VoxelMat.SAND);
+      // WIDE OPEN GOLDEN DESERT & CURVING NILE OASIS LAGOON (zero flanking walls!)
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        const m = flatCorridor(x, z, 17, -88);
-        if (x > 18 && z > -46 && z < -10) return -1.5;
-        const dune = Math.sin(x * 0.08 + z * 0.05) * 3.5 + Math.pow(Math.max(0, Math.abs(x) - 18) / 22, 1.35) * 11;
-        return dune * m;
+        const oasisD = Math.hypot((x - 18) / 22, (z + 28) / 18);
+        if (oasisD < 1.0 && Math.abs(x) > 7) return -1.6;
+        if (Math.hypot(x / 8, z / 7) < 1.0 || Math.hypot(x / 28, (z + 76) / 24) < 1.0) return 0;
+        return Math.sin(x * 0.07 + z * 0.05) * 3.2 + (fbm2D(x * 0.035, z * 0.035, 503, 2) - 0.45) * 3.8;
       }, (x, y, z) => {
         if (y < -0.6) return { hex: 0x1aa8b8, matFlags: CHUNK_MAT_WATER, vary: 8 };
         const ripple = Math.sin(x * 0.35 + z * 0.2) > 0;
@@ -407,16 +416,20 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
 
     case "bomb-06-wrecking-castle": {
       addTee(b, VoxelMat.COBBLE, VoxelMat.TIMBER_DARK);
+      // TEE ACROSS WIDE HIGHLAND LOCH: open shimmering sapphire lake spanning left-to-right with narrow off-centre stone bridge!
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        if (Math.abs(x) < 12 && z > -54) return 0;
-        if (Math.abs(x) < 26 && z < -28 && z > -52) return -1.8;
-        const m = flatCorridor(x, z, 20, -88);
-        return (Math.pow(Math.max(0, Math.abs(x) - 20) / 20, 1.35) * 14 + (fbm2D(x * 0.05, z * 0.05, 601, 3) - 0.5) * 3.5) * m;
+        if (z > -10 && Math.abs(x) < 16) return 0; // grassy tee headland
+        if (z <= -48 && Math.abs(x) < 30) return 0; // castle island plateau
+        const bridgeX = -4 + Math.sin(z * 0.08) * 3.5;
+        if (z <= -10 && z > -48 && Math.abs(x - bridgeX) < 3.4) return 0.2;
+        if (z <= -10 && z > -56) return -2.0; // WIDE OPEN HIGHLAND LOCH!
+        return (fbm2D(x * 0.04, z * 0.04, 601, 3) - 0.4) * 5.0;
       }, (x, y, z) => {
-        if (y < -0.8) return { hex: 0x1a82bc, matFlags: CHUNK_MAT_WATER, vary: 8 };
-        if (Math.abs(x) < 12 && z > -54) return { hex: 0x9aa0a8, vary: 10 };
+        if (y < -0.8) return { hex: 0x167cb8, matFlags: CHUNK_MAT_WATER, vary: 8 };
+        const bridgeX = -4 + Math.sin(z * 0.08) * 3.5;
+        if (z <= -10 && z > -48 && Math.abs(x - bridgeX) < 3.4) return { hex: 0x9aa0a8, vary: 10 };
         const n = fbm2D(x * 0.08, z * 0.08, 613, 2);
-        return { hex: y > 9 ? 0x76808a : n > 0.52 ? 0x56b63c : 0x3c8e36, vary: 14 };
+        return { hex: n > 0.52 ? 0x58b83c : 0x3e9036, vary: 14 };
       });
       for (const [bx, bz, col] of [[-13, -12, 0xd83630], [13, -12, 0x2668dc], [-13, -24, 0xf2b828], [13, -24, 0xd83630]] as const) {
         stampBanner(near, bx, 0, bz, col);
