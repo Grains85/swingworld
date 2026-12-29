@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { getRusticWoodTextures } from "../../shared/proceduralTextures";
 import { createArenaSandMaterial } from "../ponyScenery";
-import { buildCosyLandscape, COSY, cosyStd, rectOutside, scatterCosyDetails, applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyWoodland, type GroundPatch } from "../forest/cosyKit";
+import { buildCosyMeadowDressing, buildCosyLandscape, COSY, cosyStd, rectOutside, scatterCosyDetails, applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyWoodland, type GroundPatch } from "../forest/cosyKit";
 import { buildFlowerBox, buildFlowerPlanterBox, buildOrganicDeciduousTree, buildPennantGarland } from "../ponyScenery";
 import {
   BRIDGE_CENTER,
@@ -930,6 +930,17 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
       return Math.hypot(x - POND_CENTER.x, z - POND_CENTER.z) < POND_RADIUS + 8;
     };
     scene.add(buildCosyLandscape({ seed: 516, camZ: 28, sideX: 32, farAhead: 140, farHeight: 11, bankHeight: 7, keepOut: nearRoute }).group);
+    // Low clover and flower clusters on the foreground verges; the central lane and horse stay clear.
+    scene.add(buildCosyMeadowDressing({
+      seed: 617,
+      keepOut: (x, z) => Math.abs(x) < 3.6 || Math.hypot(x + 3.2, z - 17.4) < 2.6 || Math.hypot(x - POND_CENTER.x, z - POND_CENTER.z) < POND_RADIUS + 2,
+      clover: [[-5.2, 19.5], [-6.8, 17], [4.6, 20], [6.4, 18.2], [5.2, 15.5], [-6.2, 13.5], [8.5, 14], [4.4, 12]],
+      flowerAreas: [
+        { minX: -7.5, maxX: -4.5, minZ: 19, maxZ: 21.5, count: 2 },
+        { minX: -9, maxX: -6, minZ: 12, maxZ: 17.5, count: 4 },
+        { minX: 4.5, maxX: 8.5, minZ: 12, maxZ: 21, count: 7 },
+      ],
+    }));
   }
 
   return {

@@ -190,8 +190,9 @@ export class PaddockWorld {
     this.scene.add(buildCosyLandscape({ seed: 515, camZ: 12.8, sideX: 30 }).group);
     // Winding sandy path from the foreground (left of the tee) up to the wooden arch, plus worn patches.
     this.scene.add(buildCosyRibbon({
-      halfWidth: 1.05,
-      feather: 0.6,
+      halfWidth: 1.25,
+      feather: 0.35,
+      color: 0xe9a84f,
       points: [{ x: -8.6, z: 13.5 }, { x: -7.6, z: 8.5 }, { x: -8.4, z: 3.5 }, { x: -6.6, z: -2 }, { x: -7.4, z: -8 }, { x: -5.2, z: -14 }, { x: -2.4, z: -19 }, { x: -0.4, z: -22.6 }],
     }));
     for (const [px, pz, rx, rz] of [[6.4, 4.2, 1.9, 1.3], [-8.6, -4.5, 1.6, 1.1], [7.2, -9, 2.0, 1.3], [-9.5, 6.5, 1.5, 1.0], [5.6, -16, 1.7, 1.1]] as const) {
