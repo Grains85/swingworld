@@ -132,11 +132,19 @@ namespace
 			const FString Name = Base->GetName().ToLower();
 			if (Name.Contains(TEXT("bark")) || Name.Contains(TEXT("trunk")) || Name.Contains(TEXT("branch")) || Name.Contains(TEXT("wood"))) continue;
 			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, Owner);
-			MID->SetVectorParameterValue(TEXT("Color"), LeafTint);
-			MID->SetVectorParameterValue(TEXT("Tint"), LeafTint);
-			MID->SetVectorParameterValue(TEXT("BaseColorTint"), LeafTint);
-			MID->SetVectorParameterValue(TEXT("AlbedoTint"), LeafTint);
-			MID->SetVectorParameterValue(TEXT("FoliageColor"), LeafTint);
+			MID->SetScalarParameterValue(TEXT("Season Strength"), bAutumn ? 0.85f : 0.22f);
+			MID->SetVectorParameterValue(TEXT("Season Color 1"), LeafTint);
+			MID->SetVectorParameterValue(TEXT("Season Color 2"), bAutumn ? (LeafTint * 0.62f) : (LeafTint * 0.84f));
+			MID->SetScalarParameterValue(TEXT("Tint BaseColor"), bAutumn ? 0.45f : 0.78f);
+			MID->SetVectorParameterValue(TEXT("BaseColor Tint"), LeafTint);
+			MID->SetVectorParameterValue(TEXT("BaseColor Tint Leaves"), LeafTint);
+			MID->SetScalarParameterValue(TEXT("Tint Translucency"), bAutumn ? 0.30f : 0.42f);
+			MID->SetVectorParameterValue(TEXT("Translucency Tint"), LeafTint * 0.92f);
+			MID->SetVectorParameterValue(TEXT("Translucency Tint Leaves"), LeafTint * 0.92f);
+			MID->SetScalarParameterValue(TEXT("AO Strength"), bAutumn ? 1.35f : 0.78f);
+			MID->SetScalarParameterValue(TEXT("AO Min"), bAutumn ? 0.20f : 0.42f);
+			MID->SetScalarParameterValue(TEXT("Roughness Leaves Strength"), 0.93f);
+			MID->SetScalarParameterValue(TEXT("Specular Leaves"), 0.15f);
 			Comp->SetMaterial(i, MID);
 		}
 	}
@@ -191,7 +199,78 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// =========================================================================
 	// 1. COHERENT MULTI-PEAK ALPINE MOUNTAIN RANGE (Banff Springs / Vermont)
 	// =========================================================================
-	if (PeakMeshes.Num() > 0 && !Hole.bBlock)
+	if (Hole.bCartoon)
+	{
+		UStaticMesh* SphM = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		UMaterialInterface* BaseM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (SphM && BaseM)
+		{
+			const FColor HillCols[4] = { FColor(98, 212, 114), FColor(124, 206, 178), FColor(178, 176, 240), FColor(244, 186, 176) };
+			for (int32 hi = 0; hi < 12; ++hi)
+			{
+				UMaterialInstanceDynamic* HM = UMaterialInstanceDynamic::Create(BaseM, Owner);
+				HM->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(HillCols[hi % 4]));
+				UStaticMeshComponent* HC = NewObject<UStaticMeshComponent>(Owner);
+				HC->SetupAttachment(Owner->GetRootComponent());
+				HC->SetMobility(EComponentMobility::Static);
+				HC->SetStaticMesh(SphM);
+				HC->SetMaterial(0, HM);
+				HC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				HC->SetCastShadow(false);
+				const float Ang = ((float)hi / 11.f * 2.f - 1.f) * 1.45f;
+				const int32 Layer = hi % 3;
+				const float Dist = HoleLen + 110.f + Layer * 78.f;
+				const FVector2D HP = Tee2D + (Fwd * FMath::Cos(Ang) + Right * FMath::Sin(Ang)) * Dist;
+				const float HRadXY = 148.f + Layer * 58.f;
+				const float HRadZ  = 118.f + Layer * 48.f;
+				HC->SetWorldLocation(Hq::ToUnreal(HP.X, Hole.Pin.Y - 28.f, HP.Y));
+				HC->SetWorldScale3D(FVector(HRadXY, HRadXY, HRadZ));
+				HC->RegisterComponent();
+				HoleParts.Add(HC);
+			}
+			// Abundant 3D pastel storybook wildflower clusters scattered across the rough!
+			const FColor FlwCols[5] = { FColor(255, 118, 178), FColor(255, 224, 68), FColor(255, 248, 238), FColor(178, 134, 255), FColor(255, 152, 82) };
+			TArray<UInstancedStaticMeshComponent*> FlwISMs;
+			for (int32 ci = 0; ci < 5; ++ci)
+			{
+				UMaterialInstanceDynamic* FM = UMaterialInstanceDynamic::Create(BaseM, Owner);
+				FM->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(FlwCols[ci]));
+				UInstancedStaticMeshComponent* FC = NewObject<UInstancedStaticMeshComponent>(Owner);
+				FC->SetupAttachment(Owner->GetRootComponent());
+				FC->SetMobility(EComponentMobility::Static);
+				FC->SetStaticMesh(SphM);
+				FC->SetMaterial(0, FM);
+				FC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				FC->SetCastShadow(false);
+				FC->RegisterComponent();
+				HoleParts.Add(FC);
+				FlwISMs.Add(FC);
+			}
+			FRandomStream FDice(Hole.Number * 4517 + 19);
+			TArray<TArray<FTransform>> FlwXfs; FlwXfs.SetNum(5);
+			for (int32 k = 0; k < 420; ++k)
+			{
+				const float FwdM = FDice.FRandRange(10.f, FMath::Max(160.f, HoleLen * 1.05f));
+				const float SideS = (k % 2 == 0) ? -1.f : 1.f;
+				const float LatM = SideS * FDice.FRandRange(10.f, 44.f);
+				const FVector2D FP = Tee2D + Fwd * FwdM + Right * LatM;
+				if (!Hole.IsClearOfPlayable(FP.X, FP.Y, 3.2f)) continue;
+				const float FY = Hole.HeightAt(FP.X, FP.Y);
+				if (FY < Hole.WaterLevel + 0.35f) continue;
+				const int32 Ci = k % 5;
+				const int32 Blossoms = 4 + (k % 4);
+				for (int32 b = 0; b < Blossoms; ++b)
+				{
+					const float Ox = FDice.FRandRange(-1.8f, 1.8f), Oz = FDice.FRandRange(-1.8f, 1.8f);
+					const float BY = Hole.HeightAt(FP.X + Ox, FP.Y + Oz);
+					const float Sc = FDice.FRandRange(0.60f, 1.10f);
+					FlwXfs[Ci].Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(FP.X + Ox, BY + Sc * 0.35f, FP.Y + Oz), FVector(Sc, Sc, Sc * 0.65f)));
+				}
+			}
+			for (int32 ci = 0; ci < 5; ++ci) if (FlwXfs[ci].Num() > 0) FlwISMs[ci]->AddInstances(FlwXfs[ci], false, true, false);
+		}
+	}
+	if (PeakMeshes.Num() > 0 && !Hole.bBlock && !Hole.bCartoon)
 	{
 		TArray<UHierarchicalInstancedStaticMeshComponent*> PeakComps;
 		TArray<TArray<FTransform>> PeakXforms;
@@ -236,175 +315,16 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	}
 
 	// =========================================================================
-	// 2. DRAMATIC MULTI-CHANNEL ROCKY MOUNTAIN WATERFALL GORGE (Megascans!)
+	// 2. OPEN AUTUMN VALLEY (Mid-hole open-backed cliff gorge & waterfall removed per Art Direction)
 	// =========================================================================
-	// Framed cleanly on the right-center valley flank beyond the mirror lake so Tee 1 & Overview see it immediately
-	const float WfFwd = FMath::Clamp(HoleLen * 0.66f, 240.f, 380.f);
-	const float WfLat = HS * 46.f;
-	FVector2D WfPos = Tee2D + Fwd * WfFwd + Right * WfLat;
-	Hole.FindClearLandmarkSpot(WfPos, (WfPos - (Tee2D + Fwd * (HoleLen * 0.5f))).GetSafeNormal(), 28.f, WfPos, 140.f);
-	Hole.AddLandmarkExclusion(WfPos.X, WfPos.Y, 34.f);
-	const float WfBaseY = FMath::Max(Hole.WaterLevel - 0.3f, Hole.HeightAt(WfPos.X, WfPos.Y) - 0.5f);
-	const FVector2D WfFaceDir = (Tee2D + Fwd * (WfFwd * 0.45f) - WfPos).GetSafeNormal();
-	const float WfYaw = FMath::RadiansToDegrees(FMath::Atan2(WfFaceDir.X, -WfFaceDir.Y));
+	// Keeping the valley floor and sightlines completely unobstructed from tee to green.
 
-	if (!Hole.bBlock && CliffMeshes.Num() > 0)
-	{
-		// Build a layered Megascans granite cliff gorge (zero cones or cubes!)
-		TArray<UHierarchicalInstancedStaticMeshComponent*> GorgeComps;
-		TArray<TArray<FTransform>> GorgeXforms;
-		for (UStaticMesh* CM : CliffMeshes)
-		{
-			GorgeComps.Add(MakeHISM(Owner, HoleParts, CM, 1400.f, true));
-			GorgeXforms.AddDefaulted();
-		}
-		const FVector2D WfSide(-WfFaceDir.Y, WfFaceDir.X);
-		struct FGorgeRock { float SideOff; float BackOff; float BaseOffY; float TargetH; float YawOff; int32 Idx; };
-		const FGorgeRock GorgeLayout[] = {
-			{ -18.f,  6.f, -2.5f, 32.f,  15.f, 0 },
-			{  19.f,  5.f, -2.5f, 30.f, -24.f, 1 },
-			{   0.f, 15.f, -1.0f, 34.f, 175.f, 2 },
-			{ -30.f, 14.f, -3.0f, 25.f,  52.f, 1 },
-			{  31.f, 13.f, -3.0f, 24.f, -58.f, 0 },
-			{  -9.f,  9.f,  8.0f, 19.f,  90.f, 3 },
-			{  10.f,  8.f,  7.5f, 18.f, -88.f, 3 },
-		};
-		for (const FGorgeRock& GR : GorgeLayout)
-		{
-			const int32 Idx = GR.Idx % CliffMeshes.Num();
-			const FBox Box = CliffMeshes[Idx]->GetBoundingBox();
-			const float MeshH = FMath::Max(10.f, (float)(Box.Max.Z - Box.Min.Z));
-			const float S = (GR.TargetH * 100.f) / MeshH;
-			const FVector2D P = WfPos + WfSide * GR.SideOff - WfFaceDir * GR.BackOff;
-			const FVector Loc = Hq::ToUnreal(P.X, WfBaseY + GR.BaseOffY, P.Y) - FVector(0.f, 0.f, Box.Min.Z * S);
-			GorgeXforms[Idx].Add(FTransform(FRotator(0.f, WfYaw + GR.YawOff, 0.f), Loc, FVector(S * 1.15f, S * 1.05f, S)));
-		}
-		for (int32 i = 0; i < GorgeComps.Num(); i++)
-		{
-			if (GorgeXforms[i].Num() > 0) GorgeComps[i]->AddInstances(GorgeXforms[i], false);
-		}
-
-		// 3 staggered cascading M_Waterfall animated ribbons + plunge pool foam mist
-		if (MatWaterfall)
-		{
-			FMeshBuf WfBuf;
-			struct FChute { float SideOff; float FwdOff; float TopH; float BotH; float WidthM; };
-			const FChute Chutes[] = {
-				{  0.0f, 11.5f, 32.0f, 0.0f, 9.5f },
-				{ -8.5f, 10.2f, 25.5f, 0.2f, 5.2f },
-				{  8.8f, 10.5f, 23.5f, 0.2f, 5.0f },
-			};
-			for (const FChute& Ch : Chutes)
-			{
-				const FVector2D TopP = WfPos + WfSide * Ch.SideOff + WfFaceDir * (Ch.FwdOff - 3.2f);
-				const FVector2D MidP = WfPos + WfSide * Ch.SideOff + WfFaceDir * (Ch.FwdOff + 0.8f);
-				const FVector2D BotP = WfPos + WfSide * Ch.SideOff + WfFaceDir * (Ch.FwdOff + 4.4f);
-				const float HW = Ch.WidthM * 0.5f;
-				const FVector TL = Hq::ToUnreal(TopP.X - WfSide.X * HW, WfBaseY + Ch.TopH, TopP.Y - WfSide.Y * HW);
-				const FVector TR = Hq::ToUnreal(TopP.X + WfSide.X * HW, WfBaseY + Ch.TopH, TopP.Y + WfSide.Y * HW);
-				const FVector ML = Hq::ToUnreal(MidP.X - WfSide.X * HW * 1.12f, WfBaseY + Ch.TopH * 0.48f, MidP.Y - WfSide.Y * HW * 1.12f);
-				const FVector MR = Hq::ToUnreal(MidP.X + WfSide.X * HW * 1.12f, WfBaseY + Ch.TopH * 0.48f, MidP.Y + WfSide.Y * HW * 1.12f);
-				const FVector BL = Hq::ToUnreal(BotP.X - WfSide.X * HW * 1.28f, WfBaseY + Ch.BotH, BotP.Y - WfSide.Y * HW * 1.28f);
-				const FVector BR = Hq::ToUnreal(BotP.X + WfSide.X * HW * 1.28f, WfBaseY + Ch.BotH, BotP.Y + WfSide.Y * HW * 1.28f);
-				WfBuf.AddQuad(TL, TR, MR, ML, FVector2D(0, 0), FVector2D(1.5f, 0), FVector2D(1.5f, 1.5f), FVector2D(0, 1.5f));
-				WfBuf.AddQuad(ML, MR, BR, BL, FVector2D(0, 1.5f), FVector2D(1.5f, 1.5f), FVector2D(1.5f, 3.2f), FVector2D(0, 3.2f));
-			}
-			WfBuf.Flush(Owner, HoleParts, MatWaterfall, false);
-		}
-
-		// Plunge-pool sparkling mist apron
-		if (MatFoam || MatWaterfall)
-		{
-			FMeshBuf PoolBuf;
-			const FVector2D PoolC = WfPos + WfFaceDir * 15.5f;
-			const FVector Ctr = Hq::ToUnreal(PoolC.X, WfBaseY + 0.35f, PoolC.Y);
-			constexpr int32 Segs = 18;
-			for (int32 i = 0; i < Segs; i++)
-			{
-				const float A0 = (float)i / Segs * UE_TWO_PI;
-				const float A1 = (float)(i + 1) / Segs * UE_TWO_PI;
-				const float R = 1250.f;
-				PoolBuf.AddTri(
-					Ctr,
-					Ctr + FVector(FMath::Cos(A0) * R, FMath::Sin(A0) * R, 0.f),
-					Ctr + FVector(FMath::Cos(A1) * R, FMath::Sin(A1) * R, 0.f),
-					FVector2D(0.5f, 0.5f),
-					FVector2D(0.5f + 0.5f * FMath::Cos(A0), 0.5f + 0.5f * FMath::Sin(A0)),
-					FVector2D(0.5f + 0.5f * FMath::Cos(A1), 0.5f + 0.5f * FMath::Sin(A1)));
-			}
-			PoolBuf.Flush(Owner, HoleParts, MatFoam ? MatFoam : MatWaterfall, false);
-		}
-	}
-
-	// =========================================================================
-	// 3. NATURAL ARCHED GRANITE STONE BRIDGE (Framed cleanly beside the lake!)
-	// =========================================================================
-	{
-		// Place along the right/left lake bank where it frames the mirror lake from Tee 1 without blocking play
-		FVector2D BridgeCenter = Tee2D + Fwd * FMath::Clamp(HoleLen * 0.24f, 88.f, 145.f) + Right * (HS * 26.f);
-		// Search near water shoreline for the most natural bridge crossing
-		bool bFoundWater = false;
-		for (float FwdTry = 65.f; FwdTry <= FMath::Min(HoleLen * 0.48f, 210.f) && !bFoundWater; FwdTry += 12.f)
-		{
-			for (float LatTry = 14.f; LatTry <= 46.f; LatTry += 6.f)
-			{
-				const FVector2D TryP = Tee2D + Fwd * FwdTry + Right * (HS * LatTry);
-				float Fw, Gr, Bk, Te, Wa;
-				if (SampleSurface(Hole, TryP.X, TryP.Y, Fw, Gr, Bk, Te, Wa) && Fw > 5.5f && Wa < 1.06f)
-				{
-					BridgeCenter = TryP;
-					bFoundWater = true;
-					break;
-				}
-			}
-		}
-
-		const float BaseY = FMath::Max(Hole.WaterLevel - 0.15f, Hole.HeightAt(BridgeCenter.X, BridgeCenter.Y) - 0.3f);
-		const float SpanM = 14.5f;
-		const float ArchRiseM = 3.2f;
-		const float DeckW = 3.2f;
-		const FVector2D SpanDir = (Right * 0.85f + Fwd * 0.52f).GetSafeNormal();
-		const FVector2D CrossDir(-SpanDir.Y, SpanDir.X);
-		const float BridgeYaw = FMath::RadiansToDegrees(FMath::Atan2(SpanDir.X, -SpanDir.Y));
-
-		FMeshBuf StoneBuf, TimberBuf;
-		constexpr int32 ArchSegs = 14;
-		for (int32 i = 0; i < ArchSegs; i++)
-		{
-			const float T0 = ((float)i / ArchSegs) * 2.f - 1.f;
-			const float T1 = ((float)(i + 1) / ArchSegs) * 2.f - 1.f;
-			const float Tm = 0.5f * (T0 + T1);
-			const float H0 = ArchRiseM * (1.f - T0 * T0);
-			const float H1 = ArchRiseM * (1.f - T1 * T1);
-			const float Hm = 0.5f * (H0 + H1);
-			const float SegLen = (SpanM / ArchSegs) * 100.f;
-			const float SlopePitch = FMath::RadiansToDegrees(FMath::Atan2(H1 - H0, SpanM / ArchSegs));
-			const FVector2D P = BridgeCenter + SpanDir * (Tm * SpanM * 0.5f);
-			// Arch voussoir ring
-			StoneBuf.AddBox(Hq::ToUnreal(P.X, BaseY + Hm + 0.35f, P.Y), FVector(SegLen * 0.56f, DeckW * 50.f, 38.f), FRotator(SlopePitch, BridgeYaw, 0.f));
-			// Low dressed granite parapet walls on both sides
-			for (const float Side : { -1.f, 1.f })
-			{
-				const FVector2D PP = P + CrossDir * (Side * (DeckW * 0.5f - 0.18f));
-				StoneBuf.AddBox(Hq::ToUnreal(PP.X, BaseY + Hm + 1.05f, PP.Y), FVector(SegLen * 0.55f, 22.f, 44.f), FRotator(SlopePitch, BridgeYaw, 0.f));
-			}
-			// Timber walkway deck plank
-			TimberBuf.AddBox(Hq::ToUnreal(P.X, BaseY + Hm + 0.76f, P.Y), FVector(SegLen * 0.48f, (DeckW - 0.45f) * 50.f, 8.f), FRotator(SlopePitch, BridgeYaw, 0.f));
-		}
-		// Solid stone abutments at both ends
-		for (const float End : { -1.f, 1.f })
-		{
-			const FVector2D EP = BridgeCenter + SpanDir * (End * (SpanM * 0.5f + 0.9f));
-			StoneBuf.AddBox(Hq::ToUnreal(EP.X, BaseY + 0.2f, EP.Y), FVector(135.f, DeckW * 56.f, 130.f), FRotator(0.f, BridgeYaw, 0.f));
-		}
-		StoneBuf.Flush(Owner, HoleParts, Hole.bBlock && MatVoxel ? MatVoxel : MatRock, true);
-		TimberBuf.Flush(Owner, HoleParts, Hole.bBlock && MatVoxel ? MatVoxel : MatDarkTimber, true);
-	}
+	// 3. Disconnected pond bridges removed; bridges only exist where the cart path crosses water bank-to-bank.
 
 	// =========================================================================
 	// 4. PHOTO-SCANNED SHORELINE & HILLSIDE BOULDERS (LandscapePackOne + Megascans)
 	// =========================================================================
-	if (BoulderMeshes.Num() > 0 && !Hole.bBlock)
+	if (BoulderMeshes.Num() > 0 && !Hole.bBlock && !Hole.bCartoon)
 	{
 		TArray<UHierarchicalInstancedStaticMeshComponent*> RockComps;
 		TArray<TArray<FTransform>> RockXforms;
@@ -422,6 +342,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			const float V = Dice.FRandRange(0.05f, 0.95f);
 			const float X = Hole.MinX + U * Hole.Width;
 			const float Z = Hole.MinZ + V * Hole.Depth;
+			if (!Hole.IsClearOfPlayable(X, Z, 14.f)) continue;
 			float Fw, Gr, Bk, Te, Wa;
 			if (!SampleSurface(Hole, X, Z, Fw, Gr, Bk, Te, Wa)) continue;
 			const bool bShore = (Wa >= 0.96f && Wa <= 1.18f && Fw >= 2.8f && Te >= 5.0f);
@@ -451,7 +372,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// 5. LUSH AUTUMN VALLEY FOREST & FOREGROUND HILLSIDE FRAMING (Megaplants!)
 	// =========================================================================
 	// Specifically enriches bare left/right hillsides visible from Tee 1 with blazing Maple/Birch/Aspen/Spruce
-	if (!Hole.bBlock)
+	if (!Hole.bBlock && !Hole.bCartoon)
 	{
 		struct FTreeSpec { const TCHAR* Path; FLinearColor SumTint; FLinearColor AutTint; float MinH; float MaxH; };
 		const FTreeSpec Trees[] = {
@@ -474,6 +395,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			Comp->SetMobility(EComponentMobility::Static);
 			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Comp->SetSkinnedAsset(SK);
+			Comp->SetBoundsScale(1.85f);
 			Comp->SetCastShadow(true);
 			Comp->SetCullDistances(0, 95000);
 			Comp->RegisterComponent();
@@ -491,9 +413,10 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				const float SideSign = (K % 3 == 0) ? 1.f : -1.f; // Extra weight on left bare hillside!
 				const float LatM = SideSign * Dice.FRandRange(18.f, 68.f);
 				const FVector2D P = Tee2D + Fwd * FwdM + Right * LatM;
+				if (!Hole.IsClearOfPlayable(P.X, P.Y, 20.f) || Hole.IsInsideLandmarkExclusion(P.X, P.Y, 10.f)) continue;
 				float Fw, Gr, Bk, Te, Wa;
 				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
-				if (Fw < 7.5f || Te < 18.f || Bk < 1.30f || Wa < 1.18f || Gr < 1.40f) continue;
+				if (Fw < 11.5f || Te < 18.f || Bk < 1.30f || Wa < 1.18f || Gr < 1.40f) continue;
 				const float Y = Hole.HeightAt(P.X, P.Y);
 				if (Y < Hole.WaterLevel + 0.4f) continue;
 				const float H = Dice.FRandRange(Trees[TIdx].MinH, Trees[TIdx].MaxH);
@@ -527,8 +450,8 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				const FVector2D P = Tee2D + Fwd * FwdM + Right * LatM;
 				float Fw, Gr, Bk, Te, Wa;
 				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
-				const bool bBunkerLip = (Bk >= 0.96f && Bk <= 1.24f && Fw >= 0.5f && Gr >= 1.05f);
-				if (!bBunkerLip && (Fw < 2.2f || Te < 4.5f || Bk < 1.18f || Wa < 1.10f)) continue;
+				// Never spawn weeds on bunker rims; keep bunker lips clean & manicured
+				if (Fw < 2.2f || Te < 4.5f || Bk < 1.38f || Wa < 1.10f) continue;
 				const float Y = Hole.HeightAt(P.X, P.Y);
 				if (Y < Hole.WaterLevel + 0.18f) continue;
 				const float S = (Dice.FRandRange(0.62f, 1.35f) * 100.f) / MeshH;
@@ -598,40 +521,59 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	}
 
 	// =========================================================================
-	// 6. MOUNTAIN-LODGE TIMBER & GRANITE TEE MARKERS (Clean, low-profile!)
+	// 6. CLEAN COLOURED GOLF TEE MARKERS (Matches each tee's colour cleanly!)
 	// =========================================================================
 	{
-		FMeshBuf MarkerBase, MarkerCap;
-		auto EmitTeePair = [&](const FVector2D& Pos, float HeadingRad, float AheadM)
+		UMaterialInterface* BaseMarkerMat = LoadMat(TEXT("M_TeeMarker"));
+		UStaticMesh* SphereM = LoadSM(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+		auto EmitColouredPair = [&](const FVector2D& Pos, float HeadingRad, float AheadM, const FLinearColor& Col)
 		{
+			if (!SphereM || !BaseMarkerMat) return;
+			UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(BaseMarkerMat, Owner);
+			if (Mid)
+			{
+				Mid->SetVectorParameterValue(TEXT("Color"), Col);
+				Mid->SetVectorParameterValue(TEXT("Tint"), Col);
+				Mid->SetVectorParameterValue(TEXT("BaseColor"), Col);
+			}
 			const float TC = FMath::Cos(HeadingRad), TS = FMath::Sin(HeadingRad);
 			const float Cx = Pos.X + TS * AheadM;
 			const float Cz = Pos.Y - TC * AheadM;
 			const float BaseY = Hole.HeightAt(Pos.X, Pos.Y);
-			const float TYaw = -FMath::RadiansToDegrees(HeadingRad);
 			for (const float Side : { -2.05f, 2.05f })
 			{
 				const float X = Cx + TC * Side;
 				const float Z = Cz + TS * Side;
 				const float Y = Hole.HeightAt(X, Z);
 				if (Y <= Hole.WaterLevel || FMath::Abs(Y - BaseY) > 0.85f) continue;
-				// Slim, refined mountain-lodge dark-timber plinth + subtle bronze cap (16cm x 11cm)
-				MarkerBase.AddBox(Hq::ToUnreal(X, Y + 0.045f, Z), FVector(9.f, 11.f, 5.f), FRotator(0.f, TYaw, 0.f));
-				MarkerCap.AddBox(Hq::ToUnreal(X, Y + 0.105f, Z), FVector(7.5f, 9.5f, 2.2f), FRotator(0.f, TYaw, 0.f));
+				UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(Owner);
+				Comp->SetupAttachment(Owner->GetRootComponent());
+				Comp->SetMobility(EComponentMobility::Static);
+				Comp->SetStaticMesh(SphereM);
+				Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Comp->SetCastShadow(false);
+				Comp->SetWorldLocation(Hq::ToUnreal(X, Y + 0.085f, Z));
+				Comp->SetWorldScale3D(FVector(0.25f, 0.25f, 0.17f));
+				Comp->SetMaterial(0, Mid ? (UMaterialInterface*)Mid : BaseMarkerMat);
+				Comp->RegisterComponent();
+				HoleParts.Add(Comp);
 			}
 		};
-		EmitTeePair(Tee2D, Hole.TeeHeading, 0.f);
+		EmitColouredPair(Tee2D, Hole.TeeHeading, 0.f, FLinearColor(0.95f, 0.96f, 0.97f, 1.f));
 		for (const FHqTeeMarker& TM : Hole.Tees)
 		{
-			EmitTeePair(FVector2D(TM.Pos.X, TM.Pos.Z), TM.Heading, TM.Ahead);
+			FLinearColor C(0.95f, 0.80f, 0.08f, 1.f);
+			if (TM.Id.Equals(TEXT("white"), ESearchCase::IgnoreCase))       C = FLinearColor(0.95f, 0.96f, 0.97f, 1.f);
+			else if (TM.Id.Equals(TEXT("blue"), ESearchCase::IgnoreCase))  C = FLinearColor(0.08f, 0.36f, 0.92f, 1.f);
+			else if (TM.Id.Equals(TEXT("red"), ESearchCase::IgnoreCase))   C = FLinearColor(0.88f, 0.12f, 0.12f, 1.f);
+			else if (TM.Id.Equals(TEXT("orange"), ESearchCase::IgnoreCase))C = FLinearColor(0.96f, 0.45f, 0.05f, 1.f);
+			EmitColouredPair(FVector2D(TM.Pos.X, TM.Pos.Z), TM.Heading, TM.Ahead, C);
 		}
-		MarkerBase.Flush(Owner, HoleParts, MatDarkTimber ? MatDarkTimber : MatTimber, true);
-		MarkerCap.Flush(Owner, HoleParts, MatBronze ? MatBronze : MatRock, true);
 	}
 
 	// =========================================================================
 	// 6B. ROUND 2 POLISH: COVER BARE LEFT HILLSIDE WITH LAYERED AUTUMN MEADOW TUFTS & STONE-LINED LAKE SHORE
-	if (!Hole.bBlock)
+	if (!Hole.bBlock && !Hole.bCartoon)
 	{
 		TArray<UStaticMesh*> AutumnTufts;
 		for (const TCHAR* GP : {
@@ -679,9 +621,10 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		OutViews.OverviewCam  = Hq::ToUnreal(Cam2D.X, CamY, Cam2D.Y);
 		OutViews.OverviewLook = Hq::ToUnreal(Look2D.X, LookY, Look2D.Y);
 
-		const FVector2D WfCam2D = WfPos + WfFaceDir * 68.f;
-		OutViews.WaterfallCam  = Hq::ToUnreal(WfCam2D.X, WfBaseY + 14.f, WfCam2D.Y);
-		OutViews.WaterfallLook = Hq::ToUnreal(WfPos.X, WfBaseY + 12.f, WfPos.Y);
+		const FVector2D ApproachCam2D = Tee2D + Fwd * FMath::Clamp(HoleLen * 0.68f, 140.f, HoleLen - 65.f) + Right * (HS * 18.f);
+		const float ApproachY = FMath::Max(Hole.WaterLevel + 6.f, Hole.HeightAt(ApproachCam2D.X, ApproachCam2D.Y) + 12.f);
+		OutViews.WaterfallCam  = Hq::ToUnreal(ApproachCam2D.X, ApproachY, ApproachCam2D.Y);
+		OutViews.WaterfallLook = Hq::ToUnreal(Pin2D.X, Hole.Pin.Y + 4.f, Pin2D.Y);
 		OutViews.bValid = true;
 	}
 }

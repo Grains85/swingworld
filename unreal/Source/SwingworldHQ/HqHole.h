@@ -83,6 +83,8 @@ struct FHqHole
 	mutable TArray<FVector3f> LandmarkExclusions; // (X, Z, RadiusM)
 	bool SampleSurface(float X, float Z, FSurfaceSample& Out) const;
 	bool IsClearOfPlayable(float X, float Z, float MarginM = 14.f) const;
+	/** Footprint-aware corridor check: clears all tees, fairway/doglegs, green, and behind-green apron by FootprintRadiusM + ExtraClearanceM. */
+	bool IsFootprintClearOfCorridor(float X, float Z, float FootprintRadiusM, float ExtraClearanceM = 18.f) const { return IsClearOfPlayable(X, Z, FootprintRadiusM + ExtraClearanceM); }
 	bool FindClearLandmarkSpot(const FVector2D& DesiredXZ, const FVector2D& PushDir, float MarginM, FVector2D& OutXZ, float MaxPushM = 180.f) const;
 	void AddLandmarkExclusion(float X, float Z, float RadiusM) const { LandmarkExclusions.Emplace(X, Z, RadiusM); }
 	bool IsInsideLandmarkExclusion(float X, float Z, float PadM = 0.f) const;

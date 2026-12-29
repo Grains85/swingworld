@@ -12,7 +12,7 @@ import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
 import { getProfileForgiveness, isKidsMode } from "../../core/playerProfile";
 import { launchFromShot } from "../../physics/launch";
-import { goalOrGroundUnderPointer, type ClickSpot } from "../shared/clickPoint";
+import { clampAlongShot, pointerRay, type ClickSpot } from "../shared/clickPoint";
 import {
   BallTrail,
   createGolfTee,
@@ -1126,8 +1126,32 @@ export class BowlingMode implements GameMode, HqSource {
   /** Shift + click: the ball is rolled over the spot under the mouse (on the lane, or among the pins), and on. */
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
-    const spot = goalOrGroundUnderPointer(event, this.camera, PIN_CONTACT_Z, { halfW: BUMPER_LIMIT_X, maxY: BALL_RADIUS, restY: BALL_RADIUS });
-    spot.z = Math.min(spot.z, TEE_Z - 2);
+    const { origin, direction } = pointerRay(event, this.camera).ray;
+    let spot: ClickSpot;
+    const t = direction.y < -1e-5 ? -origin.y / direction.y : Infinity;
+    const gz = origin.z + direction.z * t;
+    if (Number.isFinite(t) && t >= 0 && gz > PIN_CONTACT_Z + 0.05) {
+      spot = { x: origin.x + direction.x * t, y: BALL_RADIUS, z: gz };
+    } else {
+      const tg = (PIN_CONTACT_Z - origin.z) / Math.min(-1e-5, direction.z);
+      spot = { x: origin.x + direction.x * tg, y: BALL_RADIUS, z: PIN_CONTACT_Z };
+    }
+    const from = this.pos;
+    const near = TEE_Z - 2;
+    if (spot.z <= from.z - 1e-3) {
+      // Extend a too-near click forward along the same direction to the minimum rolling distance.
+      if (spot.z > near) {
+        const dz = from.z - spot.z;
+        const k = (from.z - near) / dz;
+        spot.x = from.x + (spot.x - from.x) * k;
+        spot.z = near;
+      }
+      // Stop at the first side bumper or at the pins, keeping the direction from the ball.
+      return clampAlongShot(spot, from, { minX: -BUMPER_LIMIT_X, maxX: BUMPER_LIMIT_X, minZ: PIN_CONTACT_Z });
+    }
+    // A click level with or behind the ball cannot be rolled toward: the bowling ball only rolls forward.
+    spot.z = near;
+    spot.x = Math.min(BUMPER_LIMIT_X, Math.max(-BUMPER_LIMIT_X, spot.x));
     return spot;
   }
 

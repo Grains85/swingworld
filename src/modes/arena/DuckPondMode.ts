@@ -1,7 +1,7 @@
 import * as T from "three";
 import { L } from "../../i18n/index";
 import { getPlayerProfile } from "../../core/playerProfile";
-import { ballOffsetNdcX } from "../../core/ballOffset";
+import { pointerRay } from "../shared/clickPoint";
 import type { ShotEvent } from "../../core/events";
 import type { GameMode, ModeContext } from "../types";
 import { disposeObject3D } from "../shared/golfBallMesh";
@@ -291,15 +291,29 @@ export class DuckPondMode implements GameMode {
       ),
     );
   }
+  /** Where the pointer's ray meets the plane the ducks fly in (z = 3). */
+  private pointUnder(e: PointerEvent) {
+    const ray = pointerRay(e, this.camera).ray;
+    const t = Math.abs(ray.direction.z) > 1e-6 ? (3 - ray.origin.z) / ray.direction.z : 0;
+    return { x: ray.origin.x + ray.direction.x * t, y: ray.origin.y + ray.direction.y * t };
+  }
   onCanvasPointer(e: PointerEvent) {
-    const r = this.ctx.renderer.domElement.getBoundingClientRect();
-    this.fire(
-      (((e.clientX - r.left) / r.width) * 2 - 1 - ballOffsetNdcX()) * this.width,
-      4.5 - (9 * (e.clientY - r.top)) / r.height,
-    );
+    // plain click = aim only; Shift + click = shoot at the clicked point
+    if (this.done) {
+      if (e.shiftKey) this.restart();
+      return true;
+    }
+    const p = this.pointUnder(e);
+    if (!e.shiftKey) {
+      this.aim.set(p.x, p.y, 3);
+      return true;
+    }
+    this.fire(p.x, p.y, true);
     return true;
   }
-  private fire(x: number, y: number) {
+  private clickStraight = false;
+  private fire(x: number, y: number, straight = false) {
+    this.clickStraight = straight;
     if (this.done) {
       this.restart();
       return;
@@ -415,11 +429,14 @@ export class DuckPondMode implements GameMode {
     if (this.flight) {
       this.flight = Math.max(0, this.flight - dt);
       const k = 1 - this.flight / 0.72;
-      const end = this.target
+      // a Shift + click flies straight to the clicked point (ducks it passes are still hit)
+      const end = this.target && !this.clickStraight
         ? this.target.root.position.clone().setZ(3)
         : this.aim;
-      const control = this.aim.clone().lerp(this.origin, 0.18);
-      control.x += this.aim.x > 0 ? 1.1 : -1.1;
+      const control = this.clickStraight
+        ? this.origin.clone().lerp(this.aim, 0.5)
+        : this.aim.clone().lerp(this.origin, 0.18);
+      if (!this.clickStraight) control.x += this.aim.x > 0 ? 1.1 : -1.1;
       const prev = this.missile.position.clone();
       this.missile.position
         .lerpVectors(this.origin, control, k)

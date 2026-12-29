@@ -280,7 +280,9 @@ export class TargetGameMode implements GameMode, HqSource {
       const dx = (event.clientX / Math.max(1, window.innerWidth) - .5) * 2;
       return { x: dx * 28, y: ballOn(dx * 28, -target), z: -target };
     }
-    return groundUnderPointer(event, this.camera, { x: 0, z: 0 }, { ground: ballOn, reach: 280 });
+    // Pick the ground that is drawn, not a surface one ball radius above it.
+    const spot = groundUnderPointer(event, this.camera, { x: 0, z: 0 }, { ground: bullseyeGround, reach: 280, scene: this.scene });
+    return { x: spot.x, y: ballOn(spot.x, spot.z), z: spot.z };
   }
 
   onShot(event: ShotEvent): void {

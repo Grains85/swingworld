@@ -135,6 +135,7 @@ export class HorseForestWalkMode implements GameMode {
   private ballTarget = new THREE.Vector3();
   private ballFlightDuration = 0.72;
   private ballFlightAge = 0;
+  private clickMiss = false;
   private ballArcHeight = 3.2;
 
   private readonly camPos = new THREE.Vector3();
@@ -380,6 +381,12 @@ export class HorseForestWalkMode implements GameMode {
 
     this.ballStart.copy(this.ball.position);
     this.ballTarget.copy(prop.target);
+    // Shift + click: the ball flies to the clicked spot; it counts as reaching the stop when it lands near it.
+    this.clickMiss = false;
+    if (event.landAt) {
+      this.ballTarget.set(event.landAt.x, groundY(event.landAt.x, event.landAt.z) + 0.16, event.landAt.z);
+      this.clickMiss = Math.hypot(event.landAt.x - prop.target.x, event.landAt.z - prop.target.z) > 5;
+    }
     this.ballFlightDuration = clamp(0.62 + (1 - power) * 0.22, 0.52, 0.85);
     this.ballFlightAge = 0;
     this.ballArcHeight = clamp(2.3 + (event.loft ?? 0.35) * 3.2, 2.0, 5.2);
@@ -561,7 +568,11 @@ export class HorseForestWalkMode implements GameMode {
       this.ball.position.lerpVectors(this.ballStart, this.ballTarget, u);
       this.ball.position.y += Math.sin(u * Math.PI) * this.ballArcHeight;
       this.trail.push(this.ball.position.x, this.ball.position.y, this.ball.position.z);
-      if (u >= 1) this.triggerStopReaction();
+      if (u >= 1 && this.clickMiss) {
+        this.clickMiss = false;
+        this.phase = "ready";
+        this.readyRing.visible = true;
+      } else if (u >= 1) this.triggerStopReaction();
     } else if (this.phase === "react") {
       this.phaseTimer -= dt;
       if (this.phaseTimer <= 0) this.beginTravelToNext();
@@ -651,7 +662,7 @@ export class HorseForestWalkMode implements GameMode {
   }
 
   clickTarget(event: PointerEvent): { x: number; y: number; z: number } | null {
-    return groundUnderPointer(event, this.camera, this.ball.position, { ground: (x, z) => groundY(x, z) });
+    return groundUnderPointer(event, this.camera, this.ball.position, { ground: (x, z) => groundY(x, z), scene: this.scene });
   }
 
   gates(): { ready: boolean; shot: boolean } {

@@ -390,7 +390,7 @@ export class GallopRaceMode implements GameMode {
   /** Shift + click: the ball is played to the spot under the mouse. */
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
-    return groundUnderPointer(event, this.camera, this.ball.position, { ground: 0.095, reach: 70 });
+    return groundUnderPointer(event, this.camera, this.ball.position, { ground: 0, reach: 70, scene: this.scene });
   }
 
   onShot(event: ShotEvent): void {

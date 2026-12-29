@@ -129,7 +129,7 @@ export class TrainMode implements GameMode {
       if (this.kidsStage) {
         const active = this.world.swarm.kidsActive();
         if (active && this.kidsStage.contains(event)) return { x: active.x, y: 0.48, z: active.z };
-        return groundUnderPointer(event, this.camera, this.world.energy.position, { ground: 0.48, reach: 100 });
+        return groundUnderPointer(event, this.camera, this.world.energy.position, { ground: 0.48, reach: 100, scene: this.scene });
       }
       // clicking a visible robot plays the ball to its feet
       for (const r of this.world.swarm.kidsRobots()) {
@@ -145,7 +145,7 @@ export class TrainMode implements GameMode {
         if (inBody || inRing) return { x: foot.x, y: foot.y, z: foot.z };
       }
     }
-    return groundUnderPointer(event, this.camera, this.world.energy.position, { ground: 0.48, reach: 100 });
+    return groundUnderPointer(event, this.camera, this.world.energy.position, { ground: 0.48, reach: 100, scene: this.scene });
   }
 
   onShot(event: ShotEvent): void {

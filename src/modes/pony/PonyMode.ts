@@ -11,7 +11,7 @@ import {
 } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
 import { planToRest, type RollToRest } from "../../physics/clickShot";
-import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
+import { clampAlongShot, groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import type { GameMode } from "../types";
 import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
 import { HorseActor } from "./HorseActor";
@@ -184,10 +184,12 @@ export class PonyMode implements GameMode {
   /** Shift + click: the ball is played to the spot under the mouse. */
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
-    const spot = groundUnderPointer(event, this.camera, TEE, { ground: BALL_REST_Y });
+    const spot = groundUnderPointer(event, this.camera, TEE, { ground: 0, scene: this.scene });
     // the paddock's fence keeps the ball in
-    spot.x = clamp(spot.x, PADDOCK.minX + 0.7, PADDOCK.maxX - 0.7);
-    spot.z = clamp(spot.z, PADDOCK.minZ + 0.7, Math.max(PADDOCK.maxZ, TEE.z) + 0.7);
+    clampAlongShot(spot, TEE, {
+      minX: PADDOCK.minX + 0.7, maxX: PADDOCK.maxX - 0.7,
+      minZ: PADDOCK.minZ + 0.7, maxZ: Math.max(PADDOCK.maxZ, TEE.z) + 0.7,
+    });
     return spot;
   }
 

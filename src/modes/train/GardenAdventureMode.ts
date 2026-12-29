@@ -665,7 +665,7 @@ export class GardenAdventureMode implements GameMode {
         return { x: t.x, y: t.y, z: t.z };
       }
     }
-    return groundUnderPointer(event, this.camera, this.from, { ground: (x, z) => groundY(x, z), reach: 60, solids: this.sleepers.map((s) => s.group) });
+    return groundUnderPointer(event, this.camera, this.from, { ground: (x, z) => groundY(x, z), reach: 60, solids: this.sleepers.map((s) => s.group), scene: this.scene });
   }
 
   onShot(event: ShotEvent): void {

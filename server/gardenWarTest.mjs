@@ -82,3 +82,23 @@ for (let i = 0; i < 60; i++) lazy.step(lazy.shoot(1, 0).bossDown);
 assert.ok(lazy.level >= 3, "straight and short is enough: level " + lazy.level);
 
 console.log(`gardenWarTest OK: 25 levels in ${n} balls (${Math.min(...lengths)}-${Math.max(...lengths)} each), ${(kills.reduce((a, b) => a + b) / kills.length).toFixed(1)} zombies a ball, longest wait ${longest.toFixed(1)} s`);
+
+// Played with the mouse the ball lands where it was clicked: a foe only falls if the ball lands within its hit radius.
+{
+  const laneX = (l) => (l - 1) * 9.2;
+  const rowZ = (r) => -3.2 - r * 5.4;
+  const w = new GardenWar(1);
+  const f = w.foes.find((o) => o.lane === 1 && o.row === 2);
+  assert.ok(f, "a zombie stands on the middle path, row 2");
+  const before = w.foes.length;
+  const miss = w.shootAt(laneX(1) + 7.5, rowZ(2) + 9, 4);
+  assert.equal(miss.gone.length + miss.hurt.length + miss.sparked.length, 0, "a mouse ball far from every zombie hits nobody");
+  assert.equal(w.foes.length, before, "nobody falls when the ball lands elsewhere");
+  const hit = w.shootAt(laneX(1) + 1, rowZ(2) + 1, 4);
+  assert.ok(hit.gone.some((o) => o.id === f.id), "a mouse ball landing within the hit radius fells the zombie");
+  const k = new GardenWar(1);
+  const kf = k.foes.find((o) => o.lane === 1 && o.row === 2);
+  const kid = k.shootAt(laneX(1) + 4.8, rowZ(2), 5.5);
+  assert.ok(kid.gone.some((o) => o.id === kf.id), "kids get the generous radius");
+  console.log("gardenWarTest mouse hit radius OK");
+}

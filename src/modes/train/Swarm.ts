@@ -151,6 +151,11 @@ export class Swarm {
     return this.kidsVisible().map((a) => ({ pos: a.pos, scale: a.ks }));
   }
 
+  constructor() {
+    // robots collide with the ball: they are game targets, not scenery without collision
+    this.bots.userData.clickTarget = true;
+  }
+
   reset(z: number, impact: Impact) {
     this.size = 0;
     if (!this.kidsLayout && this.bots.instanceColor) {

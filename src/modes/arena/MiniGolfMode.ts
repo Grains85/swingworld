@@ -28,6 +28,7 @@ import {
   feltSpeed,
   goodLine,
   headingTo,
+  inside,
   helped,
   newBall,
   nextTarget,
@@ -41,6 +42,8 @@ import {
 } from "./minigolf/physics";
 import { coinsFor, leaders, newRound, nextUp, scoreName, shotEnded, toHole, type Round } from "./minigolf/round";
 import { boundsOf } from "./minigolf/build";
+import { laneEdge, prepareClickPutts, solveClickPutt } from "./minigolf/clickPutt";
+const preparedPutts = new WeakSet<Hole>();
 import { GROUND_Y, buildPark, type Park } from "./minigolf/park";
 /** Minimum distance (m) between the Mini-Golf camera and any obstacle. */
 const CAM_CLEAR = 1.2;
@@ -284,6 +287,14 @@ export class MiniGolfMode implements GameMode, HqSource {
   private setPhase(p: Phase): void {
     this.phase = p;
     this.phaseT = 0;
+    if (p === "aim" && typeof window !== "undefined" && typeof window.requestIdleCallback === "function" && !preparedPutts.has(this.hole)) {
+      const hole = this.hole;
+      preparedPutts.add(hole);
+      window.requestIdleCallback(() => {
+        if (this.hole === hole && this.phase === "aim") prepareClickPutts(hole, this.ball.x, this.ball.z, this.clock);
+        else preparedPutts.delete(hole);
+      }, { timeout: 1500 });
+    }
   }
 
   /** The active player's ball is laid down and the camera turned to the way ahead. */
@@ -402,12 +413,73 @@ export class MiniGolfMode implements GameMode, HqSource {
     const { origin, direction } = this.ray.ray;
     const flat = Math.hypot(direction.x, direction.z);
     if (flat < 1e-4) return null;
-    const t = direction.y < -0.01 ? Math.min(60, (this.ball.y - origin.y) / direction.y) : 60;
+    // meet the drawn green, not the ball's centre height: on a raised or sunken green the centre plane is short of the pixel
+    let t = direction.y < -0.01 ? Math.min(60, (this.ball.y - origin.y) / direction.y) : 60;
+    if (direction.y < -0.01) {
+      // march from the camera: the first place the ray goes under the drawn green (a raised green such as the volcano
+      // is met on its near side; starting at the ball's height and refining can jump over it to the ground behind)
+      const step = 0.05;
+      let prev = 0;
+      let found = -1;
+      for (let s = step; s <= 60; s += step) {
+        const y = origin.y + direction.y * s;
+        if (y < this.hole.height(origin.x + direction.x * s, origin.z + direction.z * s, this.clock)) { found = s; break; }
+        prev = s;
+        if (y < -5) break;
+      }
+      if (found > 0) {
+        let lo = prev, hi = found;
+        for (let k = 0; k < 12; k++) {
+          const mid = (lo + hi) / 2;
+          if (origin.y + direction.y * mid < this.hole.height(origin.x + direction.x * mid, origin.z + direction.z * mid, this.clock)) hi = mid; else lo = mid;
+        }
+        t = hi;
+      }
+    }
     const dx = origin.x + direction.x * t - this.ball.x;
     const dz = origin.z + direction.z * t - this.ball.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.25) return null;
-    return { heading: Math.atan2(dx, -dz), speed: THREE.MathUtils.clamp(Math.sqrt(2.1 * d) * 1.05, 1, MAX_SPEED) };
+    // Shift + click: putt straight towards the clicked spot with the strength to stop there.
+    // A click off the green goes along the same line to its edge.
+    let tx = this.ball.x + dx, tz = this.ball.z + dz;
+    const rings = this.hole.outlines;
+    const onGreen = rings.some((ring) => inside(ring, tx, tz));
+    if (!onGreen) {
+      // Outside the lane: keep the clicked direction and stop at the lane's edge along that line.
+      [tx, tz] = laneEdge(this.hole, this.ball.x, this.ball.z, tx, tz);
+    }
+    const cup = this.hole.cup;
+    let wantsCup = Math.hypot(tx - cup[0], tz - cup[1]) < 0.35;
+    if (!wantsCup) {
+      // what the player sees of the hole is the flag: a click near the cup on screen, or on the pole or flag,
+      // means the cup even where a rim hides the cup itself (the volcano)
+      const cy = this.hole.height(cup[0], cup[1], this.clock);
+      const toScreen = (y: number) => {
+        const v = new THREE.Vector3(cup[0], y, cup[1]).project(this.camera);
+        return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height, behind: v.z > 1 };
+      };
+      const base = toScreen(cy), top = toScreen(cy + 2.1);
+      if (!base.behind) {
+        const k = Math.max(0.6, r.height / 1080);
+        const ex = top.x - base.x, ey = top.y - base.y;
+        const len2 = ex * ex + ey * ey || 1;
+        const u = Math.max(0, Math.min(1, ((e.clientX - base.x) * ex + (e.clientY - base.y) * ey) / len2));
+        const dist = Math.hypot(e.clientX - (base.x + ex * u), e.clientY - (base.y + ey * u));
+        // the cloth hangs to one side of the pole, so allow a wider band beside it.
+        // Below the cup on screen the green runs away toward the player, and a few pixels there are metres,
+        // so only a few pixels under the cup count.
+        const below = e.clientY - base.y;
+        if (dist <= (below > 6 * k ? 6 : 26) * k) wantsCup = true;
+      }
+    }
+    if (wantsCup) { tx = cup[0]; tz = cup[1]; }
+    if (tx === this.ball.x && tz === this.ball.z) return null;
+    if (!e.shiftKey) {
+      // A plain click only turns the aim; it needs no strength search.
+      return { heading: Math.atan2(tx - this.ball.x, -(tz - this.ball.z)), speed: 0 };
+    }
+    return solveClickPutt(this.hole, this.ball.x, this.ball.z, tx, tz, this.clock, wantsCup, !onGreen && !wantsCup);
   }
 
   private hit(heading: number, speed: number): void {

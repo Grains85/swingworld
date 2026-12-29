@@ -1062,6 +1062,11 @@ export class BubbleShooterMode implements GameMode {
     if (this.phase !== "ready") return true;
     const angle = this.angleFromPointer(event);
     if (angle === null) return true;
+    // plain click = aim only; Shift + click = shoot toward the clicked point (no aim help)
+    this.aimAngle = angle;
+    this.hoverAngle = angle;
+    this.hoverAt = this.time;
+    if (!event.shiftKey) return true;
     this.lastShot = null;
     this.fire(angle, 0.6, angle * 0.2);
     return true;
