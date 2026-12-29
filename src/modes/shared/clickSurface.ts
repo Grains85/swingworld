@@ -875,7 +875,10 @@ export function pickSolids(solids: THREE.Object3D[]): THREE.Object3D[] {
           }
           const mats = Array.isArray(m.material) ? m.material : [m.material];
           const shown = mats.some((mm) => mm && mm.visible !== false && mm.colorWrite !== false &&
-            !(mm as THREE.ShadowMaterial).isShadowMaterial && !(mm.transparent && mm.opacity < 0.5));
+            !(mm as THREE.ShadowMaterial).isShadowMaterial && !(mm.transparent && mm.opacity < 0.5) &&
+            // a flat, see-through decal under a character is its shadow, not the character
+            !(m.geometry?.type === "PlaneGeometry" && (mm as THREE.MeshBasicMaterial).isMeshBasicMaterial &&
+              mm.transparent && !mm.depthWrite));
           if (shown) castMesh(m, rc, hits);
         };
         targetProxies.set(m, p);
