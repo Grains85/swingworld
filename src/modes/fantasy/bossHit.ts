@@ -111,7 +111,7 @@ function firstZone<T>(
       if (t < 0 || t > 1) continue;
     }
     const point = lerp(a, b, t);
-    if (Math.hypot(point.x - z.center.x, point.y - z.center.y) > z.visibleRadius * hitRadiusScale) continue;
+    if (Math.hypot(point.x - z.center.x, point.y - z.center.y) > z.visibleRadius * hitRadiusScale + 1e-6) continue;
     if (
       !best ||
       t < best.t - 1e-9 ||
@@ -123,10 +123,14 @@ function firstZone<T>(
   return best;
 }
 
+export type BossSweepState = {
+  bodyPoint: Vec3 | null;
+};
+
 /**
- * Resolve hit detection for one frame. The body volume begins in front of the displayed
- * targets, so a body contact is resolved by following the flight to those visible rings.
- * A zone outside the body (such as a dragon wing) is still detected on its own.
+ * The body volume begins in front of the displayed targets. After touching it, the ball
+ * continues its actual flight to the target planes, where the current moving rings decide
+ * whether the impact is a zone hit or a body hit.
  */
 export function resolveBossSweep<T>(
   a: Vec3,
@@ -134,25 +138,32 @@ export function resolveBossSweep<T>(
   zones: readonly BossHitZone<T>[],
   body: BossBody,
   hitRadiusScale: number,
-  continuation: (backZ: number) => readonly Vec3[],
-  legacyBodyContact = false,
+  state: BossSweepState,
+  ended = false,
 ): BossHit<T> | null {
   const zone = firstZone(a, b, zones, hitRadiusScale, true);
-  if (zone) return { kind: "zone", zone: zone.zone, point: zone.point };
+  if (zone) {
+    state.bodyPoint = null;
+    return { kind: "zone", zone: zone.zone, point: zone.point };
+  }
 
-  const entry = bossBodyEntry(a, b, body);
-  if (entry === null && !legacyBodyContact) return null;
+  if (!state.bodyPoint) {
+    const entry = bossBodyEntry(a, b, body);
+    if (entry !== null) state.bodyPoint = lerp(a, b, entry);
+  }
+  if (!state.bodyPoint) return null;
 
+  if (zones.some((z) => b.z > z.center.z) && !ended) return null;
+
+  let point = state.bodyPoint;
   if (zones.length > 0) {
-    const backZ = Math.min(...zones.map((z) => z.center.z));
-    if (b.z > backZ) {
-      const path = continuation(backZ);
-      for (let i = 1; i < path.length; i++) {
-        const next = firstZone(path[i - 1]!, path[i]!, zones, hitRadiusScale);
-        if (next) return { kind: "zone", zone: next.zone, point: next.point };
-        if (path[i]!.z <= backZ) break;
-      }
+    const back = zones.reduce((m, z) => (z.center.z < m.center.z ? z : m));
+    const da = a.z - (back.previousCenter?.z ?? back.center.z);
+    const db = b.z - back.center.z;
+    if (da >= 0 && db <= 0 && da - db > 1e-12) {
+      point = lerp(a, b, da / (da - db));
     }
   }
-  return { kind: "body", point: entry === null ? { ...b } : lerp(a, b, entry) };
+  state.bodyPoint = null;
+  return { kind: "body", point };
 }

@@ -2,7 +2,7 @@ import type { HqFrame, HqMgProp, HqSource } from "./course/hq/hqHole";
 import { buildMiniGameHqHole } from "../shared/hqMiniGame";
 import * as THREE from "three";
 import { BossFraming } from "./bossFraming";
-import { resolveBossSweep } from "./bossHit";
+import { resolveBossSweep, type BossSweepState } from "./bossHit";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { getProfileForgiveness, isKidsMode, onPlayerProfileChange } from "../../core/playerProfile";
 import { ballOffsetNdcX } from "../../core/ballOffset";
@@ -463,6 +463,17 @@ export class BossBattleMode implements GameMode, HqSource {
   private roll: RollToRest | null = null;
   private readonly prevBallPos = new THREE.Vector3();
   private inFlight = false;
+  private flightHold: {
+    ball: BallState | null;
+    position: THREE.Vector3;
+    quaternion: THREE.Quaternion;
+    zones: Map<ZoneRuntime, THREE.Vector3>;
+    weight: number;
+    releaseTime: number;
+    released: boolean;
+  } | null = null;
+  private readonly bossSweep: BossSweepState = { bodyPoint: null };
+  private bossSweepBall: BallState | null = null;
   private aimHeading = 0;
   private flightTime = 0;
   private resetTimer = 0;
@@ -630,6 +641,7 @@ export class BossBattleMode implements GameMode, HqSource {
     this.bossAi = createInitialBossAi();
     this.activeZoneIndex = 0;
 
+    this.flightHold = null;
     this.totalShots = 0;
     this.totalHits = 0;
     this.totalCrits = 0;
@@ -1478,6 +1490,8 @@ export class BossBattleMode implements GameMode, HqSource {
   }
 
   private resetBallToTee(): void {
+    this.bossSweep.bodyPoint = null;
+    this.bossSweepBall = null;
     this.inFlight = false;
     this.ballState = null;
     this.flightTime = 0;
@@ -1544,7 +1558,9 @@ export class BossBattleMode implements GameMode, HqSource {
       sidespinRpm,
     );
     this.prevBallPos.set(0, 0.14, 0);
+    this.bossSweep.bodyPoint = null;
     this.inFlight = true;
+    this.beginFlightHold(this.ballState);
     this.flightTime = 0;
     this.resetTimer = 0;
     this.shotPeakY = 0.14;
@@ -1580,6 +1596,7 @@ export class BossBattleMode implements GameMode, HqSource {
     const en = getLocale() === "en";
     const def = this.bossDef;
 
+    this.bossSweep.bodyPoint = null;
     this.totalShots++;
     const player = this.players[this.currentPlayer];
     if (player) player.shots++;
@@ -1782,6 +1799,58 @@ export class BossBattleMode implements GameMode, HqSource {
     }, 1500);
   }
 
+  /** Keep the targets the player saw at launch nearly still while the ball is in the air. */
+  private beginFlightHold(ball: BallState | null): void {
+    const zones = new Map<ZoneRuntime, THREE.Vector3>();
+    this.bossRoot.updateMatrixWorld(true);
+    const inverse = this.bossRoot.matrixWorld.clone().invert();
+    for (const z of this.zones) {
+      zones.set(z, z.worldPos.clone().applyMatrix4(inverse));
+    }
+    this.flightHold = {
+      ball,
+      position: this.bossRoot.position.clone(),
+      quaternion: this.bossRoot.quaternion.clone(),
+      zones,
+      weight: 1,
+      releaseTime: 0,
+      released: false,
+    };
+  }
+
+  private updateFlightHold(dt: number): void {
+    if (this.bossDefeated) {
+      this.flightHold = null;
+      return;
+    }
+    const flying = this.inFlight && this.ballState !== null;
+    if (flying && (!this.flightHold || this.flightHold.ball !== this.ballState || this.flightHold.released)) {
+      this.beginFlightHold(this.ballState);
+    }
+    const hold = this.flightHold;
+    if (!hold) return;
+
+    if (flying) {
+      hold.releaseTime += dt;
+      // Retain a very small amount of the boss's movement.
+      hold.weight = 1 - 0.03 * Math.min(1, hold.releaseTime / 0.5);
+    } else {
+      if (!hold.released) {
+        // Start the return from exactly what is displayed now.
+        const ball = hold.ball;
+        this.beginFlightHold(ball);
+        const released = this.flightHold!;
+        released.released = true;
+        released.releaseTime = 0;
+      }
+      const released = this.flightHold!;
+      released.releaseTime += dt;
+      const u = Math.min(1, released.releaseTime / 0.8);
+      released.weight = 1 - u * u * (3 - 2 * u);
+      if (u >= 1) this.flightHold = null;
+    }
+  }
+
   update(dt: number): void {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
     this.elapsed += safeDt;
@@ -1813,6 +1882,7 @@ export class BossBattleMode implements GameMode, HqSource {
 
     // Step Multi-Phase Boss AI State Machine
     if (this.bossDefeated) {
+      this.flightHold = null;
       this.defeatTimer += safeDt;
       if (this.defeatTimer < 0.72) {
         const shakeX = Math.sin(this.elapsed * 42) * 1.4;
@@ -1956,8 +2026,15 @@ export class BossBattleMode implements GameMode, HqSource {
 
       // Compute full articulated pose for this frame
       const pose = computeBossPose(def.id, ai, this.bossPhase, this.elapsed, this.bossFlinch, this.aimHeading, kids);
+      this.updateFlightHold(safeDt);
       this.bossRoot.position.set(pose.offsetX, pose.offsetY, -def.distanceM + pose.offsetZ);
       this.bossRoot.rotation.set(pose.rotX, pose.rotY, pose.rotZ);
+      const hold = this.flightHold;
+      if (hold) {
+        this.bossRoot.position.lerp(hold.position, hold.weight);
+        const live = this.bossRoot.quaternion.clone();
+        this.bossRoot.quaternion.copy(live).slerp(hold.quaternion, hold.weight);
+      }
 
       // Animate individual boss rig parts with pose
       if (this.bossAnimParts.crownSpinner) {
@@ -2092,6 +2169,8 @@ export class BossBattleMode implements GameMode, HqSource {
         this.tmpZoneLocal.y += Math.cos(this.elapsed * 1.9) * (kids ? 1.1 : 1.8);
       }
       this.tmpZoneLocal.z += 3.6;
+      const heldZone = this.flightHold?.zones.get(z);
+      if (heldZone && this.flightHold) this.tmpZoneLocal.lerp(heldZone, this.flightHold.weight);
       this.tmpZoneLocal.applyMatrix4(this.bossRoot.matrixWorld);
       z.previousWorldPos.copy(z.worldPos);
       z.worldPos.copy(this.tmpZoneLocal);
@@ -2143,9 +2222,10 @@ export class BossBattleMode implements GameMode, HqSource {
       const bodyZ = this.bossRoot.position.z;
       const bodyR = kids ? def.bodyRadius * 1.58 + 3.8 : def.bodyRadius + 1.4;
       const maxY = Math.max(0, this.bossRoot.position.y) + def.bodyMaxY + 4;
-      const crossedBossPlane = this.prevBallPos.z >= bodyZ - bodyR * 0.65 && currPos.z <= bodyZ + bodyR * 0.65;
-      const legacyBodyContact =
-        crossedBossPlane && Math.abs(currPos.x - bodyX) <= bodyR && currPos.y >= 0 && currPos.y <= maxY;
+      if (this.bossSweepBall !== this.ballState) {
+        this.bossSweepBall = this.ballState;
+        this.bossSweep.bodyPoint = null;
+      }
       const hitZones = this.zones
         .filter((z) => z.group.visible)
         .map((z) => ({
@@ -2155,50 +2235,18 @@ export class BossBattleMode implements GameMode, HqSource {
           visibleRadius: (z.outerRing.geometry as THREE.RingGeometry).parameters.outerRadius * z.outerRing.scale.x,
           active: z.isActiveWeakness,
         }));
+      const ended =
+        res.stopped ||
+        this.flightTime > 8.5 ||
+        (this.bossSweep.bodyPoint !== null && (res.bounced || (currPos.z > this.prevBallPos.z && !this.magnetTargetZone)));
       const hit = resolveBossSweep(
         this.prevBallPos,
         currPos,
         hitZones,
         { x: bodyX, z: bodyZ, radius: bodyR, maxY },
         getProfileForgiveness().hitRadiusScale,
-        (backZ) => {
-          // Predict on a copy: the actual ball flight is not changed by hit resolution.
-          const ball = this.ballState!;
-          const ghost: BallState = {
-            pos: { ...ball.pos },
-            vel: { ...ball.vel },
-            spin: { ...ball.spin },
-            airborne: ball.airborne,
-          };
-          const roll = this.roll
-            ? (Object.assign(Object.create(Object.getPrototypeOf(this.roll)), this.roll) as RollToRest)
-            : null;
-          const path: THREE.Vector3[] = [currPos.clone()];
-          const step = 1 / 60;
-          for (let i = 0; i < 90 && ghost.pos.z > backZ; i++) {
-            const next = stepBall(ghost, step, 0.03);
-            roll?.follow(ghost, next, step);
-            if (kids && this.magnetTargetZone) {
-              const tz = this.magnetTargetZone.worldPos;
-              const toX = tz.x - ghost.pos.x;
-              const toY = tz.y - ghost.pos.y;
-              const toZ = tz.z - ghost.pos.z;
-              const dist = Math.hypot(toX, toY, toZ);
-              if (dist > 0.5) {
-                const spd = Math.max(40, Math.hypot(ghost.vel.x, ghost.vel.y, ghost.vel.z));
-                const blend = Math.min(1, step * (dist < 45 ? 7.8 : 3.6));
-                ghost.vel.x += ((toX / dist) * spd - ghost.vel.x) * blend;
-                ghost.vel.y += ((toY / dist) * spd - ghost.vel.y) * blend;
-                ghost.vel.z += ((toZ / dist) * spd - ghost.vel.z) * blend;
-                ghost.airborne = true;
-              }
-            }
-            path.push(new THREE.Vector3(ghost.pos.x, ghost.pos.y, ghost.pos.z));
-            if (next.stopped || (ghost.pos.z >= path[path.length - 2]!.z && !this.magnetTargetZone)) break;
-          }
-          return path;
-        },
-        legacyBodyContact,
+        this.bossSweep,
+        ended,
       );
       if (hit) {
         const point = new THREE.Vector3(hit.point.x, hit.point.y, hit.point.z);
