@@ -9,6 +9,11 @@ On codex/repair-tests only, B-06 through B-13 pass locally. See TESTING.md for c
 On the separate tee branch, Block Valley 6 blue tee. Gate was 5 m ahead (previous failure printed negative distance behind). R1 and R2 placed it 108 m ahead, crowding the aiming line. R3 puts it 41 m behind. Matched browser frames scored 5.5 vs 8.0 with no new structural obstruction (reviews/gate). Under 9, visual approval pending. B-14 passed on the horse fix with five idle and five consecutive active runs (handover reviews/clicks/3f81f53).
 Earlier hole 1 scores: Block Kingdom 7.5, Block Valley 7.1, Dino Safari 6.7, Autumn Ridge Sommar 6.6 / Block 6.3 / Tecknat 6.1, Giant Garden 6.4, Pirate Island 6.2, Old Heath 6.1, Magic Golf 5.9, Candy Land 5.8, Cliff Coast 5.6, Horse 5.4, Robot 5.3, Zombie 5.1, Space Hop 5.0.
 
+Terrain R3 (da8be51) keeps an opposite bank beyond inland ravines in the HQ export.
+Build and test:hq passed. Matched Dino Safari H4 green 7.3 to 7.8, H4 tee 7.4 to 7.6,
+H5 flyover 6.4 to 7.7. No approval. Pale strips still visible behind the green,
+Candy Land not addressed in this change. Local evidence reviews/terrain/da8be51.
+
 ## Unmerged branches (all partially implemented)
 ### swi-163-golf, ec91517, `~/swi163/wt`
 Best blind score 7.1 (GSPro reference 9.0 in the same review); a later version got 6.2 and was rejected. The current version (v12) is unscored.
