@@ -1127,7 +1127,8 @@ namespace HqCourseArchDetail
 				const float T = Rng.FRand();
 				const FVector2f O = FMath::Lerp(Seg.OutA, Seg.OutB, T).GetSafeNormal();
 				const FVector2f Q = FMath::Lerp(Seg.A, Seg.B, T) + O * Rng.FRandRange(-0.45f, 0.25f);
-				const float QY = FMath::Min(GroundY(Hole, Q.X, Q.Y), Hole.WaterLevel + 0.04f);
+				// Keep stems visible above the sculpted bank and shallow water.
+				const float QY = FMath::Clamp(GroundY(Hole, Q.X, Q.Y), Hole.WaterLevel - 0.18f, Hole.WaterLevel + 0.20f);
 				AddSprig(Ctx.Reeds, 2400, Q, QY - 0.06f, Rng.FRandRange(1.15f, 1.95f), Rng.FRandRange(0.75f, 1.15f), Rng);
 			}
 

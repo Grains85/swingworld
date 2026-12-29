@@ -2530,6 +2530,16 @@ namespace
 			return;
 		}
 
+		// Keep some summer pigment in late-turning crowns. Avoid an even
+		// orange wash across the canopy when lit from behind.
+		if (bAutumn && SeasonStr > 0.f)
+		{
+			constexpr float Progress[] = {0.94f, 0.79f, 0.99f, 0.67f};
+			SeasonStr *= Progress[VariantIdx % 4];
+			TransTint.R *= 0.82f;
+			TransTint.B += 0.035f;
+		}
+
 		const TArray<FSkeletalMaterial>& Mats = Mesh->GetMaterials();
 		for (int32 MIdx = 0; MIdx < Mats.Num(); MIdx++)
 		{
@@ -9960,7 +9970,7 @@ void AHqWorld::UpdateRoughBlades()
 			bLay = FVector::DistSquaredXY(BallAt, GrassBallSeen) <= 1.0 && Now - GrassBallSince > 0.1
 				&& FVector::DistSquaredXY(BallAt, RoughBladeAt) > FMath::Square(2.0);
 		}
-		else if (Now - RoughCamSince > 0.15)
+		else if ((bHasBall || bShownSent) && Now - RoughCamSince > 0.15)
 		{
 			const FVector Ahead = Camera->GetActorForwardVector();
 			Focus = CamPos + FVector(Ahead.X, Ahead.Y, 0.0).GetSafeNormal() * 500.0;
@@ -10044,8 +10054,8 @@ void AHqWorld::UpdateRoughBlades()
 	Field.Biome = GetHqWorldFrame(Hole.Course).GroundBiomeId;
 	Field.Path = &RoughBladePath;
 
-	// (before the hole is revealed there is time to spare; after that no new tile is begun once 3 ms are spent)
-	const double BudgetMs = bShownSent ? 3.0 : 12.0;
+	// (before the hole is revealed there is time to spare; after that no new tile is begun once 2 ms are spent)
+	const double BudgetMs = bShownSent ? 2.0 : 6.0;
 	const double Began = FPlatformTime::Seconds();
 	double SpentMs = 0.0;
 	int32 Done = 0;
