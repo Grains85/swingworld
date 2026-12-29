@@ -10,14 +10,9 @@ import { getSeason } from "./golfLaunchOptions";
 import { buildCourseLivingWorld } from "./courseLivingWorld";
 import { buildGiantGardenFeature, buildGiantGardenFlora, buildGiantGardenLife, isGiantGardenFeature } from "./giantGarden";
 
-/** Props a course falls back on when a hole has none of its own (same kinds its sister course uses). */
+/** Props a course falls back on when a hole has none of its own (same kinds its sister course uses, never another theme's props). */
 const FALLBACK_CAST: Partial<Record<CourseThemeId, CourseFeatureSpec[]>> = {
-  "autumn-ridge": [
-    { kind: "horse-friend", x: 0, z: 0, radius: 2.4 },
-    { kind: "golden-apple", x: 0, z: 0, radius: 2.3 },
-    { kind: "horse-jump", x: 0, z: 0, width: 5.6, rot: 0.2 },
-    { kind: "golden-apple", x: 0, z: 0, radius: 2.3 },
-  ],
+  // Autumn Ridge is a parkland course: no horse props (jumps, horses, golden apples) borrowed from Horse Golf.
   "cliff-coast": [
     { kind: "treasure", x: 0, z: 0, radius: 2.2 },
     { kind: "barrel", x: 0, z: 0, radius: 2.2 },
