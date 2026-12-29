@@ -22,6 +22,7 @@ import { arenaStrikeSpeed, strikeBlend } from "./strikeSpeed";
 import { BallTrail, createGolfTee, createReadyRing, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 type Phase = "ready" | "flight" | "resolve" | "results";
 export type PenaltyOutcome = "goal" | "save" | "post" | "miss";
@@ -285,6 +286,7 @@ export class FootballMode implements GameMode {
     this.luckFlip = false;
     this.cup.newCup();
     this.scoreboard.show(this.cup);
+    this.scoreboard.group.visible = !isKidsMode(); // kids: no adult tournament scoreboard
     this.resetKick();
     this.ctx.showResults(false);
     this.ctx.showStats(null);
@@ -519,6 +521,7 @@ export class FootballMode implements GameMode {
       else this.ctx.setHint(y > GOAL_H ? L("Över ribban! Lite lägre nästa gång!", "Over the bar! Keep it lower next time!") : L("Utanför stolpen! Sikta närmare mål!", "Wide of the post! Aim closer to goal!"));
     }
 
+    kidsResult(this.lastOutcome === "goal" ? "hit" : "miss", kidsScreenOf(this.ball.position, this.camera), this.lastOutcome === "goal" ? "MÅL!" : undefined);
     if (this.lastStats) {
       this.lastStats = { ...this.lastStats, scoreValue: this.goals + " / " + this.kicks };
       this.ctx.showStats(this.lastStats);
@@ -526,6 +529,7 @@ export class FootballMode implements GameMode {
     // The penalty counts in the cup, and the other team takes theirs; a match won pays coins, the cup more
     const cup = this.cup.kick(outcome === "goal", isKidsMode());
     this.scoreboard.show(this.cup);
+    this.scoreboard.group.visible = !isKidsMode();
     if (cup.kind === "match-won") this.ctx.reward?.({ coins: 3 });
     else if (cup.kind === "champion") {
       this.ctx.reward?.({ coins: 10 });

@@ -28,6 +28,7 @@ import {
   type WalkKind,
 } from "./forest/story";
 import { ForestWorld } from "./forest/world";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 export type WalkPhase = "ready" | "flight" | "react" | "travel" | "finale";
 
@@ -395,6 +396,7 @@ export class HorseForestWalkMode implements GameMode {
     const prop = this.world.props[this.save.stop];
     prop.triggered = true;
     this.excitedStop = this.save.stop;
+    kidsResult("hit", kidsScreenOf(prop.target, this.camera));
     this.ctx?.reward?.({ hit: true });
 
     const kind = prop.stop.kind;

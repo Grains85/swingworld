@@ -38,6 +38,7 @@ import { realisticView } from "../fantasy/course/realistic/viewState";
 import { ShotTracer3D } from "../fantasy/course/shotTracer";
 import { BULLSEYE_THEME, buildBullseyeRange, bullseyeGround, bullseyeWater, type BullseyeRange } from "./bullseyeRange";
 import { BULLSEYE_BALLS, bullseyeBall, bullseyeScale, newBullseyePlayer, type BullseyePlayer } from "./targetGames";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 type Phase = "ready" | "flight" | "show";
 
@@ -444,6 +445,7 @@ export class TargetGameMode implements GameMode, HqSource {
       this.fx.spawnShockwave(at, 0xffffff, 2.2);
       this.ctx.setHint(L(`Utanför tavlan, ${res.missM.toFixed(1)} m från mitten.`, `Off the target, ${res.missM.toFixed(1)} m from the middle.`) + (res.roundOver ? L(" Ny tavla nästa gång!", " A new target next time!") : ""));
     }
+    if (res.kind !== "set") kidsResult(res.points > 0 ? (res.ring === 0 ? "super" : "hit") : "miss", kidsScreenOf(at, this.camera), res.ring === 0 && res.points > 0 ? "MITT I PRICK!" : undefined);
     this.stats(Math.hypot(forwardM, sideM));
     this.phase = "show";
     this.showT = SHOW_S;

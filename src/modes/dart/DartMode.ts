@@ -32,6 +32,7 @@ import {
   type DartHit,
   type DartMatchState,
 } from "./dartScoring";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 const TEE_Z = 10.6;
 const TEE_Y = 0.06;
@@ -496,6 +497,7 @@ export class DartMode implements GameMode, HqSource {
       }
     }
 
+    kidsResult(hit.ring === "miss" || res.busted ? "miss" : "hit", kidsScreenOf(worldImpact, this.camera, this.ctx.renderer.domElement));
     this.refreshHud();
   }
 

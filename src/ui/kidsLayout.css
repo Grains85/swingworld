@@ -1060,7 +1060,8 @@ body[data-profile="kids"] .sw-selector .gsp-kids-dot { width: 32px !important; h
   border: 7px solid #fff; box-shadow: 0 8px 0 #081226, var(--kids-shadow);
 }
 #kph .kph-slot { width: 62px; height: 62px; display: inline-flex; }
-#kph .kph-slot:not(.on) { opacity: .55; filter: grayscale(.6); }
+#kph .kph-slot:not(.on) { opacity: 1; }
+#kph .kph-slot { min-width: 48px; min-height: 48px; }
 #kph .kph-prog.pop { animation: kphPop .5s ease-out; }
 @keyframes kphPop { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
 
@@ -1132,3 +1133,12 @@ body.kph-on[data-mode="mini-golf"].kph-mg-score .mg-plate {
 
 /* Menus: keep Barn/Vuxen and SV/EN reachable, but discreet */
 body[data-profile="kids"] .world-menu .gs-lang-switch { transform: scale(.78); transform-origin: right center; opacity: .82; }
+
+/* R6b: Horse Walk location title stays ~1.5 s, then fades so the path is visible (world unchanged) */
+body[data-profile="kids"][data-mode="horse-walk"] .fw-hud .gd-call.show.level {
+  animation: kphTitleFade .6s ease 1.5s forwards !important;
+}
+@keyframes kphTitleFade { to { opacity: 0; visibility: hidden; transform: translateY(-20px) scale(.9); } }
+
+/* R6b: Boss Battle kids: one SUPERTRÄFF, no HP numbers */
+body.kph-on[data-mode="boss-battle"] :is(.bb-callout, .bb-dmg, .bb-damage, [class*="bb-float"], [class*="damage-num"]) { display: none !important; }

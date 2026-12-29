@@ -44,6 +44,7 @@ import { boundsOf } from "./minigolf/build";
 import { GROUND_Y, buildPark, type Park } from "./minigolf/park";
 import { buildHoleStage, type HoleStage } from "./minigolf/stage";
 import { MiniGolfHud, type HudPlayer } from "./minigolf/hud";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 type Phase = "intro" | "aim" | "roll" | "after" | "over";
 
@@ -495,6 +496,7 @@ export class MiniGolfMode implements GameMode, HqSource {
       }
       this.wait = how === "water" || s.done ? 1.9 : 0.55;
     }
+    kidsResult(how === "hole" ? "hit" : "miss", kidsScreenOf(this.balls[0]?.position ?? null, this.camera), how === "hole" ? "I HÅL!" : undefined);
     this.draw();
     this.setPhase("after");
   }

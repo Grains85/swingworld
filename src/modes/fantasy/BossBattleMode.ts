@@ -42,6 +42,7 @@ import {
   type BossAiSnapshot,
   type BossAttackDef,
 } from "./bossAi";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 export type BossId = "bell-titan" | "scrap-robot" | "mega-robot" | "fire-dragon" | "kraken-ship";
 
@@ -1598,6 +1599,7 @@ export class BossBattleMode implements GameMode, HqSource {
   }
 
   private resolveImpact(hitType: "crit" | "zone" | "body" | "miss", impactPos: THREE.Vector3, zone?: ZoneRuntime): void {
+    kidsResult(hitType === "miss" ? "miss" : hitType === "crit" ? "super" : "hit", kidsScreenOf(impactPos, this.camera), hitType === "crit" ? "SUPERTRÄFF!" : undefined);
     const kids = isKidsMode();
     const en = getLocale() === "en";
     const def = this.bossDef;

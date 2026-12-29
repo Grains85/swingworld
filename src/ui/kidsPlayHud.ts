@@ -2,6 +2,7 @@
 // pill top right, a reward burst that flies from the impact point into the progress, a pulsing
 // target ring, and a tiny collapsed Ball Data icon. Only active for profile=kids on mini-games.
 import { isKidsMode } from "../core/playerProfile";
+import { KIDS_RESULT_EVENT, kidsRewardFor, type KidsResultDetail } from "./kidsResult";
 
 type IconName =
   | "star" | "ball" | "flag" | "football" | "pin" | "dart" | "target" | "duck" | "bubble"
@@ -9,6 +10,17 @@ type IconName =
   | "crystal" | "fox" | "boss" | "heart" | "trophy" | "shield";
 
 const INK = "#10213d";
+
+// Progress slots: solid shapes. Filled = full colour with a white outline; empty = same shape in navy with a clear light outline.
+function slotSvg(name: IconName, on: boolean): string {
+  const style = on
+    ? "<style>.s *{stroke:#fff!important;stroke-width:4.5px!important;opacity:1!important}</style>"
+    : "<style>.s *{fill:#10213d!important;stroke:#d7ecff!important;stroke-width:4.5px!important;opacity:1!important}</style>";
+  const base = svg(name, true).replace("<svg ", '<svg class="s" ');
+  const k = base.indexOf(">") + 1;
+  return base.slice(0, k) + style + base.slice(k);
+}
+
 
 function svg(name: IconName, filled = true): string {
   const f = filled ? "#ffc928" : "#ffffff";
@@ -46,35 +58,35 @@ function svg(name: IconName, filled = true): string {
 
 type ModeSpec = { icon: IconName; goal: string; progress: IconName; slots: number; ring?: [number, number, number]; praise: string };
 
+// One table: game id -> goal icon, short Swedish goal (max 3 words), progress icon, progress count, target ring [x, y, px], praise.
 const SPECS: Record<string, ModeSpec> = {
-  "goal-shots": { icon: "football", goal: "Gör mål!", progress: "football", slots: 5, ring: [0.5, 0.36, 150], praise: "MÅL!" },
-  bowling: { icon: "pin", goal: "Fäll käglorna!", progress: "pin", slots: 5, ring: [0.5, 0.42, 150], praise: "STRIKE!" },
-  dart: { icon: "dart", goal: "Träffa tavlan!", progress: "star", slots: 5, ring: [0.5, 0.53, 120], praise: "TRÄFF!" },
-  bullseye: { icon: "target", goal: "Träffa tavlan!", progress: "star", slots: 5, ring: [0.5, 0.63, 170], praise: "TRÄFF!" },
-  "duck-pond": { icon: "duck", goal: "Träffa en anka!", progress: "duck", slots: 5, praise: "TRÄFF!" },
+  "goal-shots": { icon: "football", goal: "Gör mål!", progress: "football", slots: 5, ring: [0.5, 0.36, 230], praise: "MÅL!" },
+  bowling: { icon: "pin", goal: "Fäll käglorna!", progress: "pin", slots: 5, ring: [0.5, 0.42, 220], praise: "STRIKE!" },
+  dart: { icon: "dart", goal: "Träffa tavlan!", progress: "star", slots: 5, ring: [0.5, 0.53, 200], praise: "TRÄFF!" },
+  bullseye: { icon: "target", goal: "Träffa mitten!", progress: "star", slots: 5, ring: [0.5, 0.63, 260], praise: "TRÄFF!" },
+  "duck-pond": { icon: "duck", goal: "Träffa ankan!", progress: "duck", slots: 5, praise: "TRÄFF!" },
   "bubble-shooter": { icon: "bubble", goal: "Matcha färger!", progress: "bubble", slots: 5, praise: "POPP!" },
   "mini-golf": { icon: "flag", goal: "Rulla i hålet!", progress: "flag", slots: 5, praise: "I HÅL!" },
   "driving-range": { icon: "star", goal: "Slå långt!", progress: "star", slots: 5, praise: "BRA SLAG!" },
   "horse-walk": { icon: "horse", goal: "Följ stigen!", progress: "star", slots: 5, praise: "BRA!" },
-  pony: { icon: "heart", goal: "Slå ut bollen!", progress: "heart", slots: 5, ring: [0.5, 0.5, 150], praise: "BRA!" },
-  "runt-hagen": { icon: "gate", goal: "Rid genom porten!", progress: "gate", slots: 5, ring: [0.5, 0.4, 170], praise: "BRA!" },
-  knattecupen: { icon: "hurdle", goal: "Hoppa över!", progress: "hurdle", slots: 5, ring: [0.5, 0.45, 160], praise: "HOPP!" },
-  hopptavling: { icon: "hurdle", goal: "Hoppa över!", progress: "trophy", slots: 5, ring: [0.5, 0.45, 160], praise: "HOPP!" },
+  pony: { icon: "heart", goal: "Träffa ponnyn!", progress: "heart", slots: 5, ring: [0.5, 0.5, 220], praise: "BRA!" },
+  "runt-hagen": { icon: "gate", goal: "Rid genom porten!", progress: "gate", slots: 5, ring: [0.5, 0.4, 240], praise: "BRA!" },
+  knattecupen: { icon: "hurdle", goal: "Hoppa över hindret!", progress: "hurdle", slots: 5, ring: [0.5, 0.45, 230], praise: "HOPP!" },
+  hopptavling: { icon: "hurdle", goal: "Hoppa över hindret!", progress: "trophy", slots: 5, ring: [0.5, 0.45, 230], praise: "HOPP!" },
   galopplopp: { icon: "trophy", goal: "Rid i mål!", progress: "star", slots: 5, praise: "BRA!" },
-  guldapplejakt: { icon: "apple", goal: "Samla äpplen!", progress: "apple", slots: 5, praise: "ÄPPLE!" },
+  guldapplejakt: { icon: "apple", goal: "Samla äpplena!", progress: "apple", slots: 5, praise: "ÄPPLE!" },
   ponnyspa: { icon: "brush", goal: "Pyssla om ponnyn!", progress: "heart", slots: 3, praise: "BRA!" },
-  "boss-battle": { icon: "boss", goal: "Klock-Titanen", progress: "shield", slots: 5, ring: [0.5, 0.47, 190], praise: "SUPERTRÄFF!" },
-  train: { icon: "robot", goal: "Träffa roboten!", progress: "robot", slots: 5, ring: [0.5, 0.5, 200], praise: "TRÄFF!" },
+  "boss-battle": { icon: "boss", goal: "Träffa bossen!", progress: "shield", slots: 5, ring: [0.5, 0.47, 260], praise: "SUPERTRÄFF!" },
+  train: { icon: "robot", goal: "Träffa roboten!", progress: "robot", slots: 5, ring: [0.5, 0.5, 260], praise: "TRÄFF!" },
   robotfaltet: { icon: "robot", goal: "Träffa robotarna!", progress: "robot", slots: 5, praise: "TRÄFF!" },
   zombietaget: { icon: "zombie", goal: "Väck zombierna!", progress: "zombie", slots: 5, praise: "TRÄFF!" },
-  tradgardskriget: { icon: "sunflower", goal: "Välj bana!", progress: "sunflower", slots: 5, praise: "TRÄFF!" },
+  tradgardskriget: { icon: "sunflower", goal: "Försvara trädgården!", progress: "sunflower", slots: 5, praise: "TRÄFF!" },
   "garden-3d": { icon: "sunflower", goal: "Skydda trädgården!", progress: "shield", slots: 5, praise: "TRÄFF!" },
   "garden-adventure": { icon: "zombie", goal: "Skjutsa hem zombierna!", progress: "zombie", slots: 5, praise: "TRÄFF!" },
-  "crystal-front": { icon: "crystal", goal: "Försvara kristallerna!", progress: "crystal", slots: 5, ring: [0.5, 0.5, 170], praise: "TRÄFF!" },
+  "crystal-front": { icon: "crystal", goal: "Försvara kristallerna!", progress: "crystal", slots: 5, ring: [0.5, 0.5, 240], praise: "TRÄFF!" },
   "desert-marksman": { icon: "fox", goal: "Hitta räven!", progress: "fox", slots: 3, praise: "TRÄFF!" },
 };
 
-const RESULT_RE = /(träff|hit|mål|goal|strike|super|poäng|\+\d|snyggt|bra|hurra|i hål|hole|popp|perfekt|nära|miss|utanför|förbi|försök igen|apple|äpple|räddad|vann|vinst|klar)/i;
 
 function active(): boolean {
   const b = document.body;
@@ -92,10 +104,9 @@ class KidsPlayHud {
   private mgSwitch: HTMLElement;
   private mode = "";
   private filled = 0;
-  private lastImpact = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.62 };
-  private shotPending = 0;
-  private lastShotAt = 0;
-  private seenTexts = new Map<Element, string>();
+  private lastResultAt = -1e9;
+  private lastOutcome = "";
+  private burstLog: { outcome: string; reward: boolean; word: string }[] = [];
 
   constructor() {
     this.root = document.createElement("div");
@@ -123,19 +134,12 @@ class KidsPlayHud {
     });
     for (const t of ["pointerdown", "pointerup", "mousedown", "mouseup"]) this.bdBtn.addEventListener(t, (e) => e.stopPropagation());
 
-    // Remember where the player aimed: Shift+click plays the shot there (unchanged), plain click aims.
-    window.addEventListener("pointerdown", (e) => {
-      const t = e.target as HTMLElement | null;
-      if (t && t.closest && t.closest("button, .kph-prog, .kph-mg, a, input")) return;
-      this.lastImpact = { x: e.clientX, y: e.clientY };
-      if (e.shiftKey) this.noteShot();
-    }, true);
-    window.addEventListener("keydown", (e) => {
-      if (e.code === "Space") this.noteShot();
-    }, true);
-
-    const mo = new MutationObserver((records) => this.onMutations(records));
-    mo.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class"] });
+    // Rewards come only from the game's real result event (see kidsResult.ts).
+    window.addEventListener(KIDS_RESULT_EVENT, (e) => this.onResult((e as CustomEvent<KidsResultDetail>).detail));
+    (window as unknown as { __kph?: unknown }).__kph = {
+      filled: () => this.filled,
+      bursts: () => this.burstLog.slice(),
+    };
     window.setInterval(() => this.tick(), 250);
     this.tick();
   }
@@ -144,55 +148,25 @@ class KidsPlayHud {
     return SPECS[this.mode] ?? { icon: "star", goal: "Slå bollen!", progress: "star", slots: 5, praise: "BRA!" };
   }
 
-  private noteShot(): void {
-    if (!active()) return;
+  private onResult(d: KidsResultDetail | undefined): void {
+    if (!active() || !d) return;
     const now = performance.now();
-    if (now - this.lastShotAt < 1500) return;
-    this.lastShotAt = now;
-    this.shotPending = now;
-    // Fallback celebration if the game shows no result text of its own.
-    window.setTimeout(() => {
-      if (this.shotPending && performance.now() - this.shotPending >= 2300) {
-        this.shotPending = 0;
-        this.celebrate(this.spec().praise, true);
-      }
-    }, 2400);
+    // One shot can report once: ignore repeats of the same outcome within a short window (e.g. duplicate banners).
+    if (now - this.lastResultAt < 900 && d.outcome === this.lastOutcome) return;
+    this.lastResultAt = now;
+    this.lastOutcome = d.outcome;
+    const rule = kidsRewardFor(d.outcome);
+    const word = rule.reward ? (d.word || rule.word || this.spec().praise) : "NÄRA!";
+    this.burstLog.push({ outcome: d.outcome, reward: rule.reward, word });
+    this.celebrate(word, rule.reward, d.x, d.y);
   }
 
-  private onMutations(records: MutationRecord[]): void {
-    if (!active()) return;
-    for (const r of records) {
-      const el = (r.target.nodeType === 1 ? r.target : r.target.parentElement) as HTMLElement | null;
-      if (!el || this.root.contains(el)) continue;
-      const holder = el.closest<HTMLElement>("[class*='call'], [class*='banner'], [class*='toast'], [class*='result'], .hint, .ja-deed, .pony-play-hint, .mg-call");
-      if (!holder) continue;
-      const cs = getComputedStyle(holder);
-      if (cs.display === "none" || cs.visibility === "hidden") continue;
-      const txt = (holder.textContent ?? "").trim();
-      if (!txt || this.seenTexts.get(holder) === txt) continue;
-      this.seenTexts.set(holder, txt);
-      if (RESULT_RE.test(txt) && performance.now() - this.lastShotAt < 9000) {
-        this.shotPending = 0;
-        const miss = /(miss|utanför|förbi|försök igen)/i.test(txt);
-        this.celebrate(miss ? "NÄRA!" : this.praiseFrom(txt), !miss);
-      }
-    }
-  }
-
-  private praiseFrom(txt: string): string {
-    if (/super/i.test(txt)) return "SUPERTRÄFF!";
-    if (/strike/i.test(txt)) return "STRIKE!";
-    if (/mål|goal/i.test(txt)) return "MÅL!";
-    if (/hål|hole/i.test(txt)) return "I HÅL!";
-    return this.spec().praise;
-  }
-
-  private celebrate(word: string, good: boolean): void {
+  private celebrate(word: string, good: boolean, ix?: number, iy?: number): void {
     if (!active()) return;
     const spec = this.spec();
     const W = window.innerWidth, H = window.innerHeight;
-    const sx = Math.max(80, Math.min(W - 80, this.lastImpact.x));
-    const sy = Math.max(160, Math.min(H - 80, this.lastImpact.y));
+    const sx = Math.max(80, Math.min(W - 80, ix ?? W * 0.5));
+    const sy = Math.max(160, Math.min(H - 80, iy ?? H * 0.55));
     const burst = document.createElement("div");
     burst.className = "kph-burst" + (good ? "" : " near");
     burst.style.left = sx + "px";
@@ -230,22 +204,8 @@ class KidsPlayHud {
   private renderProgress(): void {
     const spec = this.spec();
     let html = "";
-    for (let i = 0; i < spec.slots; i++) html += '<span class="kph-slot' + (i < this.filled ? " on" : "") + '">' + svg(spec.progress, i < this.filled) + "</span>";
+    for (let i = 0; i < spec.slots; i++) html += '<span class="kph-slot' + (i < this.filled ? " on" : "") + '">' + slotSvg(spec.progress, i < this.filled) + "</span>";
     this.progEl.innerHTML = html;
-  }
-
-  private readGoal(): string {
-    const cands = Array.from(document.querySelectorAll<HTMLElement>(".hint, .pony-play-hint, .dr-kids-goal, .ja-deed strong, .duck-goal"));
-    for (const el of cands) {
-      const txt = (el.textContent ?? "").trim();
-      if (!txt) continue;
-      const cs = getComputedStyle(el);
-      if (cs.display === "none") continue;
-      if (RESULT_RE.test(txt) && !/!\s*$/.test(txt.replace(/[\p{Emoji}\s]+$/u, "!"))) continue;
-      if (RESULT_RE.test(txt) && /(träff|\+|strike|mål!)/i.test(txt)) continue;
-      return txt;
-    }
-    return "";
   }
 
   private tick(): void {
@@ -257,7 +217,6 @@ class KidsPlayHud {
     if (mode !== this.mode) {
       this.mode = mode;
       this.filled = 0;
-      this.seenTexts.clear();
       this.goalIcon.innerHTML = svg(this.spec().icon);
       this.renderProgress();
       const ring = this.spec().ring;
@@ -270,8 +229,7 @@ class KidsPlayHud {
       }
       this.buildMiniGolfSwitch();
     }
-    const live = this.readGoal();
-    let goal = live && !/^(slå ut bollen|hit the ball out|slå nu|hit now)!?$/i.test(live.replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\s]+/u, "")) ? live : this.spec().goal;
+    let goal = this.spec().goal;
     goal = goal.replace(/\s*\d+\s*\/\s*\d+\s*$/, "").trim();
     if (goal !== this.goalText.textContent) this.goalText.textContent = goal;
     // Ball data: a shot fills the stats panel; keep it collapsed behind the tiny icon.

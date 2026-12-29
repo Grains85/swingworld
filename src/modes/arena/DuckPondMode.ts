@@ -5,6 +5,7 @@ import { ballOffsetNdcX } from "../../core/ballOffset";
 import type { ShotEvent } from "../../core/events";
 import type { GameMode, ModeContext } from "../types";
 import { disposeObject3D } from "../shared/golfBallMesh";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 const total = 12;
 const gold = 0xffb52c;
@@ -355,7 +356,9 @@ export class DuckPondMode implements GameMode {
       b.delay = 2.15;
       b.root.visible = false;
       this.target = null;
+      kidsResult("hit", kidsScreenOf(this.missile.position, this.camera));
     } else {
+      kidsResult("miss", kidsScreenOf(this.missile.position, this.camera));
       this.streak = 0;
       this.kidsMissStreak++;
       this.message = L(
