@@ -127,10 +127,10 @@ export class ShowJumpingMode implements GameMode {
         hills.push({ x: 28 - wob, z: z - 6, r: 15, h: 5.5 + 2.2 * Math.cos(z * 0.11) ** 2, sz: 1.25 });
       }
       for (let x = -60; x <= 60; x += 14) {
-        hills.push({ x, z: -128 - Math.abs(x) * 0.08, r: 20, h: (Math.abs(x) < 8 ? 4.5 : 11) + 3 * Math.sin(x * 0.17) ** 2, sz: 1.1 });
+        hills.push({ x, z: -128 - Math.abs(x) * 0.08, r: 20, h: (Math.abs(x) < 10 ? 3.2 : 7.5) + 2.5 * Math.sin(x * 0.17) ** 2, sz: 1.1 });
       }
       for (let x = -70; x <= 70; x += 16) {
-        hills.push({ x, z: -165, r: 26, h: 18, sz: 1.0 });
+        hills.push({ x, z: -165, r: 26, h: 13, sz: 1.0 });
       }
       const relief = buildCosyRelief({
         hills,
@@ -161,10 +161,10 @@ export class ShowJumpingMode implements GameMode {
       // canopy hanging in front of the camera (z≈5.1) inside the horizontal view cone; y is the
       // group origin, the crown sits ~5 m (scaled) above it
       const overhang: [number, number, number, number][] = [
-        [-8.2, 0.2, -4.0, 2.1],
-        [8.4, 0.4, -4.5, 2.2],
-        [-6.0, 1.0, -2.0, 1.8],
-        [6.2, 1.2, -2.5, 1.9],
+        [-7.4, 0.4, -4.0, 2.3],
+        [7.6, 0.6, -4.5, 2.4],
+        [-4.9, 1.6, -2.0, 2.0],
+        [5.1, 1.8, -2.5, 2.1],
       ];
       for (const [ox, oy, oz, os] of overhang) {
         const lobe = buildCosyHeroTree("birch", os * 0.55);
@@ -187,15 +187,15 @@ export class ShowJumpingMode implements GameMode {
       // chunky foreground clusters at the lower corners, on the grass beside the sandy lane
       {
         const rr = mulberry32(4242);
-        const spots: [number, number][] = [[-8.6, 1.5], [-10.5, -3], [8.8, 1.0], [10.6, -3.5], [-9.4, 6.5], [9.6, 6.0]];
+        const spots: [number, number][] = [[-6.8, -7], [-7.4, -12], [6.9, -7.5], [7.4, -13], [-8.4, -17], [8.6, -18]];
         for (const [sx, sz] of spots) {
           const bush = buildCosyBush(rr);
           bush.position.set(sx, relief.heightAt(sx, sz), sz);
-          bush.scale.setScalar(1.7);
+          bush.scale.setScalar(1.15);
           this.scene.add(bush);
           const bush2 = buildCosyBush(rr);
           bush2.position.set(sx + (sx < 0 ? -1.4 : 1.4), relief.heightAt(sx, sz), sz + 1.6);
-          bush2.scale.setScalar(1.3);
+          bush2.scale.setScalar(0.9);
           this.scene.add(bush2);
         }
         for (const [rx, rz, rs] of [[-7.6, 3.6, 1.3], [-11.8, -0.5, 1.6], [7.8, 3.2, 1.2], [12.0, -1.0, 1.7], [-8.0, -7, 1.1], [8.2, -7.5, 1.2]] as const) {
@@ -231,7 +231,7 @@ export class ShowJumpingMode implements GameMode {
     this.scene.add(this.fx.group);
 
     // Outer photorealistic pasture meadow
-    const meadow = buildCosyGround({ size: 540, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "rect", minX: -7.4, maxX: 7.4, minZ: -110, maxZ: -4, feather: 1.6, color: 0xefc27e }, { kind: "path", points: [{ x: 0, z: -6 }, { x: 0.6, z: 4 }, { x: -0.4, z: 12 }, { x: 0, z: 26 }], halfWidth: 4.6, feather: 1.5, color: 0xefc27e }] });
+    const meadow = buildCosyGround({ size: 540, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "rect", minX: -7.4, maxX: 7.4, minZ: -110, maxZ: -8, feather: 1.6, color: 0xefc27e }, { kind: "path", points: [{ x: 0, z: -10 }, { x: 0.6, z: 4 }, { x: -0.4, z: 12 }, { x: 0, z: 26 }], halfWidth: 3.9, feather: 1.5, color: 0xefc27e }] });
     meadow.position.set(0, 0, -44);
     meadow.receiveShadow = true;
     this.scene.add(meadow);
@@ -270,7 +270,7 @@ export class ShowJumpingMode implements GameMode {
         this.scene.add(post);
 
         // Little triangular bunting flag on every second post
-        if (Math.abs(z) % 12 === 2) {
+        if (Math.abs(z) % 36 === 2) {
           const flag = new THREE.Mesh(
             new THREE.ConeGeometry(0.28, 0.5, 3),
             new THREE.MeshStandardMaterial({
@@ -300,8 +300,8 @@ export class ShowJumpingMode implements GameMode {
     const standWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf7f3ea, roughness: 0.65 });
     const standRoofMat = new THREE.MeshStandardMaterial({ color: 0x3b3531, roughness: 0.82 });
     void standBackMat; void standWhiteMat; void standRoofMat;
-    for (let i = 0; i < 3; i++) {
-      const gz = -8 - i * 32;
+    for (let i = 0; i < 2; i++) {
+      const gz = -8 - i * 40;
       const pav = buildCosyStandFromOpts({ length: 12.0, seed: 30 + i * 7, facing: -1 });
       pav.position.set(14.8, 0, gz);
       this.scene.add(pav);
@@ -336,7 +336,7 @@ export class ShowJumpingMode implements GameMode {
     for (const z of [-8, -40]) {
       this.scene.add(buildPennantGarland(-10.2, z, -10.2, z - 12, 2.55, 0.42));
     }
-    for (const z of [-8, -40, -72]) {
+    for (const z of [-8, -48]) {
       this.scene.add(buildPennantGarland(10.2, z, 10.2, z - 12, 2.55, 0.42));
     }
     this.scene.add(this.teeMat, this.readyRing, this.tee, this.ball, this.trail.line);
