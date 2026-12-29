@@ -795,11 +795,11 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	const float DesiredAlong = (Archetype == 0 || Archetype == 2)
 		? (HoleDist + 58.f)
 		: FMath::Clamp(HoleDist * 0.72f, 130.f, HoleDist + 45.f);
-	const float DesiredLat = HoleSide * (Archetype == 3 ? 62.f : 50.f);
-	const FVector2D DesiredCliff2D = Tee2D + Fwd * DesiredAlong + Right * DesiredLat;
+	const float DesiredLat = HoleSide * (Archetype == 3 ? 88.f : 78.f);
+	const FVector2D DesiredCliff2D = Tee2D + Fwd * FMath::Max(DesiredAlong, HoleDist + 95.f) + Right * DesiredLat;
 	FVector2D Cliff2D = DesiredCliff2D;
 	const bool bHasCliffLandmark = Hole.FindClearLandmarkSpot(
-		DesiredCliff2D, (Right * HoleSide + Fwd * 0.45f).GetSafeNormal(), 34.f, Cliff2D, 160.f);
+		DesiredCliff2D, (Right * HoleSide + Fwd * 0.55f).GetSafeNormal(), 54.f, Cliff2D, 220.f);
 	const float CliffBaseY = GroundY(Cliff2D) - 2.0f;
 	const float CliffTopY = CliffBaseY + 34.f;
 	const FVector CastleBaseWorld = Hq::ToUnreal(Cliff2D.X, CliffTopY - 2.5f, Cliff2D.Y);
@@ -821,12 +821,13 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		}
 		else
 		{
+			// Face all single-sided Megascans cliffs outward/back-to-back so zero open-backed see-through silhouettes occur
 			const float Offsets[][4] = {
 				{  0.f,  0.f, 38.f,   0.f },
-				{ 13.f, 11.f, 34.f,  68.f },
-				{-11.f, 13.f, 33.f, -52.f },
-				{ 14.f,-10.f, 30.f, 135.f },
-				{-10.f,-11.f, 28.f, 210.f },
+				{ 10.f, 10.f, 34.f,  42.f },
+				{-10.f, 10.f, 33.f, -42.f },
+				{  8.f, -8.f, 31.f,  25.f },
+				{ -8.f, -8.f, 30.f, -25.f },
 			};
 			for (int32 i = 0; i < 5; i++)
 			{

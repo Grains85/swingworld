@@ -7299,21 +7299,7 @@ void AHqWorld::BuildCourseProps()
 			ScatterVar(TEXT("/Game/Fab/Flowers/Bigleaf_Hydrangea"), TEXT("VarC"), 5, 17.f, 8.f, 1.5f, 0.08f);
 			ScatterVar(TEXT("/Game/Fab/Flowers/Field_Poppy"), TEXT("VarC"), 5, 16.f, 7.f, 0.8f, 0.05f);
 
-			// SPECTACULAR DISTANT ALPINE WATERFALL + GRANITE CLIFF GORGE framed beyond the valley fairway!
-			{
-				const FVector2D WfP = TeeF + FwdF * FMath::Clamp(DistF + 135.f, 285.f, 430.f) + RightF * (-HS * 48.f);
-				const float WfBaseY = FMath::Max(Hole.Pin.Y - 4.f, Hole.WaterLevel + 1.0f);
-				// Towering granite waterfall cliff flanks
-				HoleParts.Add(AddShape(TEXT("Cone"), TEXT("M_Rock"), Hq::ToUnreal(WfP.X - RightF.X * 16.f, WfBaseY + 18.f, WfP.Y - RightF.Y * 16.f), FVector(24.f, 20.f, 52.f), FRotator(0.f, YawF + 14.f, 0.f)));
-				HoleParts.Add(AddShape(TEXT("Cone"), TEXT("M_Rock"), Hq::ToUnreal(WfP.X + RightF.X * 16.f, WfBaseY + 16.f, WfP.Y + RightF.Y * 16.f), FVector(22.f, 18.f, 48.f), FRotator(0.f, YawF - 18.f, 0.f)));
-				HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(WfP.X + FwdF.X * 8.f,   WfBaseY + 16.f, WfP.Y + FwdF.Y * 8.f),   FVector(26.f, 16.f, 38.f), FRotator(0.f, YawF, 0.f)));
-				// Cascading animated M_Waterfall curtain + mist pool
-				const FVector WfLoc = Hq::ToUnreal(WfP.X - FwdF.X * 2.5f, WfBaseY + 17.5f, WfP.Y - FwdF.Y * 2.5f);
-				UStaticMeshComponent* WfRibbon = AddShape(TEXT("Plane"), TEXT("M_Waterfall"), WfLoc, FVector(0.11f, 0.34f, 1.f), FRotator(90.f, YawF + 180.f, 0.f));
-				WfRibbon->SetCastShadow(false);
-				HoleParts.Add(WfRibbon);
-				HoleParts.Add(AddShape(TEXT("Plane"), TEXT("M_OceanFoam"), Hq::ToUnreal(WfP.X - FwdF.X * 4.5f, WfBaseY + 0.6f, WfP.Y - FwdF.Y * 4.5f), FVector(0.24f, 0.18f, 1.f), FRotator(0.f, YawF, 0.f)));
-			}
+			// Removed primitive Cone/Cube/Plane waterfall that clamped into long holes.
 
 			// LAYERED 4K PHOTOGRAMMETRY ALPINE PEAKS framing the far Golden Valley horizon (deeply grounded, zero floating!)
 			if (UStaticMesh* PeakMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Fab/Mountains/Snow_Mountain_Peak/Snow_Mountain_Peak.Snow_Mountain_Peak"), nullptr, LOAD_NoWarn | LOAD_Quiet))
