@@ -11,16 +11,26 @@ export function buildKidsFriendlyZombie(): KidsFriendlyZombie {
   const mat = (color: number, rough = 0.6) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0 });
   const flat = (color: number) => new THREE.MeshBasicMaterial({ color, toneMapped: false });
   const skin = mat(0x83df98, 0.55);
-  skin.emissive.set(0x173d20);
-  // slight warm rim separates the green head and arms from the green garden
-  skin.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
-      "float kidsRim = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2);\noutgoingLight += vec3(1.0, 0.91, 0.48) * kidsRim * 0.38;\n#include <opaque_fragment>");
+  skin.emissive.set(0x000000);
+  const shadeCharacter = (m: THREE.MeshStandardMaterial): void => {
+    m.toneMapped = false;
+    m.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", [
+        "vec3 charN = normalize(normal);",
+        "float charD = dot(charN, normalize(vec3(0.72, 0.62, 0.32)));",
+        "outgoingLight = mix(diffuseColor.rgb * vec3(0.48, 0.55, 0.65), diffuseColor.rgb, smoothstep(-0.35, 0.45, charD));",
+        "float charRim = pow(1.0 - abs(charN.z), 2.0) * smoothstep(0.0, 0.7, charN.x * 0.7 + charN.y * 0.7);",
+        "outgoingLight += diffuseColor.rgb * vec3(0.35, 0.27, 0.08) * charRim;",
+        "#include <opaque_fragment>"
+      ].join("\n"));
+    };
+    m.customProgramCacheKey = () => "kids-character-directional";
   };
-  skin.customProgramCacheKey = () => "kids-friendly-skin-rim";
+  shadeCharacter(skin);
   const cloth = mat(0x7651c9, 0.7);
   const clothDark = mat(0x5d3da8, 0.7);
   const shoe = mat(0x4a2f8c, 0.6);
+  shadeCharacter(cloth); shadeCharacter(clothDark); shadeCharacter(shoe);
   const g = new THREE.Group();
   g.name = "kids-friendly-zombie";
 
@@ -68,12 +78,22 @@ export function buildKidsFriendlyZombie(): KidsFriendlyZombie {
   const bull = new THREE.Group();
   bull.name = "kids-chest-bullseye";
   const ring = (r: number, color: number, z: number) => {
-    const mesh = new THREE.Mesh(new THREE.CircleGeometry(r, 40), flat(color));
+    const material = flat(color);
+    material.fog = false;
+    const mesh = new THREE.Mesh(new THREE.CircleGeometry(r, 64), material);
     mesh.position.z = z;
     return mesh;
   };
-  bull.add(ring(1.0, 0x25204b, 0), ring(0.90, 0xffda27, 0.004), ring(0.72, 0xfff9dd, 0.008), ring(0.55, 0xffda27, 0.012), ring(0.32, 0xfff9dd, 0.016), ring(0.12, 0xffda27, 0.020));
+  bull.add(
+    ring(1.0, 0x25204b, 0),
+    ring(0.91, 0xffbc19, 0.004),
+    ring(0.70, 0x292052, 0.006), ring(0.675, 0xffffff, 0.008),
+    ring(0.48, 0x292052, 0.010), ring(0.455, 0xffbc19, 0.012),
+    ring(0.27, 0x292052, 0.014), ring(0.245, 0xffffff, 0.016),
+    ring(0.12, 0xe52535, 0.020)
+  );
   bull.position.set(0, 1.42, 0.425);
+  bull.position.z = 0.66;
   bull.scale.setScalar(0.667);
   g.add(bull);
 

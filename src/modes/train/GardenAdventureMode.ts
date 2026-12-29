@@ -1485,9 +1485,24 @@ export class GardenAdventureMode implements GameMode {
         for (let k = 0; k < 5; k++) {
           const feet = screen(s.group.position.clone().add(new THREE.Vector3(0, localBottom * sc, 0)));
           const head = screen(s.group.position.clone().add(new THREE.Vector3(0, localTop * sc, 0)));
-          sc *= 0.37 / Math.max(0.01, feet.y - head.y);
+          sc *= 0.41 / Math.max(0.01, feet.y - head.y);
         }
         s.group.scale.setScalar(sc);
+        const bull = art?.group.getObjectByName("kids-chest-bullseye");
+        if (bull) {
+          bull.position.set(0, 1.13, 0.66);
+          s.group.updateMatrixWorld(true);
+          // measure the projected diameter, including the small difference in depth
+          let r = 0.74;
+          bull.scale.setScalar(1);
+          for (let k = 0; k < 3; k++) {
+            bull.updateMatrixWorld(true);
+            const top = screen(bull.localToWorld(new THREE.Vector3(0, r, 0)));
+            const bottom = screen(bull.localToWorld(new THREE.Vector3(0, -r, 0)));
+            r *= 0.20 / Math.max(.001, bottom.y - top.y);
+          }
+          bull.scale.setScalar(r);
+        }
         // the model faces +z: turn it to the player, no sway away
         const eye = this.camera.position;
         s.group.rotation.set(0, Math.atan2(eye.x - s.group.position.x, eye.z - s.group.position.z), 0);
@@ -1652,7 +1667,7 @@ export class GardenAdventureMode implements GameMode {
     const o = f.obj;
     const height = o.userData.kidsFriendly ? 3.032 : ((o.userData.kidsHeight as number | undefined) ?? 2.8);
     const depth = 10;
-    const worldH = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth * 0.40;
+    const worldH = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth * 0.45;
     const sc = worldH / height;
     const bob = Math.sin(f.age * 7) * 0.006;
     o.visible = true;
@@ -1666,6 +1681,8 @@ export class GardenAdventureMode implements GameMode {
     const feet = centre.addScaledVector(up, -worldH * 0.5);
     o.position.copy(o.parent ? o.parent.worldToLocal(feet.clone()) : feet);
     const friendly = o.userData.kidsFriendly as KidsFriendlyZombie | undefined;
+    const jumpBull = friendly?.group.getObjectByName("kids-chest-bullseye");
+    if (jumpBull) { jumpBull.position.set(0, 1.38, .66); jumpBull.scale.setScalar(.70); }
     const limbs = friendly ? { head: friendly.head, arms: friendly.arms, legs: friendly.legs } : o.userData.kidsLimbs as ZombieLimbs | undefined;
     if (limbs) {
       limbs.arms.forEach((arm, i) => {
@@ -1724,22 +1741,22 @@ export class GardenAdventureMode implements GameMode {
     if (!this.kidsLaneArt) {
       const g = new THREE.Group();
       g.name = "kids-garden-lane-art";
-      const ivory = new THREE.MeshBasicMaterial({ color: 0xfff7cb, toneMapped: false, fog: false, transparent: true, opacity: 1, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
-      const edge = new THREE.MeshBasicMaterial({ color: 0x1d5b27, toneMapped: false, fog: false, transparent: true, opacity: 1, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+      const ivory = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false, transparent: true, opacity: 1, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+      const edge = new THREE.MeshBasicMaterial({ color: 0x176453, toneMapped: false, fog: false, transparent: true, opacity: 1, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
       const make = (pts: number[][]) => {
         const shape = new THREE.Shape();
         pts.forEach(([x, y], i) => { if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y); });
         shape.closePath();
         return new THREE.ShapeGeometry(shape);
       };
-      const inner = make([[-0.43, -0.64], [0.43, -0.64], [0.43, 0.02], [1.12, 0.02], [0, 0.67], [-1.12, 0.02], [-0.43, 0.02]]);
-      const outer = make([[-0.58, -0.82], [0.58, -0.82], [0.58, -0.13], [1.48, -0.13], [0, 0.82], [-1.48, -0.13], [-0.58, -0.13]]);
+      const inner = make([[-1.02, -0.16], [0, 0.40], [1.02, -0.16], [1.02, -0.64], [0, -0.08], [-1.02, -0.64]]);
+      const outer = make([[-1.22, -0.06], [0, 0.62], [1.22, -0.06], [1.22, -0.86], [0, -0.30], [-1.22, -0.86]]);
       for (let i = 0; i < 3; i++) {
         const o = new THREE.Group();
         o.userData.chev = i;
         const rim = new THREE.Mesh(outer, edge);
         rim.renderOrder = 20;
-        const m = new THREE.Mesh(inner, ivory);
+        const m = new THREE.Mesh(inner, ivory.clone());
         m.position.z = 0.01;
         m.renderOrder = 21;
         o.add(rim, m);
@@ -1756,13 +1773,20 @@ export class GardenAdventureMode implements GameMode {
     for (const o of g.children) {
       const i = o.userData.chev as number;
       // three solid ivory arrows along the centre line, between the ball and the zombie
-      const sy = [0.756, 0.725, 0.695][i];
+      const sy = [0.78, 0.73, 0.68][i];
       const sx = 0.5;
       const depth = 8 + i * 0.7;
       const viewH = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth;
       o.position.copy(cam.localToWorld(new THREE.Vector3((sx * 2 - 1) * viewH * cam.aspect / 2, (1 - sy * 2) * viewH / 2, -depth)));
       o.quaternion.copy(cam.quaternion);
-      o.scale.set(viewH * 0.030 / 1.64, viewH * 0.030 / 1.64, 1);
+      o.scale.set(viewH * 0.040 / 1.48, viewH * 0.040 / 1.48, 1);
+      // light up from the ball towards the target
+      const pulse = ((performance.now() / 1000 * 2.2) % 3);
+      const distance = (pulse - i + 3) % 3;
+      const lit = distance < 1 ? 1 : Math.max(0, 1 - Math.min(distance, 3 - distance)) ;
+      const fill = (o.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial;
+      fill.color.set(0xd5e8df).lerp(new THREE.Color(0xffffff), distance < 1.0 ? 1 : lit);
+      fill.opacity = distance < 1.0 ? 1 : 0.78;
       o.visible = true;
     }
   }
@@ -1839,9 +1863,9 @@ export class GardenAdventureMode implements GameMode {
       sc.width = sc.height = 128;
       const sx = sc.getContext("2d")!;
       const grad = sx.createRadialGradient(64, 64, 2, 64, 64, 64);
-      grad.addColorStop(0, "rgba(55,107,36,.35)");
-      grad.addColorStop(0.5, "rgba(55,107,36,.28)");
-      grad.addColorStop(1, "rgba(55,107,36,0)");
+      grad.addColorStop(0, "rgba(5,30,18,.82)");
+      grad.addColorStop(0.5, "rgba(5,30,18,.50)");
+      grad.addColorStop(1, "rgba(5,30,18,0)");
       sx.fillStyle = grad; sx.fillRect(0, 0, 128, 128);
       (sh.material as THREE.MeshBasicMaterial).dispose();
       sh.material = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false, toneMapped: false, fog: false });
@@ -1860,15 +1884,15 @@ export class GardenAdventureMode implements GameMode {
     const fwd = this.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
     const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
     // warm sunlight from the upper right and slightly in front
-    this.kidsRim.color.set(0xfff0b3);
+    this.kidsRim.color.set(0xffffff);
     this.kidsRim.position.copy(p).addScaledVector(right, 9).addScaledVector(fwd, -12).add(new THREE.Vector3(0, 13, 0));
     this.kidsRim.intensity = jump ? 3.4 : 2.0;
     this.kidsRim.target.position.copy(p).add(new THREE.Vector3(0, jump ? 1.5 : 4, 0));
     this.kidsRim.target.updateMatrixWorld();
     if (this.kidsShadow && lead && on) {
-      this.kidsShadow.position.copy(p).addScaledVector(right, -0.12);
+      this.kidsShadow.position.copy(p).addScaledVector(right, -0.48).addScaledVector(fwd, -0.30);
       this.kidsShadow.position.y = p.y + 0.025;
-      this.kidsShadow.scale.set(1.35 * lead.group.scale.x / 1.4, 0.90 * lead.group.scale.x / 1.4, 1);
+      this.kidsShadow.scale.set(1.85 * lead.group.scale.x / 1.4, 1.25 * lead.group.scale.x / 1.4, 1);
     }
   }
 
@@ -1937,6 +1961,7 @@ export class GardenAdventureMode implements GameMode {
     }
     if (!this.kidsBall && kids) this.kidsBall = new KidsBall(this.scene);
     this.kidsBall?.update(kids, this.ball, this.camera, this.phase === "ready", 0.15);
+    this.kidsBall?.setGardenShadow(kids && this.phase === "ready");
     if (kids && this.kidsBall && this.phase === "ready") {
       const cam = this.camera;
       cam.updateMatrixWorld();
@@ -1945,7 +1970,7 @@ export class GardenAdventureMode implements GameMode {
       const viewH = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * -local.z;
       local.y = Math.min(local.y, (1 - 2 * 0.862) * viewH / 2);
       this.kidsBall.group.position.copy(cam.localToWorld(local));
-      this.kidsBall.group.scale.multiplyScalar(1.2);
+      this.kidsBall.group.scale.multiplyScalar(0.07 / (0.05 * 122 / 128));
     }
     this.placeKidsCelebration(kids);
     this.placeKidsMiddleLight(kids);
@@ -2030,7 +2055,7 @@ export class GardenAdventureMode implements GameMode {
           }
           const saved = this.kidsLightSaved.get(l)!;
           if ((l as THREE.DirectionalLight).isDirectionalLight) {
-            l.color.set(0xfff0b3);
+            l.color.set(0xffffff);
             l.intensity = saved.intensity * 0.95;
             // R15: warm light from the upper right, with soft shadows
             const dl = l as THREE.DirectionalLight;
@@ -2044,7 +2069,7 @@ export class GardenAdventureMode implements GameMode {
             }
           } else {
             const h = l as THREE.HemisphereLight;
-            h.color.set(0xdff1ff);
+            h.color.set(0xffffff);
             h.groundColor.set(0x456e52);
             h.intensity = saved.intensity * 0.65;
           }

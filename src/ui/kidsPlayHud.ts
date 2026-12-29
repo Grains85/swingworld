@@ -104,6 +104,8 @@ class KidsPlayHud {
   private mgSwitch: HTMLElement;
   private mode = "";
   private filled = 0;
+  private gardenRewardVersion = 0;
+  private readonly menuPanel = document.createElement("div");
   private ringHiddenUntil = 0;
   private lastResultAt = -1e9;
   private lastOutcome = "";
@@ -144,6 +146,49 @@ class KidsPlayHud {
       document.body.classList.toggle("kids-balldata-open");
     });
     for (const t of ["pointerdown", "pointerup", "mousedown", "mouseup"]) this.bdBtn.addEventListener(t, (e) => e.stopPropagation());
+
+    // Kids: Meny opens a small panel; Ball Data is available there instead of over the play field.
+    const menu = this.menuPanel;
+    menu.className = "kph-menu-backdrop";
+    menu.style.display = "none";
+    menu.innerHTML = '<div class="kph-menu" role="dialog" aria-modal="true" aria-label="Meny">' +
+      '<div class="kph-menu-title">Meny</div>' +
+      '<button type="button" data-kids-menu="resume">Fortsätt spela</button>' +
+      '<button type="button" data-kids-menu="data">Visa balldata</button>' +
+      '<button type="button" data-kids-menu="leave">Till banväljaren</button></div>';
+    this.root.appendChild(menu);
+    let leaving = false;
+    const closeMenu = (): void => { menu.style.display = "none"; menu.setAttribute("aria-hidden", "true"); };
+    window.addEventListener("click", (e) => {
+      if (leaving || !active()) return;
+      const button = e.target instanceof Element ? e.target.closest<HTMLButtonElement>(".topbar > button[data-back]") : null;
+      if (!button) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      const data = menu.querySelector<HTMLButtonElement>('[data-kids-menu="data"]')!;
+      data.textContent = document.body.classList.contains("kids-balldata-open") ? "Dölj balldata" : "Visa balldata";
+      menu.style.display = "flex"; menu.setAttribute("aria-hidden", "false");
+    }, true);
+    for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "dblclick"]) {
+      menu.addEventListener(type, (e) => { e.stopPropagation(); });
+    }
+    menu.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const button = e.target instanceof Element ? e.target.closest<HTMLButtonElement>("[data-kids-menu]") : null;
+      if (!button) { if (e.target === menu) closeMenu(); return; }
+      const action = button.dataset.kidsMenu;
+      closeMenu();
+      if (action === "data") this.bdBtn.click();
+      if (action === "leave") {
+        leaving = true;
+        try { document.querySelector<HTMLButtonElement>(".topbar > button[data-back]")?.click(); }
+        finally { leaving = false; }
+      }
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && menu.style.display !== "none") {
+        e.preventDefault(); e.stopImmediatePropagation(); closeMenu();
+      }
+    }, true);
 
     // Rewards come only from the game's real result event (see kidsResult.ts).
     window.addEventListener(KIDS_RESULT_EVENT, (e) => this.onResult((e as CustomEvent<KidsResultDetail>).detail));
@@ -196,15 +241,20 @@ class KidsPlayHud {
       // same celebration component as Robotfältet: confetti, a glow behind the reward, one big reward and TRÄFF!
       let conf = "";
       const cols = ["#FF528F", "#FFD324", "#21D9D1", "#FFFFFF", "#FF8A3D", "#9B6BFF"];
-      // 24 large pieces within the central 65 %, kept off the faces and the reward text
-      const spots: [number, number][] = [
-        [0.25, 0.18], [0.30, 0.14], [0.37, 0.17], [0.44, 0.13], [0.49, 0.17], [0.61, 0.14],
-        [0.67, 0.18], [0.70, 0.26], [0.77, 0.22], [0.75, 0.34], [0.79, 0.42], [0.70, 0.43],
-        [0.74, 0.51], [0.66, 0.55], [0.71, 0.61], [0.60, 0.73], [0.39, 0.73], [0.29, 0.64],
-        [0.23, 0.55], [0.31, 0.52], [0.21, 0.43], [0.28, 0.36], [0.22, 0.28], [0.48, 0.59],
-      ];
+      const spots: [number, number][] = [];
+      let seed = 167;
+      const random = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      for (let tries = 0; tries < 5000 && spots.length < 46; tries++) {
+        const x = .16 + random() * .68, y = .12 + random() * .66;
+        if (Math.hypot((x - .397) * W, (y - .38) * H) < H * .205) continue;
+        if (Math.abs(x - .55) * W < H * .115 && y > .12 && y < .40) continue;
+        if (Math.abs(x - .55) * W < H * .19 && y > .30 && y < .64) continue;
+        if (Math.abs(x - .50) * W < H * .22 && Math.abs(y - .67) * H < H * .085) continue;
+        if (spots.some(([px, py]) => Math.hypot((px - x) * W, (py - y) * H) < H * .055)) continue;
+        spots.push([x, y]);
+      }
       spots.forEach(([fx, fy], i) => {
-        const size = 2 + (i % 4) * 0.5;
+        const size = 1.8 + (i % 4) * 0.4;
         conf += '<b style="left:' + (fx * W - sx - size * H / 300).toFixed(2) + 'px;top:' + (fy * H - sy - size * H / 200).toFixed(2) +
           'px;width:' + (size * 0.66).toFixed(2) + 'vh;height:' + size.toFixed(2) + 'vh;background:' + cols[i % cols.length] +
           ';transform:rotate(' + ((i * 47) % 120 - 60) + 'deg)"></b>';
@@ -283,22 +333,47 @@ class KidsPlayHud {
         anim.onfinish = () => s.remove();
         window.setTimeout(() => s.remove(), 2200);
       }
-      // the earned slot lights up straight away, inside the celebration
-      this.renderProgress(); this.progEl.classList.remove("pop"); void this.progEl.offsetWidth; this.progEl.classList.add("pop");
+      let gardenFlight: HTMLElement | null = null;
       if (garden) {
-        const earned = this.progEl.children[this.filled - 1] as HTMLElement | undefined;
-        if (earned) {
-          earned.classList.add("earned");
-          window.setTimeout(() => earned.classList.remove("earned"), 1900);
+        this.renderProgress();
+        gardenFlight = this.progEl.children[this.filled - 1] as HTMLElement | undefined ?? null;
+        const bigStar = burst.querySelector<HTMLElement>(".kph-star3d");
+        if (gardenFlight && bigStar) {
+          const slot = gardenFlight;
+          slot.classList.remove("on");
+          slot.innerHTML = slotSvg(spec.progress, false);
+          const dest = slot.getBoundingClientRect();
+          const dx = dest.left + dest.width / 2 - sx;
+          const dy = dest.top + dest.height / 2 - sy;
+          const progressVersion = ++this.gardenRewardVersion;
+          const anim = bigStar.animate([
+            { transform: "translate(0px,0px) scale(1) rotate(0deg)", opacity: 1 },
+            { transform: "translate(" + (dx * .42).toFixed(1) + "px," + (dy * .70 - H * .07).toFixed(1) + "px) scale(.58) rotate(12deg)", opacity: 1, offset: .48 },
+            { transform: "translate(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px) scale(.16) rotate(0deg)", opacity: 1 }
+          ], { duration: 620, delay: 1050, easing: "cubic-bezier(.45,.05,.35,1)", fill: "forwards" });
+          const modeAtReward = this.mode;
+          window.setTimeout(() => {
+            if (this.mode !== modeAtReward) return;
+            anim.cancel();
+            bigStar.style.visibility = "hidden";
+            this.renderProgress();
+            if (progressVersion === this.gardenRewardVersion) {
+              const current = this.progEl.children[this.filled - 1] as HTMLElement | undefined;
+              current?.animate([{ transform: "scale(1)" }, { transform: "scale(1.35)" }, { transform: "scale(1)" }], { duration: 260 });
+            }
+          }, 1670);
         }
       }
+      // the earned slot lights up straight away, inside the celebration
+      if (!gardenFlight) this.renderProgress();
+      this.progEl.classList.remove("pop"); void this.progEl.offsetWidth; this.progEl.classList.add("pop");
     }
   }
 
   private renderProgress(): void {
     const spec = this.spec();
     let html = "";
-    for (let i = 0; i < spec.slots; i++) html += '<span class="kph-slot' + (i < this.filled ? " on" : "") + '">' + slotSvg(spec.progress, i < this.filled) + "</span>";
+    for (let i = 0; i < spec.slots; i++) html += '<span class="kph-slot' + (i < this.filled ? " on" : "") + '">' + slotSvg(this.mode === "garden-adventure" && i < this.filled ? "star" : spec.progress, i < this.filled) + "</span>";
     this.progEl.innerHTML = html;
   }
 
@@ -320,7 +395,7 @@ class KidsPlayHud {
     const on = active();
     this.root.classList.toggle("on", on);
     document.body.classList.toggle("kph-on", on);
-    if (!on) return;
+    if (!on) { this.menuPanel.style.display = "none"; return; }
     const mode = document.body.dataset.mode ?? "";
     if (mode !== this.mode) {
       this.mode = mode;

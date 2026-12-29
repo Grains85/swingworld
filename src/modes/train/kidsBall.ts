@@ -4,7 +4,10 @@ import * as THREE from "three";
 export class KidsBall {
   readonly group = new THREE.Group();
   private readonly halo: THREE.Mesh;
+  private readonly gardenShadow: THREE.Mesh;
   private readonly hidden = new Map<THREE.Object3D, boolean>();
+
+  setGardenShadow(on: boolean): void { this.gardenShadow.visible = on; }
 
   constructor(scene: THREE.Scene) {
     this.group.name = "kids-white-ball";
@@ -44,7 +47,21 @@ export class KidsBall {
     bt.colorSpace = THREE.SRGBColorSpace;
     const ball = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: bt, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
     ball.renderOrder = 21;
-    this.group.add(this.halo, ball);
+    const shadowCanvas = document.createElement("canvas");
+    shadowCanvas.width = shadowCanvas.height = 128;
+    const sh = shadowCanvas.getContext("2d")!;
+    const gradient = sh.createRadialGradient(64, 64, 2, 64, 64, 64);
+    gradient.addColorStop(0, "rgba(5,30,18,.85)");
+    gradient.addColorStop(.45, "rgba(5,30,18,.65)");
+    gradient.addColorStop(1, "rgba(5,30,18,0)");
+    sh.fillStyle = gradient; sh.fillRect(0, 0, 128, 128);
+    this.gardenShadow = new THREE.Mesh(new THREE.PlaneGeometry(1.65, .48), new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(shadowCanvas), transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false
+    }));
+    this.gardenShadow.position.set(-.25, -.46, -.01);
+    this.gardenShadow.renderOrder = 19;
+    this.gardenShadow.visible = false;
+    this.group.add(this.gardenShadow, this.halo, ball);
     scene.add(this.group);
   }
 
