@@ -230,25 +230,48 @@ float rake = 0.93 + 0.07 * sin(dot(xz, along * 0.7 + across * 0.7) * 12.0 + wand
 // Natural championship emerald-olive golf turf (ZERO artificial neon-green carpet!)
 float3 turfTex = fw * 0.45 + fwMicro * 0.35 + fwBlade * 0.20;
 float3 roughTex = rg * 0.65 + rgMicro * 0.35;
-// Healthy, lush emerald-pine rough in summer; cohesive golden-olive autumn rough (ZERO muddy brown patches!)
-float3 cRough = lerp(float3(0.015, 0.052, 0.011), float3(0.026, 0.058, 0.014), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.84);
-// Restrained natural olive-ochre autumn fescue (zero garish mustard-yellow rough!)
-float3 cStraw = lerp(float3(0.068, 0.072, 0.022), float3(0.076, 0.068, 0.022), Autumn) * lerp(float3(1, 1, 1), fs, 0.84);
-// Scottish purple-violet heather on Old Heath (CourseBiome=2), warm wildflower/bracken elsewhere
-float3 heathSummer = lerp(float3(0.048, 0.088, 0.022), float3(0.128, 0.032, 0.148), isHeath);
-float3 heathAutumn = lerp(float3(0.135, 0.064, 0.020), float3(0.118, 0.038, 0.074), isHeath);
-float3 cHeather = lerp(heathSummer, heathAutumn, Autumn) * lerp(float3(1, 1, 1), fs, 0.76);
-float3 cSemi = lerp(float3(0.020, 0.068, 0.014), float3(0.030, 0.068, 0.016), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.68);
-// Natural organic macro grass variation + subtle championship mowing stripes (zero synthetic carpet!)
-float midTurf = 0.97 + 0.06 * sin(xz.x * 0.31 - xz.y * 0.27 + wander * 1.4) * cos(xz.x * 0.22 + xz.y * 0.35);
-float macroTurf = (0.91 + 0.16 * smoothstep(-0.55, 0.55, sin(xz.x * 0.062 + xz.y * 0.047) * cos(xz.x * 0.041 - xz.y * 0.068) + wander * 0.45)) * midTurf;
-float3 stripeTint = lerp(float3(0.972, 0.976, 0.968), float3(1.026, 1.026, 1.008), stripe);
-// Warm sunlit coastal olive-emerald on Cliff Coast; crisp emerald-pine elsewhere (healthy green in Autumn too!)
-float3 fairBase = lerp(float3(0.024, 0.078, 0.016), float3(0.036, 0.088, 0.015), isCoast);
-float3 fairAut  = lerp(float3(0.026, 0.072, 0.017), float3(0.035, 0.080, 0.015), isCoast);
-float3 cFair = lerp(fairBase, fairAut, Autumn) * lerp(float3(1, 1, 1), turfTex, 0.78) * stripeTint * macroTurf;
-float3 cTee  = lerp(fairBase * 1.08, fairAut * 1.08, Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.55 + fwBlade * 0.45, 0.70) * lerp(0.95, 1.05, swTeeMow);
-float3 cGreen = lerp(float3(0.039, 0.114, 0.024), float3(0.040, 0.108, 0.023), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.5 + fwBlade * 0.5, 0.58) * lerp(0.96, 1.04, fine) * (0.96 + 0.08 * macroTurf);
+// Per-course biome weights (0=parkland, 1=coastal/pirate, 2=heath/zombie, 3=enchanted/giant, 3.5=meadow/candy/horse, 4=scifi/robot)
+float isEnchant = smoothstep(2.6, 2.95, CourseBiome) * (1.0 - smoothstep(3.15, 3.35, CourseBiome));
+float isMeadow  = smoothstep(3.25, 3.45, CourseBiome) * (1.0 - smoothstep(3.65, 3.85, CourseBiome));
+float isSciFi   = smoothstep(3.75, 3.95, CourseBiome) * (1.0 - smoothstep(4.2, 4.5, CourseBiome));
+
+// GSPro/OPCD-grade warm sunlit olive-emerald rough + distinct darker first-cut + golden-ochre fescue edge!
+float3 roughBase = lerp(float3(0.026, 0.054, 0.013), float3(0.038, 0.058, 0.015), Autumn);
+roughBase = lerp(roughBase, float3(0.036, 0.060, 0.015), isCoast);
+roughBase = lerp(roughBase, float3(0.022, 0.046, 0.015), isHeath);
+roughBase = lerp(roughBase, float3(0.016, 0.052, 0.020), isEnchant);
+roughBase = lerp(roughBase, float3(0.032, 0.064, 0.018), isMeadow);
+roughBase = lerp(roughBase, float3(0.022, 0.042, 0.048), isSciFi);
+float3 cRough = roughBase * lerp(float3(1, 1, 1), roughTex, 0.88);
+
+// Warm golden-russet fescue & tawny pond/rough borders (matches GSPro Autumn Parkland & Ombergs!)
+float3 cStraw = lerp(float3(0.105, 0.088, 0.026), float3(0.128, 0.078, 0.022), Autumn) * lerp(float3(1, 1, 1), fs, 0.86);
+float3 heathSummer = lerp(float3(0.062, 0.086, 0.024), float3(0.132, 0.036, 0.142), isHeath);
+float3 heathAutumn = lerp(float3(0.148, 0.068, 0.020), float3(0.122, 0.042, 0.076), isHeath);
+float3 cHeather = lerp(heathSummer, heathAutumn, Autumn) * lerp(float3(1, 1, 1), fs, 0.78);
+
+// Clearly distinct darker first-cut semi-rough collar framing every fairway & green
+float3 cSemi = lerp(roughBase * 1.16, float3(0.036, 0.066, 0.015), 0.35) * lerp(float3(1, 1, 1), roughTex, 0.76);
+
+// Rich organic macro grass variation + CRISP GSPro-grade mowing stripes (+-9% contrast!)
+float midTurf = 0.96 + 0.08 * sin(xz.x * 0.31 - xz.y * 0.27 + wander * 1.4) * cos(xz.x * 0.22 + xz.y * 0.35);
+float macroTurf = (0.88 + 0.22 * smoothstep(-0.55, 0.55, sin(xz.x * 0.062 + xz.y * 0.047) * cos(xz.x * 0.041 - xz.y * 0.068) + wander * 0.45)) * midTurf;
+float3 stripeTint = lerp(float3(0.905, 0.915, 0.895), float3(1.095, 1.092, 1.045), stripe);
+
+// Warm sunlit championship olive-emerald fairway (NEVER flat neon green!) with per-course hue
+float3 fairBase = float3(0.044, 0.088, 0.018);
+fairBase = lerp(fairBase, float3(0.056, 0.096, 0.019), isCoast);
+fairBase = lerp(fairBase, float3(0.038, 0.076, 0.020), isHeath);
+fairBase = lerp(fairBase, float3(0.028, 0.084, 0.026), isEnchant);
+fairBase = lerp(fairBase, float3(0.052, 0.098, 0.024), isMeadow);
+fairBase = lerp(fairBase, float3(0.030, 0.082, 0.046), isSciFi);
+float3 fairAut = fairBase * float3(1.06, 0.95, 0.94);
+
+// Directional terrain hillshade relief so fairway undulations & mounds read with real light & shade!
+float hillShade = 0.82 + 0.32 * saturate(dot(Up, normalize(float3(0.46, -0.34, 0.82))));
+float3 cFair = lerp(fairBase, fairAut, Autumn) * lerp(float3(1, 1, 1), turfTex, 0.84) * stripeTint * macroTurf * hillShade;
+float3 cTee  = lerp(fairBase * 1.08, fairAut * 1.08, Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.55 + fwBlade * 0.45, 0.74) * lerp(0.91, 1.09, swTeeMow) * hillShade;
+float3 cGreen = lerp(float3(0.054, 0.118, 0.025), float3(0.056, 0.110, 0.024), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.5 + fwBlade * 0.5, 0.64) * lerp(0.94, 1.06, fine) * (0.95 + 0.10 * macroTurf) * hillShade;
 // Deep mossy forest floor (Summer) & blazing crimson-copper-gold fallen maple/birch leaf carpet (Autumn)
 float3 autumnLeaf = lerp(float3(0.76, 0.22, 0.05), float3(0.88, 0.48, 0.08), smoothstep(0.25, 0.75, 0.5 + wander));
 float3 cWood = lerp(fo * float3(0.24, 0.42, 0.18), fo * autumnLeaf, Autumn);
@@ -260,7 +283,7 @@ float sandRipple = 0.88 + 0.20 * sin(xz.x * 0.68 + xz.y * 0.54 + wander * 3.0);
 float3 cSand = float3(0.21, 0.165, 0.105) * lerp(float3(1, 1, 1), sd * 0.45 + sdFine * 0.55, 0.92) * rake * sandRipple;
 float3 cSandWall = float3(0.13, 0.10, 0.065) * lerp(float3(1, 1, 1), sd, 0.82);
 // Organic sweeping coastal fescue & Scottish heather drifts
-float strawBoost = lerp(wStraw, saturate(wStraw * 1.45 + smoothstep(6.0, 18.0, fairway) * 0.35 * (1.0 - wWood) * (1.0 - wTee) * (1.0 - wFair) * (1.0 - wSemi)), max(isCoast, isHeath));
+float strawEdge = smoothstep(5.5, 16.0, fairway) * (0.28 + 0.24 * max(isCoast, max(isHeath, Autumn))) * (1.0 - wWood) * (1.0 - wTee) * (1.0 - wFair) * (1.0 - wSemi); float strawBoost = saturate(wStraw * 1.35 + strawEdge);
 float heatherSweep = smoothstep(0.08, 0.58, 0.42 + 0.38 * sin(xz.x * 0.065 - xz.y * 0.052 + wander * 1.8) * cos(xz.x * 0.048 + xz.y * 0.072)) * (1.0 - wFair) * (1.0 - wTee) * (1.0 - wGreen) * (1.0 - wSand) * (1.0 - wSemi) * (1.0 - wWood * 0.6);
 float wHeathFinal = lerp(wHeather * 0.42, saturate(max(wHeather, heatherSweep) * 0.88), isHeath);
 float3 c = lerp(cRough, cStraw, strawBoost);

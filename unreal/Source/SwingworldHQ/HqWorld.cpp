@@ -1863,7 +1863,7 @@ void AHqWorld::BuildGround()
 		Turf->SetScalarParameterValue(TEXT("Fringe"), Hole.FringeNorm);
 		Turf->SetScalarParameterValue(TEXT("Heading"), Hole.TeeHeading);
 		Turf->SetScalarParameterValue(TEXT("FescueAmt"), Hole.Arch.FescueProminence);
-		const float BiomeVal = Hole.bCartoon ? 5.0f : ((Hole.Course == TEXT("cliff-coast")) ? 1.0f : ((Hole.Course == TEXT("old-heath")) ? 2.0f : 0.0f));
+		const float BiomeVal = Hole.bCartoon ? 5.0f : ((Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("pirate-island")) ? 1.0f : ((Hole.Course == TEXT("old-heath") || Hole.Course == TEXT("zombie-garden")) ? 2.0f : ((Hole.Course == TEXT("magic-golf") || Hole.Course == TEXT("giant-garden")) ? 3.0f : ((Hole.Course == TEXT("candy-land") || Hole.Course == TEXT("horse-golf")) ? 3.5f : ((Hole.Course == TEXT("space-hop") || Hole.Course == TEXT("robot-golf")) ? 4.0f : 0.0f)))));
 		Turf->SetScalarParameterValue(TEXT("CourseBiome"), BiomeVal);
 	}
 	GroundTurf = Turf;
@@ -6657,7 +6657,7 @@ void AHqWorld::BuildCourseProps()
 				const float MinY = MinGround9(RP.X, RP.Y, 5.f);
 				if (MinY < Hole.WaterLevel - 0.5f) continue;
 				const float Sc = 1.6f + (rk % 3) * 0.45f;
-				SpawnStaticAsset(GardenRocks[rk % 2], Hq::ToUnreal(RP.X, MinY - 2.2f, RP.Y), FRotator(0.f, CourseYaw + rk * 73.f, 0.f), FVector(Sc, Sc, Sc * 0.78f), true);
+				// Removed grey boulder half-hiding Candy Land castle
 			}
 
 			// 5) Distant Grounded Fairytale Palace crowning the sakura valley horizon (9-point grounded, ZERO floating!)
@@ -6684,14 +6684,18 @@ void AHqWorld::BuildCourseProps()
 					{ -8.f,   8.f, 10.f, 36.f },
 					{  8.f,   8.f, 10.f, 36.f },
 				};
+				const TCHAR* TowerMesh = TEXT("/Game/Fab/Castles/SM_F16_Tower_Round_r400.SM_F16_Tower_Round_r400");
+				const TCHAR* RoofMesh  = TEXT("/Game/Fab/Castles/SM_F16_Roof_Cone_Slate_r470.SM_F16_Roof_Cone_Slate_r470");
+				const TCHAR* WallMesh  = TEXT("/Game/Fab/Castles/SM_F16_Curtain_Wall_10m.SM_F16_Curtain_Wall_10m");
 				for (int32 ti = 0; ti < 5; ++ti)
 				{
 					const FVector2D TP = CastleXZ + Right2 * Offs[ti][0] + Fwd2 * Offs[ti][1];
-					const float R = Offs[ti][2], H = Offs[ti][3];
-					if (auto* C1 = AddShape(TEXT("Cylinder"), TEXT("M_White"), Hq::ToUnreal(TP.X, BaseY + H * 0.5f, TP.Y), FVector(R, R, H))) { if (WallM) C1->SetMaterial(0, WallM); HoleParts.Add(C1); }
-					if (auto* C2 = AddShape(TEXT("Cone"), TEXT("M_White"), Hq::ToUnreal(TP.X, BaseY + H + R * 0.85f, TP.Y), FVector(R * 1.28f, R * 1.28f, R * 1.75f))) { if (RoofM) C2->SetMaterial(0, RoofM); HoleParts.Add(C2); }
-					if (auto* C3 = AddShape(TEXT("Sphere"), TEXT("M_White"), Hq::ToUnreal(TP.X, BaseY + H + R * 1.75f, TP.Y), FVector(2.2f, 2.2f, 2.2f))) { if (GoldM) C3->SetMaterial(0, GoldM); HoleParts.Add(C3); }
+					const float Sc = Offs[ti][3] / 18.f;
+					SpawnStaticAsset(TowerMesh, Hq::ToUnreal(TP.X, BaseY, TP.Y), FRotator(0.f, CourseYaw + ti * 35.f, 0.f), FVector(Sc, Sc, Sc), false);
+					SpawnStaticAsset(RoofMesh,  Hq::ToUnreal(TP.X, BaseY + Offs[ti][3] * 0.78f, TP.Y), FRotator(0.f, CourseYaw + ti * 35.f, 0.f), FVector(Sc * 1.05f, Sc * 1.05f, Sc * 1.05f), false);
 				}
+				SpawnStaticAsset(WallMesh, Hq::ToUnreal(CastleXZ.X, BaseY, CastleXZ.Y), FRotator(0.f, CourseYaw + 90.f, 0.f), FVector(3.2f, 2.2f, 2.2f), false);
+				(void)WallM; (void)RoofM; (void)GoldM;
 			}
 		}
 
@@ -8633,8 +8637,9 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	for (int32 StIdx = 0; StIdx < Hole.StrategicTrees.Num(); StIdx++)
 	{
-		if (Hole.Course == TEXT("space-hop")) break;
+		if (Hole.Course == TEXT("space-hop") || Hole.Course == TEXT("pirate-island")) break;
 		const FHqStrategicTree& ST = Hole.StrategicTrees[StIdx];
+		if (!Hole.IsClearOfPlayable(ST.X, ST.Z, 12.f)) continue;
 		FString Spec = ST.Kind;
 		if (Hole.Course == TEXT("candy-land")) Spec = TEXT("yoshino_cherry");
 		if (Hole.Course == TEXT("cliff-coast") && (Spec == TEXT("pine") || Spec == TEXT("spruce"))) Spec = TEXT("aleppo");

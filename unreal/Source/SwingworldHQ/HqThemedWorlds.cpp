@@ -686,8 +686,7 @@ namespace
 				{
 					const float GY = Hole.HeightAt(FP.X, FP.Y);
 					SpawnMeshAuto(Owner, Parts, Phlox, FP, GY, Rng.FRandRange(0.f, 360.f), Rng.FRandRange(2.2f, 4.2f), 0.12f, 0.f, 0.f, false);
-					if (f % 3 == 0 && PetalCarp)
-						SpawnMeshAuto(Owner, Parts, PetalCarp, FP, GY, Rng.FRandRange(0.f, 360.f), 0.35f, 0.02f, 0.f, 0.f, false);
+					// Removed PetalCarp (inflated thin mesh 17x into flat neon yellow sheet across tee!)
 				}
 			}
 			for (int32 t = 0; t < 4; ++t)
@@ -724,7 +723,7 @@ namespace
 					const float GY = GroundMin(Hole, AP, 4.f);
 					const float Yaw = CourseYaw + s * 22.f;
 					SpawnMeshAuto(Owner, Parts, PergolaPst, AP, GY, Yaw, 9.5f, 0.35f);
-					SpawnMeshAuto(Owner, Parts, PergolaTop, AP, GY, Yaw, 9.5f, 0.35f);
+					// Removed PergolaTop (thin crosswood beam inflated 30x into brown cardboard slabs!)
 					SpawnMeshAuto(Owner, Parts, PergolaFol, AP, GY, Yaw, 10.2f, 0.35f);
 				}
 			}
