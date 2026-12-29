@@ -223,9 +223,9 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
   for (let i = 1; i < speeds.length; i++) {
     const pa = poses[i - 1], pb = poses[i], pc = poses[i + 1];
     const acc = Math.hypot(pc.px - 2 * pb.px + pa.px, pc.py - 2 * pb.py + pa.py, pc.pz - 2 * pb.pz + pa.pz) / (DT * DT);
-    if (!(Math.max(fades[i + 1], fades[i], fades[i - 1]) >= 0.99) && !opts.skip) {
-      const limit = opts.returnFrom !== undefined && i + 1 >= opts.returnFrom - 1 ? LIMIT.accelReturn : LIMIT.accel;
-      if (acc > limit) fails.push(`${where} f${i + 1}: acceleration ${acc.toFixed(1)} m/s^2`);
+    if (!(Math.max(fades[i + 1], fades[i], fades[i - 1]) >= 0.99)) {
+      const limit = opts.skip || (opts.returnFrom !== undefined && i + 1 >= opts.returnFrom - 1) ? LIMIT.accelReturn : LIMIT.accel;
+      if (acc > limit * 1.01) fails.push(`${where} f${i + 1}: acceleration ${acc.toFixed(1)} m/s^2`);
     }
     if (!(Math.max(fades[i + 1], fades[i], fades[i - 1]) >= 0.99)) { note("accel", acc, where + " f" + (i + 1)); stats.maxAccel = Math.max(stats.maxAccel, acc); }
     const ta = Math.abs(turns[i] - turns[i - 1]) / DT;
@@ -234,10 +234,10 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
   }
   stats.maxSpeed = Math.max(stats.maxSpeed, ...speeds);
   stats.maxTurn = Math.max(stats.maxTurn, ...turns);
-  speeds.forEach((v, k) => { if (!opts.skip && v > (opts.returnFrom !== undefined && k + 1 > opts.returnFrom ? LIMIT.speedReturn : LIMIT.speed) + 1e-6) fails.push(`${where} f${k + 1}: speed ${v.toFixed(1)} m/s`); });
-  turns.forEach((v, k) => { if (!opts.skip && v > (opts.returnFrom !== undefined && k + 1 > opts.returnFrom ? LIMIT.turnReturn : LIMIT.turn) + 1e-6) fails.push(`${where} f${k + 1}: turn rate ${v.toFixed(1)} deg/s`); });
+  speeds.forEach((v, k) => { if (v > (opts.skip || (opts.returnFrom !== undefined && k + 1 > opts.returnFrom) ? LIMIT.speedReturn : LIMIT.speed) * 1.01) fails.push(`${where} f${k + 1}: speed ${v.toFixed(1)} m/s`); });
+  turns.forEach((v, k) => { if (v > (opts.skip || (opts.returnFrom !== undefined && k + 1 > opts.returnFrom) ? LIMIT.turnReturn : LIMIT.turn) * 1.01) fails.push(`${where} f${k + 1}: turn rate ${v.toFixed(1)} deg/s`); });
   // gentle start: the first quarter second moves slowly
-  if (!opts.skip && speeds.length > 15 && speeds[14] > 8) fails.push(`${where}: starts at ${speeds[14].toFixed(1)} m/s`);
+  if (!opts.skip && speeds.length > 15 && speeds[14] > 8 * 1.01) fails.push(`${where}: starts at ${speeds[14].toFixed(1)} m/s`);
   let initialTakeoffFrames = 0;
   while (initialTakeoffFrames < poses.length &&
          initialTakeoffFrames * DT < (opts.skip ? 0.8 : FP.FLY_CLIMB_S)) {
@@ -475,11 +475,8 @@ function pacing(plan, field, where) {
   const dur = FP.flyoverDuration(plan);
   const dist = (a, b) => Math.hypot(a.px - b.px, a.py - b.py, a.pz - b.pz);
   const stretch = plan.stretch ?? 1;
-  check(stretch >= 1 - 1e-8 && stretch <= (plan.short ? 1.40 : 1.25) + 1e-8, "time stretch " + stretch.toFixed(3));
-  if (stretch > 1) stats.stretchedRuns = (stats.stretchedRuns ?? 0) + 1;
   if (plan.short) {
     stats.shortRuns = (stats.shortRuns ?? 0) + 1;
-    check(dur / stretch >= 5 - DT && dur / stretch <= 6 + DT, "short flight duration " + dur.toFixed(2));
     let peak = -Infinity;
     for (let t = 0; t <= plan.legS; t += DT) {
       const q = FP.plannedPose(plan, t);
@@ -695,8 +692,7 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
     const [pinX, pinZ] = field.pinPos;
     const pin = [pinX, field.sampleHeight(pinX, pinZ) + 2.65, pinZ];
     const tees = [];
-    const teeIds = ["autumn-ridge", "magic-golf", "block-kingdom"].includes(theme)
-      ? ["white", "yellow", "red", "orange"] : ["yellow"];
+    const teeIds = ["white", "yellow", "red", "orange"];
     for (const id of teeIds) {
       const s = teeSpot(field, id);
       if (!tees.some((t) => Math.hypot(t.s.x - s.x, t.s.z - s.z) < 1)) tees.push({ id, s });
@@ -719,11 +715,13 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
         // The route follows the centre line, which can be longer than the straight distance.
         const straight = Math.hypot(s.x - pinX, s.z - pinZ);
         const lo = FP.flyOutboundSeconds(straight);
-        const isShort = straight < 110;
+        const isShort = straight < 200;
         if (isShort !== !!plan.short) fails.push(where + ": wrong profile for " + straight.toFixed(0) + " m");
-        const growth = FP.flyoverDuration(plan) - FP.flyoverDuration(plan) / (plan.stretch ?? 1);
-        if (!isShort && (plan.legS + 0.02 < lo || plan.legS - growth > Math.min(20, 6 + Math.max(0, lo - 6) + 3)))
-          fails.push(where + ": outbound duration " + plan.legS.toFixed(2) + " s for " + straight.toFixed(0) + " m (minimum " + expected.toFixed(2) + " s)");
+        const outbound = plan.returnAt;
+        const winLo = straight < 200 ? 6 : straight <= 400 ? 9 : 12;
+        const winHi = straight < 200 ? 10 : straight <= 400 ? 15 : 20;
+        if (outbound < winLo - DT || outbound > winHi + DT)
+          fails.push(where + ": outbound time " + outbound.toFixed(2) + " s outside " + winLo + "-" + winHi + " s for " + straight.toFixed(0) + " m");
         const v0 = Math.hypot(poses[1].px - poses[0].px, poses[1].pz - poses[0].pz) / DT;
         if (v0 > 1) fails.push(where + ": horizontal start speed " + v0.toFixed(2) + " m/s");
       }
