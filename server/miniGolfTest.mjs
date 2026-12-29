@@ -160,4 +160,62 @@ for (const h of HOLES) assert.deepEqual(P.tryShot(h, 0, 0, 0.07, 6.3, 1.3), P.tr
   assert.equal(R.coinsFor(7, 2, false), 0);
 }
 
+// 8. The Sunshine nine: sound, contained, the moving parts keep time, and every hole can be finished
+{
+  const { SUNSHINE_HOLES, SUNSHINE_LOOKS } = await import("../src/modes/arena/minigolf/sunshine.ts");
+  assert.equal(SUNSHINE_HOLES.length, 9);
+  assert.equal(new Set([...HOLES, ...SUNSHINE_HOLES].map((h) => h.id)).size, 18);
+  for (const h of SUNSHINE_HOLES) {
+    const look = SUNSHINE_LOOKS[h.id];
+    assert.equal(look.islands.length, h.islands.length, h.id + ": every island has a look");
+    assert.equal(look.bumpers.length, h.bumpers.length, h.id + ": every bumper has a look");
+    assert.ok(P.insideAny(h.outlines, 0, 0) && P.insideAny(h.outlines, ...h.cup), h.id + ": tee and cup on the felt");
+    assert.deepEqual([...h.route.at(-1)], [...h.cup], h.id + ": the way ends at the cup");
+    assert.ok(h.name.every(Boolean) && h.tip.every(Boolean));
+    assert.equal(h.movers(1).length, h.movers(5).length, h.id + ": as many moving parts at any time");
+    for (let a = -0.4; a <= 0.401; a += 0.08) {
+      for (let v = 1; v <= P.MAX_SPEED; v += 0.7) {
+        for (const now of [0, 3.3]) {
+          const o = P.tryShot(h, 0, 0, a, v, now);
+          assert.ok(Number.isFinite(o.x) && Number.isFinite(o.z), h.id + ": a real place");
+          assert.ok(P.insideAny(h.outlines, o.x, o.z), `${h.id}: inside the borders (${a.toFixed(2)}, ${v})`);
+          assert.ok(o.t < 20, `${h.id}: over in time (${o.t.toFixed(1)} s)`);
+        }
+      }
+    }
+    assert.deepEqual(P.tryShot(h, 0, 0, 0.07, 6.3, 1.3), P.tryShot(h, 0, 0, 0.07, 6.3, 1.3));
+    let done = false;
+    for (let n = 0; n < 8 && !done; n++) {
+      let [x, z, t] = [0, 0, n * 1.3];
+      for (let s = 0; s < R.MAX_STROKES && !done; s++) {
+        const line = P.goodLine(h, x, z, t, P.KIDS_CUP);
+        const speed = Math.min(P.MAX_SPEED, Math.sqrt(2.1 * (P.nextTarget(h, x, z).left + 2)) * (0.85 + 0.05 * ((n + s) % 7)));
+        const shot = P.helped(h, x, z, line, speed, t, P.KIDS_CUP, { turn: 0.32, pace: 0.5 });
+        const o = P.tryShot(h, x, z, shot.heading, shot.speed, t, P.KIDS_CUP);
+        t += o.t + 2;
+        done = o.state === "hole";
+        if (o.state === "rest") [x, z] = [o.x, o.z];
+      }
+    }
+    assert.ok(done, h.id + ": can be finished");
+  }
+  const mill = SUNSHINE_HOLES.find((h) => h.id === "sun-cinnamon-mill");
+  const blocked = (t) => mill.movers(t).some((b) => b.ax < 90 && Math.min(b.ax, b.bx) - b.r <= 0 && Math.max(b.ax, b.bx) + b.r >= 0);
+  assert.ok(mill.movers(1).some((b) => b.ax < 90), "the sails close the mill at first");
+  assert.ok(blocked(1.25), "a sail hangs straight across the middle");
+  for (const t of [2.6, 3, 4, 6.9]) assert.ok(mill.movers(t).every((b) => b.ax >= 90), "the sails leave the opening clear");
+  let hits = 0;
+  let passes = 0;
+  for (const t of [0.9, 3.5]) {
+    const o = P.tryShot(mill, 0, -5.3, 0, 4.2, t);
+    if (t < 2) { if (o.z > -6) hits++; }
+    else if (o.z < -6.2) passes++;
+  }
+  assert.equal(hits, 1, "closed sails stop the ball");
+  assert.equal(passes, 1, "open sails let the ball through");
+  const canal = SUNSHINE_HOLES.find((h) => h.id === "sun-otter-canal");
+  assert.ok(Math.abs(canal.movers(4)[0].ax - canal.movers(0)[0].ax - 1.4) < 1e-9, "the ferry crosses");
+}
+
+
 console.log("miniGolfTest: ok");
