@@ -156,7 +156,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   travelToStage = -1;
   travelTimer = 0;
   travelDuration = 0;
-  private region1BannerTimer = 0;
+  region1BannerTimer = 0;
+  camOverride: { pos: [number, number, number]; look: [number, number, number] } | null = null;
 
   // Camera tracking
   private camPos = new THREE.Vector3(0, 5.2, 11.5);
@@ -345,6 +346,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     });
     this.mountHud();
     this.storyQuestHud.mount();
+    if (typeof window !== "undefined" && this.trilogyMode === "story") (window as unknown as Record<string, unknown>).__bkStory = this;
     this.loadStage(this.stageIndex);
     this.ctx.showStats(null);
   }
@@ -355,6 +357,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.autoAdvanceTimer = -1;
     this.unmountHud();
     this.storyQuestHud.unmount();
+    if (typeof window !== "undefined" && (window as unknown as Record<string, unknown>).__bkStory === this) delete (window as unknown as Record<string, unknown>).__bkStory;
     this.ctx.showStats(null);
   }
 
@@ -1000,6 +1003,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const targetPos = new THREE.Vector3();
     const targetLook = new THREE.Vector3();
 
+    if (this.camOverride) {
+      this.camPos.set(this.camOverride.pos[0], this.camOverride.pos[1], this.camOverride.pos[2]);
+      this.camLook.set(this.camOverride.look[0], this.camOverride.look[1], this.camOverride.look[2]);
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(this.camLook);
+      return;
+    }
     if (this.epicCamActive && this.spec.epicCamPos && this.spec.epicCamLook) {
       this.epicCamBlend = Math.min(1, this.epicCamBlend + dt * 1.4);
       targetPos.set(this.spec.epicCamPos[0], this.spec.epicCamPos[1], this.spec.epicCamPos[2]);

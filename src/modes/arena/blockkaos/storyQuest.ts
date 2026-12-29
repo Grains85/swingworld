@@ -425,8 +425,8 @@ const TRAVEL_CURVE_0_TO_1 = new THREE.CatmullRomCurve3(
   [
     new THREE.Vector3(0, 8.5, 12.5),
     new THREE.Vector3(3, 9.5, -22),
-    new THREE.Vector3(4, 11.5, -43),
-    new THREE.Vector3(8, 12.0, -59),
+    new THREE.Vector3(4, 18.5, -43),
+    new THREE.Vector3(8, 17.5, -59),
     new THREE.Vector3(-4, 13.0, -74),
     new THREE.Vector3(-17, 13.5, -86),
     new THREE.Vector3(-24, 13.45, -92.5),
