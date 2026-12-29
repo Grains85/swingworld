@@ -548,6 +548,14 @@ export function sampleRegion1CameraTravel(fromStage: number, toStage: number, ra
   // Look at the next landmark the whole trip so it stays in the frame centre.
   let look = destLook.clone();
   void ahead;
+  if (fromStage === 0 && toStage === 1) {
+    // The bridge lies far left of the gate, so looking straight at it while approaching the gate
+    // swings the view left and the gate's left jamb fills the left of the picture (camera z ~ -30).
+    // Look through the gate opening until the camera is past it, then turn to the bridge.
+    const gateLook = new THREE.Vector3(4, 9.0, -60);
+    const w = p.z > -48 ? 1 : p.z < -60 ? 0 : (p.z + 60) / 12;
+    look.lerp(gateLook, w);
+  }
   if (fromStage === 1 && toStage === 2 && u > 0.22 && u < 0.58) {
     const wWeight = Math.sin(((u - 0.22) / 0.36) * Math.PI) * 0.45;
     look.lerp(new THREE.Vector3(-48, 16, -153), wWeight);
