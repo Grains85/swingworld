@@ -107,6 +107,10 @@ class KidsPlayHud {
   private ringHiddenUntil = 0;
   private lastResultAt = -1e9;
   private lastOutcome = "";
+  private readonly connection = document.createElement("div");
+  private monitorWasConnected = false;
+  private defaultBdIcon = "";
+  private readonly ballDataIcon = '<svg viewBox="0 0 64 64" width="64%" height="64%" aria-hidden="true"><rect x="12" y="8" width="40" height="48" rx="7" fill="#fff" stroke="#10213d" stroke-width="3"/><path d="M21 21h22M21 31h22M21 41h12" stroke="#0865ce" stroke-width="5" stroke-linecap="round"/></svg>';
   private burstLog: { outcome: string; reward: boolean; word: string }[] = [];
 
   constructor() {
@@ -120,6 +124,12 @@ class KidsPlayHud {
       '<div class="kph-ring"></div>' +
       '<div class="kph-fx"></div>' +
       '<button type="button" class="kph-bd" title="Slagdata" aria-label="Slagdata"><svg viewBox="0 0 64 64" width="60%" height="60%"><rect x="8" y="34" width="12" height="22" rx="3" fill="#fff"/><rect x="26" y="20" width="12" height="36" rx="3" fill="#ffd83d"/><rect x="44" y="8" width="12" height="48" rx="3" fill="#fff"/></svg></button>';
+    this.connection.className = "kph-connection";
+    this.connection.title = "Launch Monitor frånkopplad";
+    this.connection.setAttribute("aria-label", "Launch Monitor frånkopplad");
+    this.connection.style.display = "none";
+    this.connection.innerHTML = '<svg viewBox="0 0 64 64" width="68%" height="68%" aria-hidden="true"><path d="M10 27a32 32 0 0 1 44 0M19 37a19 19 0 0 1 26 0M28 46a6 6 0 0 1 8 0" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M13 12l39 41" stroke="#fff" stroke-width="6" stroke-linecap="round"/></svg>';
+    this.root.appendChild(this.connection);
     document.body.appendChild(this.root);
     this.goalIcon = this.root.querySelector(".kph-goal-ico")!;
     this.goalText = this.root.querySelector(".kph-goal-txt")!;
@@ -170,7 +180,7 @@ class KidsPlayHud {
     const W = window.innerWidth, H = window.innerHeight;
     let sx = Math.max(80, Math.min(W - 80, ix ?? W * 0.5));
     let sy = Math.max(160, Math.min(H - 80, iy ?? H * 0.55));
-    if (this.mode === "garden-adventure" && good) { sx = W * 0.35; sy = H * 0.48; }
+    if (this.mode === "garden-adventure" && good) { sx = W * 0.40; sy = H * 0.38; }
     const burst = document.createElement("div");
     burst.className = "kph-burst" + (good ? "" : " near");
     burst.style.left = sx + "px";
@@ -185,35 +195,35 @@ class KidsPlayHud {
     if (good && garden) {
       // same celebration component as Robotfältet: confetti, a glow behind the reward, one big reward and TRÄFF!
       let conf = "";
-      const cols = ["#FF528F", "#FFD324", "#21D9D1"];
-      for (let i = 0; i < 36; i++) {
-        // fixed screen positions in the outer side strips keep the central figures clear
-        const left = i % 2 === 0;
-        const u = ((i * 17) % 36) / 35;
-        const fx = left ? 0.025 + u * 0.30 : 0.975 - u * 0.17;
-        const fy = 0.15 + (((i * 11) % 36) / 35) * 0.80;
-        const absX = fx * W, absY = fy * H;
-        const size = 1.5 + (i % 4) * 0.5;
-        conf += '<b style="left:' + (absX - sx).toFixed(2) + 'px;top:' + (absY - sy).toFixed(2) + 'px;width:' + (size * 0.65).toFixed(2) + 'vh;height:' + size.toFixed(2) + 'vh;background:' + cols[i % cols.length] + ';transform:rotate(' + (i * 47) + 'deg)"></b>';
-      }
+      const cols = ["#FF528F", "#FFD324", "#21D9D1", "#FFFFFF", "#FF8A3D", "#9B6BFF"];
+      // 24 large pieces within the central 65 %, kept off the faces and the reward text
+      const spots: [number, number][] = [
+        [0.25, 0.18], [0.30, 0.14], [0.37, 0.17], [0.44, 0.13], [0.49, 0.17], [0.61, 0.14],
+        [0.67, 0.18], [0.70, 0.26], [0.77, 0.22], [0.75, 0.34], [0.79, 0.42], [0.70, 0.43],
+        [0.74, 0.51], [0.66, 0.55], [0.71, 0.61], [0.60, 0.73], [0.39, 0.73], [0.29, 0.64],
+        [0.23, 0.55], [0.31, 0.52], [0.21, 0.43], [0.28, 0.36], [0.22, 0.28], [0.48, 0.59],
+      ];
+      spots.forEach(([fx, fy], i) => {
+        const size = 2 + (i % 4) * 0.5;
+        conf += '<b style="left:' + (fx * W - sx - size * H / 300).toFixed(2) + 'px;top:' + (fy * H - sy - size * H / 200).toFixed(2) +
+          'px;width:' + (size * 0.66).toFixed(2) + 'vh;height:' + size.toFixed(2) + 'vh;background:' + cols[i % cols.length] +
+          ';transform:rotate(' + ((i * 47) % 120 - 60) + 'deg)"></b>';
+      });
       const pts: string[] = [];
       for (let k = 0; k < 10; k++) {
         const r = k % 2 === 0 ? 46 : 22.5;
         const a = -Math.PI / 2 + k * Math.PI / 5;
         pts.push((50 + Math.cos(a) * r).toFixed(2) + "," + (53 + Math.sin(a) * r).toFixed(2));
       }
-      const star = '<svg viewBox="0 0 100 98" width="100%" height="100%" aria-hidden="true"><defs><radialGradient id="kphGardenStar" cx="35%" cy="28%" r="75%"><stop offset="0" stop-color="#FFF4A1"/><stop offset=".48" stop-color="#FFC928"/><stop offset="1" stop-color="#FF931E"/></radialGradient></defs>' +
-        '<polygon points="' + pts.join(" ") + '" fill="url(#kphGardenStar)" stroke="#173052" stroke-width="4.3" stroke-linejoin="round"/>' +
-        '<ellipse cx="42" cy="49" rx="3.2" ry="4.3" fill="#173052"/><ellipse cx="58" cy="49" rx="3.2" ry="4.3" fill="#173052"/>' +
+      // the visible star, including its 1 % H cream outline, fills a square view and measures 27 % H
+      const star = '<svg viewBox="0 -1 100 100" width="100%" height="100%" aria-hidden="true">' +
+        '<polygon points="' + pts.join(" ") + '" fill="#FFD52B" stroke="#FFF6D8" stroke-width="7.4" stroke-linejoin="round"/>' +
+        '<ellipse cx="42" cy="49" rx="3.2" ry="4.3" fill="#202044"/><ellipse cx="58" cy="49" rx="3.2" ry="4.3" fill="#202044"/>' +
         '<circle cx="43" cy="47.6" r="1.1" fill="#fff"/><circle cx="59" cy="47.6" r="1.1" fill="#fff"/>' +
         '<ellipse cx="35.5" cy="56" rx="3.6" ry="2.2" fill="#FF8290"/><ellipse cx="64.5" cy="56" rx="3.6" ry="2.2" fill="#FF8290"/>' +
-        '<path d="M42 56 Q50 68 58 56 Z" fill="#173052" stroke="#173052" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+        '<path d="M42 56 Q50 68 58 56 Z" fill="#202044" stroke="#202044" stroke-width="1.8" stroke-linejoin="round"/></svg>';
       ico = '<div class="kph-confetti garden">' + conf + '</div><div class="kph-star3d">' + star + '</div>';
       for (const old of Array.from(this.root.querySelectorAll(".kph-dim"))) old.remove();
-      const dim = document.createElement("div");
-      dim.className = "kph-dim garden";
-      this.root.insertBefore(dim, this.root.firstChild);
-      window.setTimeout(() => dim.remove(), 1050);
     }
     if (good && robots) {
       let conf = "";
@@ -243,6 +253,12 @@ class KidsPlayHud {
       this.root.insertBefore(dim, this.root.firstChild);
       window.setTimeout(() => dim.remove(), 2000);
     }
+    if (garden && good) for (const old of Array.from(this.fx.querySelectorAll(".kph-burst.garden"))) old.remove();
+    // confetti is positioned independently of the star
+    if (garden && good) {
+      const confEl = burst.querySelector(".kph-confetti.garden");
+      if (confEl) burst.appendChild(confEl);
+    }
     this.fx.appendChild(burst);
     window.setTimeout(() => burst.remove(), 1900);
 
@@ -269,6 +285,13 @@ class KidsPlayHud {
       }
       // the earned slot lights up straight away, inside the celebration
       this.renderProgress(); this.progEl.classList.remove("pop"); void this.progEl.offsetWidth; this.progEl.classList.add("pop");
+      if (garden) {
+        const earned = this.progEl.children[this.filled - 1] as HTMLElement | undefined;
+        if (earned) {
+          earned.classList.add("earned");
+          window.setTimeout(() => earned.classList.remove("earned"), 1900);
+        }
+      }
     }
   }
 
@@ -302,7 +325,9 @@ class KidsPlayHud {
     if (mode !== this.mode) {
       this.mode = mode;
       this.filled = 0;
-      this.goalIcon.innerHTML = svg(this.spec().icon);
+      this.goalIcon.innerHTML = mode === "garden-adventure"
+        ? '<span class="kph-pic-part">' + svg("ball") + '</span><svg class="kph-pic-arrow" viewBox="0 0 40 40" aria-hidden="true"><path d="M5 20h25M20 9l12 11-12 11" fill="none" stroke="#202044" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="kph-pic-part">' + svg("zombie") + "</span>"
+        : svg(this.spec().icon);
       this.renderProgress();
       const ring = this.spec().ring;
       const tgt = ring ? kidsTargetNow() : null;
@@ -327,6 +352,18 @@ class KidsPlayHud {
     const stats = document.querySelector("[data-shot-stats]");
     if (stats && !stats.classList.contains("hidden") && stats.children.length) this.bdBtn.classList.add("has");
     if (this.mode === "mini-golf") this.syncMiniGolfSwitch();
+    // Ball Data stays available; the separate signal icon appears only when the launch monitor connection is lost
+    const state = document.querySelector<HTMLElement>(".sim-status-btn")?.dataset.state ?? "";
+    if (state === "connected") this.monitorWasConnected = true;
+    const lost = state === "offline" || (this.monitorWasConnected && state !== "" && state !== "connected");
+    this.connection.style.display = lost ? "inline-flex" : "none";
+    const bd = this.bdBtn;
+    const gardenIcon = this.mode === "garden-adventure";
+    if (bd.dataset.garden !== String(gardenIcon)) {
+      bd.dataset.garden = String(gardenIcon);
+      if (!this.defaultBdIcon) this.defaultBdIcon = bd.innerHTML;
+      bd.innerHTML = gardenIcon ? this.ballDataIcon : this.defaultBdIcon;
+    }
   }
 
   private buildMiniGolfSwitch(): void {

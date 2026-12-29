@@ -1344,3 +1344,59 @@ body[data-mode="garden-adventure"] #kph .kph-ring { display: none !important; an
 #kph .kph-burst.clean.garden .kph-burst-ico > svg { width: 24vh; height: 24vh; }
 #kph .kph-burst.clean.garden .kph-burst-word { top: 8vh; left: 0; font-size: 6.5vh; line-height: 7vh; padding: .6vh 2.4vh; }
 #kph .kph-burst.clean.garden .kph-rays::before { left: -18vh; top: -24vh; width: 36vh; height: 36vh; }
+
+/* R16g Garden: composed celebration, larger readable aim target, compact HUD */
+#kph .kph-dim.garden { display: none !important; }
+#kph .kph-burst.clean.garden { isolation: isolate; }
+#kph .kph-burst.clean.garden .kph-rays { display: none; }
+#kph .kph-burst.clean.garden .kph-burst-ico { left: -13.5vh; top: -13.5vh; width: 27vh; height: 27vh; z-index: 2; animation: kphG16 1.9s ease-out forwards; filter: none; }
+#kph .kph-burst.clean.garden .kph-burst-ico > svg { width: 27vh; height: 27vh; }
+#kph .kph-burst.clean.garden .kph-star3d { filter: drop-shadow(0 .5vh .6vh rgba(80,55,10,.22)); }
+#kph .kph-burst.clean.garden .kph-confetti.garden { position: absolute; left: 0 !important; top: 0 !important; z-index: 1; animation: kphG16 1.9s ease-out forwards; }
+#kph .kph-burst.clean.garden .kph-confetti.garden b { border: .22vh solid rgba(255,255,255,.85); box-shadow: 0 .25vh .3vh rgba(32,32,68,.18); box-sizing: border-box; border-radius: .55vh; }
+#kph .kph-burst.clean.garden .kph-burst-word {
+  left: 10vw; top: 29vh; width: auto; margin: 0; padding: 0; font-size: 8vh; line-height: 8vh;
+  color: #fff; background: none; border: 0; box-shadow: none; z-index: 3;
+  -webkit-text-stroke: 1.15vh #202044; paint-order: stroke fill; text-shadow: 0 .65vh 0 #202044;
+  transform: translate(-50%,-50%); animation: kphG16Word 1.9s ease-out forwards;
+}
+@keyframes kphG16 { 0% { opacity: 0; transform: scale(.65); } 12%, 86% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
+@keyframes kphG16Word { 0% { opacity: 0; transform: translate(-50%,-50%) scale(.65); } 12%, 86% { opacity: 1; transform: translate(-50%,-50%) scale(1); } 100% { opacity: 0; transform: translate(-50%,-50%) scale(1); } }
+#kph .kph-confetti.garden { transform-origin: 0 0; }
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-slot.on {
+  background: #FFD438; box-shadow: inset 0 0 0 .35vh #fff, 0 0 .8vh rgba(255,212,56,.65);
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-slot.earned {
+  position: relative; z-index: 5; animation: kphG16Earned 1.9s ease-out forwards;
+}
+@keyframes kphG16Earned {
+  0%, 12% { width: 7vh; height: 7vh; transform: scale(1); background: #FFD438; }
+  65% { width: 7vh; height: 7vh; transform: scale(1); background: #FFD438; }
+  100% { width: 62px; height: 62px; transform: scale(1); background: #FFD438; }
+}
+
+body[data-profile="kids"][data-mode-kind="minigame"][data-mode="garden-adventure"] .topbar > button[data-back] {
+  box-sizing: border-box !important; height: 6vh !important; min-width: 16vh !important;
+  padding: 0 2.3vh !important; border-width: .45vh !important; font-size: 2.8vh !important;
+  top: 3.2vh !important; box-shadow: 0 .5vh 0 var(--kids-blue-deep), var(--kids-shadow) !important;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal {
+  box-sizing: border-box; height: 7.5vh; min-width: 0; top: 2.4vh; padding: 0 2.8vh 0 1.4vh;
+  gap: 1.5vh; border-width: .55vh; box-shadow: 0 .55vh 0 var(--kids-sun-deep), var(--kids-shadow);
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal-ico {
+  width: 15.2vh; height: 5.8vh; flex: 0 0 15.2vh; align-items: center; justify-content: center; gap: .35vh;
+}
+#kph .kph-pic-part { display: inline-flex; width: 5.6vh; height: 5.6vh; flex: 0 0 5.6vh; }
+#kph .kph-pic-arrow { width: 3.2vh; height: 3.2vh; flex: 0 0 3.2vh; }
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal-txt { font-size: 3vh; line-height: 1; padding: 0; }
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-bd {
+  box-sizing: border-box; left: calc(36px + 17.3vh); top: 3.2vh; width: 6vh; height: 6vh; border-width: .35vh;
+}
+#kph .kph-connection {
+  position: fixed; left: calc(36px + 24.5vh); top: 3.2vh; box-sizing: border-box;
+  width: 5.5vh; height: 5.5vh; align-items: center; justify-content: center;
+  border-radius: 50%; background: #e5483f; border: .35vh solid #fff; box-shadow: 0 .3vh .6vh rgba(32,32,68,.25);
+}
+body[data-profile="kids"]:not([data-mode="garden-adventure"]) #kph .kph-connection { left: 380px; }
+body[data-profile="adult"] #kph .kph-connection { display: none !important; }

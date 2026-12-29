@@ -11,6 +11,7 @@ export function buildKidsFriendlyZombie(): KidsFriendlyZombie {
   const mat = (color: number, rough = 0.6) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0 });
   const flat = (color: number) => new THREE.MeshBasicMaterial({ color, toneMapped: false });
   const skin = mat(0x83df98, 0.55);
+  skin.emissive.set(0x173d20);
   // slight warm rim separates the green head and arms from the green garden
   skin.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
@@ -71,9 +72,9 @@ export function buildKidsFriendlyZombie(): KidsFriendlyZombie {
     mesh.position.z = z;
     return mesh;
   };
-  bull.add(ring(1.0, 0x17304d, 0), ring(0.88, 0xffd83d, 0.004), ring(0.62, 0xfff4c2, 0.008), ring(0.36, 0xffd83d, 0.012), ring(0.15, 0x17304d, 0.016));
-  bull.position.set(0, 1.42, 0.405);
-  bull.scale.setScalar(0.5);
+  bull.add(ring(1.0, 0x25204b, 0), ring(0.90, 0xffda27, 0.004), ring(0.72, 0xfff9dd, 0.008), ring(0.55, 0xffda27, 0.012), ring(0.32, 0xfff9dd, 0.016), ring(0.12, 0xffda27, 0.020));
+  bull.position.set(0, 1.42, 0.425);
+  bull.scale.setScalar(0.667);
   g.add(bull);
 
   // bigger round head (about 35 % larger than the sculpted one), hair tuft, ears
