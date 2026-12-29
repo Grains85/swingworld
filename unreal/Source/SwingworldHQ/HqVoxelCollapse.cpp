@@ -152,65 +152,6 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 		for (const FHqCollapseCube& C : Cubes) if (!C.bKeep) MaxRel = FMath::Max(MaxRel, C.Release);
 		if (MaxRel > 1.3f) for (FHqCollapseCube& C : Cubes) if (!C.bKeep) C.Release *= 1.3f / MaxRel;
 	}
-	if (Keep.Num() > 0) {
-	// l01p roof slabs (L01 cabin): connected groups stay rigid until they hit the rubble, then split.
-	// porch 0.35 s, front gable 0.6 s, main roof halves 0.8 / 1.2 s, tower roof last at 1.4 s.
-	{
-		TArray<int32> GroupOf; GroupOf.Init(-1, Cubes.Num());
-		for (int32 I = 0; I < Cubes.Num(); I++)
-		{
-			const FHqCollapseCube& C = Cubes[I];
-			if (C.bKeep || C.bBurst) continue;
-			const float X = C.Start.X, Y = C.Start.Y, Z = C.Start.Z;
-			int32 G = -1;
-			if (X < -9.8f && X > -16.5f && Y > 15.0f && Z < -57.0f) G = 4;                                   // tower roof
-			else if (Z > -54.3f && Y > 3.4f && Y < 7.4f) G = 0;                                              // porch roof
-			else if (Y > 9.6f && Z > -57.3f && FMath::Abs(X) < 6.6f) G = 1;                                  // front gable
-			else if (Y > 9.6f && Z <= -57.3f && Z > -66.6f && X > -9.8f && (C.Mat == 71 || C.Mat == 72 || C.Mat == 69)) G = (X < 0.f) ? 2 : 3; // main roof halves
-			GroupOf[I] = G;
-		}
-		const float Rel[5] = { 0.35f, 0.6f, 0.8f, 1.2f, 1.4f };
-		int32 Count[5] = { 0, 0, 0, 0, 0 };
-		for (int32 G = 0; G < 5; G++)
-		{
-			// split the group into connected slabs ~4 m wide along X (porch/gable/main) 
-			TArray<int32> Mem;
-			for (int32 I = 0; I < Cubes.Num(); I++) if (GroupOf[I] == G) Mem.Add(I);
-			if (Mem.Num() == 0) continue;
-			float MinX = 1e9f, MaxX = -1e9f;
-			for (int32 I : Mem) { MinX = FMath::Min(MinX, Cubes[I].Start.X); MaxX = FMath::Max(MaxX, Cubes[I].Start.X); }
-			const int32 NS = FMath::Max(1, FMath::RoundToInt((MaxX - MinX) / 4.0f));
-			for (int32 K = 0; K < NS; K++)
-			{
-				FHqRoofSlab S;
-				S.Group = G;
-				S.Release = Rel[G] + 0.03f * K;
-				S.AngVel = Rng.FRandRange(45.f, 110.f) * ((K % 2) ? -1.f : 1.f) * 0.6f;
-				FVector Sum = FVector::ZeroVector;
-				for (int32 I : Mem)
-				{
-					const int32 B = FMath::Clamp(FMath::FloorToInt((Cubes[I].Start.X - MinX) / FMath::Max(0.01f, MaxX - MinX) * NS), 0, NS - 1);
-					if (B != K) continue;
-					S.Members.Add(I);
-					Sum += Cubes[I].Start;
-				}
-				if (S.Members.Num() == 0) continue;
-				S.Pivot = Sum / S.Members.Num();
-				S.Vel = FVector(Rng.FRandRange(-0.4f, 0.4f), Rng.FRandRange(-0.2f, 0.4f), Rng.FRandRange(0.2f, 0.8f));
-				const int32 SI = Slabs.Add(S);
-				for (int32 I : S.Members)
-				{
-					Cubes[I].Slab = SI;
-					Cubes[I].Local = Cubes[I].Start - S.Pivot;
-					Cubes[I].Release = S.Release;
-				}
-				Count[G]++;
-			}
-		}
-		UE_LOG(LogTemp, Display, TEXT("VOXEL_SLABS: porch=%d gable=%d mainL=%d mainR=%d tower=%d"), Count[0], Count[1], Count[2], Count[3], Count[4]);
-	}
-
-	}
 	// Height grid, 1 m cells.
 	const float GX0 = -40.f, GZ0 = -90.f;
 	const int32 GW = 80, GH = 70;
@@ -377,6 +318,207 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 		for (const FHqCollapseCube& C : Cubes) { if (C.bKeep) continue; const float Top = C.RestPos.Y + C.Size.Y * 0.5f; if (Top > HiTop) { HiTop = Top; HiP = C.RestPos; HiMat = C.Mat; } }
 		UE_LOG(LogTemp, Display, TEXT("VOXEL_COLUMN_REST: highestNonKeptTop=%.2f abovePlinth=%.2f at=(%.1f,%.1f,%.1f) mat=%d plinth=%.2f"), HiTop, HiTop - PlinthTop, HiP.X, HiP.Y, HiP.Z, HiMat, PlinthTop);
 	}
+
+	// ===== closed-form explosion timeline (L01) =====
+	if (Keep.Num() > 0)
+	{
+		const float GX0b = -40.f, GZ0b = -90.f;
+		const int32 GWb = 80, GHb = 70;
+		// 26 m x 6 m cannot hold ~3300 m3 of cubes (capacity ~1200 m3) and became a flat-topped wall.
+		// Wider footprint with the same 27-29 deg slopes lets the edges fall to the ground.
+		const float CX = -1.5f, CZ = -57.5f, RX = 24.f, RZ = 18.f;
+		auto Shape = [&](float X, float Z) -> float
+		{
+			const float P1 = FMath::Sqrt(FMath::Square(X + 5.5f) + FMath::Square(Z + 57.5f));
+			const float P2 = FMath::Sqrt(FMath::Square(X - 3.5f) + FMath::Square(Z + 59.0f));
+			const float H1 = 6.2f - P1 * FMath::Tan(FMath::DegreesToRadians(29.f));
+			const float H2 = 5.6f - P2 * FMath::Tan(FMath::DegreesToRadians(28.f));
+			const float E = FMath::Square((X - CX) / RX) + FMath::Square((Z - CZ) / RZ);
+			if (E > 2.2f) return -1.f;
+			return FMath::Max3(H1, H2, 0.6f);
+		};
+		struct FCell { int32 K; float X, Z, S; };
+		TArray<FCell> Cells;
+		for (int32 IX = 0; IX < GWb; IX++) for (int32 IZ = 0; IZ < GHb; IZ++)
+		{
+			const float X = GX0b + IX + 0.5f, Z = GZ0b + IZ + 0.5f;
+			const float S = Shape(X, Z);
+			if (S > 0.f) Cells.Add({ IX * GHb + IZ, X, Z, S });
+		}
+		// fresh base: ground, plinth and kept parts only (Grid already holds the old column-fall mound)
+		TArray<float> ColH; ColH.Init(GroundY, GWb * GHb);
+		for (int32 IX = 0; IX < GWb; IX++) for (int32 IZ = 0; IZ < GHb; IZ++)
+		{
+			const float X = GX0b + IX + 0.5f, Z = GZ0b + IZ + 0.5f;
+			if (X >= PlinthFootprint.Min.X && X <= PlinthFootprint.Max.X && Z >= PlinthFootprint.Min.Y && Z <= PlinthFootprint.Max.Y)
+				ColH[IX * GHb + IZ] = FMath::Max(GroundY, PlinthTop);
+		}
+		for (const FHqCollapseCube& C : Cubes)
+		{
+			if (!C.bKeep || C.Start.Y - C.Size.Y * 0.5f <= PlinthTop + 0.05f) continue;
+			const int32 IX = FMath::Clamp(FMath::FloorToInt(C.Start.X - GX0b), 0, GWb - 1);
+			const int32 IZ = FMath::Clamp(FMath::FloorToInt(C.Start.Z - GZ0b), 0, GHb - 1);
+			ColH[IX * GHb + IZ] = FMath::Max(ColH[IX * GHb + IZ], (float)(C.Start.Y + C.Size.Y * 0.5f));
+		}
+
+		TArray<int32> Moving2;
+		for (int32 I = 0; I < Cubes.Num(); I++) if (!Cubes[I].bKeep) Moving2.Add(I);
+		TArray<int32> Pile, Scatter;
+		for (int32 I : Moving2) { if (Rng.FRand() < 0.08f) Scatter.Add(I); else Pile.Add(I); }
+		TMap<int32, int32> CellOf;
+		for (int32 I = Pile.Num() - 1; I > 0; I--) { const int32 J = Rng.RandRange(0, I); Pile.Swap(I, J); } // mix materials through the depth
+		for (int32 I : Pile)
+		{
+			FHqCollapseCube& C = Cubes[I];
+			int32 Best = -1; float BS = 1e9f;
+			for (int32 J = 0; J < Cells.Num(); J++)
+			{
+				const float Score = ColH[Cells[J].K] - Cells[J].S + Rng.FRand() * 0.15f;
+				if (Score < BS) { BS = Score; Best = J; }
+			}
+			const FCell& Cl = Cells[Best];
+			const float H = ColH[Cl.K];
+			C.RestPos = FVector(Cl.X + Rng.FRandRange(-0.15f, 0.15f), H + C.Size.Y * 0.5f, Cl.Z + Rng.FRandRange(-0.15f, 0.15f));
+			ColH[Cl.K] = H + C.Size.Y;
+			CellOf.Add(I, Cl.K);
+		}
+		for (int32 I : Scatter)
+		{
+			FHqCollapseCube& C = Cubes[I];
+			const float Side = Rng.FRand() < 0.5f ? -1.f : 1.f;
+			const float X = CX + Side * Rng.FRandRange(RX + 2.f, RX + 14.f);
+			const float Z = Rng.FRand() < 0.6f ? Rng.FRandRange(-50.f, -40.f) : Rng.FRandRange(-66.f, -50.f);
+			C.RestPos = FVector(X, GroundY + C.Size.Y * 0.5f, Z);
+		}
+		// surface mix: 35 % red, 30 % stone, 25 % plaster, 10 % timber
+		auto Kind = [](int32 M) -> int32
+		{
+			if (M == 71 || M == 72) return 0;            // red
+			if (M == 3 || M == 4 || M == 5 || M == 38 || M == 33) return 1; // stone
+			if (M == 74) return 2;                       // plaster
+			if (M == 69 || M == 70) return 3;            // timber
+			return 4;
+		};
+		TMap<int32, int32> TopOf;
+		for (int32 I : Pile)
+		{
+			const int32 K = CellOf[I];
+			if (int32* T = TopOf.Find(K)) { if (Cubes[I].RestPos.Y > Cubes[*T].RestPos.Y) *T = I; }
+			else TopOf.Add(K, I);
+		}
+		TArray<int32> Surface;
+		for (const TPair<int32, int32>& P : TopOf) Surface.Add(P.Value);
+		TSet<int32> SurfSet(Surface);
+		TArray<int32> Buried;
+		for (int32 I : Pile) if (!SurfSet.Contains(I)) Buried.Add(I);
+		const float Want[4] = { 0.35f, 0.30f, 0.25f, 0.10f };
+		auto CountKind = [&](int32 K) { int32 N = 0; for (int32 I : Surface) if (Kind(Cubes[I].Mat) == K) N++; return N; };
+		for (int32 K = 0; K < 4; K++)
+		{
+			const int32 Target = FMath::RoundToInt(Want[K] * Surface.Num());
+			int32 Have = CountKind(K);
+			for (int32 I = 0; I < Surface.Num() && Have < Target; I++)
+			{
+				const int32 SI = Surface[I];
+				const int32 SK = Kind(Cubes[SI].Mat);
+				if (SK == K) continue;
+				if (SK < 4 && CountKind(SK) <= FMath::RoundToInt(Want[SK] * Surface.Num())) continue;
+				int32 BJ = -1;
+				for (int32 J = 0; J < Buried.Num(); J++) if (Kind(Cubes[Buried[J]].Mat) == K) { BJ = J; break; }
+				if (BJ < 0) break;
+				const int32 BI = Buried[BJ];
+				Swap(Cubes[SI].RestPos, Cubes[BI].RestPos);
+				Surface[I] = BI;
+				Buried[BJ] = SI;
+				Have++;
+			}
+		}
+		{
+			int32 Cnt[5] = { 0, 0, 0, 0, 0 };
+			for (int32 I : Surface) Cnt[Kind(Cubes[I].Mat)]++;
+			float Peak = 0.f;
+			for (int32 I : Pile) Peak = FMath::Max(Peak, (float)(Cubes[I].RestPos.Y + Cubes[I].Size.Y * 0.5f));
+			UE_LOG(LogTemp, Display, TEXT("VOXEL_PILE: surface=%d red=%d stone=%d plaster=%d timber=%d other=%d peak=%.2f scatter=%d"),
+				Surface.Num(), Cnt[0], Cnt[1], Cnt[2], Cnt[3], Cnt[4], Peak, Scatter.Num());
+		}
+
+		// roles and trajectories
+		const float GG = 18.f;
+		int32 NLaunch = 0, NDrop = 0, NRoof = 0;
+		for (int32 I : Moving2)
+		{
+			FHqCollapseCube& C = Cubes[I];
+			const bool bRoof = C.Start.Y > 9.6f && (C.Mat == 71 || C.Mat == 72 || C.Mat == 74 || C.Mat == 69);
+			const bool bTurretTop = C.Start.X < -9.8f && C.Start.Y > 14.5f;
+			const bool bChimTop = C.Start.X > 7.4f && C.Start.X < 11.4f && C.Start.Y > 0.4f + (24.5f - 0.4f) * 2.f / 3.f;
+			if (bRoof || bTurretTop || bChimTop) { C.Mode = 2; NRoof++; }
+			else if (Rng.FRand() < 0.45f) { C.Mode = 1; NLaunch++; }
+			else { C.Mode = 0; NDrop++; }
+
+			// doorway cubes: sideways first
+			if (FMath::Abs(C.Start.X) < 2.2f && C.Start.Z > -57.5f && C.Start.Y < 6.5f)
+				C.Side = (C.Start.X >= 0.f ? 1.f : -1.f) * Rng.FRandRange(2.2f, 3.2f);
+
+			if (C.Mode == 0)
+			{
+				C.T0 = Rng.FRandRange(0.15f, 0.75f);
+				FVector D = C.RestPos - C.Start; D.Y = 0.f;
+				const float L = FMath::Max(0.01f, (float)D.Size());
+				const float Sp = Rng.FRandRange(1.f, 5.f);
+				C.V0 = FVector(D.X / L * Sp, Rng.FRandRange(0.f, 1.2f), D.Z / L * Sp);
+				C.P0 = C.Start;
+				const float Dy = C.Start.Y - C.RestPos.Y;
+				const float Disc = C.V0.Y * C.V0.Y + 2.f * GG * FMath::Max(0.1f, Dy);
+				C.Flight = (C.V0.Y + FMath::Sqrt(Disc)) / G;
+			}
+			else
+			{
+				const float U = Rng.FRand();
+				const int32 Band = U < 0.65f ? 0 : (U < 0.95f ? 1 : 2);
+				const float WantSp = Band == 0 ? Rng.FRandRange(12.f, 20.f) : (Band == 1 ? Rng.FRandRange(20.f, 30.f) : Rng.FRandRange(30.f, 38.f));
+				C.P0 = C.Start;
+				if (C.Mode == 2)
+				{
+					C.P0.Y += 2.4f;
+					C.T0 = 0.35f;
+					// cluster separation: groups of ~4 neighbouring roof cubes share a direction
+					const int32 H = FMath::FloorToInt(C.Start.X / 2.f) * 73856093 ^ FMath::FloorToInt(C.Start.Z / 2.f) * 19349663 ^ FMath::FloorToInt(C.Start.Y / 2.f) * 83492791;
+					const float A = ((H & 0xffff) / 65535.f) * UE_TWO_PI;
+					C.ClusterOff = FVector(FMath::Cos(A), 0.3f, FMath::Sin(A));
+				}
+				else C.T0 = Rng.FRandRange(0.02f, 0.12f);
+				const FVector D = C.RestPos - C.P0;
+				const float TMax = C.Mode == 2 ? 1.25f : 1.55f;
+				float BestErr = 1e9f, BestT = 1.f; FVector BestV = FVector::ZeroVector;
+				for (float T = 0.35f; T <= TMax; T += 0.02f)
+				{
+					const float Vx = D.X / T, Vz = D.Z / T;
+					const float Vy = D.Y / T + 0.5f * GG * T;
+					const float Sp = FMath::Sqrt(Vx * Vx + Vy * Vy + Vz * Vz);
+					const float El = FMath::RadiansToDegrees(FMath::Atan2(Vy, FMath::Sqrt(Vx * Vx + Vz * Vz)));
+					float Err = FMath::Abs(Sp - WantSp);
+					if (El < 20.f) Err += (20.f - El) * 0.5f;
+					if (El > 65.f) Err += (El - 65.f) * 0.5f;
+					if (Err < BestErr) { BestErr = Err; BestT = T; BestV = FVector(Vx, Vy, Vz); }
+				}
+				// sky: fastest band gets a high apex so debris reaches the top of the frame
+				if (Band == 2) BestV.Y = FMath::Max((float)BestV.Y, Rng.FRandRange(26.f, 32.f));
+				C.Flight = BestT;
+				C.V0 = BestV;
+				// 60 % toward the camera half (+Z)
+				if (Rng.FRand() < 0.6f && C.V0.Z < 0.f && C.Mode != 2) { /* landing already chosen; direction follows target */ }
+			}
+			C.Spin = FVector(Rng.FRandRange(180.f, 720.f) * (Rng.FRand() < 0.5f ? -1.f : 1.f), Rng.FRandRange(180.f, 720.f) * (Rng.FRand() < 0.5f ? -1.f : 1.f), Rng.FRandRange(120.f, 500.f));
+			C.LandTime = C.T0 + C.Flight;
+			C.RestTime = C.LandTime;
+			const float Yaw = Rng.FRandRange(-15.f, 15.f);
+			const float Pick[3] = { 0.f, 12.f, -12.f };
+			C.RestRot = FRotator(Pick[Rng.RandRange(0, 2)], Yaw, Pick[Rng.RandRange(0, 2)]);
+			C.Slab = -1;
+		}
+		UE_LOG(LogTemp, Display, TEXT("VOXEL_TIMELINE: roof=%d launch=%d drop=%d"), NRoof, NLaunch, NDrop);
+	}
+
 	PeakHeight = 0.f;
 	for (float H : Grid) PeakHeight = FMath::Max(PeakHeight, H);
 
@@ -399,6 +541,48 @@ void FHqVoxelCollapse::SlabPose(const FHqRoofSlab& S, float T, FVector& OutPivot
 
 void FHqVoxelCollapse::Evaluate(const FHqCollapseCube& C, float T, FVector& OutPos, FRotator& OutRot) const
 {
+	if (!C.bKeep && C.Flight > 0.f && C.Mode >= 0 && Slabs.Num() == 0 && C.T0 > 0.f)
+	{
+		const float G = 18.f;
+		auto SideOff = [&](float t) -> float
+		{
+			if (C.Side == 0.f || t <= 0.04f) return 0.f;
+			const float K = FMath::Clamp((t - 0.04f) / 0.41f, 0.f, 1.f);
+			return C.Side * FMath::Sin(K * PI * 0.5f) * (t < 0.45f ? 1.f : FMath::Clamp(1.f - (t - 0.45f) / 0.5f, 0.f, 1.f));
+		};
+		if (C.Mode == 2 && T < 0.35f)
+		{
+			OutPos = C.Start;
+			if (T > 0.18f)
+			{
+				const float K = (T - 0.18f) / 0.17f;
+				OutPos.Y += 2.4f * K;
+				OutPos += C.ClusterOff * 0.6f * K * K; // clusters separate by 0.35 s
+			}
+			OutRot = FRotator::ZeroRotator;
+			return;
+		}
+		if (T < C.T0) { OutPos = C.Start; OutPos.X += SideOff(T); OutRot = FRotator::ZeroRotator; return; }
+		const float Age = T - C.T0;
+		if (T < C.LandTime)
+		{
+			OutPos = C.P0 + C.V0 * Age - FVector(0, 0.5f * G * Age * Age, 0);
+			if (C.Mode == 2) OutPos += C.ClusterOff * 0.6f;
+			OutPos.X += SideOff(T);
+			OutRot = FRotator(C.Spin.X * Age, C.Spin.Y * Age, C.Spin.Z * Age);
+			return;
+		}
+		// two small bounces after landing, then rest
+		const float Since = T - C.LandTime;
+		OutPos = C.RestPos;
+		if (Since < 0.45f)
+		{
+			const float B = FMath::Abs(FMath::Sin(Since / 0.45f * PI * 2.f)) * 0.35f * (1.f - Since / 0.45f);
+			OutPos.Y += B;
+		}
+		OutRot = C.RestRot;
+		return;
+	}
 	if (C.Slab >= 0 && !C.bKeep && Slabs.IsValidIndex(C.Slab))
 	{
 		const FHqRoofSlab& S = Slabs[C.Slab];

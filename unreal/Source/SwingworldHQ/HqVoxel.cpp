@@ -1887,7 +1887,7 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 					Fx.Last().Rot = FRotator(R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f));
 				}
 			}
-				for (int32 I = 0; I < 140; I++)
+				for (int32 I = 0; I < 350; I++)
 				{
 					const float Az = R.FRandRange(0.f, UE_TWO_PI), El = R.FRandRange(-0.25f, 1.25f);
 					FVector Dir(FMath::Cos(Az) * FMath::Cos(El), FMath::Sin(Az) * FMath::Cos(El), FMath::Sin(El));
@@ -1899,7 +1899,7 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 					Fx.Last().Rot = Dir.Rotation();
 				}
 			// Dust (l01p): 50 warm beige cubes 0.4-1.0 m, low along the ground, 0.3-2.5 s, never white.
-			for (int32 I = 0; I < 50; I++)
+			for (int32 I = 0; I < 14; I++)
 			{
 				const float GX = R.FRandRange(-12.f, 12.f);
 				const float GZ = R.FRandRange(-55.0f, -47.0f);
@@ -2055,7 +2055,7 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 	}
 	if (bColumnFall && BlastClock >= 0.f)
 	{
-		if (!FlashLight.IsValid() && BlastClock < 0.22f && FlashOwner.IsValid())
+		if (!FlashLight.IsValid() && BlastClock < 0.65f && FlashOwner.IsValid())
 		{
 			UPointLightComponent* PL = NewObject<UPointLightComponent>(FlashOwner.Get());
 			PL->SetupAttachment(FlashOwner->GetRootComponent());
@@ -2068,7 +2068,7 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 		}
 		if (FlashLight.IsValid())
 		{
-			const float K = BlastClock < 0.22f ? 1.f - BlastClock / 0.22f : 0.f;
+			const float K = BlastClock < 0.65f ? 1.f - BlastClock / 0.65f : 0.f;
 			FlashLight->SetIntensity(900000.f * K);
 			FlashLight->SetVisibility(K > 0.f);
 		}
@@ -2461,22 +2461,25 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 			const bool bNewLookF = StageId.StartsWith(TEXT("bomb-")) && !MechanicName.Contains(TEXT("500"));
 			int32 NDrawn = 0; double SumSize = 0.0;
 			FVector Org = FVector::ZeroVector;
-			if (bNewLookF && T >= 0.f && T < 0.6f)
+			if (bNewLookF && T >= 0.f && T < 1.2f)
 			{
-				auto Curve = [](float t) -> float
+				auto Keys = [](float t, const float* K) -> float
 				{
-					if (t <= 0.05f) return 1.8f * FMath::Clamp(t / 0.05f, 0.15f, 1.f);
-					if (t <= 0.12f) return FMath::Lerp(1.8f, 4.0f, (t - 0.05f) / 0.07f);
-					if (t <= 0.25f) return FMath::Lerp(4.0f, 5.5f, (t - 0.12f) / 0.13f);
-					if (t <= 0.45f) return FMath::Lerp(5.5f, 6.0f, (t - 0.25f) / 0.20f);
-					return 6.0f + 0.6f * (t - 0.45f);
+					const float TS[5] = { 0.05f, 0.25f, 0.45f, 0.8f, 1.2f };
+					if (t <= TS[0]) return K[0] * FMath::Clamp(t / 0.05f, 0.2f, 1.f);
+					for (int32 I = 1; I < 5; I++) if (t <= TS[I]) return FMath::Lerp(K[I-1], K[I], (t - TS[I-1]) / (TS[I] - TS[I-1]));
+					return K[4];
 				};
-				const float St = T <= 0.35f ? 1.f : FMath::Clamp((0.6f - T) / 0.25f, 0.f, 1.f);
-				const float Rise = 150.f * FMath::Clamp((T - 0.25f) / 0.20f, 0.f, 1.f) + (T > 0.45f ? 300.f * (T - 0.45f) : 0.f);
-				// Org: 2.5 m toward the camera (+game Z, unreal -X) from the door plane (door front ~ game z -55.9)
-				const float DoorZ = -51.9f; // front plane of the porch/door side (VOXEL_BURST frontZ)
-				const float TowardCam = 2.5f + (FParse::Param(FCommandLine::Get(), TEXT("HqFlameNear")) ? 3.5f : 0.f);
-				Org = FVector(-(DoorZ + TowardCam) * 100.f, FlashPosU.Y, FlashPosU.Z - 40.f);
+				const float RK[5] = { 3.2f, 6.5f, 7.5f, 5.f, 2.f };
+				const float CK[5] = { 1.8f, 2.5f, 2.f, 1.5f, 1.f };
+				const float HK[5] = { 2.f, 4.f, 5.5f, 7.f, 8.f };
+				auto Curve = [&](float t) -> float { return Keys(t, RK); };
+				const float St = T <= 0.9f ? 1.f : FMath::Clamp((1.2f - T) / 0.3f, 0.f, 1.f);
+				// centre measured from the porch front (game z -51.9): toward camera (+Z) and height
+				const float DoorZ = -51.9f;
+				const float TowardCam = Keys(T, CK);
+				const float Height = Keys(T, HK);
+				Org = FVector(-(DoorZ + TowardCam) * 100.f, FlashPosU.Y, Height * 100.f);
 				for (const FHqVoxelDebris& D : Fx)
 				{
 					if (D.Region != 6) continue;
@@ -2484,12 +2487,12 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 					if (T < Delay) continue;
 					const float td = T - Delay;
 					const float ri = D.Birth;
-					const FVector P = Org + D.Scale3 * (Curve(td) * ri * 100.f) + FVector(0.f, 0.f, Rise * (0.4f + 0.6f * ri));
+					const FVector P = Org + D.Scale3 * (Curve(td) * ri * 100.f);
 					const float Sz = D.Scale * St * FMath::Clamp(td / 0.03f, 0.3f, 1.f);
 					if (Sz < 0.03f) continue;
 					const float U = T + 0.22f * ri;
 					const float Uc = T + 0.12f * ri;
-					const int32 Bucket = Uc < 0.08f ? 0 : (Uc < 0.19f ? 1 : (Uc < 0.40f ? 2 : 3));
+					const int32 Bucket = Uc < 0.08f ? 0 : (Uc < 0.22f ? 1 : (ri > 0.82f ? 2 : 1)); // white core -> lemon -> gold, orange only at the edge, never grey
 					FL[Bucket].Add(FTransform(D.Rot + FRotator(T * 90.f, T * 60.f, 0.f), P, FVector(Sz)));
 					NDrawn++; SumSize += Sz;
 				}

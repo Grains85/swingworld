@@ -39,6 +39,14 @@ struct FHqCollapseCube
 	FVector SplitPos = FVector::ZeroVector;
 	FVector SplitVel = FVector::ZeroVector;
 	float SplitTime = -1.f;
+	// closed-form explosion timeline
+	int32 Mode = 0;          // 0 drop, 1 launch, 2 roof cluster
+	FVector V0 = FVector::ZeroVector;   // launch velocity, game m/s
+	FVector P0 = FVector::ZeroVector;   // position at launch
+	float T0 = 0.f;          // launch time
+	float Flight = 1.f;      // time from launch to landing
+	float Side = 0.f;        // doorway sideways push (m)
+	FVector ClusterOff = FVector::ZeroVector; // roof cluster separation direction
 };
 
 struct FHqRoofSlab
