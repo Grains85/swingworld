@@ -583,7 +583,13 @@ export class FantasyHud {
         this.ballDataExpanded = true;
         this.renderTelemetryColumns(this.lastShot);
       }
-      const top = visible(header) ? Math.ceil(header.getBoundingClientRect().bottom + 6) : 64;
+      let top = visible(header) ? Math.ceil(header.getBoundingClientRect().bottom + 6) : 64;
+      if (isKidsMode() && !this.ballDataExpanded) {
+        // Kids: the collapsed Ball Data is a small button at the bottom-right corner.
+        const h = dock.getBoundingClientRect().height || 48;
+        top = Math.round(H - 16 - h);
+        set(dock, "bottom", "auto");
+      }
       set(dock, "top", px(top));
 
       if (map) {
@@ -689,7 +695,11 @@ export class FantasyHud {
     const putt = this.root.querySelector<HTMLElement>(".fg-putt");
     if (putt) {
       set(putt, "bottom", px(bottom));
-      set(putt, "left", px(left));
+      if (isKidsMode()) {
+        set(putt, "left", px(W / 2));
+        set(putt, "transform", "translateX(-50%)");
+        set(putt, "bottom", px(140));
+      } else set(putt, "left", px(left));
       set(putt, "max-width", px(avail));
       set(putt, "flex-wrap", "wrap");
     }
@@ -716,7 +726,8 @@ export class FantasyHud {
     const comment = this.root.querySelector<HTMLElement>(".fg-comment");
     if (comment) {
       const aimTop = visible(aim) ? H - aim.getBoundingClientRect().top : bottom;
-      set(comment, "bottom", px(Math.ceil(Math.max(H * 0.15, aimTop + 12))));
+      // Keep the message pill above the aim arrows (and their decorative chevrons).
+      set(comment, "bottom", px(Math.ceil(Math.max(H * 0.15, aimTop + 44))));
     }
     const opts = this.root.querySelector<HTMLElement>(".fg-shotopt");
     if (opts) set(opts, "bottom", px(Math.max(168, bottom + 48)));
@@ -780,12 +791,12 @@ export class FantasyHud {
       }
       const html = '<span class="fg-kids-guide-icon" aria-hidden="true">' + icon + '</span><div><strong>' + title + '</strong><span>' + detail + '</span></div>';
       if (this.kidsGuideEl.innerHTML !== html) this.kidsGuideEl.innerHTML = html;
+      // Kids goal pill: centred at the top, like the goal pill in the other kids games.
       this.kidsGuideEl.style.position = "fixed";
-      this.kidsGuideEl.style.left = "12px";
-      const strip = root.querySelector<HTMLElement>(".fg-player-strip");
-      const below = strip ? strip.getBoundingClientRect().bottom + 8 : 90;
-      const top = Math.round(below) + "px";
-      if (this.kidsGuideEl.style.top !== top) this.kidsGuideEl.style.top = top;
+      this.kidsGuideEl.style.left = "50%";
+      this.kidsGuideEl.style.right = "auto";
+      this.kidsGuideEl.style.transform = "translateX(-50%)";
+      if (this.kidsGuideEl.style.top !== "18px") this.kidsGuideEl.style.top = "18px";
     }
   }
 
@@ -1896,21 +1907,6 @@ export class FantasyHud {
     }
     type Tile = [label: string, val: string, muted: boolean, live: boolean];
     const vtile = (label: string, val: string, muted = false, live = false): Tile => [label, val, muted, live];
-    const paint = (col: HTMLElement, tiles: Tile[]): void => {
-      if (col.children.length !== tiles.length) {
-        col.innerHTML = tiles.map(() => '<div class="fg-vtile"><div class="fg-vtile-lbl"></div><div class="fg-vtile-val"></div></div>').join("");
-      }
-      tiles.forEach(([label, val, muted, isLive], k) => {
-        const tile = col.children[k] as HTMLElement;
-        const lbl = tile.children[0] as HTMLElement;
-        const v = tile.children[1] as HTMLElement;
-        if (lbl.textContent !== label) lbl.textContent = label;
-        if (v.textContent !== val) v.textContent = val;
-        tile.classList.toggle("live", isLive);
-        tile.classList.toggle("fg-vtile-odd", tiles.length % 2 === 1);
-        v.classList.toggle("muted", muted);
-      });
-    };
     const sv = getLocale() === "sv";
     const prefs = getBallDataPrefs();
     const live = data?.live;
@@ -1978,9 +1974,66 @@ export class FantasyHud {
         ["attack", vtile(sv ? "ATTACKVINKEL" : "ATTACK", data?.attackAngleDeg !== undefined ? side(data.attackAngleDeg, sv ? "upp" : "up", sv ? "ner" : "down") : DASH, data?.attackAngleDeg === undefined)],
         ["dynamicLoft", vtile(sv ? "DYN. LOFT" : "DYN. LOFT", data?.dynamicLoftDeg !== undefined ? data.dynamicLoftDeg.toFixed(1) + "°" : DASH, data?.dynamicLoftDeg === undefined)],
       ];
-      let tiles = all.filter(([id]) => prefs.enabled[id]).map(([, t]) => t);
-      if (!tiles.length) tiles = [vtile(sv ? "INGA VÄRDEN VALDA" : "NO METRICS SELECTED", "⚙", true)];
-      paint(this.dockGridEl, tiles);
+      type Id = keyof typeof prefs.enabled;
+      const chosen = all.filter(([id]) => prefs.enabled[id]);
+      const putting = this.lastPutt !== null;
+      // Three tiers: primary (large), second tier, and a quiet grouped grid (Ball / Club / Flight).
+      const primary: Id[] = putting ? ["carry", "total", "offline"] : ["carry", "total", "ballSpeed"];
+      const second: Id[] = putting
+        ? ["ballSpeed", "launch", "backspin", "peak"]
+        : ["clubSpeed", "smash", "launch", "offline", "peak", "backspin"];
+      const groupOf = (id: Id): "ball" | "club" | "flight" =>
+        (["path", "face", "faceToPath", "attack", "dynamicLoft", "clubSpeed", "smash"] as Id[]).includes(id) ? "club"
+        : (["peak", "descent", "launch", "offline"] as Id[]).includes(id) ? "flight" : "ball";
+      const tierOf = (id: Id): "p" | "s" | "q" => primary.includes(id) ? "p" : second.includes(id) ? "s" : "q";
+      const order = { p: 0, s: 1, q: 2 } as const;
+      const gOrder = { ball: 0, flight: 1, club: 2 } as const;
+      const sorted = chosen.slice().sort((x, y) => {
+        const tx = tierOf(x[0]), ty = tierOf(y[0]);
+        if (tx !== ty) return order[tx] - order[ty];
+        if (tx === "p") return primary.indexOf(x[0]) - primary.indexOf(y[0]);
+        if (tx === "s") return second.indexOf(x[0]) - second.indexOf(y[0]);
+        return gOrder[groupOf(x[0])] - gOrder[groupOf(y[0])];
+      });
+      type Item = { tile: Tile; tier: string; group?: string; head?: boolean };
+      const items: Item[] = [];
+      if (putting && this.lastPutt) {
+        const pi = this.lastPutt;
+        const cm = Math.round(pi.elevM * 100);
+        items.push({ tile: vtile(sv ? "PUTT" : "PUTT", metres(pi.distanceM) + " m", false), tier: "putt" });
+        items.push({ tile: vtile(sv ? "SPELAS SOM" : "PLAYS LIKE", metres(pi.playsLikeM) + " m", false), tier: "putt" });
+        items.push({ tile: vtile(cm > 0 ? (sv ? "UPPFÖR" : "UPHILL") : cm < 0 ? (sv ? "NEDFÖR" : "DOWNHILL") : (sv ? "PLANT" : "LEVEL"), Math.abs(cm) + " cm", false), tier: "putt" });
+      }
+      let lastGroup = "";
+      for (const [id, t] of sorted) {
+        const tier = tierOf(id);
+        const g = tier === "q" ? groupOf(id) : "";
+        if (g && g !== lastGroup) {
+          const name = g === "ball" ? (sv ? "BOLL" : "BALL") : g === "club" ? (sv ? "KLUBBA" : "CLUB") : (sv ? "FLYKT" : "FLIGHT");
+          items.push({ tile: vtile(name, "", true), tier: "head", group: g, head: true });
+          lastGroup = g;
+        }
+        items.push({ tile: t, tier, group: g || undefined });
+      }
+      if (!chosen.length) items.push({ tile: vtile(sv ? "INGA VÄRDEN VALDA" : "NO METRICS SELECTED", "⚙", true), tier: "s" });
+      const grid = this.dockGridEl;
+      const sig = items.map((it) => it.tier + (it.group ?? "")).join(",");
+      if (grid.dataset.sig !== sig) {
+        grid.dataset.sig = sig;
+        grid.innerHTML = items.map((it) => '<div class="fg-vtile" data-tier="' + it.tier + '"' + (it.group ? ' data-group="' + it.group + '"' : "") + '><div class="fg-vtile-lbl"></div><div class="fg-vtile-val"></div></div>').join("");
+      }
+      items.forEach((it, k) => {
+        const [label, val, muted, isLive] = it.tile;
+        const tile = grid.children[k] as HTMLElement;
+        const lbl = tile.children[0] as HTMLElement;
+        const v = tile.children[1] as HTMLElement;
+        if (lbl.textContent !== label) lbl.textContent = label;
+        const shown = muted && val === DASH ? "–" : val;
+        if (v.textContent !== shown) v.textContent = shown;
+        tile.classList.toggle("live", isLive);
+        v.classList.toggle("muted", muted);
+      });
+      grid.classList.toggle("fg-putting", putting);
     }
   }
 
@@ -2275,7 +2328,9 @@ export class FantasyHud {
    * and (for a player who is given a read) where to aim. Null hides it.
    */
   setPutting(info: PuttInfo | null): void {
+    const changed = (info === null) !== (this.lastPutt === null) || (info !== null && this.lastPutt !== null && info.distanceM !== this.lastPutt.distanceM);
     this.lastPutt = info;
+    if (changed) this.renderTelemetryColumns(this.lastShot);
     const el = this.puttEl;
     if (!el) return;
     el.classList.toggle("show", info !== null);

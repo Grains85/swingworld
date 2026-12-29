@@ -394,9 +394,13 @@ function sampleTrack(tr: Track, t: number): FlyPose {
   // Ease the lens in from the player's FOV to 43 degrees over the last two seconds of flight,
   // so the green fills more of the frame while the camera settles in front of it.
   let fov = tr.begin.fov;
-  if (tr.legS !== undefined && tr.begin.fov > 54) {
-    const w = smoother((t - (tr.legS - 2)) / 2);
-    fov = lerp(tr.begin.fov, 54, w);
+  if (tr.legS !== undefined) {
+    // Wider lens through the flight so tall trees and landmarks beside the hole stay small in
+    // frame; starts at the player's own lens and settles to 58 degrees for the green view.
+    const wide = Math.max(tr.begin.fov, 66);
+    const up = smoother(t / 2.0);
+    const down = smoother((t - (tr.legS - 2.5)) / 2.5);
+    fov = lerp(lerp(tr.begin.fov, wide, up), 58, down);
   }
   return { px: p[0], py: p[1], pz: p[2], lx: p[0] + d[0] * dist, ly: p[1] + d[1] * dist, lz: p[2] + d[2] * dist, fov };
 }
@@ -497,7 +501,20 @@ function angBetween(a: V3, b: V3): number {
  */
 function viewDirs(pos: V3[], pin: V3, d0: V3, endAtStart: boolean, holdFrom: number, holdTo: number): V3[] {
   const n = pos.length;
-  const raw: V3[] = pos.map((p) => lookAtPin(p, pin));
+  const raw: V3[] = pos.map((p, i) => {
+    const toPin = lookAtPin(p, pin);
+    if (i >= holdFrom || holdFrom <= 1) return toPin;
+    const j = Math.min(n - 1, i + 6);
+    const k = Math.max(0, i - 2);
+    const fwd: V3 = [pos[j][0] - pos[k][0], (pos[j][1] - pos[k][1]) * 0.3, pos[j][2] - pos[k][2]];
+    if (Math.hypot(fwd[0], fwd[2]) < 0.5) return toPin;
+    const f = vnorm(fwd);
+    // early and middle flight: look along the route, so the flag sits off centre and the
+    // hole ahead (corner, landing area) stays in frame; blend onto the flag before the hold
+    const u = i / holdFrom;
+    const w = smoother((u - 0.62) / 0.36);
+    return slerpDir(f, toPin, 0.25 + 0.75 * w);
+  });
   let dirs = smoothDirs(raw, 0.35 / H, 2);
   const turnN = Math.round(2.4 / H);
   dirs = dirs.map((d, i) => {
@@ -618,6 +635,7 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
   const pin: V3 = [g.pinPos[0], g.sampleHeight(g.pinPos[0], g.pinPos[1]) + 2.65, g.pinPos[1]];
   const routed = routeAroundTall(cruiseRoute(g, ball), obstacles);
   const route = routed.route;
+  let bendAmount = 0;
   // Doglegs: drift up to 10 m towards the outside of the bend through the middle of the hole,
   // so the turn reads as a turn instead of a straight run at the flag.
   {
@@ -629,6 +647,7 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
       const side = ((q.x - ball.x) * cz - (q.z - ball.z) * cx) / cl;
       if (Math.abs(side) > Math.abs(bend)) { bend = side; bendSide = Math.sign(side); }
     }
+    bendAmount = Math.abs(bend);
     if (Math.abs(bend) > 18 && route.length > 2) {
       const cumR = polyLength(route);
       const totalR = cumR[cumR.length - 1] || 1;
@@ -636,7 +655,7 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
       for (let i = 1; i < route.length; i++) {
         const u = cumR[i] / totalR;
         const w = Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
-        const shift = bendSide * 10 * w * w;
+        const shift = bendSide * 20 * w * w;
         route[i] = { x: route[i].x + nx * shift, z: route[i].z + nz * shift };
       }
     }
@@ -672,6 +691,15 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
   let cruise = S0.y;
   const needs = horiz.map((p) => needAt(g, obstacles, p.x, p.z));
   for (const v of needs) cruise = Math.max(cruise, v);
+  // Composition: doglegs and long holes cruise higher in the middle so the corner,
+  // the landing area and the hazards read before the camera turns to the green.
+  {
+    const holeLen = Math.hypot(g.pinPos[0] - ball.x, g.pinPos[1] - ball.z);
+    const mid = horiz[Math.floor(horiz.length / 2)];
+    const groundMid = g.sampleHeight(mid.x, mid.z);
+    if (bendAmount > 18) cruise = Math.max(cruise, groundMid + 40);
+    else if (holeLen > 380) cruise = Math.max(cruise, groundMid + 38);
+  }
   const hcum = polyLength(horiz);
   const hLen = hcum[hcum.length - 1] || 1;
   const rise = cruise - S0.y;
@@ -787,7 +815,7 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
   // Local tree clearance: wherever the finished curve passes through or just over a crown,
   // lift only that stretch (spread along the path so the curve stays smooth). The start view is fixed.
   if (obstacles.length) {
-    const TREE_MARGIN_M = 3;
+    const TREE_MARGIN_M = 3.6;
     const SIDE_M = 2;
     const need = dense.map((q, i) => {
       if (i === 0) return q.y;

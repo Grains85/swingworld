@@ -269,6 +269,57 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
     for (const asp of ASPECTS) if (!pinScreen(p, pin, asp).inside) out = true;
     checkMarker(p, pin, where + " f" + i, out);
   }
+  // No tree crown or set piece may cover more than 33 % of the frame while the camera flies.
+  for (let i = 0; i < poses.length; i++) {
+    const p = poses[i];
+    if (fades[i] >= 0.5) continue;
+    if (Math.hypot(p.px - start0.px, p.py - start0.py, p.pz - start0.pz) < 12) continue;
+    const f = dir(p);
+    const r = norm(cross(f, [0, 1, 0]));
+    const u = cross(r, f);
+    const tv = Math.tan((p.fov * Math.PI) / 360);
+    for (const o of obs) {
+      const c = [o.x, o.y + o.h * 0.55, o.z];
+      const v = sub(c, P(p));
+      const z = dot(v, f);
+      if (z <= 1) continue;
+      const hw = o.r / (z * tv * (16 / 9));
+      const hh = (o.h * 0.5) / (z * tv);
+      const cx = dot(v, r) / (z * tv * (16 / 9));
+      const cy = dot(v, u) / (z * tv);
+      const x0 = Math.max(-1, cx - hw), x1 = Math.min(1, cx + hw);
+      const y0 = Math.max(-1, cy - hh), y1 = Math.min(1, cy + hh);
+      if (x1 <= x0 || y1 <= y0) continue;
+      const frac = ((x1 - x0) * (y1 - y0)) / 4;
+      if (frac > (stats.maxFrameCover ?? 0)) { stats.maxFrameCover = frac; stats.maxFrameCoverAt = where + " f" + i + " " + o.kind; }
+      if (frac > 0.33) {
+        stats.frameCoverHits = (stats.frameCoverHits ?? 0) + 1;
+        if (stats.frameCoverHits <= 10) fails.push(where + " f" + i + ": " + o.kind + " covers " + Math.round(frac * 1000) / 10 + " % of the frame" + " [cam h " + (p.py - field.sampleHeight(p.px, p.pz)).toFixed(1) + ", obj dist " + Math.hypot(o.x - p.px, o.z - p.pz).toFixed(1) + ", r " + o.r.toFixed(1) + ", h " + o.h.toFixed(1) + ", depth " + z.toFixed(1) + "]");
+      }
+    }
+  }
+  // Smoothness: angular velocity and angular jerk of the look direction, at 60 fps and at 30 fps.
+  for (const fps of [60, 30]) {
+    const stride = Math.round(60 / fps);
+    const dt = stride / 60;
+    const ds = [];
+    for (let i = stride; i < poses.length; i += stride) {
+      let cut = false;
+      for (let k = i - stride; k <= i; k++) if (fades[k] >= 0.5) cut = true; // a cut hidden anywhere inside the step
+      ds.push(cut ? null : ang(dir(poses[i - stride]), dir(poses[i])));
+    }
+    const vel = ds.map((d) => (d === null ? null : d / dt));
+    const acc = [];
+    for (let i = 1; i < vel.length; i++) acc.push(vel[i] === null || vel[i - 1] === null ? null : (vel[i] - vel[i - 1]) / dt);
+    const jerk = [];
+    for (let i = 1; i < acc.length; i++) jerk.push(acc[i] === null || acc[i - 1] === null ? 0 : (acc[i] - acc[i - 1]) / dt);
+    const key = "fps" + fps;
+    stats["maxAngVel_" + key] = Math.max(stats["maxAngVel_" + key] ?? 0, ...vel.map((v) => v ?? 0), 0);
+    stats["maxAngJerk_" + key] = Math.max(stats["maxAngJerk_" + key] ?? 0, ...jerk.map(Math.abs), 0);
+    for (let q = 0; q < jerk.length; q++) if (Math.abs(jerk[q]) >= (stats["maxAngJerk_" + key] ?? 0) - 1e-9) stats["maxAngJerkAt_" + key] = where + " f" + (q + 3) * stride;
+    const sj = jerk.map(Math.abs).sort((x, y) => x - y);
+    stats["p99AngJerk_" + key] = Math.max(stats["p99AngJerk_" + key] ?? 0, sj[Math.floor(sj.length * 0.99)] ?? 0);
+  }
 }
 
 for (const [theme, [file, name]] of Object.entries(COURSES)) {
