@@ -676,6 +676,13 @@ export class FantasyHud {
     if (aim) {
       set(aim, "left", px((left + right) / 2));
       set(aim, "bottom", px(Math.max(18, bottom + 4)));
+      // Keep the aiming arrows clear of the putting panel, which widens in Kids mode.
+      if (visible(putt) && visible(aim)) {
+        const a = aim.getBoundingClientRect(), p = putt.getBoundingClientRect();
+        if (a.left < p.right + 8 && a.right > p.left - 8 && a.top < p.bottom + 8 && a.bottom > p.top - 8) {
+          set(aim, "bottom", px(Math.ceil(H - p.top + 8)));
+        }
+      }
     }
     const pill = this.root.querySelector<HTMLElement>(".fg-shotopt-pill");
     if (pill) set(pill, "bottom", px(Math.max(124, bottom + 4)));
