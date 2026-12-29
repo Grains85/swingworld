@@ -435,50 +435,62 @@ if (isCartoon > 0.01)
     c = lerp(c, swGround, swRough * max(swHeath, swAut));
 
 
-    // STEP 1: far canopy ground. Autumn rough reads as a continuous olive canopy with no instances.
+    // STEP 1b: far canopy ground, levelled directly. canopy = lerp(mean, texture, k)
     float2 cP = float2(xz.y, -xz.x);
     float2 cWarp = float2(SW_N(cP / 7.0 + 2.3), SW_N(cP / 7.0 + 9.1)) - 0.5;
     float2 cQ = cP + cWarp * 2.2;
     float cPx = swPx;
-    float cN03 = SW_N(cQ / 0.3 + 1.7);
-    float cN1 = SW_N(cQ / 1.1 + 4.2);
-    float cN2 = SW_N(float2(cQ.x * 0.55 + cQ.y * 0.83, -cQ.x * 0.83 + cQ.y * 0.55) / float2(1.8, 0.8) + 6.6);
+    // stretched noise sampled at two directions +-35 deg, stretch ratio 2.2:1
+    float cA1 = 0.6109, cA2 = -0.6109;
+    float2 cR1 = float2(cQ.x * cos(cA1) - cQ.y * sin(cA1), cQ.x * sin(cA1) + cQ.y * cos(cA1));
+    float2 cR2 = float2(cQ.x * cos(cA2) - cQ.y * sin(cA2), cQ.x * sin(cA2) + cQ.y * cos(cA2));
+    float cNearW = saturate(1.0 - cPx / 0.30);
+    float cNn = (SW_N(float2(cR1.x / 1.76, cR1.y / 0.8) + 6.6) + SW_N(float2(cR2.x / 1.76, cR2.y / 0.8) + 21.3)) * 0.5;
+    float cNf = (SW_N(float2(cR1.x / 9.0, cR1.y / 4.1) + 3.1) + SW_N(float2(cR2.x / 9.0, cR2.y / 4.1) + 17.9)) * 0.5;
+    float cN03 = SW_N(cQ / 0.45 + 1.7);
+    float cN1 = SW_N(cQ / 1.0 + 4.2);
     float cN10 = SW_N(cQ / 10.0 + 8.4);
     float cFade03 = saturate(1.0 - cPx / 0.22);
-    float cMid = (cN1 * 0.6 + cN2 * 0.4);
-    float cVar = (cN03 - 0.5) * 0.40 * cFade03
-               + (cMid - 0.5) * 0.32 * (1.0 + 0.9 * (1.0 - cFade03))
-               + (cN10 - 0.5) * 0.20;
-    cVar *= CanopyContrast;
-    float cH = saturate(cN1 * 0.45 + cN2 * 0.25 + cN03 * 0.30 * cFade03 + cN10 * 0.15);
-    float cPatch = SW_N(cQ / 4.5 + 12.0) * 0.65 + SW_N(cQ / 1.9 + 15.0) * 0.35;
-    float3 cRoot = float3(0.0497, 0.0467, 0.0137);
-    float3 cPocket = float3(0.1046, 0.0931, 0.0242);
-    float3 cMidC = float3(0.2016, 0.1746, 0.0382);
-    float3 cTip = float3(0.4621, 0.3419, 0.0931);
-    float3 cDry = float3(0.5906, 0.4397, 0.1620);
-    float3 cGreen = float3(0.1144, 0.1946, 0.0331);
-    float3 cOlive = lerp(cPocket, cMidC, smoothstep(0.15, 0.85, cH));
-    cOlive = lerp(cRoot, cOlive, smoothstep(0.0, 0.35, cH));
-    float3 cStraw = lerp(cMidC, cTip, smoothstep(0.25, 0.9, cH));
-    cStraw = lerp(cStraw, cDry, smoothstep(0.75, 0.98, cH) * 0.6);
-    float3 cCan = cOlive;
-    cCan = lerp(cCan, cStraw, smoothstep(0.52, 0.66, cPatch));
-    cCan = lerp(cCan, lerp(cGreen, cPocket, 0.35), (1.0 - smoothstep(0.08, 0.20, cPatch)));
-    cCan = lerp(cCan, cRoot, (1.0 - smoothstep(0.05, 0.30, cH)) * 0.55);
+    float cMid = cNn * 0.55 + cN1 * 0.45;
+    float cVar = (cN03 - 0.5) * 0.62 * cFade03
+               + (cMid - 0.5) * 0.62 * (1.0 + 0.7 * (1.0 - cFade03))
+               + (cNf - 0.5) * 0.46 * (1.0 - cNearW * 0.5)
+               + (cN10 - 0.5) * 0.26;
+    float cH = saturate(0.5 + (cMid - 0.5) * 1.3 + (cN03 - 0.5) * 0.5 * cFade03 + (cNf - 0.5) * 0.5);
+    float cPatch = SW_N(cQ / 13.0 + 12.0) * 0.7 + SW_N(cQ / 8.0 + 15.0) * 0.3;
+    float3 cMean = float3(0.094, 0.074, 0.0185);
+    float3 cGreenM = float3(0.066, 0.089, 0.020);
+    float cGreenMix = smoothstep(0.42, 0.60, cPatch) * 0.23;
+    cMean = lerp(cMean, cGreenM, cGreenMix);
+    float3 cTex = cMean * (0.45 + 1.15 * cH);
+    cTex *= 1.0 + cVar * 0.9;
     float2 cSun = normalize(float2(0.6, 0.8));
-    float cHs = SW_N((cQ + cSun * 0.45) / 1.1 + 4.2);
-    float cShadow = saturate((cHs - cN1) * 2.2);
-    cCan *= 1.0 + cVar;
-    cCan *= lerp(1.0, 0.78, cShadow * CanopyRelief);
+    float cHs = SW_N((cQ + cSun * 0.45) / 1.0 + 4.2);
+    float cShadow = saturate((cHs - cN1) * 2.0);
+    cTex *= lerp(1.0, 0.80, cShadow * CanopyRelief);
+    float k = saturate(CanopyContrast * 0.85);
+    float3 cCan = lerp(cMean, cTex, k);
+    cCan = clamp(cCan, cMean * 0.35, cMean * 1.45);
     cCan *= CanopyGain;
     float cEdge = fairway + (SW_N(cP / 3.0 + 5.5) - 0.5) * 0.30;
     float cCover = smoothstep(0.0, 0.4, cEdge) * 0.45 + smoothstep(0.4, 1.2, cEdge) * 0.35 + smoothstep(1.2, 2.0, cEdge) * 0.20;
-    float cClean = max(max(wTee, wGreen), max(wSand, max(wPath, 1.0 - smoothstep(1.0, 1.05, water))));
+    float cClean = max(max(wTee, wGreen), max(wSand, max(wPath, 1.0 - smoothstep(0.99, 1.02, water))));
     cClean = max(cClean, 1.0 - smoothstep(2.2, 2.6, tee));
     cClean = max(cClean, 1.0 - smoothstep(1.12, 1.25, green));
+    // bank at the water: canopy runs to the waterline
+    float cBank = (1.0 - smoothstep(1.02, 1.9, water)) * (1.0 - wTee);
+    cCover = max(cCover, cBank);
     float cOn = swAut * (1.0 - saturate(cClean)) * saturate(cCover);
     c = lerp(c, cCan, cOn);
+    // dark wet edge and stones at the waterline
+    float cWetN = SW_N(cP / 0.6 + 31.0);
+    float cWet = smoothstep(0.985, 1.015, water) * (1.0 - smoothstep(1.03 + cWetN * 0.05, 1.12 + cWetN * 0.08, water)) * swAut * (1.0 - wTee);
+    c = lerp(c, float3(0.030, 0.028, 0.016), cWet * 0.85);
+    float cStoneN = SW_N(cP / 0.22 + 41.0) * 0.6 + SW_N(cP / 0.5 + 43.0) * 0.4;
+    float cStoneBand = smoothstep(1.0, 1.04, water) * (1.0 - smoothstep(1.10, 1.32, water));
+    float cStone = smoothstep(0.62, 0.70, cStoneN) * cStoneBand * swAut * (1.0 - wTee) * saturate(1.0 - cPx * 2.0);
+    float3 cStoneC = lerp(float3(0.070, 0.068, 0.060), float3(0.20, 0.19, 0.17), SW_N(cP / 0.3 + 47.0));
+    c = lerp(c, cStoneC, cStone * 0.85);
 
     // Warm granular ivory-tan championship bunker sand (zero white plaster, zero moulded inner rim, zero dark halo!)
     float swRake = (SW_N(xz / 0.07 + 2.0) - 0.5) * 0.9 * saturate(1.0 - swPx * 10.0);
@@ -927,11 +939,12 @@ return float3(dx, dy, 0.0);
         """
 // A2: olive-green root #5B6B2F -> straw-olive #9A9450 -> muted straw tip #C2AE6E (linear)
 float v = saturate(Uv.y);
-float3 rootC = float3(0.1046, 0.1470, 0.0284);
-float3 midC  = float3(0.3231, 0.2961, 0.0802);
-float3 tipC  = float3(0.5395, 0.4233, 0.1559);
+// v11: root = canopy ground mean, tip 15 % lighter
+float3 rootC = float3(0.094, 0.074, 0.0185);
+float3 tipC  = rootC * 1.15;
+float3 midC  = rootC * 1.07;
 float3 grad = v < 0.5 ? lerp(rootC, midC, v * 2.0) : lerp(midC, tipC, (v - 0.5) * 2.0);
-float var = lerp(0.70, 0.92, Own); // lit blades read brighter than the swatch; keep them olive-straw, never lemon
+float var = lerp(0.92, 1.08, Own); // lit blades read brighter than the swatch; keep them olive-straw, never lemon
 // per-instance tint is a multiplier around 1 (clump-to-clump variation)
 float3 mul = (Amount > 0.5) ? float3(R, G, B) : float3(1.0, 1.0, 1.0);
 return grad * var * mul;

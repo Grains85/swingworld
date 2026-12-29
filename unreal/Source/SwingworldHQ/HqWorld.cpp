@@ -9534,7 +9534,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 
 		// Clean: tee + surround, fairway, first cut, green + fringe, bunker + lip, water, cart path
 		if (Tee < 2.6f || GrVal < 1.14f + Hole.FringeNorm * 1.25f || BkVal < 1.30f || WaVal < 1.0f || bPathTex) return false;
-		if (Fairway < 2.7f) return false;
+		if (Fairway < 0.15f) return false; // v11: blades start at the rough edge, short within 1 m
 
 		// Domain-warped noise: small patches ~1.5-4 m and big fields ~8-20 m, independent of the spline
 		const float WX = X + (Noise(X / 9.f + 3.1f, Z / 9.f) - 0.5f) * 5.f;
@@ -9543,7 +9543,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		const float Small = Noise(WX / 2.3f + 5.f, WZ / 2.3f + 2.f);
 
 		// Start outside the first cut with a wandering inner edge (2.7-5 m), full a few metres further out
-		const float Inner = FMath::SmoothStep(2.7f, 5.2f + (Noise(X / 7.f, Z / 7.f) - 0.5f) * 3.f, Fairway);
+		const float Inner = FMath::SmoothStep(0.15f, 1.1f + (Noise(X / 7.f, Z / 7.f) - 0.5f) * 0.5f, Fairway);
 		// Large fields where the big noise is high; scattered small patches elsewhere
 		const float Field = FMath::SmoothStep(0.30f, 0.46f, Big);
 		const float Patch = FMath::SmoothStep(0.55f, 0.68f, Small) * 0.85f;
@@ -9560,7 +9560,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		if (WaVal < 1.9f && Tee > 3.0f) D = FMath::Max(D, FMath::SmoothStep(1.02f, 1.18f, WaVal) * FMath::Max(Field, Patch * 0.9f));
 		if (D < 0.05f) return false;
 		OutDensity = D;
-		OutHeightScale = FMath::Lerp(0.55f, 1.f, Group);
+		OutHeightScale = FMath::Lerp(0.55f, 1.f, Group) * FMath::Lerp(0.30f, 1.f, FMath::SmoothStep(0.15f, 1.15f, Fairway));
 		return true;
 	};
 
@@ -9591,8 +9591,12 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			// 15-55 cm: taller clumps so hillsides keep a silhouette
 			// A2: mesh blades are 25-60 cm and 3-6 mm wide; keep XY scale near 1 so blades stay thin
 			// Combine: thin new clumps only within 25 m; v9 mass (v9 scales) beyond
-			const bool bThin = DistC <= 25.f;
-			const float Sz = bThin ? (bSeedHead ? Dice.FRandRange(0.95f, 1.15f) : Dice.FRandRange(0.75f, 1.05f)) * FMath::Lerp(0.8f, 1.f, HScale)
+			if (DistC > 30.f) continue; // v11: no blades beyond 30 m; the canopy ground carries the distance
+			const float DistFade = 1.f - FMath::SmoothStep(15.f, 25.f, DistC) * 0.7f - FMath::SmoothStep(25.f, 30.f, DistC) * 0.3f;
+			const float Tuft = Noise(X / 0.9f + 2.f, Z / 0.9f + 4.f) * 0.6f + Noise(X / 2.2f + 8.f, Z / 2.2f) * 0.4f;
+			if (Dice.FRand() > DistFade * FMath::Lerp(0.35f, 1.f, FMath::SmoothStep(0.38f, 0.60f, Tuft))) continue; // tufts with gaps
+			const bool bThin = true;
+			const float Sz = bThin ? Dice.FRandRange(0.85f, 1.10f) * HScale // v11: 0.35-0.6 m, shorter at the edge
 				: (bSeedHead ? Dice.FRandRange(0.95f, 1.25f) : Dice.FRandRange(0.55f, 0.95f)) * HScale * FMath::Lerp(1.f, 1.35f, FMath::SmoothStep(40.f, 140.f, DistC));
 			const float Sxy = bThin ? Dice.FRandRange(0.85f, 1.2f)
 				: (bSeedHead ? Dice.FRandRange(1.1f, 1.5f) : Dice.FRandRange(1.3f, 2.0f)) * FarW;
@@ -9601,8 +9605,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 				Hq::ToUnreal(X, HqCourseArch::DrawnGroundHeight(Hole, X, Z), Z),
 				FVector(Sxy, Sxy, Sz));
 			const float VarPick = Dice.FRand();
-			if (!bThin) WhereFar.Add(Xf);
-			else if (VarPick < 0.40f) Where.Add(Xf);
+			if (VarPick < 0.40f) Where.Add(Xf);
 			else if (VarPick < 0.72f) WhereB.Add(Xf);
 			else WhereC.Add(Xf);
 
@@ -9611,7 +9614,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			if (Hole.bAutumn)
 			{
 				// A2: multiplier on the mesh gradient; ~40 % olive/green, rest muted straw/ochre, a little russet
-				if (PalPick < 0.40f)      Tint = FVector3f(0.78f, 0.98f, 0.72f);  // olive / green
+				if (PalPick < 0.40f)      Tint = FVector3f(0.92f, 1.02f, 0.86f);  // v11: slight olive
 				else if (PalPick < 0.75f) Tint = FVector3f(1.00f, 0.98f, 0.86f);  // muted straw
 				else if (PalPick < 0.90f) Tint = FVector3f(1.04f, 0.94f, 0.74f);  // ochre
 				else                      Tint = FVector3f(1.02f, 0.84f, 0.66f);  // muted russet
@@ -9621,7 +9624,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 				Tint = FVector3f(0.8f, 1.0f, 0.75f);
 			}
 			Tint *= Dice.FRandRange(0.84f, 1.16f);
-			TArray<float>& TT = !bThin ? TintsFar : (VarPick < 0.40f ? Tints : (VarPick < 0.72f ? TintsB : TintsC));
+			TArray<float>& TT = (VarPick < 0.40f ? Tints : (VarPick < 0.72f ? TintsB : TintsC));
 			TT.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
 		}
 	};
@@ -9651,6 +9654,18 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 
 void AHqWorld::Tick(float DeltaSeconds)
 {
+	// SWI-163: lock exposure on golf courses so material tweaks never move the whole picture.
+	// /tmp/swi163_exposure.txt (optional) = fixed EV; default 1.0. Absent override keeps the lock.
+	if (PostProcess)
+	{
+		static float LockEV = 0.34f;
+		FString ETxt;
+		if (FFileHelper::LoadFileToString(ETxt, TEXT("/tmp/swi163_exposure.txt"))) LockEV = FCString::Atof(*ETxt.TrimStartAndEnd());
+		PostProcess->Settings.bOverride_AutoExposureMinBrightness = true;
+		PostProcess->Settings.bOverride_AutoExposureMaxBrightness = true;
+		PostProcess->Settings.AutoExposureMinBrightness = LockEV;
+		PostProcess->Settings.AutoExposureMaxBrightness = LockEV;
+	}
 	// SWI-163 step 1 hot tweak: /tmp/swi163_canopy.txt = "gain contrast relief"
 	if (GroundTurf)
 	{
