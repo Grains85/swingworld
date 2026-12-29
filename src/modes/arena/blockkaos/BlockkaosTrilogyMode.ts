@@ -154,7 +154,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private bridgeGapCut = false;
   private bridgeRebuiltShown = false;
   private tureNpcs: THREE.Group[] = [];
-  private questBeacons: THREE.Mesh[] = [];
+  private questBeacons: THREE.Object3D[] = [];
   private worldChangesGroup: THREE.Group | null = null;
   private debris: DebrisParticle[] = [];
   private chargeRing: THREE.Mesh | null = null;
@@ -620,7 +620,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (qm) { qm.visible = done; qm.position.y = 3.35 + Math.sin(animT * 1.8 + i) * 0.24; qm.rotation.y = animT * 1.1; }
     }
     for (let i = 0; i < this.questBeacons.length; i++) {
-      const b = this.questBeacons[i]; const sc = 1 + Math.sin(animT * 1.8 + i) * 0.07; b.scale.set(sc, sc, 1);
+      const b = this.questBeacons[i]; const sc = 1 + Math.sin(animT * 1.8 + i) * 0.12; b.scale.set(sc, sc, 1);
+      const ar = b.getObjectByName('targetArrow'); if (ar) ar.position.y = (b.userData.arrowBase ??= ar.position.y) + Math.abs(Math.sin(animT * 2.2 + i)) * 1.1;
     }
     if (this.worldChangesGroup && this.spec.regionId === REGION2_ID) {
       const r2 = this.storyQuestProgress.region2;
@@ -666,7 +667,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.questBeacons[2].visible = !r1.tntRight;
         this.questBeacons[3].visible = false;
         this.questBeacons[4].visible = false;
-        this.questBeacons[5].visible = false;
+        this.questBeacons[5].visible = r1.crystalLeft && r1.crystalRight && !r1.bossDefeated;
+        // crystal rings guide the first part of the castle task
+        this.questBeacons[3].visible = !r1.crystalLeft;
+        this.questBeacons[4].visible = !r1.crystalRight;
       }
       {
         // the rubble barricade is gone from the start: the broken bridge shows a clear gap instead
@@ -1457,17 +1461,32 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.worldGroup.add(npc); this.tureNpcs.push(npc);
       }
       for (const tgt of [
-        { x: 4, y: 10.0, z: -43, r: 3.4, col: 0xffe048 },
-        { x: -24, y: 11.4, z: -146, r: 2.7, col: 0xff5533 },
-        { x: -16, y: 11.4, z: -153, r: 2.7, col: 0xff5533 },
-        { x: 8.5, y: 24.5, z: -269, r: 2.5, col: 0xff55ee },
-        { x: 27.5, y: 24.5, z: -269, r: 2.5, col: 0xff55ee },
-        { x: 18, y: 32.5, z: -282, r: 4.2, col: 0xffe048 },
+        { x: 4, y: 10.0, z: -43, r: 4.6 },
+        { x: -24, y: 11.4, z: -146, r: 3.2 },
+        { x: -16, y: 11.4, z: -153, r: 3.2 },
+        { x: 8.5, y: 24.5, z: -269, r: 2.5 },
+        { x: 27.5, y: 24.5, z: -269, r: 2.5 },
+        { x: 18, y: 35.5, z: -280, r: 5.2 },
       ]) {
-        // thin target ring set outside the target so it frames it instead of covering it
-        const isBell = tgt.x === 4 && tgt.z === -43;
-        const ring = new THREE.Mesh(new THREE.RingGeometry(isBell ? tgt.r * 1.25 : tgt.r * 0.94, isBell ? tgt.r * 1.25 + 0.22 : tgt.r, 40), new THREE.MeshBasicMaterial({ color: tgt.col, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
-        ring.position.set(tgt.x, tgt.y, tgt.z + 2.0); this.worldGroup.add(ring); this.questBeacons.push(ring);
+        // pulsing golden target ring + bouncing golden arrow, readable for a child who cannot read
+        const g = new THREE.Group();
+        const ring = new THREE.Mesh(new THREE.RingGeometry(tgt.r, tgt.r + 0.55, 44), new THREE.MeshBasicMaterial({ color: 0xffd21f, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthTest: false }));
+        ring.renderOrder = 5;
+        const halo = new THREE.Mesh(new THREE.RingGeometry(tgt.r + 0.55, tgt.r + 0.95, 44), new THREE.MeshBasicMaterial({ color: 0xfff4b0, side: THREE.DoubleSide, transparent: true, opacity: 0.7, depthTest: false }));
+        halo.renderOrder = 5;
+        g.add(ring, halo);
+        const arrow = new THREE.Group(); arrow.name = 'targetArrow';
+        const am = new THREE.MeshBasicMaterial({ color: 0xffc400, depthTest: false });
+        const outline = new THREE.MeshBasicMaterial({ color: 0x5a3200, depthTest: false });
+        const head = new THREE.Mesh(new THREE.ConeGeometry(1.25, 1.9, 4), am); head.rotation.y = Math.PI / 4; head.rotation.z = Math.PI; head.position.y = 0.95;
+        const shaft = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.8, 0.5), am); shaft.position.y = 2.7;
+        const headO = new THREE.Mesh(new THREE.ConeGeometry(1.5, 2.2, 4), outline); headO.rotation.y = Math.PI / 4; headO.rotation.z = Math.PI; headO.position.y = 0.95;
+        const shaftO = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.9, 0.4), outline); shaftO.position.y = 2.7;
+        for (const m of [headO, shaftO]) { m.renderOrder = 6; arrow.add(m); }
+        for (const m of [head, shaft]) { m.renderOrder = 7; arrow.add(m); }
+        arrow.position.set(0, tgt.r + 1.2, 0.3);
+        g.add(arrow);
+        g.position.set(tgt.x, tgt.y, tgt.z + 2.0); this.worldGroup.add(g); this.questBeacons.push(g);
       }
     }
     if (this.spec.regionId === REGION1_ID) {
