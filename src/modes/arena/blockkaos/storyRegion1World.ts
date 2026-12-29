@@ -780,64 +780,47 @@ function buildHeroStructures(vol: VoxelVolume): void {
   vol.fillMasonryBox(wfX + 13, 16.0, wfZ - 18, wfX + 21, 18.2, wfZ - 5.5, PAL_MOSS, 8);
   vol.fillMasonryBox(wfX + 11, 16.0, wfZ - 20, wfX + 17, 29.0, wfZ - 9.0, PAL_WARM_CLIFF, 8);
   vol.fillMasonryBox(wfX + 11, 29.0, wfZ - 20, wfX + 17, 31.2, wfZ - 8.5, PAL_MOSS, 8);
-  // Hanging moss & vine curtains softening exposed cliff faces
-  for (const [vx, vyTop, vyBot, vz] of [[-41, 46, 26, -175], [-38, 36, 18, -171], [-34, 26, 13, -168], [-44, 25, 11, -171], [-66, 41, 22, -175], [-69, 25, 10, -172]]) {
-    vol.fillMasonryBox(vx - 1.4, vyBot, vz - 0.8, vx + 1.4, vyTop, vz + 1.2, PAL_MOSS, 10);
+  // Story ch1 waterfall: the old cascade sat ~6 m BEHIND the cliff front (z wfZ-10 vs front wfZ-4.5),
+  // so it read as a dark hole with the moss curtains and ledge trees standing in front as green pillars.
+  // Now: one broad continuous bright sheet on the cliff FACE, white lip and streaks, foam at the foot,
+  // rock shoulders on both sides. Curtains and trees stay on the rock beside the fall, never in it.
+  const fallFrontZ = wfZ - 4.2; // just in front of the lower cliff face (wfZ - 4.5)
+  // Moss curtains only on the rock shoulders left and right of the fall
+  for (const [vx, vyTop, vyBot, vz] of [[-80, 30, 12, -173.2], [-77, 22, 8, -172.8], [-39, 20, 7, -173.0], [-36.5, 14, 5, -172.6]] as const) {
+    vol.fillMasonryBox(vx - 1.2, vyBot, vz - 0.6, vx + 1.2, vyTop, vz + 0.6, PAL_MOSS, 10);
   }
-  // Sunlit emerald voxel pine/oak trees perched directly on the mossy cliff terraces!
-  for (const [tx, ty, tz, th] of [[-40, 18, -178, 10], [-43, 31, -181, 9], [-67, 24, -174, 11], [-64, 41, -178, 9]]) {
+  // Ledge trees on the shoulders, clear of the water
+  for (const [tx, ty, tz, th] of [[-82, 24.5, -176, 10], [-78, 41.5, -179, 9], [-38, 18.2, -176, 9], [-36, 31.2, -179, 8]] as const) {
     vol.fillWorldBox(tx - 0.6, ty, tz - 0.6, tx + 0.6, ty + th * 0.45, tz + 0.6, 0x6e4726, CHUNK_MAT_OPAQUE, 6);
     for (let layer = 0; layer < 4; layer++) {
-      const rad = 3.4 - layer * 0.72;
+      const rad = 3.2 - layer * 0.7;
       const ly = ty + th * 0.35 + layer * 2.1;
       vol.fillEllipsoid(tx, ly, tz, rad, 1.5, rad, PAL_OAK_LEAVES, CHUNK_MAT_FOLIAGE, 10, 0.85);
     }
   }
-  // 3. Moss-draped rock outcrop dividing main & secondary cascades
-  vol.fillMasonryBox(wfX + 3.2, 4.0, wfZ - 9.0, wfX + 7.2, 36.0, wfZ - 1.8, PAL_WARM_CLIFF, 10);
-  vol.fillMasonryBox(wfX + 2.8, 35.5, wfZ - 9.4, wfX + 7.6, 39.0, wfZ - 1.2, PAL_MOSS, 10);
-  // 4. Main cascade as falling streams: narrow turquoise columns (about 1.5 m) with 1.5 m gaps
-  //    showing the mossy cliff, white only as a thin broken streak inside a stream.
-  for (let wy = 3.0; wy <= 55.0; wy += 0.5) {
-    const widen = Math.max(0, (24 - wy) * 0.14);
-    const leftEdge = wfX - 10.2 - widen + Math.sin(wy * 0.31) * 1.3;
-    const rightEdge = wfX + 3.4 + widen * 0.5 + Math.cos(wy * 0.27) * 1.1;
-    const lip = wy < 6.0;
-    for (let wx = Math.floor(leftEdge); wx <= Math.ceil(rightEdge); wx += 0.5) {
-      const laneF = (wx - leftEdge) / 3.0;
-      const lane = Math.floor(laneF);
-      const frac = laneF - lane;
-      const inStream = frac < 0.5;
-      if (!inStream && !lip) continue;
-      const n = noise2D(wx * 0.9, wy * 0.35);
-      const streak = inStream && frac > 0.15 && frac < 0.32 && noise2D(lane * 3.1, Math.floor(wy / 2.5) * 0.8) > 0.35;
-      const col = streak ? 0xd6f7ff : inStream ? (n > 0.5 ? 0x35c8e6 : 0x1fb2d8) : 0x7fdcf0;
-      const zStep = wfZ - 10.2 + (wy < 40 ? 3.6 : 0) + (wy < 23 ? 3.6 : 0) + (wy < 15 ? (15 - wy) * 0.2 : 0);
-      const zBump = inStream ? 0.6 + (lane % 2) * 0.3 : 0.0;
-      vol.fillWorldBox(wx, wy, zStep - 0.8, wx + 0.52, wy + 0.52, zStep + 0.8 + zBump, col, CHUNK_MAT_WATER, 8);
+  // Rock lip the water pours over, at the top of the fall
+  vol.fillMasonryBox(wfX - 13, 52.0, wfZ - 12.0, wfX + 12, 55.0, fallFrontZ + 0.6, PAL_WARM_CLIFF, 10);
+  // Main fall: continuous sheet from the lip (y 54) down to the pool, widening toward the bottom
+  for (let wy = 1.5; wy <= 54.0; wy += 0.5) {
+    const widen = (54 - wy) * 0.07;
+    const leftEdge = wfX - 11.5 - widen + Math.sin(wy * 0.21) * 0.6;
+    const rightEdge = wfX + 10.5 + widen + Math.cos(wy * 0.19) * 0.6;
+    for (let wx = leftEdge; wx <= rightEdge; wx += 0.5) {
+      const edge = wx < leftEdge + 1.0 || wx > rightEdge - 1.0;
+      const lip = wy > 51.5;
+      const streak = Math.sin(wx * 1.7 + Math.floor(wy / 3.0) * 0.9) > 0.55;
+      const n = noise2D(wx * 0.7, wy * 0.25);
+      const foamBand = wy < 4.0 && n > 0.35;
+      const col = lip || edge || foamBand ? 0xf2fcff : streak ? 0xd8f6ff : n > 0.5 ? 0x6fd8f6 : 0x4cc8f0;
+      // step the sheet slightly forward as it drops so it stays in front of the stepped cliff
+      const zf = wy < 23 ? fallFrontZ + 0.4 : wy < 40 ? fallFrontZ - 3.0 : fallFrontZ - 6.4;
+      vol.fillWorldBox(wx, wy, zf - 0.5, wx + 0.52, wy + 0.52, zf + 0.5, col, CHUNK_MAT_WATER, 6);
     }
   }
-  // 5. Secondary cascade: falling streams with gaps
-  for (let wy = 3.0; wy <= 40.0; wy += 0.5) {
-    const leftE = wfX + 7.2 + Math.sin(wy * 0.35) * 0.9;
-    const rightE = wfX + 13.0 + Math.max(0, (18 - wy) * 0.14) + Math.cos(wy * 0.29) * 1.1;
-    for (let wx = Math.floor(leftE); wx <= Math.ceil(rightE); wx += 0.5) {
-      const laneF = (wx - leftE) / 2.5;
-      const frac = laneF - Math.floor(laneF);
-      if (frac >= 0.55 && wy >= 6.0) continue;
-      const n = noise2D(wx * 0.9, wy * 0.3);
-      const streak = frac > 0.15 && frac < 0.3 && n > 0.6;
-      const col = streak ? 0xd6f7ff : n > 0.45 ? 0x35c8e6 : 0x1fb2d8;
-      const zStep = wfZ - 7.2 + (wy < 23 ? 3.4 : 0) + (wy < 13 ? (13 - wy) * 0.18 : 0);
-      vol.fillWorldBox(wx, wy, zStep - 0.8, wx + 0.52, wy + 0.52, zStep + 0.8, col, CHUNK_MAT_WATER, 8);
-    }
-  }
-  // 6. Frothy layered foam crests on terrace lips + wide turbulent mist/plunge pool!
-  vol.fillEllipsoid(wfX - 3.0, 22.6, wfZ - 4.0, 6.0, 0.9, 2.2, [0xbff0fa, 0x8fe2f2], CHUNK_MAT_WATER, 8, 0.78);
-  vol.fillEllipsoid(wfX - 3.5, 39.7, wfZ - 7.5, 5.4, 0.8, 2.0, [0xbff0fa, 0x8fe2f2], CHUNK_MAT_WATER, 8, 0.78);
-  vol.fillEllipsoid(wfX + 1.0, WATER_LEVEL + 0.6, wfZ + 2.8, 15.5, 2.0, 10.5, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.88);
-  vol.fillEllipsoid(wfX - 7.0, WATER_LEVEL + 1.8, wfZ + 1.2, 5.5, 3.0, 4.8, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.76);
-  vol.fillEllipsoid(wfX + 9.5, WATER_LEVEL + 1.6, wfZ + 1.6, 5.0, 2.6, 4.4, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.76);
+  // Plunge pool foam: wide white ring where the fall hits, turquoise pool beyond
+  vol.fillEllipsoid(wfX - 0.5, WATER_LEVEL + 0.5, fallFrontZ + 4.0, 15.0, 1.2, 6.5, PAL_FOAM, CHUNK_MAT_WATER, 6, 0.9);
+  vol.fillEllipsoid(wfX - 0.5, WATER_LEVEL + 0.3, fallFrontZ + 9.0, 18.0, 0.6, 6.0, [0x7fdcf0, 0x5fcdea], CHUNK_MAT_WATER, 6, 0.9);
+
   // === 6. HILLTOP CASTLE FORTRESS built at 0.25 m resolution via voxelHeroKit.ts! ===
   const kx = 18; const ky = 20.0; const kz = -282;
   // Widened Shield Crystal Pedestals at (8.5, -269) and (27.5, -269) + Raised Slime King Dais
@@ -997,7 +980,10 @@ function emitHeightfieldRing(
     const row = iz * nxCount;
     for (let ix = 0; ix < nxCount; ix++) {
       const wx = xMin + ix * step;
-      heights[row + ix] = Math.round(region1GroundY(wx, wz) / step) * step;
+      // Story ch1: shift the terrace datum with slow noise so contour steps no longer run as
+      // parallel staircase bands; shelves break at ridges instead of circling the mountain.
+      const datum = step * (noise2D(wx * 0.018, wz * 0.018, 311) - 0.5) * 1.6;
+      heights[row + ix] = Math.round((region1GroundY(wx, wz) - datum) / step) * step + datum;
     }
   }
 
@@ -1042,11 +1028,11 @@ function emitHeightfieldRing(
       } else if (inDesert) {
         topHex = h > 78 ? 0xf2d070 : 0xe4ba58;
       } else if (h >= 94) {
-        topHex = 0xb8d7ef;
+        topHex = 0xeef3f8; // snow caps stay
       } else if (h >= 64) {
-        topHex = 0x7faad0;
+        topHex = 0x9a9286; // warm grey stone, not cyan
       } else if (h >= 42) {
-        topHex = 0x6799b4;
+        topHex = 0x8a8478;
       } else {
         const f = noise2D(wx * 0.025, wz * 0.025, 521);
         topHex = f > 0.5 ? 0x468f5c : 0x3b7f52;
@@ -1055,8 +1041,8 @@ function emitHeightfieldRing(
       // Distant peaks: calm horizontal rock strata (bands every ~12 m) instead of an empty white face
       if (h >= 42 && !inVolcano && !inDesert) {
         const band = Math.floor((h + noise2D(wx * 0.012, wz * 0.012, 77) * 9) / 12) % 3;
-        if (band === 0) topHex = h >= 94 ? 0x9fc3e2 : h >= 64 ? 0x6b97bf : 0x578aa6;
-        else if (band === 1) topHex = h >= 94 ? 0xc4ddf1 : h >= 64 ? 0x86b0d4 : 0x6ea0ba;
+        if (band === 0) topHex = h >= 94 ? 0xdfe6ee : h >= 64 ? 0x8c8478 : 0x7d776c;
+        else if (band === 1) topHex = h >= 94 ? 0xf4f7fb : h >= 64 ? 0xa9a193 : 0x9a9386;
       }
       const [tr, tg, tb] = varyHexColor(topHex, ix, Math.round(h), iz, h >= 42 ? 4 : 10, 3);
       // Top face (+Y)
@@ -1078,12 +1064,12 @@ function emitHeightfieldRing(
             : inDesert
               ? 0xd6a646
               : h >= 94
-                ? 0xb4d3ec
+                ? 0xd5dde6
                 : h >= 64
-                  ? 0x79a4ca
-                  : 0x6394af;
+                  ? 0x8e877b
+                  : 0x7f796e;
           const sideBand = h >= 42 && !inVolcano && !inDesert && Math.floor((nbH + span * 0.5 + noise2D(wx * 0.012, wz * 0.012, 77) * 9) / 12) % 3 === 0;
-          const [sr, sg, sb] = varyHexColor(sideBand ? 0x6f9cc0 : sideHex, ix + dir, Math.round(h), iz, h >= 42 ? 4 : 12, 3);
+          const [sr, sg, sb] = varyHexColor(sideBand ? 0x6f695f : sideHex, ix + dir, Math.round(h), iz, h >= 42 ? 4 : 12, 3);
           st.push(
             wx + ox,
             nbH + span * 0.5,
