@@ -1227,7 +1227,7 @@ export class GardenDefenceMode implements GameMode {
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
     const spot = groundUnderPointer(event, this.camera, TEE_POS, {
-      ground: BALL_RADIUS,
+      ground: 0,
       reach: 57,
       solids: [...this.zombies.filter((z) => !z.knocked), ...this.powerUps.filter((p) => p.active)].map((x) => x.group),
     });
