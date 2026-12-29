@@ -776,3 +776,35 @@ body[data-profile="kids"][data-mode-kind="minigame"] .dm-banner.show {
   z-index: 75 !important;
   white-space: nowrap !important;
 }
+
+/* R4b fixes: Driving Range adult clutter, Golf Selector 3x2 height, Launch Monitor badge */
+body[data-profile="kids"] .dr-pill,
+body[data-profile="kids"] .dr-wind-pill,
+body[data-profile="kids"] .dr-right-panel,
+body[data-profile="kids"] .dr-bottom-bar,
+body[data-profile="kids"] .dr-bottom,
+body[data-profile="kids"] .dr-hud > footer,
+body[data-profile="kids"] .dr-hud [class*="bottom"],
+body[data-profile="kids"] .hw-pill,
+body[data-profile="kids"] .hw-dock,
+body[data-profile="kids"] .hw-status,
+body[data-profile="kids"] .lm-pill,
+body[data-profile="kids"] .lm-badge,
+body[data-profile="kids"] .status-pill,
+body[data-profile="kids"] [data-hw-badge] {
+  display: none !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-body {
+  height: calc(100vh - 110px) !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-main {
+  height: 100% !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-list {
+  height: calc(100% - 56px) !important;
+  min-height: 620px !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-card {
+  height: 100% !important;
+  min-height: 280px !important;
+}
