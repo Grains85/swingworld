@@ -453,7 +453,30 @@ export class MiniGolfMode implements GameMode, HqSource {
       }
     }
     const cup = this.hole.cup;
-    const wantsCup = Math.hypot(tx - cup[0], tz - cup[1]) < 0.35;
+    let wantsCup = Math.hypot(tx - cup[0], tz - cup[1]) < 0.35;
+    if (!wantsCup) {
+      // what the player sees of the hole is the flag: a click near the cup on screen, or on the pole or flag,
+      // means the cup even where a rim hides the cup itself (the volcano)
+      const cy = this.hole.height(cup[0], cup[1], this.clock);
+      const toScreen = (y: number) => {
+        const v = new THREE.Vector3(cup[0], y, cup[1]).project(this.camera);
+        return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height, behind: v.z > 1 };
+      };
+      const base = toScreen(cy), top = toScreen(cy + 2.1);
+      if (!base.behind) {
+        const k = Math.max(0.6, r.height / 1080);
+        const ex = top.x - base.x, ey = top.y - base.y;
+        const len2 = ex * ex + ey * ey || 1;
+        const u = Math.max(0, Math.min(1, ((e.clientX - base.x) * ex + (e.clientY - base.y) * ey) / len2));
+        const dist = Math.hypot(e.clientX - (base.x + ex * u), e.clientY - (base.y + ey * u));
+        // the cloth hangs to one side of the pole, so allow a wider band beside it.
+        // Below the cup on screen the green runs away toward the player, and a few pixels there are metres,
+        // so only a few pixels under the cup count.
+        const below = e.clientY - base.y;
+        if (dist <= (below > 6 * k ? 6 : 26) * k) wantsCup = true;
+      }
+    }
+    if (wantsCup) { tx = cup[0]; tz = cup[1]; }
     let heading = clickHeading;
     let best = THREE.MathUtils.clamp(Math.sqrt(2 * 1.05 * d), 0.3, MAX_SPEED);
     let bestErr = Infinity;
