@@ -801,36 +801,65 @@ function buildHeroStructures(vol: VoxelVolume): void {
   }
   // Rock lip the water pours over, at the top of the fall
   vol.fillMasonryBox(wfX - 13, 52.0, wfZ - 12.0, wfX + 12, 55.0, fallFrontZ + 0.6, PAL_WARM_CLIFF, 10);
-  // Main fall: continuous sheet from the lip (y 54) down to the pool, widening toward the bottom
-  for (let wy = 1.5; wy <= 54.0; wy += 0.5) {
-    const widen = (54 - wy) * 0.07;
-    const leftEdge = wfX - 11.5 - widen + Math.sin(wy * 0.21) * 0.6;
-    const rightEdge = wfX + 10.5 + widen + Math.cos(wy * 0.19) * 0.6;
-    for (let wx = leftEdge; wx <= rightEdge; wx += 0.5) {
-      const edge = wx < leftEdge + 1.0 || wx > rightEdge - 1.0;
-      const lip = wy > 51.5;
-      // Soft foam and depth: broad low-frequency variation, no vertical streaks.
-      const streak = noise2D(wx * 0.16, wy * 0.12, 77) > 0.62;
-      const n = noise2D(wx * 0.7, wy * 0.25);
-      const foamBand = wy < 4.0 && n > 0.35;
-      // Calm vertical flow: colour depends on height only (lighter toward the base), white lip and foam at the foot.
-      const col = lip || foamBand || wy < 2.5 ? 0xf2fcff : wy < 8 ? 0xbfeefa : wy > 40 ? 0x5fcff2 : 0x4cc8f0;
-      void edge; void streak;
-      // step the sheet slightly forward as it drops so it stays in front of the stepped cliff
-      const zf = wy < 23 ? fallFrontZ + 0.4 : wy < 40 ? fallFrontZ - 3.0 : fallFrontZ - 6.4;
-      vol.fillWorldBox(wx, wy, zf - 0.5, wx + 0.52, wy + 0.52, zf + 0.5, col, CHUNK_MAT_WATER, 6);
+  // Story ch1 waterfall v7: cliff recess with three uneven drops over rock ledges.
+  // Water #269DAE, highlights #72E2DF, white foam at every lip and at the base, mist at the foot.
+  const W_DEEP = 0x269dae, W_MID = 0x3fbcc6, W_HI = 0x72e2df, W_FOAM = 0xf4feff;
+  const recessBackZ = wfZ - 11.0;
+  // recess back wall (dark wet rock) behind the water
+  vol.fillMasonryBox(wfX - 12.5, 1.0, recessBackZ - 1.0, wfX + 11.5, 53.0, recessBackZ, [0x6e6656, 0x7a7262, 0x655e50], 10);
+  type Drop = { top: number; bot: number; z: number; x0: number; x1: number };
+  const drops: Drop[] = [
+    { top: 53.5, bot: 39.0, z: recessBackZ + 1.2, x0: wfX - 9.0, x1: wfX + 7.5 },
+    { top: 39.0, bot: 22.5, z: recessBackZ + 4.0, x0: wfX - 10.5, x1: wfX + 9.0 },
+    { top: 22.5, bot: 2.2, z: recessBackZ + 6.8, x0: wfX - 12.0, x1: wfX + 10.5 },
+  ];
+  // rock ledges under each drop (the water lands on them and spills over)
+  const ledge = (y: number, z0: number, z1: number, x0: number, x1: number) => {
+    vol.fillMasonryBox(x0, y - 1.6, z0, x1, y, z1, PAL_WARM_CLIFF, 10);
+    vol.fillMasonryBox(x0 + 0.5, y, z0, x1 - 0.5, y + 0.5, z1 - 0.6, PAL_MOSS, 10);
+  };
+  ledge(39.0, recessBackZ, recessBackZ + 4.6, wfX - 11.5, wfX + 10.0);
+  ledge(22.5, recessBackZ, recessBackZ + 7.4, wfX - 12.5, wfX + 11.0);
+  for (const d of drops) {
+    const h = d.top - d.bot;
+    for (let wy = d.bot; wy <= d.top; wy += 0.5) {
+      const t = (d.top - wy) / h; // 0 at top, 1 at bottom
+      const spread = t * 0.8;
+      const wob = Math.sin(wy * 0.37 + d.z) * 0.35;
+      const leftEdge = d.x0 - spread + wob;
+      const rightEdge = d.x1 + spread + wob * 0.5;
+      for (let wx = leftEdge; wx <= rightEdge; wx += 0.5) {
+        const lipFoam = wy > d.top - 1.2;
+        const landing = wy < d.bot + 1.4;
+        // lighter foam streaks moving down: narrow columns that drift sideways with height
+        const col = wx - Math.sin(wy * 0.11) * 1.2;
+        const streakN = noise2D(col * 0.55, 3.1, 91);
+        const streak = streakN > 0.66;
+        const hi = noise2D(wx * 0.23, wy * 0.3, 17) > 0.55;
+        let c = streak ? W_HI : hi ? W_MID : W_DEEP;
+        if (lipFoam || landing) c = W_FOAM;
+        // sheet thickness grows slightly toward the bottom; front face steps forward down each drop
+        const zf = d.z + t * 0.5;
+        vol.fillWorldBox(wx, wy, zf - 0.45, wx + 0.52, wy + 0.52, zf + 0.45, c, CHUNK_MAT_WATER, 6);
+      }
+    }
+    // white lip where the water comes over the edge above this drop
+    vol.fillWorldBox(d.x0 - 0.3, d.top - 0.2, d.z - 0.6, d.x1 + 0.3, d.top + 0.7, d.z + 0.9, W_FOAM, CHUNK_MAT_WATER, 6);
+  }
+  // Rock sides of the recess, closed from the back wall to in front of the lowest drop, stepped outward
+  for (const side of [-1, 1]) {
+    for (let ry = 1.0; ry <= 56.0; ry += 1.0) {
+      const jag = Math.floor(ry / 4) % 3 === 0 ? 1.0 : 0.0;
+      const sx0 = side < 0 ? wfX - 19.0 - jag : wfX + 11.5;
+      const sx1 = side < 0 ? wfX - 12.5 : wfX + 18.0 + jag;
+      const front = ry < 23 ? recessBackZ + 8.4 : ry < 39 ? recessBackZ + 5.6 : recessBackZ + 2.8;
+      const moss = Math.floor(ry) % 7 === 6 || Math.floor(ry) % 11 === 3;
+      vol.fillMasonryBox(sx0, ry, recessBackZ - 1.0, sx1, ry + 1.0, front, moss ? PAL_MOSS : PAL_WARM_CLIFF, 10);
     }
   }
-  // Rock cheeks on both sides of the sheet, from the cliff face forward, so the fall sits in the mountain
-  // instead of reading as a loose grey arch.
-  for (const side of [-1, 1]) {
-    const sx0 = side < 0 ? wfX - 17.5 : wfX + 12.5;
-    const sx1 = side < 0 ? wfX - 12.0 : wfX + 18.0;
-    for (let ry = 1.0; ry <= 52.0; ry += 1.0) {
-      const front = ry < 23 ? fallFrontZ + 0.9 : ry < 40 ? fallFrontZ - 2.4 : fallFrontZ - 5.8;
-      const moss = Math.floor(ry) % 9 === 8;
-      vol.fillMasonryBox(sx0, ry, wfZ - 12.0, sx1, ry + 1.0, front, moss ? PAL_MOSS : PAL_WARM_CLIFF, 10);
-    }
+  // mist at the base: soft pale puffs around the plunge
+  for (const [mx, my, mz, r] of [[wfX - 7, 4.5, recessBackZ + 9.5, 3.2], [wfX + 1, 5.5, recessBackZ + 10.5, 3.8], [wfX + 7, 4.0, recessBackZ + 9.0, 3.0], [wfX - 2, 7.5, recessBackZ + 9.0, 2.6]] as const) {
+    vol.fillEllipsoid(mx, my, mz, r, r * 0.55, r * 0.7, [0xeafaff, 0xf6feff], CHUNK_MAT_EMISSIVE, 4, 0.8);
   }
   // Plunge pool foam: wide white ring where the fall hits, turquoise pool beyond
   vol.fillEllipsoid(wfX - 0.5, WATER_LEVEL + 0.5, fallFrontZ + 4.0, 15.0, 1.2, 6.5, PAL_FOAM, CHUNK_MAT_WATER, 6, 0.9);
@@ -1207,25 +1236,9 @@ function buildHorizonLandmarksAndClouds(): VoxelChunkData[] {
     vol.fillEllipsoid(vx + s * 10, vy + 134 + s * 12, vz - s * 4, 14 + s * 4, 7 + s * 2, 13 + s * 3, [0x5a5662, 0x706c78], CHUNK_MAT_OPAQUE, 8);
   }
 
-  // 5. FLUFFY LAYERED WHITE VOXEL SKY CLOUDS (high above the valley!)
-  const clouds: Array<[number, number, number, number, number]> = [
-    [-160, 126, -120, 26, 15],
-    [135, 132, -90, 28, 16],
-    [-145, 162, -380, 34, 18],
-    [210, 158, -360, 30, 16],
-    [-250, 168, -460, 36, 18],
-    [-125, 152, -450, 32, 16],
-    [-110, 124, 40, 24, 14],
-    [110, 128, 60, 26, 15],
-  ];
-  // Story ch1: the flattened ellipsoids were cut by the top frame edge and read as curved white arcs.
-  // Use compact blocky voxel clouds instead, kept inside the sky.
-  for (const [cx, cy, cz, rx] of clouds) {
-    const w = rx * 0.7;
-    vol.fillWorldBox(cx - w, cy - 2.0, cz - rx * 0.32, cx + w, cy + 1.6, cz + rx * 0.32, 0xf4f9ff, CHUNK_MAT_EMISSIVE, 2);
-    vol.fillWorldBox(cx - w * 0.55, cy + 1.6, cz - rx * 0.26, cx + w * 0.15, cy + 5.0, cz + rx * 0.26, 0xffffff, CHUNK_MAT_EMISSIVE, 2);
-    vol.fillWorldBox(cx + w * 0.05, cy + 1.6, cz - rx * 0.22, cx + w * 0.6, cy + 6.4, cz + rx * 0.22, 0xffffff, CHUNK_MAT_EMISSIVE, 2);
-  }
+  // Story ch1: horizon-chunk sky clouds removed; they were cut by the top frame edge.
+  // The sculpted cumulus clouds in Unreal (CloudTopISM/CloudBotISM) are the only sky clouds.
+
 
 
   return vol.extractChunks("horizon3m", 260);
