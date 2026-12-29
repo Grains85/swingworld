@@ -1,0 +1,98 @@
+// Chapter 1 (Smaragddalen) automated playthrough, kids and adults:
+// map -> village (bell/gate) -> travel -> mill/bridge (two charges) -> travel -> castle (crystals + crown) -> victory.
+// Also: misses + stuck help, restart, resume after reload. Prints shots per place.
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+registerHooks({ resolve(id, context, next) { return next(id.startsWith(".") && !/\.\w+$/.test(id) ? id + ".ts" : id, context); } });
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => { store.set(k, String(v)); },
+  removeItem: (k) => { store.delete(k); },
+  clear: () => { store.clear(); },
+};
+const { BlockkaosTrilogyMode } = await import("../src/modes/arena/blockkaos/BlockkaosTrilogyMode.ts");
+const { REGION1_QUEST_TARGETS, resetStoryQuestProgress } = await import("../src/modes/arena/blockkaos/storyQuest.ts");
+const { setPlayerProfile } = await import("../src/core/playerProfile.ts");
+const noop = () => {};
+const audio = { hit: noop, whoosh: noop, explode: noop, cheer: noop, sparkle: noop };
+const ctx = { assets: {}, audio, renderer: {}, overlay: {}, setHint: noop, setChoice: noop, showResults: noop, showStats: noop, switchMode: noop, enterWorld: noop, onPonyReward: noop, onPonySelect: noop, onTrainResult: noop, onTrainResults: noop };
+const T = REGION1_QUEST_TARGETS;
+
+function shoot(mode, x, z, speed = 0.74, loft = 0.14) {
+  assert.equal(mode.phase, "ready", "ready before shot");
+  mode.aimAtWorldPoint(x, z);
+  mode.onShot({ speed, direction: 0, loft });
+  for (let f = 0; f < 60 * 20; f++) { mode.update(1 / 60); if (mode.phase === "ready" || mode.phase === "stageClear") return; }
+  assert.fail("shot did not settle");
+}
+function travel(mode, next) {
+  assert.equal(mode.phase, "stageClear");
+  for (let f = 0; f < 60 * 8 && mode.stageIndex !== next; f++) mode.update(1 / 60);
+  assert.equal(mode.stageIndex, next, "auto-advance to stage " + next);
+  const dur = mode.travelDuration;
+  let prev = mode.camera.position.clone(); let maxStep = 0; let frames = 0;
+  for (let f = 0; f < 60 * 10 && mode.travelDuration > 0 && mode.travelTimer < mode.travelDuration; f++) {
+    mode.update(1 / 60); frames++;
+    maxStep = Math.max(maxStep, mode.camera.position.distanceTo(prev)); prev = mode.camera.position.clone();
+  }
+  for (let f = 0; f < 30; f++) mode.update(1 / 60);
+  assert.equal(mode.phase, "ready");
+  return { dur, maxStep: +maxStep.toFixed(2) };
+}
+function newMode() { const m = new BlockkaosTrilogyMode(audio, ctx, "story", "blockkaos-story"); m.start(); return m; }
+
+const report = {};
+for (const profile of ["adult", "kids"]) {
+  setPlayerProfile(profile);
+  store.clear(); resetStoryQuestProgress();
+  const mode = newMode(); mode.loadStage(0, true);
+  const limit = profile === "kids" ? 3 : 6;
+  const counts = [];
+  // misses + help at the village
+  shoot(mode, 60, 5, 0.3, 0.5);
+  shoot(mode, -60, 5, 0.3, 0.5);
+  assert(mode.missStreak >= 2, profile + " misses counted");
+  let n = 2;
+  for (const [sp, lo] of [[0.72, 0.16], [0.76, 0.14], [0.68, 0.18], [0.8, 0.12], [0.66, 0.2], [0.74, 0.1]]) {
+    if (mode.storyQuestProgress.region1.bellRung) break;
+    shoot(mode, T.bell.x, T.bell.z, sp, lo); n++;
+  }
+  assert.equal(mode.storyQuestProgress.region1.bellRung, true, profile + " village bell");
+  counts.push(n);
+  const t1 = travel(mode, 1);
+  // bridge
+  n = 0;
+  for (const tgt of [T.tntLeft, T.tntRight, T.tntLeft, T.tntRight, T.tntLeft, T.tntRight]) {
+    if (mode.phase === "stageClear") break;
+    shoot(mode, tgt.x, tgt.z, 0.75, 0.14); n++;
+  }
+  assert(mode.storyQuestProgress.region1.tntLeft && mode.storyQuestProgress.region1.tntRight, profile + " bridge cleared");
+  counts.push(n);
+  // resume after reload mid-chapter
+  const resumed = newMode(); resumed.loadStage(0, true);
+  assert.equal(resumed.storyQuestProgress.region1.bellRung, true, profile + " resume keeps village");
+  assert(resumed.storyQuestProgress.region1.tntLeft && resumed.storyQuestProgress.region1.tntRight, profile + " resume keeps bridge");
+  resumed.dispose();
+  const t2 = travel(mode, 2);
+  // castle
+  n = 0;
+  for (const tgt of [T.crystalLeft, T.crystalRight]) { if (mode.phase === "stageClear") break; shoot(mode, tgt.x, tgt.z, 0.72, 0.14); n++; }
+  for (const [sp, lo] of [[0.76, 0.16], [0.72, 0.12], [0.68, 0.10], [0.78, 0.14], [0.7, 0.12], [0.74, 0.15]]) {
+    if (mode.phase === "stageClear") break;
+    shoot(mode, T.crown.x, T.crown.z, sp, lo); n++;
+  }
+  assert.equal(mode.storyQuestProgress.region1.bossDefeated, true, profile + " boss defeated");
+  assert.equal(mode.phase, "stageClear", profile + " victory");
+  counts.push(n);
+  // restart
+  resetStoryQuestProgress();
+  const fresh = newMode(); fresh.loadStage(0, true);
+  assert.equal(fresh.storyQuestProgress.region1.bellRung, false, profile + " restart clears progress");
+  fresh.dispose();
+  console.log(profile, JSON.stringify({ counts, t1, t2 }));
+  report[profile] = { shots: counts, limit, travel: [t1, t2] };
+  for (const c of counts) assert(c <= limit, profile + " place took " + c + " shots > " + limit);
+  mode.dispose();
+}
+console.log("Chapter 1 playthrough OK", JSON.stringify(report));

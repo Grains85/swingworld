@@ -622,7 +622,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (r1.tntLeft && r1.tntRight) {
         for (let vi = 0; vi < this.spec.voxels.length; vi++) {
           const vx = this.spec.voxels[vi];
-          if (vx.alive && vx.tag === "p2-barricade") { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); }
+          if (vx.alive && (vx.tag === "p2-barricade" || vx.tag === "quest-tnt-left" || vx.tag === "quest-tnt-right")) { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); }
         }
       }
       if (r1.bellRung) {
@@ -1801,6 +1801,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (next) next.onclick = () => this.nextStage();
     const reb = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-rebuild]");
     if (reb) reb.onclick = () => this.rebuild();
+    if (this.hudEl) this.hudEl.style.visibility = this.storyChapterHud.introOpen ? "hidden" : "";
     if (this.hintNode) this.hintNode.style.display = this.spec?.regionId === REGION1_ID ? "none" : "";
     this.storyQuestHud.update(
       this.storyQuestProgress,

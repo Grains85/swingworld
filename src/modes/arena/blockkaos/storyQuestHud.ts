@@ -103,8 +103,16 @@ export class StoryQuestHud {
         "</div>"
       : "";
 
-    const questCard =
-      "<div style='background:rgba(10,19,36,0.84);backdrop-filter:blur(6px);border:1.5px solid rgba(255,216,77,0.85);border-radius:10px;padding:10px 13px;box-shadow:0 6px 20px rgba(0,0,0,0.42);'>" +
+    const r1 = progress.region1;
+    const earnedXp = isR2 ? progress.xp : Math.max(progress.xp,
+      (r1.bellRung ? 100 : 0) + (r1.tntLeft && r1.tntRight ? 200 : 0) + (r1.bossDefeated ? 400 : 0) +
+      (r1.side0 ? 50 : 0) + (r1.side1 ? 50 : 0) + (r1.side2 ? 50 : 0));
+    const questCard = !isR2
+      ? "<div data-bk-quest-line style='background:rgba(10,19,36,0.84);border:1.5px solid rgba(255,216,77,0.85);border-radius:10px;padding:6px 12px;box-shadow:0 6px 20px rgba(0,0,0,0.42);white-space:nowrap;display:flex;gap:10px;align-items:center;'>" +
+        "<span style='color:#ffd84d;font-size:15px;font-weight:900;'>" + L(place.title.sv, place.title.en) + "</span>" +
+        "<span style='color:#a7f3d0;font-size:13px;font-weight:900;'>" + completedCount + "/3</span>" +
+        "<span style='color:#ffd84d;font-size:13px;font-weight:900;'>★ " + earnedXp + " XP</span></div>"
+      : "<div style='background:rgba(10,19,36,0.84);backdrop-filter:blur(6px);border:1.5px solid rgba(255,216,77,0.85);border-radius:10px;padding:10px 13px;box-shadow:0 6px 20px rgba(0,0,0,0.42);'>" +
       "<div style='display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:4px;white-space:nowrap;'>" +
       "<span style='color:#4ade80;font-size:11.5px;font-weight:900;letter-spacing:0.06em;'>◆ " +
       (isR2 ? L("KRISTALLGRUVAN", "CRYSTAL MINES") : L("SMARAGDDALEN", "EMERALD VALLEY")) +

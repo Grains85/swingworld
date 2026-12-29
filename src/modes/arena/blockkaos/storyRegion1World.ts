@@ -799,13 +799,20 @@ function buildHeroStructures(vol: VoxelVolume): void {
     const rightEdge = wfX + 3.4 + widen * 0.5 + Math.cos(wy * 0.27) * 1.1 + (noise2D(wy * 0.19, 4.3) - 0.5) * 1.6;
     for (let wx = Math.floor(leftEdge); wx <= Math.ceil(rightEdge); wx += 1.0) {
       const n = noise2D(wx * 0.45, wy * 0.11);
-      const stream = Math.sin(wx * 0.95 + wy * 0.08) * 0.5 + Math.cos(wx * 2.1) * 0.35;
+      void 0; // Math.sin(wx * 0.95 + wy * 0.08) * 0.5 + Math.cos(wx * 2.1) * 0.35;
       const edgeDist = Math.min(wx - leftEdge, rightEdge - wx);
       const lipFoam = wy > 52.5 || wy < 7.5 || (wy > 38.0 && wy < 41.5) || (wy > 21.0 && wy < 24.5);
-      const isRibbon = edgeDist < 1.5 || lipFoam || (n + stream * 0.32) > 0.56;
-      const col = isRibbon ? (n > 0.48 ? 0xf6feff : 0xd8f8ff) : (n > 0.42 ? 0x52dfee : 0x1fc4c9);
+      // Falling streams: vertical turquoise columns separated by deeper teal channels,
+      // white foam only as thin streaks inside a stream and on the terrace lips.
+      const lane = Math.floor((wx - leftEdge) / 2.6);
+      const inLane = ((wx - leftEdge) % 2.6) < 1.7;
+      const streak = inLane && noise2D(lane * 3.1, Math.floor(wy / 3) * 0.7) > 0.42;
+      const isRibbon = streak || (lipFoam && inLane) || edgeDist < 0.8;
+      const col = isRibbon ? (n > 0.5 ? 0xf2fdff : 0xc8f4ff) : inLane ? (n > 0.45 ? 0x4fd8ee : 0x2cc4e4) : (n > 0.5 ? 0x1aa6cc : 0x148fb8);
       const zStep = wfZ - 10.2 + (wy < 40 ? 3.6 : 0) + (wy < 23 ? 3.6 : 0) + (wy < 15 ? (15 - wy) * 0.2 : 0);
       const zBump = isRibbon ? 0.75 + (n - 0.5) * 0.8 : 0.0;
+      // gaps between falling streams show the mossy cliff behind
+      if (!inLane && !lipFoam && edgeDist >= 0.8) continue;
       vol.fillWorldBox(wx, wy, zStep - 1.1, wx + 1.08, wy + 1.08, zStep + 1.1 + zBump, col, CHUNK_MAT_WATER, 8);
     }
   }
@@ -816,8 +823,9 @@ function buildHeroStructures(vol: VoxelVolume): void {
     for (let wx = Math.floor(leftE); wx <= Math.ceil(rightE); wx += 1.0) {
       const n = noise2D(wx * 0.52, wy * 0.13);
       const lip = wy > 37.5 || wy < 7.5 || (wy > 21.0 && wy < 24.5);
-      const isFoam = lip || (wx - leftE) < 1.2 || (rightE - wx) < 1.2 || n > 0.54;
-      const col = isFoam ? 0xf2feff : (n > 0.42 ? 0x52dfee : 0x22c8cc);
+      const lane2 = ((wx - leftE) % 2.4) < 1.5;
+      const isFoam = (lip && lane2) || (lane2 && n > 0.62);
+      const col = isFoam ? 0xe6fbff : lane2 ? (n > 0.42 ? 0x4fd8ee : 0x2cc4e4) : 0x1596be;
       const zStep = wfZ - 7.2 + (wy < 23 ? 3.4 : 0) + (wy < 13 ? (13 - wy) * 0.18 : 0) + (isFoam ? 0.6 : 0);
       vol.fillWorldBox(wx, wy, zStep - 1.0, wx + 1.08, wy + 1.08, zStep + 1.1, col, CHUNK_MAT_WATER, 8);
     }

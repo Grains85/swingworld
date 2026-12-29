@@ -4,6 +4,7 @@
 // ============================================================================
 
 import * as THREE from "three";
+import { isKidsMode } from "../../../core/playerProfile";
 
 export type LocalizedText = { sv: string; en: string };
 
@@ -117,6 +118,8 @@ export const REGION1_QUEST_TARGETS = {
 } as const;
 
 export const CROWN_HITS_REQUIRED = 2;
+/** Kids beat the Slime King with one crown hit (1-3 shots per place); adults need two. */
+export function crownHitsRequired(): number { return isKidsMode() ? 1 : CROWN_HITS_REQUIRED; }
 
 export type Region1QuestState = {
   activeStage: string;
@@ -255,7 +258,7 @@ export function getStageObjectives(progress: StoryQuestProgress, stageIndex: num
         id: "crown",
         label: { sv: "Träffa Slimekungens krona", en: "Strike Slime King's crown" },
         done: r1.bossDefeated,
-        progressText: Math.min(r1.crownHits, CROWN_HITS_REQUIRED) + "/" + CROWN_HITS_REQUIRED,
+        progressText: Math.min(r1.crownHits, crownHitsRequired()) + "/" + crownHitsRequired(),
       },
     ];
   }
@@ -367,7 +370,7 @@ export function applyQuestHit(
       crownedShots.add(shotId);
       r1.crownHits++;
       changed = true;
-      if (r1.crownHits >= CROWN_HITS_REQUIRED) {
+      if (r1.crownHits >= crownHitsRequired()) {
         r1.bossDefeated = true;
         r1.completed = true;
         if (!r1.rewardsClaimed) {
@@ -381,8 +384,8 @@ export function applyQuestHit(
         callout = { sv: "SLIMEKUNGEN BESEGRAD! SMARAGDDALEN KLAR!", en: "SLIME KING DEFEATED! EMERALD VALLEY CLEAR!" };
       } else {
         callout = {
-          sv: "KRONTRÄFF! (" + r1.crownHits + "/" + CROWN_HITS_REQUIRED + ")",
-          en: "CROWN HIT! (" + r1.crownHits + "/" + CROWN_HITS_REQUIRED + ")",
+          sv: "KRONTRÄFF! (" + r1.crownHits + "/" + crownHitsRequired() + ")",
+          en: "CROWN HIT! (" + r1.crownHits + "/" + crownHitsRequired() + ")",
         };
       }
     }
@@ -416,7 +419,7 @@ export function completeRegion1StageByDestruction(progress: StoryQuestProgress, 
   if (stageIndex === 2 && !r1.bossDefeated) {
     r1.crystalLeft = true;
     r1.crystalRight = true;
-    r1.crownHits = CROWN_HITS_REQUIRED;
+    r1.crownHits = crownHitsRequired();
     r1.bossDefeated = true;
     r1.completed = true;
     if (!r1.rewardsClaimed) {
