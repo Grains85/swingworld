@@ -264,9 +264,9 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
         const lakeEdge = -11 - Math.sin(z * 0.07) * 4.5;
         if (x < lakeEdge && z < -6) return -2.2;
-        if (x > 16) {
-          const raw = Math.min(22, Math.pow((x - 16) / 11, 1.25) * 14) + (fbm2D(x * 0.06, z * 0.06, 201, 2) - 0.5) * 2.0;
-          return Math.floor(raw / 2.5) * 2.5;
+        if (x > 20) {
+          const raw = Math.min(12, Math.pow((x - 20) / 13, 1.15) * 8) + (fbm2D(x * 0.06, z * 0.06, 201, 2) - 0.4) * 2.2;
+          return Math.floor(raw / 2.0) * 2.0;
         }
         return (fbm2D(x * 0.05, z * 0.05, 205, 2) - 0.5) * 0.7 * smoothstep(Math.abs(x) / 14);
       }, (x, y, z) => {
@@ -303,7 +303,8 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
           far.fillWorldBox(x, 35, -165, x + 4.5, 42, -154, 0xd8c6a0, CHUNK_MAT_OPAQUE, 8, 3);
         }
       }
-      stampFarMountainChain(far, -92, -310, 118, 0x489442, 0x76889e, 0xf6faff, 0xaad8f6, 202);
+      far.fillWorldBox(-280, -6, -96, -40, -1.2, 12, 0x189ed2, CHUNK_MAT_WATER, 8, 2);
+      stampFarMountainChain(far, -92, -310, 118, 0x489442, 0x76889e, 0xf6faff, 0xaad8f6, 202, 0x189ed2, true);
       stampClouds(far, [[-150, 96, -310, 44, 20], [80, 108, -350, 50, 22], [210, 92, -280, 38, 18]]);
       break;
     }
@@ -312,8 +313,8 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       addTee(b, VoxelMat.GRANITE_LIGHT, VoxelMat.TIMBER_WARM);
       // ANGLED HARBOUR QUAY: wide open sparkling azure bay across the ENTIRE RIGHT (x > 9), bustling port quay on the left!
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        const quayEdge = 11 - (z + 40) * 0.14;
-        if (x > quayEdge && z < -6) return -1.8;
+        const quayEdge = 9 - (z + 36) * 0.16;
+        if ((x > quayEdge || x < -14) && z < -9 && z > -46) return -1.8;
         if (x < -26 && z < -28) return 6 + fbm2D(x * 0.08, z * 0.08, 303, 2) * 5;
         return 0;
       }, (x, y, z) => {
@@ -346,7 +347,9 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         const sh = 32 + ((i * 23) % 44);
         far.fillWorldBox(sx - 10, 0, -195, sx + 10, sh, -180, i % 2 === 0 ? 0xc6d8ec : 0x9cb8d4, CHUNK_MAT_OPAQUE, 8, 2);
       }
-      stampFarMountainChain(far, 110, -295, 108, 0x3b8e4c, 0x6e86a4, 0xe8f2ff, 0xa2daf8, 309, 0x1686c8, true);
+      far.fillWorldBox(-280, -6, -96, -40, -1.2, 12, 0x1482c6, CHUNK_MAT_WATER, 8, 2);
+      far.fillWorldBox(40, -6, -96, 280, -1.2, 12, 0x1482c6, CHUNK_MAT_WATER, 8, 2);
+      stampFarMountainChain(far, 110, -295, 108, 0x3b8e4c, 0x6e86a4, 0xe8f2ff, 0xa2daf8, 309, 0x1482c6, true);
       stampClouds(far, [[-140, 96, -320, 46, 20], [40, 110, -360, 48, 22], [190, 94, -290, 38, 18]]);
       break;
     }
@@ -407,7 +410,7 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
           far.fillWorldBox(px - half, y, pz - half, px + half, y + 4.5, pz + half, y > ph - 10 ? 0xffd858 : 0xe6be72, CHUNK_MAT_OPAQUE, 8, 4);
         }
       }
-      stampFarMountainChain(far, 180, -340, 82, 0xd8a268, 0xc88a5e, 0xe8ba8c, 0xf6d8ae, 505, 0xe6be68, false);
+      stampFarMountainChain(far, -95, -295, 112, 0x783d29, 0xb96535, 0xd88848, 0xc87844, 505, 0xc47e42, false);
       stampClouds(far, [[-140, 102, -330, 44, 18], [90, 110, -360, 48, 20]], 0xfff8ea, 0xf2d8b4);
       break;
     }
@@ -461,8 +464,15 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         [16, -14, 8, 1.8, 0xf252d8], [24, -30, 12, 2.5, 0x38f0ff], [20, -48, 10, 2.1, 0xa864ff],
       ];
       for (const [cx, cz, ch, cr, col] of crystals) stampCrystal(near, cx, 0, cz, ch, cr, col);
-      stampFarMountainChain(far, -68, -280, 118, 0x6e689c, 0x8c84bc, 0xe8e4ff, 0xbec8f4, 707);
-      stampClouds(far, [[-145, 98, -320, 44, 20], [80, 108, -350, 50, 22]], 0xfaf4ff, 0xd4ccfa);
+      // Continuous dark-amethyst vaulted cavern shell & hanging stalactites enclosing the horizon (true underground crystal cavern!)
+      far.fillWorldBox(-260, -10, -240, 260, 115, -210, 0x261b49, CHUNK_MAT_OPAQUE, 14, 3);
+      far.fillWorldBox(-260, -10, -220, -42, 95, 12, 0x2c1f54, CHUNK_MAT_OPAQUE, 14, 3);
+      far.fillWorldBox(42, -10, -220, 260, 95, 12, 0x2c1f54, CHUNK_MAT_OPAQUE, 14, 3);
+      for (let i = -8; i <= 8; i++) {
+        const sx = i * 24;
+        const sh = 18 + (Math.abs(i * 17) % 24);
+        far.fillWorldBox(sx - 6, 85 - sh, -165, sx + 6, 95, -145, 0x452d78, CHUNK_MAT_OPAQUE, 10, 2);
+      }
       break;
     }
 
@@ -554,10 +564,11 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         if (z <= -52 && Math.abs(x) < 30) return 0;
         if (x < -27 || x > 28) return Math.min(20, Math.pow((Math.abs(x) - 27) / 13, 1.25) * 14) + (fbm2D(x * 0.06, z * 0.06, 1101, 2) - 0.5) * 3.0;
         return -2.2; // WIDE OPEN SAPPHIRE ARCTIC FJORD!
-      }, (x, y) => {
+      }, (x, y, z) => {
         if (y < -0.8) return { hex: 0x0e5c9e, matFlags: CHUNK_MAT_WATER, vary: 8 };
         if (y > 5 && Math.abs(x) > 26) return { hex: 0x5882a8, subHex: 0x3e5c7c, vary: 12 };
-        return { hex: 0x9cd0f2, subHex: 0x6ba8d8, vary: 10, warm: 0 };
+        const fissure = Math.abs(Math.sin((x + z * 0.7) * 0.22)) < 0.12;
+        return { hex: fissure ? 0x07569b : 0x56a8dc, subHex: 0x2a7cb4, vary: 10, warm: 0 };
       });
       for (const [ix, iz, ir, ih] of [[-19, -20, 3.2, 3.5], [20, -28, 3.8, 4.5], [-21, -46, 3.0, 4.0], [19, -52, 3.4, 3.8]] as const) {
         near.fillWorldBox(ix - ir, -1, iz - ir, ix + ir, ih * 0.5, iz + ir, 0x9cd8fa, CHUNK_MAT_OPAQUE, 8, 1);
@@ -665,10 +676,7 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         near.fillWorldBox(cx + 0.5, 2.0, cz - 0.4, cx + 1.6, 3.5, cz + 0.4, 0x3b8c38, CHUNK_MAT_FOLIAGE, 8, 2);
       }
       far.fillWorldBox(-340, -6, -380, 340, -1, -88, 0xd8985c, CHUNK_MAT_OPAQUE, 10, 4);
-      for (const [mx, mz, mr, mh] of [[-120, -250, 38, 72], [25, -310, 48, 86], [145, -260, 34, 68]] as const) {
-        far.fillWorldBox(mx - mr, 0, mz - mr * 0.7, mx + mr, mh * 0.45, mz + mr * 0.7, 0xc8643c, CHUNK_MAT_OPAQUE, 10, 4);
-        far.fillWorldBox(mx - mr * 0.7, mh * 0.45, mz - mr * 0.5, mx + mr * 0.7, mh, mz + mr * 0.5, 0xb84c2c, CHUNK_MAT_OPAQUE, 10, 4);
-      }
+      stampFarMountainChain(far, 25, -270, 128, 0x8a341e, 0xc85c34, 0xe89c52, 0xd8884c, 1515, 0xd8985c, false);
       stampClouds(far, [[-145, 102, -330, 46, 18], [85, 112, -360, 50, 20]], 0xfff6e6, 0xf2ccb0);
       break;
     }
@@ -683,7 +691,8 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         return x > 20 ? (fbm2D(x * 0.04, z * 0.04, 1601, 2) - 0.35) * 6.0 + (x - 20) * 0.16 : 0;
       }, (x, y, z) => {
         if (y < -0.8) return { hex: 0x1086cc, matFlags: CHUNK_MAT_WATER, vary: 8 };
-        if (Math.abs(x) < 12 && z > -52) return { hex: (Math.floor(x / 4) + Math.floor(z / 4)) % 2 === 0 ? 0xe6d6b4 : 0xd6c49e, vary: 8 };
+        const pathX = Math.sin(z * 0.08) * 5.0;
+        if (Math.abs(x - pathX) < 3.2 && z > -52) return { hex: (Math.floor(x / 3) + Math.floor(z / 3)) % 2 === 0 ? 0xdccaa4 : 0xcab68e, vary: 8 };
         return { hex: noise2D(x * 0.15, z * 0.15, 1613) > 0.5 ? 0x6eb63a : 0x569436, vary: 14 };
       });
       stampSailboat(near, -28, -0.5, -24, 0xffffff);
@@ -696,6 +705,7 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       for (const [cx, cz] of [[24, -14], [30, -28], [22, -38], [34, -48], [-12, -14]] as const) {
         stampCypress(near, cx, 1, cz, 11.5);
       }
+      far.fillWorldBox(-280, -6, -96, -40, -1.2, 12, 0x1086cc, CHUNK_MAT_WATER, 8, 2);
       stampFarMountainChain(far, 98, -295, 106, 0x4c9048, 0x7a8ca6, 0xe8eff8, 0xb4e0f8, 1616);
       stampClouds(far, [[-155, 98, -320, 44, 20], [35, 110, -365, 52, 22], [190, 94, -290, 38, 18]]);
       break;
