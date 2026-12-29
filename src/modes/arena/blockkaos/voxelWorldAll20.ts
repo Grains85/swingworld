@@ -244,7 +244,7 @@ export function getBombWorldSky(id: string): WorldSkyPreset {
     case "bomb-19-windmill": return { biome: "tulip-polder", skyTopHex: 0x147ae8, skyHorizonHex: 0xc2eeff, fogHex: 0xb6e4fa };
     case "bomb-20-pirate-ship": return { biome: "tropical-cove", skyTopHex: 0x0878ea, skyHorizonHex: 0x9ef0ff, fogHex: 0x98e8f8 };
     case "bomb-17-500-mobs": return { biome: "festival-stadium", skyTopHex: 0x1478ec, skyHorizonHex: 0xbceaff, fogHex: 0xb2e2fa };
-    case "bomb-18-500-tnt-globe": return { biome: "cosmic-observatory", skyTopHex: 0x1444a8, skyHorizonHex: 0x8cc8ff, fogHex: 0x7eb8f4 };
+    case "bomb-18-500-tnt-globe": return { biome: "cosmic-observatory", skyTopHex: 0x030718, skyHorizonHex: 0x102254, fogHex: 0x091436 };
     default: return { biome: "alpine-clearing", skyTopHex: 0x147ae8, skyHorizonHex: 0xb8e8ff, fogHex: 0xaadcf8 };
   }
 }
@@ -252,12 +252,6 @@ export function getBombWorldSky(id: string): WorldSkyPreset {
 export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunkData[] {
   const near = new VoxelVolume(0.5);
   const far = new VoxelVolume(4.5);
-
-  const flatCorridor = (x: number, z: number, hw = 17, zEnd = -92) => {
-    const dx = Math.max(0, Math.abs(x) - hw);
-    const dz = z > 4 ? z - 4 : z < zEnd ? zEnd - z : 0;
-    return smoothstep(Math.hypot(dx, dz) / 14);
-  };
 
   switch (id) {
     case "bomb-02-wrecking-walls": {
@@ -595,12 +589,14 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
 
     case "bomb-14-wrecking-fortress": {
       addTee(b, VoxelMat.STONE_DARK, VoxelMat.METAL_DARK);
+      // OPEN RUGGED SIEGE PLAIN & IRON CRAG: wide sunlit battlefield with open valley on LEFT and craggy volcanic ridge rising ONLY on far right!
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        const m = flatCorridor(x, z, 15, -88);
-        return (Math.min(20, Math.pow(Math.max(0, Math.abs(x) - 16) / 15, 1.3) * 14) + (fbm2D(x * 0.06, z * 0.06, 1401, 3) - 0.5) * 3.5) * m;
-      }, (x, y) => {
-        if (Math.abs(x) < 14) return { hex: 0x7e828c, vary: 10 };
-        return { hex: y > 10 ? 0x985e44 : y > 4 ? 0x6c727e : 0x5c7c40, vary: 14 };
+        if (Math.abs(x) < 14 || z > -8) return 0;
+        if (x > 22) return Math.min(18, Math.pow((x - 22) / 14, 1.25) * 12) + (fbm2D(x * 0.06, z * 0.06, 1401, 3) - 0.5) * 3.0;
+        return (fbm2D(x * 0.04, z * 0.04, 1409, 2) - 0.55) * 3.5;
+      }, (x, y, z) => {
+        if (Math.abs(x) < 11 && z > -44) return { hex: 0x787c86, vary: 10 };
+        return { hex: y > 9 ? 0x985e44 : y > 3 ? 0x686e7a : 0x5a7e3e, vary: 14 };
       });
       near.fillWorldBox(-22, 0, -24, -16, 1.5, -18, 0x784a26, CHUNK_MAT_OPAQUE, 8, 3);
       near.fillWorldBox(-20, 1.5, -22, -18, 9.0, -20, 0x623b1c, CHUNK_MAT_OPAQUE, 8, 3);
@@ -626,11 +622,17 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
 
     case "bomb-15-gunpowder-canyon": {
       addTee(b, VoxelMat.SANDSTONE, VoxelMat.WOOD, VoxelMat.SAND);
+      // DRAMATIC ASYMMETRIC CANYON RIM: sheer layered crimson mesa cliff ONLY on the left, wide open desert valley & turquoise canyon river across the ENTIRE RIGHT!
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        const m = flatCorridor(x, z, 17, -88);
-        const raw = Math.min(20, Math.pow(Math.max(0, Math.abs(x) - 18) / 14, 1.3) * 15);
-        return Math.floor(raw / 3.5) * 3.5 * m + (fbm2D(x * 0.06, z * 0.06, 1501, 2) - 0.5) * 1.6 * m;
+        if (x < -19 && z < -6) {
+          const raw = Math.min(24, Math.pow((-19 - x) / 13, 1.2) * 17);
+          return Math.floor(raw / 3.5) * 3.5 + (fbm2D(x * 0.06, z * 0.06, 1501, 2) - 0.5) * 1.4;
+        }
+        const riverX = 25 + Math.sin(z * 0.07) * 5.0;
+        if (Math.abs(x - riverX) < 5.5 && z < -8) return -2.0;
+        return (fbm2D(x * 0.04, z * 0.04, 1507, 2) - 0.5) * 1.4 * smoothstep(Math.abs(x) / 16);
       }, (_x, y) => {
+        if (y < -0.9) return { hex: 0x1896c8, matFlags: CHUNK_MAT_WATER, vary: 8 };
         const band = Math.floor(y / 3.5) % 3;
         return { hex: y < 1 ? 0xdca064 : band === 0 ? 0xc85c34 : band === 1 ? 0xe07e44 : 0xa84228, vary: 12, warm: 6 };
       });
@@ -651,22 +653,27 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
 
     case "bomb-16-colosseum": {
       addTee(b, VoxelMat.SANDSTONE, VoxelMat.GRANITE_LIGHT);
+      // SUNLIT MEDITERRANEAN COASTAL PROMONTORY: sparkling azure Mediterranean bay across ENTIRE LEFT, open terracotta & cypress olive hills on RIGHT!
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        const m = flatCorridor(x, z, 18, -88);
-        return (Math.pow(Math.max(0, Math.abs(x) - 18) / 22, 1.35) * 11 + (fbm2D(x * 0.04, z * 0.04, 1601, 2) - 0.5) * 2.5) * m;
-      }, (x, _y, z) => {
-        if (Math.abs(x) < 16) return { hex: (Math.floor(x / 4) + Math.floor(z / 4)) % 2 === 0 ? 0xe8dcc0 : 0xdccca8, vary: 8 };
-        return { hex: noise2D(x * 0.15, z * 0.15, 1613) > 0.5 ? 0x76b83e : 0x5c9638, vary: 14 };
+        const seaEdge = -16 + Math.sin(z * 0.06) * 4.0;
+        if (x < seaEdge && z < -8 && z > -56) return -2.0;
+        if (Math.hypot(x / 28, (z + 76) / 26) < 1.0 || Math.hypot(x / 9, z / 8) < 1.0) return 0;
+        return x > 20 ? (fbm2D(x * 0.04, z * 0.04, 1601, 2) - 0.35) * 6.0 + (x - 20) * 0.16 : 0;
+      }, (x, y, z) => {
+        if (y < -0.8) return { hex: 0x1086cc, matFlags: CHUNK_MAT_WATER, vary: 8 };
+        if (Math.abs(x) < 12 && z > -52) return { hex: (Math.floor(x / 4) + Math.floor(z / 4)) % 2 === 0 ? 0xe6d6b4 : 0xd6c49e, vary: 8 };
+        return { hex: noise2D(x * 0.15, z * 0.15, 1613) > 0.5 ? 0x6eb63a : 0x569436, vary: 14 };
       });
-      for (let z = -12; z >= -48; z -= 9) {
-        for (const sx of [-15, 15]) {
-          near.fillWorldBox(sx - 0.8, 0, z - 0.8, sx + 0.8, 6.5, z + 0.8, 0xf0e6d2, CHUNK_MAT_OPAQUE, 6, 2);
-        }
-        stampCypress(near, -20, 1, z - 3, 11);
-        stampCypress(near, 20, 1, z - 3, 11);
+      stampSailboat(near, -28, -0.5, -24, 0xffffff);
+      stampSailboat(near, -32, -0.5, -46, 0xffd24a);
+      // Asymmetric ruined Roman colonnade ONLY on right hillside + scattered Tuscan cypresses!
+      for (let z = -14; z >= -46; z -= 10) {
+        near.fillWorldBox(16, 0, z - 0.9, 17.8, 7.5, z + 0.9, 0xeee2cc, CHUNK_MAT_OPAQUE, 6, 2);
       }
-      near.fillWorldBox(-16, 6.5, -49, -14, 7.6, -11, 0xe8dcc2, CHUNK_MAT_OPAQUE, 6, 2);
-      near.fillWorldBox(14, 6.5, -49, 16, 7.6, -11, 0xe8dcc2, CHUNK_MAT_OPAQUE, 6, 2);
+      near.fillWorldBox(15.6, 7.5, -47, 18.2, 8.8, -13, 0xe4d6bc, CHUNK_MAT_OPAQUE, 6, 2);
+      for (const [cx, cz] of [[24, -14], [30, -28], [22, -38], [34, -48], [-12, -14]] as const) {
+        stampCypress(near, cx, 1, cz, 11.5);
+      }
       stampFarMountainChain(far, 98, -295, 106, 0x4c9048, 0x7a8ca6, 0xe8eff8, 0xb4e0f8, 1616);
       stampClouds(far, [[-155, 98, -320, 44, 20], [35, 110, -365, 52, 22], [190, 94, -290, 38, 18]]);
       break;
@@ -736,12 +743,14 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         b.add(rx, 1.0, rz, 1.4, 2.0, 1.4, i % 2 === 0 ? VoxelMat.SANDSTONE : VoxelMat.GRANITE_LIGHT, VOXEL_FLAG_STATIC_PROP);
         b.add(rx, 2.6, rz, 0.9, 1.2, 0.9, i % 3 === 0 ? VoxelMat.BANNER_RED : i % 3 === 1 ? VoxelMat.BANNER_BLUE : VoxelMat.GOLD, VOXEL_FLAG_STATIC_PROP);
       }
+      // OPEN SUNLIT FESTIVAL VALLEY WITH GENTLE ROLLING MEADOWS & CIRCULAR AMPHITHEATRE VISTA (zero flanking walls!)
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        const m = flatCorridor(x, z, 22, -88);
-        return (Math.pow(Math.max(0, Math.abs(x) - 22) / 18, 1.3) * 12 + (fbm2D(x * 0.05, z * 0.05, 1901, 2) - 0.5) * 2.5) * m;
-      }, (x, y) => {
-        if (Math.abs(x) < 22) return { hex: 0x62c43a, vary: 14 };
-        return { hex: y > 6 ? 0xe0d2b4 : 0x52b038, vary: 12 };
+        const dArena = Math.hypot(x / 36, (z + 76) / 34);
+        if (dArena < 1.0 || Math.hypot(x / 10, z / 8) < 1.0) return 0;
+        return (fbm2D(x * 0.032, z * 0.032, 1901, 2) - 0.45) * 4.0;
+      }, (x, _y, z) => {
+        const n = noise2D(x * 0.14, z * 0.14, 1909);
+        return { hex: n > 0.52 ? 0x68c63e : 0x4eab34, vary: 14 };
       });
       for (const [tx, tz] of [[-26, -16], [-30, -38], [26, -16], [30, -38]] as const) {
         stampDeciduous(near, tx, 2, tz, 9.5, 0x6c442a, 0xff9ad0, 0xf874b8, 1910 + tx);
@@ -761,29 +770,38 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
 
     case "bomb-18-500-tnt-globe":
     default: {
-      addTee(b, VoxelMat.METAL_DARK, VoxelMat.CRYSTAL_CYAN);
-      fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        const d = Math.hypot(x / 36, (z + 40) / 48);
-        return d < 1.0 ? (d > 0.72 ? (d - 0.72) * 28 : 0) : -12;
-      }, (x, y) => {
-        if (y < -6) return { hex: 0xd8ecff, vary: 4 };
-        if (Math.abs(x) < 12) return { hex: 0x5c6882, vary: 8 };
-        return { hex: y > 4 ? 0x7682a4 : 0x626e8c, vary: 10 };
-      });
-      for (const z of [-12, -28, -44]) for (const sx of [-14, 14]) {
-        near.fillWorldBox(sx - 1.2, 0, z - 1.2, sx + 1.2, 6.0, z + 1.2, 0x46526c, CHUNK_MAT_OPAQUE, 6, 2);
-        near.fillWorldBox(sx - 0.8, 6.0, z - 0.8, sx + 0.8, 7.6, z + 0.8, 0x38f2ff, CHUNK_MAT_EMISSIVE, 4, 2);
+      addTee(b, VoxelMat.GRANITE_LIGHT, VoxelMat.CRYSTAL_CYAN);
+      // TRUE OUTER SPACE: bright sunlit titanium orbital launch deck suspended in deep space!
+      near.fillWorldBox(-10, -2.5, -10, 10, 0.0, 9, 0x7484a2, CHUNK_MAT_OPAQUE, 8, 2);
+      near.fillWorldBox(-10.5, -0.5, -10.5, 10.5, 0.2, -9.5, 0x38f2ff, CHUNK_MAT_EMISSIVE, 4, 1);
+      near.fillWorldBox(-7, -6.0, -7, 7, -2.5, 6, 0x424e6c, CHUNK_MAT_OPAQUE, 8, 2);
+      // Floating glowing orbital docking pylons & sunlit asteroids flanking the giant 500-TNT Planet!
+      for (const [ax, ay, az, ar, col] of [
+        [-24, 4, -26, 4.5, 0x7a8298], [26, 8, -32, 5.0, 0x8c7e98],
+        [-34, 18, -58, 6.0, 0x68728c], [34, 14, -64, 5.5, 0x867a94],
+      ] as const) {
+        near.fillWorldBox(ax - ar, ay - ar * 0.7, az - ar, ax + ar, ay + ar * 0.7, az + ar, col, CHUNK_MAT_OPAQUE, 14, 3);
+        near.fillWorldBox(ax - ar * 0.4, ay + ar * 0.5, az - ar * 0.4, ax + ar * 0.4, ay + ar * 1.1, az + ar * 0.4, 0x38f2ff, CHUNK_MAT_EMISSIVE, 6, 2);
       }
-      for (let i = 0; i < 9; i++) {
-        const ang = -2.4 + (i / 8) * 1.65;
-        const ax = Math.cos(ang) * 220;
-        const az = -260 + Math.sin(ang) * 60;
-        const ay = 62 + Math.sin(i * 1.4) * 22;
-        far.fillWorldBox(ax - 11, ay, az - 11, ax + 11, ay + 14, az + 11, i % 3 === 0 ? 0x62d8ff : 0x8692b4, i % 3 === 0 ? CHUNK_MAT_EMISSIVE : CHUNK_MAT_OPAQUE, 10, 2);
+      // RINGED GAS GIANT PLANET in upper-left space!
+      far.fillWorldBox(-165, 52, -260, -95, 118, -195, 0xe89844, CHUNK_MAT_OPAQUE, 12, 4);
+      far.fillWorldBox(-168, 74, -262, -92, 92, -193, 0xf6c878, CHUNK_MAT_OPAQUE, 10, 3);
+      far.fillWorldBox(-215, 80, -238, -45, 86, -218, 0x8ce2ff, CHUNK_MAT_EMISSIVE, 8, 2);
+      // BRIGHT COSMIC STARFIELD & NEBULA BANDS across the deep space backdrop!
+      for (let i = 0; i < 65; i++) {
+        const sx = -260 + ((i * 73) % 520);
+        const sy = 14 + ((i * 41) % 135);
+        const sz = -340 - ((i * 29) % 50);
+        const sc = i % 5 === 0 ? 0x62f2ff : i % 7 === 0 ? 0xff7ae8 : i % 3 === 0 ? 0xffe88a : 0xffffff;
+        const sr = i % 6 === 0 ? 4.5 : 2.5;
+        far.fillWorldBox(sx - sr, sy - sr, sz - sr, sx + sr, sy + sr, sz + sr, sc, CHUNK_MAT_EMISSIVE, 2, 1);
       }
-      stampClouds(far, [
-        [-180, -22, -190, 100, 65], [0, -24, -220, 130, 75], [180, -20, -190, 100, 65],
-      ], 0xeaf4ff, 0x9ec6f4);
+      // Curved glowing blue-cyan planetary atmosphere horizon FAR BELOW!
+      for (let x = -280; x <= 280; x += 28) {
+        const curveY = -72 - (x * x) * 0.00055;
+        far.fillWorldBox(x - 16, curveY - 18, -320, x + 16, curveY, -170, 0x1664c8, CHUNK_MAT_OPAQUE, 10, 3);
+        far.fillWorldBox(x - 16, curveY, -320, x + 16, curveY + 6, -170, 0x48c8ff, CHUNK_MAT_EMISSIVE, 6, 2);
+      }
       break;
     }
   }

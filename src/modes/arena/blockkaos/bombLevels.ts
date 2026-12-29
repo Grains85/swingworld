@@ -319,10 +319,14 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
 
       case "bomb-14-wrecking-fortress":
         for (let w = 0; w < 9; w++) {
-          const mat = w % 3 === 0 ? VoxelMat.COBBLE : w % 3 === 1 ? VoxelMat.BRICK_RED : VoxelMat.PLANKS;
-          b.addDestructibleWall(0, 0, -44 - w * 8.5, 7, 5 + (w % 2), 1.85, mat, 3, "layer-" + w);
+          const mat = w % 3 === 0 ? VoxelMat.COBBLE : w % 3 === 1 ? VoxelMat.BRICK_RED : VoxelMat.SANDSTONE;
+          b.addDestructibleWall(0, 0, -44 - w * 7.2, 8 + Math.floor(w / 3), 6 + Math.floor(w / 2), 1.9, mat, 3, "layer-" + w);
         }
-        targetPos = [0, 7, -70];
+        // TRULY GIGANTIC Mega-Keep crowning the fortress!
+        b.addTower(0, 0, -108, 7, 22, 2.1, VoxelMat.STONE_DARK, VoxelMat.GOLD, true, "mega-keep");
+        b.addTower(-18, 0, -100, 5, 16, 2.0, VoxelMat.COBBLE, VoxelMat.BANNER_RED, true, "bastion-l");
+        b.addTower(18, 0, -100, 5, 16, 2.0, VoxelMat.COBBLE, VoxelMat.BANNER_RED, true, "bastion-r");
+        targetPos = [0, 12, -72];
         break;
 
       case "bomb-15-gunpowder-canyon":
@@ -426,19 +430,21 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
 
       case "bomb-16-colosseum":
       default: {
-        const segs = 18;
-        const r = 20;
+        const segs = 22;
+        const r = 24;
         for (let i = 0; i < segs; i++) {
           const a = (i / segs) * Math.PI * 2;
           const cx = Math.cos(a) * r;
-          const cz = -78 + Math.sin(a) * r;
-          for (let y = 0; y < 5; y++) {
-            const isTnt = y === 1 && i % 2 === 0;
-            b.add(cx, 1.2 + y * 2.2, cz, 4.8, 2.1, 2.6, isTnt ? VoxelMat.TNT : VoxelMat.SANDSTONE, VOXEL_FLAG_DESTRUCTIBLE | (isTnt ? VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW : 0), "col");
+          const cz = -76 + Math.sin(a) * r;
+          for (let y = 0; y < 9; y++) {
+            if (y % 2 === 1 && y < 7 && i % 2 === 1) continue; // Roman arched colonnade windows!
+            const isTnt = y === 2 && i % 2 === 0;
+            const mat = isTnt ? VoxelMat.TNT : y === 8 ? VoxelMat.GOLD : y % 3 === 0 ? VoxelMat.GRANITE_LIGHT : VoxelMat.SANDSTONE;
+            b.add(cx, 1.2 + y * 2.2, cz, 5.2, 2.15, 2.8, mat, VOXEL_FLAG_DESTRUCTIBLE | (isTnt ? VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW : 0), "col");
           }
         }
-        b.addTower(0, 0, -78, 4, 8, 1.8, VoxelMat.GOLD, VoxelMat.TNT, true, "center");
-        targetPos = [0, 9, -78];
+        b.addTower(0, 0, -76, 5, 13, 1.95, VoxelMat.GOLD, VoxelMat.TNT, true, "center");
+        targetPos = [0, 12, -76];
         break;
       }
     }
