@@ -464,7 +464,10 @@ export class TargetGameMode implements GameMode, HqSource {
     if (this.phase !== "ready" && this.state) {
       // As on the courses: the camera stays behind the tee and sees the ball struck and climb, its eye
       // on it all the while, and then goes after it, behind it and above it.
-      const { x, y, z } = this.state.pos;
+      const { x, z } = this.state.pos;
+      // Measured shots are simulated on flat ground but drawn on the falling range.
+      // Follow the ball where it is drawn, not its flat simulation height.
+      const y = this.flatFlight ? this.ball.position.y + BALL_R : this.state.pos.y;
       const out = Math.hypot(x, z);
       const blend = this.follow.step(dt, out);
       const dx = Math.sin(this.shotHeading);
