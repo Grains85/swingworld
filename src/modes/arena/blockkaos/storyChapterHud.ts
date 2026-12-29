@@ -277,7 +277,8 @@ export class StoryChapterHud {
     this.seenDone = nowDone;
     if (this.pulseIdx >= 0 && tNow > this.pulseUntil) this.pulseIdx = -1;
 
-    const fresh = s === 0 && !p.region1.bellRung && v.shotsTaken === 0;
+    const debugMap = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === '1' && typeof window !== 'undefined' && (window as unknown as { __bkShowMap?: boolean }).__bkShowMap === true;
+    const fresh = (s === 0 && !p.region1.bellRung && v.shotsTaken === 0) || debugMap;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     let introVisible = false;
     if (fresh && !this.introDone) {
@@ -287,7 +288,7 @@ export class StoryChapterHud {
         this.intro.style.display = "flex";
         this.intro.innerHTML = "<div style='text-align:center;'><div style='color:#fff;font-size:36px;font-weight:900;text-shadow:0 3px 0 #2a1c0a;margin-bottom:12px;display:flex;gap:12px;align-items:center;justify-content:center;'>" + icon("map", 40) + L("Kapitel 1 · Smaragddalen", "Chapter 1 · Emerald Valley") + "</div>" +
           this.mapHtml(p, 0, true) +
-          "<div style='margin-top:14px;display:inline-flex;align-items:center;gap:8px;background:#ffcf3a;color:#2a1c0a;font-size:22px;font-weight:900;border-radius:14px;padding:8px 22px;border:3px solid #6b4a22;'>" + icon("play", 24) + L("Börja äventyret", "Start the adventure") + "</div></div>";
+          "<div style='margin-top:14px;display:inline-flex;align-items:center;gap:8px;background:#ffcf3a;color:#2a1c0a;font-size:22px;font-weight:900;border-radius:14px;padding:8px 22px;border:3px solid #6b4a22;'>" + icon("play", 24) + (p.region1.bossDefeated || p.region1.completed ? L("Nästa kapitel", "Next chapter") : L("Börja äventyret", "Start the adventure")) + "</div></div>";
       } else { this.introDone = true; }
     }
     if (!introVisible) this.intro.style.display = "none";

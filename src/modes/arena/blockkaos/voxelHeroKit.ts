@@ -581,14 +581,14 @@ export function appendSlimeKingVoxels(b: HeroVoxelSink, bx: number, baseY: numbe
         let mat: number = HM.GRASS_BRIGHT;
         if (front) {
           const ax = Math.abs(x);
-          if (fy > 7.4 && fy < 12.2 && ax > 1.2 && ax < 5.1) {
+          if (fy > 6.6 && fy < 13.0 && ax > 0.7 && ax < 6.0) {
             mat = HM.SNOW;
-            if (fy > 8.0 && fy < 11.4 && ax > 2.1 && ax < 4.5) mat = HM.OBSIDIAN;
-          } else if (fy > 12.2 && fy < 13.1 && ax > 1.5 && ax < 4.9) {
+            if (fy > 7.6 && fy < 11.8 && ax > 2.0 && ax < 4.6) mat = HM.OBSIDIAN;
+          } else if (fy > 3.2 && fy < 5.0 && ax < 3.2) {
             mat = HM.OBSIDIAN;
-          } else if (fy > 4.0 && fy < 5.6 && ax < 3.6) {
+          } else if (fy > 4.6 && fy < 6.2 && ax >= 3.0 && ax < 4.8) {
             mat = HM.OBSIDIAN;
-          } else if (fy > 5.4 && fy < 6.5 && ax >= 3.4 && ax < 4.6) {
+          } else if (fy > 5.6 && fy < 6.8 && ax >= 4.4 && ax < 5.6) {
             mat = HM.OBSIDIAN;
           }
         }

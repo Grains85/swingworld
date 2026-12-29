@@ -459,9 +459,9 @@ export function resetRegion1StageObjectives(progress: StoryQuestProgress, stageI
 const TRAVEL_CURVE_0_TO_1 = new THREE.CatmullRomCurve3(
   [
     new THREE.Vector3(0, 8.5, 12.5),
-    new THREE.Vector3(3, 9.5, -22),
-    new THREE.Vector3(4, 21.5, -43),
-    new THREE.Vector3(6, 19.5, -59),
+    new THREE.Vector3(3, 7.2, -22),
+    new THREE.Vector3(4, 6.3, -43),
+    new THREE.Vector3(5, 7.4, -59),
     new THREE.Vector3(-6, 16.5, -74),
     new THREE.Vector3(-17, 13.5, -86),
     new THREE.Vector3(-24, 13.45, -92.5),

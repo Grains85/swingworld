@@ -1307,6 +1307,14 @@ function buildDestructibleTargetsAndBoss(b: VoxelBuilder): void {
     appendFacetedCrystalVoxels(b, cr.x, Math.min(gy, cr.y - 2.4), cr.z, cr.tag, cr === REGION1_QUEST_TARGETS.crystalLeft);
   }
   appendSlimeKingVoxels(b, 18, 21.6, -281, REGION1_QUEST_TARGETS.crown.tag);
+  // Dark stone backdrop directly behind the Slime King so his lime body and face read against stone, not green.
+  for (let dx = -11; dx <= 11; dx += 0.5) {
+    for (let dy = 0; dy <= 20; dy += 0.5) {
+      const arch = (dx / 11) ** 2 + ((dy - 8) / 14) ** 2;
+      if (dy > 8 && arch > 1.05) continue;
+      b.add(18 + dx, 21.6 + dy, -289.5, 0.5, 0.5, 0.6, VoxelMat.STONE_DARK, 0, 'king-backdrop');
+    }
+  }
   // Destructible keep courtyard crenellations & banners (extra satisfying golf destruction + keeps >2500 voxel richness!)
   for (let i = 0; i < 16; i++) {
     const cx = 6 + i * 1.6;

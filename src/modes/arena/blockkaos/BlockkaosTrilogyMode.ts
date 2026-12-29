@@ -1532,8 +1532,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           const leg = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.4, 0.4), new THREE.MeshStandardMaterial({ color: 0x3b4a62, roughness: 0.7 }));
           leg.position.set(side * 0.2, 0.2, 0); vg.add(leg);
         }
-        vg.scale.setScalar(scale * 1.7); vg.position.set(vx, vy, vz);
-        vg.userData.baseY = vy;
+        vg.scale.setScalar(scale * 1.7); vg.position.set(vx, vy + 1.15, vz);
+        vg.userData.baseY = vy + 1.15;
         return vg;
       };
       const mkCheer = (name: string, spots: Array<[number, number, number]>) => {
@@ -1542,13 +1542,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         wc.add(g);
         return g;
       };
-      const vCheer = mkCheer('villageCheer', [[-4.5, -31, 0xe54848], [-8, -35, 0x3b82f6], [12.5, -31, 0xffe048], [16, -35, 0x10b981], [-1.5, -27, 0xf59e0b], [9.5, -27, 0xa855f7]]);
+      const vCheer = mkCheer('villageCheer', [[-1.2, -24, 0xe54848], [-3.4, -28, 0x3b82f6], [9.2, -24, 0xffe048], [11.4, -28, 0x10b981], [1.0, -21, 0xf59e0b], [7.2, -21, 0xa855f7]]);
       for (let i = 0; i < 10; i++) {
         const f = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.12), new THREE.MeshBasicMaterial({ color: [0xffd23a, 0xff5a7a, 0x4fc3ff, 0x7dff5a][i % 4] }));
         f.position.set(-1.5 + i * 1.2, 12.0 - Math.sin((i / 9) * Math.PI) * 1.2, -40.2); vCheer.add(f);
       }
-      mkCheer('bridgeCheer', [[-26, -136, 0xe54848], [-14, -136, 0x3b82f6], [-27, -164, 0xffe048], [-13, -164, 0x10b981], [-30, -150, 0xa855f7]]);
-      mkCheer('castleCheer', [[10, -252, 0xe54848], [14, -250, 0x3b82f6], [22, -250, 0xffe048], [26, -252, 0x10b981]]);
+      mkCheer('bridgeCheer', [[-8, -128, 0xe54848], [-2, -130, 0x3b82f6], [4, -128, 0xffe048], [-12, -132, 0x10b981], [8, -132, 0xa855f7]]);
+      mkCheer('castleCheer', [[2, -236, 0xe54848], [7, -234, 0x3b82f6], [12, -236, 0xffe048], [-2, -238, 0x10b981], [16, -238, 0xa855f7]]);
       // Reusable 16m Rounded Translucent Slime King + Faceted Crystal Clusters + Victory Debris Burst (voxelHeroKit.ts)
       const slimeGloss = new THREE.Group(); // king is portable spec.voxels now
       slimeGloss.name = 'slimeGloss';
@@ -1646,6 +1646,16 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       mesh.instanceMatrix.needsUpdate = true;
       this.worldGroup.add(mesh);
       this.instancedByMat.set(matId, { mesh, voxelToInst: map });
+    }
+    // Browser tint: lighter lime body for the Slime King so he separates from green foliage.
+    const bossMesh = this.instancedByMat.get(1);
+    if (bossMesh) {
+      const lime = new THREE.Color(0xb6f25a);
+      let tinted = false;
+      for (const [vIdx, k] of bossMesh.voxelToInst) {
+        if (this.spec.voxels[vIdx]?.tag === 'p3-boss') { bossMesh.mesh.setColorAt(k, lime); tinted = true; }
+      }
+      if (tinted && bossMesh.mesh.instanceColor) bossMesh.mesh.instanceColor.needsUpdate = true;
     }
 
     // Build instanced voxel mobs (500 mobs in just 2 draw calls!)
