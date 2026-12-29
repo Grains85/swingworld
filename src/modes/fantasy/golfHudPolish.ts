@@ -209,4 +209,12 @@ export const GOLF_HUD_POLISH_CSS = [
 "body.fg-golf.fg-golf-kids .sim-status::before{content:'📡';font-size:26px;}",
 "body.fg-golf.fg-golf-kids .sim-status *{display:none!important;}",
 "body.fg-golf.fg-golf-kids .fg-comment{background:linear-gradient(180deg,var(--kids-sun-hi,#ffe675),var(--kids-sun,#ffd83d));color:var(--kids-ink,#10213d);border:4px solid #fff;border-left:4px solid #fff;border-radius:999px;font-weight:900;text-shadow:none;box-shadow:0 5px 0 var(--kids-sun-deep,#d49600),0 10px 26px rgba(10,26,56,.42);padding:10px 26px;}",
+"body.fg-golf:not(.fg-golf-kids) .fg-col-right{opacity:1!important;visibility:visible!important;}",
+"body.fg-golf:not(.fg-golf-kids).fg-golf-fly .fg-col-right{opacity:1!important;display:flex!important;}",
+"body.fg-golf:not(.fg-golf-kids) .fg-col-right .fg-dock-grid{display:grid!important;}",
+"body.fg-golf:not(.fg-golf-kids) .fg-vtile[data-tier=p] .fg-vtile-val{font-size:40px!important;}",
+"body.fg-golf:not(.fg-golf-kids) .fg-vtile[data-tier=s] .fg-vtile-val{font-size:26px!important;}",
+"body.fg-golf:not(.fg-golf-kids) .fg-vtile[data-tier=p] .fg-vtile-lbl,body.fg-golf:not(.fg-golf-kids) .fg-vtile[data-tier=s] .fg-vtile-lbl{font-size:16px!important;}",
+"body.fg-golf:not(.fg-golf-kids) .fg-vtile[data-tier=p]{min-height:64px;}",
+"body.fg-golf.fg-golf-kids .fg-col-right.collapsed{opacity:1!important;}",
 ]).join("\n");

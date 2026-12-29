@@ -1944,13 +1944,8 @@ export class FantasyHud {
     }
 
     this.rightColEl?.classList.toggle("awaiting", !data);
-    if (this.dockGridEl && this.ballDataExpanded && !data) {
-      const title = L("Redo för första slaget", "Ready for your first shot");
-      const detail = L("Mätvärdena visas här efter slaget.", "Your measurements will appear here after the shot.");
-      const html = '<div class="fg-ball-ready">' + title + '<small>' + detail + '</small></div>';
-      if (this.dockGridEl.innerHTML !== html) this.dockGridEl.innerHTML = html;
-    }
-    if (this.dockGridEl && this.ballDataExpanded && data) {
+    // Before the first shot the panel shows the chosen metric names with a dash, not a message.
+    if (this.dockGridEl && this.ballDataExpanded) {
       if (this.dockGridEl.querySelector(".fg-ball-ready")) this.dockGridEl.replaceChildren();
       const all: [id: keyof typeof prefs.enabled, tile: Tile][] = [
         ["carry", vtile("CARRY", data ? carryGame + " m" : DASH, !data, live?.carry)],
