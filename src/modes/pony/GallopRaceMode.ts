@@ -134,8 +134,8 @@ export class GallopRaceMode implements GameMode {
     this.scene.add(meadow);
 
     // Four vivid alternating sunlit Swedish Derby racing turf lanes
-    const laneMatLight = cosyStd(0x62d24a, 0.9);
-    const laneMatDark = cosyStd(0x45b83c, 0.9);
+    const laneMatLight = cosyStd(0xe2b878, 0.92);
+    const laneMatDark = cosyStd(0xd2a464, 0.92);
     for (let i = 0; i < 4; i++) {
       const lane = new THREE.Mesh(
         new THREE.PlaneGeometry(2.6, 150),
