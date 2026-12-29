@@ -415,6 +415,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			Comp->SetBoundsScale(1.85f);
 			Comp->SetCastShadow(true);
 			Comp->SetCullDistances(0, 95000);
+			if (Hole.IsReferenceStand()) Comp->ComponentTags.Add(TEXT("StandNear"));
 			Comp->RegisterComponent();
 			HoleParts.Add(Comp);
 			TintMegaplantAutumn(Comp, SK, Hole.bAutumn, Trees[TIdx].SumTint, Trees[TIdx].AutTint, Owner);

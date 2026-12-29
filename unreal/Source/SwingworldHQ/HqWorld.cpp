@@ -3054,6 +3054,11 @@ void AHqWorld::BuildPlants()
 				UInstancedSkinnedMeshComponent* WFar = AddSkinnedPlants(SM, bLow ? 180.f : 0.f, bLow ? 240.f : 1100.f);
 				WFar->SetCastShadow(false);
 				ApplyMegaplantSeasonTint(WFar, SM, BiomeSpecies, V, bCourseAutumn, Hole.IsReferenceStand());
+				if (!bLow && Hole.IsReferenceStand())
+				{
+					WNear->ComponentTags.Add(TEXT("StandNear"));
+					WFar->ComponentTags.Add(TEXT("StandFar"));
+				}
 				SkFar.Add(WFar);
 			}
 			TArray<TArray<FTransform>> WhereNear, WhereFar;
@@ -3134,6 +3139,19 @@ void AHqWorld::BuildPlants()
 				const float ActualRadM = (float)(FMath::Max(SkBox.Max.X - SkBox.Min.X, SkBox.Max.Y - SkBox.Min.Y) * 0.5 * EffXY / 100.0);
 				if (!bLow && !Hole.IsClearOfPlayable(T[1], T[3], ActualRadM + 3.0f)) continue;
 				(bNear ? WhereNear[V] : WhereFar[V]).Add(FTransform(Turn, At, FVector(EffXY, EffXY, Scale)));
+				// Coppiced stands: a second, smaller stem with a different
+				// rotation and branch silhouette within the cleared crown.
+				if (!bLow && Hole.IsReferenceStand() && bInPlayGrid && T[4] > 8.f && Hash % 5 < 2)
+				{
+					const double Ratio = 0.54 + 0.035 * (Hash % 8);
+					const FRotator Secondary(0.0, Turn.Yaw + 137.5, 0.0);
+					const double Offset = FMath::Min(120.0, ActualRadM * 15.0);
+					FVector Stem = At + Secondary.Vector() * Offset;
+					const float Sx = Stem.Y / 100.f;
+					const float Sz = -Stem.X / 100.f;
+					Stem.Z = 100.0 * (HqCourseArch::DrawnGroundHeight(Hole, Sx, Sz) - RootSink) + GroundZOffCm * Ratio;
+					WhereFar[V].Add(FTransform(Secondary, Stem, FVector(EffXY * 0.77, EffXY * 0.68, Scale * Ratio)));
+				}
 			}
 			for (int32 V = 0; V < Buckets; V++)
 			{
@@ -3339,7 +3357,7 @@ void AHqWorld::BuildPlants()
 				if (PName == TEXT("shrub") || PName == TEXT("bush")) continue;
 				if (T[1] < NearMinX || T[1] > NearMaxX || T[3] < NearMinZ || T[3] > NearMaxZ) continue;
 				// Place 1 mid-story sapling/hazel on ~48% of near/midground trees
-				if (Saplings.Num() > 0 && SapCount < 280 && EdgeRng.FRand() < 0.48f)
+				if (Saplings.Num() > 0 && SapCount < 280 && EdgeRng.FRand() < (Hole.IsReferenceStand() ? 0.84f : 0.48f))
 				{
 					const float Ang = EdgeRng.FRandRange(0.f, 2.f * PI);
 					const float R = EdgeRng.FRandRange(2.4f, 5.2f);
@@ -3349,7 +3367,7 @@ void AHqWorld::BuildPlants()
 					{
 						const int32 SI = EdgeRng.RandRange(0, Saplings.Num() - 1);
 						const double MH = FMath::Max(1.0, SapBoxes[SI].Max.Z - SapBoxes[SI].Min.Z);
-						const double TargetH = EdgeRng.FRandRange(3.2f, 5.8f);
+						const double TargetH = Hole.IsReferenceStand() ? EdgeRng.FRandRange(1.7f, 5.2f) : EdgeRng.FRandRange(3.2f, 5.8f);
 						const double Sc = TargetH * 100.0 / MH;
 						FVector At = Hq::ToUnreal(Sx, HqCourseArch::DrawnGroundHeight(Hole, Sx, Sz) - 0.08f, Sz);
 						At.Z += -SapBoxes[SI].Min.Z * Sc;
@@ -9474,13 +9492,20 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	GrassAt = Round;
 	if (Hole.SurfaceRes <= 0) return;
 
-	// Stage B: Real 3D tapered-blade SM_FescueClump (clean geometry, zero alpha-card overdraw, muted ochre/olive/russet)
-	UStaticMesh* Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueTuftA.SM_FescueTuftA"), nullptr, LOAD_NoWarn | LOAD_Quiet); // v12 atlas strips
+	// The tuft atlas uses crossed cards. At playing distance use the original
+	// curved blade meshes with an opaque material and per-instance tint.
+	UMaterialInterface* Meadow = Hole.IsReferenceStand() ? Asset<UMaterialInterface>(TEXT("/Game/SW/M_Meadow.M_Meadow")) : nullptr;
+	auto LoadTuft = [Meadow](const TCHAR* Cards, const TCHAR* Stems) {
+		const TCHAR* Which = Meadow ? Stems : Cards;
+		const FString Path = FString::Printf(TEXT("/Game/SW/Meshes/%s.%s"), Which, Which);
+		return LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	};
+	UStaticMesh* Clump = LoadTuft(TEXT("SM_FescueTuftA"), TEXT("SM_FescueClump"));
 	if (!Clump) Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_grass.SM_grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Clump) return;
-	UStaticMesh* ClumpB = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueTuftB.SM_FescueTuftB"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	UStaticMesh* ClumpC = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueTuftC.SM_FescueTuftC"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	UStaticMesh* ClumpFar = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueTuftD.SM_FescueTuftD"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UStaticMesh* ClumpB = LoadTuft(TEXT("SM_FescueTuftB"), TEXT("SM_FescueClumpB"));
+	UStaticMesh* ClumpC = LoadTuft(TEXT("SM_FescueTuftC"), TEXT("SM_FescueClumpC"));
+	UStaticMesh* ClumpFar = LoadTuft(TEXT("SM_FescueTuftD"), TEXT("SM_FescueFar"));
 	if (!ClumpB) ClumpB = Clump;
 	if (!ClumpC) ClumpC = Clump;
 	if (!ClumpFar) ClumpFar = Clump;
@@ -9496,6 +9521,13 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	if (!Grass2) { Grass2 = AddPlants(ClumpB, 230.f, 320.f); Grass2->SetCastShadow(false); Grass2->bEvaluateWorldPositionOffset = false; }
 	if (!Grass3) { Grass3 = AddPlants(ClumpC, 230.f, 320.f); Grass3->SetCastShadow(false); Grass3->bEvaluateWorldPositionOffset = false; }
 	if (!GrassFar) { GrassFar = AddPlants(ClumpFar, 230.f, 320.f); GrassFar->SetCastShadow(false); GrassFar->bEvaluateWorldPositionOffset = false; }
+	if (Meadow)
+	{
+		for (UHierarchicalInstancedStaticMeshComponent* Layer : { Grass.Get(), Grass2.Get(), Grass3.Get(), GrassFar.Get() })
+		{
+			if (Layer) Layer->SetMaterial(0, Meadow);
+		}
+	}
 	Grass->ClearInstances();
 	if (Grass2) Grass2->ClearInstances();
 	if (Grass3) Grass3->ClearInstances();
@@ -9628,7 +9660,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			}
 			const FVector Loc = Hq::ToUnreal(X, HqCourseArch::DrawnGroundHeight(Hole, X, Z) - 0.08f, Z);
 			const FTransform Xf(FRotator(0.f, Dice.FRand() * 360.f, 0.f), Loc, FVector(Sxy, Sxy, Sz));
-			const int32 Cell = FMath::Clamp(FMath::FloorToInt(Dice.FRand() * 4.f), 0, 3);
+			const int32 Cell = Meadow && DistC > 9.f ? 3 : FMath::Clamp(FMath::FloorToInt(Dice.FRand() * 4.f), 0, 3);
 			if (Cell == 0) Where.Add(Xf);
 			else if (Cell == 1) WhereB.Add(Xf);
 			else if (Cell == 2) WhereC.Add(Xf);
@@ -9638,10 +9670,18 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		}
 	};
 
-	FillRing(0.f, 25.f, 0.447f); // 5/m2
-	FillRing(25.f, 50.f, 0.577f); // 3/m2
-	FillRing(50.f, 80.f, 1.0f); // 1/m2
- // 0.8/m2
+	if (Meadow)
+	{
+		FillRing(0.f, 9.f, 0.28f);
+		FillRing(9.f, 20.f, 0.61f);
+		FillRing(20.f, 40.f, 1.42f);
+	}
+	else
+	{
+		FillRing(0.f, 25.f, 0.447f);
+		FillRing(25.f, 50.f, 0.577f);
+		FillRing(50.f, 80.f, 1.0f);
+	}
 
 	auto Put = [](UHierarchicalInstancedStaticMeshComponent* C, const TArray<FTransform>& W, const TArray<float>& Tn)
 	{
@@ -9654,7 +9694,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	Put(Grass2, WhereB, TintsB);
 	Put(Grass3, WhereC, TintsC);
 	Put(GrassFar, WhereFar, TintsFar);
-	UE_LOG(LogHq, Display, TEXT("[HQ_MAT_PARAMS] [HQ_GRASS_COUNT] mesh=SM_FescueClump total=%d a=%d b=%d c=%d far=%d center=(%.1f,%.1f)"), Where.Num() + WhereB.Num() + WhereC.Num() + WhereFar.Num(), Where.Num(), WhereB.Num(), WhereC.Num(), WhereFar.Num(), Cx, Cz);
+	UE_LOG(LogHq, Display, TEXT("[HQ_MAT_PARAMS] [HQ_GRASS_COUNT] mesh=%s total=%d a=%d b=%d c=%d far=%d center=(%.1f,%.1f)"), *Clump->GetName(), Where.Num() + WhereB.Num() + WhereC.Num() + WhereFar.Num(), Where.Num(), WhereB.Num(), WhereC.Num(), WhereFar.Num(), Cx, Cz);
 }
 
 // ---------------------------------------------------------------------------
@@ -10193,6 +10233,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 	{
 		static double AbNext = 0.0;
 		static int32 AbState[3] = { 1, 1, 1 };
+		static const bool bMeasureTrees = FParse::Param(FCommandLine::Get(), TEXT("HqTreeProfile"));
 		static TMap<TWeakObjectPtr<UPrimitiveComponent>, bool> AbOrigShadow;
 		const double AbNow = FPlatformTime::Seconds();
 		if (AbNow >= AbNext)
@@ -10203,6 +10244,17 @@ void AHqWorld::Tick(float DeltaSeconds)
 			{
 				TArray<FString> Tok;
 				AbTxt.TrimStartAndEnd().ParseIntoArrayWS(Tok);
+				if (bMeasureTrees && Tok.Num() == 5 && Hole.IsReferenceStand())
+				{
+					for (UActorComponent* Part : HoleParts)
+					{
+						if (UPrimitiveComponent* Component = Cast<UPrimitiveComponent>(Part))
+						{
+							if (Component->ComponentHasTag(TEXT("StandNear"))) Component->SetVisibility(Tok[3] == TEXT("1"));
+							if (Component->ComponentHasTag(TEXT("StandFar"))) Component->SetVisibility(Tok[4] == TEXT("1"));
+						}
+					}
+				}
 				if (Tok.Num() >= 3)
 				{
 					const int32 Want[3] = { FCString::Atoi(*Tok[0]), FCString::Atoi(*Tok[1]), FCString::Atoi(*Tok[2]) };

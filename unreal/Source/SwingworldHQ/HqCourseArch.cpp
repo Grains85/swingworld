@@ -979,7 +979,7 @@ namespace HqCourseArchDetail
 		const FHqHole& Hole = *Ctx.Hole;
 		auto Field = [&Hole](float X, float Z) -> float
 		{
-			return Sample(Hole, X, Z).Bunker - 0.92f;
+			return Sample(Hole, X, Z).Bunker - (Hole.IsReferenceStand() ? 1.f : 0.92f);
 		};
 
 		const float Stride = Hole.SurfaceRes > 128 ? 2.0f : 1.0f;
@@ -1043,6 +1043,7 @@ namespace HqCourseArchDetail
 						const float T = (K + LRng.FRand()) / float(N);
 						const FVector2f Out = FMath::Lerp(Seg.OutA, Seg.OutB, T).GetSafeNormal();
 						const FVector2f Q = FMath::Lerp(Seg.A, Seg.B, T) + Out * LRng.FRandRange(0.02f, 0.16f);
+						if (Hole.IsReferenceStand() && Sample(Hole, Q.X, Q.Y).Bunker < 1.01f) continue;
 						const float Hm = LRng.FRandRange(0.05f, 0.10f);
 						const double Scale = Hm * 100.0 / MeshH;
 						const FVector Inward = Hq::Direction(FVector3f(-Out.X, 0.f, -Out.Y));
@@ -1202,7 +1203,7 @@ namespace HqCourseArchDetail
 			if (Height < 5.5f) continue;
 
 			const FVector2f P(PX, PZ);
-			if ((P - Tee2D).SizeSquared() > 195.0f * 195.0f) continue;
+			if (!Hole.IsReferenceStand() && (P - Tee2D).SizeSquared() > 195.0f * 195.0f) continue;
 			if (Rng.FRand() > 0.62f) continue;
 
 			const int32 Count = Rng.RandRange(3, 5);

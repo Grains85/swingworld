@@ -1146,6 +1146,21 @@ return float3(w, w * 0.55, 0.0);
     )
     plug(grass_sway, P.MP_WORLD_POSITION_OFFSET)
     done(grass, *PLANT)
+    # Dedicated opaque ribbons. OBJ import flips V. The atlas material used
+    # by the legacy tufts would cut transparent holes into each individual stem.
+    meadow = material("M_Meadow", two_sided=True, tangent_space_normal=False)
+    uv_stem = node(meadow, unreal.MaterialExpressionTextureCoordinate, -900, -410)
+    rnd = node(meadow, unreal.MaterialExpressionPerInstanceRandom, -900, -320)
+    stem = code(meadow, """
+float t = saturate(1.0 - Uv.y);
+float3 pigment = float3(R, G, B) * lerp(float3(0.67,0.93,0.73),float3(1.30,1.08,0.82),Variant);
+return pigment * lerp(0.34, 1.47, t) * (0.84 + 0.22 * Uv.x);
+""", {**tint_inputs(meadow, -220), "Uv": (uv_stem, ""), "Variant": (rnd, "")}, 3, -120)
+    plug(stem, P.MP_BASE_COLOR)
+    plug(code(meadow, "return float3(0,0,1);", {}, 3, 0), P.MP_NORMAL)
+    number(meadow, 0.88, P.MP_ROUGHNESS, 120)
+    number(meadow, 0.12, P.MP_SPECULAR, 220)
+    done(meadow, *PLANT)
     build_fescue_clump_mesh()
     build_fescue_tuft_meshes()
     return {"leaf": leaf, "wood": wood, "grass": grass}

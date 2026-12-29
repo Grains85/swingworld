@@ -2,6 +2,44 @@
 
 `main` is the game the owner plays. The five branches below are pushed and unmerged. **No major area has reached 9/10 in independent review.** Work on them stopped for the handover, not because they were finished.
 
+## Reference hole trial, 2026-12-30
+
+Owner requested a single hole first. Autumn Ridge 1, Höst, is being evaluated
+on codex/autumn-reference. Preserve the earlier six-attempt blocks for golf,
+kids and gate. See REFERENCE_HOLE.md for causes and the capture procedure.
+The other courses and integration work remain on hold. No visual acceptance.
+
+- 18dacbe addresses the Mac startup deadlock observed in a native thread sample.
+  The panel now starts repeatedly. A WebKit snapshot error can still occur at
+  startup. Verify actual composited frames, not just Unreal screenshots.
+- 8e47f20 records wall-frame samples. 43bef6d can replay an actual game
+  packet. With the adult yellow tee, the standalone and running-game height,
+  tree and apron buffers matched byte-for-byte, but 100037 bytes of surface A
+  and 445741 of B differed. The earlier capture runs are diagnostics only.
+- 8cbd47c fixed 11 default-material warnings from reeds, rocks and peaks.
+  Diagnostic Astra comparison 6.5 vs 6.6, rough regressed.
+- 515f766 restored tall tufts and rebuilt the blade mesh. Rough improved by
+  0.5 in the paired comparison. Overall 6.31 vs 6.56 with TAA and coarser
+  Nanite/shadow settings. Reject that preset. Actual orange tee, flyover,
+  shot on M4 Pro with HUD 38.13 / 36.74 / 38.29 FPS.
+- 777dc93 tests a separate material, grade-aware route, real reeds and heather,
+  and a front-lit 60-degree sun. Runtime confirmed M_Parkland. Full 1080p,
+  TSR history at 100%, 12 cloud samples, uncapped. Yellow tee packet, fixed
+  cameras 39.20 / 37.89 / 44.30 / 35.64 FPS (tee, flyover, rough, green).
+  Not at 60. Mac figures do not qualify the Windows target.
+
+- 777dc93 paired review using actual game packets 6.5 vs 6.3, lowest
+  category 4.1. In the native game the adult tee / flyover / shot reached
+  40.70 / 39.63 / 42.19 FPS, with 1% lows of 38.49 / 35.52 / 36.90.
+  Both early native runs used the default renderer. The native launcher
+  passed --exec rather than -ExecCmds, which Unreal treated as a filename.
+  Only the fixed views used the experimental settings.
+  Triggered a second structural investigation. The independent reviewer
+  prioritised asymmetric crown and branch masses, a middle storey and
+  dimensional bank vegetation. Claude identified the shared skinned tree
+  representations as a potential cost. Measure the actual savings before
+  replacing the existing trees. Keep ball physics unchanged.
+
 ## On main
 Implemented: 14 courses x 18 holes x 4 styles, Unreal rendering, mini-games, central click-to-aim (all but Driving Range), Blockkaos Bomb and Boss Battle first versions, mini-golf Solskensparken (reviewed 8.6), horse game theme (8.0-8.7), Dart, Bullseye, cartoon zombies.
 B-07 and B-11 pass locally (build, ballDynamics, i18n). B-14 partial. Both horse modes passed five times idle and five times with Unreal, full active suite 4/5. Seven historical failures remain to verify; see `TESTING.md`.
