@@ -3,10 +3,11 @@
 // This pass, story only:
 //  - drops downward faces (undersides are not seen from the play camera),
 //  - greedy-merges coplanar neighbouring quads of the same material flags whose colours are close,
-//    across the original chunk borders, and regroups the result into ~160 m regions
-//    (one mesh component per region instead of one per small chunk).
-// Merged rectangles never cross the bridge-gap box or the king-surroundings box, so the
-// existing overlap cuts (cutRegion1BridgeGap, clearRegion1KingSurroundings) remove the same area.
+//    across the original chunk borders, and regroups the result into ~160 m regions.
+// Rectangles are kept in exact world coordinates (0.5 cm units), so heightfield terraces whose
+// tops are offset by a noise datum and side faces of arbitrary height keep their exact extent.
+// Quads that touch the bridge-gap box or the king-surroundings box are never merged, so the
+// overlap cuts (cutRegion1BridgeGap, clearRegion1KingSurroundings) remove exactly the same area.
 import { QUAD_STRIDE_BYTES, type VoxelChunkData } from "./voxelChunkMesher";
 
 const N = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
@@ -18,30 +19,41 @@ const B = [
   [1, 0, 0, 0, 1, 0],
   [-1, 0, 0, 0, 1, 0],
 ];
-const GRIDS = [0.25, 0.5, 1, 2, 3, 4.48, 6];
 
-// Boxes that gameplay cuts by quad overlap (slightly padded).
-const NO_MERGE_BOXES = [
-  { x0: -27, x1: -13, z0: -154, z1: -146 },
-  { x0: 1, x1: 35, z0: -299, z1: -260 },
+// Boxes that gameplay cuts by quad overlap, padded so any quad touching them is kept unmerged.
+const KEEP_BOXES = [
+  { x0: -28.5, x1: -11.5, y0: 3.0, y1: 15.0, z0: -155.5, z1: -144.5 },
+  { x0: 0.0, x1: 36.0, y0: 18.0, y1: 80.0, z0: -300.0, z1: -259.0 },
 ];
+
+const U = 200; // units per metre (0.5 cm)
+const q2 = (v: number) => Math.round(v * U);
 
 type Rect = {
   u0: number; v0: number; u1: number; v1: number;
-  r: number; g: number; b: number;
-  ao: number;
+  r: number; g: number; b: number; ao: number;
   grass: boolean;
-  x: number; y: number; z: number;
 };
+type Out = { x: number; y: number; z: number; su: number; sv: number; r: number; g: number; b: number; df: number; ao: number; pre: string };
+type Raw = { src: Uint8Array; off: number; x: number; z: number; pre: string };
 
 function prefixOf(id: string): string {
   return id.replace(/_-?\d+_-?\d+$/, "");
 }
 
+function extent(q: { x: number; y: number; z: number; su: number; sv: number; dir: number }) {
+  const nAxis = q.dir >> 1;
+  const axes = [0, 1, 2].filter((a) => a !== nAxis);
+  const c = [q.x, q.y, q.z];
+  const e = [0, 0, 0];
+  e[axes[0]] = q.su * 0.5;
+  e[axes[1]] = q.sv * 0.5;
+  return { lo: c.map((v, i) => v - e[i]), hi: c.map((v, i) => v + e[i]) };
+}
+
 export function optimizeStoryChunks(chunks: readonly VoxelChunkData[], region = 160): VoxelChunkData[] {
-  const planes = new Map<string, Rect[]>();
-  const passthrough: Array<{ src: Uint8Array; off: number; x: number; z: number; pre: string }> = [];
-  let dropped = 0;
+  const planes = new Map<string, { dir: number; fl: number; p: number; rects: Rect[] }>();
+  const kept: Raw[] = [];
   for (const c of chunks) {
     const pre = prefixOf(c.id);
     const dv = new DataView(c.quads);
@@ -50,119 +62,114 @@ export function optimizeStoryChunks(chunks: readonly VoxelChunkData[], region = 
       const o = i * QUAD_STRIDE_BYTES;
       const df = u8[o + 23];
       const dir = df & 7;
-      if (dir === 3) { dropped++; continue; }
-      const su = dv.getFloat32(o + 12, true);
-      const sv = dv.getFloat32(o + 16, true);
-      // Side faces of heightfield steps have su = cell size and sv = step height; grid from su.
-      const s = dir === 2 || dir === 3 ? (Math.abs(su - sv) < 0.02 ? su : Math.min(su, sv)) : su;
-      const grid = GRIDS.find((v) => Math.abs(v - s) < 0.03);
+      if (dir === 3) continue;
       const x = dv.getFloat32(o, true), y = dv.getFloat32(o + 4, true), z = dv.getFloat32(o + 8, true);
-      if (!grid) { passthrough.push({ src: u8, off: o, x, z, pre }); continue; }
-      const n = N[dir];
-      const bb = B[dir];
-      const plane = Math.round(((x * n[0] + y * n[1] + z * n[2]) / grid) * 4);
-      const uc = (x * bb[0] + y * bb[1] + z * bb[2]) / grid;
-      const vc = (x * bb[3] + y * bb[4] + z * bb[5]) / grid;
-      const us = su / grid, vs = sv / grid;
-      const r = u8[o + 20], g = u8[o + 21], b = u8[o + 22];
-      // zone: rectangles may not cross a protected box, so tag quads inside it separately
-      let zone = 0;
-      for (let k = 0; k < NO_MERGE_BOXES.length; k++) {
-        const bx = NO_MERGE_BOXES[k];
-        if (x > bx.x0 && x < bx.x1 && z > bx.z0 && z < bx.z1) zone = k + 1;
+      const su = dv.getFloat32(o + 12, true), sv = dv.getFloat32(o + 16, true);
+      const ex = extent({ x, y, z, su, sv, dir });
+      let touch = false;
+      for (const b of KEEP_BOXES) {
+        if (ex.hi[0] > b.x0 && ex.lo[0] < b.x1 && ex.hi[1] > b.y0 && ex.lo[1] < b.y1 && ex.hi[2] > b.z0 && ex.lo[2] < b.z1) { touch = true; break; }
       }
-      const key = `${pre}|${dir}|${plane}|${grid}|${df & 0x38}|${zone}`;
-      let arr = planes.get(key);
-      if (!arr) { arr = []; planes.set(key, arr); }
-      arr.push({
-        u0: uc - us / 2, v0: vc - vs / 2, u1: uc + us / 2, v1: vc + vs / 2,
+      // Near-degenerate side slivers (under 3 cm tall) are kept exactly as authored.
+      if (dir !== 2 && sv < 0.06) touch = true;
+      if (touch) { kept.push({ src: u8, off: o, x, z, pre }); continue; }
+      const n = N[dir], bb = B[dir];
+      const p = x * n[0] + y * n[1] + z * n[2];
+      const uc = x * bb[0] + y * bb[1] + z * bb[2];
+      const vc = x * bb[3] + y * bb[4] + z * bb[5];
+      const key = `${pre}|${dir}|${df & 0x38}|${q2(p)}`;
+      let pl = planes.get(key);
+      if (!pl) { pl = { dir, fl: df & 0x38, p, rects: [] }; planes.set(key, pl); }
+      const r = u8[o + 20], g = u8[o + 21], b = u8[o + 22];
+      pl.rects.push({
+        u0: q2(uc - su / 2), u1: q2(uc + su / 2), v0: q2(vc - sv / 2), v1: q2(vc + sv / 2),
         r, g, b,
         ao: (u8[o + 24] + u8[o + 25] + u8[o + 26] + u8[o + 27]) >> 2,
         grass: g > r + 6 && g > b + 10,
-        x, y, z,
       });
     }
   }
 
-  type Out = { x: number; y: number; z: number; su: number; sv: number; r: number; g: number; b: number; df: number; ao: number; pre: string };
   const outs: Out[] = [];
-  for (const [key, rects] of planes) {
-    const [pre, dirS, planeS, gridS, flS] = key.split("|");
-    const dir = Number(dirS), plane = Number(planeS), grid = Number(gridS), fl = Number(flS);
-    let minu = Infinity, maxu = -Infinity, minv = Infinity, maxv = -Infinity;
-    for (const q of rects) {
-      minu = Math.min(minu, q.u0); maxu = Math.max(maxu, q.u1);
-      minv = Math.min(minv, q.v0); maxv = Math.max(maxv, q.v1);
-    }
-    const W = Math.round(maxu - minu) + 1, H = Math.round(maxv - minv) + 1;
-    if (W * H > 12e6) continue;
-    const R = new Int16Array(W * H).fill(-1);
-    const G = new Int16Array(W * H), Bc = new Int16Array(W * H), AO = new Uint8Array(W * H), GR = new Uint8Array(W * H);
-    // remember a source position per cell to rebuild world coords
-    for (const q of rects) {
-      const ua = Math.round(q.u0 - minu), ub = Math.max(ua + 1, Math.round(q.u1 - minu));
-      const va = Math.round(q.v0 - minv), vb = Math.max(va + 1, Math.round(q.v1 - minv));
-      for (let v = va; v < vb && v < H; v++) for (let u = ua; u < ub && u < W; u++) {
-        const k = v * W + u;
-        R[k] = q.r; G[k] = q.g; Bc[k] = q.b; AO[k] = q.ao; GR[k] = q.grass ? 1 : 0;
-      }
-    }
-    const used = new Uint8Array(W * H);
+  for (const [key, pl] of planes) {
+    const pre = key.split("|")[0];
+    const { dir, fl, p } = pl;
     const n = N[dir], bb = B[dir];
-    const planeCoord = (plane / 4) * grid;
-    const emit = (u: number, v: number, w: number, h: number) => {
-      void 0;
-      // average colour over the rectangle keeps the overall tone
+    const emit = (rc: Rect) => {
+      const uc = (rc.u0 + rc.u1) / 2 / U, vc = (rc.v0 + rc.v1) / 2 / U;
+      outs.push({
+        x: n[0] * p + bb[0] * uc + bb[3] * vc,
+        y: n[1] * p + bb[1] * uc + bb[4] * vc,
+        z: n[2] * p + bb[2] * uc + bb[5] * vc,
+        su: (rc.u1 - rc.u0) / U, sv: (rc.v1 - rc.v0) / U,
+        r: rc.r, g: rc.g, b: rc.b, df: dir | fl, ao: rc.ao, pre,
+      });
+    };
+    const similar = (a: Rect, b: Rect) => {
+      const tol = a.grass && b.grass ? 26 : 14;
+      return Math.abs(a.r - b.r) <= tol && Math.abs(a.g - b.g) <= tol && Math.abs(a.b - b.b) <= tol && Math.abs(a.ao - b.ao) <= 14;
+    };
+    // 1. merge along U for rectangles sharing the same V span
+    const rows = new Map<string, Rect[]>();
+    for (const rc of pl.rects) {
+      const k = rc.v0 + ":" + rc.v1;
+      let a = rows.get(k); if (!a) { a = []; rows.set(k, a); }
+      a.push(rc);
+    }
+    const strips: Rect[] = [];
+    for (const a of rows.values()) {
+      a.sort((m1, m2) => m1.u0 - m2.u0);
+      let cur: Rect | null = null;
       let sr = 0, sg = 0, sb = 0, sa = 0, cnt = 0;
-      for (let dv = 0; dv < h; dv++) for (let du = 0; du < w; du++) {
-        const k = (v + dv) * W + u + du;
-        sr += R[k]; sg += G[k]; sb += Bc[k]; sa += AO[k]; cnt++;
+      const flush = () => { if (cur) { strips.push({ ...cur, r: Math.round(sr / cnt), g: Math.round(sg / cnt), b: Math.round(sb / cnt), ao: Math.round(sa / cnt) }); } };
+      for (const rc of a) {
+        if (cur && rc.u0 === cur.u1 && similar(cur, rc)) {
+          cur.u1 = rc.u1; sr += rc.r; sg += rc.g; sb += rc.b; sa += rc.ao; cnt++;
+        } else {
+          flush();
+          cur = { ...rc }; sr = rc.r; sg = rc.g; sb = rc.b; sa = rc.ao; cnt = 1;
+        }
       }
-      const uc = minu + u + w / 2, vc = minv + v + h / 2;
-      const x = n[0] * planeCoord + bb[0] * uc * grid + bb[3] * vc * grid;
-      const y = n[1] * planeCoord + bb[1] * uc * grid + bb[4] * vc * grid;
-      const z = n[2] * planeCoord + bb[2] * uc * grid + bb[5] * vc * grid;
-      outs.push({ x, y, z, su: w * grid, sv: h * grid, r: Math.round(sr / cnt), g: Math.round(sg / cnt), b: Math.round(sb / cnt), df: dir | fl, ao: Math.round(sa / cnt), pre });
-    };
-    const same = (k: number, r: number, g: number, b: number, gr: number, ao: number) => {
-      if (R[k] < 0 || used[k]) return false;
-      const tol = gr && GR[k] ? 26 : 14;
-      if (Math.abs(AO[k] - ao) > 14) return false;
-      return Math.abs(R[k] - r) <= tol && Math.abs(G[k] - g) <= tol && Math.abs(Bc[k] - b) <= tol;
-    };
-    for (let v = 0; v < H; v++) for (let u = 0; u < W; u++) {
-      const i = v * W + u;
-      if (R[i] < 0 || used[i]) continue;
-      const r = R[i], g = G[i], b = Bc[i], gr = GR[i], ao = AO[i];
-      let w = 1;
-      while (u + w < W && same(i + w, r, g, b, gr, ao)) w++;
-      let h = 1;
-      outer: while (v + h < H) {
-        for (let k = 0; k < w; k++) if (!same((v + h) * W + u + k, r, g, b, gr, ao)) break outer;
-        h++;
+      flush();
+    }
+    // 2. merge along V for strips sharing the same U span
+    const cols = new Map<string, Rect[]>();
+    for (const rc of strips) {
+      const k = rc.u0 + ":" + rc.u1;
+      let a = cols.get(k); if (!a) { a = []; cols.set(k, a); }
+      a.push(rc);
+    }
+    for (const a of cols.values()) {
+      a.sort((m1, m2) => m1.v0 - m2.v0);
+      let cur: Rect | null = null;
+      for (const rc of a) {
+        if (cur && rc.v0 === cur.v1 && similar(cur, rc)) {
+          cur.v1 = rc.v1;
+        } else {
+          if (cur) emit(cur);
+          cur = { ...rc };
+        }
       }
-      for (let dv = 0; dv < h; dv++) for (let du = 0; du < w; du++) used[(v + dv) * W + u + du] = 1;
-      emit(u, v, w, h);
+      if (cur) emit(cur);
     }
   }
 
   const groups = new Map<string, Out[]>();
-  const passGroups = new Map<string, typeof passthrough>();
+  const rawGroups = new Map<string, Raw[]>();
   for (const q of outs) {
     const id = `${q.pre}_r${Math.floor(q.x / region)}_${Math.floor(q.z / region)}`;
     let a = groups.get(id); if (!a) { a = []; groups.set(id, a); }
     a.push(q);
   }
-  for (const q of passthrough) {
+  for (const q of kept) {
     const id = `${q.pre}_r${Math.floor(q.x / region)}_${Math.floor(q.z / region)}`;
-    let a = passGroups.get(id); if (!a) { a = []; passGroups.set(id, a); }
+    let a = rawGroups.get(id); if (!a) { a = []; rawGroups.set(id, a); }
     a.push(q);
   }
-  const ids = new Set([...groups.keys(), ...passGroups.keys()]);
   const result: VoxelChunkData[] = [];
-  for (const id of ids) {
+  for (const id of new Set([...groups.keys(), ...rawGroups.keys()])) {
     const a = groups.get(id) ?? [];
-    const p = passGroups.get(id) ?? [];
+    const p = rawGroups.get(id) ?? [];
     const buf = new ArrayBuffer((a.length + p.length) * QUAD_STRIDE_BYTES);
     const dv = new DataView(buf);
     const u8 = new Uint8Array(buf);
@@ -180,6 +187,5 @@ export function optimizeStoryChunks(chunks: readonly VoxelChunkData[], region = 
     }
     result.push({ id, quadCount: a.length + p.length, quads: buf });
   }
-  void dropped;
   return result;
 }

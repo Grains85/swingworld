@@ -259,9 +259,6 @@ export function buildSunlitMeadow025(
       const jz = z + Math.cos(idx * 19.3) * 0.5;
       const d = Math.abs(jx - centre(jz)) - halfWidth(jz);
       if (d < 1.8) continue;
-      // Story ch1 performance: the 0.25 m tufts, shrubs and flowers were ~450 k quads.
-      // Keep every third clump; Unreal already scatters instanced grass blades on the lawn.
-      if (idx % 3 !== 0) continue;
       const g = topAt(jx, jz) + 0.05;
       const h = (idx * 37) % 100;
       if (d > 5 && h < 14) {
