@@ -262,17 +262,46 @@ function buildPlace2ResonanceHall(vol: VoxelVolume): void {
   }
 }
 
-/** Place 3 (Stage 5) foundations — expanded in Commit 3! */
-function buildPlace2And3Foundations(vol: VoxelVolume): void {
-  // Overhead sunlit stone cavern arches spanning the gorge (letting bright midday sun flood the amphitheater!)
+
+/** Place 3 (Stage 5): Crystal Dam, Azure Reservoir, Twin Spillways, Sky Elevator Frame & 68m Crystal Spire */
+function buildPlace3CrystalDamAndVault(vol: VoxelVolume): void {
+  // 1. Monumental Stepped Crystal Dam Wall spanning the azure reservoir (z = -280..-288)
+  vol.fillMasonryBox(-34, 4.0, -288, 34, 16.5, -280, PAL_SLATE, 10);
+  vol.fillMasonryBox(-34, 15.5, -288, 34, 17.0, -279, PAL_SANDSTONE, 8);
+  // Twin glowing turquoise spillway waterfalls pouring down the front of the dam into the azure reservoir!
+  for (const sx of [-19, 19]) {
+    vol.fillWorldBox(sx - 3.2, 5.2, -280.2, sx + 3.2, 16.2, -278.6, 0x22e8ff, CHUNK_MAT_WATER, 8);
+    vol.fillWorldBox(sx - 3.8, 5.0, -278.8, sx + 3.8, 6.6, -276.0, 0xe8fbff, CHUNK_MAT_WATER, 6);
+  }
+  // Stepped sandstone approach pier on Tee 6 side (z = -246..-230)
+  vol.fillMasonryBox(-12, 12.0, -246, 12, 14.2, -228, PAL_SANDSTONE, 8);
+
+  // 2. Monumental Boss Vault Twin Obelisk Pylons & Sky Elevator Frame behind the 20m Crystal Golem!
+  for (const sx of [-1, 1]) {
+    const ox = sx * 18;
+    vol.fillMasonryBox(ox - 4.0, 16.0, -308, ox + 4.0, 44.0, -300, PAL_SLATE, 10);
+    vol.fillMasonryBox(ox - 4.6, 42.5, -308.6, ox + 4.6, 45.0, -299.4, PAL_SANDSTONE, 8);
+    vol.fillWorldBox(ox - 1.2, 24.0, -300.2, ox + 1.2, 38.0, -299.4, 0x22e8ff, CHUNK_MAT_EMISSIVE, 6);
+    vol.fillWorldBox(ox - 1.6, 45.0, -305.6, ox + 1.6, 49.5, -302.4, 0xffd238, CHUNK_MAT_EMISSIVE, 6);
+  }
+  // Sky Elevator Arch Frame directly behind the Golem (z = -304)
+  vol.fillMasonryBox(-11, 16.5, -306, -8, 36.0, -302, PAL_SANDSTONE, 8);
+  vol.fillMasonryBox(8, 16.5, -306, 11, 36.0, -302, PAL_SANDSTONE, 8);
+  vol.fillWorldBox(-12, 35.0, -306.5, 12, 38.0, -301.5, 0xffd238, CHUNK_MAT_EMISSIVE, 6);
+  vol.fillWorldBox(-7.8, 17.0, -304.4, 7.8, 35.0, -303.6, 0x22e8ff, CHUNK_MAT_EMISSIVE, 8);
+
+  // 3. Raised Obsidian Boss Dais under the 20m Crystal Golem
+  vol.fillMasonryBox(-11, 16.5, -300, 11, 18.0, -289, PAL_SLATE, 8);
+
+  // 4. Overhead sunlit stone cavern arches & Colossal 68m Turquoise Crystal Spire soaring behind the Vault!
   buildCavernArch(vol, -102, 54, 58, 7);
   buildCavernArch(vol, -152, 58, 66, 8);
   buildCavernArch(vol, -214, 56, 62, 7);
-  // Colossal 68m Turquoise Crystal Spire rising behind Place 3's Golem Vault (visible right from Tee 4, 5 & 6!)
   buildCrystalSpire(vol, 0, 16, -326, 9.5, 68, 0.02, 0.0, PAL_CYAN_CRYSTAL);
-  buildCrystalSpire(vol, -15, 16, -320, 5.5, 44, -0.18, 0.04, PAL_AMETHYST);
-  buildCrystalSpire(vol, 15, 16, -320, 5.5, 46, 0.18, 0.04, PAL_AMETHYST);
+  buildCrystalSpire(vol, -18, 16, -320, 5.5, 44, -0.18, 0.04, PAL_AMETHYST);
+  buildCrystalSpire(vol, 18, 16, -320, 5.5, 46, 0.18, 0.04, PAL_AMETHYST);
 }
+
 
 function buildInnerGorgeTerrain(): VoxelChunkData[] {
   const vol = new VoxelVolume(1.0);
@@ -319,7 +348,7 @@ function buildInnerGorgeTerrain(): VoxelChunkData[] {
 
   buildPlace1Quarry(vol);
   buildPlace2ResonanceHall(vol);
-  buildPlace2And3Foundations(vol);
+  buildPlace3CrystalDamAndVault(vol);
   return vol.extractChunks("r2-gorge", 32);
 }
 
@@ -405,6 +434,17 @@ function buildRegion2Destructibles(b: VoxelBuilder): void {
   for (let dx = -1; dx <= 1; dx++) {
     for (let dy = -1; dy <= 1; dy++) {
       b.add(gc.x + dx * 1.35, gc.y + dy * 1.35, gc.z, 1.35, 1.35, 2.2, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, gc.tag);
+    }
+  }
+  // Glowing Cyan Eyes & Head Crest on the 20m Crystal Golem!
+  b.add(-2.0, 32.8, -293.0, 1.5, 1.3, 1.2, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_BOSS, "r2-golem-body");
+  b.add(2.0, 32.8, -293.0, 1.5, 1.3, 1.2, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_BOSS, "r2-golem-body");
+  // Floating Amethyst Crystal Fists hovering left & right of the Golem!
+  for (const fx of [-12.5, 12.5]) {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        b.add(fx + dx * 1.2, 22.5 + dy * 1.2, -290.5, 1.25, 1.25, 2.2, (dx === 0 && dy === 0) ? VoxelMat.GOLD : VoxelMat.CRYSTAL_MAGENTA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_BOSS, "r2-golem-body");
+      }
     }
   }
   // Twin Amethyst Crystal Shoulder Pauldrons (Phase 1 targets!)
