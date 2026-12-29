@@ -203,7 +203,7 @@ function unitShape(look: PillarLook): THREE.BufferGeometry {
     case "container":
       return paint(slab(2, 0.85), 0xffffff, (x, _y, z) => 0.82 + 0.18 * Math.sin(x * 26 + z * 26));
     case "runestone":
-      return paint(slab(2, 2, 10), 0x2c5057, (x, y, z) => 0.7 + 0.9 * Math.abs(Math.sin(x * 12.9 + y * 78.2 + z * 37.7) * 43758.5 % 1));
+      return paint2(slab(2, 2, 24), 0x719e9c, 0xffc65a, (_x, y) => y < 0.045 || y > 0.94 || Math.abs(y - 0.83) < 0.023);
     case "quartz":
       return paint(slab(2, 2, 13), 0xf2efe9, (_x, y) => (Math.floor(y * 13) % 2 ? 0.92 : 1.04));
     case "tnt":
@@ -390,7 +390,7 @@ function buildArch(group: THREE.Group, a: Arch, mat: THREE.Material, flat: THREE
     // a straight beam across the tops (a gantry, the lintel of a portal)
     const box = new THREE.BoxGeometry(span + a.thickness * 2, a.thickness * 2, a.thickness * 2, 24, 1, 1);
     box.translate(0, a.thickness, 0);
-    geo = a.look === "girder" ? paint2(box, 0xf2c21a, 0x202024, (x) => Math.floor((x + span) * 0.35) % 4 === 3) : paint(box, a.look === "runestone" ? 0x2c5057 : 0xf2efe9);
+    geo = a.look === "girder" ? paint2(box, 0xf2c21a, 0x202024, (x) => Math.floor((x + span) * 0.35) % 4 === 3) : a.look === "runestone" ? paint2(box, 0x719e9c, 0xffc65a, (x) => Math.abs(x) < span * 0.06 || Math.abs(x) > span * 0.45) : paint(box, 0xf2efe9);
   } else {
     const bow = new THREE.TorusGeometry(span / 2, a.thickness, 8, 32, Math.PI);
     geo = a.look === "candy-cane" ? paint2(bow, 0xfbfbf6, 0xd9263a, (x, y) => Math.sin(Math.atan2(y, x) * 14) > 0) : paint(bow, a.look === "portal" ? 0xbdf6ff : a.look === "horseshoe" ? 0xb4bac4 : 0xf4f4f0);

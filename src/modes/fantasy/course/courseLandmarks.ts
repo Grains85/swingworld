@@ -4640,7 +4640,7 @@ export function buildVoxelTreesAndClouds(
 
   // Block-built Sky Clouds!
   // Shaded stepped silhouettes, merged once and shared by all drifting clouds.
-  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xc3d3de, roughness: 0.95 });
+  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xb9cbe0, emissive: 0x8fb4dc, emissiveIntensity: 0.22, roughness: 0.95 });
   const tiers = [
     new THREE.BoxGeometry(18, 1.5, 8),
     new THREE.BoxGeometry(11, 1.6, 6).translate(-1, 1.55, 0),
@@ -4659,7 +4659,7 @@ export function buildVoxelTreesAndClouds(
   // across the view from the tee and the fairway.)
   let top = field.sampleHeight(field.hole.teePos[0], field.hole.teePos[1]);
   for (const sm of field.samples) top = Math.max(top, field.sampleHeight(sm.x, sm.z));
-  const cloudBase = Math.max(56, top + 34);
+  const cloudBase = Math.max(80, top + 60);
   for (let i = 0; i < 14; i++) {
     const cm = new THREE.Mesh(cloudGeo, cloudMat);
     const ang = (i / 14) * Math.PI * 2;
