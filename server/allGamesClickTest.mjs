@@ -707,6 +707,31 @@ export async function measureGame(id, limit = GAMES[id] ?? 0.35) {
         if (!accepted && id === "bubble-shooter") {
           // approved rule: attaches next to the clicked cell, or the clicked empty space is passed before attaching
           const end = path[path.length - 1];
+          const { MAX_AIM, COLS, RADIUS } = await import("../src/modes/arena/bubbleBoard.ts");
+          const wanted = Math.atan2(surf.point.x, surf.point.y);
+          if (Math.abs(wanted) > MAX_AIM || surf.point.y < 0.35) {
+            const side = Math.sign(surf.point.x);
+            const max = side * MAX_AIM;
+            const wall = COLS / 2 - RADIUS;
+            const q = new THREE.Vector3(side * wall, wall / Math.tan(MAX_AIM), surf.point.z);
+            // all recorded flight points before the first bounce must follow the widest allowed angle
+            const before = [];
+            let bounced = false;
+            for (let i = 1; i < path.length; i++) {
+              if (i > 1 && (path[i].x - path[i - 1].x) * side < -1e-6) { bounced = true; break; }
+              before.push(path[i]);
+            }
+            const flight = before.filter((p) => p.y > 0.05 && Math.abs(p.z - surf.point.z) < 0.1);
+            const follows = flight.length > 0 && flight.every((p) =>
+              Math.sign(p.x) === side && Math.abs(Math.atan2(p.x, p.y) - max) * 180 / Math.PI <= 1.5);
+            const wallDistance = closest(path, q).d;
+            if (follows && bounced && wallDistance <= limit) {
+              accepted = true;
+              row.status = "nearest";
+              row.nearest = arr(q);
+              row.reason = "clicked point is wider than the Bubble Shooter's maximum angle; shot at the widest angle that way and bounced off the side wall";
+            }
+          }
           if (end.distanceTo(surf.point) <= 1.05) {
             accepted = true; row.status = "object"; row.reason = "bubble attached next to the clicked cell";
           } else if (c.d < 0.5) {
