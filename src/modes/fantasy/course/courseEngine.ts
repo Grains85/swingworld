@@ -174,6 +174,13 @@ export class FantasyCourseMode implements GameMode, HqSource {
   /** Running hole flyover (key O): seconds elapsed, length, and how long the last frame has been held. */
   private flyover: FlyoverState | null = null;
   private flyoverReturn: { pos: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
+  private fadeRelease = 0;
+  private fadeShown = 0;
+
+  /** Current fade 0..1; a shot that interrupts a fade lets the rest of it clear softly. */
+  private currentFade(): number {
+    return this.flyover ? flyoverFade(this.flyover) : this.fadeRelease;
+  }
   /** Zoom & scouting camera (+ / -): steps, eased factor. */
   private readonly zoomCam = new ZoomCamera();
   private zoomHud: ZoomCameraHud | null = null;
@@ -2359,7 +2366,17 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   update(dt: number): void {
+    this.updateCourse(dt);
+    const a = this.currentFade();
+    if (a !== this.fadeShown || a > 0) {
+      this.fadeShown = a;
+      this.hud.setFlyoverFade(this.hqDrawsMarkers() ? 0 : a);
+    }
+  }
+
+  private updateCourse(dt: number): void {
     const clampedDt = Math.min(dt, 0.05);
+    if (this.fadeRelease > 0) this.fadeRelease = Math.max(0, this.fadeRelease - clampedDt / 0.3);
     this.elapsed += clampedDt;
 
     this.builtTerrain?.update(this.elapsed, this.wind.dirRad, this.wind.speedMs);
@@ -3637,6 +3654,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
   private startFlyover(): void {
     if (this.inFlight || !this.field || this.session.roundFinished) return;
+    this.fadeRelease = 0;
     this.closeZoomCamera();
     // the view as it is on screen now: the flyover leaves from here and comes back exactly here
     const c = this.camera.position;
@@ -3665,6 +3683,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
    */
   private stopFlyover(snap = true): void {
     if (!this.flyover) return;
+    this.fadeRelease = snap ? flyoverFade(this.flyover) : 0;
     this.flyover = null;
     this.hud.setFlyoverActive(false);
     if (!snap && this.flyoverReturn) {
@@ -3978,7 +3997,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
         toPar,
       },
       markers: this.hqMarkers(),
-      fade: Math.round(flyoverFade(this.flyover) * 1000) / 1000,
+      fade: Math.round(this.currentFade() * 1000) / 1000,
     };
   }
 
@@ -4014,6 +4033,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    this.hud.setFlyoverFade(this.hqDrawsMarkers() ? 0 : this.currentFade());
     this.updatePinBeaconOverlay();
     this.horizonPanorama.position.copy(this.camera.position);
     this.horizonPanorama.position.y += 96 * this.horizonPanorama.scale.y;

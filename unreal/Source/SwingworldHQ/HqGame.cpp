@@ -1241,13 +1241,17 @@ void AHqHud::DrawHUD()
 	// World-locked markers are drawn here, on the frame Unreal renders, even with the web UI active:
 	// the embedded browser composites its HTML overlay asynchronously, so HTML copies slid over the
 	// 3D flagstick and turf while the camera turned.
+	const float Fade = FMath::IsFinite(World->FlyoverFade) ? FMath::Clamp(World->FlyoverFade, 0.f, 1.f) : 0.f;
 	if (World->IsWebUiActive())
 	{
 		DrawWorldMarkers(W, H, U);
+		// short soft fade through black over the 3D picture; the embedded HUD stays readable
+		if (Fade > 0.f) DrawRect(FLinearColor(0.f, 0.f, 0.f, Fade), 0.f, 0.f, W, H);
 		return;
 	}
 
 	if (World->bPinMark) DrawWorldMarkers(W, H, U);
+	if (Fade > 0.f) DrawRect(FLinearColor(0.f, 0.f, 0.f, Fade), 0.f, 0.f, W, H);
 
 	// 2. Main HUD panels (fallback -HqNoWeb mode only)
 	DrawHeader(W, H, U);

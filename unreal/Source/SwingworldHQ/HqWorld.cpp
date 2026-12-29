@@ -377,6 +377,7 @@ void AHqWorld::Hear(const FString& Text)
 	else if (Type == TEXT("clear"))
 	{
 		ClearHole();
+		FlyoverFade = 0.f;
 		bPinMark = false;
 		bAimMark = false;
 	}
@@ -403,6 +404,9 @@ void AHqWorld::Hear(const FString& Text)
 		F.Cam = ReadVector(O, TEXT("cam"));
 		F.Look = ReadVector(O, TEXT("look"));
 		F.Fov = (float)O->GetNumberField(TEXT("fov"));
+		double FadeValue = 0.0;
+		if (O->TryGetNumberField(TEXT("fade"), FadeValue) && FMath::IsFinite(FadeValue))
+			F.Fade = (float)FMath::Clamp(FadeValue, 0.0, 1.0);
 		Title = O->GetStringField(TEXT("title"));
 		Info = O->GetStringField(TEXT("info"));
 		Shot = O->GetStringField(TEXT("shot"));
@@ -9227,6 +9231,8 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 	const FVector Look = bJump ? B.Look : FMath::Lerp(A.Look, B.Look, T);
 	const FVector BallAt = FVector::DistSquared(A.Ball, B.Ball) > FMath::Square(2000.0) ? B.Ball : FMath::Lerp(A.Ball, B.Ball, T);
 	Camera->SetActorLocationAndRotation(Cam, (Look - Cam).Rotation());
+	// fade belongs to the same frames as the camera, so the cut stays behind the darkest frame
+	FlyoverFade = bJump ? FMath::Max(A.Fade, B.Fade) : FMath::Lerp(A.Fade, B.Fade, (float)T);
 
 	// the game measures its view from top to bottom, Unreal from side to side
 	FVector2D Size(1920, 1080);

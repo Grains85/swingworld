@@ -45,6 +45,7 @@ struct FHqFrame
 	FVector Cam = FVector::ZeroVector;
 	FVector Look = FVector::ForwardVector;
 	float Fov = 50.f;
+	float Fade = 0.f;
 };
 
 /** Launch-monitor / shot telemetry shown during flight and after landing. */
@@ -84,6 +85,7 @@ public:
 	/** For the picture's HUD (HqGame.cpp). */
 	FString Title, Info, Shot, Callout, Status;
 	float ToPin = 0.f;
+	float FlyoverFade = 0.f;
 	bool bShown = false;
 	TArray<FVector> Trail;
 	/** Where the ball is drawn now: the trail's tip always reaches it, so the line never jumps from point to point. */

@@ -539,6 +539,7 @@ export class FantasyHud {
   private pinBeaconElevEl: HTMLDivElement | null = null;
   private pinBeaconKey = "";
   private pinCardW = 80;
+  private fadeEl: HTMLDivElement | null = null;
   private pinCardH = 62;
   private panelCache: HudRect[] | null = null;
   private panelCacheAt = 0;
@@ -2446,6 +2447,27 @@ export class FantasyHud {
     return out;
   }
 
+  /** Soft black fade over the 3D picture, under the HUD. */
+  setFlyoverFade(value: number): void {
+    if (typeof document === "undefined") return;
+    const a = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+    if (!this.fadeEl) {
+      if (a <= 0) return;
+      const el = document.createElement("div");
+      el.className = "fg-flyover-fade";
+      el.setAttribute("aria-hidden", "true");
+      el.style.cssText = "position:fixed;inset:0;background:#000;pointer-events:none;z-index:auto;display:none;opacity:0;";
+      const view = document.getElementById("view");
+      if (view && view.parentElement) view.parentElement.insertBefore(el, view.nextSibling);
+      else document.body.prepend(el);
+      this.fadeEl = el;
+    }
+    const el = this.fadeEl;
+    el.style.opacity = a.toFixed(3);
+    const display = a > 0 ? "block" : "none";
+    if (el.style.display !== display) el.style.display = display;
+  }
+
   /** Screen-space flag marker: over the flag, or at the screen edge with an arrow toward it. */
   setPinMarker(
     marker: (Omit<PinMarkerInput, "cardW" | "cardH" | "panels"> & {
@@ -2790,6 +2812,8 @@ export class FantasyHud {
     this.pgaScorecard?.dispose();
     this.rendererBadgeWatch?.disconnect();
     this.rendererBadgeWatch = null;
+    this.fadeEl?.remove();
+    this.fadeEl = null;
         this.styleSplashEl?.remove();
     this.root?.remove();
   }
