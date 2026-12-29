@@ -378,6 +378,16 @@ void AHqWorld::Hear(const FString& Text)
 		bPinMark = false;
 		bAimMark = false;
 	}
+	else if (Type == TEXT("capture"))
+	{
+		// Capture tooling: {"type":"capture","file":"/abs/path.png"} saves the current frame (no UI when -HqClean).
+		const FString File = O->GetStringField(TEXT("file"));
+		if (!File.IsEmpty())
+		{
+			FScreenshotRequest::RequestScreenshot(File, !FParse::Param(FCommandLine::Get(), TEXT("HqClean")), false);
+			UE_LOG(LogHq, Display, TEXT("Capture requested: %s"), *File);
+		}
+	}
 	else if (Type == TEXT("hole"))
 	{
 		FetchHole(O->GetStringField(TEXT("key")));
@@ -931,31 +941,78 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	Hole.Tee = Packet.Tee;
 	Hole.Pin = Packet.Target;
 
-	// Bright midday sun (high 56 deg elevation) + crisp saturated sky for Johan's projector!
-	const FVector SunDirU = Hq::Direction(Packet.Sun).GetSafeNormal();
+	// Midday Projector-Ready Lighting (Pass 6): zero cyan-gray veil, rich warm golden sun (5150K, -54 deg midday), crisp cool shadows, blooming TNT spark!
+	if (Water) { Water->SetVisibility(false); Water->SetHiddenInGame(true); }
 	if (SunLight)
 	{
-		SunLight->SetWorldRotation((-SunDirU).Rotation());
-		SunLight->SetIntensity(8.2f);
-		SunLight->SetLightColor(FLinearColor(1.0f, 0.98f, 0.94f));
+		SunLight->SetWorldRotation(FRotator(-42.f, 58.f, 0.f));
+		SunLight->SetIntensity(18.0f);
+		SunLight->bUseTemperature = true;
+		SunLight->Temperature = 4950.f;
+		SunLight->SetLightColor(FLinearColor(1.0f, 0.95f, 0.86f));
+		SunLight->LightSourceAngle = 0.85f;
+		SunLight->DynamicShadowCascades = 2;
+		SunLight->DynamicShadowDistanceMovableLight = 12000.f;
+		SunLight->ContactShadowLength = 0.22f;
+	}
+	if (SkyDome)
+	{
+		if (UMaterialInterface* VoxelSkyMat = Asset<UMaterialInterface>(TEXT("/Game/SW/M_VoxelSky.M_VoxelSky")))
+		{
+			SkyDome->SetMaterial(0, VoxelSkyMat);
+		}
+		SkyDome->SetWorldLocation(Hq::ToUnreal(Packet.Tee.X, Packet.Tee.Y, Packet.Tee.Z));
+		SkyDome->SetVisibility(true);
+		SkyDome->SetHiddenInGame(false);
 	}
 	if (SkyAtmo)
 	{
-		SkyAtmo->RayleighScatteringScale = 0.032f;
-		SkyAtmo->MieScatteringScale = 0.0036f;
+		SkyAtmo->RayleighScattering = FLinearColor(0.16f, 0.46f, 1.0f, 1.f);
+		SkyAtmo->RayleighScatteringScale = 0.028f;
+		SkyAtmo->MieScatteringScale = 0.0035f;
+		SkyAtmo->SkyLuminanceFactor = FLinearColor(1.05f, 1.45f, 2.15f, 1.f);
+		SkyAtmo->AerialPespectiveViewDistanceScale = 0.0f; // ZERO cyan-gray veil over lodge & pines!
 		SkyAtmo->MarkRenderStateDirty();
+	}
+	if (SkyLight)
+	{
+		SkyLight->SetIntensity(0.48f); // Rich warm-sun vs cool-shadow contrast without washing out!
+		SkyLight->IndirectLightingIntensity = 0.92f;
+		SkyLight->SetLightColor(FLinearColor(0.62f, 0.80f, 1.0f));
+		SkyLight->LowerHemisphereColor = FLinearColor(0.14f, 0.14f, 0.10f, 1.f);
+		SkyLight->RecaptureSky();
 	}
 	if (HeightFog)
 	{
-		HeightFog->FogDensity = 0.00022f;
-		HeightFog->FogHeightFalloff = 0.12f;
-		HeightFog->StartDistance = 45000.f;
-		HeightFog->FogMaxOpacity = 0.22f;
-		HeightFog->FogInscatteringLuminance = Packet.Fog;
+		HeightFog->FogDensity = 0.00010f;
+		HeightFog->FogHeightFalloff = 0.16f;
+		HeightFog->StartDistance = 15000.f; // 150m: ONLY distant alpine peaks, lodge & pines stay razor sharp!
+		HeightFog->FogMaxOpacity = 0.14f;
+		HeightFog->FogInscatteringLuminance = FLinearColor(0.68f, 0.86f, 1.0f, 1.f);
 		HeightFog->MarkRenderStateDirty();
 	}
-
-	if (CloudComp) { CloudComp->SetVisibility(false); CloudComp->SetHiddenInGame(true); }
+	if (PostProcess)
+	{
+		PostProcess->Settings.bOverride_AutoExposureBias = true;
+		PostProcess->Settings.AutoExposureBias = 0.26f;
+		PostProcess->Settings.bOverride_ColorSaturation = true;
+		PostProcess->Settings.ColorSaturation = FVector4(1.20f, 1.20f, 1.20f, 1.f);
+		PostProcess->Settings.bOverride_ColorContrast = true;
+		PostProcess->Settings.ColorContrast = FVector4(1.18f, 1.18f, 1.18f, 1.f);
+		PostProcess->Settings.bOverride_ColorGain = true;
+		PostProcess->Settings.ColorGain = FVector4(1.03f, 1.00f, 0.95f, 1.f);
+		PostProcess->Settings.bOverride_BloomIntensity = true;
+		PostProcess->Settings.BloomIntensity = 0.22f;
+		PostProcess->Settings.bOverride_AmbientOcclusionIntensity = true;
+		PostProcess->Settings.AmbientOcclusionIntensity = 0.95f;
+		PostProcess->Settings.bOverride_AmbientOcclusionRadius = true;
+		PostProcess->Settings.AmbientOcclusionRadius = 135.f;
+	}
+	if (CloudComp)
+	{
+		CloudComp->SetVisibility(false);
+		CloudComp->SetHiddenInGame(true);
+	}
 	Status.Reset();
 	VoxelEngine.Build(this, Packet, HoleParts);
 

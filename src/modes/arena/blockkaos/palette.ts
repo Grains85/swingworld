@@ -38,6 +38,54 @@ export const VoxelMat = {
   TARGET_WHITE: 29,
   TARGET_RED: 30,
   METAL_DARK: 31,
+
+  // Extended World-Building Palette (appended for 100% backwards compatibility)
+  GRASS_DEEP: 32,
+  GRASS_MOSS: 33,
+  GRASS_SUNLIT: 34,
+  PATH_EARTH: 35,
+  PATH_PALE: 36,
+  SOIL_RICH: 37,
+  GRANITE_LIGHT: 38,
+  GRANITE_COOL: 39,
+  GRANITE_WET: 40,
+  SLATE_BLUE: 41,
+  BASALT: 42,
+  BASALT_LIGHT: 43,
+  BASALT_CAP: 44,
+  ASH_STONE: 45,
+  ASH_LIGHT: 46,
+  MTN_NEAR_GREEN: 47,
+  MTN_MID_BLUE: 48,
+  MTN_FAR_BLUE: 49,
+  MTN_SNOW_WARM: 50,
+  MTN_VOLC_FAR: 51,
+  MTN_VOLC_PEAK: 52,
+  WATER_DEEP: 53,
+  WATER_SHALLOW: 54,
+  WATER_FOAM: 55,
+  WATER_FALL: 56,
+  LAVA_CRUST: 57,
+  LAVA_HOT: 58,
+  LAVA_STREAK: 59,
+  PINE_DARK: 60,
+  PINE_MID: 61,
+  PINE_TIP: 62,
+  BIRCH_BARK: 63,
+  BIRCH_LEAF: 64,
+  FLOWER_YELLOW: 65,
+  FLOWER_PINK: 66,
+  FLOWER_BLUE: 67,
+  FLOWER_WHITE: 68,
+  TIMBER_DARK: 69,
+  TIMBER_WARM: 70,
+  SHINGLE_RED: 71,
+  SHINGLE_DARK: 72,
+  WINDOW_GLOW: 73,
+  SANDSTONE_WARM: 74,
+  CLOUD_TOP: 75,
+  CLOUD_SHADOW: 76,
+  SMOKE_WARM: 77,
 } as const;
 
 export type VoxelMatId = (typeof VoxelMat)[keyof typeof VoxelMat];
@@ -103,10 +151,58 @@ export const VOXEL_PALETTE: readonly VoxelPaletteEntry[] = [
   entry(VoxelMat.TARGET_WHITE, "target_white", 0xfafcff, 0.62),
   entry(VoxelMat.TARGET_RED, "target_red", 0xff2424, 0.56, 0.0, 0.16),
   entry(VoxelMat.METAL_DARK, "metal_dark", 0x3e4652, 0.35, 0.78),
+  // Extended World-Building Palette
+  entry(VoxelMat.GRASS_DEEP, "grass_deep", 0x2f8c30, 0.88, 0.0, 0),
+  entry(VoxelMat.GRASS_MOSS, "grass_moss", 0x4b9938, 0.86, 0.0, 0),
+  entry(VoxelMat.GRASS_SUNLIT, "grass_sunlit", 0x76cc40, 0.82, 0.0, 0),
+  entry(VoxelMat.PATH_EARTH, "path_earth", 0xb69a62, 0.90, 0.0, 0),
+  entry(VoxelMat.PATH_PALE, "path_pale", 0xd2ba7e, 0.88, 0.0, 0),
+  entry(VoxelMat.SOIL_RICH, "soil_rich", 0x754b29, 0.92, 0.0, 0),
+  entry(VoxelMat.GRANITE_LIGHT, "granite_light", 0xb5b1a6, 0.78, 0.04, 0),
+  entry(VoxelMat.GRANITE_COOL, "granite_cool", 0x828e9b, 0.80, 0.06, 0),
+  entry(VoxelMat.GRANITE_WET, "granite_wet", 0x46515c, 0.42, 0.12, 0),
+  entry(VoxelMat.SLATE_BLUE, "slate_blue", 0x627387, 0.76, 0.08, 0),
+  entry(VoxelMat.BASALT, "basalt", 0x5c5e72, 0.70, 0.14, 0),
+  entry(VoxelMat.BASALT_LIGHT, "basalt_light", 0x7c7e92, 0.68, 0.12, 0),
+  entry(VoxelMat.BASALT_CAP, "basalt_cap", 0x9495a8, 0.66, 0.10, 0),
+  entry(VoxelMat.ASH_STONE, "ash_stone", 0x9b948c, 0.84, 0.04, 0),
+  entry(VoxelMat.ASH_LIGHT, "ash_light", 0xbcb3a6, 0.82, 0.02, 0),
+  entry(VoxelMat.MTN_NEAR_GREEN, "mtn_near_green", 0x4c8a62, 0.88, 0.0, 0),
+  entry(VoxelMat.MTN_MID_BLUE, "mtn_mid_blue", 0x6794bf, 0.86, 0.0, 0),
+  entry(VoxelMat.MTN_FAR_BLUE, "mtn_far_blue", 0x8eb8de, 0.86, 0.0, 0.04),
+  entry(VoxelMat.MTN_SNOW_WARM, "mtn_snow_warm", 0xf2f6fc, 0.76, 0.0, 0.06),
+  entry(VoxelMat.MTN_VOLC_FAR, "mtn_volc_far", 0x7a6573, 0.84, 0.0, 0.04),
+  entry(VoxelMat.MTN_VOLC_PEAK, "mtn_volc_peak", 0x9e746e, 0.82, 0.0, 0.06),
+  entry(VoxelMat.WATER_DEEP, "water_deep", 0x106482, 0.16, 0.14, 0.06),
+  entry(VoxelMat.WATER_SHALLOW, "water_shallow", 0x3ec6cc, 0.18, 0.10, 0.10),
+  entry(VoxelMat.WATER_FOAM, "water_foam", 0xe8fcff, 0.50, 0.0, 0.24),
+  entry(VoxelMat.WATER_FALL, "water_fall", 0x73daf0, 0.22, 0.08, 0.22),
+  entry(VoxelMat.LAVA_CRUST, "lava_crust", 0x663e44, 0.78, 0.08, 0.08),
+  entry(VoxelMat.LAVA_HOT, "lava_hot", 0xffa52b, 0.24, 0.0, 0.95),
+  entry(VoxelMat.LAVA_STREAK, "lava_streak", 0xffe072, 0.20, 0.0, 1.0),
+  entry(VoxelMat.PINE_DARK, "pine_dark", 0x1e6632, 0.86, 0.0, 0),
+  entry(VoxelMat.PINE_MID, "pine_mid", 0x2c823d, 0.84, 0.0, 0),
+  entry(VoxelMat.PINE_TIP, "pine_tip", 0x4ca64a, 0.82, 0.0, 0),
+  entry(VoxelMat.BIRCH_BARK, "birch_bark", 0xebe6dc, 0.80, 0.0, 0),
+  entry(VoxelMat.BIRCH_LEAF, "birch_leaf", 0x6ec244, 0.82, 0.0, 0),
+  entry(VoxelMat.FLOWER_YELLOW, "flower_yellow", 0xffdc36, 0.65, 0.0, 0.10),
+  entry(VoxelMat.FLOWER_PINK, "flower_pink", 0xff6b9d, 0.65, 0.0, 0.08),
+  entry(VoxelMat.FLOWER_BLUE, "flower_blue", 0x54a8ff, 0.65, 0.0, 0.08),
+  entry(VoxelMat.FLOWER_WHITE, "flower_white", 0xfcfaf2, 0.68, 0.0, 0.06),
+  entry(VoxelMat.TIMBER_DARK, "timber_dark", 0x5c371c, 0.82, 0.0, 0),
+  entry(VoxelMat.TIMBER_WARM, "timber_warm", 0xa86932, 0.78, 0.0, 0),
+  entry(VoxelMat.SHINGLE_RED, "shingle_red", 0xb83c2a, 0.76, 0.02, 0),
+  entry(VoxelMat.SHINGLE_DARK, "shingle_dark", 0x7d261c, 0.78, 0.02, 0),
+  entry(VoxelMat.WINDOW_GLOW, "window_glow", 0xffd86e, 0.25, 0.0, 0.82),
+  entry(VoxelMat.SANDSTONE_WARM, "sandstone_warm", 0xe6be74, 0.80, 0.0, 0),
+  entry(VoxelMat.CLOUD_TOP, "cloud_top", 0xfcfaf5, 0.90, 0.0, 0.12),
+  entry(VoxelMat.CLOUD_SHADOW, "cloud_shadow", 0xcce0f5, 0.90, 0.0, 0.06),
+  entry(VoxelMat.SMOKE_WARM, "smoke_warm", 0xe3cfc4, 0.92, 0.0, 0.08),
 ];
 
 export const VOXEL_FLAG_DESTRUCTIBLE = 1 << 0;
 export const VOXEL_FLAG_TNT = 1 << 1;
+export const VOXEL_FLAG_STATIC_PROP = 0;
 export const VOXEL_FLAG_GLOW = 1 << 2;
 export const VOXEL_FLAG_TARGET = 1 << 3;
 export const VOXEL_FLAG_BANNER = 1 << 4;
@@ -214,6 +310,8 @@ export type VoxelSceneSpec = {
   /** Bomb only: profile-dependent target scale and index where level-specific content starts. */
   targetScale?: number;
   bombContentStart?: number;
+  worldBuilt?: boolean;
+  biome?: string;
   voxels: VoxelBlock[];
   /** Optional static chunked visible-face terrain/architecture meshes (shared with Unreal HQ). */
   terrainChunks?: VoxelChunkData[];

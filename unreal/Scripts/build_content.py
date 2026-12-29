@@ -1690,7 +1690,164 @@ return lerp(shadowCol, sunlitCol, saturate(sunLift * 0.72 + dapple * 0.22 + fine
 
 
 
+
+
+def voxel_ground_and_sky_materials():
+    """Additive Blockkaos Unreal HQ ground & sky materials (M_VoxelGrass, M_VoxelPath, M_VoxelSky).
+    Zero bathroom-tile grout lines on top faces; 3-scale world-space organic detail + +-6% per-block variation."""
+
+    # 1) M_VoxelGrass — saturated emerald/spring meadow green, 3 noise scales, +-6% per-block tone, ZERO top-face grid lines!
+    vg = material("M_VoxelGrass", tangent_space_normal=False)
+    vg_vc = node(vg, unreal.MaterialExpressionVertexColor, -1100, -240)
+    vg_wp = node(vg, unreal.MaterialExpressionWorldPosition, -1100, -100)
+    vg_wn = node(vg, unreal.MaterialExpressionVertexNormalWS, -1100, 40)
+    vg_col = code(vg, """
+#define VGN(P) (lerp(lerp(frac(sin(dot(floor(P), float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(floor(P) + float2(1.0, 0.0), float2(127.1, 311.7))) * 43758.5453), frac(P).x * frac(P).x * (3.0 - 2.0 * frac(P).x)), lerp(frac(sin(dot(floor(P) + float2(0.0, 1.0), float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(floor(P) + float2(1.0, 1.0), float2(127.1, 311.7))) * 43758.5453), frac(P).x * frac(P).x * (3.0 - 2.0 * frac(P).x)), frac(P).y * frac(P).y * (3.0 - 2.0 * frac(P).y)))
+float3 N = normalize(Wn);
+float px = max(length(ddx(Wp)), length(ddy(Wp)));
+float2 uv = Wp.xy * 0.01;
+
+// Macro rolling meadow tone (6m) + quantized 50cm voxel block steps (+-9%, NO grout lines!) + crisp 16.6cm voxel texels!
+float nMacro = VGN(uv * 0.15 + float2(3.1, 7.4)) * 0.65 + VGN(uv * 0.31 + float2(11.2, 2.7)) * 0.35;
+float2 b50 = floor(Wp.xy / 50.0);
+float h50  = frac(sin(dot(b50, float2(12.9898, 78.233))) * 43758.5453);
+float blkTone = 1.0 + (h50 - 0.5) * 0.18; // crisp +-9% per-voxel block step!
+
+float2 t16 = floor(Wp.xy / 16.67);
+float h16  = frac(sin(dot(t16, float2(93.9898, 67.345))) * 24634.6345);
+float fade16 = saturate(16.0 / max(px, 0.001));
+float pixGrain = lerp(1.0, lerp(0.86, 1.14, h16), fade16 * 0.72);
+
+// Rich saturated spring/emerald meadow (target sunlit RGB ~95-115, 172-186, 54-68)
+float3 deepEmerald  = float3(0.072, 0.305, 0.018);
+float3 springGreen  = float3(0.148, 0.435, 0.030);
+float3 sunlitMeadow = float3(0.228, 0.498, 0.038);
+float3 baseGrass = lerp(deepEmerald, springGreen, smoothstep(0.18, 0.70, nMacro));
+baseGrass = lerp(baseGrass, sunlitMeadow, smoothstep(0.54, 0.92, nMacro * 0.72 + h50 * 0.28));
+
+float vcLum = dot(Vc, float3(0.299, 0.587, 0.114));
+float ao = saturate(vcLum * 2.15);
+float3 col = baseGrass * blkTone * pixGrain * lerp(0.40, 1.06, ao);
+
+// Slight edge darkening ONLY at real vertical height steps
+float isStep = 1.0 - smoothstep(0.45, 0.85, N.z);
+col *= (1.0 - isStep * 0.18);
+return saturate(col);
+""", {"Vc": (vg_vc, ""), "Wp": (vg_wp, ""), "Wn": (vg_wn, "")}, 3, -180)
+    vg_rgh = code(vg, """
+float2 p = floor(Wp.xy / 28.0);
+float h = frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
+return lerp(0.80, 0.93, h);
+""", {"Wp": (vg_wp, "")}, 1, 20)
+    vg_nrm = code(vg, """
+float3 N = normalize(Wn);
+float px = max(length(ddx(Wp)), length(ddy(Wp)));
+float fade = saturate(10.0 / max(px, 0.001));
+float2 u = Wp.xy * 0.065;
+float gx = sin(u.x * 2.3 + sin(u.y * 1.9)) * 0.055 * fade;
+float gy = cos(u.y * 2.5 - sin(u.x * 2.1)) * 0.055 * fade;
+return normalize(N + float3(gx, gy, 0.0) * saturate(N.z));
+""", {"Wp": (vg_wp, ""), "Wn": (vg_wn, "")}, 3, 180)
+    plug(vg_col, P.MP_BASE_COLOR)
+    plug(vg_rgh, P.MP_ROUGHNESS)
+    plug(vg_nrm, P.MP_NORMAL)
+    done(vg)
+
+    # 2) M_VoxelPath — warm packed earth & organic cobble/gravel stones (ZERO bathroom-tile square grid!)
+    vp = material("M_VoxelPath", tangent_space_normal=False)
+    vp_vc = node(vp, unreal.MaterialExpressionVertexColor, -1100, -240)
+    vp_wp = node(vp, unreal.MaterialExpressionWorldPosition, -1100, -100)
+    vp_wn = node(vp, unreal.MaterialExpressionVertexNormalWS, -1100, 40)
+    vp_col = code(vp, """
+float3 N = normalize(Wn);
+float px = max(length(ddx(Wp)), length(ddy(Wp)));
+float fadePix = saturate(16.0 / max(px, 0.001));
+
+// Quantized 50cm base earth blocks + staggered 25cm pixel-crisp voxel cobbles + 12.5cm pebble texels!
+float2 b50 = floor(Wp.xy / 50.0);
+float h50  = frac(sin(dot(b50, float2(12.9898, 78.233))) * 43758.5453);
+
+float row = floor(Wp.x / 25.0);
+float2 cobCell = floor(float2(Wp.x / 25.0, (Wp.y + frac(row * 0.5) * 25.0) / 25.0));
+float hCob = frac(sin(dot(cobCell, float2(39.346, 11.135))) * 43758.5453);
+float2 cobF = frac(float2(Wp.x / 25.0, (Wp.y + frac(row * 0.5) * 25.0) / 25.0));
+float cobEdge = min(min(cobF.x, 1.0 - cobF.x), min(cobF.y, 1.0 - cobF.y));
+
+float2 t12 = floor(Wp.xy / 12.5);
+float h12  = frac(sin(dot(t12, float2(127.1, 311.7))) * 43758.5453);
+
+// Warm sunlit packed earth + distinct pixel-crisp sandstone/ochre cobbles (no blurry blotches, no bathroom tiles!)
+float3 packedEarth = float3(0.32, 0.22, 0.12) * lerp(0.92, 1.08, h50);
+float3 cobLight    = float3(0.56, 0.45, 0.30);
+float3 cobWarm     = float3(0.45, 0.32, 0.19);
+float3 cobCol      = lerp(cobWarm, cobLight, hCob);
+
+// Only ~58% of cells have raised cobbles (irregular rustic village path, NOT a uniform tile grid!)
+float hasCobble = step(0.42, hCob) * step(0.11, cobEdge);
+float3 col = lerp(packedEarth, cobCol, hasCobble * fadePix);
+col *= lerp(1.0, lerp(0.88, 1.12, h12), fadePix * 0.65);
+
+float vcLum = dot(Vc, float3(0.299, 0.587, 0.114));
+float ao = saturate(vcLum * 1.65);
+col *= lerp(0.46, 1.05, ao);
+float isStep = 1.0 - smoothstep(0.45, 0.85, N.z);
+col *= (1.0 - isStep * 0.18);
+return saturate(col);
+""", {"Vc": (vp_vc, ""), "Wp": (vp_wp, ""), "Wn": (vp_wn, "")}, 3, -180)
+    vp_rgh = code(vp, """
+float2 p = floor(Wp.xy / 22.0);
+float h = frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
+return lerp(0.84, 0.96, h);
+""", {"Wp": (vp_wp, "")}, 1, 20)
+    plug(vp_col, P.MP_BASE_COLOR)
+    plug(vp_rgh, P.MP_ROUGHNESS)
+    done(vp)
+
+    # 3) M_VoxelSky — crisp luminous cerulean-to-pale-horizon unlit gradient dome (calibrated for ACES tonemapper!)
+    # Target rendered pixels: Zenith ~RGB(60, 150, 235), Horizon ~RGB(175, 215, 245)
+    vs = material("M_VoxelSky", shading_model=unreal.MaterialShadingModel.MSM_UNLIT, two_sided=True)
+    try:
+        vs.set_editor_property("bApplyCloudFogging", False)
+    except Exception:
+        pass
+    try:
+        vs.set_editor_property("bUseTranslucencyVertexFog", False)
+    except Exception:
+        pass
+    vs_wp = node(vs, unreal.MaterialExpressionWorldPosition, -900, -100)
+    vs_cp = node(vs, unreal.MaterialExpressionCameraPositionWS, -900, 60)
+    vs_col = code(vs, """
+float3 dir = normalize(Wp - Cp);
+float h = saturate(dir.z);
+
+// ACES-calibrated HDR gradient targeting rendered Zenith ~RGB(60,150,235) and Horizon ~RGB(175,215,245)
+float3 horizonCol = float3(3.40, 4.65, 6.20);
+float3 midSkyCol  = float3(0.42, 1.68, 4.65);
+float3 zenithCol  = float3(0.20, 1.12, 4.10);
+
+float t1 = smoothstep(0.05, 0.38, h);
+float t2 = smoothstep(0.24, 0.50, h);
+float3 sky = lerp(horizonCol, midSkyCol, t1);
+sky = lerp(sky, zenithCol, t2);
+
+float3 sunDir = normalize(float3(-0.37, -0.38, 0.85));
+float sunDot = saturate(dot(dir, sunDir));
+sky += float3(0.70, 0.56, 0.32) * pow(sunDot, 7.0) * 0.40;
+return sky;
+""", {"Wp": (vs_wp, ""), "Cp": (vs_cp, "")}, 3, 0)
+    plug(vs_col, P.MP_EMISSIVE_COLOR)
+    done(vs)
+    say("Built M_VoxelGrass, M_VoxelPath, M_VoxelSky")
+
+
 def main():
+    if os.environ.get("HQ_VOXEL_MATS_ONLY") == "1":
+        for name in ("M_VoxelGrass", "M_VoxelPath", "M_VoxelSky"):
+            if assets.does_asset_exist("%s/%s" % (SW, name)):
+                assets.delete_asset("%s/%s" % (SW, name))
+        voxel_ground_and_sky_materials()
+        say("DONE_VOXEL_MATS")
+        return
     if os.environ.get("HQ_REBUILD_ALL") == "1":
         for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_TeeMarker", "M_Pole", "M_Bronze", "M_Timber", "M_DarkTimber", "M_Plaque", "M_RedPaint", "M_YellowPaint", "M_SlateRoof", "M_Reed", "M_Cattail", "M_FallingLeaf", "M_GolfBall", "M_SkyDome", "M_Waterfall", "M_MagicCrystal", "M_AlpinePeak"):
             if assets.does_asset_exist("%s/%s" % (SW, name)):
@@ -1707,6 +1864,7 @@ def main():
     water(tex)
     magic_golf_materials()
     sky_dome()
+    voxel_ground_and_sky_materials()
     meshes(tex, parents)
     ground(tex)  # last: its file is what says that all of this is in place
     say("DONE")

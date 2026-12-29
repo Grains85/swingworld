@@ -1,3 +1,4 @@
+import { isKidsMode } from "./playerProfile";
 import { L, onLocaleChange, t, type TranslationKey } from "../i18n/index";
 import {
   BALL_OFFSET_MAX_CM,
@@ -231,7 +232,8 @@ export class HardwareLink {
   private renderSignal(): void {
     // Grace period so a page load / brief reconnect never flashes the warning.
     const offline = !this.online && Date.now() - this.offlineSince > 2500;
-    const state: ReadySignalState = this.preview ?? (offline ? "offline" : this.online && this.ballReady ? "ready" : "idle");
+    const rawState: ReadySignalState = this.preview ?? (offline ? "offline" : this.online && this.ballReady ? "ready" : "idle");
+    const state: ReadySignalState = isKidsMode() && rawState === "offline" ? "idle" : rawState;
     this.glow.dataset.state = state;
     this.pill.dataset.state = state;
     document.body.dataset.readySignal = state;
@@ -395,6 +397,8 @@ export class HardwareLink {
     this.badgeBtn.dataset.state = info.state;
     this.badgeIcon.textContent = info.state === "connected" ? "✓" : "";
     this.badgeLabel.textContent = info.badgeText;
+    const isDebug = typeof location !== "undefined" && new URLSearchParams(location.search).get("debug") === "1";
+    this.badgeBtn.style.display = info.state === "connected" || isDebug ? "" : "none";
     this.badgeBtn.title = info.badgeText;
     this.badgeBtn.setAttribute("aria-label", t("hw.badgeAria") + ": " + info.badgeText);
 

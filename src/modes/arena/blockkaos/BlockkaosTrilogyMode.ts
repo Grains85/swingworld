@@ -145,12 +145,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private readonly worldGroup = new THREE.Group();
   private readonly mobGroup = new THREE.Group();
   private readonly fxGroup = new THREE.Group();
+  private skyDome: THREE.Mesh | null = null;
+  private sunLight: THREE.DirectionalLight | null = null;
   private instancedByMat = new Map<number, { mesh: THREE.InstancedMesh; voxelToInst: Map<number, number> }>();
   private mobBodyMesh: THREE.InstancedMesh | null = null;
   private mobHeadMesh: THREE.InstancedMesh | null = null;
   private debrisMesh: THREE.InstancedMesh | null = null;
-  private skyDome: THREE.Mesh | null = null;
-  private sunLight: THREE.DirectionalLight | null = null;
   chunkStats: ChunkMeshStats | null = null;
   private bridgeGapCut = false;
   // Chapter hit reactions (real game reactions driven by quest progress changes)
@@ -210,31 +210,54 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.trilogyMode = initialMode;
     this.id = modeId ?? (("blockkaos-" + initialMode) as ModeId);
 
-    // Bright midday sun + vivid saturated sky for Web fallback
+    // Bright golden midday sun + cool sky fill + crisp directional shadows for Web fallback
+    this.camera.far = 900;
+    this.camera.updateProjectionMatrix();
     this.scene.background = new THREE.Color(0x52b4ff);
-    this.scene.fog = new THREE.Fog(0x9cd8ff, 140, 420);
+    this.scene.fog = new THREE.Fog(0xaadcf8, 155, 520);
 
-    const hemi = new THREE.HemisphereLight(0x9fd0ff, 0x4b8e3d, 0.78);
+    const rdr = this.ctx.renderer as { shadowMap?: { enabled: boolean; type: THREE.ShadowMapType } } | undefined;
+    if (rdr?.shadowMap) {
+      rdr.shadowMap.enabled = true;
+      rdr.shadowMap.type = THREE.PCFSoftShadowMap;
+      (rdr.shadowMap as { autoUpdate?: boolean; needsUpdate?: boolean }).autoUpdate = false;
+    }
+
+    const hemi = new THREE.HemisphereLight(0x7cc8ff, 0x568c4a, 1.32);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xffe1a6, 3.25);
-    sun.position.set(114, 90, -168);
-    sun.target.position.set(18, 22, -262);
-    this.scene.add(sun.target);
+    const sun = new THREE.DirectionalLight(0xffe6ad, 2.55);
+    sun.position.set(-82, 62, 74);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = 420;
-    sun.shadow.camera.left = -95;
-    sun.shadow.camera.right = 95;
-    sun.shadow.camera.top = 95;
-    sun.shadow.camera.bottom = -95;
-    sun.shadow.bias = -0.0005;
+    sun.shadow.camera.far = 260;
+    sun.shadow.camera.left = -72;
+    sun.shadow.camera.right = 72;
+    sun.shadow.camera.top = 72;
+    sun.shadow.camera.bottom = -72;
+    sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.04;
+    const glShadow = this.ctx.renderer as THREE.WebGLRenderer | undefined;
+    if (glShadow && glShadow.shadowMap) {
+      glShadow.shadowMap.enabled = true;
+      glShadow.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
+    sun.target.position.set(0, 6, -56);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.near = 15;
+    sun.shadow.camera.far = 260;
+    sun.shadow.camera.left = -78;
+    sun.shadow.camera.right = 78;
+    sun.shadow.camera.top = 68;
+    sun.shadow.camera.bottom = -58;
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.06;
+    this.sunLight = sun;
     this.scene.add(sun);
     this.scene.add(sun.target);
-    this.sunLight = sun;
-    const fill = new THREE.DirectionalLight(0x7cc4ff, 0.44);
-    fill.position.set(-85, 62, -70);
+    const fill = new THREE.DirectionalLight(0x88ccff, 0.48);
+    fill.position.set(72, 48, 56);
     this.scene.add(fill);
     const bounce = new THREE.DirectionalLight(0x9be068, 0.16);
     bounce.position.set(0, -45, 25);
@@ -808,7 +831,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         }
         if (this.spec.mechanic === "wrecking-ball") {
           // Wrecking-ball rips straight through layers keeping 94% momentum!
-          this.detonateAt(v.x, v.y, v.z, 4.2 * (this.spec.targetScale ?? 1), 22, "wreck");
+          this.detonateAt(v.x, v.y, v.z, (isKidsMode() ? 9.5 : 8.2) * (this.spec.targetScale ?? 1), 24, "wreck");
           this.ballState.vx *= 0.94;
           this.ballState.vz *= 0.94;
           this.ballState.vy *= 0.95;
@@ -913,7 +936,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
     this.mobsBlasted += count;
     this.score += count * 25;
-    this.hqExplosionQueue.push({ x: cx, y: cy + 1.0, z: cz, radius: 42, power: 40, kind: "mob", colorHex: 0xffc828 });
+    this.hqExplosionQueue.unshift({ x: cx, y: cy + 1.0, z: cz, radius: 42, power: 40, kind: "mob", colorHex: 0xffc828 });
     this.spawnWebDebris(cx, cy + 2, cz, 120, 0xffc828, 28);
     this.showCallout(L("BOOM! " + count + " MOBS I LUFTEN!", "BOOM! " + count + " MOBS LAUNCHED!"), 3.2);
     this.hudDirty = true;
@@ -1576,6 +1599,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     return g;
   }
 
+
+
+
   private rebuildWebMeshes(): void {
     disposeObject3D(this.worldGroup);
     this.worldGroup.clear();
@@ -1584,6 +1610,16 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.instancedByMat.clear();
     this.mobBodyMesh = null;
     this.mobHeadMesh = null;
+
+    if (this.spec.stageId === "bomb-01-cabin") {
+      const heroAccentLight = new THREE.PointLight(0xffb84d, 22, 24, 1.5);
+      heroAccentLight.position.set(0, 5.2, -45.5);
+      this.worldGroup.add(heroAccentLight);
+    }
+    if (this.spec.terrainChunks && this.spec.terrainChunks.length > 0) {
+      const { group } = buildThreeChunkMeshes(this.spec.terrainChunks);
+      this.worldGroup.add(group);
+    }
 
     // Group voxels by material ID for minimal draw calls
     const byMat = new Map<number, number[]>();
@@ -1868,6 +1904,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
     const voxelTex = getVoxelMicroTexture();
     const cubeGeo = new THREE.BoxGeometry(1, 1, 1);
+    const tmpCol = new THREE.Color();
     for (const [matId, indices] of byMat) {
       const p = VOXEL_PALETTE[matId] ?? VOXEL_PALETTE[0];
       const mat = new THREE.MeshStandardMaterial({ map: p.emissive < 0.35 && voxelTex ? voxelTex : null,
@@ -1875,10 +1912,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         roughness: p.rough,
         metalness: p.metal,
         emissive: p.emissive > 0 ? p.hex : 0x000000,
-        emissiveIntensity: p.emissive * 0.6,
+        emissiveIntensity: p.emissive * 0.65,
       });
       const mesh = new THREE.InstancedMesh(cubeGeo, mat, indices.length);
       const map = new Map<number, number>();
+      const baseCol = new THREE.Color(p.hex);
+      const useJitter = !!this.spec.worldBuilt && p.emissive < 0.4;
       for (let k = 0; k < indices.length; k++) {
         const vIdx = indices[k];
         const v = this.spec.voxels[vIdx];
@@ -1887,12 +1926,24 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         DUMMY.scale.set(v.sx, v.sy, v.sz);
         DUMMY.updateMatrix();
         mesh.setMatrixAt(k, DUMMY.matrix);
+        if (useJitter) {
+          const h = Math.sin(v.x * 12.9898 + v.y * 78.233 + v.z * 37.719) * 43758.5453;
+          const j = (h - Math.floor(h) - 0.5) * 0.10;
+          tmpCol.copy(baseCol).offsetHSL(j * 0.08, j * 0.15, j * 0.55);
+          mesh.setColorAt(k, tmpCol);
+        } else {
+          mesh.setColorAt(k, baseCol);
+        }
         map.set(vIdx, k);
       }
       mesh.castShadow = p.emissive < 0.35;
       mesh.receiveShadow = true;
       mesh.instanceMatrix.needsUpdate = true;
-      this.worldGroup.add(mesh);
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      const isCloudOrGlow = p.emissive >= 0.4 || matId === 75 || matId === 76 || matId === 77;
+      mesh.castShadow = !!this.spec.worldBuilt && !isCloudOrGlow;
+      mesh.receiveShadow = !!this.spec.worldBuilt && !isCloudOrGlow;
+      mesh.castShadow = true; mesh.receiveShadow = true; this.worldGroup.add(mesh);
       this.instancedByMat.set(matId, { mesh, voxelToInst: map });
     }
     // Browser tint: lighter lime body for the Slime King so he separates from green foliage.
@@ -1908,6 +1959,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       }
       if (tinted && bossMesh.mesh.instanceColor) bossMesh.mesh.instanceColor.needsUpdate = true;
     }
+    const rdrShadow = (this.ctx.renderer as { shadowMap?: { needsUpdate?: boolean } } | undefined)?.shadowMap;
+    if (rdrShadow) rdrShadow.needsUpdate = true;
+    if (this.sunLight) this.sunLight.shadow.needsUpdate = true;
 
     // Build instanced voxel mobs (500 mobs in just 2 draw calls!)
     if (this.spec.mobs.length > 0) {
@@ -2265,8 +2319,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-stage]").forEach((btn) => {
       btn.onclick = () => this.loadStage(Number(btn.dataset.bkStage));
     });
-    // (innerHTML above drops the docked mission banner: put it back under the picker)
-    if (this.hudEl.isConnected) this.dockHint();
+    // Hide bulky docked text banner in Kids mode so the one-picture goal pill stands alone!
+    if (this.hudEl.isConnected && !kids) this.dockHint();
     const prev = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-prev]");
     if (prev) prev.onclick = () => this.prevStage();
     const next = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-next]");

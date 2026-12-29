@@ -3,15 +3,13 @@
 // 100% open-source, compact, zero-dependency binary format.
 // Layout:
 //   [0..3]   ASCII "BKVX"
-//   [4..7]   uint32 version = 1 (voxels+mobs) or 2 (+ chunked static terrain quads)
+//   [4..7]   uint32 version = 1
 //   [8..11]  uint32 jsonByteLength
 //   [12..]   UTF-8 JSON metadata (padded to 4-byte boundary)
 //   [...]    uint32 voxelCount + voxelCount * 28 bytes:
 //              float32 x, y, z, sx, sy, sz, uint16 mat, uint16 flags
 //   [...]    uint32 mobCount + mobCount * 28 bytes:
 //              uint32 id, float32 x, y, z, yaw, scale, uint32 kind
-//   [v2]     uint32 chunkCount + for each chunk:
-//              uint32 quadCount + quadCount * 28 bytes (packed VoxelChunkData quads)
 // ============================================================================
 
 import { VOXEL_PALETTE, type VoxelSceneSpec } from "./palette";
@@ -28,6 +26,8 @@ export function encodeVoxelPacket(key: string, spec: VoxelSceneSpec): ArrayBuffe
     stageId: spec.stageId,
     title: spec.titleEn,
     mechanic: spec.mechanic,
+    worldBuilt: !!spec.worldBuilt,
+    biome: spec.biome ?? "",
     sun: spec.sunDir,
     skyTop: spec.skyTopHex,
     skyHorizon: spec.skyHorizonHex,
@@ -55,9 +55,7 @@ export function encodeVoxelPacket(key: string, spec: VoxelSceneSpec): ArrayBuffe
   let chunkBytes = 0;
   if (chunks) {
     chunkBytes = 4;
-    for (const c of chunks) {
-      chunkBytes += 4 + c.quadCount * QUAD_STRIDE_BYTES;
-    }
+    for (const c of chunks) chunkBytes += 4 + c.quadCount * QUAD_STRIDE_BYTES;
   }
   const totalBytes = 12 + jsonPadded + 4 + voxelCount * 28 + 4 + mobCount * 28 + chunkBytes;
 
@@ -120,3 +118,4 @@ export function encodeVoxelPacket(key: string, spec: VoxelSceneSpec): ArrayBuffe
 
   return buf;
 }
+
