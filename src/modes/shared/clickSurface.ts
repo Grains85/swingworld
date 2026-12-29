@@ -327,12 +327,122 @@ function faceMaterial(mesh: THREE.Mesh, t: number): THREE.Material | null {
   return null;
 }
 
+// ---- instanced scenery: bounding boxes of the individual instances, in the mesh's own space
+
+type InstanceCache = { tree: Tree; version: number; count: number; geometry: THREE.BufferGeometry; geometryVersion: number };
+const instanceCaches = new WeakMap<THREE.InstancedMesh, InstanceCache>();
+const instanceDummy = new THREE.Mesh();
+
+function instanceTree(mesh: THREE.InstancedMesh): Tree {
+  const g = mesh.geometry;
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const old = instanceCaches.get(mesh);
+  if (old && old.version === mesh.instanceMatrix.version && old.count === mesh.count &&
+      old.geometry === g && old.geometryVersion === (pos.version ?? 0)) return old.tree;
+  if (!g.boundingBox) g.computeBoundingBox();
+  const gb = g.boundingBox ?? new THREE.Box3();
+  const n = mesh.count;
+  const bounds = new Float32Array(n * 6);
+  const tris = new Uint32Array(n);
+  const matrix = new THREE.Matrix4();
+  for (let i = 0; i < n; i++) {
+    tris[i] = i;
+    mesh.getMatrixAt(i, matrix);
+    const e = matrix.elements;
+    // zero-sized or hidden instances still get a harmless box
+    for (let k = 0; k < 3; k++) {
+      let lo = e[12 + k], hi = e[12 + k];
+      for (let j = 0; j < 3; j++) {
+        const a = e[j * 4 + k] * (j === 0 ? gb.min.x : j === 1 ? gb.min.y : gb.min.z);
+        const b = e[j * 4 + k] * (j === 0 ? gb.max.x : j === 1 ? gb.max.y : gb.max.z);
+        lo += Math.min(a, b); hi += Math.max(a, b);
+      }
+      bounds[i * 6 + k] = lo; bounds[i * 6 + k + 3] = hi;
+    }
+  }
+  const nodes: Node[] = [];
+  const build = (s: number, end: number): number => {
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (let i = s; i < end; i++) {
+      const o = tris[i] * 6;
+      for (let k = 0; k < 3; k++) {
+        if (bounds[o + k] < min[k]) min[k] = bounds[o + k];
+        if (bounds[o + k + 3] > max[k]) max[k] = bounds[o + k + 3];
+      }
+    }
+    const id = nodes.length;
+    nodes.push({ min, max, l: -1, r: -1, s, e: end });
+    if (end - s <= 8) return id;
+    // split on the spread of centres
+    let axis = 0, spread = -1;
+    const cmin = [Infinity, Infinity, Infinity], cmax = [-Infinity, -Infinity, -Infinity];
+    for (let i = s; i < end; i++) {
+      const o = tris[i] * 6;
+      for (let k = 0; k < 3; k++) {
+        const c = bounds[o + k] + bounds[o + k + 3];
+        if (c < cmin[k]) cmin[k] = c;
+        if (c > cmax[k]) cmax[k] = c;
+      }
+    }
+    for (let k = 0; k < 3; k++) if (cmax[k] - cmin[k] > spread) { spread = cmax[k] - cmin[k]; axis = k; }
+    const split = (cmin[axis] + cmax[axis]) / 2;
+    let i = s, j = end - 1;
+    while (i <= j) {
+      if (bounds[tris[i] * 6 + axis] + bounds[tris[i] * 6 + axis + 3] < split) i++;
+      else { const t = tris[i]; tris[i] = tris[j]; tris[j] = t; j--; }
+    }
+    let mid = i;
+    if (mid - s < (end - s) * 0.05 || end - mid < (end - s) * 0.05) {
+      const part = tris.slice(s, end);
+      part.sort((a, b) => (bounds[a * 6 + axis] + bounds[a * 6 + axis + 3]) - (bounds[b * 6 + axis] + bounds[b * 6 + axis + 3]));
+      tris.set(part, s);
+      mid = (s + end) >> 1;
+    }
+    const l = build(s, mid), r = build(mid, end);
+    nodes[id].l = l; nodes[id].r = r;
+    return id;
+  };
+  if (n) build(0, n);
+  const tree: Tree = { nodes, tris, version: mesh.instanceMatrix.version, index: null };
+  instanceCaches.set(mesh, { tree, version: mesh.instanceMatrix.version, count: n, geometry: g, geometryVersion: pos.version ?? 0 });
+  return tree;
+}
+
+function castInstanced(mesh: THREE.InstancedMesh, rc: THREE.Raycaster, out: THREE.Intersection[]): void {
+  const tree = instanceTree(mesh);
+  if (!tree.nodes.length) return;
+  const local = rc.ray.clone().applyMatrix4(new THREE.Matrix4().copy(mesh.matrixWorld).invert());
+  const stack = [0];
+  const mm = new THREE.Matrix4();
+  while (stack.length) {
+    const nd = tree.nodes[stack.pop()!];
+    if (!hitsBox(local, nd.min, nd.max, Infinity)) continue;
+    if (nd.l >= 0) { stack.push(nd.l, nd.r); continue; }
+    for (let i = nd.s; i < nd.e; i++) {
+      const id = tree.tris[i];
+      mesh.getMatrixAt(id, mm);
+      instanceDummy.matrixWorld.multiplyMatrices(mesh.matrixWorld, mm);
+      instanceDummy.geometry = mesh.geometry;
+      instanceDummy.material = mesh.material;
+      const hits: THREE.Intersection[] = [];
+      if (triangleCount(mesh.geometry) >= 200) castMesh(instanceDummy, rc, hits);
+      else instanceDummy.raycast(rc, hits);
+      for (const h of hits) { h.object = mesh; h.instanceId = id; out.push(h); }
+    }
+  }
+}
+
 /** Fast first intersection for large meshes; other objects use three.js raycasting. */
 function castMesh(mesh: THREE.Mesh, rc: THREE.Raycaster, out: THREE.Intersection[]): void {
   const a = mesh as AnyObj;
   const g = mesh.geometry;
   if (!g?.attributes.position) return;
-  if (a.isInstancedMesh || a.isBatchedMesh || triangleCount(g) < 1500) {
+  if (a.isInstancedMesh && (mesh as THREE.InstancedMesh).count >= 32) {
+    castInstanced(mesh as THREE.InstancedMesh, rc, out);
+    return;
+  }
+  const threshold = mesh === instanceDummy ? 200 : 1500;
+  if (a.isInstancedMesh || a.isBatchedMesh || triangleCount(g) < threshold) {
     mesh.raycast(rc, out);
     return;
   }
@@ -410,6 +520,7 @@ type SceneCache = {
   terrainMeshes: THREE.Mesh[];
   animals: THREE.Object3D[];
   horseMeshes: THREE.Mesh[];
+  scenery: Scenery;
   watched: THREE.Object3D[];
   dirty: boolean;
   changed: (event: { type: string; child?: THREE.Object3D }) => void;
@@ -418,7 +529,7 @@ type SceneCache = {
 const scenes = new WeakMap<THREE.Object3D, SceneCache>();
 
 function prepare(c: SceneCache): void {
-  for (const o of [...c.terrainMeshes, ...c.horseMeshes]) {
+  for (const o of [...c.terrainMeshes, ...c.horseMeshes, ...c.scenery.meshes]) {
     // built lazily on the first ray; preparing here moves the work before the first click
     prepareMesh(o);
   }
@@ -428,7 +539,15 @@ function prepare(c: SceneCache): void {
 function prepareMesh(m: THREE.Mesh): void {
   const a = m as AnyObj, g = m.geometry;
   if (!g?.attributes.position) return;
-  if (a.isInstancedMesh || a.isBatchedMesh || triangleCount(g) < 1500) return;
+  if (a.isInstancedMesh) {
+    const im = m as THREE.InstancedMesh;
+    if (im.count >= 32) {
+      instanceTree(im);
+      if (triangleCount(g) >= 200) treeOf(g);
+    }
+    return;
+  }
+  if (a.isBatchedMesh || triangleCount(g) < 1500) return;
   if (a.isSkinnedMesh) {
     if (g.attributes.skinIndex && g.attributes.skinWeight) skinCache(m as THREE.SkinnedMesh);
   } else treeOf(g);
@@ -443,7 +562,7 @@ function sceneCache(scene: THREE.Object3D, ball: { x: number; z: number }): Scen
   }
   scene.updateMatrixWorld(!c);
   const next: SceneCache = {
-    terrain: [], terrainMeshes: [], animals: [], horseMeshes: [], watched: [], dirty: false, prepared: false,
+    terrain: [], terrainMeshes: [], animals: [], horseMeshes: [], scenery: { meshes: [], boxes: new Float32Array(0), groups: [] }, watched: [], dirty: false, prepared: false,
     changed: (event) => {
       const child = event.child;
       if (!child) { next.dirty = true; return; }
@@ -455,7 +574,7 @@ function sceneCache(scene: THREE.Object3D, ball: { x: number; z: number }): Scen
       }
       child.updateWorldMatrix(true, true);
       child.traverse((o) => {
-        if (/^Horse/.test(o.name) || ((o as THREE.Mesh).isMesh && isTerrain(o as THREE.Mesh))) next.dirty = true;
+        if (/^Horse/.test(o.name) || ((o as THREE.Mesh).isMesh && (isTerrain(o as THREE.Mesh) || solidSurface(o)))) next.dirty = true;
       });
     },
   };
@@ -478,11 +597,13 @@ function sceneCache(scene: THREE.Object3D, ball: { x: number; z: number }): Scen
       if (m.isMesh) {
         if (h) { next.animals.push(proxyOf(m)); next.horseMeshes.push(m); mark(m); }
         else if (isTerrain(m)) { next.terrain.push(proxyOf(m)); next.terrainMeshes.push(m); mark(m); }
+        else if (m.geometry?.attributes.position) { next.scenery.meshes.push(m); mark(m); }
       }
     }
     for (const child of o.children) walk(child, h, skip);
   };
   walk(scene, false, false);
+  buildScenery(next.scenery);
   scenes.set(scene, next);
   return next;
 }
@@ -497,6 +618,215 @@ export function prepareClickScene(scene: THREE.Object3D): void {
 export function cachedAnimals(scene: THREE.Object3D, ball: { x: number; z: number }): THREE.Object3D[] {
   return sceneCache(scene, ball).animals;
 }
+
+type Scenery = {
+  meshes: THREE.Mesh[];
+  boxes: Float32Array; // per mesh: min xyz, max xyz
+  groups: THREE.Box3[]; // 32 meshes per group
+  matrices?: Float64Array;
+  local?: THREE.Box3[];
+};
+
+function isClickTarget(o: THREE.Object3D): boolean {
+  for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p.userData?.clickTarget) return true;
+  return false;
+}
+
+function meshBox(m: THREE.Mesh): THREE.Box3 {
+  const im = m as THREE.InstancedMesh;
+  if (im.isInstancedMesh) {
+    if (!im.boundingBox) im.computeBoundingBox();
+    return im.boundingBox ? im.boundingBox.clone().applyMatrix4(m.matrixWorld) : new THREE.Box3();
+  }
+  const sm = m as THREE.SkinnedMesh;
+  if (sm.isSkinnedMesh) {
+    if (!sm.geometry.boundingBox) sm.geometry.computeBoundingBox();
+  }
+  const g = m.geometry;
+  if (!g.boundingBox) g.computeBoundingBox();
+  return g.boundingBox ? g.boundingBox.clone().applyMatrix4(m.matrixWorld) : new THREE.Box3();
+}
+
+function buildScenery(s: Scenery): void {
+  // keep only meshes that matter, but retain material-changing ones; runtime checks apply
+  const keep: THREE.Mesh[] = [];
+  const all: number[] = [];
+  for (const m of s.meshes) {
+    const b = meshBox(m);
+    if (b.isEmpty() || !Number.isFinite(b.min.x + b.max.x + b.min.y + b.max.y + b.min.z + b.max.z)) continue;
+    const sx = b.max.x - b.min.x, sy = b.max.y - b.min.y, sz = b.max.z - b.min.z;
+    // panorama domes and background cylinders
+    if (sx > 250 && sz > 250 && sy > 30) continue;
+    if (m.renderOrder < 0) continue;
+    keep.push(m);
+    all.push(b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z);
+  }
+  // spatial ordering makes each group of boxes compact
+  const order = keep.map((_, i) => i);
+  const key = (i: number): number => {
+    const x = Math.floor((all[i * 6] + all[i * 6 + 3]) / 16);
+    const z = Math.floor((all[i * 6 + 2] + all[i * 6 + 5]) / 16);
+    return x * 4096 + z;
+  };
+  const keys = new Map<number, number>();
+  for (const i of order) keys.set(i, key(i));
+  order.sort((a, b) => keys.get(a)! - keys.get(b)!);
+  s.meshes = order.map((i) => keep[i]);
+  s.boxes = new Float32Array(order.length * 6);
+  order.forEach((i, j) => { for (let k = 0; k < 6; k++) s.boxes![j * 6 + k] = all[i * 6 + k]; });
+  for (let j = 0; j < order.length; j += 32) {
+    const g = new THREE.Box3();
+    for (let i = j; i < Math.min(order.length, j + 32); i++) {
+      g.expandByPoint(new THREE.Vector3(s.boxes[i * 6], s.boxes[i * 6 + 1], s.boxes[i * 6 + 2]));
+      g.expandByPoint(new THREE.Vector3(s.boxes[i * 6 + 3], s.boxes[i * 6 + 4], s.boxes[i * 6 + 5]));
+    }
+    s.groups.push(g);
+  }
+}
+
+/** Keep the cached bounds of moving worlds and animated props up to date. */
+function refreshScenery(s: Scenery): void {
+  if (!s.matrices) {
+    s.matrices = new Float64Array(s.meshes.length * 16);
+    s.local = [];
+    s.meshes.forEach((m, i) => {
+      s.matrices!.set(m.matrixWorld.elements, i * 16);
+      const im = m as THREE.InstancedMesh;
+      const b = im.isInstancedMesh ? im.boundingBox : m.geometry.boundingBox;
+      s.local!.push(b ? b.clone() : new THREE.Box3());
+      if (im.isInstancedMesh) instanceVersions.set(im, im.instanceMatrix.version);
+    });
+    return;
+  }
+  const changed = new Set<number>();
+  for (let i = 0; i < s.meshes.length; i++) {
+    const m = s.meshes[i], e = m.matrixWorld.elements;
+    let moved = false;
+    for (let k = 0; k < 16; k++) if (s.matrices[i * 16 + k] !== e[k]) { moved = true; break; }
+    const im = m as THREE.InstancedMesh;
+    const instancesChanged = !!im.isInstancedMesh && instanceVersions.get(im) !== im.instanceMatrix.version;
+    if (!moved && !instancesChanged) continue;
+    if (instancesChanged) {
+      instanceVersions.set(im, im.instanceMatrix.version);
+      im.computeBoundingBox();
+      if (im.boundingBox) s.local![i].copy(im.boundingBox);
+    }
+    s.matrices.set(e, i * 16);
+    const b = s.local![i].clone().applyMatrix4(m.matrixWorld);
+    s.boxes[i * 6] = b.min.x; s.boxes[i * 6 + 1] = b.min.y; s.boxes[i * 6 + 2] = b.min.z;
+    s.boxes[i * 6 + 3] = b.max.x; s.boxes[i * 6 + 4] = b.max.y; s.boxes[i * 6 + 5] = b.max.z;
+    changed.add(Math.floor(i / 32));
+  }
+  for (const gi of changed) {
+    const g = s.groups[gi];
+    g.makeEmpty();
+    for (let i = gi * 32; i < Math.min(s.meshes.length, (gi + 1) * 32); i++) {
+      g.expandByPoint(new THREE.Vector3(s.boxes[i * 6], s.boxes[i * 6 + 1], s.boxes[i * 6 + 2]));
+      g.expandByPoint(new THREE.Vector3(s.boxes[i * 6 + 3], s.boxes[i * 6 + 4], s.boxes[i * 6 + 5]));
+    }
+  }
+}
+const instanceVersions = new WeakMap<THREE.InstancedMesh, number>();
+
+function sceneryHits(ray: THREE.Raycaster, s: Scenery, limit: number,
+  accept?: (h: THREE.Intersection) => boolean): THREE.Intersection | undefined {
+  let best: THREE.Intersection | undefined;
+  let far = limit;
+  const r = ray.ray, o = r.origin, d = r.direction;
+  for (let gi = 0; gi < s.groups.length; gi++) {
+    if (!r.intersectsBox(s.groups[gi])) continue;
+    const end = Math.min(s.meshes.length, (gi + 1) * 32);
+    for (let i = gi * 32; i < end; i++) {
+      const m = s.meshes[i];
+      // moving meshes are checked against their current bounds
+      const b = i * 6;
+      let nearT = 0, farT = far;
+      let hit = true;
+      for (let k = 0; k < 3; k++) {
+        const ok = k === 0 ? o.x : k === 1 ? o.y : o.z;
+        const dk = k === 0 ? d.x : k === 1 ? d.y : d.z;
+        const lo = s.boxes[b + k], hi = s.boxes[b + k + 3];
+        if (Math.abs(dk) < 1e-12) {
+          if (ok < lo || ok > hi) { hit = false; break; }
+        } else {
+          let t1 = (lo - ok) / dk, t2 = (hi - ok) / dk;
+          if (t1 > t2) { const t = t1; t1 = t2; t2 = t; }
+          if (t1 > nearT) nearT = t1;
+          if (t2 < farT) farT = t2;
+          if (nearT > farT) { hit = false; break; }
+        }
+      }
+      if (!hit || !solidSurface(m)) continue;
+      const out: THREE.Intersection[] = [];
+      castMesh(m, ray, out);
+      for (const h of out) {
+        if (h.distance >= ray.near && h.distance < far && (!accept || accept(h))) { best = h; far = h.distance; }
+      }
+    }
+  }
+  return best;
+}
+
+export type ClickSurface =
+  | { kind: "ground"; hit: THREE.Intersection }
+  | { kind: "scenery"; hit: THREE.Intersection }
+  | { kind: "target"; hit: THREE.Intersection };
+
+/** First solid visible surface: playable ground, or a scenic hill, wall, tree or prop the ball cannot rest on. */
+export function firstClickSurface(
+  ray: THREE.Raycaster, scene: THREE.Object3D, ball: { x: number; z: number },
+  heightAt: (x: number, z: number) => number,
+): ClickSurface | undefined {
+  scene.updateMatrixWorld();
+  const c = sceneCache(scene, ball);
+  refreshScenery(c.scenery);
+  const previous = ray.near;
+  ray.near = 3;
+  try {
+    let result: ClickSurface | undefined;
+    for (const h of ray.intersectObjects(c.terrain, false)) {
+      const p = h.point;
+      if (!Number.isFinite(p.x + p.y + p.z)) continue;
+      const g = heightAt(p.x, p.z);
+      const normal = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
+      // Raised scenery may have a flat top (a rail, a wall top): it is still scenery.
+      if (p.y > g + 0.35) { result = { kind: "scenery", hit: h }; break; }
+      if (Math.abs(normal.y) < 0.25) { result = { kind: "scenery", hit: h }; break; }
+      result = { kind: "ground", hit: h };
+      break;
+    }
+    const limit = result ? result.hit.distance : Infinity;
+    const sc = sceneryHits(ray, c.scenery, limit,
+      (h) => isClickTarget(h.object) || h.point.y - heightAt(h.point.x, h.point.z) > 0.3);
+    if (sc) result = { kind: isClickTarget(sc.object) ? "target" : "scenery", hit: sc };
+    return result;
+  } finally {
+    ray.near = previous;
+  }
+}
+
+/** Whether the camera can see a ball resting on this point of the playable ground. */
+export function visibleRest(camera: THREE.Camera, scene: THREE.Object3D, ball: { x: number; z: number },
+  point: THREE.Vector3, heightAt: (x: number, z: number) => number): boolean {
+  const c = sceneCache(scene, ball);
+  const origin = camera.getWorldPosition(new THREE.Vector3());
+  const d = point.clone().sub(origin);
+  const len = d.length();
+  if (len < 1e-6) return true;
+  const ray = new THREE.Raycaster(origin, d.divideScalar(len), 0.01, len);
+  for (const h of ray.intersectObjects(c.terrain, false)) {
+    if (h.distance < len - 0.15 && h.point.y > heightAt(h.point.x, h.point.z) + 0.2) return false;
+  }
+  // A scenic hill also covers the ground directly beneath it.
+  const down = new THREE.Raycaster(new THREE.Vector3(point.x, point.y + 300, point.z), DOWN, 0, 300);
+  for (const h of down.intersectObjects(c.terrain, false)) {
+    if (h.point.y > point.y + 0.23 && h.point.y > heightAt(h.point.x, h.point.z) + 0.35) return false;
+  }
+  const sc = sceneryHits(ray, c.scenery, len - 0.15,
+    (h) => !isClickTarget(h.object) && h.point.y - heightAt(h.point.x, h.point.z) > 0.3);
+  return !sc;
+}
+const DOWN = new THREE.Vector3(0, -1, 0);
 
 /** First solid drawn ground under the ray. Trees and props the game does not collide with are passed through. */
 export function visibleGround(ray: THREE.Raycaster, scene: THREE.Object3D, ball: { x: number; z: number }): THREE.Intersection | undefined {

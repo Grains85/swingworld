@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { applyBallOffsetToCamera } from "../../core/ballOffset";
 import { spotUnderClick } from "./clickAim";
-import { cachedAnimals, pickSolids, visibleGround } from "./clickSurface";
+import { cachedAnimals, firstClickSurface, pickSolids, visibleRest } from "./clickSurface";
 
 /** What in the picture lies under the mouse (for shift + click, which plays the ball there). */
 
@@ -45,32 +45,91 @@ export function groundUnderPointer(
   const solids = opts.scene ? [...pickSolids(opts.solids ?? []), ...cachedAnimals(opts.scene, ball)] : opts.solids;
   const heightAt = typeof ground === "number" ? () => ground : ground;
   const spot = spotUnderClick(event, camera, { ground, reach, surfaces: solids, ball });
-  // The drawn ground: a hill nearer than the assumed plane, or ground below it, is where the
-  // player clicked. Trees and props without collision are passed through to the ground behind.
   if (opts.scene) {
     const ray = pointerRay(event, camera);
     const origin = ray.ray.origin.clone(), direction = ray.ray.direction.clone();
-    const seen = visibleGround(ray, opts.scene, ball);
-    if (seen) {
+    const first = firstClickSurface(ray, opts.scene, ball, heightAt);
+    if (first) {
+      const seen = first.hit;
       const planeDist = origin.distanceTo(new THREE.Vector3(spot.x, spot.y, spot.z));
-      const spotFlat = Math.hypot(spot.x - ball.x, spot.z - ball.z);
-      const seenFlat = Math.hypot(seen.point.x - ball.x, seen.point.z - ball.z);
       if (spot.onObject && planeDist <= seen.distance + 0.05) {
         return { x: spot.x, y: heightAt(spot.x, spot.z), z: spot.z };
       }
-      const clamped = spotFlat >= reach - 0.01;
-      const nearer = seen.distance < planeDist - 0.05 || (clamped && seenFlat < spotFlat);
-      const plane = heightAt(spot.x, spot.z);
-      const lower = !spot.onObject && direction.y < -0.01 && seen.distance > planeDist + 0.05 &&
-        seen.point.y < plane - 0.05 && plane - seen.point.y < 2;
-      if (nearer || lower) {
-        if (seenFlat <= reach) {
-          const y = lower && !nearer ? spot.y + heightAt(seen.point.x, seen.point.z) - plane : heightAt(seen.point.x, seen.point.z);
-          return { x: seen.point.x, y, z: seen.point.z };
+      const seenFlat = Math.hypot(seen.point.x - ball.x, seen.point.z - ball.z);
+      if (first.kind === "scenery") {
+        // Scenic hill, wall, tree or prop: go back along the shot's direction to the last
+        // playable ground point in front of it that the camera can see.
+        if (seenFlat > 1e-6) {
+          const ux = (seen.point.x - ball.x) / seenFlat, uz = (seen.point.z - ball.z) / seenFlat;
+          const start = Math.min(seenFlat, reach);
+          const step = 0.25;
+          const at = (d: number): THREE.Vector3 => {
+            const x = ball.x + ux * d, z = ball.z + uz * d;
+            return new THREE.Vector3(x, heightAt(x, z), z);
+          };
+          const ok = (d: number): boolean => {
+            const p = at(d);
+            p.y += 0.12;
+            return visibleRest(camera, opts.scene!, ball, p, heightAt);
+          };
+          // Walk back in small steps at first, then in coarser steps through a long scenic hill.
+          let hi = start;
+          let found = -1;
+          let d = start - Math.min(step, start);
+          for (let i = 0; d > 0; i++) {
+            if (ok(d)) { found = d; break; }
+            hi = d;
+            d -= i < 16 ? step : 1;
+          }
+          if (found >= 0) {
+            let lo = found;
+            if (hi - lo > step + 1e-6) {
+              for (let x = hi - step; x > lo + 1e-6; x -= step) {
+                if (ok(x)) { lo = x; break; }
+                hi = x;
+              }
+            }
+            for (let i = 0; i < 3; i++) {
+              const mid = (lo + hi) / 2;
+              if (ok(mid)) lo = mid; else hi = mid;
+            }
+            const p = at(lo);
+            return { x: p.x, y: p.y, z: p.z };
+          }
         }
-        const k = reach / seenFlat;
-        const x = ball.x + (seen.point.x - ball.x) * k, z = ball.z + (seen.point.z - ball.z) * k;
+      } else if (first.kind === "target") {
+        // A game target with collision: play to the ground beneath it, where the ball strikes it.
+        let x = seen.point.x, z = seen.point.z;
+        const inst = seen.object as THREE.InstancedMesh;
+        if (inst.isInstancedMesh && seen.instanceId !== undefined) {
+          const mm = new THREE.Matrix4();
+          inst.getMatrixAt(seen.instanceId, mm);
+          mm.premultiply(inst.matrixWorld);
+          const center = new THREE.Vector3().setFromMatrixPosition(mm);
+          x = center.x; z = center.z;
+        }
+        const d = Math.hypot(x - ball.x, z - ball.z);
+        if (d > reach) {
+          x = ball.x + (x - ball.x) * reach / d;
+          z = ball.z + (z - ball.z) * reach / d;
+        }
         return { x, y: heightAt(x, z), z };
+      } else {
+        const spotFlat = Math.hypot(spot.x - ball.x, spot.z - ball.z);
+        const clamped = spotFlat >= reach - 0.01;
+        const nearer = seen.distance < planeDist - 0.05 || (clamped && seenFlat < spotFlat);
+        const plane = heightAt(spot.x, spot.z);
+        const lower = !spot.onObject && direction.y < -0.01 && seen.distance > planeDist + 0.05 &&
+          seen.point.y < plane - 0.05 && plane - seen.point.y < 2;
+        if (nearer || lower) {
+          if (seenFlat <= reach) {
+            const y = lower && !nearer ? spot.y + heightAt(seen.point.x, seen.point.z) - plane : heightAt(seen.point.x, seen.point.z);
+            return { x: seen.point.x, y, z: seen.point.z };
+          }
+          const k = reach / seenFlat;
+          const x = ball.x + (seen.point.x - ball.x) * k, z = ball.z + (seen.point.z - ball.z) * k;
+          return { x, y: heightAt(x, z), z };
+        }
       }
     }
   }
