@@ -493,7 +493,8 @@ export function getVoxelMicroTexture(): THREE.CanvasTexture | null {
   canvas.height = size;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  const img = ctx.createImageData(size, size);
+  const img = typeof ctx.createImageData === "function" ? ctx.createImageData(size, size) : null;
+  if (!img || !img.data) return null;
   const d = img.data;
   // 8x8 texels per block face, upscaled cleanly to 64x64
   for (let y = 0; y < size; y++) {
@@ -556,7 +557,7 @@ export function buildThreeChunkMeshes(chunks: readonly VoxelChunkData[]): {
     vertexColors: true,
     roughness: 0.84,
     metalness: 0.03,
-    map: tex ?? undefined,
+    map: tex ?? null,
   });
 
   const waterMat = new THREE.MeshStandardMaterial({

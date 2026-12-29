@@ -1174,11 +1174,11 @@ function buildDestructibleTargetsAndBoss(b: VoxelBuilder): void {
   for (const tnt of [tL, tR]) {
     // Big bright readable TNT cluster (3x3x3 fine destructible blocks)
     for (let dx = -1; dx <= 1; dx++) {
-      for (let dy = -1; dy <= 1; dy++) {
+      for (let dy = -2; dy <= 4; dy++) {
         for (let dz = -1; dz <= 1; dz++) {
-          const mat = dy === 0 ? VoxelMat.SNOW : VoxelMat.TNT;
+          const mat = dy >= 3 ? VoxelMat.GOLD : dy === 0 ? VoxelMat.SNOW : VoxelMat.TNT;
           b.add(
-            tnt.x + dx * 0.95, tnt.y + 0.8 + dy * 0.95, tnt.z + dz * 0.95,
+            tnt.x + dx * 1.0, tnt.y + dy * 0.95, tnt.z + dz * 1.0,
             0.94, 0.94, 0.94,
             mat,
             VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT | VOXEL_FLAG_TARGET | VOXEL_FLAG_GLOW,

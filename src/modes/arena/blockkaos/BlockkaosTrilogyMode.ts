@@ -1307,7 +1307,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const cubeGeo = new THREE.BoxGeometry(1, 1, 1);
     for (const [matId, indices] of byMat) {
       const p = VOXEL_PALETTE[matId] ?? VOXEL_PALETTE[0];
-      const mat = new THREE.MeshStandardMaterial({ map: p.emissive < 0.35 && voxelTex ? voxelTex : undefined,
+      const mat = new THREE.MeshStandardMaterial({ map: p.emissive < 0.35 && voxelTex ? voxelTex : null,
         color: p.hex,
         roughness: p.rough,
         metalness: p.metal,
