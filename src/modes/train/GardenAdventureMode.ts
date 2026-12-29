@@ -1799,7 +1799,7 @@ export class GardenAdventureMode implements GameMode {
       o.scale.set(viewH * 0.050 / 1.48, viewH * 0.050 / 1.48, 1);
       // a light runs from the ball towards the target when aiming
       const fill = (o.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial;
-      fill.color.set(0xffd339);
+      fill.color.set(0xfffbe0);
       if (aiming) fill.color.set(0xffaa08).lerp(new THREE.Color(0xfff79b), wave);
       fill.opacity = 1;
       o.visible = true;
@@ -1818,9 +1818,9 @@ export class GardenAdventureMode implements GameMode {
         bull.add(rim);
       }
       const phase = (now / 1300) % 1;
-      rim.visible = this.phase === "ready";
-      rim.scale.setScalar(1 + .12 * phase);
-      (rim.material as THREE.MeshBasicMaterial).opacity = .95 * (1 - phase);
+      rim.visible = aiming;
+      rim.scale.setScalar(1.06 + .22 * phase);
+      (rim.material as THREE.MeshBasicMaterial).opacity = 1 - .55 * phase;
     }
   }
 

@@ -886,7 +886,7 @@ export class KidsToyStage {
     this.hero.scale.setScalar(scale);
     this.hero.updateMatrixWorld(true);
     if (!b.getObjectByName("kids-toy-gold-rim")) {
-      const gold = new THREE.Mesh(new THREE.RingGeometry(radius * .99, radius * 1.13, 64), new THREE.MeshBasicMaterial({ color: 0xefbd45, transparent: true, opacity: .92, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+      const gold = new THREE.Mesh(new THREE.RingGeometry(radius * .99, radius * 1.13, 64), new THREE.MeshBasicMaterial({ color: 0xffd21a, transparent: true, opacity: 1, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
       gold.userData.ownGeometry = true; gold.material.userData.own = true;
       gold.name = "kids-toy-gold-rim";
       gold.position.z = -.025;
@@ -1265,15 +1265,15 @@ export class KidsToyStage {
     const aiming = this.aimedAt >= 0 && ready;
     const bull = this.hero.getObjectByName("kids-toy-bullseye");
     if (bull) {
-      const aimPulse = aiming ? 1 + .04 * Math.sin(t * Math.PI * 2 / .65) : 1;
+      const aimPulse = aiming ? 1.03 + .03 * Math.sin(t * Math.PI * 2 / .65) : 1;
       bull.scale.setScalar(aimPulse);
       const gold = bull.getObjectByName("kids-toy-gold-rim");
       if (gold) gold.visible = aiming;
       const pulse = bull.getObjectByName("kids-toy-outer-pulse") as THREE.Mesh | undefined;
       if (pulse) {
         const phase = (t % 1.3) / 1.3;
-        pulse.visible = ready;
-        pulse.scale.setScalar(1 + .12 * phase);
+        pulse.visible = aiming;
+        pulse.scale.setScalar(1.14 + .28 * phase);
         (pulse.material as THREE.MeshBasicMaterial).opacity = .95 * (1 - phase);
       }
     }
@@ -1287,7 +1287,7 @@ export class KidsToyStage {
       const edge = (c.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
       const fill = (c.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial;
       edge.color.set(0x123454);
-      fill.color.set(this.theme === "crystal" ? 0x35fff0 : 0xffdb35);
+      fill.color.set(aiming ? 0xffdd13 : 0xfffbe0);
       fill.opacity = aiming ? .72 + .28 * Math.sin(travel * Math.PI) : 1;
     });
     this.aimMark.visible = aiming && (Math.abs(this.aimX - .5) * window.innerWidth > window.innerHeight * .16 || this.aimY < .22 || this.aimY > .69);
