@@ -75,6 +75,18 @@ function waterMat(color: number, deep: number): THREE.MeshStandardMaterial {
   return std(0xffffff, 0.18, { map: tex });
 }
 
+/** A gable roof: triangular prism, ridge running front to back, base sitting at y. */
+function gable(p: THREE.Object3D, w: number, h: number, d: number, c: number, at: At): THREE.Mesh {
+  const shape = new THREE.Shape();
+  shape.moveTo(-w / 2, 0);
+  shape.lineTo(w / 2, 0);
+  shape.lineTo(0, h);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false });
+  geo.translate(0, 0, -d / 2);
+  return add(p, geo, std(c, 0.7), at);
+}
+
 // ---- shared little props ---------------------------------------------------------------------
 
 function bush(p: THREE.Object3D, x: number, z: number, s: number, c = 0x2f9a3a): void {
@@ -189,7 +201,8 @@ function strawberryField(k: SunKit): void {
   for (const x of [-0.7, 0.7]) box(sign, [0.1, 1.5, 0.1], 0x8a5a2c, [x, 0.75, 0]);
   box(sign, [1.9, 0.8, 0.08], 0xe3122f, [0, 1.35, 0]);
   box(sign, [1.7, 0.62, 0.09], 0xfff4dc, [0, 1.35, 0.005]);
-  giantBerry(sign, 0, 0.02, 0.42).position.y = 1.05;
+  ball(sign, 0.26, 0xe3122f, [0, 1.32, 0.07], [1, 1.15, 0.35]);
+  for (let i = 0; i < 5; i++) ball(sign, 0.07, 0x1f9a32, [Math.sin(i * 1.26) * 0.1, 1.6, 0.07], [0.6, 0.25, 0.3]).rotation.z = i * 1.26;
 }
 
 // ---- hole 2: golden dunes --------------------------------------------------------------------
@@ -216,9 +229,7 @@ function beachHut(p: THREE.Object3D, x: number, z: number, rot: number, a: numbe
   p.add(g);
   box(g, [1.8, 1.7, 1.5], a, [0, 0.85, 0]);
   for (let i = 0; i < 6; i++) box(g, [0.3, 1.7, 0.02], b, [-0.75 + i * 0.3, 0.85, 0.76]);
-  const roof = add(g, new THREE.CylinderGeometry(1.25, 1.25, 1.7, 3), std(b, 0.7), [0, 2.0, 0]);
-  roof.rotation.set(Math.PI / 2, 0, Math.PI);
-  roof.scale.set(1, 1, 0.55);
+  gable(g, 2.2, 0.9, 1.8, b, [0, 1.7, 0]);
   box(g, [0.55, 1.1, 0.05], 0x7a3c12, [0, 0.55, 0.78]);
   return g;
 }
@@ -476,8 +487,8 @@ function puffinCoast(k: SunKit): void {
   patch(k, -9.5, -5, 3.2, 6, sand, 0.008);
   patch(k, 8.5, -3.5, 3.5, 5, sand, 0.008);
   // the big puffin on its rock, right of the far bend, turned to the tee
-  const pf = group(k, 6.6, -11.2, -0.35, 1.8);
-  puffin(pf, 1.55);
+  const pf = group(k, 6.3, -8.6, -0.3, 1.8);
+  puffin(pf, 1.75);
   // red postbox and parcels by the tee's left
   postbox(group(k, -6.9, -3.4, 0.4, 0.6));
   const pk = group(k, -7.4, -5.2, 0.2);
@@ -525,9 +536,7 @@ function bakeryHouse(p: THREE.Object3D, x: number, z: number, rot: number, w: nu
   box(g, [w, h, w * 0.8], wall, [0, h / 2, 0]);
   // gingerbread icing along the eaves
   for (let i = 0; i <= 8; i++) ball(g, w * 0.045, 0xfff4dc, [-w / 2 + (w * i) / 8, h - 0.05, w * 0.41]);
-  const rf = add(g, new THREE.CylinderGeometry(w * 0.72, w * 0.72, w * 0.95, 3), std(roof, 0.7), [0, h + w * 0.2, 0]);
-  rf.rotation.set(Math.PI / 2, 0, Math.PI);
-  rf.scale.set(1, 1, 0.6);
+  gable(g, w * 1.2, w * 0.5, w * 0.95, roof, [0, h, 0]);
   box(g, [w * 0.26, h * 0.55, 0.05], 0x7a3c12, [0, h * 0.28, w * 0.41]);
   for (const sx of [-1, 1]) {
     box(g, [w * 0.22, w * 0.22, 0.04], 0x8fd8ff, [sx * w * 0.3, h * 0.62, w * 0.41]);
@@ -616,11 +625,8 @@ function rocket(p: THREE.Object3D, s: number): void {
     ring(g, 0.27, 0.06, 0xe8232b, [0, y, 0.5]);
     ball(g, 0.22, 0x3fb8ff, [0, y, 0.5], [1, 1, 0.4]);
   }
-  // boosters
-  for (const sd of [-1, 1]) {
-    tube(g, 0.26, 0.3, 2.2, 0xf4f4f0, [sd * 0.95, 1.5, 0], 16);
-    cone(g, 0.27, 0.6, 0xe8232b, [sd * 0.95, 2.9, 0], 16);
-  }
+  // a blue band and a porthole low down
+  tube(g, 0.67, 0.68, 0.22, 0x2450d8, [0, 1.35, 0], 28);
   // exhaust clouds
   for (const [x, z, r] of [[-1.2, 0.6, 0.55], [1.1, 0.7, 0.6], [0, 1.1, 0.7], [-0.4, -0.9, 0.5], [0.6, -1, 0.45]] as const) ball(g, r, 0xf2f4f8, [x, r * 0.55, z], [1.2, 0.7, 1]);
 }
@@ -646,7 +652,7 @@ function launchPad(k: SunKit): void {
   const band = add(k.group, new THREE.PlaneGeometry(9, 0.6), std(0xffffff, 0.8, { map: stripe }), [2.4, GROUND_Y + 0.012, -17.6]);
   band.rotation.x = -Math.PI / 2;
   band.castShadow = false;
-  rocket(group(k, 2.4, -20.6, 0, 2.2), 1.25);
+  rocket(group(k, 0.2, -20.4, 0, 2.2), 1.45);
   // gantry tower
   const tw = group(k, 5.6, -20.8, 0, 1);
   const steel = 0xd8dde6;

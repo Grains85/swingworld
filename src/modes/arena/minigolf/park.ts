@@ -7,7 +7,7 @@ import { getSoftGlowTexture } from "../../shared/proceduralTextures";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import type { Hole } from "./physics";
 import { inside, type P } from "./physics";
-import { awayFrom, boundsOf, rng } from "./build";
+import { awayFrom, boundsOf, canvasTexture, rng } from "./build";
 import { SUNSHINE_LOOKS } from "./sunshine";
 
 export const GROUND_Y = -0.12;
@@ -143,6 +143,30 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
   const skyTex = new THREE.TextureLoader().load("/assets/skies/sky-countryside-golden.webp");
   skyTex.colorSpace = THREE.SRGBColorSpace;
   skyTex.wrapS = THREE.RepeatWrapping;
+  // (Sunshine Park: a clear midday blue sky with a few soft clouds)
+  const blueTex = canvasTexture(1024, 512, (c) => {
+    const g = c.createLinearGradient(0, 0, 0, 512);
+    g.addColorStop(0, "#1f78e0");
+    g.addColorStop(0.42, "#4aa3f2");
+    g.addColorStop(0.5, "#9fd0fb");
+    g.addColorStop(0.56, "#b9defc");
+    g.addColorStop(1, "#b9defc");
+    c.fillStyle = g;
+    c.fillRect(0, 0, 1024, 512);
+    const r = rng(77);
+    for (let i = 0; i < 16; i++) {
+      const x = r() * 1024;
+      const y = 120 + r() * 110;
+      const s = 18 + r() * 26;
+      c.fillStyle = "rgba(255,255,255,0.92)";
+      for (let j = 0; j < 5; j++) {
+        c.beginPath();
+        c.ellipse(x + (j - 2) * s * 0.7, y + Math.sin(j * 1.9) * s * 0.25, s * (0.7 + (j % 2) * 0.3), s * 0.55, 0, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+  });
+  blueTex.wrapS = THREE.RepeatWrapping;
   const dome = new THREE.Mesh(new THREE.SphereGeometry(180, 48, 32), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false, color: new THREE.Color(1.25, 1.22, 1.2) }));
   dome.renderOrder = -10;
   dome.rotation.y = -1.15;
@@ -326,7 +350,9 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
     sun.intensity = bright ? 2.7 : 3.3;
     sun.shadow.intensity = bright ? 0.45 : 1;
     hemi.intensity = bright ? 1.1 : 0.72;
-    dome.material.color.setRGB(bright ? 0.95 : 1.25, bright ? 1.2 : 1.22, bright ? 1.5 : 1.2);
+    dome.material.map = bright ? blueTex : skyTex;
+  dome.material.needsUpdate = true;
+  dome.material.color.setRGB(bright ? 1 : 1.25, bright ? 1 : 1.22, bright ? 1 : 1.2);
     fog.color.setHex(bright ? 0xc4e4fa : 0xd8ca9e);
     ground.material.color.setHex(bright ? 0xc6dc9c : 0xb9c08c);
     sun.target.position.set(cx, 0, cz);

@@ -300,6 +300,18 @@ function drawMovers(k: SunKit): void {
     const [x, z] = centre(o.polygon);
     for (const dx of [-0.42, 0, 0.42]) box(inner, [0.18, 0.012, 0.3], 0xffffff, [x + dx, 0.308, z]);
     for (const dx of [-0.55, 0.55]) ball(inner, 0.09, 0xff2838, [x + dx, 0.38, z]);
+    if (o.style === "ferry") {
+      // a little ferry built on the moving deck: hull stripe, cabin, funnel, lifebuoy
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      box(inner, [len + 0.04, 0.1, 0.4], 0x1450b8, [x, 0.2, z]);
+      box(inner, [0.62, 0.42, 0.3], 0xfff6e0, [x - 0.2, 0.52, z]);
+      box(inner, [0.66, 0.06, 0.34], 0xe8232b, [x - 0.2, 0.76, z]);
+      for (const dx of [-0.38, -0.2, -0.02]) box(inner, [0.1, 0.14, 0.32], 0x3fb8ff, [x + dx, 0.56, z]);
+      tube(inner, 0.07, 0.08, 0.36, 0xe8232b, [x + 0.36, 0.5, z], 12);
+      tube(inner, 0.075, 0.075, 0.08, 0x1c1c22, [x + 0.36, 0.7, z], 12);
+      const buoy = ring(inner, 0.1, 0.035, 0xff7a12, [x + len / 2 - 0.02, 0.42, z + 0.2]);
+      buoy.rotation.y = Math.PI / 2;
+    }
     const base = Math.atan2(b[1] - a[1], b[0] - a[0]);
     k.ticks.push((c) => {
       const bar = k.hole.movers(c)[index];
