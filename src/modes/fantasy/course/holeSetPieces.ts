@@ -404,17 +404,17 @@ function hash(a: number, b: number): number {
   return s - Math.floor(s);
 }
 
-const layouts = new WeakMap<CourseField, SetPieceLayout>();
+const layouts = new WeakMap<CourseField, { teeCount: number; layout: SetPieceLayout }>();
 
-/** Where the hole's set pieces stand (worked out once for a field and kept). */
+/** Where the hole's set pieces stand (re-evaluated once forwardTees are placed so all 5 tees are protected). */
 export function placeSetPieces(field: CourseField): SetPieceLayout {
-  let layout = layouts.get(field);
-  if (!layout) {
-    const pieces = setPiecesOf(field.theme, field.hole.holeNumber);
-    layout = { pieces, teeRise: 0, teeLook: null, pillars: [], arches: [], obstacles: [] };
-    layouts.set(field, layout);
-    if (pieces.length > 0) fillLayout(field, layout);
-  }
+  const teeCount = field.forwardTees.length;
+  const cached = layouts.get(field);
+  if (cached && cached.teeCount === teeCount) return cached.layout;
+  const pieces = setPiecesOf(field.theme, field.hole.holeNumber);
+  const layout: SetPieceLayout = { pieces, teeRise: 0, teeLook: null, pillars: [], arches: [], obstacles: [] };
+  layouts.set(field, { teeCount, layout });
+  if (pieces.length > 0) fillLayout(field, layout);
   return layout;
 }
 
@@ -431,12 +431,15 @@ function fillLayout(field: CourseField, layout: SetPieceLayout): SetPieceLayout 
     const ux = dx / L, uz = dz / L;
     return { x: s.x, z: s.z, ux, uz, cx: s.x - ux * 6.2, cz: s.z - uz * 6.2, L };
   });
-  const clearOfAllTeeLines = (x: number, z: number, r: number): boolean => {
+  const clearOfAllTeeLines = (x: number, z: number, r: number, h: number): boolean => {
     for (const t of allTeeRays) {
       if (Math.hypot(x - t.cx, z - t.cz) < r + 8.5) return false;
+      if (Math.hypot(x - t.x, z - t.z) < r + 14) return false;
       const along = (x - t.x) * t.ux + (z - t.z) * t.uz;
       const lat = (x - t.x) * (-t.uz) + (z - t.z) * t.ux;
-      if (along > -3 && along < Math.min(140, t.L - 20) && Math.abs(lat) < r + 2.5) return false;
+      // Only allow a low obstacle (<= 9m, easy to see and hit over from every tee) in the playing line;
+      // anything taller must leave a clear fairway-width way round.
+      if (h > 9 && along > -3 && along < Math.min(140, t.L - 20) && Math.abs(lat) < r + 2.5) return false;
     }
     return true;
   };
@@ -454,17 +457,17 @@ function fillLayout(field: CourseField, layout: SetPieceLayout): SetPieceLayout 
     return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, rx: -tz / len, rz: tx / len, heading: Math.atan2(tx, tz) };
   };
   /** A pillar may stand here: on the hole's ground, on dry land, off the green and well away from the tee. */
-  const free = (x: number, z: number, radius: number): boolean => {
+  const free = (x: number, z: number, radius: number, height = 30): boolean => {
     if (x < bounds.minX + radius || x > bounds.maxX - radius || z < bounds.minZ + radius || z > bounds.maxZ - radius) return false;
     if (Math.hypot(x - teeX, z - teeZ) < radius + 30) return false;
-    if (!clearOfAllTeeLines(x, z, radius)) return false;
+    if (!clearOfAllTeeLines(x, z, radius, height)) return false;
     if ((field.greenNormDist(x, z) - 1) * hole.greenRadius < radius + 7) return false;
     const surf = field.sampleSurface(x, z);
     if (surf === "water" || surf === "bunker" || surf === "green" || surf === "tee") return false;
     return field.sampleHeight(x, z) > field.waterLevel + 0.4;
   };
   const stand = (c: Common, x: number, z: number, facing: number, side: number): Pillar | null => {
-    if (!free(x, z, c.radius)) return null;
+    if (!free(x, z, c.radius, c.height)) return null;
     // (no two of them in each other)
     if (layout.pillars.some((o) => Math.hypot(o.x - x, o.z - z) < (o.radius + c.radius) * 0.9)) return null;
     // its foot at the lowest ground under it
@@ -489,7 +492,7 @@ function fillLayout(field: CourseField, layout: SetPieceLayout): SetPieceLayout 
         const az = l.z - l.rz * off;
         const bx = l.x + l.rx * off;
         const bz = l.z + l.rz * off;
-        if (!free(ax, az, piece.radius) || !free(bx, bz, piece.radius)) continue;
+        if (!free(ax, az, piece.radius, piece.height) || !free(bx, bz, piece.radius, piece.height)) continue;
         const a = stand(piece, ax, az, l.heading, -1);
         const b = stand(piece, bx, bz, l.heading, 1);
         if (a && b && piece.arch) layout.arches.push({ look: piece.look, ax, az, bx, bz, y: Math.max(a.y, b.y) + piece.height, thickness: piece.radius });

@@ -183,7 +183,8 @@ float big = dot(Texture2DSample(Forest, ForestSampler, xz / 79.0).rgb, 1.0 / 3.0
 float mid = dot(Texture2DSample(Forest, ForestSampler, xz.yx / 15.0 + 0.37).rgb, 1.0 / 3.0) / forestMean;
 float fineW = dot(Texture2DSample(Forest, ForestSampler, xz / 5.5 + 0.19).rgb, 1.0 / 3.0) / forestMean;
 float wander = (big - 1.0) * 0.65 + (mid - 1.0) * 0.45 + (fineW - 1.0) * 0.22;
-float wGreen = 1.0 - smoothstep(0.985, 1.005, green);
+float greenWarp = sin(xz.x * 0.21 + xz.y * 0.17) * 0.042 + cos(xz.x * 0.37 - xz.y * 0.29) * 0.026 + wander * 0.038;
+float wGreen = 1.0 - smoothstep(0.982, 1.005, green + greenWarp);
 float wFringe = 1.0 - smoothstep(1.0 + Fringe - 0.02, 1.0 + Fringe + 0.02, green);
 float wTee = 1.0 - smoothstep(-0.08, 0.08, tee + wander * 0.04);
 float wFair = 1.0 - smoothstep(-0.08, 0.08, fairway + wander * 0.12);
@@ -239,7 +240,8 @@ float3 heathAutumn = lerp(float3(0.135, 0.064, 0.020), float3(0.118, 0.038, 0.07
 float3 cHeather = lerp(heathSummer, heathAutumn, Autumn) * lerp(float3(1, 1, 1), fs, 0.76);
 float3 cSemi = lerp(float3(0.020, 0.068, 0.014), float3(0.030, 0.068, 0.016), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.68);
 // Natural organic macro grass variation + subtle championship mowing stripes (zero synthetic carpet!)
-float macroTurf = 0.90 + 0.18 * smoothstep(-0.55, 0.55, sin(xz.x * 0.062 + xz.y * 0.047) * cos(xz.x * 0.041 - xz.y * 0.068) + wander * 0.45);
+float midTurf = 0.97 + 0.06 * sin(xz.x * 0.31 - xz.y * 0.27 + wander * 1.4) * cos(xz.x * 0.22 + xz.y * 0.35);
+float macroTurf = (0.91 + 0.16 * smoothstep(-0.55, 0.55, sin(xz.x * 0.062 + xz.y * 0.047) * cos(xz.x * 0.041 - xz.y * 0.068) + wander * 0.45)) * midTurf;
 float3 stripeTint = lerp(float3(0.972, 0.976, 0.968), float3(1.026, 1.026, 1.008), stripe);
 // Warm sunlit coastal olive-emerald on Cliff Coast; crisp emerald-pine elsewhere (healthy green in Autumn too!)
 float3 fairBase = lerp(float3(0.024, 0.078, 0.016), float3(0.036, 0.088, 0.015), isCoast);
@@ -299,11 +301,11 @@ if (isCartoon > 0.01)
     float3 cFairB = lerp(float3(0.132, 0.365, 0.072), float3(0.158, 0.325, 0.062), Autumn);
     float3 cFairC = lerp(cFairA, cFairB, stripeC * 0.78 + brush * 0.22);
     float3 cGreenC = lerp(float3(0.088, 0.315, 0.070), float3(0.145, 0.395, 0.088), stripeC * 0.55 + brush * 0.25);
-    float3 cRoughC = lerp(float3(0.048, 0.188, 0.046), float3(0.125, 0.185, 0.044), Autumn);
-    cRoughC = lerp(cRoughC, float3(0.084, 0.260, 0.064), brush * 0.55 + fineBrush * 0.20);
-    float flwDot = smoothstep(0.84, 0.95, sin(xz.x * 1.9 + wander * 6.0) * cos(xz.y * 2.1 - wander * 5.0));
-    float3 flwCol = lerp(float3(0.62, 0.36, 0.78), float3(0.95, 0.75, 0.22), smoothstep(0.3, 0.7, fineBrush));
-    cRoughC = lerp(cRoughC, flwCol, flwDot * 0.32 * (1.0 - wSemi));
+    float3 cRoughC = lerp(float3(0.068, 0.295, 0.058), float3(0.135, 0.275, 0.052), Autumn);
+    cRoughC = lerp(cRoughC, float3(0.118, 0.385, 0.074), brush * 0.60 + fineBrush * 0.25);
+    float flwDot = smoothstep(0.76, 0.92, sin(xz.x * 1.8 + wander * 5.5) * cos(xz.y * 2.0 - wander * 4.8));
+    float3 flwCol = lerp(float3(0.92, 0.38, 0.66), float3(0.98, 0.82, 0.18), smoothstep(0.25, 0.75, fineBrush));
+    cRoughC = lerp(cRoughC, flwCol, flwDot * 0.55 * (1.0 - wSemi));
     float3 cWoodC = lerp(float3(0.044, 0.138, 0.042), float3(0.36, 0.14, 0.040), Autumn) * lerp(0.85, 1.18, brush);
     float3 cSandC = float3(0.46, 0.37, 0.22) * lerp(0.90, 1.08, fineBrush) * lerp(0.94, 1.06, rake);
     float3 cSandWallC = float3(0.42, 0.31, 0.17) * lerp(0.90, 1.08, fineBrush);
@@ -378,7 +380,7 @@ if (isCartoon > 0.01)
     float swSandMacro = 0.91 + 0.16 * (swPatch * 0.55 + swClump * 0.45);
     float3 swSandCol = float3(0.34, 0.27, 0.18) * swSandMacro * (0.90 + 0.15 * swFine + 0.045 * swRake);
     float3 swWallCol = float3(0.25, 0.195, 0.128) * lerp(0.90, 1.08, swTuft);
-    float swSoftEdge = smoothstep(0.94, 1.01, bunker);
+    float swSoftEdge = smoothstep(0.985, 1.006, bunker + (swTuft - 0.5) * 0.028);
     c = lerp(c, lerp(swSandCol, swWallCol, saturate(wSandInnerWall) * 0.32), (1.0 - swSoftEdge) * swReal);
     c = lerp(c, c * 0.92, saturate(wLip) * 0.38 * swReal);
     #undef SW_N
