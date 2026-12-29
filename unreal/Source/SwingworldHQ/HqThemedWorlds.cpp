@@ -942,15 +942,17 @@ namespace
 				}
 			}
 
-			// Glowing Alien Crystal Spires & Volcanic Crags framing both sides of the fairway
-			for (int32 c = 0; c < 10; ++c)
+			// Prominent Glowing Alien Crystal Spires & Starport Energy Cores framing both flanks from Tee 1!
+			for (int32 c = 0; c < 16; ++c)
 			{
 				FVector2D CP;
 				const float s = (c % 2 == 0) ? -1.f : 1.f;
-				if (TryPickClearSpot(24.f + c * 14.f, s * (18.f + (c % 3) * 6.f), 10.f, 4.f, CP))
+				if (TryPickClearSpot(18.f + c * 16.f, s * (17.f + (c % 3) * 7.f), 8.f, 4.f, CP))
 				{
 					const float GY = Hole.HeightAt(CP.X, CP.Y);
-					SpawnMeshAuto(Owner, Parts, Crystal, CP, GY, Rng.FRandRange(0.f, 360.f), Rng.FRandRange(4.5f, 9.5f), 0.3f, Rng.FRandRange(-8.f, 8.f), Rng.FRandRange(-8.f, 8.f));
+					SpawnMeshAuto(Owner, Parts, Crystal, CP, GY, Rng.FRandRange(0.f, 360.f), Rng.FRandRange(7.5f, 15.5f), 0.4f, Rng.FRandRange(-10.f, 10.f), Rng.FRandRange(-10.f, 10.f));
+					if (EnergyC && c < 6 && (c % 2 == 0))
+						SpawnMeshAuto(Owner, Parts, EnergyC, CP + CamRight * (s * 6.f), GY, CourseYaw, 9.5f, 0.3f);
 				}
 			}
 		}

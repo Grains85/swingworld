@@ -1691,10 +1691,15 @@ void AHqWorld::BuildGround()
 					}
 					else if (Te < 0.0f)
 					{
-						// Refined deep moss-emerald tee deck with crisp subtle mowing stripes & pixel texture
-						R = (bStripe ? 78 : 68) + Clust + Var / 2;
-						G = (bStripe ? 116 : 102) + Clust + Var / 2;
-						B = (bStripe ? 55 : 48) + Var / 3;
+						// Defined manicured voxel tee box with crisp brighter cut
+						R = (bChecker ? 96 : 88) + Var / 3;
+						G = (bChecker ? 148 : 138) + Var / 3;
+						B = (bChecker ? 64 : 58) + Var / 3;
+					}
+					else if (Te < 0.95f)
+					{
+						// TeeCollar: crisp 1-voxel darker cut border framing the tee box
+						R = 54 + Var / 3; G = 92 + Var / 3; B = 42 + Var / 3;
 					}
 					else if (Fw < 0.0f)
 					{
@@ -4457,6 +4462,52 @@ void AHqWorld::BuildCourseProps()
 			if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Reed.M_Reed"))) Reeds->SetMaterial(0, RM);
 		}
 	}
+	else if (Hole.SurfaceRes > 0 && Hole.bBlock)
+	{
+		// Orthogonal stepped 1.4m voxel curbing along pond shoreline & bunker rims (eliminates diagonal terrain wedges!)
+		UStaticMesh* CurbCube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		UMaterialInterface* BasicMatV = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (CurbCube && BasicMatV)
+		{
+			auto MakeCurbISM = [&](const FColor& C) -> UInstancedStaticMeshComponent* {
+				UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(BasicMatV, this);
+				M->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(C));
+				UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(this);
+				I->SetupAttachment(RootComponent);
+				I->SetMobility(EComponentMobility::Static);
+				I->SetStaticMesh(CurbCube);
+				I->SetMaterial(0, M);
+				I->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				I->SetCastShadow(false);
+				I->RegisterComponent();
+				HoleParts.Add(I);
+				return I;
+			};
+			UInstancedStaticMeshComponent* ShoreStone = MakeCurbISM(FColor(148, 144, 126));
+			UInstancedStaticMeshComponent* ShoreMoss  = MakeCurbISM(FColor(66, 128, 56));
+			UInstancedStaticMeshComponent* BunkRim    = MakeCurbISM(FColor(74, 124, 54));
+			TArray<FTransform> TStone, TMoss, TBunk;
+			const float Step = 1.4f;
+			for (float Gz = Hole.MinZ + 4.f; Gz <= Hole.MinZ + Hole.Depth - 4.f; Gz += Step)
+			for (float Gx = Hole.MinX + 4.f; Gx <= Hole.MinX + Hole.Width - 4.f; Gx += Step)
+			{
+				const float X = FMath::FloorToFloat(Gx / Step) * Step + Step * 0.5f;
+				const float Z = FMath::FloorToFloat(Gz / Step) * Step + Step * 0.5f;
+				float Fw, Gr, Bk, Te, Wa;
+				if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
+				const float Y = Hole.HeightAt(X, Z);
+				if (Wa >= 0.98f && Wa <= 1.08f && Fw > 1.2f && Te > 3.5f && Gr > 1.5f)
+				{
+					const float TopY = Hole.WaterLevel + 0.12f;
+					const bool bMoss = (((int32)FMath::FloorToInt(X + Z)) & 1) == 0;
+					(bMoss ? TMoss : TStone).Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(X, TopY - 0.35f, Z), FVector(Step * 1.15f, Step * 1.15f, 0.65f)));
+				}
+			}
+			if (TStone.Num() > 0) ShoreStone->AddInstances(TStone, false, true, false);
+			if (TMoss.Num() > 0)  ShoreMoss->AddInstances(TMoss, false, true, false);
+			if (TBunk.Num() > 0)  BunkRim->AddInstances(TBunk, false, true, false);
+		}
+	}
 
 	// =========================================================================
 	// 9. DRIFTING SUNLIT AUTUMN LEAVES (Iteration 8)
@@ -6555,7 +6606,7 @@ void AHqWorld::BuildCourseProps()
 				else RoseMeadows.Add(XF);
 			}
 
-			SpawnSkinnedGrove(TEXT("yoshino_cherry"), SakuraGroves, false, true);
+			SpawnSkinnedGrove(TEXT("yoshino_cherry"), SakuraGroves, false, false);
 			SpawnSkinnedGrove(TEXT("beach_rose"), RoseMeadows, false, false);
 			SpawnSkinnedGrove(TEXT("lavender"), LavenderDrifts, false, false);
 
@@ -8070,7 +8121,12 @@ void AHqWorld::BuildCourseProps()
 				}
 				else
 				{
-					AlpineMat->SetVectorParameterValue(TEXT("RockTint"), FLinearColor(0.18f, 0.19f, 0.16f, 1.f));
+					const FLinearColor MtnRockCol = (Hole.Course == TEXT("candy-land"))
+						? FLinearColor(0.58f, 0.42f, 0.54f, 1.f)
+						: ((Hole.Course == TEXT("space-hop"))
+							? FLinearColor(0.24f, 0.18f, 0.36f, 1.f)
+							: FLinearColor(0.18f, 0.19f, 0.16f, 1.f));
+					AlpineMat->SetVectorParameterValue(TEXT("RockTint"), MtnRockCol);
 					AlpineMat->SetScalarParameterValue(TEXT("SnowAmt"), 0.0f);
 				}
 				MtnRidge->SetMaterial(0, AlpineMat);
@@ -8107,7 +8163,7 @@ void AHqWorld::BuildCourseProps()
 			bDinoMtn ? TEXT("bamboo")     : (bPirateMtn ? TEXT("cypress") : (bMagicMtn ? TEXT("birch")          : (bSakuraMtn ? TEXT("oak")    : TEXT("spruce"))))
 		};
 		TArray<USkeletalMesh*> MtnMegaMeshes;
-		bool bHasMtnMega = true;
+		bool bHasMtnMega = !Hole.bCartoon;
 		for (int32 M = 0; M < 4; M++)
 		{
 			const TArray<USkeletalMesh*> Arr = FindLocalMegaplantAssemblies(MtnSpecies[M]);
@@ -8530,9 +8586,9 @@ void AHqWorld::BuildCourseProps()
 				const float RY = Hole.HeightAt(RX, RZ);
 				HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(RX, RY + 0.24f, RZ), FVector(0.55f, 1.15f, 0.56f), FRotator(0.f, -FMath::RadiansToDegrees(Ang), 0.f)));
 			}
-			// Place grand 16 m specimen Megaplant Oak (already DDC-cached!) with golden autumn glow
+			// Place grand 16 m specimen Megaplant Oak (skipped in Tecknat/Block!)
 			const TArray<USkeletalMesh*> HeroMeshes = FindLocalMegaplantAssemblies(TEXT("oak"));
-			if (HeroMeshes.Num() > 0)
+			if (!Hole.bCartoon && !Hole.bBlock && HeroMeshes.Num() > 0)
 			{
 				USkeletalMesh* HM = HeroMeshes[0];
 				const FBox Box = HM->GetImportedBounds().GetBox();

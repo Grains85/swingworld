@@ -205,7 +205,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		UMaterialInterface* BaseM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (SphM && BaseM)
 		{
-			const FColor HillCols[4] = { FColor(94, 206, 106), FColor(116, 202, 164), FColor(142, 194, 236), FColor(176, 180, 238) };
+			const FColor HillCols[4] = { FColor(98, 212, 114), FColor(124, 206, 178), FColor(178, 176, 240), FColor(244, 186, 176) };
 			for (int32 hi = 0; hi < 12; ++hi)
 			{
 				UMaterialInstanceDynamic* HM = UMaterialInstanceDynamic::Create(BaseM, Owner);
@@ -248,22 +248,22 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			}
 			FRandomStream FDice(Hole.Number * 4517 + 19);
 			TArray<TArray<FTransform>> FlwXfs; FlwXfs.SetNum(5);
-			for (int32 k = 0; k < 280; ++k)
+			for (int32 k = 0; k < 420; ++k)
 			{
 				const float FwdM = FDice.FRandRange(10.f, FMath::Max(160.f, HoleLen * 1.05f));
 				const float SideS = (k % 2 == 0) ? -1.f : 1.f;
-				const float LatM = SideS * FDice.FRandRange(12.f, 52.f);
+				const float LatM = SideS * FDice.FRandRange(10.f, 44.f);
 				const FVector2D FP = Tee2D + Fwd * FwdM + Right * LatM;
-				if (!Hole.IsClearOfPlayable(FP.X, FP.Y, 4.5f)) continue;
+				if (!Hole.IsClearOfPlayable(FP.X, FP.Y, 3.2f)) continue;
 				const float FY = Hole.HeightAt(FP.X, FP.Y);
 				if (FY < Hole.WaterLevel + 0.35f) continue;
 				const int32 Ci = k % 5;
 				const int32 Blossoms = 4 + (k % 4);
 				for (int32 b = 0; b < Blossoms; ++b)
 				{
-					const float Ox = FDice.FRandRange(-1.4f, 1.4f), Oz = FDice.FRandRange(-1.4f, 1.4f);
+					const float Ox = FDice.FRandRange(-1.8f, 1.8f), Oz = FDice.FRandRange(-1.8f, 1.8f);
 					const float BY = Hole.HeightAt(FP.X + Ox, FP.Y + Oz);
-					const float Sc = FDice.FRandRange(0.28f, 0.56f);
+					const float Sc = FDice.FRandRange(0.60f, 1.10f);
 					FlwXfs[Ci].Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(FP.X + Ox, BY + Sc * 0.35f, FP.Y + Oz), FVector(Sc, Sc, Sc * 0.65f)));
 				}
 			}
