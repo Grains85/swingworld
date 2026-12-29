@@ -821,6 +821,17 @@ function buildHeroStructures(vol: VoxelVolume): void {
       vol.fillWorldBox(wx, wy, zf - 0.5, wx + 0.52, wy + 0.52, zf + 0.5, col, CHUNK_MAT_WATER, 6);
     }
   }
+  // Rock cheeks on both sides of the sheet, from the cliff face forward, so the fall sits in the mountain
+  // instead of reading as a loose grey arch.
+  for (const side of [-1, 1]) {
+    const sx0 = side < 0 ? wfX - 17.5 : wfX + 12.5;
+    const sx1 = side < 0 ? wfX - 12.0 : wfX + 18.0;
+    for (let ry = 1.0; ry <= 52.0; ry += 1.0) {
+      const front = ry < 23 ? fallFrontZ + 0.9 : ry < 40 ? fallFrontZ - 2.4 : fallFrontZ - 5.8;
+      const moss = Math.floor(ry) % 9 === 8;
+      vol.fillMasonryBox(sx0, ry, wfZ - 12.0, sx1, ry + 1.0, front, moss ? PAL_MOSS : PAL_WARM_CLIFF, 10);
+    }
+  }
   // Plunge pool foam: wide white ring where the fall hits, turquoise pool beyond
   vol.fillEllipsoid(wfX - 0.5, WATER_LEVEL + 0.5, fallFrontZ + 4.0, 15.0, 1.2, 6.5, PAL_FOAM, CHUNK_MAT_WATER, 6, 0.9);
   vol.fillEllipsoid(wfX - 0.5, WATER_LEVEL + 0.3, fallFrontZ + 9.0, 18.0, 0.6, 6.0, [0x7fdcf0, 0x5fcdea], CHUNK_MAT_WATER, 6, 0.9);
@@ -1327,7 +1338,7 @@ function buildDestructibleTargetsAndBoss(b: VoxelBuilder): void {
     const ty = region1GroundY(tx, tz);
     for (let dy = 0; dy < 4; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
-        b.add(tx + dx * 0.95, ty + 0.5 + dy * 0.95, tz, 0.92, 0.92, 0.92, dy === 3 ? VoxelMat.GOLD : VoxelMat.COBBLE, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_BANNER, "p-pillar");
+        b.add(tx + dx * 0.95, ty + 0.5 + dy * 0.95, tz, 0.92, 0.92, 0.92, dy === 3 ? VoxelMat.WINDOW_GLOW : VoxelMat.COBBLE, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_BANNER, "p-pillar");
       }
     }
   }

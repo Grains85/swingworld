@@ -586,7 +586,7 @@ export function appendSlimeKingVoxels(b: HeroVoxelSink, bx: number, baseY: numbe
             mat = 29; // big white eyes
             if (fy > 8.4 && fy < 11.2 && ax > 2.6 && ax < 4.4) mat = HM.OBSIDIAN; // small pupil
           } else if (fy > 2.2 && fy < 6.0 && ax < 6.2) {
-            mat = 74; // skin face below the eyes
+            mat = 78; // lime slime face below the eyes
           } else if (fy > 3.2 && fy < 5.0 && ax < 3.2) {
             mat = HM.OBSIDIAN;
           } else if (fy > 4.6 && fy < 6.2 && ax >= 3.0 && ax < 4.8) {
@@ -617,7 +617,7 @@ export function appendSlimeKingVoxels(b: HeroVoxelSink, bx: number, baseY: numbe
         const ny = (fy - 7.4) / 6.4;
         const nx = fx / 7.4;
         if (nx * nx + ny * ny > 1.0) continue;
-        let mat = 74; // skin
+        let mat = 78; // lime slime face
         const eyeL = ((fx + 3.3) / 2.3) ** 2 + ((fy - 9.6) / 2.9) ** 2 <= 1;
         const eyeR = ((fx - 3.3) / 2.3) ** 2 + ((fy - 9.6) / 2.9) ** 2 <= 1;
         if (eyeL || eyeR) {
