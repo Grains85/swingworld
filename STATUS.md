@@ -9,6 +9,14 @@ Earlier hole 1 scores: Block Kingdom 7.5, Block Valley 7.1, Dino Safari 6.7, Aut
 
 ## Unmerged branches (all partially implemented)
 ### swi-163-golf, ec91517, `~/swi163/wt`
+**B-02 blocked on codex/integrate-golf after six attempts.** No approval or merge.
+Best paired candidate f02c145 scored 7.8 vs main 7.3 on four views and 6.7 against references.
+2f4e794 scored 7.5 vs 6.6 paired and 6.8 against references (tied with R1). The ball is visible
+in the rough, but shoreline planting, path grade and terrain banding still regress. Autumn Ridge
+samples were 48–54 fps. Web and Unreal builds, 252 HQ holes and 56,830 tree checks passed.
+See local attempts/golf.md and reviews/golf/{f02c145,2f4e794}. Needs a new terrain and vegetation
+approach before reopening. HUD work can be tested independently. Original handover follows.
+
 Best blind score 7.1 (GSPro reference 9.0 in the same review); a later version got 6.2 and was rejected. The current version (v12) is unscored.
 Done: calibrated autumn rough, tufts take ground colour, denser tufts to 80 m, cart path moved out on Autumn Ridge.
 Left: magenta bush on the tee (source unknown), orange/green bands on the left slope, jagged tree edges, too much blue in tee and fly2 ground, frame rate 37-43 fps against a 60 fps goal, shorelines, bunker lips, then all 14 courses and 4 styles. Also: a bank on Pirate Island 5 near (24.3, -361.8), and mowing stripes too dark on Magic Golf.
