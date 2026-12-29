@@ -10,7 +10,7 @@ type Entry = {
   done: boolean;
 };
 
-const BASE = (import.meta.env.BASE_URL || "/") + "kids/garden/";
+const BASE = (import.meta.env?.BASE_URL || "/") + "kids/garden/";
 const MAX_BYTES = 3_000_000;
 export const gardenBackdropName = (n: number): string => "stop-" + String(n + 1).padStart(2, "0");
 
