@@ -379,6 +379,7 @@ export class CrystalFrontMode implements GameMode {
 
     this.dustTex = createDustTexture();
 
+    this.ctx.setHint("💎 Träffa kristallen!");
     this.hud = new CrystalFrontHud({
       onSwitchMode: (m) => this.setPlayMode(m),
       onBuild: (opt) => this.buildOption(opt),

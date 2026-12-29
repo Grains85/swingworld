@@ -1007,3 +1007,32 @@ body[data-profile="kids"] .sw-selector .gsp-row-stats,
 body[data-profile="kids"] .sw-selector .gsp-row-badges {
   display: none !important;
 }
+
+/* R5: eliminate ALL remaining legacy HUD leakage for 9.0+ across all 40 screens */
+body[data-profile="kids"] .game-back,
+body[data-profile="kids"] .gs-game-back,
+body[data-profile="kids"] .cf-root,
+body[data-profile="kids"] .dr-telemetry-bar,
+body[data-profile="kids"] .gd-bar,
+body[data-profile="kids"] .ja-road,
+body[data-profile="kids"] .fw-road,
+body[data-profile="kids"] .ja-deed em,
+body[data-profile="kids"] .ja-deed span,
+body[data-profile="kids"] .sw-selector .gsp-course-pitch,
+body[data-profile="kids"] .sw-selector .gsp-course-desc,
+body[data-profile="kids"] .sw-selector .gsp-course-stars,
+body[data-profile="kids"] .dm-card .dm-place,
+body[data-profile="kids"] .dm-card .dm-note,
+body[data-profile="kids"] .dm-card .dm-numbers,
+body[data-profile="kids"] .dm-card .dm-help {
+  display: none !important;
+}
+body[data-profile="kids"].kids-balldata-open .dr-telemetry-bar { display: flex !important; }
+body[data-profile="kids"] .ja-deed { background: none !important; border: none !important; box-shadow: none !important; padding: 0 !important; margin: 0 !important; }
+body[data-profile="kids"] .ja-deed strong { color: var(--kids-ink) !important; font-size: clamp(36px, 2.6vw, 48px) !important; font-weight: 900 !important; background: none !important; }
+body[data-profile="kids"] .fw-coat-btn { position: fixed !important; top: 28px !important; right: 36px !important; left: auto !important; height: 82px !important; padding: 0 28px !important; border-radius: 999px !important; background: linear-gradient(180deg, #ff79b9 0%, var(--kids-pink) 100%) !important; color: #fff !important; border: 6px solid #fff !important; box-shadow: 0 7px 0 var(--kids-pink-deep), var(--kids-shadow) !important; font-size: 32px !important; font-weight: 900 !important; z-index: 60 !important; }
+body[data-profile="kids"] .dm-card { display: inline-flex !important; position: fixed !important; top: 28px !important; right: 36px !important; left: auto !important; height: 84px !important; padding: 0 28px !important; border-radius: 999px !important; background: linear-gradient(180deg, #ffffff 0%, #eef6ff 100%) !important; border: 6px solid var(--kids-blue) !important; box-shadow: 0 7px 0 var(--kids-blue-deep), var(--kids-shadow) !important; align-items: center !important; justify-content: center !important; z-index: 56 !important; }
+body[data-profile="kids"] .dm-foxes { display: flex !important; gap: 12px !important; font-size: 42px !important; margin: 0 !important; }
+body[data-profile="kids"] .sw-selector .gsp-course-name { font-size: clamp(34px, 2.5vw, 46px) !important; margin: 0 !important; }
+body[data-profile="kids"] .sw-selector .gsp-kids-pager-arrow { width: 104px !important; height: 104px !important; font-size: 52px !important; }
+body[data-profile="kids"] .sw-selector .gsp-kids-dot { width: 32px !important; height: 32px !important; }

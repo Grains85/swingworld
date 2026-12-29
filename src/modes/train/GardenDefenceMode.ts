@@ -891,6 +891,7 @@ export class GardenDefenceMode implements GameMode {
     this.showLevel();
     this.phase = "ready";
     this.resetBallAtTee();
+    this.ctx.setHint(L("🌻 Skydda trädgården!", "🌻 Protect the garden!"));
     this.hud.call(L("Nivå ", "Level ") + 1, L(this.plan.look.sv, this.plan.look.en));
   }
 

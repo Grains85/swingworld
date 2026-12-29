@@ -335,7 +335,7 @@ export class KnattecupenMode implements GameMode {
   private fenceHint(): string {
     return (
       (this.round > 1 ? L("Runda ", "Round ") + this.round + " · " : "") +
-      L("Hinder ", "Fence ") + (this.currentIndex + 1) + " / " + this.totalObstacles + L(" · Slå bollen!", " · Hit the ball!")
+      L("🐴 Hoppa över!", "🐴 Jump over!")
     );
   }
 

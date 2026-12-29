@@ -318,7 +318,7 @@ export class GardenWarMode implements GameMode {
     this.ctx.showStats(null);
     this.showLevel();
     this.tee();
-    this.ctx.setHint(L("Slå åt vänster, rakt fram eller åt höger. Zombierna väntar på dig.", "Hit left, straight or right. The zombies wait for you."));
+    this.ctx.setHint(L("🌻 Välj bana!", "🌻 Pick a lane!"));
   }
 
   private keep(): void {
