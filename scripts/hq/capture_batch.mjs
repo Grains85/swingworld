@@ -1,7 +1,7 @@
 // Single-editor-start Unreal HQ capture & [HQ_AUDIT] runner (uses fresh local port 18789, never touches 5173/8787).
 // Usage: node --experimental-strip-types scripts/hq/capture_batch.mjs --out=/tmp/swi163_shots --preset=ar1_host
 import { createServer } from "node:http";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import path from "node:path";
@@ -211,10 +211,33 @@ await new Promise((r) => server.listen(PORT, "127.0.0.1", r));
 const audits = [];
 const ueBin = "/Users/Shared/Epic Games/UE_5.9/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor";
 const uproj = path.resolve("unreal/SwingworldHQ.uproject");
+// Pre-flight guard: abort if any other UnrealEditor process is already alive (never pkill by name!)
+try {
+  const pids = execFileSync("pgrep", ["-x", "UnrealEditor"], { encoding: "utf8" }).trim();
+  if (pids) {
+    console.error("ABORT: Another UnrealEditor process is already running (PIDs: " + pids.split(String.fromCharCode(10)).join(", ") + "). Refusing to launch a second instance.");
+    process.exit(1);
+  }
+} catch {}
+
 const child = spawn(ueBin, [
   uproj, "-game", "-ResX=" + resW, "-ResY=" + resH, "-WINDOWED", "-WinX=40", "-WinY=40",
   `-HqPort=${PORT}`, ...(execCmds ? [`-ExecCmds=${execCmds}`] : []), "-nosplash", "-Unattended", "-NoSound", "-stdout", "-FullStdOutLogOutput"
 ], { stdio: ["ignore", "pipe", "pipe"] });
+
+let childKilled = false;
+function killOwnChild() {
+  if (childKilled || !child || !child.pid) return;
+  childKilled = true;
+  try { process.kill(child.pid, "SIGTERM"); } catch {}
+  const pid = child.pid;
+  setTimeout(() => { try { process.kill(pid, "SIGKILL"); } catch {} }, 1800).unref();
+}
+process.on("exit", killOwnChild);
+process.on("SIGINT", () => { killOwnChild(); process.exit(130); });
+process.on("SIGTERM", () => { killOwnChild(); process.exit(143); });
+process.on("uncaughtException", (err) => { console.error(err); killOwnChild(); process.exit(1); });
+process.on("unhandledRejection", (err) => { console.error(err); killOwnChild(); process.exit(1); });
 
 let logBuf = "";
 const onData = (d) => {
@@ -255,7 +278,7 @@ try {
       cartoon: job.style === "tecknat",
       timeOfDay: "day",
       sun,
-      surfaceRes: 128,
+      surfaceRes: 1024,
     });
     currentPacket = Buffer.from(pkt);
     const len = new DataView(pkt).getUint32(4, true);
@@ -268,7 +291,7 @@ try {
     viewSock.send(JSON.stringify({ type: "hole", key }));
     await shownP;
     console.log("Hole shown:", key);
-    await sleep(600);
+    await sleep(2200);
 
     if (job.views) {
       const allViews = makeViews(field, head);

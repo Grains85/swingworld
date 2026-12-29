@@ -1235,7 +1235,7 @@ void AHqWorld::BuildHole()
 		else if (bBlockKingdom)
 		{
 			// Block Kingdom: crisp foreground + soft alpine valley mist layering the fine-scale voxel peaks (Ref 1!)
-			HeightFog->FogDensity = Hole.bAutumn ? 0.00086f : 0.00056f; HeightFog->StartDistance = 9500.f;
+			HeightFog->FogDensity = Hole.bAutumn ? 0.00148f : 0.00065f; HeightFog->StartDistance = 6500.f;
 			HeightFog->FogHeightFalloff = 0.095f;
 			HeightFog->StartDistance = 16000.f;
 			HeightFog->FogMaxOpacity = Hole.bAutumn ? 0.58f : 0.54f;
@@ -1894,7 +1894,7 @@ void AHqWorld::BuildGround()
 			if (Bk >= 0.99f && Bk <= 1.26f)
 			{
 				const float T = (Bk - 0.99f) / 0.27f;
-				Y += 0.13f * FMath::Sin(T * PI);
+				Y += 0.18f * FMath::Sin(T * PI);
 			}
 			else if (Bk < 0.97f)
 			{
@@ -2295,28 +2295,41 @@ namespace
 			|| Species == TEXT("spruce") || Species == TEXT("medlar")
 			|| Species == TEXT("coastal_sapling"));
 		FLinearColor BaseTint(0.88f, 0.88f, 0.88f, 1.f);
-		FLinearColor SeasonCol1(0.62f, 0.28f, 0.03f, 1.f);
-		FLinearColor SeasonCol2(0.42f, 0.10f, 0.02f, 1.f);
-		FLinearColor TransTint(0.95f, 0.56f, 0.12f, 1.f);
-		float SeasonStr = bAutumn ? 0.90f : 0.0f;
+		static const FLinearColor AutS1[4] = {
+			FLinearColor(0.36f, 0.16f, 0.035f, 1.f),
+			FLinearColor(0.44f, 0.29f, 0.045f, 1.f),
+			FLinearColor(0.18f, 0.22f, 0.045f, 1.f),
+			FLinearColor(0.30f, 0.085f, 0.028f, 1.f),
+		};
+		static const FLinearColor AutS2[4] = {
+			FLinearColor(0.20f, 0.068f, 0.018f, 1.f),
+			FLinearColor(0.25f, 0.145f, 0.024f, 1.f),
+			FLinearColor(0.11f, 0.135f, 0.028f, 1.f),
+			FLinearColor(0.16f, 0.042f, 0.016f, 1.f),
+		};
+		static const float AutStr[4] = { 0.78f, 0.76f, 0.58f, 0.78f };
+		FLinearColor SeasonCol1 = AutS1[VariantIdx % 4];
+		FLinearColor SeasonCol2 = AutS2[VariantIdx % 4];
+		FLinearColor TransTint(0.72f, 0.44f, 0.12f, 1.f);
+		float SeasonStr = bAutumn ? AutStr[VariantIdx % 4] : 0.0f;
 		float TintBaseWeight = 0.0f;
-		float AoStrength = 1.38f;
+		float AoStrength = 1.12f;
 		float RoughStrength = 0.84f;
 
 		if (bConifer)
 		{
 			// Override Season Color 1/2 with deep Nordic evergreen pine/spruce tones so global MPC Season Strength never browns conifers!
 			static const FLinearColor ConiferS1[4] = {
-				FLinearColor(0.016f, 0.135f, 0.052f, 1.f),
-				FLinearColor(0.012f, 0.108f, 0.046f, 1.f),
-				FLinearColor(0.022f, 0.155f, 0.058f, 1.f),
-				FLinearColor(0.015f, 0.120f, 0.050f, 1.f),
+				FLinearColor(0.042f, 0.175f, 0.068f, 1.f),
+				FLinearColor(0.034f, 0.148f, 0.060f, 1.f),
+				FLinearColor(0.050f, 0.195f, 0.075f, 1.f),
+				FLinearColor(0.038f, 0.160f, 0.064f, 1.f),
 			};
 			static const FLinearColor ConiferS2[4] = {
-				FLinearColor(0.008f, 0.072f, 0.030f, 1.f),
-				FLinearColor(0.006f, 0.058f, 0.026f, 1.f),
-				FLinearColor(0.011f, 0.084f, 0.034f, 1.f),
-				FLinearColor(0.008f, 0.066f, 0.028f, 1.f),
+				FLinearColor(0.024f, 0.112f, 0.044f, 1.f),
+				FLinearColor(0.020f, 0.095f, 0.038f, 1.f),
+				FLinearColor(0.028f, 0.125f, 0.048f, 1.f),
+				FLinearColor(0.022f, 0.104f, 0.042f, 1.f),
 			};
 			SeasonCol1 = ConiferS1[VariantIdx % 4];
 			SeasonCol2 = ConiferS2[VariantIdx % 4];
@@ -5999,7 +6012,7 @@ void AHqWorld::BuildCourseProps()
 			C->SetMobility(EComponentMobility::Static);
 			C->SetStaticMesh(Mesh);
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			C->SetCastShadow(bShadow);
+			C->SetCastShadow(bShadow); C->SetComponentTickEnabled(false);
 			C->SetWorldLocationAndRotation(PosU, Rot);
 			C->SetWorldScale3D(ScaleU);
 			C->RegisterComponent();
@@ -6938,7 +6951,7 @@ void AHqWorld::BuildCourseProps()
 			SpawnSkinnedGrove(TEXT("sapling"),   OakShrubXF, Hole.bAutumn, false);
 			SpawnSkinnedGrove(TEXT("fern"),      SpindleXF,  Hole.bAutumn, false);
 			SpawnSkinnedGrove(TEXT("sapling"),   SaplingXF,  Hole.bAutumn, false);
-			SpawnSkinnedGrove(TEXT("maple"),     BeechXF,    Hole.bAutumn, true);
+			SpawnSkinnedGrove(TEXT("maple"),     BeechXF,    Hole.bAutumn, false);
 		}
 		// =====================================================================
 		// D. HORSE GOLF — Swedish Golden Equestrian Estate (S1-S4 v3, ZERO spheres, ZERO chateau!)
@@ -9004,8 +9017,8 @@ void AHqWorld::BuildCourseProps()
 				const FVector2D Right(-Dir.Y, Dir.X);
 				const FVector2D PL = RawPts[i] - Right * HalfW;
 				const FVector2D PR = RawPts[i] + Right * HalfW;
-				const float YL = Hole.HeightAt(PL.X, PL.Y) + 0.032f;
-				const float YR = Hole.HeightAt(PR.X, PR.Y) + 0.032f;
+				const float YL = Hole.HeightAt(PL.X, PL.Y) + 0.058f;
+				const float YR = Hole.HeightAt(PR.X, PR.Y) + 0.058f;
 				const int32 V0 = PV.Num();
 				PV.Add(Hq::ToUnreal(PL.X, YL, PL.Y));
 				PV.Add(Hq::ToUnreal(PR.X, YR, PR.Y));
@@ -9427,18 +9440,18 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		if (Grass) Grass->ClearInstances();
 		return;
 	}
-	if (FVector::DistSquaredXY(Round, GrassAt) < FMath::Square(2500.0)) return;
+	if (FVector::DistSquaredXY(Round, GrassAt) < FMath::Square(1600.0)) return;
 	GrassAt = Round;
 	const bool bCleanGrassCourse = (Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath") || HqThemedWorlds::IsThemedCourse(Hole.Course) || HqMiniGames::IsMiniGame(Hole.Course));
 	const TArray<UStaticMesh*> LocalGrass = bCleanGrassCourse ? TArray<UStaticMesh*>() : FindLocalMegascansMeshes(TEXT("grass"));
 	UStaticMesh* Clump = LocalGrass.Num() > 0
 		? LocalGrass[0]
-		: LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_grass.SM_grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		: LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueClump.SM_FescueClump"), nullptr, LOAD_NoWarn | LOAD_Quiet); if (!Clump) Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_grass.SM_grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Clump || Hole.SurfaceRes <= 0) return;
 	if (!Grass)
 	{
-		Grass = AddPlants(Clump, 85.f, 120.f);
-		Grass->bEvaluateWorldPositionOffset = true;
+		Grass = AddPlants(Clump, 70.f, 102.f);
+		Grass->bEvaluateWorldPositionOffset = false;
 		Grass->SetMobility(EComponentMobility::Movable);
 		Grass->SetCastShadow(false);
 	}
@@ -9449,10 +9462,10 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	TArray<FTransform> Where;
 	TArray<float> Tints;
 	Where.Reserve(42000);
-	constexpr int32 Tries = 30000;
+	constexpr int32 Tries = 7500;
 	for (int32 K = 0; K < Tries; K++)
 	{
-		const float R = 115.f * FMath::Pow(Dice.FRand(), 0.70f);
+		const float R = 74.f * FMath::Pow(Dice.FRand(), 0.65f);
 		const float A = Dice.FRand() * UE_TWO_PI;
 		const float X = Cx + FMath::Cos(A) * R;
 		const float Z = Cz + FMath::Sin(A) * R;
@@ -9470,15 +9483,15 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		                  + FMath::Cos(X * 0.47f - Z * 0.39f) * 1.25f
 		                  + FMath::Sin(X * 1.07f + Z * 0.83f) * 0.5f;
 		const float EdgeFairway = Fairway + Noise * 0.32f;
-		const bool bBunkerRim = (BkVal >= 0.99f && BkVal <= 1.28f && GrVal >= 1.02f && Tee > 2.0f);
+		const bool bBunkerRim = (BkVal >= 1.06f && BkVal <= 1.30f && GrVal >= 1.04f && Tee > 2.0f);
 		const bool bPondRim = (WaVal >= 0.96f && WaVal <= 1.38f && Tee > 2.0f && GrVal >= 1.08f);
 		if (!bBunkerRim && !bPondRim)
 		{
-			if (EdgeFairway < 1.45f || Tee < 1.5f || GrVal < 1.00f + Hole.FringeNorm * 1.15f || BkVal < 1.00f || WaVal < 0.98f || bPathTex) continue;
+			if (EdgeFairway < 1.35f || Tee < 1.5f || GrVal < 1.02f + Hole.FringeNorm * 1.15f || BkVal < 1.05f || WaVal < 0.98f || bPathTex) continue;
 		}
 		else
 		{
-			if (BkVal < 0.99f || WaVal < 0.96f || bPathTex) continue;
+			if (BkVal < 1.05f || WaVal < 0.97f || bPathTex) continue;
 		}
 		const float Y = Hole.HeightAt(X, Z);
 		if (Y < Hole.WaterLevel - 0.02f) continue;
@@ -9493,28 +9506,38 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		}
 		const float TeeRamp = FMath::SmoothStep(2.2f, 9.5f, Tee + Noise * 0.4f);
 		const float FarRamp = FMath::SmoothStep(1.4f, 9.5f, Fairway + Noise * 1.1f);
-		float Tall = FMath::Lerp(0.16f, 0.52f, FarRamp * FMath::Lerp(0.38f, 1.0f, TeeRamp)) * Dice.FRandRange(0.72f, 1.32f);
+		float Tall = FMath::Lerp(0.42f, 0.92f, FarRamp * FMath::Lerp(0.45f, 1.0f, TeeRamp)) * Dice.FRandRange(0.75f, 1.25f);
 		float Wide = Dice.FRandRange(0.75f, 1.32f);
 		float YOff = -0.015f;
 		if (bBunkerRim)
 		{
-			Tall = Dice.FRandRange(0.24f, 0.54f);
+			Tall = Dice.FRandRange(0.55f, 1.05f);
 			Wide = Dice.FRandRange(0.85f, 1.38f);
 			YOff = 0.08f;
 		}
 		else if (bPondRim)
 		{
-			Tall = Dice.FRandRange(0.42f, 0.84f);
+			Tall = Dice.FRandRange(0.95f, 1.65f);
 			Wide = Dice.FRandRange(0.95f, 1.48f);
 		}
-		Where.Add(FTransform(FRotator(Dice.FRandRange(-8.f, 8.f), Dice.FRand() * 360.f, Dice.FRandRange(-8.f, 8.f)), Hq::ToUnreal(X, Y + YOff, Z), FVector(Wide, Wide, Tall)));
 		const float Dry = Hole.bAutumn
-			? FMath::Clamp((bPondRim || bBunkerRim ? 0.62f : 0.45f) + 0.45f * ClumpWave + Dice.FRandRange(0.f, 0.16f), 0.f, 1.f)
+			? FMath::Clamp((bPondRim || bBunkerRim ? 0.58f : 0.42f) + 0.48f * ClumpWave + Dice.FRandRange(0.f, 0.16f), 0.f, 1.f)
 			: FMath::Clamp(FMath::SmoothStep(1.4f, 9.0f, Fairway + Noise * 2.8f) + 0.12f, 0.f, 1.f) * 0.48f * Dice.FRandRange(0.65f, 1.08f);
-		const FVector3f Green = Hole.bAutumn ? FVector3f(0.115f, 0.145f, 0.028f) : FVector3f(0.052f, 0.148f, 0.024f);
-		const FVector3f Straw = Hole.bAutumn ? FVector3f(0.320f, 0.215f, 0.052f) : FVector3f(0.180f, 0.192f, 0.048f);
-		FVector3f Tint = FMath::Lerp(Green, Straw, FMath::Clamp(Dry, 0.f, 1.f)) * Dice.FRandRange(0.80f, 1.18f);
-		Tints.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
+		const FVector3f Green = Hole.bAutumn ? FVector3f(0.115f, 0.158f, 0.030f) : FVector3f(0.052f, 0.148f, 0.024f);
+		const FVector3f Straw = Hole.bAutumn ? FVector3f(0.365f, 0.255f, 0.068f) : FVector3f(0.180f, 0.192f, 0.048f);
+		const int32 ClusterN = (bPondRim || bBunkerRim) ? 3 : 2;
+		for (int32 Cl = 0; Cl < ClusterN; Cl++)
+		{
+			const float Ox = (Cl == 0) ? 0.f : Dice.FRandRange(-0.55f, 0.55f);
+			const float Oz = (Cl == 0) ? 0.f : Dice.FRandRange(-0.55f, 0.55f);
+			const float CX = X + Ox, CZ = Z + Oz;
+			const float CY = (Cl == 0) ? Y : Hole.HeightAt(CX, CZ);
+			const float CTall = Tall * Dice.FRandRange(0.82f, 1.18f);
+			const float CWide = Wide * Dice.FRandRange(0.85f, 1.20f);
+			Where.Add(FTransform(FRotator(Dice.FRandRange(-8.f, 8.f), Dice.FRand() * 360.f, Dice.FRandRange(-8.f, 8.f)), Hq::ToUnreal(CX, CY + YOff, CZ), FVector(CWide, CWide, CTall)));
+			const FVector3f Tint = FMath::Lerp(Green, Straw, FMath::Clamp(Dry + Dice.FRandRange(-0.12f, 0.12f), 0.f, 1.f)) * Dice.FRandRange(0.82f, 1.16f);
+			Tints.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
+		}
 	}
 	// Lush dense green fescue border ribbon right along the front & sides of the tee deck (Whispering Pines signature!)
 	if (!bCleanGrassCourse)
@@ -9589,6 +9612,13 @@ void AHqWorld::Tick(float DeltaSeconds)
 	}
 	// (the hole has had a moment to come up on the screen: now the game may hand the picture over)
 	// (-HqShot=<file>: a picture of the hole a few seconds after it is shown, for looking at HQ from outside)
+	static bool bHqProfileRan = false;
+	if (bShown && !bHqProfileRan && (FPlatformTime::Seconds() - BuiltAt) > 3.5 &&
+	    (FParse::Param(FCommandLine::Get(), TEXT("HqProfile")) || FPlatformMisc::GetEnvironmentVariable(TEXT("SW_HQ_PROFILE")) == TEXT("1")))
+	{
+		bHqProfileRan = true;
+		if (GEngine) { GEngine->Exec(GetWorld(), TEXT("r.ProfileGPU.ShowUI 0")); GEngine->Exec(GetWorld(), TEXT("ProfileGPU")); }
+	}
 	if (bShown && !bShownSent) SettleFrames++;
 	if (SkyRecaptureAt < 0.0 && SettleFrames >= 1)
 	{
@@ -9969,7 +9999,14 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 		TeePeg->SetWorldLocation(bOnTee ? BallAt - FVector(0, 0, B.BallR + 2.0) : FVector(0, 0, -100000));
 	}
 	UpdateTrail(A, B, BallAt, DeltaSeconds);
-	if (!B.bFlying)
+	if (Camera)
+	{
+		const FVector CamPos = Camera->GetActorLocation();
+		const FVector CamFwd = Camera->GetActorForwardVector();
+		const FVector FlatFwd = FVector(CamFwd.X, CamFwd.Y, 0.f).GetSafeNormal();
+		PlaceGrass(CamPos + FlatFwd * 3800.f);
+	}
+	else if (!B.bFlying)
 	{
 		PlaceGrass(BallAt);
 	}
