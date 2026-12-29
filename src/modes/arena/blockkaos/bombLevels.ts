@@ -165,80 +165,33 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
     epicCamPos = [0, 52, 22];
     epicCamLook = [gx, gy, gz];
   } else if (isMobs500) {
-    // GRAND MULTI-TIER FESTIVAL COLOSSEUM STADIUM — fills 65%+ of the frame at az=-56!
     const ax = 0;
-    const az = -56;
-    const arenaR = 29;
-    const segs = 30;
+    const az = -76;
+    const arenaR = 34;
+    const segs = 28;
     for (let i = 0; i < segs; i++) {
       const a = (i / segs) * Math.PI * 2;
-      if (Math.sin(a) > 0.52) continue;
-      const cosA = Math.cos(a);
-      const sinA = Math.sin(a);
-      const wx = ax + cosA * arenaR;
-      const wz = az + sinA * arenaR;
-      const innerX = ax + cosA * (arenaR - 3.6);
-      const innerZ = az + sinA * (arenaR - 3.6);
-
-      // Stepped inner seating terraces (warm limestone tiers)
-      b.add(innerX, 1.1, innerZ, 5.8, 2.2, 5.8, VoxelMat.SANDSTONE, VOXEL_FLAG_DESTRUCTIBLE, "stadium-tier1");
-      b.add(ax + cosA * (arenaR - 1.6), 3.3, az + sinA * (arenaR - 1.6), 5.6, 2.4, 5.6, VoxelMat.GRANITE_LIGHT, VOXEL_FLAG_DESTRUCTIBLE, "stadium-tier2");
-
-      // Lower & Upper Colosseum arched piers + cornice trims
-      const isPier = i % 2 === 0;
-      const pierMat = isPier ? VoxelMat.SANDSTONE : VoxelMat.GRANITE_LIGHT;
-      b.add(wx, 5.5, wz, 5.2, 11.0, 4.4, pierMat, VOXEL_FLAG_DESTRUCTIBLE, "stadium-wall");
-      if (isPier) {
-        b.add(wx, 13.5, wz, 4.8, 5.2, 4.0, VoxelMat.SANDSTONE, VOXEL_FLAG_DESTRUCTIBLE, "stadium-arch");
-      } else {
-        b.add(wx, 15.2, wz, 5.4, 1.9, 4.2, VoxelMat.SANDSTONE_WARM, VOXEL_FLAG_DESTRUCTIBLE, "stadium-lintel");
-      }
-      b.add(wx, 16.8, wz, 5.8, 1.3, 4.8, VoxelMat.GRANITE_LIGHT, VOXEL_FLAG_DESTRUCTIBLE, "stadium-cornice");
-      const awningMat = i % 3 === 0 ? VoxelMat.BANNER_RED : i % 3 === 1 ? VoxelMat.BANNER_BLUE : VoxelMat.GOLD;
-      b.add(ax + cosA * (arenaR - 1.8), 18.1, az + sinA * (arenaR - 1.8), 5.4, 1.1, 4.6, awningMat, VOXEL_FLAG_DESTRUCTIBLE, "stadium-awning");
-
+      if (Math.sin(a) > 0.78) continue;
+      const wx = ax + Math.cos(a) * arenaR;
+      const wz = az + Math.sin(a) * arenaR;
+      b.add(wx, 3.5, wz, 7.5, 7.0, 3.0, i % 2 === 0 ? VoxelMat.COBBLE : VoxelMat.STONE, VOXEL_FLAG_DESTRUCTIBLE);
       if (i % 3 === 0) {
-        b.add(wx, 20.6, wz, 1.3, 4.8, 1.3, VoxelMat.TIMBER_DARK, VOXEL_FLAG_DESTRUCTIBLE, "stadium-pole");
-        b.add(wx, 23.2, wz, 2.2, 2.2, 2.2, i % 6 === 0 ? VoxelMat.WINDOW_GLOW : VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "stadium-torch");
+        b.add(wx, 8.5, wz, 2.2, 3.5, 2.2, VoxelMat.BANNER_GOLD, VOXEL_FLAG_GLOW);
       }
     }
-
-    // GRAND CENTRAL ROYAL BOX / TRIUMPHAL ARCH at back of Colosseum
-    for (const sx of [-7.5, 7.5]) {
-      b.add(ax + sx, 11.5, az - arenaR - 1.0, 4.8, 23.0, 5.2, VoxelMat.SANDSTONE, VOXEL_FLAG_DESTRUCTIBLE, "royal-tower");
-      b.add(ax + sx, 24.0, az - arenaR - 1.0, 5.6, 2.2, 5.8, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "royal-crown");
-      b.add(ax + sx, 26.5, az - arenaR - 1.0, 2.4, 3.0, 2.4, VoxelMat.BANNER_RED, VOXEL_FLAG_DESTRUCTIBLE, "royal-spire");
-    }
-    b.add(ax, 19.5, az - arenaR - 1.0, 19.5, 3.6, 5.6, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "royal-arch");
-    b.add(ax, 23.2, az - arenaR - 1.0, 8.5, 4.2, 3.4, VoxelMat.BANNER_RED, VOXEL_FLAG_DESTRUCTIBLE, "royal-crest");
-
-    // Flanking grand entrance towers wide at x=±24
-    for (const sx of [-24, 24]) {
-      b.add(sx, 9.5, az + 17.5, 5.2, 19.0, 5.2, VoxelMat.SANDSTONE, VOXEL_FLAG_DESTRUCTIBLE, "gate-tower");
-      b.add(sx, 20.2, az + 17.5, 6.0, 2.0, 6.0, VoxelMat.SANDSTONE_WARM, VOXEL_FLAG_DESTRUCTIBLE, "gate-cap");
-      b.add(sx, 22.4, az + 17.5, 2.6, 2.6, 2.6, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "gate-lamp");
-    }
-
-    // Glowing central bullseye arena dais + concentric TNT celebration rings
-    b.add(ax, 0.35, az, 15, 0.7, 15, VoxelMat.TARGET_RED, VOXEL_FLAG_GLOW);
-    b.add(ax, 0.55, az, 8, 0.6, 8, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
-    for (let k = 0; k < 8; k++) {
-      const ka = (k / 8) * Math.PI * 2;
-      if (Math.sin(ka) < 0.35) b.add(ax + Math.cos(ka) * 22, 1.4, az + Math.sin(ka) * 22, 1.8, 2.2, 1.8, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "arena-brazier");
-    }
-
+    b.add(ax, 0.25, az, 12, 0.5, 12, VoxelMat.TARGET_RED, VOXEL_FLAG_GLOW);
+    b.add(ax, 0.35, az, 6, 0.5, 6, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
     const kinds = [MobKind.ZOMBIE, MobKind.CREEPER, MobKind.SKELETON, MobKind.SLIME, MobKind.VILLAGER];
     for (let i = 0; i < 500; i++) {
       const goldenAngle = i * 2.3999632;
-      const r = 2.2 + Math.sqrt((i + 0.5) / 500) * (arenaR - 6.0);
+      const r = 3.2 + Math.sqrt((i + 0.5) / 500) * (arenaR - 5.0);
       const mx = ax + Math.cos(goldenAngle) * r;
       const mz = az + Math.sin(goldenAngle) * r;
-      const my = r > 18.5 && Math.sin(goldenAngle) < 0.45 ? 2.2 : 0;
-      const kind = kinds[i % kinds.length]!;
-      b.addMob(kind, mx, my, mz, {
-        scale: 1.05 + (i % 4) * 0.09,
+      const kind = kinds[i % kinds.length];
+      b.addMob(kind, mx, 0, mz, {
+        scale: 0.95 + (i % 4) * 0.08,
         speed: 1.0 + (i % 5) * 0.25,
-        patrolR: 3.0,
+        patrolR: 3.5,
       });
     }
     targetPos = [ax, 2.5, az];

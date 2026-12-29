@@ -22,7 +22,7 @@ import type { GameMode, ModeContext, ModeId, ShotStatsView } from "../../types";
 import {
   VOXEL_FLAG_DESTRUCTIBLE,
   VOXEL_FLAG_TNT,
-  VOXEL_PALETTE,
+  VOXEL_PALETTE, VoxelMat,
   type TrilogyModeId,
   type VoxelExplosionEvent,
   type VoxelMob,
@@ -165,10 +165,25 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       (rdr.shadowMap as { autoUpdate?: boolean; needsUpdate?: boolean }).autoUpdate = false;
     }
 
-    const hemi = new THREE.HemisphereLight(0x88ceff, 0x5ca844, 1.05);
+    const hemi = new THREE.HemisphereLight(0x7cc8ff, 0x568c4a, 1.32);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff1cc, 2.65);
-    sun.position.set(105, 118, 80);
+    const sun = new THREE.DirectionalLight(0xffe6ad, 2.55);
+    sun.position.set(-82, 62, 74);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.near = 10;
+    sun.shadow.camera.far = 260;
+    sun.shadow.camera.left = -72;
+    sun.shadow.camera.right = 72;
+    sun.shadow.camera.top = 72;
+    sun.shadow.camera.bottom = -72;
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.04;
+    const glShadow = this.ctx.renderer as THREE.WebGLRenderer | undefined;
+    if (glShadow && glShadow.shadowMap) {
+      glShadow.shadowMap.enabled = true;
+      glShadow.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
     sun.target.position.set(0, 6, -56);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -183,14 +198,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.sunLight = sun;
     this.scene.add(sun);
     this.scene.add(sun.target);
-    const fill = new THREE.DirectionalLight(0x7cc4ff, 0.44);
-    fill.position.set(-85, 62, -70);
+    const fill = new THREE.DirectionalLight(0x88ccff, 0.48);
+    fill.position.set(72, 48, 56);
     this.scene.add(fill);
     const bounce = new THREE.DirectionalLight(0x9be068, 0.16);
     bounce.position.set(0, -45, 25);
     this.scene.add(bounce);
     const glRdr = this.ctx.renderer as { toneMappingExposure?: number } | undefined;
-    if (glRdr && typeof glRdr.toneMappingExposure === "number") glRdr.toneMappingExposure = 1.12;
+    if (glRdr && typeof glRdr.toneMappingExposure === "number") glRdr.toneMappingExposure = 1.00;
 
     this.scene.add(this.worldGroup, this.mobGroup, this.fxGroup);
 
@@ -268,10 +283,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       ? new THREE.Fog(0x030619, 420, 1150)
       : isSkyStage
         ? new THREE.Fog(0x2878c8, 195, 620)
-        : new THREE.Fog(this.spec.fogHex, this.spec.worldBuilt ? 185 : 165, this.spec.worldBuilt ? 560 : 480);
+        : new THREE.Fog(this.spec.fogHex, this.spec.stageId === "bomb-01-cabin" ? 105 : this.spec.worldBuilt ? 185 : 165, this.spec.stageId === "bomb-01-cabin" ? 360 : this.spec.worldBuilt ? 560 : 480);
     this.updateSkyDome(this.spec.skyTopHex, this.spec.skyHorizonHex);
 
     this.rebuildWebMeshes();
+    const sm = (this.ctx.renderer as { shadowMap?: { needsUpdate?: boolean } } | undefined)?.shadowMap;
+    if (sm) sm.needsUpdate = true;
     this.resetBallToTee();
     this.aimAtTarget();
     this.ctx.setHint(L(this.spec.objectiveSv, this.spec.objectiveEn));
@@ -554,7 +571,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         }
         if (this.spec.mechanic === "wrecking-ball") {
           // Wrecking-ball rips straight through layers keeping 94% momentum!
-          this.detonateAt(v.x, v.y, v.z, (isKidsMode() ? 9.5 : 4.2) * (this.spec.targetScale ?? 1), 24, "wreck");
+          this.detonateAt(v.x, v.y, v.z, (isKidsMode() ? 9.5 : 8.2) * (this.spec.targetScale ?? 1), 24, "wreck");
           this.ballState.vx *= 0.94;
           this.ballState.vz *= 0.94;
           this.ballState.vy *= 0.95;
@@ -563,7 +580,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         // Standard impact or TNT hit
         const isTnt = (v.flags & VOXEL_FLAG_TNT) !== 0;
         const kidsBoost = isKidsMode() ? (this.missStreak >= 1 ? 3.1 : 2.75) : 1.0;
-        const radius = (isTnt ? 7.8 : this.spec.mechanic === "range-aerial" ? 4.4 : 4.8) * kidsBoost * (this.spec.targetScale ?? 1);
+        const adultBombScale = !isKidsMode() && this.spec.mode === "bomb" ? 2.15 : 1.0;
+        const radius = (isTnt ? 8.6 : this.spec.mechanic === "range-aerial" ? 4.4 : 5.2) * kidsBoost * adultBombScale * (this.spec.targetScale ?? 1);
         this.detonateAt(v.x, v.y, v.z, radius, isTnt ? 28 : 16, isTnt ? "tnt" : this.spec.mechanic === "range-aerial" ? "shatter" : "bomb");
         if (this.spec.mechanic === "range-aerial") {
           this.combo++;
@@ -960,12 +978,16 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       targetLook.set(this.ballState.x, Math.max(2.0, this.ballState.y * 0.7), this.ballState.z - 28);
     } else {
       // Crisp elevated tee camera framing the voxel stage
+      const isMobsView = this.spec.mechanic === "mobs-blast-500";
+      const isPyrView = this.spec.stageId === "bomb-05-tnt-pyramid";
       const lookX = Math.sin(this.aimYaw) * 60;
       const lookZ = -Math.cos(this.aimYaw) * 60;
-      const teeCamY = this.spec.mechanic === "tnt-globe-500" ? 10.5 : 6.2;
-      const teeCamZ = this.spec.mechanic === "tnt-globe-500" ? 16.5 : 12.5;
-      targetPos.set(this.spec.teePos[0] - Math.sin(this.aimYaw) * 4.5, teeCamY, this.spec.teePos[2] + teeCamZ);
-      targetLook.set(lookX, this.spec.mechanic === "tnt-globe-500" ? 20 : 6.5, lookZ);
+      const teeCamY = this.spec.mechanic === "tnt-globe-500" ? 10.5 : isMobsView ? 14.5 : isPyrView ? 7.6 : this.spec.stageId === "bomb-01-cabin" ? 6.1 : 6.2;
+      const teeCamZ = this.spec.mechanic === "tnt-globe-500" ? 16.5 : isMobsView ? 16.0 : isPyrView ? 16.5 : this.spec.stageId === "bomb-01-cabin" ? 15.8 : 12.5;
+      const heroCamX = this.spec.stageId === "bomb-01-cabin" ? -7.8 : 0;
+      const heroCamZOff = this.spec.stageId === "bomb-01-cabin" ? -5.8 : 0;
+      targetPos.set(this.spec.teePos[0] + heroCamX - Math.sin(this.aimYaw) * 4.5, teeCamY, this.spec.teePos[2] + teeCamZ + heroCamZOff);
+      targetLook.set(lookX + (this.spec.stageId === "bomb-01-cabin" ? 0.8 : 0), this.spec.mechanic === "tnt-globe-500" ? 20 : isPyrView ? 11.0 : isMobsView ? 4.8 : this.spec.stageId === "bomb-01-cabin" ? 7.4 : 6.5, lookZ);
     }
 
     const lerpRate = Math.min(1, dt * (this.epicCamActive ? 2.5 : 5.5));
@@ -1082,6 +1104,133 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   // Three.js Web Fallback Instanced Voxel Renderer
   // --------------------------------------------------------------------------
 
+  private matTexCache = new Map<string, THREE.CanvasTexture>();
+
+  private getMaterialVoxelTexture(matId: number): THREE.CanvasTexture | null {
+    let kind = "bevel";
+    if (matId === VoxelMat.TNT || matId === VoxelMat.TNT_CORE) kind = "tnt";
+    else if (matId === VoxelMat.SHINGLE_RED || matId === VoxelMat.SHINGLE_DARK || matId === VoxelMat.BRICK_RED) kind = "shingle";
+    else if (matId === VoxelMat.WOOD || matId === VoxelMat.PLANKS || matId === VoxelMat.TIMBER_WARM || matId === VoxelMat.TIMBER_DARK) kind = "wood";
+    else if (matId === VoxelMat.STONE || matId === VoxelMat.STONE_DARK || matId === VoxelMat.COBBLE || matId === VoxelMat.GRANITE_LIGHT || matId === VoxelMat.GRASS_MOSS) kind = "stone";
+    else if (matId === VoxelMat.WINDOW_GLOW) kind = "window";
+    else if (matId === VoxelMat.SANDSTONE_WARM || matId === VoxelMat.SANDSTONE) kind = "plaster";
+
+    const cached = this.matTexCache.get(kind);
+    if (cached) return cached;
+    if (typeof document === "undefined") return this.getVoxelBevelTexture();
+
+    const c = document.createElement("canvas");
+    c.width = 64;
+    c.height = 64;
+    const g = c.getContext("2d");
+    if (!g) return this.getVoxelBevelTexture();
+
+    g.fillStyle = "#ffffff";
+    g.fillRect(0, 0, 64, 64);
+
+    if (kind === "stone") {
+      // Dressed ashlar masonry stone blocks with recessed mortar joints & mineral grain!
+      g.fillStyle = "#f2f2f2";
+      g.fillRect(0, 0, 64, 64);
+      g.fillStyle = "rgba(30,36,44,0.22)";
+      for (const y of [0, 21, 42, 62]) g.fillRect(0, y, 64, 2);
+      g.fillRect(30, 0, 2, 21);
+      g.fillRect(14, 21, 2, 21);
+      g.fillRect(46, 21, 2, 21);
+      g.fillRect(28, 42, 2, 22);
+      g.fillStyle = "rgba(255,255,255,0.24)";
+      for (const y of [2, 23, 44]) g.fillRect(0, y, 64, 2);
+      for (let i = 0; i < 90; i++) {
+        const px = (i * 37) % 64, py = (i * 53) % 64;
+        g.fillStyle = i % 2 === 0 ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.10)";
+        g.fillRect(px, py, 2, 2);
+      }
+    } else if (kind === "wood") {
+      // Warm horizontal plank seams & subtle longitudinal timber grain!
+      g.fillStyle = "#f6f3ee";
+      g.fillRect(0, 0, 64, 64);
+      for (let y = 0; y < 64; y += 2) {
+        g.fillStyle = (y % 4 === 0) ? "rgba(40,22,8,0.07)" : "rgba(255,248,235,0.07)";
+        g.fillRect(0, y, 64, 2);
+      }
+      g.fillStyle = "rgba(25,12,4,0.24)";
+      for (const y of [0, 16, 32, 48]) g.fillRect(0, y, 64, 2);
+      g.fillStyle = "rgba(255,255,255,0.16)";
+      for (const y of [2, 18, 34, 50]) g.fillRect(0, y, 64, 1);
+    } else if (kind === "shingle") {
+      // Layered clay roof-tile courses with crisp overlap shadow lips!
+      g.fillStyle = "#f8f4f0";
+      g.fillRect(0, 0, 64, 64);
+      for (let row = 0; row < 4; row++) {
+        const ry = row * 16;
+        const off = (row % 2) * 8;
+        g.fillStyle = row % 2 === 0 ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.06)";
+        g.fillRect(0, ry, 64, 14);
+        g.fillStyle = "rgba(20,8,6,0.30)";
+        g.fillRect(0, ry + 13, 64, 3);
+        for (let x = off; x < 64; x += 16) {
+          g.fillStyle = "rgba(20,8,6,0.20)";
+          g.fillRect(x, ry, 2, 14);
+        }
+      }
+    } else if (kind === "tnt") {
+      // Iconic crimson-stave powder keg with forged iron bands & bold high-contrast TNT label!
+      g.fillStyle = "#f4ece4";
+      g.fillRect(0, 0, 64, 64);
+      for (let x = 0; x < 64; x += 8) {
+        g.fillStyle = "rgba(0,0,0,0.18)";
+        g.fillRect(x, 0, 2, 64);
+      }
+      // Dark forged-iron barrel hoops
+      g.fillStyle = "#2b2f38";
+      g.fillRect(0, 6, 64, 6);
+      g.fillRect(0, 52, 64, 6);
+      // High-contrast cream warning band + bold TNT letters!
+      g.fillStyle = "#fff8e0";
+      g.fillRect(0, 20, 64, 24);
+      g.fillStyle = "#18181c";
+      g.font = "900 20px sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText("TNT", 32, 33);
+    } else if (kind === "window") {
+      // Warm glowing leaded cottage window with golden interior gradient & dark iron mullions!
+      const grd = g.createRadialGradient(32, 32, 4, 32, 32, 36);
+      grd.addColorStop(0, "#ffffff");
+      grd.addColorStop(0.6, "#ffea98");
+      grd.addColorStop(1, "#e8a842");
+      g.fillStyle = grd;
+      g.fillRect(0, 0, 64, 64);
+      g.strokeStyle = "#3a281c";
+      g.lineWidth = 4;
+      g.strokeRect(2, 2, 60, 60);
+      g.fillStyle = "#3a281c";
+      g.fillRect(30, 0, 4, 64);
+      g.fillRect(0, 30, 64, 4);
+    } else if (kind === "plaster") {
+      // Hand-troweled warm cottage plaster with crisp timber-frame border!
+      g.fillStyle = "#fbf7ef";
+      g.fillRect(0, 0, 64, 64);
+      for (let i = 0; i < 80; i++) {
+        g.fillStyle = i % 2 === 0 ? "rgba(120,90,50,0.06)" : "rgba(255,255,255,0.12)";
+        g.fillRect((i * 29) % 64, (i * 43) % 64, 3, 2);
+      }
+      g.strokeStyle = "rgba(80,55,30,0.16)";
+      g.lineWidth = 3;
+      g.strokeRect(1.5, 1.5, 61, 61);
+    } else {
+      return this.getVoxelBevelTexture();
+    }
+
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.needsUpdate = true;
+    this.matTexCache.set(kind, t);
+    return t;
+  }
+
   private getVoxelBevelTexture(): THREE.CanvasTexture | null {
     if (this.voxelTex) return this.voxelTex;
     if (typeof document === "undefined") return null;
@@ -1155,6 +1304,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.mobBodyMesh = null;
     this.mobHeadMesh = null;
 
+    if (this.spec.stageId === "bomb-01-cabin") {
+      const heroAccentLight = new THREE.PointLight(0xffb84d, 22, 24, 1.5);
+      heroAccentLight.position.set(0, 5.2, -45.5);
+      this.worldGroup.add(heroAccentLight);
+    }
     if (this.spec.terrainChunks && this.spec.terrainChunks.length > 0) {
       const { group } = buildThreeChunkMeshes(this.spec.terrainChunks);
       this.worldGroup.add(group);
@@ -1172,14 +1326,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       list.push(i);
     }
 
-    const tex = this.getVoxelBevelTexture();
+    // material-specific PBR textures loaded per bucket
     const cubeGeo = new THREE.BoxGeometry(1, 1, 1);
     const tmpCol = new THREE.Color();
     for (const [matId, indices] of byMat) {
       const p = VOXEL_PALETTE[matId] ?? VOXEL_PALETTE[0];
       const mat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        map: tex,
+        map: this.getMaterialVoxelTexture(matId),
         roughness: p.rough,
         metalness: p.metal,
         emissive: p.emissive > 0 ? p.hex : 0x000000,
@@ -1212,7 +1366,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const isCloudOrGlow = p.emissive >= 0.4 || matId === 75 || matId === 76 || matId === 77;
       mesh.castShadow = !!this.spec.worldBuilt && !isCloudOrGlow;
       mesh.receiveShadow = !!this.spec.worldBuilt && !isCloudOrGlow;
-      this.worldGroup.add(mesh);
+      mesh.castShadow = true; mesh.receiveShadow = true; this.worldGroup.add(mesh);
       this.instancedByMat.set(matId, { mesh, voxelToInst: map });
     }
     const rdrShadow = (this.ctx.renderer as { shadowMap?: { needsUpdate?: boolean } } | undefined)?.shadowMap;
@@ -1397,14 +1551,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     const targetPct = Math.max(1, this.spec.targetDestructionPct ?? 40);
     const starsEarned = this.destructionPct >= targetPct ? 3 : this.destructionPct >= targetPct * 0.55 ? 2 : this.destructionPct >= targetPct * 0.2 ? 1 : 0;
-    const starsHtml = [0, 1, 2].map((i) => "<span style='font-size:22px;filter:" + (i < starsEarned ? "drop-shadow(0 0 6px #ffd84d)" : "grayscale(1) opacity(0.38)") + ";'>⭐</span>").join("");
+    const starsHtml = [0, 1, 2].map((i) => "<span style='font-size:32px;line-height:1;filter:" + (i < starsEarned ? "drop-shadow(0 0 6px #ffd84d)" : "grayscale(1) opacity(0.38)") + ";'>⭐</span>").join("");
 
     const clearBanner =
       this.phase === "stageClear" && this.calloutText
         ? "<div data-bk-clear style='padding:10px 22px;border-radius:14px;background:rgba(16,24,40,0.92);border:2px solid #ffd84d;color:#ffe066;font-weight:900;font-size:24px;text-shadow:0 2px 4px rgba(0,0,0,0.8);'>" + this.calloutText + "</div>"
         : "";
 
-    const menuBtn = "<button data-bk-menu style='padding:6px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.86);color:#fff;font-weight:800;font-size:13px;cursor:pointer;'>☰ " + (this.menuOpen ? L("Stäng", "Close") : L("Meny", "Menu")) + "</button>";
+    const menuBtn = "<button data-bk-menu style='padding:5px 9px;border-radius:999px;border:1px solid rgba(255,255,255,0.24);background:rgba(255,255,255,0.08);color:#fff;font-weight:800;font-size:13px;cursor:pointer;'>" + (this.menuOpen ? "✕" : "⚙") + "</button>";
 
     // Compact primary bar: Kids = one picture goal + stars (NO percentages, NO adult toolbar); Adult = sleek level pill + 1 menu button!
     let topStrip = "";
@@ -1413,8 +1567,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         ? "💥 " + L("Träffa " + this.spec.titleSv + "!", "Hit " + this.spec.titleEn + "!")
         : "🎯 " + L(this.spec.titleSv, this.spec.titleEn);
       topStrip =
-        "<div style='display:flex;align-items:center;gap:12px;pointer-events:auto;background:rgba(14,26,46,0.86);padding:7px 16px;border-radius:999px;border:2px solid rgba(255,216,77,0.75);box-shadow:0 4px 18px rgba(0,0,0,0.38);'>" +
-        "<span style='color:#fff;font-weight:900;font-size:18px;letter-spacing:0.01em;'>" + shortGoal + "</span>" +
+        "<div style='display:flex;align-items:center;gap:12px;pointer-events:auto;background:rgba(14,26,46,0.86);padding:10px 22px;border-radius:999px;border:3px solid #ffd84d;box-shadow:0 4px 18px rgba(0,0,0,0.38);'>" +
+        "<span style='color:#fff;font-weight:900;font-size:24px;letter-spacing:0.01em;text-shadow:0 2px 4px rgba(0,0,0,0.6);'>" + shortGoal + "</span>" +
         "<span style='display:inline-flex;gap:3px;'>" + starsHtml + "</span>" +
         menuBtn +
         "</div>";
