@@ -44,7 +44,7 @@ const PREVIEW_MS = 1600;
 /** Games whose Shift + click searches the drawn ground with the shared cached raycasts. */
 const PREPARED_CLICK_MODES = new Set<string>([
   "pony", "knattecupen", "runt-hagen", "hopptavling", "galopplopp", "guldapplejakt", "ponnyspa",
-  "horse-walk", "robotfaltet", "zombietaget", "garden-3d", "tradgardskriget",
+  "horse-walk", "robotfaltet", "zombietaget", "garden-3d", "tradgardskriget", "garden-adventure", "bullseye",
 ]);
 
 export class Game {
