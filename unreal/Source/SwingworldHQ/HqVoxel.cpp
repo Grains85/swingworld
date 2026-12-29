@@ -1044,7 +1044,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	FxISM[0] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 250, 220)), true), false);   // flash
 	FxISM[1] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 132, 24)), true), false);    // fireball
 	FxISM[2] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 214, 90)), true), false);    // sparks
-	FxISM[3] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(104, 100, 96)), false), false);     // grey-brown smoke
+	FxISM[3] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(150, 138, 126)), false), false);     // grey-brown smoke
 	FxISM[4] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(176, 150, 112)), false), false);  // dust
 	FxISM[5] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(34, 26, 20)), false), false);     // crater/scorch
 
@@ -1208,10 +1208,10 @@ void FHqVoxelEngine::LaunchBlock(int32 VIdx, const FVector& CenterU, bool bColla
 		if (bBarrel || LodgeDebrisSpawned < PoolCap) return -2; // add new
 		int32 Best = -1; float BestLife = -1.f;
 		for (int32 I = 0; I < Debris.Num(); I++)
-			if (Debris[I].MatId >= 0 && !Debris[I].bBarrel && Debris[I].bSettled && Debris[I].Life > BestLife) { BestLife = Debris[I].Life; Best = I; }
+			if (Debris[I].MatId >= 0 && !Debris[I].bBarrel && Debris[I].bSettled && Debris[I].Life > BestLife && Debris[I].TrackId != TrackIds[0] && Debris[I].TrackId != TrackIds[1] && Debris[I].TrackId != TrackIds[2]) { BestLife = Debris[I].Life; Best = I; }
 		if (Best < 0)
 			for (int32 I = 0; I < Debris.Num(); I++)
-				if (Debris[I].MatId >= 0 && !Debris[I].bBarrel && Debris[I].Life > BestLife) { BestLife = Debris[I].Life; Best = I; }
+				if (Debris[I].MatId >= 0 && !Debris[I].bBarrel && Debris[I].Life > BestLife && Debris[I].TrackId != TrackIds[0] && Debris[I].TrackId != TrackIds[1] && Debris[I].TrackId != TrackIds[2]) { BestLife = Debris[I].Life; Best = I; }
 		return Best;
 	};
 	// If the pool cannot hold every piece of this block, show fewer, slightly larger pieces (still <= 2 m).
@@ -1234,9 +1234,17 @@ void FHqVoxelEngine::LaunchBlock(int32 VIdx, const FVector& CenterU, bool bColla
 		if (Out.SizeSquared() < 1.f) Out = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f);
 		Out.Normalize();
 		const FVector ToCam(-1.f, 0.f, 0.f);
-		const bool bTowardCam = FMath::FRand() < 0.18f;
-		FVector Dir = (Out * (bTowardCam ? 0.35f : 0.9f) + ToCam * (bTowardCam ? 1.0f : 0.15f) + FVector(FMath::FRandRange(-0.35f, 0.35f), FMath::FRandRange(-0.35f, 0.35f), 0.f)).GetSafeNormal();
-		const float Hs = bTowardCam ? FMath::FRandRange(350.f, 700.f) : FMath::FRandRange(60.f, 300.f);
+		const float PieceMax = FMath::Max3(Piece.X, Piece.Y, Piece.Z);
+		const bool bSmall = PieceMax < 0.7f;
+		const bool bTowardCam = bSmall && FMath::FRand() < 0.35f; // only small pieces fly toward the camera
+		FVector Dir = (Out * (bTowardCam ? 0.35f : 0.9f) + ToCam * (bTowardCam ? 1.0f : 0.15f) + FVector(FMath::FRandRange(-0.6f, 0.6f), FMath::FRandRange(-0.6f, 0.6f), 0.f)).GetSafeNormal();
+		float Hs = bTowardCam ? FMath::FRandRange(300.f, 600.f) : (bSmall ? FMath::FRandRange(60.f, 320.f) : FMath::FRandRange(30.f, 170.f));
+		if (!bBarrel && !bSmall && !LodgeCenterU.IsNearlyZero())
+		{
+			FVector In = LodgeCenterU - PosU; In.Z = 0.f;
+			const float DistC = In.Size();
+			if (DistC > 50.f) { In /= DistC; Dir = (In * FMath::Clamp(DistC / 900.f, 0.25f, 0.9f) + Dir * 0.35f).GetSafeNormal(); Hs = FMath::Min(Hs, DistC * 0.55f); }
+		}
 		float Up = bCollapse ? FMath::FRandRange(100.f, 380.f) : FMath::FRandRange(250.f, 620.f);
 		// Region by height: roof / turret / chimney pieces start moving down (6-10 m/s) so they are down by ~1.8 s.
 		const float TopY = V.Y + V.Sy * 0.5f;
@@ -1244,10 +1252,11 @@ void FHqVoxelEngine::LaunchBlock(int32 VIdx, const FVector& CenterU, bool bColla
 		if (V.Y > 9.f && (FMath::Abs(V.X) > 12.f || V.Y > 21.f)) D.Region = 2; // turret / chimney columns
 		if (!bBarrel && V.Y > 6.5f)
 		{
-			const float Down = FMath::GetMappedRangeValueClamped(FVector2D(6.5f, 20.f), FVector2D(600.f, 1000.f), V.Y);
-			Up = -Down * FMath::FRandRange(0.85f, 1.1f);
+			const float Down = FMath::GetMappedRangeValueClamped(FVector2D(6.5f, 20.f), FVector2D(700.f, 1000.f), V.Y);
+			Up = -Down * FMath::FRandRange(0.8f, 1.2f);
 		}
 		D.Vel = Dir * Hs + FVector(0, 0, Up);
+		if (!bBarrel && V.Y > 6.5f) D.Vel += FVector(FMath::FRandRange(-260.f, 260.f), FMath::FRandRange(-320.f, 320.f), 0.f);
 		D.TrackId = NextTrackId++;
 		D.Birth = FMath::Max(0.f, BlastClock);
 		if (!bBarrel && TrackIds[D.Region] < 0)
@@ -1443,9 +1452,13 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 			D.Rot = FRotator(FMath::FRandRange(-20.f, 20.f), FMath::FRandRange(0.f, 90.f), 0.f);
 			Fx.Add(D);
 		};
-		// flash core
-		for (int32 I = 0; I < 16; I++)
-			Add(0, Base + FVector(FMath::FRandRange(-110.f, 110.f), FMath::FRandRange(-110.f, 110.f), FMath::FRandRange(-20.f, 220.f)), FVector::ZeroVector, FMath::FRandRange(0.7f, 1.2f), 0.08f);
+		// flash core: several rotated emissive cubes of different sizes
+		for (int32 I = 0; I < 14; I++)
+		{
+			const float Az = UE_TWO_PI * I / 14.f, Rr = FMath::FRandRange(20.f, 150.f);
+			Add(0, Base + FVector(FMath::Cos(Az) * Rr, FMath::Sin(Az) * Rr, FMath::FRandRange(20.f, 240.f)), FVector::ZeroVector, (I % 3 == 0) ? FMath::FRandRange(1.3f, 1.7f) : FMath::FRandRange(0.5f, 1.1f), 0.08f);
+			Fx.Last().Rot = FRotator(FMath::FRandRange(0.f, 90.f), FMath::FRandRange(0.f, 90.f), FMath::FRandRange(0.f, 90.f));
+		}
 		// fireball
 		for (int32 I = 0; I < 34; I++)
 		{
@@ -1461,32 +1474,36 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 			Add(2, Base + FVector(0, 0, 100.f), FVector(FMath::Cos(Az) * FMath::Cos(El) * Spd, FMath::Sin(Az) * FMath::Cos(El) * Spd, FMath::Sin(El) * Spd), FMath::FRandRange(0.18f, 0.32f), FMath::FRandRange(0.5f, 0.9f));
 		}
 		// smoke column
-		for (int32 I = 0; I < 26; I++)
+		for (int32 I = 0; I < 40; I++)
 		{
 			FHqVoxelDebris D; D.Region = 3;
 			const FVector SmokeC = LodgeCenterU.IsNearlyZero() ? Base : FVector(LodgeCenterU.X, LodgeCenterU.Y, Base.Z);
-			D.Pos = SmokeC + FVector(FMath::FRandRange(-220.f, 220.f), FMath::FRandRange(-220.f, 220.f), FMath::FRandRange(150.f, 450.f));
+			const float SAz = FMath::FRandRange(0.f, UE_TWO_PI), SRr = FMath::FRandRange(0.f, 380.f);
+			D.Pos = SmokeC + FVector(FMath::Cos(SAz) * SRr, FMath::Sin(SAz) * SRr, FMath::FRandRange(150.f, 600.f));
 			D.Vel = FVector(FMath::FRandRange(-50.f, 50.f), FMath::FRandRange(-50.f, 50.f), FMath::FRandRange(220.f, 360.f));
-			D.Scale = FMath::FRandRange(0.8f, 1.3f);
+			D.Scale = FMath::FRandRange(0.45f, 1.25f);
 			D.Birth = FMath::FRandRange(0.15f, 0.6f); // appear time
 			D.MaxLife = FMath::FRandRange(2.0f, 2.5f);
 			D.Rot = FRotator(0.f, FMath::FRandRange(0.f, 90.f), 0.f);
 			Fx.Add(D);
 		}
 		// dust ring along the ground
-		for (int32 I = 0; I < 30; I++)
+		for (int32 I = 0; I < 56; I++)
 		{
-			const float Az = UE_TWO_PI * I / 30.f + FMath::FRandRange(-0.08f, 0.08f);
-			const float Spd = FMath::FRandRange(700.f, 1100.f);
-			Add(4, Base + FVector(FMath::Cos(Az) * 150.f, FMath::Sin(Az) * 150.f, 40.f), FVector(FMath::Cos(Az) * Spd, FMath::Sin(Az) * Spd, FMath::FRandRange(40.f, 140.f)), FMath::FRandRange(0.5f, 0.9f), FMath::FRandRange(0.7f, 1.0f));
+			const float Az = UE_TWO_PI * I / 56.f + FMath::FRandRange(-0.05f, 0.05f);
+			const float Spd = FMath::FRandRange(900.f, 1400.f);
+			Add(4, Base + FVector(FMath::Cos(Az) * 250.f, FMath::Sin(Az) * 250.f, 35.f), FVector(FMath::Cos(Az) * Spd, FMath::Sin(Az) * Spd, FMath::FRandRange(10.f, 60.f)), FMath::FRandRange(0.7f, 1.2f), FMath::FRandRange(0.6f, 0.8f));
 		}
 		// crater / scorch on the path
-		for (int32 I = 0; I < 14; I++)
+		const FVector HeapC = LodgeCenterU.IsNearlyZero() ? Base : FVector(LodgeCenterU.X, LodgeCenterU.Y, Base.Z);
+		for (int32 I = 0; I < 70; I++)
 		{
-			const float Az = FMath::FRandRange(0.f, UE_TWO_PI), Rr = FMath::FRandRange(0.f, 230.f);
+			const float Az = FMath::FRandRange(0.f, UE_TWO_PI);
+			const float Rr = (I < 46) ? FMath::FRandRange(620.f, 1000.f) : FMath::FRandRange(0.f, 420.f);
 			FHqVoxelDebris D; D.Region = 5;
-			D.Pos = FVector(Base.X + FMath::Cos(Az) * Rr, Base.Y + FMath::Sin(Az) * Rr, 8.f);
-			D.Scale = FMath::FRandRange(0.8f, 1.5f);
+			const float Fx2 = FMath::Cos(Az) < 0.f ? 1.25f : 1.f;
+			D.Pos = FVector(HeapC.X + FMath::Cos(Az) * Rr * Fx2, HeapC.Y + FMath::Sin(Az) * Rr, 6.f);
+			D.Scale = FMath::FRandRange(1.0f, 2.0f);
 			D.MaxLife = 999.f;
 			D.Rot = FRotator(0.f, FMath::FRandRange(0.f, 90.f), 0.f);
 			Fx.Add(D);
@@ -1592,14 +1609,24 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 			if (D.Pos.Z < GroundZ)
 			{
 				D.Pos.Z = GroundZ;
-				if (D.MatId >= 0 && (FMath::Abs(D.Vel.Z) < 260.f || D.Bounces >= 2))
+				// Lodge pieces: at most one small bounce, then rest (fast impacts used to bounce high and settle after 2 s).
+				if (D.MatId >= 0 && (!D.bBarrel ? (D.Bounces >= 1 || FMath::Abs(D.Vel.Z) < 700.f) : (FMath::Abs(D.Vel.Z) < 260.f || D.Bounces >= 2)))
 				{
 					D.bSettled = true;
 					D.Vel = FVector::ZeroVector;
 					// Rubble heap: target rest-height field around the lodge centre, 2-3 m at the centre falling off to the sides.
 					if (!D.bBarrel)
 					{
-						const float Dist = FVector::Dist2D(D.Pos, LodgeCenterU);
+						float Dist = FVector::Dist2D(D.Pos, LodgeCenterU);
+						const float PMax = FMath::Max3((float)D.Scale3.X, (float)D.Scale3.Y, (float)D.Scale3.Z);
+						if (PMax >= 0.7f && Dist > 560.f && !LodgeCenterU.IsNearlyZero())
+						{
+							const FVector2D Off(D.Pos.X - LodgeCenterU.X, D.Pos.Y - LodgeCenterU.Y);
+							const float Target = FMath::FRandRange(200.f, 540.f);
+							D.Pos.X = LodgeCenterU.X + Off.X / Dist * Target;
+							D.Pos.Y = LodgeCenterU.Y + Off.Y / Dist * Target;
+							Dist = Target;
+						}
 						const float T = FMath::Clamp(1.f - Dist / 1150.f, 0.f, 1.f);
 						const float HeapH = 250.f * T * T * (3.f - 2.f * T); // smoothstep, ~2.5 m centre
 						D.Pos.Z = GroundZ + HeapH * FMath::FRandRange(0.55f, 1.0f);
@@ -1611,7 +1638,7 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 				else
 				{
 					D.Bounces++;
-					D.Vel.Z = -D.Vel.Z * 0.28f;
+					D.Vel.Z = -D.Vel.Z * (D.bBarrel ? 0.28f : 0.16f);
 					D.Vel.X *= 0.6f;
 					D.Vel.Y *= 0.6f;
 					D.Spin *= 0.5f;
@@ -1681,7 +1708,7 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 		if (D.Region == 2) D.Vel.Z -= 900.f * RealDt;
 		if (D.Region == 4) { D.Vel.X *= (1.f - 1.2f * RealDt); D.Vel.Y *= (1.f - 1.2f * RealDt); }
 		D.Pos += D.Vel * RealDt;
-		if (D.Region == 4 && D.Pos.Z < 30.f) { D.Pos.Z = 30.f; D.Vel.Z = 0.f; }
+		if (D.Region == 4 && D.Pos.Z < 45.f) { D.Pos.Z = 45.f; D.Vel.Z = 0.f; }
 	}
 	SyncDebrisAndShockwavesISM();
 }
@@ -1792,7 +1819,7 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 			if (D.Region == 0)
 			{
 				if (T > D.MaxLife) continue;
-				Sc *= 1.f + 14.f * T; // grows quickly, gone after 0.08 s
+				Sc *= 1.f + 9.f * T; // grows quickly, gone after 0.08 s
 			}
 			else if (D.Region == 1)
 			{
