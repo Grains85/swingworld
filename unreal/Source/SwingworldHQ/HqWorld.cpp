@@ -9660,6 +9660,7 @@ void AHqWorld::SetFlyoverPerf(bool bOn)
 	if (bOn == bFlyPerfOn) return;
 	if (FParse::Param(FCommandLine::Get(), TEXT("HqFlyPerfOff")) && bOn) return;
 	bFlyPerfOn = bOn;
+	struct FFlyPerfValue { const TCHAR* Name; float Flight; };
 	auto SetCVar = [this](const TCHAR* Name, float Value)
 	{
 		if (GEngine) GEngine->Exec(GetWorld(), *FString::Printf(TEXT("%s %g"), Name, Value));
@@ -9669,14 +9670,47 @@ void AHqWorld::SetFlyoverPerf(bool bOn)
 		if (IConsoleVariable* CVar = IConsoleManager::Get().FindConsoleVariable(Name)) return CVar->GetFloat();
 		return -1.f;
 	};
-	SetCVar(TEXT("r.ScreenPercentage"), bOn ? 85.f : 100.f);
-	SetCVar(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), bOn ? 1.5f : 0.f);
-	SetCVar(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"), bOn ? 1.f : 2.f);
-	SetCVar(TEXT("r.BloomQuality"), bOn ? 1.f : 2.f);
-	SetCVar(TEXT("r.AmbientOcclusionLevels"), bOn ? 0.f : 2.f);
-	SetCVar(TEXT("r.SSR.Quality"), bOn ? 0.f : 3.f);
-	SetCVar(TEXT("r.VolumetricCloud.ViewRaySampleMaxCount"), bOn ? 16.f : 64.f);
-	SetCVar(TEXT("r.VolumetricCloud.ShadowMap"), bOn ? 0.f : 1.f);
+	const FFlyPerfValue Values[] = {
+		{ TEXT("r.ScreenPercentage"), 85.f },
+		{ TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), 1.5f },
+		{ TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"), 1.f },
+		{ TEXT("r.BloomQuality"), 1.f },
+		{ TEXT("r.AmbientOcclusionLevels"), 0.f },
+		{ TEXT("r.SSR.Quality"), 0.f },
+		{ TEXT("r.VolumetricCloud.ViewRaySampleMaxCount"), 16.f },
+		{ TEXT("r.VolumetricCloud.ShadowMap"), 0.f },
+	};
+
+	if (bOn)
+	{
+		FlyCVarSaved.Reset();
+		for (const FFlyPerfValue& V : Values)
+		{
+			if (IConsoleVariable* CVar = IConsoleManager::Get().FindConsoleVariable(V.Name))
+			{
+				FlyCVarSaved.Add(TPair<FString, FString>(FString(V.Name), CVar->GetString()));
+				SetCVar(V.Name, V.Flight);
+			}
+		}
+	}
+	else
+	{
+		bool bMatch = true;
+		FString Before, After;
+		for (const TPair<FString, FString>& Saved : FlyCVarSaved)
+		{
+			if (IConsoleVariable* CVar = IConsoleManager::Get().FindConsoleVariable(*Saved.Key))
+			{
+				if (GEngine) GEngine->Exec(GetWorld(), *FString::Printf(TEXT("%s %s"), *Saved.Key, *Saved.Value));
+				const FString Now = CVar->GetString();
+				Before += FString::Printf(TEXT(" %s=%s"), *Saved.Key, *Saved.Value);
+				After += FString::Printf(TEXT(" %s=%s"), *Saved.Key, *Now);
+				if (!FMath::IsNearlyEqual(FCString::Atof(*Saved.Value), FCString::Atof(*Now), 0.001f)) bMatch = false;
+			}
+		}
+		UE_LOG(LogHq, Display, TEXT("[HQ_FLYPERF] restore match=%d saved:{%s } actual:{%s }"), bMatch ? 1 : 0, *Before, *After);
+		FlyCVarSaved.Reset();
+	}
 	if (bOn)
 	{
 		FlyWpoSaved.Reset();
