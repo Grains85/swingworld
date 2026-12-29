@@ -1142,3 +1142,8 @@ body[data-profile="kids"][data-mode="horse-walk"] .fw-hud .gd-call.show.level {
 
 /* R6b: Boss Battle kids: one SUPERTRÄFF, no HP numbers */
 body.kph-on[data-mode="boss-battle"] :is(.bb-callout, .bb-dmg, .bb-damage, [class*="bb-float"], [class*="damage-num"]) { display: none !important; }
+
+/* R7: sticker/rank banners from the player HUD overlap the shared kids reward: the shared burst is the only celebration */
+body.kph-on[data-profile="kids"][data-mode-kind="minigame"] .sw-banner { display: none !important; }
+/* R7: per-game result callouts duplicate the shared burst */
+body.kph-on[data-profile="kids"][data-mode-kind="minigame"] :is(.mg-call, .dt-callout, .bub-call, .dm-banner, .gd-call.show.grand, .bub-pop) { display: none !important; }
