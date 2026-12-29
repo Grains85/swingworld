@@ -2,8 +2,9 @@ import type { HqFrame, HqMgProp, HqSource } from "./course/hq/hqHole";
 import { buildMiniGameHqHole } from "../shared/hqMiniGame";
 import * as THREE from "three";
 import { BossFraming } from "./bossFraming";
+import { resolveBossSweep } from "./bossHit";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
-import { isKidsMode, onPlayerProfileChange } from "../../core/playerProfile";
+import { getProfileForgiveness, isKidsMode, onPlayerProfileChange } from "../../core/playerProfile";
 import { ballOffsetNdcX } from "../../core/ballOffset";
 import { getLocale, L, onLocaleChange } from "../../i18n/index";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
@@ -232,6 +233,7 @@ type ZoneRuntime = {
   glowDisc: THREE.Mesh;
   badgeSprite: THREE.Sprite;
   worldPos: THREE.Vector3;
+  previousWorldPos: THREE.Vector3;
   baseLocal: THREE.Vector3;
   flashTimer: number;
   isActiveWeakness: boolean;
@@ -437,15 +439,6 @@ function createZoneBadgeTexture(text: string, isActive: boolean): THREE.CanvasTe
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
-}
-
-function segmentToPointDistSq(a: THREE.Vector3, b: THREE.Vector3, p: THREE.Vector3): { distSq: number; closest: THREE.Vector3 } {
-  const ab = b.clone().sub(a);
-  const lenSq = ab.lengthSq();
-  if (lenSq < 1e-8) return { distSq: a.distanceToSquared(p), closest: a.clone() };
-  const t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / lenSq));
-  const closest = a.clone().addScaledVector(ab, t);
-  return { distSq: closest.distanceToSquared(p), closest };
 }
 
 export class BossBattleMode implements GameMode, HqSource {
@@ -949,6 +942,7 @@ export class BossBattleMode implements GameMode, HqSource {
         glowDisc,
         badgeSprite,
         worldPos: g.position.clone(),
+        previousWorldPos: g.position.clone(),
         baseLocal,
         flashTimer: 0,
         isActiveWeakness: idx === this.activeZoneIndex,
@@ -2099,6 +2093,7 @@ export class BossBattleMode implements GameMode, HqSource {
       }
       this.tmpZoneLocal.z += 3.6;
       this.tmpZoneLocal.applyMatrix4(this.bossRoot.matrixWorld);
+      z.previousWorldPos.copy(z.worldPos);
       z.worldPos.copy(this.tmpZoneLocal);
       z.group.position.copy(z.worldPos);
       z.outerRing.rotation.z += safeDt * (z.isActiveWeakness ? 2.1 : 0.8) * phaseSpeed * (isTelegraphing ? 1.8 : 1.0);
@@ -2142,37 +2137,77 @@ export class BossBattleMode implements GameMode, HqSource {
         this.activeTracer.updatePoints(this.activeTracerPts, 0.095, 0.28);
       }
 
-      // Check collision against weak-spot zones (active weakness prioritized!)
+      // Give priority to displayed target zones along the swept flight between frames.
       let hitResolved = false;
-      const orderedZones = [...this.zones].sort((a, b) => Number(b.isActiveWeakness) - Number(a.isActiveWeakness));
-      for (const z of orderedZones) {
-        const staggerBonusR = isStaggered && z.isActiveWeakness ? 1.22 : 1.0;
-        const hitR = (kids ? z.def.radiusKids * 1.56 + 0.9 : z.def.radiusAdult + 0.75) * staggerBonusR;
-        const { distSq, closest } = segmentToPointDistSq(this.prevBallPos, currPos, z.worldPos);
-        if (distSq <= hitR * hitR) {
-          this.resolveImpact(z.isActiveWeakness ? "crit" : "zone", closest, z);
-          hitResolved = true;
-          break;
+      const bodyX = this.bossRoot.position.x;
+      const bodyZ = this.bossRoot.position.z;
+      const bodyR = kids ? def.bodyRadius * 1.58 + 3.8 : def.bodyRadius + 1.4;
+      const maxY = Math.max(0, this.bossRoot.position.y) + def.bodyMaxY + 4;
+      const crossedBossPlane = this.prevBallPos.z >= bodyZ - bodyR * 0.65 && currPos.z <= bodyZ + bodyR * 0.65;
+      const legacyBodyContact =
+        crossedBossPlane && Math.abs(currPos.x - bodyX) <= bodyR && currPos.y >= 0 && currPos.y <= maxY;
+      const hitZones = this.zones
+        .filter((z) => z.group.visible)
+        .map((z) => ({
+          zone: z,
+          center: z.worldPos,
+          previousCenter: z.previousWorldPos,
+          visibleRadius: (z.outerRing.geometry as THREE.RingGeometry).parameters.outerRadius * z.outerRing.scale.x,
+          active: z.isActiveWeakness,
+        }));
+      const hit = resolveBossSweep(
+        this.prevBallPos,
+        currPos,
+        hitZones,
+        { x: bodyX, z: bodyZ, radius: bodyR, maxY },
+        getProfileForgiveness().hitRadiusScale,
+        (backZ) => {
+          // Predict on a copy: the actual ball flight is not changed by hit resolution.
+          const ball = this.ballState!;
+          const ghost: BallState = {
+            pos: { ...ball.pos },
+            vel: { ...ball.vel },
+            spin: { ...ball.spin },
+            airborne: ball.airborne,
+          };
+          const roll = this.roll
+            ? (Object.assign(Object.create(Object.getPrototypeOf(this.roll)), this.roll) as RollToRest)
+            : null;
+          const path: THREE.Vector3[] = [currPos.clone()];
+          const step = 1 / 60;
+          for (let i = 0; i < 90 && ghost.pos.z > backZ; i++) {
+            const next = stepBall(ghost, step, 0.03);
+            roll?.follow(ghost, next, step);
+            if (kids && this.magnetTargetZone) {
+              const tz = this.magnetTargetZone.worldPos;
+              const toX = tz.x - ghost.pos.x;
+              const toY = tz.y - ghost.pos.y;
+              const toZ = tz.z - ghost.pos.z;
+              const dist = Math.hypot(toX, toY, toZ);
+              if (dist > 0.5) {
+                const spd = Math.max(40, Math.hypot(ghost.vel.x, ghost.vel.y, ghost.vel.z));
+                const blend = Math.min(1, step * (dist < 45 ? 7.8 : 3.6));
+                ghost.vel.x += ((toX / dist) * spd - ghost.vel.x) * blend;
+                ghost.vel.y += ((toY / dist) * spd - ghost.vel.y) * blend;
+                ghost.vel.z += ((toZ / dist) * spd - ghost.vel.z) * blend;
+                ghost.airborne = true;
+              }
+            }
+            path.push(new THREE.Vector3(ghost.pos.x, ghost.pos.y, ghost.pos.z));
+            if (next.stopped || (ghost.pos.z >= path[path.length - 2]!.z && !this.magnetTargetZone)) break;
+          }
+          return path;
+        },
+        legacyBodyContact,
+      );
+      if (hit) {
+        const point = new THREE.Vector3(hit.point.x, hit.point.y, hit.point.z);
+        if (hit.kind === "zone") {
+          this.resolveImpact(hit.zone.isActiveWeakness ? "crit" : "zone", point, hit.zone);
+        } else {
+          this.resolveImpact("body", point);
         }
-      }
-
-      // Check collision against full-height moving/lunging boss body
-      if (!hitResolved) {
-        const bodyX = this.bossRoot.position.x;
-        const bodyYBase = Math.max(0, this.bossRoot.position.y);
-        const bodyZ = this.bossRoot.position.z;
-        const bodyR = kids ? def.bodyRadius * 1.58 + 3.8 : def.bodyRadius + 1.4;
-        const crossedBossPlane = this.prevBallPos.z >= bodyZ - bodyR * 0.65 && currPos.z <= bodyZ + bodyR * 0.65;
-        const dx = currPos.x - bodyX;
-        const dz = currPos.z - bodyZ;
-        const maxY = bodyYBase + def.bodyMaxY + 4;
-        if (
-          (crossedBossPlane && Math.abs(dx) <= bodyR && currPos.y >= 0 && currPos.y <= maxY) ||
-          (dx * dx + dz * dz <= bodyR * bodyR && currPos.y >= 0 && currPos.y <= maxY)
-        ) {
-          this.resolveImpact("body", currPos.clone());
-          hitResolved = true;
-        }
+        hitResolved = true;
       }
 
       // Miss condition: flew past boss or stopped on ground
