@@ -13,16 +13,7 @@ import { buildGiantGardenFeature, buildGiantGardenFlora, buildGiantGardenLife, i
 /** Props a course falls back on when a hole has none of its own (same kinds its sister course uses, never another theme's props). */
 const FALLBACK_CAST: Partial<Record<CourseThemeId, CourseFeatureSpec[]>> = {
   // Autumn Ridge is a parkland course: no horse props (jumps, horses, golden apples) borrowed from Horse Golf.
-  "cliff-coast": [
-    { kind: "treasure", x: 0, z: 0, radius: 2.2 },
-    { kind: "barrel", x: 0, z: 0, radius: 2.2 },
-    { kind: "treasure", x: 0, z: 0, radius: 2.2 },
-  ],
-  "old-heath": [
-    { kind: "mushroom", x: 0, z: 0, radius: 2.5, color: "#ef4444" },
-    { kind: "treasure", x: 0, z: 0, radius: 2.2 },
-    { kind: "rainbow", x: 0, z: 0, radius: 4 },
-  ],
+  // Cliff Coast and Old Heath are realistic courses: no pirate or magic props borrowed from other themes.
   "block-kingdom": [
     { kind: "voxel-mob", x: 0, z: 0, radius: 2.2, color: "#4ade80" },
     { kind: "slime-pad", x: 0, z: 0, radius: 2.5 },
