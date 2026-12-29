@@ -33,6 +33,23 @@ struct FHqCollapseCube
 	float RestTime = 0.f;
 	FVector RestPos = FVector::ZeroVector;
 	FRotator RestRot = FRotator::ZeroRotator;
+	// l01p roof slabs: rigid group until it hits the rubble, then the cube splits off and falls on its own.
+	int32 Slab = -1;
+	FVector Local = FVector::ZeroVector;   // offset from slab pivot at start (game m)
+	FVector SplitPos = FVector::ZeroVector;
+	FVector SplitVel = FVector::ZeroVector;
+	float SplitTime = -1.f;
+};
+
+struct FHqRoofSlab
+{
+	FVector Pivot = FVector::ZeroVector;
+	FVector Vel = FVector::ZeroVector;
+	float Release = 0.f;
+	float AngVel = 60.f;   // deg/s, pitch about game X
+	float SplitTime = -1.f;
+	int32 Group = 0;
+	TArray<int32> Members;
 };
 
 /**
@@ -56,6 +73,9 @@ public:
 	double VolumeAfter = 0.0;
 	float Cell = 0.9f;
 	float PeakHeight = 0.f;
+	TArray<FHqRoofSlab> Slabs;
+	void SlabPose(const FHqRoofSlab& S, float T, FVector& OutPivot, float& OutAng) const;
+	static FVector RotX(const FVector& V, float Deg);
 
 private:
 	bool bBuilt = false;

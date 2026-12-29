@@ -4,6 +4,7 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 	float PlinthTop, const FBox& PlinthFootprint, float GroundY, int32 Seed)
 {
 	Cubes.Reset();
+	Slabs.Reset();
 	bBuilt = true;
 	VolumeBefore = 0.0;
 	VolumeAfter = 0.0;
@@ -151,6 +152,65 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 		for (const FHqCollapseCube& C : Cubes) if (!C.bKeep) MaxRel = FMath::Max(MaxRel, C.Release);
 		if (MaxRel > 1.3f) for (FHqCollapseCube& C : Cubes) if (!C.bKeep) C.Release *= 1.3f / MaxRel;
 	}
+	if (Keep.Num() > 0) {
+	// l01p roof slabs (L01 cabin): connected groups stay rigid until they hit the rubble, then split.
+	// porch 0.35 s, front gable 0.6 s, main roof halves 0.8 / 1.2 s, tower roof last at 1.4 s.
+	{
+		TArray<int32> GroupOf; GroupOf.Init(-1, Cubes.Num());
+		for (int32 I = 0; I < Cubes.Num(); I++)
+		{
+			const FHqCollapseCube& C = Cubes[I];
+			if (C.bKeep || C.bBurst) continue;
+			const float X = C.Start.X, Y = C.Start.Y, Z = C.Start.Z;
+			int32 G = -1;
+			if (X < -9.8f && X > -16.5f && Y > 15.0f && Z < -57.0f) G = 4;                                   // tower roof
+			else if (Z > -54.3f && Y > 3.4f && Y < 7.4f) G = 0;                                              // porch roof
+			else if (Y > 9.6f && Z > -57.3f && FMath::Abs(X) < 6.6f) G = 1;                                  // front gable
+			else if (Y > 9.6f && Z <= -57.3f && Z > -66.6f && X > -9.8f && (C.Mat == 71 || C.Mat == 72 || C.Mat == 69)) G = (X < 0.f) ? 2 : 3; // main roof halves
+			GroupOf[I] = G;
+		}
+		const float Rel[5] = { 0.35f, 0.6f, 0.8f, 1.2f, 1.4f };
+		int32 Count[5] = { 0, 0, 0, 0, 0 };
+		for (int32 G = 0; G < 5; G++)
+		{
+			// split the group into connected slabs ~4 m wide along X (porch/gable/main) 
+			TArray<int32> Mem;
+			for (int32 I = 0; I < Cubes.Num(); I++) if (GroupOf[I] == G) Mem.Add(I);
+			if (Mem.Num() == 0) continue;
+			float MinX = 1e9f, MaxX = -1e9f;
+			for (int32 I : Mem) { MinX = FMath::Min(MinX, Cubes[I].Start.X); MaxX = FMath::Max(MaxX, Cubes[I].Start.X); }
+			const int32 NS = FMath::Max(1, FMath::RoundToInt((MaxX - MinX) / 4.0f));
+			for (int32 K = 0; K < NS; K++)
+			{
+				FHqRoofSlab S;
+				S.Group = G;
+				S.Release = Rel[G] + 0.03f * K;
+				S.AngVel = Rng.FRandRange(45.f, 110.f) * ((K % 2) ? -1.f : 1.f) * 0.6f;
+				FVector Sum = FVector::ZeroVector;
+				for (int32 I : Mem)
+				{
+					const int32 B = FMath::Clamp(FMath::FloorToInt((Cubes[I].Start.X - MinX) / FMath::Max(0.01f, MaxX - MinX) * NS), 0, NS - 1);
+					if (B != K) continue;
+					S.Members.Add(I);
+					Sum += Cubes[I].Start;
+				}
+				if (S.Members.Num() == 0) continue;
+				S.Pivot = Sum / S.Members.Num();
+				S.Vel = FVector(Rng.FRandRange(-0.4f, 0.4f), Rng.FRandRange(-0.2f, 0.4f), Rng.FRandRange(0.2f, 0.8f));
+				const int32 SI = Slabs.Add(S);
+				for (int32 I : S.Members)
+				{
+					Cubes[I].Slab = SI;
+					Cubes[I].Local = Cubes[I].Start - S.Pivot;
+					Cubes[I].Release = S.Release;
+				}
+				Count[G]++;
+			}
+		}
+		UE_LOG(LogTemp, Display, TEXT("VOXEL_SLABS: porch=%d gable=%d mainL=%d mainR=%d tower=%d"), Count[0], Count[1], Count[2], Count[3], Count[4]);
+	}
+
+	}
 	// Height grid, 1 m cells.
 	const float GX0 = -40.f, GZ0 = -90.f;
 	const int32 GW = 80, GH = 70;
@@ -220,13 +280,45 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 	for (int32 Step = 0; Step < 120 * 12 && Resting < Moving.Num(); Step++)
 	{
 		const float T = Step * Dt;
+		// rigid slabs: move as one until the lowest cube reaches the rubble surface, then split
+		for (FHqRoofSlab& S : Slabs)
+		{
+			if (S.SplitTime >= 0.f || T < S.Release) continue;
+			FVector Piv; float Ang;
+			SlabPose(S, T, Piv, Ang);
+			bool bHit = false;
+			for (int32 I : S.Members)
+			{
+				const FHqCollapseCube& C = Cubes[I];
+				const FVector P = Piv + RotX(C.Local, Ang);
+				int32 IX, IZ; CellIdx(P.X, P.Z, IX, IZ);
+				if (P.Y - C.Size.Y * 0.5f <= Grid[IX * GH + IZ] + 0.05f) { bHit = true; break; }
+			}
+			if (!bHit && T < S.Release + 3.f) continue;
+			S.SplitTime = T;
+			const float Age = T - S.Release;
+			const FVector PivVel = S.Vel - FVector(0, G * Age, 0);
+			for (int32 I : S.Members)
+			{
+				FHqCollapseCube& C = Cubes[I];
+				C.SplitTime = T;
+				C.SplitPos = Piv + RotX(C.Local, Ang);
+				const FVector Rr = RotX(C.Local, Ang);
+				// tangential velocity from rotation about X: omega x r
+				const float W = FMath::DegreesToRadians(S.AngVel);
+				const FVector Tan(0.f, -W * Rr.Z, W * Rr.Y);
+				C.SplitVel = PivVel + Tan;
+				State[I] = 1;
+			}
+		}
 		for (int32 I : Moving)
 		{
 			if (State[I] == 2) continue;
 			FHqCollapseCube& C = Cubes[I];
+			if (C.Slab >= 0 && C.SplitTime < 0.f) continue;
 			if (T < C.Release) continue;
 			State[I] = 1;
-			const FVector P = PosAt(C, T - C.Release);
+			const FVector P = (C.Slab >= 0) ? C.SplitPos + C.SplitVel * (T - C.SplitTime) - FVector(0, 0.5f * G * (T - C.SplitTime) * (T - C.SplitTime), 0) : PosAt(C, T - C.Release);
 			const float Bottom = P.Y - C.Size.Y * 0.5f;
 			int32 IX, IZ; CellIdx(P.X, P.Z, IX, IZ);
 			if (Blocked[IX * GH + IZ])
@@ -291,8 +383,50 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 
 }
 
+FVector FHqVoxelCollapse::RotX(const FVector& V, float Deg)
+{
+	const float A = FMath::DegreesToRadians(Deg);
+	const float Cs = FMath::Cos(A), Sn = FMath::Sin(A);
+	return FVector(V.X, V.Y * Cs - V.Z * Sn, V.Y * Sn + V.Z * Cs);
+}
+
+void FHqVoxelCollapse::SlabPose(const FHqRoofSlab& S, float T, FVector& OutPivot, float& OutAng) const
+{
+	const float Age = FMath::Max(0.f, T - S.Release);
+	OutPivot = S.Pivot + S.Vel * Age - FVector(0, 0.5f * 18.f * Age * Age, 0);
+	OutAng = S.AngVel * Age;
+}
+
 void FHqVoxelCollapse::Evaluate(const FHqCollapseCube& C, float T, FVector& OutPos, FRotator& OutRot) const
 {
+	if (C.Slab >= 0 && !C.bKeep && Slabs.IsValidIndex(C.Slab))
+	{
+		const FHqRoofSlab& S = Slabs[C.Slab];
+		if (T < S.Release) { OutPos = C.Start; OutRot = FRotator::ZeroRotator; return; }
+		if (C.SplitTime < 0.f || T < C.SplitTime)
+		{
+			FVector Piv; float Ang;
+			SlabPose(S, T, Piv, Ang);
+			OutPos = Piv + RotX(C.Local, Ang);
+			OutRot = FRotator(Ang, 0.f, 0.f); // game pitch about X -> mapped by caller as Pitch
+			return;
+		}
+		if (T >= C.RestTime) { OutPos = C.RestPos; OutRot = C.RestRot; return; }
+		if (T < C.LandTime || C.RestTime <= C.LandTime)
+		{
+			const float Age = T - C.SplitTime;
+			OutPos = C.SplitPos + C.SplitVel * Age - FVector(0, 0.5f * 18.f * Age * Age, 0);
+			FVector Piv; float Ang;
+			SlabPose(S, C.SplitTime, Piv, Ang);
+			OutRot = FRotator(Ang + C.Spin.X * Age * 0.5f, C.Spin.Y * Age * 0.5f, C.Spin.Z * Age * 0.5f);
+			return;
+		}
+		const float A = FMath::Clamp((T - C.LandTime) / FMath::Max(0.01f, C.RestTime - C.LandTime), 0.f, 1.f);
+		OutPos = FMath::Lerp(C.LandPos, C.RestPos, A);
+		OutPos.Y += FMath::Sin(A * PI) * 0.25f;
+		OutRot = C.RestRot;
+		return;
+	}
 	if (C.bKeep || T < C.Release) { OutPos = C.Start; OutRot = FRotator::ZeroRotator; return; }
 	if (T >= C.RestTime) { OutPos = C.RestPos; OutRot = C.RestRot; return; }
 	if (T < C.LandTime || C.RestTime <= C.LandTime)
