@@ -1,4 +1,5 @@
 import { courseBridgeSpan } from "../courseBridge";
+import { sculptEnabledForTheme } from "./groundSculpt";
 import { DataUtils } from "three";
 import type { CourseField } from "../courseTerrain";
 import type { GroundMetrics, RealisticGroundData } from "../realistic/groundData";
@@ -534,6 +535,8 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     ...(bridgeSpan ? { bridge: bridgeSpan } : {}),
     ...(strategicTrees.length ? { strategicTrees } : {}),
     plants: HQ_PLANTS,
+    // Heights (and plant/tee/pin y) already include the Unreal terrain sculpt; Unreal must not sculpt again.
+    ...(sculptEnabledForTheme(theme) && !o.block ? { heightsSculpted: true } : {}),
     plantFloats: HQ_PLANT_FLOATS,
     blobs,
   };

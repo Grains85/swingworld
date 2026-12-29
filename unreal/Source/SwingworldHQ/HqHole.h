@@ -50,6 +50,8 @@ struct FHqHole
 	int32 Par = 4;
 	bool bAutumn = false;
 	bool bBlock = false;
+	/** Packet heights already include the terrain sculpt (TS groundSculpt.ts); do not sculpt again. */
+	bool bHeightsSculpted = false;
 	bool bCartoon = false;
 	FHqArch Arch;
 	FVector3f Sun = FVector3f(0.4f, 0.6f, 0.4f);

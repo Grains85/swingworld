@@ -59,6 +59,8 @@ bool FHqHole::Read(const TArray<uint8>& Bytes, FString& Error)
 	bAutumn = O->GetBoolField(TEXT("autumn"));
 	bBlock = false;
 	O->TryGetBoolField(TEXT("block"), bBlock);
+	bHeightsSculpted = false;
+	O->TryGetBoolField(TEXT("heightsSculpted"), bHeightsSculpted);
 	if (Key.Contains(TEXT("/block/"))) bBlock = true;
 	bCartoon = false;
 	O->TryGetBoolField(TEXT("cartoon"), bCartoon);

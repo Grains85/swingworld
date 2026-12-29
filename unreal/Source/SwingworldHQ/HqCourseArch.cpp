@@ -1372,7 +1372,7 @@ namespace HqCourseArch
 
 	float SculptGroundHeight(const FHqHole& Hole, float X, float Z, float RawY)
 	{
-		if (!IsEnabledFor(Hole)) return RawY;
+		if (!IsEnabledFor(Hole) || Hole.bHeightsSculpted) return RawY;
 		FHqHole::FSurfaceSample S;
 		if (!Hole.SampleSurface(X, Z, S)) return RawY;
 
@@ -1460,7 +1460,7 @@ namespace HqCourseArch
 			CJ = FMath::Clamp(CJ, 0, Hole.Nz - 1);
 			const float RawY = Hole.Heights[CJ * Hole.Nx + CI];
 			float Y = bArch ? SculptGroundHeight(Hole, Hole.MinX + CI * StepX, Hole.MinZ + CJ * StepZ, RawY) : RawY;
-			if (Hole.SurfaceRes > 0 && Hole.SurfaceA.Num() >= Hole.SurfaceRes * Hole.SurfaceRes * 4 && !Hole.bBlock)
+			if (Hole.SurfaceRes > 0 && Hole.SurfaceA.Num() >= Hole.SurfaceRes * Hole.SurfaceRes * 4 && !Hole.bBlock && !Hole.bHeightsSculpted)
 			{
 				const float U = (float)CI / FMath::Max(1, Hole.Nx - 1);
 				const float V = (float)CJ / FMath::Max(1, Hole.Nz - 1);

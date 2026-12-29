@@ -36,6 +36,7 @@ import {
 } from "./courseTypes";
 import type { VisualStyle } from "./golfLaunchOptions";
 import { BLOCK_CELL, BlockField, BlockType, isBlockTheme, type BlockClosest } from "./blockField";
+import { sculptEnabledForTheme, sculptOffset } from "./hq/groundSculpt";
 import { placeSetPieces, teeRiseOf, type SetPieceLayout } from "./holeSetPieces";
 import { courseTeeShares, placeForwardTees, TEE_BENCH_FLAT, TEE_BOX_HALF_LENGTH, TEE_BOX_HALF_WIDTH, type ForwardTee } from "./courseTees";
 import { buildBlockWorld, type BuiltBlockWorld } from "./blockWorld";
@@ -750,8 +751,13 @@ export class CourseField {
       }
     }
 
+    if (sculptEnabledForTheme(this.theme)) {
+      h += sculptOffset(this.theme, this.hole.holeNumber, x, z, this.surfaceMetrics(x, z, this.sculptMetrics, true));
+    }
     return h;
   }
+
+  private sculptMetrics: GroundMetrics = { fairwaySd: 0, greenNorm: 9, bunkerNorm: 9, teeSd: 9, waterNorm: 9 };
 
   private bunkerLevels: number[] | null = null;
 
