@@ -100,6 +100,7 @@ const stats = {
 const worst = {};
 const note = (k, v, where) => { if (!worst[k] || v > worst[k].v) worst[k] = { v, where }; };
 const fails = [];
+const viewAffected = new Set();
 
 function sampleRun(st, untilDone = true) {
   const poses = [FP.flyoverPose(st)];
@@ -301,6 +302,50 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
       }
     }
   }
+  // VIEW test: during the leg no single tree or prop may cover more than 25 % of the picture for
+  // more than 0.5 s. Vegetation within 14 m of the camera is hidden while the flyover runs, so it
+  // does not count; the raw (unhidden) result is recorded to report which holes were affected.
+  if (!opts.skip) {
+    const end = Math.min(poses.length - 1, opts.holdFrom ?? poses.length - 1);
+    const runHidden = new Map(), runRaw = new Map(), curHidden = new Map(), curRaw = new Map(), lastHidden = new Map(), lastRaw = new Map();
+    const bump = (cur, last, run, oi, i) => { const c = last.get(oi) === i - 1 ? (cur.get(oi) ?? 0) + 1 : 1; cur.set(oi, c); last.set(oi, i); run.set(oi, Math.max(run.get(oi) ?? 0, c)); };
+    for (let i = 0; i <= end; i++) {
+      const p = poses[i];
+      if (fades[i] >= 0.5) continue;
+      const f = dir(p);
+      const r = norm(cross(f, [0, 1, 0]));
+      const uu = cross(r, f);
+      const tv = Math.tan((p.fov * Math.PI) / 360);
+      obs.forEach((o, oi) => {
+        const c = [o.x, o.y + o.h * 0.55, o.z];
+        const v = sub(c, P(p));
+        const z = dot(v, f);
+        if (z <= 1) return;
+        const hw = o.r / (z * tv * (16 / 9));
+        const hh = (o.h * 0.5) / (z * tv);
+        const cx = dot(v, r) / (z * tv * (16 / 9));
+        const cy = dot(v, uu) / (z * tv);
+        const x0 = Math.max(-1, cx - hw), x1 = Math.min(1, cx + hw);
+        const y0 = Math.max(-1, cy - hh), y1 = Math.min(1, cy + hh);
+        if (x1 <= x0 || y1 <= y0) return;
+        const frac = ((x1 - x0) * (y1 - y0)) / 4;
+        if (frac <= 0.25) return;
+        bump(curRaw, lastRaw, runRaw, oi, i);
+        const dy = p.py < o.y ? o.y - p.py : p.py > o.y + o.h ? p.py - (o.y + o.h) : 0;
+        const sr = Math.hypot(o.r, o.h * 0.5);
+        const near = Math.hypot(o.x - p.px, o.z - p.pz, p.py - (o.y + o.h * 0.5)) - sr < 14;
+        if (!near) bump(curHidden, lastHidden, runHidden, oi, i);
+      });
+    }
+    const longest = (m) => Math.max(0, ...m.values());
+    const rawN = longest(runRaw), hidN = longest(runHidden);
+    if (rawN > 30) viewAffected.add(where.replace(/ \w+$/, ""));
+    stats.viewRawRuns = (stats.viewRawRuns ?? 0) + (rawN > 30 ? 1 : 0);
+    if (hidN > 30) {
+      stats.viewHits = (stats.viewHits ?? 0) + 1;
+      fails.push(where + ": a tree or prop covers more than 25 % of the picture for " + (hidN / 60).toFixed(2) + " s");
+    }
+  }
   // Vertical smoothness over the flight leg: vertical acceleration limit, and at most two
   // sign changes of the (smoothed) vertical acceleration, so the height is one climb and one glide.
   if (!opts.skip) {
@@ -433,6 +478,7 @@ if (stats.markerFrames === 0) fails.push("flag marker: no frames checked");
 console.log(JSON.stringify(stats, null, 1));
 console.log("worst", JSON.stringify(worst, null, 1));
 console.log("fails", fails.length);
+console.log("view: holes affected before hiding", viewAffected.size, [...viewAffected].join(", "));
 console.log("waiting on swi-163 (start crown):", waiting.size);
 for (const [k, v] of waiting) console.log("   ", k + ": " + v);
 const kinds = {};

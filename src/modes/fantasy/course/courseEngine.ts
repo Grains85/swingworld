@@ -1,5 +1,6 @@
 import { describeLandform } from "./courseLandform";
 import { pinMarkerVisible } from "./pinMarker";
+import { FlyoverNearHide } from "./flyoverNearHide";
 import { buildFlyover, startFlyoverState, skipFlyover, advanceFlyover, flyoverPose, flyoverFade, type FlyoverState } from "./flyoverPath";
 import { smartAimHeading } from "./smartAim";
 import { contactTurf, spinFromLaunch, stepVelocity, touchesGround } from "../../../physics/flight";
@@ -174,6 +175,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
   /** Running hole flyover (key O): seconds elapsed, length, and how long the last frame has been held. */
   private flyover: FlyoverState | null = null;
   private flyoverReturn: { pos: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
+  /** Vegetation close to the flyover camera, hidden while it runs and put back afterwards. */
+  private flyoverHide = new FlyoverNearHide();
   private fadeRelease = 0;
   private fadeShown = 0;
 
@@ -3686,6 +3689,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     if (!this.flyover) return;
     this.fadeRelease = snap ? flyoverFade(this.flyover) : 0;
     this.flyover = null;
+    this.flyoverHide.restore();
     this.hud.setFlyoverActive(false);
     if (!snap && this.flyoverReturn) {
       this.camera.position.copy(this.flyoverReturn.pos);
@@ -3728,6 +3732,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       this.camera.updateProjectionMatrix();
     }
     if (fo.done) this.stopFlyover(false);
+    else if (this.flyover) this.flyoverHide.update(this.builtFoliage?.group ?? null, this.camera.position);
     this.updatePinBeaconOverlay();
   }
 
