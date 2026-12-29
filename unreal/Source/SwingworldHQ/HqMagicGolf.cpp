@@ -680,12 +680,13 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		UStaticMesh* PoppyM     = FindFirstMeshInFolder(TEXT("/Game/Fab/Flowers/Field_Poppy"), TEXT("VarC"));
 		UStaticMesh* PhloxM     = FindFirstMeshInFolder(TEXT("/Game/Fab/Flowers/Phlox_Candystrip"));
 		FRandomStream FR(Hole.Number * 419 + 7);
-		for (int32 Fi = 0; Fi < 30; Fi++)
+		for (int32 Fi = 0; Fi < 16; Fi++)
 		{
-			const float Side = (Fi % 2 == 0) ? 1.f : -1.f;
-			const float Along = (Fi < 18) ? FR.FRandRange(4.8f, 22.f) : FR.FRandRange(30.f, 72.f);
-			const float Lat = Side * ((Fi < 18) ? FR.FRandRange(5.6f, 11.5f) : FR.FRandRange(15.f, 25.f));
-			const FVector FP = At(Along, Lat, -0.05f);
+			// Pass 6: Asymmetric organic botanical drifts with generous negative space (no repetitive purple blob rows!)
+			const float Side = (Fi % 3 == 0) ? -1.f : 1.f;
+			const float Along = (Fi < 8) ? FR.FRandRange(8.5f, 26.f) : FR.FRandRange(34.f, 78.f);
+			const float Lat = Side * ((Fi < 8) ? FR.FRandRange(9.5f, 16.5f) : FR.FRandRange(18.f, 30.f));
+			const FVector FP = At(Along, Lat, -0.08f);
 			if (bBlock)
 			{
 				const FLinearColor FCol = (Fi % 3 == 0) ? FLinearColor(0.68f, 0.28f, 0.88f)
@@ -696,7 +697,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			else
 			{
 				UStaticMesh* Pick = (Fi % 3 == 0) ? HydrangeaM : ((Fi % 3 == 1) ? PhloxM : PoppyM);
-				if (Pick) SpawnMeshFit(Owner, HoleParts, Pick, FP, FRotator(0.f, FR.FRandRange(0.f, 360.f), 0.f), FR.FRandRange(0.90f, 1.55f), 0.08f, false);
+				if (Pick) SpawnMeshFit(Owner, HoleParts, Pick, FP, FRotator(0.f, FR.FRandRange(0.f, 360.f), 0.f), FR.FRandRange(0.48f, 0.86f), 0.08f, false);
 			}
 		}
 	}

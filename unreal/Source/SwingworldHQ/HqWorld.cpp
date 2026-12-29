@@ -1,6 +1,7 @@
 #include "HqWorld.h"
 #include "HqMiniGames.h"
 #include "HqTeeSign.h"
+#include "HqCourseArch.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 
 #include "Camera/CameraActor.h"
@@ -1029,7 +1030,7 @@ void AHqWorld::BuildHole()
 		// Bright midday sun (high 54-58 deg elevation) by default on EVERY course — zero dark full-shadow tee boxes or fairways on projector!
 		const float CrossSide = (Hole.Number % 2 == 0) ? -0.58f : 0.58f;
 		const float Az = Hole.TeeHeading + CrossSide;
-		const float BaseMiddayDeg = bPirate ? 58.0f : (bDino ? 56.0f : (bMagic ? 55.0f : (bHeath ? 55.0f : (bCoastal ? 54.0f : 55.0f))));
+		const float BaseMiddayDeg = bPirate ? 56.0f : (bDino ? 54.0f : (bMagic ? 58.0f : (bHeath ? 48.0f : (bCoastal ? 47.0f : 50.0f))));
 		const float ElevDeg = bAfternoon ? 45.0f : (bSoftDay ? 52.0f : BaseMiddayDeg);
 		const float ElevRad = FMath::DegreesToRadians(ElevDeg);
 		const float CosE = FMath::Cos(ElevRad);
@@ -1038,9 +1039,9 @@ void AHqWorld::BuildHole()
 	}
 	if (bMagic && !bBlockCourse)
 	{
-		// Warm magical sunlit golden-afternoon angle (45 deg elevation: luminous volumetric god-rays, ZERO dark tee shadows!)
-		const float ElevRadMG = FMath::DegreesToRadians(Hole.bAutumn ? 58.0f : 64.0f);
-		const float AzMG = Hole.TeeHeading + 1.35f;
+		// Pass 6 R2: Sun from behind-and-lateral (26 deg off corridor, 58 deg elev) so Magic Golf H1/H4/H7 tees are 100% sunlit!
+		const float ElevRadMG = FMath::DegreesToRadians(58.0f);
+		const float AzMG = Hole.TeeHeading + 0.45f;
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzMG) * FMath::Cos(ElevRadMG), FMath::Sin(ElevRadMG), -FMath::Cos(AzMG) * FMath::Cos(ElevRadMG))).GetSafeNormal();
 	}
 	if (bBlockKingdom && !Hole.bAutumn)
@@ -1058,6 +1059,8 @@ void AHqWorld::BuildHole()
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzA) * FMath::Cos(ElevRadA), FMath::Sin(ElevRadA), -FMath::Cos(AzA) * FMath::Cos(ElevRadA))).GetSafeNormal();
 	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
+	// Pass 6: Keep Hole.Sun synced with actual midday SunDirUnreal so tee-box sun-ray shadow exclusions match real sun!
+	Hole.Sun = FVector3f((float)SunDirUnreal.Y, (float)SunDirUnreal.Z, (float)(-SunDirUnreal.X));
 	const bool bAutumnRidge = (Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("parkland"));
 	const bool bCliffCoast = (Hole.Course == TEXT("cliff-coast"));
 	if (CloudComp)
@@ -1838,9 +1841,14 @@ void AHqWorld::BuildGround()
 
 	const float StepX = Hole.Width / (Hole.Nx - 1);
 	const float StepZ = Hole.Depth / (Hole.Nz - 1);
-	auto Height = [this](int32 I, int32 J)
+	const bool bArchSculpt = HqCourseArch::IsEnabledFor(Hole);
+	auto Height = [this, StepX, StepZ, bArchSculpt](int32 I, int32 J)
 	{
-		return Hole.Heights[FMath::Clamp(J, 0, Hole.Nz - 1) * Hole.Nx + FMath::Clamp(I, 0, Hole.Nx - 1)];
+		const int32 CI = FMath::Clamp(I, 0, Hole.Nx - 1);
+		const int32 CJ = FMath::Clamp(J, 0, Hole.Nz - 1);
+		const float RawY = Hole.Heights[CJ * Hole.Nx + CI];
+		if (!bArchSculpt) return RawY;
+		return HqCourseArch::SculptGroundHeight(Hole, Hole.MinX + CI * StepX, Hole.MinZ + CJ * StepZ, RawY);
 	};
 	const TArray<FVector2D> None;
 	const TArray<FLinearColor> NoColour;
@@ -1899,7 +1907,9 @@ void AHqWorld::BuildGround()
 		for (int32 K = 0; K < Round * Hole.ApronRings; K++)
 		{
 			const float* A = Hole.Apron.GetData() + K * 3;
-			P.Add(Hq::ToUnreal(A[0], A[1], A[2]));
+			const int32 RingIdx = (Round > 0) ? (K / Round) : 0;
+			const float AY = bArchSculpt ? HqCourseArch::SculptApronHeight(Hole, A[0], A[2], A[1], RingIdx) : A[1];
+			P.Add(Hq::ToUnreal(A[0], AY, A[2]));
 			N.Add(FVector::ZeroVector);
 			Uv.Add(bBlockGround ? FVector2D(A[0] / 32.0, A[2] / 32.0) : FVector2D(A[0], A[2]));
 			Map.Add(FVector2D(-1, -1));
@@ -2480,6 +2490,23 @@ namespace
 void AHqWorld::BuildPlants()
 {
 	Hole.LandmarkExclusions.Reset();
+	// Pass 6: Register tee-box & active midday sun-ray shadow guard BEFORE dedicated course builders too!
+	{
+		Hole.AddLandmarkExclusion(Hole.Tee.X, Hole.Tee.Z, 21.0f);
+		const FVector2D SunXZ(Hole.Sun.X, Hole.Sun.Z);
+		const float SunLen = SunXZ.Size();
+		if (SunLen > 0.05f)
+		{
+			const FVector2D ToSun = SunXZ / SunLen;
+			Hole.AddLandmarkExclusion(Hole.Tee.X + ToSun.X * 14.f, Hole.Tee.Z + ToSun.Y * 14.f, 17.f);
+			Hole.AddLandmarkExclusion(Hole.Tee.X + ToSun.X * 27.f, Hole.Tee.Z + ToSun.Y * 27.f, 16.f);
+			Hole.AddLandmarkExclusion(Hole.Tee.X + ToSun.X * 40.f, Hole.Tee.Z + ToSun.Y * 40.f, 15.f);
+			Hole.AddLandmarkExclusion(Hole.Tee.X + ToSun.X * 52.f, Hole.Tee.Z + ToSun.Y * 52.f, 13.f);
+			// Pass 6 R3: Also clear 12m behind tee along sun ray so zero vertical trunk shadow bars cross the tee!
+			const FVector2D FwdTee(FMath::Sin(Hole.TeeHeading), -FMath::Cos(Hole.TeeHeading));
+			Hole.AddLandmarkExclusion(Hole.Tee.X - FwdTee.X * 10.f + ToSun.X * 8.f, Hole.Tee.Z - FwdTee.Y * 10.f + ToSun.Y * 8.f, 18.f);
+		}
+	}
 	// Run dedicated course/mini-game world builders first so Hole.LandmarkExclusions prevents trees clipping into cliffs/castles/ruins
 	if (Hole.Course == TEXT("cliff-coast") && Hole.SurfaceRes > 0)
 	{
@@ -8595,6 +8622,11 @@ void AHqWorld::BuildCourseProps()
 		}
 	}
 
+	// Pass 6: Universal procedural golf course architecture (winding 3D gravel cart paths, fences, bunker lips, stone+reed shorelines, tree undergrowth)
+	if (HqCourseArch::IsEnabledFor(Hole))
+	{
+		HqCourseArch::Build(this, Hole, HoleParts);
+	}
 }
 
 /** Blades of grass in the rough round the player: laid anew where the ball comes to rest. */
