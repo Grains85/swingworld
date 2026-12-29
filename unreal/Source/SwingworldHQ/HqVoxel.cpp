@@ -233,7 +233,7 @@ void FHqVoxelEngine::Reset()
 	BuiltVoxels.Reset();
 	LaunchedBlocks = 0;
 	bCollapseDone = false;
-	Wave1.Reset(); Wave2.Reset(); Wave3.Reset(); BlastClock = -1.f; WaveBudget = 220; WaveLaunched = 0; BarrelDebrisSpawned = 0; LodgeDebrisSpawned = 0; NextTrackId = 0; TrackIds[0] = TrackIds[1] = TrackIds[2] = -1; Fx.Reset(); bLodgeFxSpawned = false;
+	Wave1.Reset(); Wave2.Reset(); Wave3.Reset(); BlastClock = -1.f; WaveBudget = 220; WaveLaunched = 0; BarrelDebrisSpawned = 0; LodgeDebrisSpawned = 0; NextTrackId = 0; TrackIds[0] = TrackIds[1] = TrackIds[2] = -1; Fx.Reset(); bLodgeFxSpawned = false; PendingLodge.Reset(); Clusters.Reset();
 }
 
 void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray<TObjectPtr<UActorComponent>>& OutParts)
@@ -1141,6 +1141,13 @@ void FHqVoxelEngine::RemoveVoxelIndices(const TArray<int32>& Indices)
 	{
 		if (!VoxelAlive.IsValidIndex(VIdx) || !VoxelAlive[VIdx]) continue;
 		VoxelAlive[VIdx] = false;
+		if (LodgeMask.Num() != BuiltVoxels.Num()) ClassifyLodge();
+		if (IsLodgeVoxel(VIdx) && BuiltVoxels[VIdx].Y - BuiltVoxels[VIdx].Sy * 0.5f > 1.9f)
+		{
+			// Staged collapse: lodge blocks removed by the blast stay standing until their cluster is released.
+			PendingLodge.AddUnique(VIdx);
+			continue;
+		}
 		LaunchBlock(VIdx, Hq::ToUnreal(BlastTarget.X, BlastTarget.Y, BlastTarget.Z), false);
 		const int32 MatId = VoxelMatByIndex[VIdx];
 		const int32 InstIdx = VoxelInstByIndex[VIdx];
@@ -1177,7 +1184,7 @@ void FHqVoxelEngine::LaunchBlock(int32 VIdx, const FVector& CenterU, bool bColla
 	if (!BuiltVoxels.IsValidIndex(VIdx)) return;
 	const FHqVoxelItem& V = BuiltVoxels[VIdx];
 	const bool bBarrel = !IsLodgeVoxel(VIdx);
-	const int32 PoolCap = 900;      // pooled lodge debris budget for L01
+	const int32 PoolCap = 6000;     // pooled lodge debris budget for L01 (clusters keep ~1.6 m pieces)
 	const int32 BarrelCap = 60;     // barrel <= ~10 % of visible pieces
 	if (bBarrel && BarrelDebrisSpawned >= BarrelCap) return;
 	const int32 MatId = (int32)V.Mat;
@@ -1198,8 +1205,9 @@ void FHqVoxelEngine::LaunchBlock(int32 VIdx, const FVector& CenterU, bool bColla
 	// SizeU axes: Unreal X = game z, Y = game x, Z = game y. Split into ~1 m pieces (never > 2 m).
 	const float Sz3[3] = { V.Sz, V.Sx, V.Sy };
 	int32 N[3];
-	for (int32 k = 0; k < 3; k++) N[k] = FMath::Max(1, FMath::CeilToInt(Sz3[k] / 1.0f - 0.01f));
-	while (N[0] * N[1] * N[2] > 48) { int32 m = (N[0] >= N[1] && N[0] >= N[2]) ? 0 : (N[1] >= N[2] ? 1 : 2); N[m] = FMath::Max(1, N[m] - 1); if (N[0] == 1 && N[1] == 1 && N[2] == 1) break; }
+	const float SplitM = bCollapse ? 1.6f : 1.0f;
+	for (int32 k = 0; k < 3; k++) N[k] = FMath::Max(1, FMath::CeilToInt(Sz3[k] / SplitM - 0.01f));
+	while (N[0] * N[1] * N[2] > (bCollapse ? 64 : 48)) { int32 m = (N[0] >= N[1] && N[0] >= N[2]) ? 0 : (N[1] >= N[2] ? 1 : 2); N[m] = FMath::Max(1, N[m] - 1); if (N[0] == 1 && N[1] == 1 && N[2] == 1) break; }
 	const FVector Piece(Sz3[0] / N[0], Sz3[1] / N[1], Sz3[2] / N[2]);
 	const int32 Total = N[0] * N[1] * N[2];
 	// Pool full: reuse the oldest settled lodge piece so no removed block vanishes without a piece.
@@ -1268,12 +1276,23 @@ void FHqVoxelEngine::LaunchBlock(int32 VIdx, const FVector& CenterU, bool bColla
 		D.Rot = FRotator(FMath::FRandRange(-25.f, 25.f), FMath::FRandRange(0.f, 360.f), FMath::FRandRange(-25.f, 25.f));
 		D.Spin = FRotator(FMath::FRandRange(-300.f, 300.f), FMath::FRandRange(-300.f, 300.f), FMath::FRandRange(-240.f, 240.f));
 		FVector P = Piece * 0.96f * Grow;
-		if (MatId == 73 || MatId == 31) { P.X = FMath::Min(P.X, 0.8); P.Y = FMath::Min(P.Y, 0.8); P.Z = FMath::Min(P.Z, 0.8); }
+		if (MatId == 73 || MatId == 15) { P.X = FMath::Min(P.X, 0.6); P.Y = FMath::Min(P.Y, 0.6); P.Z = FMath::Min(P.Z, 0.6); }
 		P.X = FMath::Min(P.X, 1.25); P.Y = FMath::Min(P.Y, 1.25); P.Z = FMath::Min(P.Z, 1.25);
 		D.Scale3 = P;
 		D.Scale = FMath::Max3((float)D.Scale3.X, (float)D.Scale3.Y, (float)D.Scale3.Z);
+		if (!bBarrel && FParse::Param(FCommandLine::Get(), TEXT("HqDebrisLog")) && (MatId == 73 || MatId == 74 || MatId == 9 || MatId == 70 || MatId == 15 || MatId == 65 || D.Scale > 1.2f))
+			UE_LOG(LogTemp, Display, TEXT("VOXEL_PIECE: mat=%d src=(%.2f,%.2f,%.2f) size=(%.2f,%.2f,%.2f) piece=(%.2f,%.2f,%.2f) stride=%d"), MatId, V.X, V.Y, V.Z, V.Sx, V.Sy, V.Sz, D.Scale3.X, D.Scale3.Y, D.Scale3.Z, Stride);
 		D.bBarrel = bBarrel;
 		D.MaxLife = bBarrel ? FMath::FRandRange(0.9f, 1.3f) : 60.f;
+		if (BuildingCluster >= 0 && !bBarrel)
+		{
+			// Rigid cluster: keep the block orientation, remember offset from the cluster pivot.
+			D.ClusterId = BuildingCluster;
+			D.Rot = FRotator::ZeroRotator;
+			D.Spin = FRotator::ZeroRotator;
+			D.Vel = FVector::ZeroVector;
+			D.LocalOff = D.Pos - BuildingPivot;
+		}
 		if (Slot >= 0) Debris[Slot] = D; else Debris.Add(D);
 		SpawnedHere++;
 		if (bBarrel) BarrelDebrisSpawned++; else if (Slot == -2) LodgeDebrisSpawned++;
@@ -1385,22 +1404,157 @@ void FHqVoxelEngine::CollapseUnsupported()
 	int32 Unsupported = 0;
 	for (int32 I : Lodge)
 	{
-		if (!VoxelAlive.IsValidIndex(I) || !VoxelAlive[I]) continue;
+		if ((!VoxelAlive.IsValidIndex(I) || !VoxelAlive[I]) && !PendingLodge.Contains(I)) continue;
 		const FHqVoxelItem& V = BuiltVoxels[I];
 		if (V.Y - V.Sy * 0.5f <= PlinthTop + 0.05f) continue; // ragged plinth / low stubs stay
 		if (!Supported.Contains(I)) Unsupported++;
 		Cand.Add(TPair<float, int32>(FVector::Dist(FVector(V.X, V.Y, V.Z), Tgt), I));
 	}
 	Cand.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key; });
-	const int32 C = Cand.Num();
-	for (int32 K = 0; K < C; K++)
+	// Staged collapse: ~12 rigid clusters released by structural group.
+	// Game axes: X left/right, Y up, Z depth; the front facade faces +Z (toward the tee, Z ~ -56).
+	Clusters.Reset();
+	auto GroupOf = [](const FHqVoxelItem& V) -> int32
 	{
-		if (K < C / 3) Wave1.Add(Cand[K].Value);
-		else if (K < (2 * C) / 3) Wave2.Add(Cand[K].Value);
-		else Wave3.Add(Cand[K].Value);
+		const bool bTurret = V.X < -10.3f && V.Z < -57.2f && V.Z > -64.6f;
+		const bool bChimney = V.X > 7.4f && V.Z < -59.3f && V.Z > -63.6f && V.Y > 6.f;
+		if (bTurret) return 3;
+		if (bChimney) return 4;
+		if (V.Y > 9.3f) return 2;
+		if (V.Z > -56.4f && V.Y >= 5.0f && V.Y < 7.6f) return 1;
+		if (V.Z > -57.3f && V.Y < 9.5f) return 0;
+		return 5;
+	};
+	TArray<int32> Groups[6];
+	for (const TPair<float, int32>& Cnd : Cand) Groups[GroupOf(BuiltVoxels[Cnd.Value])].Add(Cnd.Value);
+	auto AddClusters = [&](int32 G, int32 Count, float T0, float T1)
+	{
+		TArray<int32>& L = Groups[G];
+		if (L.Num() == 0) return;
+		L.Sort([&](int32 A, int32 B) { return BuiltVoxels[A].X < BuiltVoxels[B].X; });
+		Count = FMath::Clamp(Count, 1, L.Num());
+		for (int32 C = 0; C < Count; C++)
+		{
+			FHqCluster Cl; Cl.Group = G;
+			const int32 A = (C * L.Num()) / Count, B = ((C + 1) * L.Num()) / Count;
+			for (int32 K = A; K < B; K++) Cl.Voxels.Add(L[K]);
+			Cl.Release = (Count > 1) ? FMath::Lerp(T0, T1, (float)C / (float)(Count - 1)) : T0;
+			Clusters.Add(Cl);
+		}
+	};
+	AddClusters(0, 6, 0.07f, 0.15f);  // front wall panels
+	AddClusters(1, 3, 0.13f, 0.28f);  // balcony / beams
+	AddClusters(2, 5, 0.21f, 0.45f);  // roof slabs
+	AddClusters(5, 3, 0.48f, 0.95f);  // side / back walls
+	AddClusters(3, 1, 0.40f, 0.40f);  // turret tips as one piece
+	AddClusters(4, 1, 0.66f, 0.66f);  // chimney
+	for (int32 Ci = 0; Ci < Clusters.Num(); Ci++)
+	{
+		FHqCluster& Cl = Clusters[Ci];
+		FVector Sum = FVector::ZeroVector; float MinZ = 1e9f;
+		for (int32 V : Cl.Voxels) { const FHqVoxelItem& B = BuiltVoxels[V]; Sum += Hq::ToUnreal(B.X, B.Y, B.Z); MinZ = FMath::Min(MinZ, B.Y - B.Sy * 0.5f); }
+		Cl.Pivot = Sum / FMath::Max(1, Cl.Voxels.Num());
+		if (Cl.Group == 3 || Cl.Group == 4)
+		{
+			// tip around the base
+			Cl.Pivot.Z = MinZ * 100.f;
+		}
+		const float Side = (Cl.Pivot.Y >= LodgeCenterU.Y) ? 1.f : -1.f;
+		if (Cl.Group == 3) { Cl.Axis = FVector(0, 1, 0); Cl.AngSpeed = -75.f; Cl.Vel = FVector(-60.f, -40.f, 0.f); }          // turret tips toward the tee / left
+		else if (Cl.Group == 4) { Cl.Axis = FVector(1, 0, 0); Cl.AngSpeed = 60.f * Side; Cl.Vel = FVector(0, 30.f * Side, 0.f); }
+		else if (Cl.Group == 2) { Cl.Axis = FVector(0, 1, 0); Cl.AngSpeed = ((Ci % 2) ? 1.f : -1.f) * FMath::FRandRange(70.f, 120.f); Cl.Vel = FVector(FMath::FRandRange(-120.f, 160.f), FMath::FRandRange(-80.f, 80.f), -150.f); }
+		else if (Cl.Group == 0) { Cl.Axis = FVector(0, 1, 0); Cl.AngSpeed = -FMath::FRandRange(60.f, 110.f); Cl.Vel = FVector(-FMath::FRandRange(120.f, 260.f), FMath::FRandRange(-60.f, 60.f), FMath::FRandRange(40.f, 140.f)); }
+		else { Cl.Axis = FVector(FMath::FRandRange(-0.3f, 0.3f), 1, FMath::FRandRange(-0.3f, 0.3f)).GetSafeNormal(); Cl.AngSpeed = ((Ci % 2) ? 1.f : -1.f) * FMath::FRandRange(40.f, 90.f); Cl.Vel = FVector(-FMath::FRandRange(20.f, 120.f), Side * FMath::FRandRange(20.f, 90.f), -50.f); }
+		UE_LOG(LogTemp, Display, TEXT("VOXEL_CLUSTER: id=%d group=%d voxels=%d release=%.2f pivot=(%.0f,%.0f,%.0f)"), Ci, Cl.Group, Cl.Voxels.Num(), Cl.Release, Cl.Pivot.X, Cl.Pivot.Y, Cl.Pivot.Z);
 	}
 	UE_LOG(LogTemp, Display, TEXT("VOXEL_BLAST: lodge=%d barrel=%d plinthTop=%.2f abovePlinth=%d unsupported=%d waves=%d/%d/%d"),
-		Lodge.Num(), DestrN - Lodge.Num(), PlinthTop, C, Unsupported, Wave1.Num(), Wave2.Num(), Wave3.Num());
+		Lodge.Num(), DestrN - Lodge.Num(), PlinthTop, Cand.Num(), Unsupported, Clusters.Num(), 0, 0);
+}
+
+
+void FHqVoxelEngine::ReleaseCluster(int32 Ci)
+{
+	FHqCluster& Cl = Clusters[Ci];
+	Cl.bReleased = true;
+	TSet<UInstancedStaticMeshComponent*> Dirty;
+	TArray<int32> Launch;
+	for (int32 VIdx : Cl.Voxels)
+	{
+		const bool bAlive = VoxelAlive.IsValidIndex(VIdx) && VoxelAlive[VIdx];
+		if (!bAlive && !PendingLodge.Contains(VIdx)) continue;
+		if (bAlive) VoxelAlive[VIdx] = false;
+		PendingLodge.Remove(VIdx);
+		HqHideVoxelInstance(MatISMs, VoxelMatByIndex, VoxelInstByIndex, VIdx, Dirty);
+		Launch.Add(VIdx);
+	}
+	for (UInstancedStaticMeshComponent* ISM : Dirty) ISM->MarkRenderStateDirty();
+	const FVector CenterU = Hq::ToUnreal(BlastTarget.X, BlastTarget.Y, BlastTarget.Z);
+	BuildingCluster = Ci;
+	BuildingPivot = Cl.Pivot;
+	const int32 Before = Debris.Num();
+	for (int32 VIdx : Launch) LaunchBlock(VIdx, CenterU, true);
+	BuildingCluster = -1;
+	UE_LOG(LogTemp, Display, TEXT("VOXEL_CLUSTER_RELEASE: id=%d group=%d clock=%.2f hidden=%d debris=%d"), Ci, Cl.Group, BlastClock, Launch.Num(), Debris.Num() - Before);
+}
+
+void FHqVoxelEngine::UpdateClusters(float Dt)
+{
+	if (Dt <= 0.f) return;
+	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt * 60.f), 1, 30);
+	const float H = Dt / Steps;
+	for (int32 Step = 0; Step < Steps; Step++)
+	{
+		for (int32 Ci = 0; Ci < Clusters.Num(); Ci++)
+		{
+			FHqCluster& Cl = Clusters[Ci];
+			if (!Cl.bReleased || Cl.bBroken) continue;
+			Cl.Age += H;
+			// Heavy masses: gravity pulls the whole cluster down, rotation continues.
+			Cl.Vel.Z -= 1500.f * H;
+			if (Cl.Group == 3 || Cl.Group == 4)
+			{
+				// tipping: base stays until the lean is large, then the piece drops
+				if (Cl.Age < 0.35f) Cl.Vel.Z = FMath::Min(Cl.Vel.Z + 1500.f * H, 0.f);
+				Cl.AngSpeed *= (1.f + 1.2f * H);
+			}
+			Cl.Pivot += Cl.Vel * H;
+			Cl.Rot = (FQuat(Cl.Axis, FMath::DegreesToRadians(Cl.AngSpeed * H)) * Cl.Rot).GetNormalized();
+		}
+		// place pieces, detect ground contact
+		TArray<float> MinZ; MinZ.Init(1e9f, Clusters.Num());
+		for (FHqVoxelDebris& D : Debris)
+		{
+			if (D.ClusterId < 0 || !Clusters.IsValidIndex(D.ClusterId)) continue;
+			const FHqCluster& Cl = Clusters[D.ClusterId];
+			if (Cl.bBroken) continue;
+			D.Pos = Cl.Pivot + Cl.Rot.RotateVector(D.LocalOff);
+			D.Rot = Cl.Rot.Rotator();
+			const float HalfH = (float)D.Scale3.Z * 50.f;
+			MinZ[D.ClusterId] = FMath::Min(MinZ[D.ClusterId], (float)D.Pos.Z - HalfH);
+		}
+		for (int32 Ci = 0; Ci < Clusters.Num(); Ci++)
+		{
+			FHqCluster& Cl = Clusters[Ci];
+			if (!Cl.bReleased || Cl.bBroken) continue;
+			const bool bHit = MinZ[Ci] < 200.f && Cl.Age > 0.05f; // plinth top ~2 m
+			const bool bLate = BlastClock > 1.55f;
+			if (!bHit && !bLate) continue;
+			Cl.bBroken = true;
+			int32 N = 0;
+			for (FHqVoxelDebris& D : Debris)
+			{
+				if (D.ClusterId != Ci) continue;
+				D.ClusterId = -1;
+				const FVector R = D.Pos - Cl.Pivot;
+				const FVector Tang = FVector::CrossProduct(Cl.Axis * FMath::DegreesToRadians(Cl.AngSpeed), R);
+				D.Vel = Cl.Vel * 0.35f + Tang * 0.3f + FVector(FMath::FRandRange(-90.f, 90.f), FMath::FRandRange(-90.f, 90.f), FMath::FRandRange(-40.f, 60.f));
+				D.Vel.Z = FMath::Min((float)D.Vel.Z, -80.f);
+				D.Spin = FRotator(FMath::FRandRange(-160.f, 160.f), FMath::FRandRange(-160.f, 160.f), FMath::FRandRange(-120.f, 120.f));
+				N++;
+			}
+			UE_LOG(LogTemp, Display, TEXT("VOXEL_CLUSTER_BREAK: id=%d group=%d clock=%.2f pieces=%d minBottom=%.0f"), Ci, Cl.Group, BlastClock, N, MinZ[Ci]);
+		}
+	}
 }
 
 void FHqVoxelEngine::DropWave(TArray<int32>& Wave, int32 Budget)
@@ -1502,11 +1656,21 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 			const float Rr = (I < 46) ? FMath::FRandRange(620.f, 1000.f) : FMath::FRandRange(0.f, 420.f);
 			FHqVoxelDebris D; D.Region = 5;
 			const float Fx2 = FMath::Cos(Az) < 0.f ? 1.25f : 1.f;
-			D.Pos = FVector(HeapC.X + FMath::Cos(Az) * Rr * Fx2, HeapC.Y + FMath::Sin(Az) * Rr, 6.f);
+			D.Pos = FVector(HeapC.X + FMath::Cos(Az) * Rr * Fx2, HeapC.Y + FMath::Sin(Az) * Rr, 14.f);
 			D.Scale = FMath::FRandRange(1.0f, 2.0f);
 			D.MaxLife = 999.f;
 			D.Rot = FRotator(0.f, FMath::FRandRange(0.f, 90.f), 0.f);
 			Fx.Add(D);
+		}
+		if (FParse::Param(FCommandLine::Get(), TEXT("HqDebrisLog")))
+		{
+			UE_LOG(LogTemp, Display, TEXT("VOXEL_FXSPAWN: base=%s lodgeCenter=%s plinthTopY=%.2f fx=%d craterISM vis=%d hidden=%d registered=%d dustISM vis=%d smokeISM vis=%d"),
+				*Base.ToString(), *LodgeCenterU.ToString(), PlinthTopY, Fx.Num(),
+				FxISM[5] ? (FxISM[5]->IsVisible() ? 1 : 0) : -1, FxISM[5] ? (FxISM[5]->bHiddenInGame ? 1 : 0) : -1, FxISM[5] ? (FxISM[5]->IsRegistered() ? 1 : 0) : -1,
+				FxISM[4] ? (FxISM[4]->IsVisible() ? 1 : 0) : -1, FxISM[3] ? (FxISM[3]->IsVisible() ? 1 : 0) : -1);
+			for (const FHqVoxelDebris& D : Fx)
+				if (D.Region == 4 || D.Region == 5 || D.Region == 3)
+					UE_LOG(LogTemp, Display, TEXT("VOXEL_FXSPAWN: type=%d pos=(%.0f,%.0f,%.0f) scale=%.2f life=%.2f birth=%.2f"), D.Region, D.Pos.X, D.Pos.Y, D.Pos.Z, D.Scale, D.MaxLife, D.Birth);
 		}
 	}
 
@@ -1565,9 +1729,8 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 	if (BlastClock >= 0.f)
 	{
 		BlastClock += DeltaSeconds;
-		if (Wave1.Num() > 0) DropWave(Wave1, 220);
-		if (BlastClock >= 0.12f && Wave2.Num() > 0) DropWave(Wave2, 160);
-		if (BlastClock >= 0.25f && Wave3.Num() > 0) DropWave(Wave3, 160);
+		for (int32 Ci = 0; Ci < Clusters.Num(); Ci++)
+			if (!Clusters[Ci].bReleased && BlastClock >= Clusters[Ci].Release) ReleaseCluster(Ci);
 	}
 	// Sub-steps: cover the real frame delta in steps of at most 1/60 s (never clamp time away).
 	const float RealDt = FMath::Min(DeltaSeconds, 0.5f);
@@ -1601,6 +1764,7 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 				continue;
 			}
 			if (D.bSettled) continue;
+			if (D.ClusterId >= 0) continue;
 			D.Vel.Z -= D.Grav * Dt;
 			D.Pos += D.Vel * Dt;
 			D.Rot += D.Spin * Dt;
@@ -1647,6 +1811,8 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 		}
 	  }
 	}
+
+	if (BlastClock >= 0.f) UpdateClusters(RealDt);
 
 	if (Fireworks.Num() > 0)
 	{

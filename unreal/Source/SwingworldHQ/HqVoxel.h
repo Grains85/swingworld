@@ -86,6 +86,23 @@ struct FHqVoxelDebris
 	int32 TrackId = -1;   // stable id for logging one fixed piece
 	int32 Region = 0;     // 0 front/low, 1 roof, 2 turret/chimney
 	float Birth = 0.f;    // blast clock when launched
+	int32 ClusterId = -1; // rigid cluster this piece moves with, -1 = free
+	FVector LocalOff = FVector::ZeroVector;
+};
+
+struct FHqCluster
+{
+	TArray<int32> Voxels;
+	float Release = 0.f;
+	int32 Group = 0;      // 0 front panels, 1 balcony/beams, 2 roof slabs, 3 turret, 4 chimney, 5 rest
+	FVector Pivot = FVector::ZeroVector;
+	FQuat Rot = FQuat::Identity;
+	FVector Axis = FVector::RightVector;
+	float AngSpeed = 0.f; // deg/s
+	FVector Vel = FVector::ZeroVector;
+	bool bReleased = false;
+	bool bBroken = false;
+	float Age = 0.f;
 };
 
 struct FHqVoxelShockwave
@@ -146,6 +163,12 @@ private:
 	void ClassifyLodge();
 	void CollapseUnsupported();
 	void DropWave(TArray<int32>& Wave, int32 Budget);
+	void ReleaseCluster(int32 Ci);
+	void UpdateClusters(float Dt);
+	TArray<FHqCluster> Clusters;
+	int32 BuildingCluster = -1;
+	TArray<int32> PendingLodge;
+	FVector BuildingPivot = FVector::ZeroVector;
 	bool IsLodgeVoxel(int32 I) const;
 	TArray<int32> Wave1;
 	TArray<int32> Wave2;
