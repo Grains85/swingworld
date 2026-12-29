@@ -56,7 +56,7 @@ export class TrainWorld {
   private readonly scenery: TrainSceneryHandle;
   private readonly fx = new AaaFxSystem(90);
   /** The robots the players have rescued, riding on the roof. */
-  private readonly crew = new RescuedCrew();
+  readonly crew = new RescuedCrew();
   private steamClock = 0;
   private readonly core = new THREE.Mesh(
     golfGeometry(),
@@ -154,6 +154,7 @@ export class TrainWorld {
         new THREE.MeshBasicMaterial({ color: 0x8befff }),
       );
       ripple.rotation.set(1.3, angle, 0);
+      ripple.name = "train-water-reticle";
       water.add(ripple);
     }
     // Reserve the near half of the depth buffer for the ball so debris

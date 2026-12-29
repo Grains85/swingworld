@@ -76,14 +76,63 @@ export class Swarm {
     life: 0,
     spin: 0,
     blown: false,
+    ks: 1,
+    shown: false,
   }));
   private size = 0;
   private readonly dummy = new THREE.Object3D();
   private readonly nearest = new THREE.Vector3();
   private readonly line = new THREE.Line3();
 
+  /** Robotfältet kids layout: a queue with one active robot in front and at most five visible. */
+  kidsLayout = false;
+  kidsSnap = true;
+  private readonly kidsSlots = Array.from({ length: 5 }, () => ({ x: 0, z: 0, scale: 2 }));
+  private readonly kidsColor = new THREE.Color();
+
+  setKidsSlots(slots: readonly { x: number; z: number; scale: number }[]): void {
+    slots.forEach((s, i) => Object.assign(this.kidsSlots[i], s));
+  }
+
+  private kidsAlive() {
+    return this.actors.slice(0, this.size).filter((a) => a.life === 0);
+  }
+
+  private kidsVisible() {
+    return this.kidsAlive().filter((a) => a.shown);
+  }
+
+  kidsActive(): THREE.Vector3 | null {
+    return this.kidsLayout ? (this.kidsVisible()[0]?.pos ?? null) : null;
+  }
+  kidsActiveScale(): number {
+    return this.kidsLayout ? (this.kidsVisible()[0]?.ks ?? 1) : 1;
+  }
+  kidsRobots(): { pos: THREE.Vector3; scale: number }[] {
+    return this.kidsVisible().map((a) => ({ pos: a.pos, scale: a.ks }));
+  }
+
   reset(z: number, impact: Impact) {
     this.size = 0;
+    if (!this.kidsLayout && this.bots.instanceColor) {
+      for (let i = 0; i < 32; i++) this.bots.setColorAt(i, this.kidsColor.setRGB(1, 1, 1));
+      this.bots.instanceColor.needsUpdate = true;
+    }
+    if (this.kidsLayout) {
+      this.kidsSnap = true;
+      for (let i = 0; i < 10; i++) {
+        const a = this.actors[this.size++];
+        const slot = this.kidsSlots[Math.min(i, 4)];
+        a.pos.set(slot.x, 0.86 * slot.scale, slot.z || z - 9);
+        a.ks = slot.scale;
+        a.shown = i < 5;
+        a.life = 0;
+        a.blown = false;
+        a.spin = 0;
+      }
+      this.update(0);
+      return;
+    }
     this.impact = impact;
     this.effects.reset(impact);
     this.bomb.clear();
@@ -125,6 +174,17 @@ export class Swarm {
     const radius = 1.86;
     this.line.set(from, to);
     let hits = 0;
+    if (this.kidsLayout) {
+      for (const a of this.kidsVisible()) {
+        const sx = to.x - from.x, sz = to.z - from.z;
+        const len = sx * sx + sz * sz;
+        const t = len > 0 ? THREE.MathUtils.clamp(((a.pos.x - from.x) * sx + (a.pos.z - from.z) * sz) / len, 0, 1) : 0;
+        if (Math.hypot(a.pos.x - (from.x + sx * t), a.pos.z - (from.z + sz * t)) > Math.max(1.2, a.ks * 0.72)) continue;
+        this.knockKids(a);
+        hits++;
+      }
+      return hits;
+    }
     for (let i = 0; i < this.size; i++) {
       const a = this.actors[i];
       if (a.life !== 0) continue;
@@ -174,7 +234,26 @@ export class Swarm {
    * The ball blows up where it stopped: every robot near it is thrown outwards. Hands back how many.
    * `eye`: the camera, so that no robot is left standing or thrown right in front of it.
    */
+  private knockKids(a: (typeof this.actors)[number]): void {
+    this.effects.burst(a.pos);
+    a.blown = true;
+    a.life = 0.7;
+    const side = a.pos.x < 0 ? -1 : 1;
+    a.spin = side * 6;
+    a.vel.set(side * 7, 11, -3);
+  }
+
   blast(at: THREE.Vector3, eye: THREE.Vector3, radius = 11) {
+    if (this.kidsLayout) {
+      this.bomb.explode(new THREE.Vector3(at.x, Math.max(0.8, at.y), at.z), 0.65);
+      this.effects.debris(at);
+      // kids: a near landing only takes the closest robot, so the next one can step forward
+      const near = this.kidsVisible()
+        .filter((a) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z) < Math.max(1.8, a.ks * 0.9))
+        .sort((a, b) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z) - Math.hypot(b.pos.x - at.x, b.pos.z - at.z))[0];
+      if (near) { this.knockKids(near); return 1; }
+      return 0;
+    }
     this.bomb.explode(new THREE.Vector3(at.x, Math.max(0.8, at.y), at.z), 1.15);
     this.effects.debris(at);
     let hits = 0;
@@ -200,7 +279,70 @@ export class Swarm {
     return hits;
   }
 
+  private updateKids(dt: number): void {
+    const d = this.dummy;
+    this.effects.shells.count = 0;
+    for (let i = 0; i < this.size; i++) {
+      const a = this.actors[i];
+      if (a.life > 0) {
+        a.pos.addScaledVector(a.vel, dt);
+        a.vel.y -= 24 * dt;
+        a.life -= dt;
+        if (a.life <= 0) a.life = -1;
+      }
+    }
+    const alive = this.kidsAlive();
+    let flying = 0;
+    for (let i = 0; i < this.size; i++) if (this.actors[i].life > 0) flying++;
+    let standing = alive.filter((a) => a.shown).length;
+    for (const a of alive) {
+      if (standing + flying >= 5) break;
+      if (!a.shown) {
+        const slot = this.kidsSlots[Math.min(standing, 4)];
+        a.shown = true;
+        a.ks = slot.scale;
+        a.pos.set(slot.x, 0.86 * slot.scale, slot.z);
+        standing++;
+      }
+    }
+    const shown = alive.filter((a) => a.shown);
+    const ease = this.kidsSnap ? 1 : dt > 0 ? 1 - Math.exp(-dt * 5.5) : 0;
+    this.kidsSnap = false;
+    let n = 0;
+    const draw = (a: (typeof this.actors)[number], active: boolean) => {
+      if (a.life > 0) {
+        d.position.copy(a.pos);
+        d.rotation.set(a.life * 5, a.spin * a.life, a.life * 8);
+      } else {
+        a.pos.y = 0.86 * a.ks;
+        d.position.copy(a.pos);
+        d.rotation.set(0, 0, 0);
+      }
+      d.scale.setScalar(a.ks);
+      d.updateMatrix();
+      this.bots.setMatrixAt(n, d.matrix);
+      if (active) this.kidsColor.setRGB(1.25, 1.25, 1.25);
+      else this.kidsColor.setRGB(0.78, 0.8, 0.76);
+      this.bots.setColorAt(n, this.kidsColor);
+      n++;
+    };
+    shown.forEach((a, i) => {
+      const slot = this.kidsSlots[Math.min(i, 4)];
+      a.pos.x += (slot.x - a.pos.x) * ease;
+      a.pos.z += (slot.z - a.pos.z) * ease;
+      a.ks += (slot.scale - a.ks) * ease;
+      if (n < 5) draw(a, i === 0);
+    });
+    for (let i = 0; i < this.size && n < 5; i++) if (this.actors[i].life > 0) draw(this.actors[i], false);
+    this.bots.count = n;
+    this.bots.instanceMatrix.needsUpdate = true;
+    if (this.bots.instanceColor) this.bots.instanceColor.needsUpdate = true;
+    this.effects.update(dt);
+    this.bomb.update(dt);
+  }
+
   update(dt: number) {
+    if (this.kidsLayout) { this.updateKids(dt); return; }
     const d = this.dummy;
     let n = 0;
     this.effects.shells.count = 0;

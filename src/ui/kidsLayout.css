@@ -1155,3 +1155,9 @@ body.kph-on[data-profile="kids"][data-mode-kind="minigame"] .rail2-call { displa
 body[data-mode="garden-adventure"] #kph .kph-ring {
   box-shadow: 0 0 0 6px rgba(16,33,61,.55), 0 0 22px 6px rgba(255,225,77,.45);
 }
+
+/* Robotfältet kids: white target ring around the glowing chest */
+body[data-mode="robotfaltet"] #kph .kph-ring {
+  border: 7px solid #fff;
+  box-shadow: 0 0 0 5px rgba(16,33,61,.55), 0 0 18px 4px rgba(255,218,50,.45);
+}

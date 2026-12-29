@@ -78,7 +78,7 @@ const SPECS: Record<string, ModeSpec> = {
   ponnyspa: { icon: "brush", goal: "Pyssla om ponnyn!", progress: "heart", slots: 3, praise: "BRA!" },
   "boss-battle": { icon: "boss", goal: "Träffa bossen!", progress: "shield", slots: 5, ring: [0.5, 0.47, 320], praise: "SUPERTRÄFF!" },
   train: { icon: "robot", goal: "Träffa roboten!", progress: "robot", slots: 5, ring: [0.5, 0.5, 320], praise: "TRÄFF!" },
-  robotfaltet: { icon: "robot", goal: "Träffa robotarna!", progress: "robot", slots: 5, praise: "TRÄFF!" },
+  robotfaltet: { icon: "robot", goal: "Träffa robotarna!", progress: "robot", slots: 5, ring: [0.5, 0.48, 200], praise: "TRÄFF!" },
   zombietaget: { icon: "zombie", goal: "Väck zombierna!", progress: "zombie", slots: 5, praise: "TRÄFF!" },
   tradgardskriget: { icon: "sunflower", goal: "Försvara trädgården!", progress: "sunflower", slots: 5, praise: "TRÄFF!" },
   "garden-3d": { icon: "sunflower", goal: "Skydda trädgården!", progress: "shield", slots: 5, praise: "TRÄFF!" },

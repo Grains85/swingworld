@@ -46,6 +46,7 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(0, 0, -230);
   ground.receiveShadow = true;
+  ground.name = "train-ground";
   group.add(ground);
 
   // Photorealistic golden-twilight Alpine/Nordic horizon cylinder (zero seam!)
@@ -78,6 +79,7 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
     }),
   );
   ballast.position.set(0, 0.02, -245);
+  ballast.name = "train-ballast";
   group.add(ballast);
 
   // Sloped gravel shoulders
@@ -90,6 +92,7 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
     const shoulder = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.1, 600), shoulderMat);
     shoulder.position.set(s * 2.9, 0.0, -245);
     shoulder.rotation.z = -s * 0.16;
+    shoulder.name = "train-shoulder";
     group.add(shoulder);
   }
 
@@ -108,6 +111,7 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
     sleepers.setMatrixAt(i, dummy.matrix);
   }
   sleepers.instanceMatrix.needsUpdate = true;
+  sleepers.name = "train-sleepers";
   group.add(sleepers);
 
   // Steel rails + glowing futuristic guide strip
@@ -130,6 +134,7 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
     }),
   );
   glowStrip.position.set(0, 0.11, -245);
+  glowStrip.name = "train-guide-strip";
   group.add(glowStrip);
 
   // 3-5. Organic multi-canopy Nordic spruces & twilight deciduous trees along station flanks & valley edges

@@ -12,7 +12,8 @@ import type { GameMode } from "../types";
 import { createAaaSceneHandle } from "../shared/aaaVisuals";
 import { TrainWorld, elements } from "./TrainWorld";
 import { ShotCamera } from "./shotCamera";
-import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsResult, kidsScreenOf, kidsTarget } from "../../ui/kidsResult";
+import { KidsRobotField } from "./KidsRobotField";
 import { isKidsMode } from "../../core/playerProfile";
 
 type Phase = "travel" | "wait" | "ready" | "shot" | "resolve" | "results";
@@ -69,6 +70,7 @@ export class TrainMode implements GameMode {
   private heading = 0;
   private speed = 0;
   private readonly previous = new THREE.Vector3();
+  private readonly kidsField: KidsRobotField;
 
   constructor(audio: GameAudio, hud: TrainHud, renderer: THREE.WebGLRenderer, id: "train" | "robotfaltet" = "train") {
     this.id = id;
@@ -81,6 +83,7 @@ export class TrainMode implements GameMode {
     this.camera = new THREE.PerspectiveCamera(56, 1, 0.1, 1250);
     this.composer = new EffectComposer(renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.kidsField = new KidsRobotField(this.world);
     this.composer.addPass(
       new UnrealBloomPass(new THREE.Vector2(1280, 720), 0.22, 0.28, 0.98),
     );
@@ -120,6 +123,21 @@ export class TrainMode implements GameMode {
   /** Shift + click: the ball is played to the spot under the mouse. */
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready" && this.phase !== "wait") return null;
+    if (this.id === "robotfaltet" && isKidsMode()) {
+      // clicking a visible robot plays the ball to its feet
+      for (const r of this.world.swarm.kidsRobots()) {
+        const foot = new THREE.Vector3(r.pos.x, 0.48, r.pos.z);
+        const top = kidsScreenOf(new THREE.Vector3(r.pos.x, 1.65 * r.scale, r.pos.z), this.camera);
+        const bottom = kidsScreenOf(new THREE.Vector3(r.pos.x, 0, r.pos.z), this.camera);
+        if (!top || !bottom) continue;
+        const h = bottom.y - top.y;
+        const chest = kidsScreenOf(new THREE.Vector3(r.pos.x, r.pos.y - 0.12 * r.scale, r.pos.z + 0.36 * r.scale), this.camera);
+        const inBody = event.clientY >= top.y && event.clientY <= bottom.y && Math.abs(event.clientX - bottom.x) <= h * 0.42;
+        const active = r.pos === this.world.swarm.kidsActive();
+        const inRing = active && !!chest && Math.hypot(event.clientX - chest.x, event.clientY - chest.y) <= 100 * Math.min(1.25, Math.max(0.7, window.innerHeight / 1080));
+        if (inBody || inRing) return { x: foot.x, y: foot.y, z: foot.z };
+      }
+    }
     return groundUnderPointer(event, this.camera, this.world.energy.position, { ground: 0.48, reach: 100 });
   }
 
@@ -185,22 +203,39 @@ export class TrainMode implements GameMode {
     if (
       this.phase === "shot" ||
       this.phase === "resolve" ||
-      this.phase === "results"
+      this.phase === "results" ||
+      w.swarm.kidsLayout
     )
       w.swarm.update(dt);
     this.placeCamera(dt);
   }
 
   render(): void {
-    // kids in Robotfältet: the two faint headlight cones lie over the track and read as ghost robots
-    // standing in front of the swarm, so they are hidden and the rows stay clear
-    if (this.id === "robotfaltet" && isKidsMode()) {
-      this.world.train.traverse((o) => {
-        if (o.name === "train-headlight-beam") o.visible = false;
-      });
+    const kids = this.id === "robotfaltet" && isKidsMode();
+    this.syncKids();
+    const tee = this.phase === "travel" || this.phase === "wait" || this.phase === "ready";
+    if (kids && (this.phase === "wait" || this.phase === "ready")) {
+      this.kidsField.layout(this.camera);
+      this.kidsField.apply(true, this.camera);
+      this.kidsField.companions(this.camera);
     }
+    // kids: no foreground wireframe reticle; the glowing chest is the target
+    const chest = this.kidsField.apply(kids, this.camera);
+    if (kids && chest && tee) kidsTarget(chest, this.camera, undefined, this.rendererRef.domElement);
     this.aaa.ensure(this.rendererRef);
+    const exposure = this.rendererRef.toneMappingExposure;
+    if (kids) this.rendererRef.toneMappingExposure = exposure * 1.05;
     this.composer.render();
+    if (kids) this.rendererRef.toneMappingExposure = exposure;
+  }
+
+  private syncKids(): void {
+    const kids = this.id === "robotfaltet" && isKidsMode();
+    const swarm = this.world.swarm;
+    if (swarm.kidsLayout === kids) return;
+    swarm.kidsLayout = kids;
+    if (kids) this.kidsField.layout(this.camera);
+    swarm.reset(this.world.energy.position.z, elements[this.element].impact);
   }
 
   resize(width: number, height: number): void {
@@ -225,6 +260,7 @@ export class TrainMode implements GameMode {
   }
 
   private nextStation() {
+    this.world.swarm.kidsLayout = this.id === "robotfaltet" && isKidsMode();
     this.phase = "travel";
     this.timer = this.shots ? 2 : 1;
     this.hits = 0;
@@ -277,7 +313,11 @@ export class TrainMode implements GameMode {
       this.swept = this.hits + hits;
       hits += w.swarm.blast(ball, this.camera.position);
       kidsResult(this.swept > 0 ? "hit" : "miss", kidsScreenOf(ball, this.camera));
-      w.energy.visible = false;
+      if (this.id === "robotfaltet" && isKidsMode() && this.timer >= 0) {
+      // leave time for the next robot to step forward after the hit
+      this.timer = 2.6;
+    }
+    w.energy.visible = false;
       this.audio.explode();
       this.audio.tnt();
       this.shotCam.triggerImpact(0.62, 0.7);
@@ -303,7 +343,10 @@ export class TrainMode implements GameMode {
   private placeCamera(dt: number) {
     const w = this.world;
     const ball = w.energy.position;
-    if (this.phase === "shot") {
+    if (this.id === "robotfaltet" && isKidsMode() && (this.phase === "shot" || this.phase === "resolve" || this.phase === "results")) {
+      // kids keep the whole formation in view, so the next robot can be seen stepping forward
+      this.shotCam.updateTee(this.camera, new THREE.Vector3(0, 0.84, - (this.shots - 1) * 100 - 8), dt, false);
+    } else if (this.phase === "shot") {
       const progress = this.duration > 0 ? this.timer / this.duration : 1;
       this.shotCam.updateFlight(
         this.camera,

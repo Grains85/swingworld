@@ -1,0 +1,278 @@
+import * as THREE from "three";
+import { getSoftGlowTexture } from "../shared/proceduralTextures";
+import { buildRobot } from "./rescuedCrew";
+import type { TrainWorld } from "./TrainWorld";
+
+/** Screen placement of the five kids robots: left/right, feet, height (fractions of the frame). */
+const SLOTS: readonly (readonly [number, number, number])[] = [
+  [0.5, 0.66, 0.36],
+  [0.27, 0.59, 0.21],
+  [0.73, 0.59, 0.21],
+  [0.13, 0.55, 0.16],
+  [0.87, 0.55, 0.16],
+];
+
+/** Daylight toy-railway look for Robotfältet in kids mode. Everything is restored when switched off. */
+export class KidsRobotField {
+  private on = false;
+  private readonly root = new THREE.Group();
+  private readonly chest = new THREE.Group();
+  private readonly shadow: THREE.Mesh;
+  private readonly strip: THREE.Mesh;
+  private readonly fallback = new THREE.Group();
+  private readonly materials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  private readonly lights = new Map<THREE.Light, () => void>();
+  private fog: THREE.Scene["fog"] = null;
+  private kidsFog: THREE.FogExp2 | null = null;
+  private readonly ray = new THREE.Raycaster();
+  private readonly plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private readonly clones: THREE.Material[] = [];
+
+  private readonly world: TrainWorld;
+  constructor(world: TrainWorld) {
+    this.world = world;
+    this.root.name = "kids-robot-field";
+    this.root.visible = false;
+    const core = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.3, 0.3, 0.08, 32).rotateX(Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffda32) }),
+    );
+    core.position.z = 0.02;
+    const inner = new THREE.Mesh(
+      new THREE.CircleGeometry(0.17, 32),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff37a) }),
+    );
+    inner.position.z = 0.07;
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.31, 0.045, 10, 36),
+      new THREE.MeshBasicMaterial({ color: 0xfff4b0 }),
+    );
+    rim.position.z = 0.05;
+    this.chest.add(core, inner, rim);
+    const glow = getSoftGlowTexture();
+    if (glow) {
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glow, color: 0xffda32, transparent: true, opacity: 0.25,
+        depthWrite: false, blending: THREE.AdditiveBlending,
+      }));
+      halo.scale.setScalar(1.25);
+      halo.position.z = 0.1;
+      this.chest.add(halo);
+    }
+    this.shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(1, 32),
+      new THREE.MeshBasicMaterial({ color: 0x315e2c, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+    );
+    this.shadow.rotation.x = -Math.PI / 2;
+    this.strip = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xfff29a, transparent: true, opacity: 0.85, depthWrite: false }),
+    );
+    const looks = [
+      { kind: "robot" as const, body: "#ff7eb6", eye: "#ffffff", head: "round" as const, antennae: 1 as const },
+      { kind: "robot" as const, body: "#8b7cff", eye: "#ffffff", head: "square" as const, antennae: 2 as const },
+    ];
+    for (const look of looks) {
+      const r = buildRobot(look as unknown as Parameters<typeof buildRobot>[0]);
+      this.fallback.add(r.root);
+    }
+    this.root.add(this.chest, this.shadow, this.strip, this.fallback);
+    world.scene.add(this.root);
+  }
+
+  private groundAt(camera: THREE.PerspectiveCamera, sx: number, sy: number): THREE.Vector3 {
+    this.ray.setFromCamera(new THREE.Vector2(sx * 2 - 1, 1 - sy * 2), camera);
+    const out = new THREE.Vector3();
+    if (!this.ray.ray.intersectPlane(this.plane, out)) out.set(0, 0, camera.position.z - 20);
+    return out;
+  }
+
+  /** Choose formation slots from the tee camera. */
+  layout(camera: THREE.PerspectiveCamera): void {
+    camera.updateMatrixWorld();
+    const slots = SLOTS.map(([sx, sy, h]) => {
+      const p = this.groundAt(camera, sx, sy);
+      let scale = 2;
+      for (let k = 0; k < 3; k++) {
+        const foot = p.clone().project(camera);
+        const head = p.clone().setY(1.65 * scale).project(camera);
+        const frac = Math.max(0.01, (head.y - foot.y) / 2);
+        scale *= h / frac;
+      }
+      return { x: p.x, z: p.z, scale };
+    });
+    this.world.swarm.setKidsSlots(slots);
+  }
+
+  private setMaterial(mesh: THREE.Mesh, base: number, opts: { emissive?: number; grass?: boolean; width?: number } = {}): void {
+    if (Array.isArray(mesh.material)) return;
+    if (!this.materials.has(mesh)) this.materials.set(mesh, mesh.material);
+    const m = new THREE.MeshStandardMaterial({ color: base, roughness: 0.88, metalness: 0 });
+    if (opts.emissive !== undefined) {
+      m.emissive.setHex(opts.emissive);
+      m.emissiveIntensity = opts.grass ? 0.28 : 0.15;
+    }
+    if (opts.grass) {
+      m.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader
+          .replace("#include <common>", "#include <common>\nvarying vec3 vKidsAt;")
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\nvKidsAt = (modelMatrix * vec4(position, 1.0)).xyz;");
+        shader.fragmentShader = shader.fragmentShader
+          .replace("#include <common>", "#include <common>\nvarying vec3 vKidsAt;")
+          .replace("#include <color_fragment>", "#include <color_fragment>\nfloat kg = sin(vKidsAt.x * 0.31 + sin(vKidsAt.z * 0.17) * 1.7) * sin(vKidsAt.z * 0.23);\ndiffuseColor.rgb *= 0.94 + 0.08 * kg;");
+      };
+      m.customProgramCacheKey = () => "kids-robot-grass";
+    }
+    this.clones.push(m);
+    mesh.material = m;
+  }
+
+  private enable(): void {
+    this.on = true;
+    const w = this.world;
+    w.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) {
+        switch (o.name) {
+          case "train-ground": this.setMaterial(mesh, 0x55a93a, { emissive: 0x2d7420, grass: true }); break;
+          case "train-shoulder": this.setMaterial(mesh, 0x62b342, { emissive: 0x2d7420, grass: true }); break;
+          case "train-ballast": this.setMaterial(mesh, 0xa9855c, { emissive: 0x3d2b18 }); break;
+          case "train-sleepers": this.setMaterial(mesh, 0xe0a365, { emissive: 0x4a2810 }); mesh.scale.z = 1; break;
+          case "train-guide-strip": o.visible = false; break;
+        }
+      }
+      if (o.name === "train-headlight-beam") o.visible = false;
+      const l = o as THREE.Light;
+      if ((l as THREE.DirectionalLight).isDirectionalLight || (l as THREE.HemisphereLight).isHemisphereLight) {
+        const color = l.color.clone(), intensity = l.intensity;
+        const h = l as THREE.HemisphereLight;
+        const ground = h.isHemisphereLight ? h.groundColor.clone() : null;
+        this.lights.set(l, () => {
+          l.color.copy(color); l.intensity = intensity;
+          if (ground) h.groundColor.copy(ground);
+        });
+        if (h.isHemisphereLight) {
+          h.color.setHex(0xe8f6ff); h.groundColor.setHex(0x6aa84a); h.intensity = 1.25;
+        } else if (l.position.z > 0) {
+          l.color.setHex(0xfff1c8); l.intensity = 2.6;
+        } else {
+          l.color.setHex(0xffe6b0); l.intensity = 0.9;
+        }
+      }
+    });
+    // the tee ball's strong coloured light washes out the foreground in daylight
+    w.scene.traverse((o) => {
+      const l = o as THREE.PointLight;
+      if (!l.isPointLight) return;
+      const saved = l.intensity;
+      this.lights.set(l, () => { l.intensity = saved; });
+      l.intensity = saved * 0.15;
+    });
+    this.fog = w.scene.fog;
+    this.kidsFog = new THREE.FogExp2(0xc5e8f5, 0.0008);
+    w.scene.fog = this.kidsFog;
+    const mat = w.swarm.bots.material as THREE.MeshStandardMaterial;
+    mat.metalness = 0.18;
+    mat.roughness = 0.55;
+    this.root.visible = true;
+  }
+
+  disable(): void {
+    if (!this.on) return;
+    this.on = false;
+    const w = this.world;
+    for (const [mesh, mat] of this.materials) mesh.material = mat;
+    this.materials.clear();
+    for (const m of this.clones) m.dispose();
+    this.clones.length = 0;
+    for (const restore of this.lights.values()) restore();
+    this.lights.clear();
+    w.scene.fog = this.fog;
+    const strip = w.scene.getObjectByName("train-guide-strip");
+    if (strip) strip.visible = true;
+    w.train.traverse((o) => {
+      if (o.name === "train-headlight-beam" || o.name === "train-water-reticle") o.visible = true;
+      if (o.userData.kidsSeat) {
+        const s = o.userData.kidsSeat as { x: number; y: number; z: number; ry: number };
+        o.position.set(s.x, s.y, s.z);
+        o.rotation.y = s.ry;
+        o.scale.setScalar(0.9);
+        delete o.userData.kidsScale;
+        delete o.userData.kidsSeat;
+      }
+    });
+    const mat = w.swarm.bots.material as THREE.MeshStandardMaterial;
+    mat.metalness = 0.62;
+    mat.roughness = 0.34;
+    this.root.visible = false;
+  }
+
+  apply(on: boolean, camera: THREE.PerspectiveCamera): THREE.Vector3 | null {
+    if (!on) { this.disable(); return null; }
+    if (!this.on) this.enable();
+    const w = this.world;
+    camera.updateMatrixWorld();
+    w.scene.updateMatrixWorld();
+    w.scene.traverse((o) => {
+      if (o.name === "train-headlight-beam" || o.name === "train-water-reticle" || o.name === "train-guide-strip") o.visible = false;
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && !Array.isArray(mesh.material) && (mesh.material as THREE.MeshBasicMaterial).wireframe) o.visible = false;
+    });
+    const active = w.swarm.kidsActive();
+    const scale = w.swarm.kidsActiveScale();
+    this.chest.visible = !!active;
+    this.shadow.visible = !!active;
+    this.strip.visible = !!active;
+    let chest: THREE.Vector3 | null = null;
+    if (active) {
+      chest = new THREE.Vector3(active.x, active.y - 0.12 * scale, active.z + 0.36 * scale);
+      this.chest.position.copy(chest);
+      // 0.7 local units wide (rim included) -> about 0.7/1.65 of the robot = 15 % of the frame
+      this.chest.scale.setScalar(scale);
+      const pulse = 1 + 0.04 * Math.sin(performance.now() / 220);
+      this.chest.scale.multiplyScalar(pulse);
+      this.shadow.position.set(active.x, 0.19, active.z);
+      this.shadow.scale.set(0.85 * scale, 0.5 * scale, 1);
+      const to = active.z + 0.5 * scale;
+      const startZ = w.train.position.z - 8.8;
+      const length = Math.max(0.1, startZ - to);
+      this.strip.position.set(0, 0.205, (startZ + to) / 2);
+      this.strip.scale.set(0.3, 1, length);
+    }
+
+    // rescued companions stand far to the left and right, away from the robots
+    const crew = w.crew.group.children;
+    this.fallback.visible = crew.length === 0;
+    const people = crew.length ? crew : this.fallback.children;
+    w.train.updateMatrixWorld();
+    people.forEach((p) => {
+      if (crew.length && !p.userData.kidsSeat) {
+        p.userData.kidsSeat = { x: p.position.x, y: p.position.y, z: p.position.z, ry: p.rotation.y };
+      }
+    });
+    return chest;
+  }
+
+  /** Place companions using the current tee camera. */
+  companions(camera: THREE.PerspectiveCamera): void {
+    if (!this.on) return;
+    const w = this.world;
+    const crew = w.crew.group.children;
+    const people = crew.length ? crew : this.fallback.children;
+    people.forEach((p, i) => {
+      const side = i % 2 === 0 ? -1 : 1;
+      const tier = Math.floor(i / 2);
+      const sx = side < 0 ? 0.1 + tier * 0.045 : 0.9 - tier * 0.045;
+      const sy = 0.82 - tier * 0.1;
+      const at = this.groundAt(camera, sx, sy);
+      const foot = at.clone().project(camera);
+      const head = at.clone().setY(1).project(camera);
+      const h = tier === 0 ? 0.13 : 0.09;
+      const sc = h / Math.max(0.001, (head.y - foot.y) / 2);
+      p.position.copy(p.parent ? p.parent.worldToLocal(at.clone()) : at);
+      p.rotation.y = Math.atan2(camera.position.x - at.x, camera.position.z - at.z);
+      p.scale.setScalar(sc);
+      p.userData.kidsScale = sc;
+    });
+  }
+}

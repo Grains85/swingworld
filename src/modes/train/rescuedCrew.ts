@@ -146,9 +146,9 @@ export class RescuedCrew {
       // a newcomer pops up over its first half second, a little too far and back
       const grow = Math.min(1, r.age / 0.5);
       const pop = grow < 1 ? grow * (1 + 0.6 * Math.sin(grow * Math.PI)) : 1;
-      r.root.scale.setScalar(SIZE * Math.max(0.001, pop));
+      r.root.scale.setScalar(((r.root.userData.kidsScale as number | undefined) ?? SIZE) * Math.max(0.001, pop));
       const t = this.clock * 2.1 + r.seed;
-      r.root.position.y = r.y + 0.05 * Math.sin(t);
+      r.root.position.y = (r.root.userData.kidsScale ? 0 : r.y) + 0.05 * Math.sin(t);
       for (const a of r.antennae) a.rotation.x = 0.16 * Math.sin(t * 1.3);
       // a wave every few seconds, each in its own time (a newcomer waves at once)
       const cycle = r.age < 3 ? 0 : (this.clock * 0.16 + r.seed * 0.37) % 1;
