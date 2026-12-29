@@ -1393,6 +1393,38 @@ function getOrBuildRegion1Chunks(): VoxelChunkData[] {
   return cachedTerrainChunks;
 }
 
+/**
+ * Bridge quest "before" state: cut a clear ~5 m gap out of the stone bridge deck (x -20, z -150)
+ * by dropping terrain quads inside the gap box. Returns new chunk objects; the cached chunks are untouched.
+ */
+export function cutRegion1BridgeGap(chunks: VoxelChunkData[]): VoxelChunkData[] {
+  const STRIDE = 28;
+  const inGap = (x: number, y: number, z: number) => x > -25.8 && x < -14.2 && z > -152.6 && z < -147.4 && y > 5.6 && y < 12.6;
+  return chunks.map((c) => {
+    const dv = new DataView(c.quads);
+    const keep: number[] = [];
+    for (let i = 0; i < c.quadCount; i++) {
+      const off = i * STRIDE;
+      const cx = dv.getFloat32(off, true), cy = dv.getFloat32(off + 4, true), cz = dv.getFloat32(off + 8, true);
+      const su = dv.getFloat32(off + 12, true), sv = dv.getFloat32(off + 16, true);
+      const dir = new Uint8Array(c.quads)[off + 23] & 7;
+      // axis aligned extent of the quad: normal axis dir>>1 has zero thickness
+      const ext = [0, 0, 0];
+      const nAxis = dir >> 1;
+      const axes = [0, 1, 2].filter((a) => a !== nAxis);
+      ext[axes[0]] = su * 0.5; ext[axes[1]] = sv * 0.5;
+      const overlaps = cx + ext[0] > -25.8 && cx - ext[0] < -14.2 && cz + ext[2] > -152.6 && cz - ext[2] < -147.4 && cy + ext[1] > 5.6 && cy - ext[1] < 12.6;
+      if (!overlaps) keep.push(i);
+    }
+    if (keep.length === c.quadCount) return c;
+    const out = new ArrayBuffer(keep.length * STRIDE);
+    const src = new Uint8Array(c.quads);
+    const dst = new Uint8Array(out);
+    keep.forEach((qi, k) => dst.set(src.subarray(qi * STRIDE, qi * STRIDE + STRIDE), k * STRIDE));
+    return { id: c.id, quadCount: keep.length, quads: out };
+  });
+}
+
 // ----------------------------------------------------------------------------
 // Public Entry Point
 // ----------------------------------------------------------------------------

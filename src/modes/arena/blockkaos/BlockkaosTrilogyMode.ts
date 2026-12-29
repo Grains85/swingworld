@@ -54,7 +54,7 @@ import {
 } from "./storyQuest";
 import { StoryQuestHud } from "./storyQuestHud";
 import { StoryChapterHud } from "./storyChapterHud";
-import { region1GroundY } from "./storyRegion1World";
+import { region1GroundY, cutRegion1BridgeGap } from "./storyRegion1World";
 import { BOMB_LEVELS, buildBombLevel } from "./bombLevels";
 import { applyBombTargetScale, assistKidsBombBall, bombTargetScale } from "./bombTargetScale";
 import { RANGE_MODES, buildRangeMode } from "./rangeModes";
@@ -151,6 +151,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private skyDome: THREE.Mesh | null = null;
   private sunLight: THREE.DirectionalLight | null = null;
   chunkStats: ChunkMeshStats | null = null;
+  private bridgeGapCut = false;
+  private bridgeRebuiltShown = false;
   private tureNpcs: THREE.Group[] = [];
   private questBeacons: THREE.Mesh[] = [];
   private worldChangesGroup: THREE.Group | null = null;
@@ -629,7 +631,18 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     } else if (this.worldChangesGroup && this.spec.regionId === REGION1_ID) {
       const r1 = this.storyQuestProgress.region1;
       const br = this.worldChangesGroup.getObjectByName('rebuiltBridge');
-      if (br) br.visible = r1.tntLeft && r1.tntRight;
+      const bridgeDone = r1.tntLeft && r1.tntRight;
+      if (br) br.visible = bridgeDone;
+      const bb = this.worldChangesGroup.getObjectByName('brokenBridge');
+      if (bb) bb.visible = !bridgeDone;
+      if (bridgeDone && this.bridgeGapCut && !this.bridgeRebuiltShown) {
+        this.bridgeRebuiltShown = true;
+        // terrain was built with the gap: lay the stone deck back under the golden planks
+        const stone = new THREE.Mesh(new THREE.BoxGeometry(10.8, 1.35, 5.2), new THREE.MeshStandardMaterial({ color: 0x9a8f7a, roughness: 0.85 }));
+        stone.position.set(-20, 7.45, -150); br?.add(stone);
+      }
+      const dbn = this.worldChangesGroup.getObjectByName('darkBanners');
+      if (dbn) dbn.visible = !r1.bossDefeated;
       const cheerDone = [r1.bellRung, r1.tntLeft && r1.tntRight, r1.bossDefeated];
       ['villageCheer', 'bridgeCheer', 'castleCheer'].forEach((nm, ci) => {
         const cg = this.worldChangesGroup!.getObjectByName(nm);
@@ -655,10 +668,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.questBeacons[4].visible = false;
         this.questBeacons[5].visible = false;
       }
-      if (r1.tntLeft && r1.tntRight) {
+      {
+        // the rubble barricade is gone from the start: the broken bridge shows a clear gap instead
         for (let vi = 0; vi < this.spec.voxels.length; vi++) {
           const vx = this.spec.voxels[vi];
-          if (vx.alive && (vx.tag === "p2-barricade" || vx.tag === "quest-tnt-left" || vx.tag === "quest-tnt-right")) { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); }
+          if (vx.alive && (vx.tag === "p2-barricade" || (bridgeDone && (vx.tag === "quest-tnt-left" || vx.tag === "quest-tnt-right")))) { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); }
         }
       }
       if (r1.bellRung) {
@@ -1458,9 +1472,40 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.spec.regionId === REGION1_ID) {
       const wc = new THREE.Group();
       const brDeck = new THREE.Group(); brDeck.name = 'rebuiltBridge'; brDeck.visible = false;
-      const plankM = new THREE.MeshStandardMaterial({ color: 0xc99652, roughness: 0.72 });
-      const deckMesh = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.35, 24), plankM);
-      deckMesh.position.set(-20, 8.22, -150); brDeck.add(deckMesh);
+      const goldWood = new THREE.MeshStandardMaterial({ color: 0xe8b04a, roughness: 0.6 });
+      const goldWoodDark = new THREE.MeshStandardMaterial({ color: 0xc98a2e, roughness: 0.65 });
+      // whole golden-wood deck across the bridge, with plank seams
+      const deckMesh = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.4, 28.6), goldWood);
+      deckMesh.position.set(-20, 8.3, -150); brDeck.add(deckMesh);
+      for (let pz = -163.6; pz <= -136.4; pz += 1.2) {
+        const seam = new THREE.Mesh(new THREE.BoxGeometry(8.82, 0.06, 0.12), goldWoodDark);
+        seam.position.set(-20, 8.52, pz); brDeck.add(seam);
+      }
+      // railings with posts and lit lanterns
+      for (const side of [-1, 1]) {
+        const rx = -20 + side * 4.55;
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 28.6), goldWoodDark);
+        rail.position.set(rx, 10.0, -150); brDeck.add(rail);
+        for (let pz = -164; pz <= -136; pz += 2.0) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.7, 0.36), goldWoodDark);
+          post.position.set(rx, 9.3, pz); brDeck.add(post);
+        }
+        for (const pz of [-162, -156, -150, -144, -138]) {
+          const lp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.2, 0.3), new THREE.MeshStandardMaterial({ color: 0x3b2a1a }));
+          lp.position.set(rx, 10.7, pz); brDeck.add(lp);
+          const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.9, 0.8), new THREE.MeshBasicMaterial({ color: 0xffe27a }));
+          lamp.position.set(rx, 11.6, pz); brDeck.add(lamp);
+        }
+      }
+      // the cart crossing the repaired bridge
+      const cart = new THREE.Group(); cart.name = 'bridgeCartAfter';
+      const cartBody = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 3.0), new THREE.MeshStandardMaterial({ color: 0xb5651d, roughness: 0.7 })); cartBody.position.y = 1.25; cart.add(cartBody);
+      const hay = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.8, 2.6), new THREE.MeshStandardMaterial({ color: 0xf2cf4a, roughness: 0.8 })); hay.position.y = 2.15; cart.add(hay);
+      for (const [wx, wz] of [[-1.2, -1.0], [1.2, -1.0], [-1.2, 1.0], [1.2, 1.0]]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.22, 12), new THREE.MeshStandardMaterial({ color: 0x4a2e16 }));
+        wheel.rotation.z = Math.PI / 2; wheel.position.set(wx, 0.62, wz); cart.add(wheel);
+      }
+      cart.position.set(-20, 8.5, -150); brDeck.add(cart);
       const flagM = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
       for (const fz of [-160, -150, -140]) {
         for (const fx of [-24.6, -15.4]) {
@@ -1469,6 +1514,41 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         }
       }
       wc.add(brDeck);
+      // before repair: broken planks hanging into the gap and a sad cart waiting at the near end
+      const broken = new THREE.Group(); broken.name = 'brokenBridge'; broken.visible = true;
+      const oldWood = new THREE.MeshStandardMaterial({ color: 0x8a6236, roughness: 0.85 });
+      for (let i = 0; i < 7; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const pl = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.22, 2.6), oldWood);
+        pl.position.set(-23.6 + i * 1.2, 7.6 - (i % 3) * 0.25, -150 + side * 2.9);
+        pl.rotation.x = side * (0.55 + (i % 3) * 0.18); pl.rotation.z = (i % 3 - 1) * 0.15;
+        broken.add(pl);
+      }
+      for (const side of [-1, 1]) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 2.2), oldWood);
+        beam.position.set(-20 + side * 3.6, 7.4, -150 + side * 3.0); beam.rotation.x = side * 0.7; broken.add(beam);
+      }
+      const sadCart = new THREE.Group();
+      const scBody = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 3.0), new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.8 })); scBody.position.y = 1.25; sadCart.add(scBody);
+      const scLoad = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.7, 2.4), new THREE.MeshStandardMaterial({ color: 0x9a8a5a, roughness: 0.9 })); scLoad.position.y = 2.1; sadCart.add(scLoad);
+      for (const [wx, wz] of [[-1.2, -1.0], [1.2, -1.0], [-1.2, 1.0], [1.2, 1.0]]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.22, 12), new THREE.MeshStandardMaterial({ color: 0x3e2a16 }));
+        wheel.rotation.z = Math.PI / 2; wheel.position.set(wx, 0.62, wz); sadCart.add(wheel);
+      }
+      // drooping sign board: a sad face drawn from blocks
+      const face = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 0.15), new THREE.MeshBasicMaterial({ color: 0xffe08a })); face.position.set(0, 3.3, 1.55); sadCart.add(face);
+      for (const ex of [-0.4, 0.4]) { const eye = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.3, 0.06), new THREE.MeshBasicMaterial({ color: 0x2a1c0a })); eye.position.set(ex, 3.5, 1.66); sadCart.add(eye); }
+      const frown = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.06), new THREE.MeshBasicMaterial({ color: 0x2a1c0a })); frown.position.set(0, 2.9, 1.66); sadCart.add(frown);
+      sadCart.position.set(-20, region1GroundY(-20, -131), -131);
+      broken.add(sadCart);
+      wc.add(broken);
+      // castle before: dark banners on the front towers; after victory the bright hero banners replace them
+      const darkBanners = new THREE.Group(); darkBanners.name = 'darkBanners';
+      const darkM = new THREE.MeshStandardMaterial({ color: 0x2b2633, roughness: 0.9 });
+      for (const [bx, by, bz] of [[-1, 29, -264.0], [37, 29, -264.0], [-1, 34, -293.0], [37, 34, -293.0], [18, 41, -298.2]]) {
+        const db = new THREE.Mesh(new THREE.BoxGeometry(3.4, 11.5, 0.55), darkM); db.position.set(bx, by, bz + 0.1); darkBanners.add(db);
+      }
+      wc.add(darkBanners);
       const heroBanners = new THREE.Group(); heroBanners.name = 'heroBanners'; heroBanners.visible = false;
       const emMat = new THREE.MeshBasicMaterial({ color: 0x22e58b });
       const gdMat = new THREE.MeshBasicMaterial({ color: 0xffd84d });
@@ -1547,7 +1627,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         const f = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.12), new THREE.MeshBasicMaterial({ color: [0xffd23a, 0xff5a7a, 0x4fc3ff, 0x7dff5a][i % 4] }));
         f.position.set(-1.5 + i * 1.2, 12.0 - Math.sin((i / 9) * Math.PI) * 1.2, -40.2); vCheer.add(f);
       }
-      mkCheer('bridgeCheer', [[-8, -128, 0xe54848], [-2, -130, 0x3b82f6], [4, -128, 0xffe048], [-12, -132, 0x10b981], [8, -132, 0xa855f7]]);
+      mkCheer('bridgeCheer', [[-23, -143, 0xe54848], [-17, -145, 0x3b82f6], [-22.5, -156, 0xffe048], [-17.5, -158, 0x10b981], [-20, -140, 0xa855f7]]);
       mkCheer('castleCheer', [[2, -236, 0xe54848], [7, -234, 0x3b82f6], [12, -236, 0xffe048], [-2, -238, 0x10b981], [16, -238, 0xa855f7]]);
       // Reusable 16m Rounded Translucent Slime King + Faceted Crystal Clusters + Victory Debris Burst (voxelHeroKit.ts)
       const slimeGloss = new THREE.Group(); // king is portable spec.voxels now
@@ -1612,7 +1692,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.worldGroup.add(wc2); this.worldChangesGroup = wc2;
     }
     if (this.spec.terrainChunks && this.spec.terrainChunks.length > 0) {
-      const built = buildThreeChunkMeshes(this.spec.terrainChunks);
+      const r1p = this.storyQuestProgress.region1;
+      const bridgeBroken = this.spec.regionId === REGION1_ID && !(r1p.tntLeft && r1p.tntRight);
+      const built = buildThreeChunkMeshes(bridgeBroken ? cutRegion1BridgeGap(this.spec.terrainChunks) : this.spec.terrainChunks);
+      this.bridgeGapCut = bridgeBroken;
       this.worldGroup.add(built.group);
       this.chunkStats = built.stats;
     } else {
