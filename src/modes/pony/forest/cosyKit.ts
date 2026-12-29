@@ -1347,6 +1347,13 @@ export function buildCosyWornPatch(x: number, z: number, rx: number, rz: number,
   return mesh;
 }
 
+const skipStaticMatrixUpdate = (): void => {};
+
+function freezeTree(o: THREE.Object3D, freeze: (o: THREE.Object3D) => boolean): void {
+  if (freeze(o)) return;
+  for (const ch of o.children) freezeTree(ch, freeze);
+}
+
 const cosyInstanceState = new WeakMap<THREE.Scene, { children: number; seen: WeakSet<THREE.Object3D> }>();
 
 /**
@@ -1423,6 +1430,24 @@ export function instanceCosyDecor(scene: THREE.Scene): void {
     group.matrixAutoUpdate = false;
     scene.add(group);
     scene.updateMatrixWorld(true);
+    // The hidden originals are static decoration. Keep their matrices for ray casts, but stop
+    // recomputing thousands of them on every frame.
+    const freeze = (o: THREE.Object3D): boolean => {
+      const childrenFrozen = o.children.map(freeze);
+      const allChildren = childrenFrozen.every(Boolean);
+      const selfStatic = seen.has(o) || (!o.visible && (o as THREE.Mesh).isMesh === true && ((o as THREE.Mesh).geometry === birchTrunkGeo || (o as THREE.Mesh).geometry === oakTrunkGeo));
+      const treeGroup = o.type === "Group" && o.children.length > 0 && allChildren && o.children.some((c) => seen.has(c));
+      if (allChildren && (selfStatic || treeGroup)) {
+        o.updateMatrixWorld = skipStaticMatrixUpdate;
+        return true;
+      }
+      return false;
+    };
+    for (const ch of scene.children) {
+      if (ch !== group && ["CosyLandscape", "CosyRelief", "CosyWoodland", "CosyDetails", "CosyFraming", "CosyMeadowDressing"].includes(ch.name)) {
+        for (const sub of ch.children) freezeTree(sub, freeze);
+      }
+    }
   }
   state.children = scene.children.length;
 }
