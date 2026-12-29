@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "HqHole.h"
+#include "HqVoxelCollapse.h"
 
 class AHqWorld;
 class UInstancedStaticMeshComponent;
@@ -171,6 +172,11 @@ private:
 	TArray<FHqVoxelDebris> Heap;
 	bool bHeapBuilt = false;
 	void BuildAuthoredHeap();
+	FHqVoxelCollapse Column;
+	bool bColumnFall = false;
+	FString StageId;
+	FString MechanicName;
+	void StartColumnFall();
 	int32 BuildingCluster = -1;
 	TArray<int32> PendingLodge;
 	FVector BuildingPivot = FVector::ZeroVector;

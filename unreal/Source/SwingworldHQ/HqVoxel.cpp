@@ -1,4 +1,5 @@
 #include "HqVoxel.h"
+#include "HqVoxelCollapse.h"
 #include "Misc/Parse.h"
 #include "HqWorld.h"
 
@@ -233,7 +234,7 @@ void FHqVoxelEngine::Reset()
 	BuiltVoxels.Reset();
 	LaunchedBlocks = 0;
 	bCollapseDone = false;
-	Wave1.Reset(); Wave2.Reset(); Wave3.Reset(); BlastClock = -1.f; WaveBudget = 220; WaveLaunched = 0; BarrelDebrisSpawned = 0; LodgeDebrisSpawned = 0; NextTrackId = 0; TrackIds[0] = TrackIds[1] = TrackIds[2] = -1; Fx.Reset(); bLodgeFxSpawned = false; PendingLodge.Reset(); Clusters.Reset(); Heap.Reset(); bHeapBuilt = false;
+	Wave1.Reset(); Wave2.Reset(); Wave3.Reset(); BlastClock = -1.f; WaveBudget = 220; WaveLaunched = 0; BarrelDebrisSpawned = 0; LodgeDebrisSpawned = 0; NextTrackId = 0; TrackIds[0] = TrackIds[1] = TrackIds[2] = -1; Fx.Reset(); bLodgeFxSpawned = false; PendingLodge.Reset(); Clusters.Reset(); Heap.Reset(); bHeapBuilt = false; Column.Reset(); bColumnFall = false;
 }
 
 void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray<TObjectPtr<UActorComponent>>& OutParts)
@@ -350,6 +351,8 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	// 1. Group playable destructible voxel instances by palette material
 	const int32 VCount = Packet.Voxels.Num();
 	BuiltVoxels = Packet.Voxels;
+	StageId = Packet.StageId; MechanicName = Packet.Mechanic;
+	Column.Reset(); bColumnFall = false;
 	BlastTarget = Packet.Target;
 	DebrisCubeMesh = CubeMesh;
 	OwnerWorld = World;
@@ -1132,6 +1135,8 @@ void FHqVoxelEngine::ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj)
 	}
 }
 
+static void HqHideVoxelInstance(TMap<int32, UInstancedStaticMeshComponent*>& MatISMs, const TArray<int32>& VoxelMatByIndex, const TArray<int32>& VoxelInstByIndex, int32 VIdx, TSet<UInstancedStaticMeshComponent*>& Dirty);
+
 void FHqVoxelEngine::RemoveVoxelIndices(const TArray<int32>& Indices)
 {
 	TSet<UInstancedStaticMeshComponent*> Dirty;
@@ -1142,6 +1147,11 @@ void FHqVoxelEngine::RemoveVoxelIndices(const TArray<int32>& Indices)
 		if (!VoxelAlive.IsValidIndex(VIdx) || !VoxelAlive[VIdx]) continue;
 		VoxelAlive[VIdx] = false;
 		if (LodgeMask.Num() != BuiltVoxels.Num()) ClassifyLodge();
+		if (bColumnFall && IsLodgeVoxel(VIdx))
+		{
+			HqHideVoxelInstance(MatISMs, VoxelMatByIndex, VoxelInstByIndex, VIdx, Dirty);
+			continue;
+		}
 		if (IsLodgeVoxel(VIdx) && BuiltVoxels[VIdx].Y - BuiltVoxels[VIdx].Sy * 0.5f > 1.9f)
 		{
 			// Staged collapse: lodge blocks removed by the blast stay standing until their cluster is released.
@@ -1360,9 +1370,99 @@ const int32 N = BuiltVoxels.Num();
 	}
 }
 
+
+void FHqVoxelEngine::StartColumnFall()
+{
+	bColumnFall = true;
+	if (LodgeMask.Num() != BuiltVoxels.Num()) ClassifyLodge();
+	TArray<FHqCollapseBlock> Blocks;
+	TArray<int32> LodgeIdx;
+	for (int32 I = 0; I < BuiltVoxels.Num(); I++)
+	{
+		if (!IsLodgeVoxel(I)) continue;
+		const FHqVoxelItem& V = BuiltVoxels[I];
+		FHqCollapseBlock B; B.C = FVector(V.X, V.Y, V.Z); B.S = FVector(V.Sx, V.Sy, V.Sz); B.Mat = (int32)V.Mat;
+		Blocks.Add(B);
+		LodgeIdx.Add(I);
+	}
+	float PlinthTop = 0.f;
+	FBox Foot(ForceInit);
+	for (int32 I : LodgeIdx)
+	{
+		const FHqVoxelItem& V = BuiltVoxels[I];
+		if (V.Y - V.Sy * 0.5f <= 0.3f)
+		{
+			PlinthTop = FMath::Max(PlinthTop, V.Y + V.Sy * 0.5f);
+			Foot += FVector(V.X - V.Sx * 0.5f, V.Z - V.Sz * 0.5f, 0.f);
+			Foot += FVector(V.X + V.Sx * 0.5f, V.Z + V.Sz * 0.5f, 0.f);
+		}
+	}
+	if (PlinthTop < 0.5f) PlinthTop = 1.2f;
+	PlinthTopY = PlinthTop;
+
+	// Blast point: centre of the bomb (destructible non-lodge blocks nearest the target), not the explosion event position.
+	FVector BombC = FVector(BlastTarget.X, BlastTarget.Y, BlastTarget.Z);
+	{
+		FVector Sum = FVector::ZeroVector; int32 Cnt = 0;
+		const FVector Tgt(BlastTarget.X, BlastTarget.Y, BlastTarget.Z);
+		for (int32 I = 0; I < BuiltVoxels.Num(); I++)
+		{
+			const FHqVoxelItem& V = BuiltVoxels[I];
+			if ((V.Flags & 1) == 0 || IsLodgeVoxel(I)) continue;
+			if (FVector::Dist(FVector(V.X, V.Y, V.Z), Tgt) > 8.f) continue;
+			Sum += FVector(V.X, V.Y, V.Z); Cnt++;
+		}
+		if (Cnt > 0) BombC = Sum / Cnt;
+	}
+
+	TArray<FHqCollapseKeepBox> Keep;
+	if (StageId == TEXT("bomb-01-cabin"))
+	{
+		// left stone turret stub up to ~3 m (ragged top), chimney lower 2/3, right back corner ~3 m
+		FHqCollapseKeepBox T; T.Min = FVector(-16.5f, 0.f, -64.6f); T.Max = FVector(-10.3f, 3.4f, -57.2f); T.bRaggedTop = true; Keep.Add(T);
+		const float ChimTop = 0.4f + (24.5f - 0.4f) * 2.f / 3.f;
+		FHqCollapseKeepBox C; C.Min = FVector(7.4f, 0.f, -63.6f); C.Max = FVector(11.4f, ChimTop, -59.3f); Keep.Add(C);
+		FHqCollapseKeepBox K; K.Min = FVector(7.6f, 0.f, -66.6f); K.Max = FVector(12.2f, 3.3f, -63.2f); K.bRaggedTop = true; Keep.Add(K);
+	}
+	Column.Build(Blocks, BombC, Keep, PlinthTop, Foot, 0.5f, 1650);
+
+	// Hide every lodge block and the bomb itself; the cubes replace the lodge.
+	TSet<UInstancedStaticMeshComponent*> Dirty;
+	int32 HiddenBomb = 0;
+	for (int32 I = 0; I < BuiltVoxels.Num(); I++)
+	{
+		const bool bLodge = IsLodgeVoxel(I);
+		const FHqVoxelItem& V = BuiltVoxels[I];
+		const bool bBomb = !bLodge && (V.Flags & 1) != 0 && FVector::Dist(FVector(V.X, V.Y, V.Z), BombC) < 4.5f;
+		if (!bLodge && !bBomb) continue;
+		if (VoxelAlive.IsValidIndex(I)) VoxelAlive[I] = false;
+		HqHideVoxelInstance(MatISMs, VoxelMatByIndex, VoxelInstByIndex, I, Dirty);
+		if (bBomb) HiddenBomb++;
+	}
+	for (UInstancedStaticMeshComponent* ISM : Dirty) ISM->MarkRenderStateDirty();
+	PendingLodge.Reset();
+	// Bomb pieces already launched disappear at t=0; no loose lodge debris in column-fall mode.
+	for (int32 I = Debris.Num() - 1; I >= 0; I--) if (Debris[I].MatId >= 0) Debris.RemoveAtSwap(I);
+	Clusters.Reset();
+	Heap.Reset(); bHeapBuilt = false;
+	int32 Kept = 0; for (const FHqCollapseCube& C : Column.Cubes) if (C.bKeep) Kept++;
+	UE_LOG(LogTemp, Display, TEXT("VOXEL_COLUMN: stage=%s blocks=%d cubes=%d cell=%.2f kept=%d volBefore=%.1f volAfter=%.1f peak=%.2f bomb=(%.2f,%.2f,%.2f) hiddenBomb=%d plinth=%.2f"),
+		*StageId, Blocks.Num(), Column.Cubes.Num(), Column.Cell, Kept, Column.VolumeBefore, Column.VolumeAfter, Column.PeakHeight, BombC.X, BombC.Y, BombC.Z, HiddenBomb, PlinthTop);
+}
+
 void FHqVoxelEngine::CollapseUnsupported()
 {
 	if (bCollapseDone || BuiltVoxels.Num() == 0) return;
+	{
+		const bool bBoss = MechanicName.Contains(TEXT("500"));
+		if (!bBoss && StageId.StartsWith(TEXT("bomb-")))
+		{
+			bCollapseDone = true;
+			BlastClock = 0.f;
+			StartColumnFall();
+			return;
+		}
+	}
 	bCollapseDone = true;
 	BlastClock = 0.f;
 	Wave1.Reset(); Wave2.Reset(); Wave3.Reset();
@@ -1409,6 +1509,13 @@ void FHqVoxelEngine::CollapseUnsupported()
 		if ((!VoxelAlive.IsValidIndex(I) || !VoxelAlive[I]) && !PendingLodge.Contains(I)) continue;
 		const FHqVoxelItem& V = BuiltVoxels[I];
 		if (V.Y - V.Sy * 0.5f <= PlinthTop + 0.05f) continue; // ragged plinth / low stubs stay
+		{
+			// Ruin: keep the left turret stub (~40 % of its height), the chimney and the right back-wall corner standing.
+			const bool bTurretStub = V.X < -10.3f && V.Z < -57.2f && V.Z > -64.6f && V.Y < 9.6f;
+			const bool bChimneyKeep = V.X > 7.4f && V.Z < -59.3f && V.Z > -63.6f && V.Y > 6.f && V.Y < 17.5f;
+			const bool bBackCorner = V.X > 7.6f && V.Z < -63.4f && V.Y < 8.2f;
+			if (bTurretStub || bChimneyKeep || bBackCorner) continue;
+		}
 		if (!Supported.Contains(I)) Unsupported++;
 		Cand.Add(TPair<float, int32>(FVector::Dist(FVector(V.X, V.Y, V.Z), Tgt), I));
 	}
@@ -1446,7 +1553,34 @@ void FHqVoxelEngine::CollapseUnsupported()
 	};
 	AddClusters(0, 6, 0.07f, 0.15f);  // front wall panels
 	AddClusters(1, 3, 0.13f, 0.28f);  // balcony / beams
-	AddClusters(2, 5, 0.21f, 0.45f);  // roof slabs
+	{
+		// Roof: front gable plus left/right halves, each split into 3-4 sections along the depth.
+		TArray<int32> Roof = Groups[2];
+		TArray<int32> Sub[3];
+		for (int32 I : Roof)
+		{
+			const FHqVoxelItem& V = BuiltVoxels[I];
+			if (V.Z > -56.9f && FMath::Abs(V.X) < 4.2f) Sub[0].Add(I);
+			else if (V.X < 0.f) Sub[1].Add(I);
+			else Sub[2].Add(I);
+		}
+		const int32 Counts[3] = { 3, 4, 4 };
+		for (int32 S = 0; S < 3; S++)
+		{
+			TArray<int32>& L = Sub[S];
+			if (L.Num() == 0) continue;
+			L.Sort([&](int32 A, int32 B) { return BuiltVoxels[A].Z > BuiltVoxels[B].Z; }); // front sections first
+			const int32 Count = FMath::Clamp(Counts[S], 1, L.Num());
+			for (int32 C = 0; C < Count; C++)
+			{
+				FHqCluster Cl; Cl.Group = 2;
+				const int32 A = (C * L.Num()) / Count, B = ((C + 1) * L.Num()) / Count;
+				for (int32 K = A; K < B; K++) Cl.Voxels.Add(L[K]);
+				Cl.Release = 0.22f + 0.10f * C + 0.05f * S;
+				Clusters.Add(Cl);
+			}
+		}
+	}
 	AddClusters(5, 3, 0.48f, 0.95f);  // side / back walls
 	AddClusters(3, 1, 0.40f, 0.40f);  // turret tips as one piece
 	AddClusters(4, 1, 0.66f, 0.66f);  // chimney
@@ -1462,9 +1596,17 @@ void FHqVoxelEngine::CollapseUnsupported()
 			Cl.Pivot.Z = MinZ * 100.f;
 		}
 		const float Side = (Cl.Pivot.Y >= LodgeCenterU.Y) ? 1.f : -1.f;
-		if (Cl.Group == 3) { Cl.Axis = FVector(0, 1, 0); Cl.AngSpeed = -75.f; Cl.Vel = FVector(-60.f, -40.f, 0.f); }          // turret tips toward the tee / left
+		if (Cl.Group == 3) { Cl.Axis = FVector(1, 0, 0); Cl.AngSpeed = -70.f; Cl.Vel = FVector(0.f, -80.f, 0.f); } // turret top tips to the left          // turret tips toward the tee / left
 		else if (Cl.Group == 4) { Cl.Axis = FVector(1, 0, 0); Cl.AngSpeed = 60.f * Side; Cl.Vel = FVector(0, 30.f * Side, 0.f); }
-		else if (Cl.Group == 2) { Cl.Axis = FVector(0, 1, 0); Cl.AngSpeed = ((Ci % 2) ? 1.f : -1.f) * FMath::FRandRange(70.f, 120.f); Cl.Vel = FVector(FMath::FRandRange(-120.f, 160.f), FMath::FRandRange(-80.f, 80.f), -150.f); }
+		else if (Cl.Group == 2)
+		{
+			// Roof sections drop inward and down; only a small tumble so the underside never faces the camera as one plank.
+			const float ToCenterX = (LodgeCenterU.X - Cl.Pivot.X);  // unreal X = -game z
+			const float ToCenterY = (LodgeCenterU.Y - Cl.Pivot.Y);
+			Cl.Axis = FVector(0, 1, 0);
+			Cl.AngSpeed = ((Ci % 2) ? 1.f : -1.f) * FMath::FRandRange(12.f, 28.f);
+			Cl.Vel = FVector(FMath::Clamp(ToCenterX * 0.6f, -160.f, 160.f), FMath::Clamp(ToCenterY * 0.5f, -140.f, 140.f), -420.f - 60.f * (Ci % 3));
+		}
 		else if (Cl.Group == 0) { Cl.Axis = FVector(0, 1, 0); Cl.AngSpeed = -FMath::FRandRange(60.f, 110.f); Cl.Vel = FVector(-FMath::FRandRange(120.f, 260.f), FMath::FRandRange(-60.f, 60.f), FMath::FRandRange(40.f, 140.f)); }
 		else { Cl.Axis = FVector(FMath::FRandRange(-0.3f, 0.3f), 1, FMath::FRandRange(-0.3f, 0.3f)).GetSafeNormal(); Cl.AngSpeed = ((Ci % 2) ? 1.f : -1.f) * FMath::FRandRange(40.f, 90.f); Cl.Vel = FVector(-FMath::FRandRange(20.f, 120.f), Side * FMath::FRandRange(20.f, 90.f), -50.f); }
 		UE_LOG(LogTemp, Display, TEXT("VOXEL_CLUSTER: id=%d group=%d voxels=%d release=%.2f pivot=(%.0f,%.0f,%.0f)"), Ci, Cl.Group, Cl.Voxels.Num(), Cl.Release, Cl.Pivot.X, Cl.Pivot.Y, Cl.Pivot.Z);
@@ -1609,15 +1751,15 @@ void FHqVoxelEngine::BuildAuthoredHeap()
 	FRandomStream Rng(1651);
 	// Base mound: solid courses so the lake is never visible through the footprint. Two peaks at A=-3.6 and A=+3.2.
 	const float Cell = 1.25f;
-	for (float A = -7.6f; A <= 7.6f; A += Cell)
+	for (float A = -10.6f; A <= 10.6f; A += Cell)
 	{
-		for (float B = -4.6f; B <= 4.4f; B += Cell)
+		for (float B = -5.6f; B <= 8.2f; B += Cell)
 		{
-			const float E = FMath::Clamp(1.f - FMath::Square(A / 8.0f), 0.f, 1.f) * FMath::Clamp(1.f - FMath::Square(B / 5.2f), 0.f, 1.f);
-			const float P1 = 4.4f * FMath::Exp(-(FMath::Square(A + 3.6f) / 9.f + FMath::Square(B + 0.4f) / 7.f));
-			const float P2 = 3.8f * FMath::Exp(-(FMath::Square(A - 3.2f) / 8.f + FMath::Square(B - 0.2f) / 7.f));
-			float Top = FMath::Max(1.9f * E + 0.6f, FMath::Max(P1, P2));
-			if (FMath::Abs(A) < 1.3f && B > 0.6f) Top = FMath::Min(Top, 0.9f); // dark interior opening in the middle front
+			const float E = FMath::Clamp(1.f - FMath::Square(A / 11.2f), 0.f, 1.f) * FMath::Clamp(1.f - FMath::Square(B / 8.6f), 0.f, 1.f);
+			const float P1 = 5.0f * FMath::Exp(-(FMath::Square(A + 3.6f) / 9.f + FMath::Square(B + 0.4f) / 7.f));
+			const float P2 = 4.5f * FMath::Exp(-(FMath::Square(A - 3.2f) / 8.f + FMath::Square(B - 0.2f) / 7.f));
+			float Top = FMath::Max(2.6f * E + 0.5f, FMath::Max(P1, P2));
+			if (FMath::Abs(A) < 1.3f && B > 2.2f) Top = FMath::Min(Top, 1.0f); // dark interior opening in the middle front
 			for (float H = 0.45f; H < Top; H += 0.85f)
 			{
 				const float Roll = Rng.FRand();
@@ -1628,8 +1770,8 @@ void FHqVoxelEngine::BuildAuthoredHeap()
 		}
 	}
 	// Solid rear curtain of the lodge's own wall materials: the lake must not show through the footprint.
-	for (float A = -7.8f; A <= 7.8f; A += 1.2f)
-		for (float H = 0.6f; H <= 2.6f; H += 1.0f)
+	for (float A = -10.4f; A <= 10.4f; A += 1.2f)
+		for (float H = 0.6f; H <= 3.8f; H += 1.0f)
 			Place((int(H * 10.f) % 2) ? 70 : 69, A, -4.9f, H, 1.25f, 0.7f, 1.05f, 0.f, 0.f, 0.f);
 	// Dark interior opening: black back wall
 	Place(31, 0.f, -0.6f, 1.6f, 2.6f, 0.4f, 2.6f, 0.f, 0.f, 0.f);
@@ -1686,6 +1828,88 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 		// Ground level: terrain top is ~0.5 m (the old scorch at 0.14 m and dust at blast height were hidden / floating).
 		const float GroundU = 52.f;
 		const FVector HouseC = FVector(Base.X + 1500.f, Base.Y, GroundU); // lodge sits ~15 m behind the bomb
+		const bool bNewLook = StageId.StartsWith(TEXT("bomb-")) && !MechanicName.Contains(TEXT("500"));
+		if (bNewLook)
+		{
+			// Origin: bomb centre (destructible non-lodge blocks nearest the target).
+			FVector BombU = Base;
+			{
+				FVector Sum = FVector::ZeroVector; int32 Cnt = 0;
+				const FVector Tgt(BlastTarget.X, BlastTarget.Y, BlastTarget.Z);
+				if (LodgeMask.Num() != BuiltVoxels.Num()) ClassifyLodge();
+				for (int32 I = 0; I < BuiltVoxels.Num(); I++)
+				{
+					const FHqVoxelItem& V = BuiltVoxels[I];
+					if ((V.Flags & 1) == 0 || IsLodgeVoxel(I)) continue;
+					if (FVector::Dist(FVector(V.X, V.Y, V.Z), Tgt) > 8.f) continue;
+					Sum += Hq::ToUnreal(V.X, V.Y, V.Z); Cnt++;
+				}
+				if (Cnt > 0) BombU = Sum / Cnt;
+			}
+			FRandomStream R(771);
+			// Flash: ~60 cubes 0.35-0.8 m, white-yellow centre, orange outside; ~5 m diameter by 0.15 s, gone by 0.35 s.
+			for (int32 I = 0; I < 60; I++)
+			{
+				const bool bCore = I < 22;
+				const float Az = R.FRandRange(0.f, UE_TWO_PI), El = R.FRandRange(-0.6f, 1.0f);
+				const float Rr = bCore ? R.FRandRange(0.f, 50.f) : R.FRandRange(40.f, 110.f);
+				const FVector Dir(FMath::Cos(Az) * FMath::Cos(El), FMath::Sin(Az) * FMath::Cos(El), FMath::Sin(El));
+				const float Spd = bCore ? R.FRandRange(250.f, 600.f) : R.FRandRange(700.f, 1250.f);
+				Add(bCore ? 0 : 1, BombU + Dir * Rr, Dir * Spd, R.FRandRange(0.35f, 0.8f), 0.35f);
+				Fx.Last().Rot = FRotator(R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f));
+			}
+			// Fire: region 1, <= 0.5 m, gone within 0.45 s.
+			for (int32 I = 0; I < 26; I++)
+			{
+				const float Az = R.FRandRange(0.f, UE_TWO_PI), El = R.FRandRange(-0.2f, 1.2f);
+				const float Spd = R.FRandRange(500.f, 1100.f);
+				Add(1, BombU + FVector(0, 0, 30.f), FVector(FMath::Cos(Az) * FMath::Cos(El) * Spd, FMath::Sin(Az) * FMath::Cos(El) * Spd, FMath::Sin(El) * Spd + 100.f), R.FRandRange(0.3f, 0.5f), R.FRandRange(0.36f, 0.45f));
+			}
+			// Sparks: thin streaks, short lived.
+			for (int32 I = 0; I < 70; I++)
+			{
+				const float Az = R.FRandRange(0.f, UE_TWO_PI), El = R.FRandRange(-0.1f, 1.3f);
+				const float Spd = R.FRandRange(1200.f, 2600.f);
+				const FVector V(FMath::Cos(Az) * FMath::Cos(El) * Spd, FMath::Sin(Az) * FMath::Cos(El) * Spd, FMath::Sin(El) * Spd);
+				Add(2, BombU, V, R.FRandRange(0.08f, 0.14f), R.FRandRange(0.18f, 0.40f));
+				Fx.Last().Scale3 = FVector(R.FRandRange(0.5f, 1.4f), 0.09f, 0.09f);
+				Fx.Last().Rot = V.Rotation();
+			}
+			// Dust: ~140 beige cubes 0.4-1.2 m from the base of the house, 0.1-0.9 s, rising 1-4 m, gone by 2.2 s.
+			const float FrontZ = -52.6f; // game z of the front plinth edge
+			for (int32 I = 0; I < 140; I++)
+			{
+				const float GX = R.FRandRange(-12.5f, 12.5f);
+				const float GZ = (I % 3 == 0) ? R.FRandRange(-56.5f, -53.0f) : R.FRandRange(-53.5f, -48.5f);
+				const float Birth = R.FRandRange(0.1f, 0.9f);
+				const float Rise = R.FRandRange(1.f, 4.f);
+				const float Life = FMath::Max(0.4f, 2.2f - Birth);
+				const FVector P = Hq::ToUnreal(GX, 0.6f + R.FRandRange(0.f, 0.8f), GZ);
+				const FVector V = Hq::ToUnreal(R.FRandRange(-0.6f, 0.6f), Rise / Life * 1.6f, R.FRandRange(0.2f, 1.2f));
+				Add(4, P, V, R.FRandRange(0.4f, 1.2f), Life);
+				Fx.Last().Birth = Birth;
+				Fx.Last().Life = 0.f;
+			}
+			(void)FrontZ;
+			// Scorch: <= 25 thin cubes flush with the lawn within 3 m of the bomb. Region 5 = brown middle, region 3 = olive rim.
+			for (int32 I = 0; I < 25; I++)
+			{
+				const float Az = R.FRandRange(0.f, UE_TWO_PI);
+				const float Rr = 300.f * FMath::Sqrt(R.FRand());
+				FHqVoxelDebris D;
+				D.Region = (Rr < 170.f) ? 5 : 3;
+				D.Pos = FVector(BombU.X + FMath::Cos(Az) * Rr, BombU.Y + FMath::Sin(Az) * Rr, GroundU + 2.f);
+				D.Scale = R.FRandRange(0.5f, 1.0f);
+				D.MaxLife = 999.f;
+				D.Rot = FRotator(0.f, R.FRandRange(0.f, 90.f), 0.f);
+				Fx.Add(D);
+			}
+			if (FxISM[5]) if (UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(FxISM[5]->GetMaterial(0))) M->SetVectorParameterValue(TEXT("Tint"), FLinearColor::FromSRGBColor(FColor(90, 70, 45)));
+			if (FxISM[3]) if (UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(FxISM[3]->GetMaterial(0))) M->SetVectorParameterValue(TEXT("Tint"), FLinearColor::FromSRGBColor(FColor(112, 104, 52)));
+			UE_LOG(LogTemp, Display, TEXT("VOXEL_FXNEW: bombU=%s fx=%d"), *BombU.ToString(), Fx.Num());
+		}
+		else
+		{
 		// white-hot core: rotated cubes, 0.8 -> 4.5 m by 0.11 s
 		for (int32 I = 0; I < 9; I++)
 		{
@@ -1738,6 +1962,7 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 			D.Rot = FRotator(0.f, FMath::FRandRange(0.f, 90.f), 0.f);
 			Fx.Add(D);
 		}
+		}
 		if (FParse::Param(FCommandLine::Get(), TEXT("HqDebrisLog")))
 		{
 			UE_LOG(LogTemp, Display, TEXT("VOXEL_FXSPAWN: base=%s lodgeCenter=%s plinthTopY=%.2f fx=%d craterISM vis=%d hidden=%d registered=%d dustISM vis=%d smokeISM vis=%d"),
@@ -1750,7 +1975,8 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 		}
 	}
 
-	const int32 SpawnN = Kind == TEXT("mob") ? 60 : 6;
+	const bool bNoGeneric = StageId.StartsWith(TEXT("bomb-")) && !MechanicName.Contains(TEXT("500")) && Kind == TEXT("tnt");
+	const int32 SpawnN = bNoGeneric ? 0 : (Kind == TEXT("mob") ? 60 : 6); // column-fall lodge: no generic yellow cubes
 	for (int32 I = 0; I < SpawnN; I++)
 	{
 		if (Debris.Num() >= 1200) Debris.RemoveAt(0);
@@ -1805,6 +2031,9 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 	if (BlastClock >= 0.f)
 	{
 		BlastClock += DeltaSeconds;
+	}
+	if (BlastClock >= 0.f && !bColumnFall)
+	{
 		for (int32 Ci = 0; Ci < Clusters.Num(); Ci++)
 			if (!Clusters[Ci].bReleased && BlastClock >= Clusters[Ci].Release) ReleaseCluster(Ci);
 		if (!bHeapBuilt && !LodgeCenterU.IsNearlyZero()) BuildAuthoredHeap();
@@ -1820,7 +2049,7 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 					FHqVoxelDebris& D = Debris[I];
 					if (D.MatId < 0 || D.bBarrel || D.ClusterId >= 0) continue;
 					const float DX = (D.Pos.X - LodgeCenterU.X) / 560.f, DY = (D.Pos.Y - LodgeCenterU.Y) / 820.f;
-					if (DX * DX + DY * DY < 1.f && D.Pos.Z < 560.f) Debris.RemoveAtSwap(I);
+					(void)DX; (void)DY; // conserve mass: fallen pieces stay as part of the heap
 				}
 			}
 		}
@@ -1905,7 +2134,7 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 	  }
 	}
 
-	if (BlastClock >= 0.f) UpdateClusters(RealDt);
+	if (BlastClock >= 0.f && !bColumnFall) UpdateClusters(RealDt);
 
 	if (Fireworks.Num() > 0)
 	{
@@ -1967,7 +2196,7 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 		if (D.Region == 2) D.Vel.Z -= 900.f * RealDt;
 		if (D.Region == 4) { D.Vel.X *= (1.f - 1.2f * RealDt); D.Vel.Y *= (1.f - 1.2f * RealDt); }
 		D.Pos += D.Vel * RealDt;
-		if (D.Region == 4 && D.Pos.Z < 90.f) { D.Pos.Z = 90.f; D.Vel.Z = 0.f; }
+		if (D.Region == 4 && D.Pos.Z < 90.f && !(StageId.StartsWith(TEXT("bomb-")) && !MechanicName.Contains(TEXT("500")))) { D.Pos.Z = 90.f; D.Vel.Z = 0.f; }
 	}
 	SyncDebrisAndShockwavesISM();
 }
@@ -2027,7 +2256,16 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 			if (D.MatId < 0) continue;
 			ByMat.FindOrAdd(D.MatId).Add(FTransform(D.Rot, D.Pos, D.Scale3));
 		}
-		if (bHeapBuilt && BlastClock >= 0.9f)
+		if (bColumnFall && Column.IsBuilt())
+		{
+			for (const FHqCollapseCube& C : Column.Cubes)
+			{
+				FVector P; FRotator R;
+				Column.Evaluate(C, BlastClock, P, R);
+				ByMat.FindOrAdd(C.Mat).Add(FTransform(R, Hq::ToUnreal(P.X, P.Y, P.Z), FVector(C.Size.Z, C.Size.X, C.Size.Y)));
+			}
+		}
+		else if (bHeapBuilt && BlastClock >= 0.9f)
 			for (const FHqVoxelDebris& Hp : Heap) ByMat.FindOrAdd(Hp.MatId).Add(FTransform(Hp.Rot, Hp.Pos, Hp.Scale3));
 		for (TPair<int32, TArray<FTransform>>& B : ByMat)
 		{
@@ -2090,10 +2328,24 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 		{
 			if (T < 0.f) break;
 			FVector Sc(D.Scale);
-			if (D.Region == 0)
+			const bool bNewLook = StageId.StartsWith(TEXT("bomb-")) && !MechanicName.Contains(TEXT("500"));
+			if (D.Region == 0 && bNewLook)
+			{
+				if (T > 0.35f) continue;
+				const float Grow = 0.7f + 0.6f * FMath::Clamp(T / 0.15f, 0.f, 1.f);
+				const float Shrink = T < 0.18f ? 1.f : FMath::Clamp((0.35f - T) / 0.17f, 0.f, 1.f);
+				Sc *= Grow * Shrink;
+			}
+			else if (D.Region == 0)
 			{
 				if (T > D.MaxLife) continue;
 				Sc *= (0.8f + 3.7f * FMath::Clamp(T / 0.11f, 0.f, 1.f)) * (T > 0.08f ? (D.MaxLife - T) / 0.03f : 1.f);
+			}
+			else if (D.Region == 1 && bNewLook)
+			{
+				if (T > D.MaxLife || T > 0.45f) continue;
+				Sc = FVector(FMath::Min((float)Sc.X, 0.5f));
+				Sc *= (T < 0.2f ? 1.f : FMath::Clamp((D.MaxLife - T) / FMath::Max(0.05f, D.MaxLife - 0.2f), 0.f, 1.f));
 			}
 			else if (D.Region == 1)
 			{
@@ -2109,9 +2361,18 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 			}
 			else if (D.Region == 3)
 			{
+				if (D.MaxLife > 100.f) { FT[3].Add(FTransform(D.Rot, D.Pos, FVector(D.Scale, D.Scale, 0.05f))); continue; } // olive scorch rim
 				if (T > D.MaxLife) continue;
 				FT[2].Add(FTransform(D.Rot, D.Pos, FVector(0.45f, 0.45f, 0.08f) * (1.f - 0.5f * T / D.MaxLife)));
 				continue;
+			}
+			else if (D.Region == 4 && bNewLook)
+			{
+				if (T < D.Birth || T > 2.2f) continue;
+				const float Age = T - D.Birth;
+				const float Grow = FMath::Clamp(Age / 0.35f, 0.15f, 1.f);
+				const float Shrink = T < 1.3f ? 1.f : FMath::Clamp((2.2f - T) / 0.9f, 0.f, 1.f);
+				Sc *= Grow * Shrink * 1.5f;
 			}
 			else if (D.Region == 4)
 			{
