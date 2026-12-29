@@ -132,17 +132,17 @@ namespace
 			const FString Name = Base->GetName().ToLower();
 			if (Name.Contains(TEXT("bark")) || Name.Contains(TEXT("trunk")) || Name.Contains(TEXT("branch")) || Name.Contains(TEXT("wood"))) continue;
 			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, Owner);
-			MID->SetScalarParameterValue(TEXT("Season Strength"), bAutumn ? 0.85f : 0.0f);
+			MID->SetScalarParameterValue(TEXT("Season Strength"), bAutumn ? 0.85f : 0.22f);
 			MID->SetVectorParameterValue(TEXT("Season Color 1"), LeafTint);
-			MID->SetVectorParameterValue(TEXT("Season Color 2"), LeafTint * 0.62f);
-			MID->SetScalarParameterValue(TEXT("Tint BaseColor"), bAutumn ? 0.45f : 0.55f);
+			MID->SetVectorParameterValue(TEXT("Season Color 2"), bAutumn ? (LeafTint * 0.62f) : (LeafTint * 0.84f));
+			MID->SetScalarParameterValue(TEXT("Tint BaseColor"), bAutumn ? 0.45f : 0.78f);
 			MID->SetVectorParameterValue(TEXT("BaseColor Tint"), LeafTint);
 			MID->SetVectorParameterValue(TEXT("BaseColor Tint Leaves"), LeafTint);
-			MID->SetScalarParameterValue(TEXT("Tint Translucency"), 0.30f);
-			MID->SetVectorParameterValue(TEXT("Translucency Tint"), LeafTint * 0.85f);
-			MID->SetVectorParameterValue(TEXT("Translucency Tint Leaves"), LeafTint * 0.85f);
-			MID->SetScalarParameterValue(TEXT("AO Strength"), 1.55f);
-			MID->SetScalarParameterValue(TEXT("AO Min"), 0.14f);
+			MID->SetScalarParameterValue(TEXT("Tint Translucency"), bAutumn ? 0.30f : 0.42f);
+			MID->SetVectorParameterValue(TEXT("Translucency Tint"), LeafTint * 0.92f);
+			MID->SetVectorParameterValue(TEXT("Translucency Tint Leaves"), LeafTint * 0.92f);
+			MID->SetScalarParameterValue(TEXT("AO Strength"), bAutumn ? 1.35f : 0.78f);
+			MID->SetScalarParameterValue(TEXT("AO Min"), bAutumn ? 0.20f : 0.42f);
 			MID->SetScalarParameterValue(TEXT("Roughness Leaves Strength"), 0.93f);
 			MID->SetScalarParameterValue(TEXT("Specular Leaves"), 0.15f);
 			Comp->SetMaterial(i, MID);
@@ -301,7 +301,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// 5. LUSH AUTUMN VALLEY FOREST & FOREGROUND HILLSIDE FRAMING (Megaplants!)
 	// =========================================================================
 	// Specifically enriches bare left/right hillsides visible from Tee 1 with blazing Maple/Birch/Aspen/Spruce
-	if (!Hole.bBlock)
+	if (!Hole.bBlock && !Hole.bCartoon)
 	{
 		struct FTreeSpec { const TCHAR* Path; FLinearColor SumTint; FLinearColor AutTint; float MinH; float MaxH; };
 		const FTreeSpec Trees[] = {
@@ -482,7 +482,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				Comp->SetCastShadow(false);
 				Comp->SetWorldLocation(Hq::ToUnreal(X, Y + 0.085f, Z));
-				Comp->SetWorldScale3D(FVector(0.20f, 0.20f, 0.14f));
+				Comp->SetWorldScale3D(FVector(0.25f, 0.25f, 0.17f));
 				Comp->SetMaterial(0, Mid ? (UMaterialInterface*)Mid : BaseMarkerMat);
 				Comp->RegisterComponent();
 				HoleParts.Add(Comp);
@@ -502,7 +502,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 
 	// =========================================================================
 	// 6B. ROUND 2 POLISH: COVER BARE LEFT HILLSIDE WITH LAYERED AUTUMN MEADOW TUFTS & STONE-LINED LAKE SHORE
-	if (!Hole.bBlock)
+	if (!Hole.bBlock && !Hole.bCartoon)
 	{
 		TArray<UStaticMesh*> AutumnTufts;
 		for (const TCHAR* GP : {
