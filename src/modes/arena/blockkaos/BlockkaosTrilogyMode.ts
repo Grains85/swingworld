@@ -1,5 +1,5 @@
 // ============================================================================
-// Blockkaos Trilogy Mode — Story (15 stages), Bomb (18 levels), Range (5 modes)
+// Blockkaos Trilogy Mode — Story (15 stages), Bomb (20 levels), Range (5 modes)
 // Implements BOTH GameMode (Three.js InstancedMesh Web fallback) AND HqSource
 // (Unreal HQ Open-Source Instanced PBR Voxel Engine via BKVX binary packets).
 // ============================================================================
@@ -1214,7 +1214,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (!this.hudEl || !this.spec) return;
     const modePills: Array<{ id: TrilogyModeId; label: string }> = [
       { id: "story", label: "STORY (15)" },
-      { id: "bomb", label: "BOMB (18)" },
+      { id: "bomb", label: "BOMB (20)" },
       { id: "range", label: "RANGE (5)" },
     ];
 
@@ -1233,8 +1233,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const quickBtns =
         this.trilogyMode === "bomb"
           ? "<button data-bk-stage='1' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#ffd84d;font-weight:700;font-size:12px;cursor:pointer;'>Wrecking</button>" +
-            "<button data-bk-stage='16' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#6dff8b;font-weight:700;font-size:12px;cursor:pointer;'>500 Mobs</button>" +
-            "<button data-bk-stage='17' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(140,24,24,0.92);color:#fff;font-weight:800;font-size:12px;cursor:pointer;'>500 TNT Globe</button>"
+            "<button data-bk-stage='18' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#6dff8b;font-weight:700;font-size:12px;cursor:pointer;'>500 Mobs</button>" +
+            "<button data-bk-stage='19' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(140,24,24,0.92);color:#fff;font-weight:800;font-size:12px;cursor:pointer;'>500 TNT Globe</button>"
           : "";
       subBar =
         "<button data-bk-prev style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>◀</button>" +

@@ -1,5 +1,5 @@
 // ============================================================================
-// Blockkaos Bomb — 18 Escalating Voxel Demolition Levels
+// Blockkaos Bomb — 20 Escalating Voxel Demolition Levels
 // Includes Johan's signature levels:
 //   - Wrecking-Ball Rip-Through (Levels 2, 6, 14)
 //   - 500 Mobs Blast Arena (Level 17)
@@ -48,8 +48,10 @@ export const BOMB_LEVELS: readonly BombLevelMeta[] = [
   { id: "bomb-14-wrecking-fortress", level: 14, titleSv: "Wrecking-Ball: Giganttornet", titleEn: "Wrecking-Ball: Mega Keep", subtitleSv: "Nivå 14 · Super-Rivning!", subtitleEn: "Level 14 · Mega Wreck!", objectiveSv: "Skjut rakt igenom 9 lager borgmurar!", objectiveEn: "Blast straight through 9 layers of fortress walls!", mechanic: "wrecking-ball", parShots: 3, targetPct: 45 },
   { id: "bomb-15-gunpowder-canyon", level: 15, titleSv: "Krutdalen", titleEn: "250-TNT Gunpowder Canyon", subtitleSv: "Nivå 15 · Superkedja", subtitleEn: "Level 15 · Mega Fuse", objectiveSv: "Tänd stubinen som spränger hela dalen!", objectiveEn: "Light the canyon fuse for a 250-TNT cascade!", mechanic: "standard", parShots: 2, targetPct: 50 },
   { id: "bomb-16-colosseum", level: 16, titleSv: "Colosseum", titleEn: "Grand Voxel Colosseum", subtitleSv: "Nivå 16 · Arena-kollaps", subtitleEn: "Level 16 · Arena Blast", objectiveSv: "Rasera hela det gigantiska Colosseum!", objectiveEn: "Demolish the entire circular Colosseum!", mechanic: "standard", parShots: 3, targetPct: 46 },
-  { id: "bomb-17-500-mobs", level: 17, titleSv: "500 Mobs-Arenan!", titleEn: "500 Mobs Blast Arena!", subtitleSv: "Nivå 17 · Signaturnivå!", subtitleEn: "Level 17 · Signature Blast!", objectiveSv: "Slå bollen mitt i arenan — den laddar upp och skickar 500 mobs upp i luften!", objectiveEn: "Land the ball in the arena — it charges up & blasts all 500 mobs sky-high!", mechanic: "mobs-blast-500", parShots: 1, targetPct: 60 },
-  { id: "bomb-18-500-tnt-globe", level: 18, titleSv: "500 TNT-Planeten!", titleEn: "500 TNT Globe Apocalypse!", subtitleSv: "Nivå 18 · Final-Apokalyps!", subtitleEn: "Level 18 · Final Apocalypse!", objectiveSv: "Träffa planeten full med 500 TNT — kameran zoomar ut när hela klotet sprängs!", objectiveEn: "Strike the 500-TNT voxel planet — camera zooms out for total detonation!", mechanic: "tnt-globe-500", parShots: 1, targetPct: 65 },
+  { id: "bomb-19-windmill", level: 17, titleSv: "Jätteväderkvarnen", titleEn: "Giant Voxel Windmill", subtitleSv: "Nivå 17 · Kvarnsprängning", subtitleEn: "Level 17 · Windmill Blast", objectiveSv: "Spräng den stora väderkvarnen med de fyra vingarna!", objectiveEn: "Blow up the giant windmill and its four sails!", mechanic: "standard", parShots: 3, targetPct: 45 },
+  { id: "bomb-20-pirate-ship", level: 18, titleSv: "Piratskeppet", titleEn: "Pirate Galleon", subtitleSv: "Nivå 18 · Skeppsbrott", subtitleEn: "Level 18 · Shipwreck", objectiveSv: "Sänk piratskeppet med segel, master och kanoner!", objectiveEn: "Sink the pirate galleon with its sails, masts & cannons!", mechanic: "standard", parShots: 3, targetPct: 45 },
+  { id: "bomb-17-500-mobs", level: 19, titleSv: "500 Mobs-Arenan!", titleEn: "500 Mobs Blast Arena!", subtitleSv: "Nivå 19 · Signaturnivå!", subtitleEn: "Level 19 · Signature Blast!", objectiveSv: "Slå bollen mitt i arenan — den laddar upp och skickar 500 mobs upp i luften!", objectiveEn: "Land the ball in the arena — it charges up & blasts all 500 mobs sky-high!", mechanic: "mobs-blast-500", parShots: 1, targetPct: 60 },
+  { id: "bomb-18-500-tnt-globe", level: 20, titleSv: "500 TNT-Planeten!", titleEn: "500 TNT Globe Apocalypse!", subtitleSv: "Nivå 20 · Final-Apokalyps!", subtitleEn: "Level 20 · Final Apocalypse!", objectiveSv: "Träffa planeten full med 500 TNT — kameran zoomar ut när hela klotet sprängs!", objectiveEn: "Strike the 500-TNT voxel planet — camera zooms out for total detonation!", mechanic: "tnt-globe-500", parShots: 1, targetPct: 65 },
 ];
 
 export function buildBombLevel(index: number): VoxelSceneSpec {
@@ -255,6 +257,21 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
           b.add(ix, iy, iz, 13, 2.5, 13, VoxelMat.GRASS, VOXEL_FLAG_DESTRUCTIBLE);
           b.addTower(ix, iy + 1.2, iz, 3, 5, 1.7, VoxelMat.PLANKS, VoxelMat.GOLD, true, "sky-" + i);
         }
+        // Glowing TNT fuse bridges linking island i to island i+1 (chain reaction across the sky).
+        for (let i = 0; i < 3; i++) {
+          const ax = (i % 2 === 0 ? -1 : 1) * (i < 2 ? 12 : 6);
+          const ay = 8 + i * 4.5;
+          const az = -56 - i * 14;
+          const j = i + 1;
+          const bx = (j % 2 === 0 ? -1 : 1) * (j < 2 ? 12 : 6);
+          const by = 8 + j * 4.5;
+          const bz = -56 - j * 14;
+          const steps = 5;
+          for (let k = 1; k < steps; k++) {
+            const t = k / steps;
+            b.add(ax + (bx - ax) * t, ay + (by - ay) * t + 0.4, az + (bz - az) * t, 1.7, 1.7, 1.7, k % 2 === 0 ? VoxelMat.TNT_CORE : VoxelMat.TNT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW, "sky-fuse");
+          }
+        }
         targetPos = [-12, 13, -56];
         break;
 
@@ -316,6 +333,88 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
         epicCamPos = [0, 44, 16];
         epicCamLook = [0, 8, -80];
         break;
+
+      case "bomb-19-windmill": {
+        const D = VOXEL_FLAG_DESTRUCTIBLE;
+        const cz = -70;
+        // Stone windmill tower, slightly tapering, with a red cap
+        for (let y = 0; y < 9; y++) {
+          const w = y < 4 ? 5 : y < 7 ? 4 : 3;
+          const half = ((w - 1) * 1.9) * 0.5;
+          for (let ix = 0; ix < w; ix++) for (let iz = 0; iz < w; iz++) {
+            if (!(ix === 0 || ix === w - 1 || iz === 0 || iz === w - 1)) continue;
+            b.add(-half + ix * 1.9, 0.95 + y * 1.9, cz - half + iz * 1.9, 1.86, 1.86, 1.86, y % 3 === 2 ? VoxelMat.COBBLE : VoxelMat.STONE, D, "mill");
+          }
+        }
+        b.add(0, 0.95 + 9 * 1.9, cz, 7.2, 1.8, 7.2, VoxelMat.BRICK_RED, D, "mill");
+        b.add(0, 0.95 + 10 * 1.9, cz, 4.2, 1.6, 4.2, VoxelMat.BRICK_RED, D, "mill");
+        // Door + TNT heart
+        b.add(0, 2.2, cz + 4.9, 2.2, 3.6, 0.6, VoxelMat.WOOD, D, "mill");
+        b.add(0, 4.0, cz, 2.0, 2.0, 2.0, VoxelMat.TNT, D | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW, "mill");
+        b.add(0, 9.0, cz, 2.0, 2.0, 2.0, VoxelMat.TNT, D | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW, "mill");
+        // Four sails in an X on the front face, hub at y = 13
+        const hubY = 13;
+        const front = cz + 6.2;
+        b.add(0, hubY, front, 2.4, 2.4, 1.6, VoxelMat.WOOD, D, "sail");
+        for (let k = 0; k < 4; k++) {
+          const a = Math.PI / 4 + (k * Math.PI) / 2;
+          for (let d = 1; d <= 7; d++) {
+            const sx = Math.cos(a) * d * 1.9;
+            const sy = hubY + Math.sin(a) * d * 1.9;
+            if (sy < 1.0) continue;
+            b.add(sx, sy, front, 1.3, 1.3, 1.0, VoxelMat.WOOD, D, "sail");
+            // cloth panel on one side of each spar
+            const px = sx + Math.cos(a + Math.PI / 2) * 1.5;
+            const py = sy + Math.sin(a + Math.PI / 2) * 1.5;
+            if (py < 1.0) continue;
+            b.add(px, py, front, 1.6, 1.6, 0.7, k % 2 === 0 ? VoxelMat.TARGET_WHITE : VoxelMat.BANNER_GOLD, D, "sail");
+          }
+        }
+        // Grain sacks beside the mill
+        for (const sx of [-11, -14, 11, 14]) b.add(sx, 1.2, cz + 4, 2.2, 2.4, 2.2, VoxelMat.SANDSTONE, D, "sack");
+        targetPos = [0, 12, cz];
+        break;
+      }
+
+      case "bomb-20-pirate-ship": {
+        const D = VOXEL_FLAG_DESTRUCTIBLE;
+        const cz = -72;
+        // Sea under the ship
+        b.add(0, 0.05, cz, 70, 0.3, 34, VoxelMat.WATER, VOXEL_FLAG_GLOW);
+        // Hull: rows along X, narrowing toward the bow (+x) and stern, sides rise
+        for (let ix = -8; ix <= 8; ix++) {
+          const x = ix * 2.2;
+          const taper = Math.abs(ix) >= 7 ? 2 : Math.abs(ix) >= 5 ? 3 : 4;
+          for (let iz = -taper; iz <= taper; iz++) {
+            const z = cz + iz * 2.0;
+            const side = Math.abs(iz) === taper || Math.abs(ix) === 8;
+            b.add(x, 1.0, z, 2.1, 1.8, 1.9, VoxelMat.WOOD, D, "hull");
+            if (side) {
+              b.add(x, 2.9, z, 2.1, 1.8, 1.9, ix % 3 === 0 ? VoxelMat.BRICK_RED : VoxelMat.WOOD, D, "hull");
+              b.add(x, 4.7, z, 2.1, 1.8, 1.9, VoxelMat.WOOD, D, "hull");
+            } else {
+              b.add(x, 2.6, z, 2.1, 1.2, 1.9, VoxelMat.PLANKS, D, "deck");
+            }
+          }
+        }
+        // Stern castle
+        for (let y = 0; y < 2; y++) for (let iz = -2; iz <= 2; iz++) b.add(-15.5, 6.4 + y * 1.9, cz + iz * 2.0, 4.2, 1.8, 1.9, VoxelMat.WOOD, D, "stern");
+        // Two masts with sails and a skull flag
+        for (const [mx, mh] of [[-5, 20], [7, 17]] as Array<[number, number]>) {
+          for (let y = 3; y < mh; y += 1.8) b.add(mx, y + 3.2, cz, 1.2, 1.8, 1.2, VoxelMat.WOOD, D, "mast");
+          const sailW = mx < 0 ? 7 : 6;
+          for (let r = 0; r < 4; r++) for (let c = -sailW; c <= sailW; c++) {
+            if (c === 0) continue;
+            b.add(mx + c * 1.5, mh - 1.5 - r * 1.7, cz + 0.9, 1.45, 1.6, 0.5, (r + c) % 5 === 0 ? VoxelMat.BANNER_RED : VoxelMat.TARGET_WHITE, D, "sail");
+          }
+        }
+        b.add(-5, 24.5, cz, 0.5, 2.2, 0.5, VoxelMat.WOOD, D, "mast");
+        b.add(-2.6, 24.8, cz, 4.2, 2.4, 0.4, VoxelMat.METAL_DARK, D | VOXEL_FLAG_GLOW, "flag");
+        // TNT cargo on deck
+        for (const tx of [-10, 0, 2, 12]) b.add(tx, 4.1, cz, 1.8, 1.8, 1.8, VoxelMat.TNT, D | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW, "cargo");
+        targetPos = [-5, 12, cz];
+        break;
+      }
 
       case "bomb-16-colosseum":
       default: {
