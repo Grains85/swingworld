@@ -1164,9 +1164,9 @@ function buildHorizonLandmarksAndClouds(): VoxelChunkData[] {
   }
 
   // 4. ACT 5 — SMOKING VOLCANO / DRAGON CITADEL (-42, -650): Colossal dark cone, lava rivers & smoke!
-  const vx = -490;
+  const vx = -620;
   const vz = -640;
-  const vy = Math.round(region1GroundY(-490, -640)) - 12;
+  const vy = Math.round(region1GroundY(-620, -640)) - 12;
   for (let t = 0; t < 24; t++) {
     const r = Math.max(18, 72 - t * 2.2);
     vol.fillEllipsoid(vx, vy + t * 5, vz, r, 4.5, r, [0x302b36, 0x3e3744, 0x26222c], CHUNK_MAT_OPAQUE, 10);

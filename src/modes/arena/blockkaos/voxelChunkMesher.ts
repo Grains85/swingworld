@@ -636,7 +636,7 @@ export function buildThreeChunkMeshes(chunks: readonly VoxelChunkData[]): {
       // Subtle directional face shading (keeps midday bright while giving crisp block edges)
       const isFarMtn = chunk.id.startsWith("mountains") || chunk.id.startsWith("foothills");
       const faceShade = isFarMtn
-        ? (dir === FACE_PY ? 1.02 : dir === FACE_NX ? 0.92 : 0.98)
+        ? (dir === FACE_PY ? 0.94 : dir === FACE_NX ? 0.80 : dir === FACE_PX ? 0.91 : 0.87)
         : (dir === FACE_PY ? 1.08 : dir === FACE_PX ? 1.06 : dir === FACE_PZ ? 1.03 : dir === FACE_NX ? 0.70 : dir === FACE_NZ ? 0.76 : 0.68);
       const isCoolShade = !isFarMtn && (dir === FACE_NX || dir === FACE_NZ);
       const isWarmSun = !isFarMtn && (dir === FACE_PY || dir === FACE_PX || dir === FACE_PZ);
@@ -705,7 +705,11 @@ export function buildThreeChunkMeshes(chunks: readonly VoxelChunkData[]): {
       geo.setIndex(new THREE.BufferAttribute(idxArrs[b], 1));
       geo.computeBoundingSphere();
 
-      const mesh = new THREE.Mesh(geo, mats[b]);
+      const isFarMtnMesh = b === 0 && (chunk.id.startsWith("mountains") || chunk.id.startsWith("foothills"));
+      const meshMat = isFarMtnMesh
+        ? new THREE.MeshBasicMaterial({ vertexColors: true, fog: true })
+        : mats[b];
+      const mesh = new THREE.Mesh(geo, meshMat);
       mesh.castShadow = b === 0 && !chunk.id.includes("mountains") && !chunk.id.includes("horizon") && !chunk.id.includes("_far");
       mesh.receiveShadow = b !== 2;
       group.add(mesh);
