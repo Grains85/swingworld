@@ -338,7 +338,7 @@ export function buildCosyOak(leaf: "a" | "b" | "c" = "b"): THREE.Group {
 
 export function buildCosyTree(rand: () => number): THREE.Group {
   const leaf = (["a", "b", "c"] as const)[Math.floor(rand() * 3)];
-  return rand() < 0.45 ? buildCosyBirch(leaf) : buildCosyOak(leaf);
+  return rand() < 0.75 ? buildCosyBirch(leaf) : buildCosyOak(leaf);
 }
 
 /** Honey-brown round-post fence run (the Forest Walk start paddock style). */
@@ -820,7 +820,7 @@ export function buildCosyRelief(opts: {
     maxX: opts.area.maxX - 4,
     minZ: opts.area.minZ + 4,
     maxZ: opts.area.maxZ - 4,
-    spacing: opts.treeSpacing ?? 5.6,
+    spacing: opts.treeSpacing ?? 7.2,
     treeScale: opts.treeScale ?? 0.9,
     groundY: heightAt,
     keepOut: (x, z) => heightAt(x, z) < 0.35 || (opts.keepOut?.(x, z) ?? false),
