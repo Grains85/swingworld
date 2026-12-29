@@ -1972,7 +1972,11 @@ export class FantasyHud {
         ["dynamicLoft", vtile(sv ? "DYN. LOFT" : "DYN. LOFT", data?.dynamicLoftDeg !== undefined ? data.dynamicLoftDeg.toFixed(1) + "°" : DASH, data?.dynamicLoftDeg === undefined)],
       ];
       type Id = keyof typeof prefs.enabled;
-      const chosen = all.filter(([id]) => prefs.enabled[id]);
+      // Club metrics the monitor did not send (dash) are left out, unless the user switched them on himself.
+      const clubOptional = new Set<string>(["path", "face", "faceToPath", "attack", "dynamicLoft"]);
+      const valOf = new Map(all.map(([id, t]) => [id as string, t[1]]));
+      const missing = (id: string) => { const v = valOf.get(id); return v === undefined || v === DASH || v === "–"; };
+      const chosen = all.filter(([id]) => prefs.enabled[id] && !(clubOptional.has(id) && missing(id) && !prefs.chosen?.[id]));
       const putting = this.lastPutt !== null;
       // Three tiers: primary (large), second tier, and a quiet grouped grid (Ball / Club / Flight).
       const primary: Id[] = putting ? ["carry", "total", "offline"] : ["carry", "total", "ballSpeed"];
