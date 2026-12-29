@@ -57,7 +57,7 @@ const FACE_BASIS: readonly [
   [0, 0, -1, -1, 0, 0, 0, 1, 0],
 ];
 
-const AO_LUT = [255, 224, 190, 158] as const;
+const AO_LUT = [255, 234, 212, 188] as const;
 
 export function hash3i(x: number, y: number, z: number, seed = 1337): number {
   let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483647) + Math.imul(seed, 1442695041);
@@ -634,7 +634,7 @@ export function buildThreeChunkMeshes(chunks: readonly VoxelChunkData[]): {
       const vx = basis[6] * sv * 0.5, vy = basis[7] * sv * 0.5, vz = basis[8] * sv * 0.5;
 
       // Subtle directional face shading (keeps midday bright while giving crisp block edges)
-      const faceShade = dir === FACE_PY ? 1.05 : dir === FACE_NY ? 0.72 : (dir === FACE_PX || dir === FACE_PZ) ? 0.97 : 0.84;
+      const faceShade = dir === FACE_PY ? 1.07 : dir === FACE_NY ? 0.82 : (dir === FACE_PX || dir === FACE_PZ) ? 0.99 : 0.90;
       const lr = srgbToLinear(r8) * faceShade;
       const lg = srgbToLinear(g8) * faceShade;
       const lb = srgbToLinear(b8) * faceShade;

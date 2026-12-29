@@ -190,10 +190,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.scene.background = new THREE.Color(0x52b4ff);
     this.scene.fog = new THREE.Fog(0x9cd8ff, 140, 420);
 
-    const hemi = new THREE.HemisphereLight(0xd4ecff, 0x4e8642, 0.86);
+    const hemi = new THREE.HemisphereLight(0x88ceff, 0x5ca844, 1.05);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff0cc, 2.45);
-    sun.position.set(75, 138, 65);
+    const sun = new THREE.DirectionalLight(0xfff1cc, 2.65);
+    sun.position.set(105, 118, 80);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 10;
@@ -207,9 +207,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.scene.add(sun);
     this.scene.add(sun.target);
     this.sunLight = sun;
-    const fill = new THREE.DirectionalLight(0x8ec5ff, 0.2);
-    fill.position.set(-70, 52, -60);
+    const fill = new THREE.DirectionalLight(0x7cc4ff, 0.44);
+    fill.position.set(-85, 62, -70);
     this.scene.add(fill);
+    const bounce = new THREE.DirectionalLight(0x9be068, 0.16);
+    bounce.position.set(0, -45, 25);
+    this.scene.add(bounce);
     const skyGeo = new THREE.SphereGeometry(1350, 28, 16);
     const skyPos = skyGeo.attributes.position;
     const skyCols = new Float32Array(skyPos.count * 3);
@@ -333,7 +336,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     // Apply vivid sky & fog for this stage (wider horizon for continuous Region 1 valley)
     this.scene.background = new THREE.Color(this.spec.skyTopHex).lerp(new THREE.Color(this.spec.skyHorizonHex), 0.45);
     if (this.sunLight) { const [tx, ty, tz] = this.spec.targetPos; this.sunLight.target.position.set(tx, ty, tz); this.sunLight.position.set(tx + 75, ty + 138, tz + 65); }
-    this.scene.fog = (this.spec.regionId === REGION1_ID || this.spec.regionId === REGION2_ID) ? new THREE.FogExp2(this.spec.regionId === REGION2_ID ? 0xbce6ff : 0xdaf0ff, 0.00042) : new THREE.Fog(this.spec.fogHex, 150, 440);
+    this.scene.fog = (this.spec.regionId === REGION1_ID || this.spec.regionId === REGION2_ID) ? new THREE.FogExp2(this.spec.regionId === REGION2_ID ? 0xa4daff : 0x9cd6ff, 0.00052) : new THREE.Fog(this.spec.fogHex, 150, 440);
 
     if (!seamlessRegion1) this.rebuildWebMeshes();
     if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
@@ -395,7 +398,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       gl.shadowMap.enabled = true;
       gl.shadowMap.type = THREE.PCFSoftShadowMap;
       gl.toneMapping = THREE.ACESFilmicToneMapping;
-      gl.toneMappingExposure = 1.06;
+      gl.toneMappingExposure = 1.12;
     }
     this.mountHud();
     this.storyQuestHud.mount();
