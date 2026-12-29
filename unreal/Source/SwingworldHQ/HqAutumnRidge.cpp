@@ -199,7 +199,37 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// =========================================================================
 	// 1. COHERENT MULTI-PEAK ALPINE MOUNTAIN RANGE (Banff Springs / Vermont)
 	// =========================================================================
-	if (PeakMeshes.Num() > 0 && !Hole.bBlock)
+	if (Hole.bCartoon)
+	{
+		UStaticMesh* SphM = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		UMaterialInterface* BaseM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (SphM && BaseM)
+		{
+			const FColor HillCols[3] = { FColor(92, 196, 108), FColor(118, 192, 168), FColor(136, 184, 224) };
+			for (int32 hi = 0; hi < 9; ++hi)
+			{
+				UMaterialInstanceDynamic* HM = UMaterialInstanceDynamic::Create(BaseM, Owner);
+				HM->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(HillCols[hi % 3]));
+				UStaticMeshComponent* HC = NewObject<UStaticMeshComponent>(Owner);
+				HC->SetupAttachment(Owner->GetRootComponent());
+				HC->SetMobility(EComponentMobility::Static);
+				HC->SetStaticMesh(SphM);
+				HC->SetMaterial(0, HM);
+				HC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				HC->SetCastShadow(false);
+				const float Ang = ((float)hi / 8.f * 2.f - 1.f) * 1.35f;
+				const float Dist = HoleLen + 260.f + (hi % 3) * 110.f;
+				const FVector2D HP = Tee2D + (Fwd * FMath::Cos(Ang) + Right * FMath::Sin(Ang)) * Dist;
+				const float HRadXY = 140.f + (hi % 3) * 55.f;
+				const float HRadZ  = 65.f + (hi % 3) * 32.f;
+				HC->SetWorldLocation(Hq::ToUnreal(HP.X, Hole.Pin.Y - 22.f, HP.Y));
+				HC->SetWorldScale3D(FVector(HRadXY, HRadXY, HRadZ));
+				HC->RegisterComponent();
+				HoleParts.Add(HC);
+			}
+		}
+	}
+	if (PeakMeshes.Num() > 0 && !Hole.bBlock && !Hole.bCartoon)
 	{
 		TArray<UHierarchicalInstancedStaticMeshComponent*> PeakComps;
 		TArray<TArray<FTransform>> PeakXforms;
@@ -253,7 +283,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// =========================================================================
 	// 4. PHOTO-SCANNED SHORELINE & HILLSIDE BOULDERS (LandscapePackOne + Megascans)
 	// =========================================================================
-	if (BoulderMeshes.Num() > 0 && !Hole.bBlock)
+	if (BoulderMeshes.Num() > 0 && !Hole.bBlock && !Hole.bCartoon)
 	{
 		TArray<UHierarchicalInstancedStaticMeshComponent*> RockComps;
 		TArray<TArray<FTransform>> RockXforms;

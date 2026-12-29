@@ -877,7 +877,7 @@ namespace
 			{
 				FVector2D BP;
 				const float s = (b % 2 == 0) ? 1.f : -1.f;
-				if (TryPickClearSpot(52.f + b * 24.f, s * (34.f + (b % 3) * 8.f), 16.f, 14.f, BP))
+				if (TryPickClearSpot(96.f + b * 32.f, s * (58.f + (b % 3) * 12.f), 20.f, 16.f, BP))
 				{
 					const float GY = GroundMin(Hole, BP, 6.f);
 					SpawnMeshAuto(Owner, Parts, Facades[b % 3], BP, GY, CourseYaw + (s > 0.f ? -90.f : 90.f), Rng.FRandRange(20.f, 32.f), 1.0f, 0.f, 0.f, false);
@@ -933,7 +933,7 @@ namespace
 			{
 				FVector2D BP;
 				const float s = (b % 2 == 0) ? -1.f : 1.f;
-				if (TryPickClearSpot(46.f + b * 22.f, s * (34.f + (b % 3) * 10.f), 16.f, 12.f, BP))
+				if (TryPickClearSpot(96.f + b * 30.f, s * (58.f + (b % 3) * 12.f), 20.f, 14.f, BP))
 				{
 					const float GY = GroundMin(Hole, BP, 6.f);
 					SpawnMeshAuto(Owner, Parts, Facades[b % 3], BP, GY, CourseYaw + (s > 0.f ? -90.f : 90.f), Rng.FRandRange(22.f, 38.f), 1.2f, 0.f, 0.f, false);

@@ -64,7 +64,15 @@ function makeViews(field, head) {
 }
 
 const jobs = [];
-if (preset === "v5_styles") {
+if (preset === "v55_verify") {
+  jobs.push({ course: "autumn-ridge", holeNum: 1, style: "host", views: true });
+  for (const style of ["sommar", "block", "tecknat"]) {
+    jobs.push({ course: "autumn-ridge", holeNum: 1, style, views: ["tee", "fly2", "green"] });
+  }
+  for (const [course, style] of [["robot-golf","sommar"],["space-hop","sommar"],["magic-golf","sommar"],["block-valley","block"],["candy-land","sommar"]]) {
+    jobs.push({ course, holeNum: 1, style, views: ["tee", "green"] });
+  }
+} else if (preset === "v5_styles") {
   jobs.push({ course: "autumn-ridge", holeNum: 1, style: "host", views: true });
   for (const style of ["sommar", "block", "tecknat"]) {
     jobs.push({ course: "autumn-ridge", holeNum: 1, style, views: ["tee", "fly2", "green"] });

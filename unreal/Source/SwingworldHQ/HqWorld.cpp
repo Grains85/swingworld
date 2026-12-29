@@ -1730,15 +1730,15 @@ void AHqWorld::BuildGround()
 						G = (bChecker ? 148 : 132) + Var;
 						B = (bChecker ? 134 : 118) + Var;
 					}
-					else if (Slope > 0.27f)
+					else if (Slope > 0.54f)
 					{
-						// Stepped voxel soil & mossy stone embankment walls (authentic voxel block-side stratification!)
-						if (Slope < 0.44f)
+						// Stepped voxel mossy stone embankment walls only on true steep cliffs (healthy green grass on gentle rough slopes!)
+						if (Slope < 0.72f)
 						{
-							// Rich exposed voxel dirt / earthy turf ledge
-							R = (bChecker ? 108 : 96) + Var;
-							G = (bChecker ? 82 : 72) + Var / 2;
-							B = (bChecker ? 56 : 48) + Var / 2;
+							// Lush mossy hillside turf
+							R = (bChecker ? 68 : 60) + Var / 2;
+							G = (bChecker ? 106 : 96) + Var / 2;
+							B = (bChecker ? 50 : 44) + Var / 2;
 						}
 						else if (bBlockValleyGround && Hole.bAutumn)
 						{
@@ -2368,15 +2368,15 @@ namespace
 			else
 			{
 				static const FLinearColor SumBase[4] = {
-					FLinearColor(0.095f, 0.195f, 0.058f, 1.f),
-					FLinearColor(0.115f, 0.215f, 0.064f, 1.f),
-					FLinearColor(0.082f, 0.172f, 0.052f, 1.f),
-					FLinearColor(0.125f, 0.220f, 0.068f, 1.f),
+					FLinearColor(0.24f, 0.56f, 0.12f, 1.f), // lush sunlit birch emerald
+					FLinearColor(0.34f, 0.64f, 0.14f, 1.f), // warm spring lime maple
+					FLinearColor(0.18f, 0.48f, 0.10f, 1.f), // deep vibrant Nordic oak
+					FLinearColor(0.40f, 0.66f, 0.15f, 1.f), // sunlit golden-green canopy
 				};
 				BaseTint = SumBase[VariantIdx % 4];
-				TransTint = FLinearColor(0.11f, 0.22f, 0.042f, 1.f);
-				TintBaseWeight = 0.56f;
-				AoStrength = 1.58f;
+				TransTint = FLinearColor(0.32f, 0.62f, 0.12f, 1.f);
+				TintBaseWeight = 0.74f;
+				AoStrength = 0.82f;
 			}
 			SeasonStr = 0.0f;
 			RoughStrength = 0.88f;
@@ -2656,18 +2656,23 @@ void AHqWorld::BuildPlants()
 					}
 					else
 					{
-						const float TH = FMath::Clamp(T[4] * 0.92f, 8.5f, 20.0f);
-						const float TrunkH = TH * 0.46f;
-						const float TrunkR = FMath::Clamp(TH * 0.055f, 0.45f, 1.15f);
-						TrunkXfs.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(T[1], GroundY + TrunkH * 0.5f - 0.3f, T[3]), FVector(TrunkR, TrunkR, TrunkH)));
-						// Colourful stylised multi-puff round canopy (mostly lush greens, 25% cheerful blossom/gold accents)
-						const int32 PalIdx = (Hsh % 8 < 6) ? (Hsh % 3) : (3 + (Hsh % 3));
-						const float CR = TH * 0.38f;
-						const FVector CBase = Hq::ToUnreal(T[1], GroundY + TrunkH + CR * 0.42f, T[3]);
-						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase, FVector(CR * 1.18f, CR * 1.18f, CR * 0.96f)));
+						const float TH = FMath::Clamp(T[4] * 0.96f, 9.5f, 21.5f);
+						const float TrunkH = TH * 0.32f;
+						const float TrunkR = FMath::Clamp(TH * 0.082f, 0.65f, 1.55f);
+						TrunkXfs.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(T[1], GroundY + TrunkH * 0.5f - 0.35f, T[3]), FVector(TrunkR, TrunkR, TrunkH)));
+						// Dense overlapping 5-lobe Pixar/Kids-card stylised canopy (80% lush greens, 20% cheerful blossom/gold!)
+						const int32 PalIdx = (Hsh % 10 < 8) ? (Hsh % 3) : (3 + (Hsh % 3));
+						const float CR = TH * 0.48f;
+						const FVector CBase = Hq::ToUnreal(T[1], GroundY + TrunkH + CR * 0.36f, T[3]);
+						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase, FVector(CR * 1.25f, CR * 1.25f, CR * 0.98f)));
 						const float Ang1 = (Hsh % 360) * 0.017453f;
-						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase + FVector(FMath::Cos(Ang1) * CR * 52.f, FMath::Sin(Ang1) * CR * 52.f, -CR * 14.f), FVector(CR * 0.84f, CR * 0.84f, CR * 0.78f)));
-						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase + FVector(-FMath::Cos(Ang1) * CR * 46.f, -FMath::Sin(Ang1) * CR * 46.f, CR * 24.f), FVector(CR * 0.76f, CR * 0.76f, CR * 0.72f)));
+						for (int32 lobe = 0; lobe < 4; ++lobe)
+						{
+							const float LA = Ang1 + lobe * 1.5708f;
+							const float ZOff = (lobe % 2 == 0) ? (-CR * 16.f) : (CR * 22.f);
+							const float LR = CR * ((lobe % 2 == 0) ? 0.92f : 0.80f);
+							CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase + FVector(FMath::Cos(LA) * CR * 54.f, FMath::Sin(LA) * CR * 54.f, ZOff), FVector(LR, LR, LR * 0.86f)));
+						}
 					}
 				}
 				if (TrunkXfs.Num() > 0) { TrunkISM->AddInstances(TrunkXfs, false, true, false); TrunkISM->MarkRenderStateDirty(); }
@@ -3208,6 +3213,7 @@ void AHqWorld::BuildPlants()
 			const FVector2D Fwd2D(FMath::Sin(Hole.TeeHeading), -FMath::Cos(Hole.TeeHeading));
 			auto IsSafeWoodlandFloor = [&](float Wx, float Wz) -> bool
 			{
+				if (!Hole.IsClearOfPlayable(Wx, Wz, 6.0f)) return false;
 				const float SapTeeClr = (Hole.Course == TEXT("magic-golf")) ? 36.f : 18.f;
 				if (FMath::Square(Wx - Hole.Tee.X) + FMath::Square(Wz - Hole.Tee.Z) < SapTeeClr * SapTeeClr) return false;
 				if (FMath::Square(Wx - Hole.Pin.X) + FMath::Square(Wz - Hole.Pin.Z) < 16.f * 16.f) return false;
@@ -3309,10 +3315,10 @@ void AHqWorld::BuildMarkers()
 {
 	const FVector Pin = Hq::ToUnreal(Hole.Pin);
 	// High-readability segmented white/black championship flagstick + gold finial (visible from 150m+ on projector)
-	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 140), FVector(0.032, 0.032, 2.80)));
+	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 140), FVector(0.048, 0.048, 2.80)));
 	for (int32 Seg = 0; Seg < 3; ++Seg)
 	{
-		HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_DarkTimber"), Pin + FVector(0, 0, 52.f + Seg * 86.f), FVector(0.035, 0.035, 0.40)));
+		HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_DarkTimber"), Pin + FVector(0, 0, 52.f + Seg * 86.f), FVector(0.052, 0.052, 0.42)));
 	}
 	HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_TeeMarker"), Pin + FVector(0, 0, 282), FVector(0.072)));
 	// Numbered championship flag: two back-to-back cloth faces with clean UVs, so the hole number
@@ -7789,9 +7795,9 @@ void AHqWorld::BuildCourseProps()
 				const FVector2D Dir = FwdMtn * FMath::Cos(Ang) + RightMtn * FMath::Sin(Ang);
 				const FVector2D P = Tee2D + Dir * Dist;
 				const float SkylineMod = 0.65f + 0.50f * FMath::Abs(FMath::Sin(pi * 1.17f + Hole.Number * 0.7f));
-				const float PeakH = (bBackRidge ? 155.f : 98.f) * SkylineMod * MDice.FRandRange(0.84f, 1.22f);
-				const float BaseW = MDice.FRandRange(72.f, 130.f);
-				const float BaseD = MDice.FRandRange(58.f, 105.f);
+				const float PeakH = (bBackRidge ? 128.f : 78.f) * SkylineMod * MDice.FRandRange(0.82f, 1.18f);
+				const float BaseW = MDice.FRandRange(220.f, 340.f);
+				const float BaseD = MDice.FRandRange(120.f, 190.f);
 				const float ShX = MDice.FRandRange(-BaseW * 0.22f, BaseW * 0.22f);
 				const int32 Tiers = 12;
 				const float TierH = PeakH / (float)Tiers;

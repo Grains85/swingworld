@@ -515,7 +515,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		for (int32 Bi = 0; Bi < 10; Bi++)
 		{
 			const float Side = (Bi % 2 == 0) ? -1.f : 1.f;
-			const FVector BP = At(5.5f + Bi * 1.4f, Side * (7.2f + (Bi % 3) * 1.4f), -0.1f);
+			const FVector BP = At(12.5f + Bi * 2.2f, Side * (13.5f + (Bi % 3) * 2.4f), -0.1f);
 			const float R = 48.f + (Bi % 3) * 24.f;
 			VoxBuf.AddBox(BP + FVector(0, 0, R * 0.45f), FVector(R, R * 0.85f, R * 0.55f), (Bi % 2 == 0) ? RockMid : RockWarm, 0.08f);
 			VoxBuf.AddBox(BP + FVector(0, 0, R * 0.98f), FVector(R * 0.86f, R * 0.72f, 18.f), MossLedge, 0.30f);
