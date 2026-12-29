@@ -2,6 +2,14 @@
 
 `main` is the game the owner plays. The five branches below are pushed and unmerged. **No major area has reached 9/10 in independent review.** Work on them stopped for the handover, not because they were finished.
 
+## Input verification on codex/repair-tests only
+CI 52626278033 passed all three jobs at 981b68c. At 158550f the local build, miniGolfTest,
+34 calm range shots and five consecutive paired range/minigolf click runs passed.
+The exact-trajectory shortcut can choose different lofts and speeds. An additional
+4 m/s crosswind trial (dirRad = pi/2) improved from 28 to 32 of 34 within 30 cm.
+It still fails at projected (25, -100), 1.81 m from the picked spot in both versions.
+No accuracy or time limits changed. This does not clear visual blocks.
+
 ## On main
 Implemented: 14 courses x 18 holes x 4 styles, Unreal rendering, mini-games, central click-to-aim (all but Driving Range), Blockkaos Bomb and Boss Battle first versions, mini-golf Solskensparken (reviewed 8.6), horse game theme (8.0-8.7), Dart, Bullseye, cartoon zombies.
 On codex/repair-tests only, B-06 through B-13 pass locally. See TESTING.md for coverage. Combined CI 52622451771 passed on 9e81845, including all eight B-15 suites. Do not merge. R1 (9e81845) lost tropical planting on repeat load. R2 (3e6fdac) reloads expired mesh variants, restoring Cottonwood on Dino Safari 4 and Norway Maple on Robot Golf 1. In twelve matched captures, Robot Golf tied at 7.9 but Candy Land 4 fell 8.4 to 7.8 and Dino Safari 4 fell 8.1 to 7.3. Remaining issues are tree placement, canopy height and gaps behind the green (handover reviews/terrain/3e6fdac).
