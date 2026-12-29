@@ -133,9 +133,9 @@ export function buildGrandFairytaleCastle025(cx: number, cy: number, cz: number)
   // 3. Monumental Arched Gatehouse Breach (dark recessed archway behind Slime King for huge figure contrast!)
   fillAshlarWall(vol, cx - 12.5, cy, cz - 12.5, cx - 7.5, cy + 17.5, cz - 8.5);
   fillAshlarWall(vol, cx + 7.5, cy, cz - 12.5, cx + 12.5, cy + 17.5, cz - 8.5);
-  fillAshlarWall(vol, cx - 12.5, cy + 14.5, cz - 12.5, cx + 12.5, cy + 19.5, cz - 8.5);
+  fillAshlarWall(vol, cx - 13.5, cy + 19.5, cz - 13.0, cx + 13.5, cy + 24.5, cz - 8.5);
   // Dark recessed archway interior so bright emerald Slime King pops cleanly!
-  vol.fillWorldBox(cx - 7.5, cy + 0.25, cz - 12.4, cx + 7.5, cy + 14.5, cz - 10.0, 0x1e2430, CHUNK_MAT_OPAQUE, 2);
+  vol.fillWorldBox(cx - 9.8, cy + 0.25, cz - 13.5, cx + 9.8, cy + 20.5, cz - 9.5, 0x0f1622, CHUNK_MAT_OPAQUE, 2);
   // Sculpted golden-stone voussoir arch ring
   for (let a = 0; a <= 12; a++) {
     const ang = (a / 12) * Math.PI;
@@ -187,42 +187,59 @@ export function buildSunlitMeadow025(
   groundAt: (x: number, z: number) => number,
 ): VoxelChunkData[] {
   const vol = new VoxelVolume(0.25);
-  const flowerCols = [0xffe042, 0xffffff, 0xff5a7a, 0x66c2ff, 0xffa838];
-  const grassCols = [0x5ec944, 0x76d94c, 0x4ab538, 0x8ce258];
-
+  // 1. MOWED STRIPED GOLF FAIRWAY curving organically from Tee 3 (-10, -206) straight to Slime King (18, -264)!
+  for (let z = zMin; z <= zMax; z += 0.5) {
+    const t = Math.max(0, Math.min(1, (z - -204) / (-262 - -204)));
+    const centerX = -8 + t * 24 + Math.sin(t * Math.PI * 1.4) * 3.8;
+    const halfW = 7.6 + Math.sin(z * 0.14) * 1.5 + Math.cos(z * 0.27) * 0.8;
+    const stripe = Math.floor((z + 300) / 3.2) % 2;
+    const fwCol = stripe === 0 ? 0x68d446 : 0x4bb536;
+    const x0 = Math.max(xMin, centerX - halfW);
+    const x1 = Math.min(xMax, centerX + halfW);
+    const gy = groundAt(centerX, z);
+    vol.fillWorldBox(x0, gy - 0.1, z, x1, gy + 0.18, z + 0.5, fwCol, CHUNK_MAT_OPAQUE, 3);
+  }
+  // 2. RICH NATURAL MEADOW FRAMING BOTH SIDES: tall layered grass clusters, rounded shrubs & grouped wildflower beds!
+  const flowerBeds = [0xffe042, 0xffffff, 0xff627e, 0x70c6ff, 0xffa838];
+  const grassCols = [0x3ea832, 0x4ebc3c, 0x33942b, 0x60cc46];
+  const shrubCols = [0x2d8830, 0x3aa03a, 0x257428, 0x4cb544];
   let idx = 0;
-  for (let z = zMin; z <= zMax; z += 1.65) {
-    for (let x = xMin; x <= xMax; x += 1.85) {
+  for (let z = zMin; z <= zMax; z += 1.45) {
+    const t = Math.max(0, Math.min(1, (z - -204) / (-262 - -204)));
+    const centerX = -8 + t * 24 + Math.sin(t * Math.PI * 1.4) * 3.8;
+    const halfW = 8.2 + Math.sin(z * 0.14) * 1.5 + Math.cos(z * 0.27) * 0.8;
+    for (let x = xMin; x <= xMax; x += 1.55) {
       idx++;
-      // Keep main cobblestone road center clean
-      if (Math.abs(x - 16) < 4.2 && z < -210) continue;
-      const jx = x + Math.sin(idx * 12.7) * 0.65;
-      const jz = z + Math.cos(idx * 19.3) * 0.65;
+      const jx = x + Math.sin(idx * 12.7) * 0.55;
+      const jz = z + Math.cos(idx * 19.3) * 0.55;
+      const distEdge = Math.abs(jx - centerX) - halfW;
+      if (distEdge < 0) continue;
       const gy = groundAt(jx, jz);
       const h = (idx * 37) % 100;
-
-      if (h < 68) {
-        // Lush 0.25 m grass tuft
+      if (distEdge > 3.6 && h < 16) {
+        const r = 0.85 + (h % 3) * 0.28;
+        const sh = 0.95 + (h % 3) * 0.35;
+        vol.fillEllipsoid(jx, gy + sh * 0.55, jz, r, sh * 0.65, r, shrubCols, CHUNK_MAT_FOLIAGE, 6, 0.85);
+      } else if (h < 62) {
         const gc = grassCols[idx % grassCols.length];
-        const th = 0.45 + (h % 3) * 0.22;
-        vol.fillWorldBox(jx - 0.14, gy - 0.1, jz - 0.14, jx + 0.14, gy + th, jz + 0.14, gc, CHUNK_MAT_FOLIAGE, 5);
-        vol.fillWorldBox(jx + 0.18, gy - 0.1, jz + 0.1, jx + 0.42, gy + th * 0.8, jz + 0.34, gc, CHUNK_MAT_FOLIAGE, 5);
-      } else if (h < 84) {
-        // Cheerful wildflower cluster
-        const fc = flowerCols[idx % flowerCols.length];
-        for (const [ox, oz] of [[0, 0], [0.35, 0.25], [-0.3, 0.2]]) {
-          vol.fillWorldBox(jx + ox - 0.1, gy - 0.1, jz + oz - 0.1, jx + ox + 0.1, gy + 0.45, jz + oz + 0.1, 0x45a838, CHUNK_MAT_FOLIAGE, 4);
-          vol.fillWorldBox(jx + ox - 0.12, gy + 0.42, jz + oz - 0.12, jx + ox + 0.12, gy + 0.68, jz + oz + 0.12, fc, CHUNK_MAT_OPAQUE, 4);
+        const th = 0.55 + (h % 4) * 0.18;
+        for (const [bx, bz, sc] of [[0, 0, 1.0], [0.28, 0.18, 0.82], [-0.24, 0.22, 0.72]]) {
+          vol.fillWorldBox(jx + bx - 0.12, gy - 0.05, jz + bz - 0.12, jx + bx + 0.12, gy + th * sc, jz + bz + 0.12, gc, CHUNK_MAT_FOLIAGE, 4);
         }
-      } else if (h < 92) {
-        // Mossy meadow fieldstone
-        vol.fillWorldBox(jx - 0.45, gy - 0.15, jz - 0.35, jx + 0.45, gy + 0.35, jz + 0.35, 0xa8a496, CHUNK_MAT_OPAQUE, 4);
+      } else if (h < 88) {
+        const fc = flowerBeds[Math.floor((jx * 0.18 + jz * 0.15 + 100)) % flowerBeds.length];
+        for (const [ox, oz, sh] of [[0, 0, 0.62], [0.32, 0.22, 0.52], [-0.3, 0.18, 0.55], [0.12, -0.32, 0.48], [-0.22, -0.24, 0.58]]) {
+          vol.fillWorldBox(jx + ox - 0.09, gy - 0.05, jz + oz - 0.09, jx + ox + 0.09, gy + sh, jz + oz + 0.09, 0x3ba634, CHUNK_MAT_FOLIAGE, 4);
+          vol.fillWorldBox(jx + ox - 0.14, gy + sh - 0.04, jz + oz - 0.14, jx + ox + 0.14, gy + sh + 0.24, jz + oz + 0.14, fc, CHUNK_MAT_OPAQUE, 4);
+        }
+      } else {
+        vol.fillWorldBox(jx - 0.55, gy - 0.1, jz - 0.45, jx + 0.55, gy + 0.45, jz + 0.45, 0x8e969e, CHUNK_MAT_OPAQUE, 4);
+        vol.fillWorldBox(jx - 0.45, gy + 0.35, jz - 0.35, jx + 0.35, gy + 0.58, jz + 0.35, 0x4fb53e, CHUNK_MAT_FOLIAGE, 4);
       }
     }
   }
   return vol.extractChunks("meadow025", 48);
 }
-
 /**
  * Reusable Iconic Rounded Translucent Slime King Hero Rig (~16 m tall, glowing inner core,
  * expressive cartoon eyes & smile, heavy jeweled golden crown seated flush on his head!).
@@ -234,9 +251,9 @@ export function buildSlimeKingHeroRig(bx: number, by: number, bz: number): THREE
 
   // Translucent glossy emerald jelly material
   const jellyMat = new THREE.MeshPhysicalMaterial({
-    color: 0x22e868,
-    emissive: 0x0c6e2c,
-    emissiveIntensity: 0.32,
+    color: 0x48ff5a,
+    emissive: 0x24a830,
+    emissiveIntensity: 0.42,
     roughness: 0.08,
     metalness: 0.02,
     clearcoat: 1.0,
@@ -246,8 +263,8 @@ export function buildSlimeKingHeroRig(bx: number, by: number, bz: number): THREE
   });
   // Luminous inner lime-gold core (shines right through the translucent jelly!)
   const coreMat = new THREE.MeshStandardMaterial({
-    color: 0xb8ff48,
-    emissive: 0x8ef528,
+    color: 0xe2ff4a,
+    emissive: 0xb8ff32,
     emissiveIntensity: 0.85,
     roughness: 0.2,
   });
@@ -341,6 +358,7 @@ export function buildSlimeKingHeroRig(bx: number, by: number, bz: number): THREE
     g.add(sideGem);
   }
 
+  g.scale.setScalar(1.42);
   return g;
 }
 

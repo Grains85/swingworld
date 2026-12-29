@@ -191,10 +191,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.scene.background = new THREE.Color(0x52b4ff);
     this.scene.fog = new THREE.Fog(0x9cd8ff, 140, 420);
 
-    const hemi = new THREE.HemisphereLight(0x88ceff, 0x5ca844, 1.05);
+    const hemi = new THREE.HemisphereLight(0x9fd0ff, 0x4b8e3d, 0.78);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff1cc, 2.65);
-    sun.position.set(105, 118, 80);
+    const sun = new THREE.DirectionalLight(0xffe1a6, 3.25);
+    sun.position.set(-92, 92, -172);
+    sun.target.position.set(18, 22, -262);
+    this.scene.add(sun.target);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 10;
@@ -1437,10 +1439,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       }
       wc.add(heroBanners);
       // Reusable 16m Rounded Translucent Slime King + Faceted Crystal Clusters + Victory Debris Burst (voxelHeroKit.ts)
-      const slimeGloss = buildSlimeKingHeroRig(18, 20.4, -282);
+      const slimeGloss = buildSlimeKingHeroRig(18, 21.6, -280);
       slimeGloss.name = 'slimeGloss';
-      const crysL = buildFacetedCrystalCluster(8.5, 20.2, -269, 0xe848ff, 0x38f2ff, 'heroCrystalL');
-      const crysR = buildFacetedCrystalCluster(27.5, 20.2, -269, 0x38f2ff, 0xe848ff, 'heroCrystalR');
+      const crysL = buildFacetedCrystalCluster(6.2, 20.0, -267, 0xe848ff, 0x38f2ff, 'heroCrystalL'); crysL.scale.setScalar(1.25);
+      const crysR = buildFacetedCrystalCluster(29.8, 20.0, -267, 0x38f2ff, 0xe848ff, 'heroCrystalR'); crysR.scale.setScalar(1.25);
       const vDebris = buildVictoryDebrisBurst(18, 22.0, -282);
       vDebris.visible = false;
       wc.add(crysL, crysR, vDebris);
@@ -1523,7 +1525,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         const v = this.spec.voxels[vIdx];
         DUMMY.position.set(v.x, v.y, v.z);
         DUMMY.rotation.set(0, 0, 0);
-        DUMMY.scale.set(v.sx, v.sy, v.sz);
+        const hideForHero = this.spec?.regionId === REGION1_ID && !!v.tag && (v.tag === "p3-boss" || v.tag.includes("boss") || v.tag.includes("crystal") || v.tag.includes("crown"));
+        if (hideForHero) DUMMY.scale.set(0.001, 0.001, 0.001); else DUMMY.scale.set(v.sx, v.sy, v.sz);
         DUMMY.updateMatrix();
         mesh.setMatrixAt(k, DUMMY.matrix);
         map.set(vIdx, k);

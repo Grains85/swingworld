@@ -280,9 +280,8 @@ export function region1GroundY(x: number, z: number): number {
     h = lerp(h, terraced, 0.14);
   }
   if (z <= -192 && z >= -262 && x >= -58 && x <= 40) {
-    const meadowY = 18.6 + (-235 - z) * 0.022 + Math.sin(x * 0.06) * 0.35 + Math.cos(z * 0.05) * 0.25;
-    const mBlend = (1 - smoothstep(28, 52, Math.abs(x + 8))) * (1 - smoothstep(24, 38, Math.abs(z + 226)));
-    h = lerp(h, meadowY, mBlend * 0.92);
+    const mBlend = (1 - smoothstep(40, 68, Math.abs(x + 6))) * (1 - smoothstep(32, 48, Math.abs(z + 226)));
+    h = lerp(h, 19.0, mBlend);
   }
 
   return h;
@@ -832,7 +831,7 @@ function buildHeroStructures(vol: VoxelVolume): void {
   // === 6. HILLTOP CASTLE FORTRESS built at 0.25 m resolution via voxelHeroKit.ts! ===
   const kx = 18; const ky = 20.0; const kz = -282;
   // Widened Shield Crystal Pedestals at (8.5, -269) and (27.5, -269) + Raised Slime King Dais
-  for (const cx of [8.5, 27.5]) {
+  for (const cx of [6.2, 29.8]) {
     vol.fillMasonryBox(cx - 2.2, ky - 0.5, -271.2, cx + 2.2, ky + 2.2, -266.8, PAL_STONE, 10);
     vol.fillWorldBox(cx - 2.4, ky + 2.0, -271.4, cx + 2.4, ky + 2.5, -266.6, 0xffd238, CHUNK_MAT_OPAQUE, 6);
   }
@@ -1032,16 +1031,15 @@ function emitHeightfieldRing(
         topHex = h > 112 ? 0x2c2930 : h > 72 ? 0x3f3a44 : 0x564e58;
       } else if (inDesert) {
         topHex = h > 78 ? 0xf2d070 : 0xe4ba58;
-      } else if (h >= 82) {
-        topHex = 0xf4faff; // sunlit alpine snow caps!
-      } else if (h >= 66 && maxDrop < step * 2) {
-        topHex = hash3i(ix, 0, iz, 313) > 0.45 ? 0xdbeaf6 : 0x6c8674;
-      } else if (maxDrop >= step * 2) {
-        topHex = PAL_CLIFF[Math.floor(hash3i(ix, 0, iz, 317) * PAL_CLIFF.length)];
+      } else if (h >= 94) {
+        topHex = 0xdfeefb;
+      } else if (h >= 64) {
+        topHex = 0x769ec2;
+      } else if (h >= 42) {
+        topHex = 0x5d9098;
       } else {
-        // Forested emerald & alpine pine slopes
         const f = noise2D(wx * 0.025, wz * 0.025, 521);
-        topHex = f > 0.58 ? 0x347842 : f > 0.34 ? 0x448c44 : 0x2a663b;
+        topHex = f > 0.5 ? 0x468f5c : 0x3b7f52;
       }
 
       const [tr, tg, tb] = varyHexColor(topHex, ix, Math.round(h), iz, 12, 4);
@@ -1063,9 +1061,11 @@ function emitHeightfieldRing(
             ? 0x3a343f
             : inDesert
               ? 0xd6a646
-              : h > 86
-                ? 0xd8e4ef
-                : PAL_CLIFF[Math.floor(hash3i(ix, Math.round(h), iz, 409 + dir) * PAL_CLIFF.length)];
+              : h >= 94
+                ? 0xcfe2f4
+                : h >= 64
+                  ? 0x678eb3
+                  : 0x527d87;
           const [sr, sg, sb] = varyHexColor(sideHex, ix + dir, Math.round(h), iz, 14, 4);
           st.push(
             wx + ox,
@@ -1137,7 +1137,7 @@ function buildHorizonLandmarksAndClouds(): VoxelChunkData[] {
   }
 
   // 2. ACT 3 — GREAT SKY BRIDGE (24, -540): Monumental white-marble & gold arches spanning alpine peaks!
-  const sbX = 24;
+  const sbX = -240;
   const sbZ = -540;
   const sbY = Math.round(region1GroundY(24, -540)) + 26;
   vol.fillMasonryBox(sbX - 66, sbY, sbZ - 7, sbX + 66, sbY + 6, sbZ + 7, [0xf6f8fc, 0xe8eef6, 0xffffff], 6);
@@ -1164,9 +1164,9 @@ function buildHorizonLandmarksAndClouds(): VoxelChunkData[] {
   }
 
   // 4. ACT 5 — SMOKING VOLCANO / DRAGON CITADEL (-42, -650): Colossal dark cone, lava rivers & smoke!
-  const vx = -340;
+  const vx = -490;
   const vz = -640;
-  const vy = Math.round(region1GroundY(-340, -640)) - 12;
+  const vy = Math.round(region1GroundY(-490, -640)) - 12;
   for (let t = 0; t < 24; t++) {
     const r = Math.max(18, 72 - t * 2.2);
     vol.fillEllipsoid(vx, vy + t * 5, vz, r, 4.5, r, [0x302b36, 0x3e3744, 0x26222c], CHUNK_MAT_OPAQUE, 10);
