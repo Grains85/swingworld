@@ -24,6 +24,15 @@ import {
 } from "./crystalFront/mapLayout";
 import { buildCrystalFrontWorld, type CrystalFrontWorldHandle } from "./crystalFront/mapVisuals";
 
+type NearClick = {
+  x: number;
+  z: number;
+  point: THREE.Vector3;
+  direct: boolean;
+  enemy?: EnemyUnit;
+  duration?: number;
+};
+
 export type CrystalFrontPlayMode = "conquest" | "survival";
 type Phase = "ready" | "flying" | "impact" | "victory";
 
@@ -238,6 +247,9 @@ export class CrystalFrontMode implements GameMode {
   private markZ = 0;
   /** True while the aim point is one the player picked; false when the rover lined itself up. */
   private manualAim = false;
+  /** Short shots chosen with a click. Measured swing shots keep their own flight. */
+  private nearClick: NearClick | null = null;
+  private nearClickFlight: NearClick | null = null;
   /** What the rover has lined itself up on (Conquest), followed while it moves. */
   private tracked: TrackedTarget | null = null;
   private retargetIn = 0;
@@ -435,6 +447,8 @@ export class CrystalFrontMode implements GameMode {
   }
 
   private resetModeState(): void {
+    this.nearClick = null;
+    this.nearClickFlight = null;
     this.phase = "ready";
     this.impactTimer = 0;
     this.passiveIncomeTimer = 0;
@@ -711,6 +725,7 @@ export class CrystalFrontMode implements GameMode {
 
   aimAtWorldPoint(wx: number, wz: number, manual = true): { x: number; z: number; distanceM: number } {
     this.manualAim = manual;
+    this.nearClick = null;
     if (manual) this.tracked = null;
     const dist = this.moveAim(wx, wz);
     this.syncHud();
@@ -820,8 +835,61 @@ export class CrystalFrontMode implements GameMode {
   /**
    * Fires a calibrated golf/artillery shot aimed at the current aim target for a given carry distance (used by Shift+Click & tests).
    */
+  /** A nearby enemy, enemy structure or great crystal drawn under the pointer. */
+  private nearClickTarget(ev: PointerEvent): NearClick | null {
+    const dom = this.ctx.renderer?.domElement as HTMLElement | null;
+    const rect = dom?.getBoundingClientRect?.() ?? { left: 0, top: 0, width: window.innerWidth || 1920, height: window.innerHeight || 1080 };
+    const ndc = new THREE.Vector2(
+      ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
+      -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1,
+    );
+    this.camera.updateMatrixWorld();
+    this.scene.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    let result = null as NearClick | null;
+    let bestDistance = Infinity;
+    const consider = (root: THREE.Object3D, x: number, z: number, enemy?: EnemyUnit): void => {
+      if (Math.hypot(x - this.playerX, z - this.playerZ) >= 18) return;
+      for (const hit of ray.intersectObject(root, true)) {
+        const mesh = hit.object as THREE.Mesh;
+        if (!mesh.isMesh) continue;
+        const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+        if (mat && (!mat.visible || mat.opacity < 0.5)) continue;
+        let visible = true;
+        for (let o: THREE.Object3D | null = mesh; o; o = o.parent) if (!o.visible) visible = false;
+        if (!visible) continue;
+        if (hit.distance < bestDistance) {
+          bestDistance = hit.distance;
+          result = { x, z, point: hit.point.clone(), direct: true, enemy };
+        }
+        break;
+      }
+    };
+    for (const u of this.sim.enemies) if (u.alive) consider(u.mesh, u.x, u.z, u);
+    for (const st of this.sim.structures) if (st.alive) consider(st.mesh, st.x, st.z);
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || mesh.geometry?.type !== "LatheGeometry") return;
+      const at = o.getWorldPosition(new THREE.Vector3());
+      if (Math.abs(at.x) < 0.01 && Math.abs(at.z) < 0.01) consider(o, at.x, at.z);
+    });
+    if (!result) return null;
+    const terrain = ray.intersectObject(this.world.terrain, false)[0];
+    if (terrain && terrain.distance + 0.3 < bestDistance) return null;
+    return result;
+  }
+
   fireDebugShotToDistance(distanceM: number): void {
     if (this.phase !== "ready") return;
+    if (this.nearClick) {
+      const near = this.nearClick;
+      const d = Math.hypot(near.x - this.playerX, near.z - this.playerZ);
+      const duration = Math.max(0.45, d / 16);
+      this.fireShellWithLaunch(Math.max(2, Math.min(12, d / duration)), 0.45, 0, 2200, 0);
+      this.nearClickFlight = { ...near, point: near.point.clone(), duration };
+      return;
+    }
     const d = clamp(distanceM, 18, 235);
     const vlaDeg = d < 65 ? 28 : d < 130 ? 22 : 16;
     const launchAngleRad = (vlaDeg * Math.PI) / 180;
@@ -884,6 +952,7 @@ export class CrystalFrontMode implements GameMode {
     this.shotIsStar = this.starArmed;
     if (this.shotIsStar) this.starArmed = false;
 
+    this.nearClickFlight = null;
     this.phase = "flying";
     this.shotFlightTime = 0;
     this.totalShots++;
@@ -1215,7 +1284,30 @@ export class CrystalFrontMode implements GameMode {
     }
 
     // Step projectile flight
-    if (this.phase === "flying") {
+    if (this.phase === "flying" && this.nearClickFlight) {
+      this.shotFlightTime += safeDt;
+      const f = this.nearClickFlight;
+      const t = Math.min(1, this.shotFlightTime / (f.duration ?? 1));
+      if (f.enemy?.alive) {
+        f.point.x += f.enemy.x - f.x;
+        f.point.z += f.enemy.z - f.z;
+        f.x = f.enemy.x;
+        f.z = f.enemy.z;
+        f.point.y = Math.max(f.point.y, getCrystalFrontMapHeight(f.x, f.z) + BALL_RADIUS);
+      }
+      const pos = this.shotStartPos.clone().lerp(f.point, t);
+      pos.y += 4 * t * (1 - t) * 2.2;
+      this.ballState.pos.x = pos.x;
+      this.ballState.pos.y = pos.y;
+      this.ballState.pos.z = pos.z;
+      this.shellMesh.position.copy(pos);
+      this.shellLight.position.copy(pos);
+      if (t >= 1) {
+        this.nearClickFlight = null;
+        this.nearClick = null;
+        this.resolveImpact(new THREE.Vector3(f.x, getCrystalFrontMapHeight(f.x, f.z), f.z));
+      }
+    } else if (this.phase === "flying") {
       this.shotFlightTime += safeDt;
       const groundY = getCrystalFrontMapHeight(this.ballState.pos.x, this.ballState.pos.z);
       stepBall(this.ballState, safeDt, groundY);
@@ -1390,13 +1482,30 @@ export class CrystalFrontMode implements GameMode {
         p.x = from.x + dx * lo;
         p.z = from.z + dz * lo;
       }
+      const direct = this.nearClickTarget(ev);
+      if (direct) {
+        p.x = direct.x;
+        p.z = direct.z;
+      }
       const range = Math.hypot(p.x - from.x, p.z - from.z);
-      if (range > 1e-3 && range < 18) {
-        // The artillery cannot fire closer than 18 m: keep the clicked direction at that minimum range.
-        p.x = from.x + (p.x - from.x) * 18 / range;
-        p.z = from.z + (p.z - from.z) * 18 / range;
+      // Clicked shots can land as close as 5 m.
+      if (!direct && range > 1e-3 && range < 5) {
+        p.x = from.x + (p.x - from.x) * 5 / range;
+        p.z = from.z + (p.z - from.z) * 5 / range;
       }
       const aimed = this.aimAtWorldPoint(p.x, p.z);
+      if (direct || aimed.distanceM < 18) {
+        this.nearClick = direct ?? {
+          x: aimed.x,
+          z: aimed.z,
+          point: new THREE.Vector3(aimed.x, getCrystalFrontMapHeight(aimed.x, aimed.z) + BALL_RADIUS, aimed.z),
+          direct: false,
+        };
+        this.ctx.setHint(L(
+          "Kulan går till den gula ringen, " + Math.round(aimed.distanceM) + " m bort.",
+          "The ball goes to the yellow ring, " + Math.round(aimed.distanceM) + " m away.",
+        ));
+      }
       this.audio.ui();
       if (ev.shiftKey && this.phase === "ready") {
         this.fireDebugShotToDistance(aimed.distanceM);
