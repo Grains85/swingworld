@@ -113,6 +113,9 @@ public:
 	 * distance card and the click-to-aim landing point. The HTML copies in the embedded browser are
 	 * composited asynchronously and slid over the 3D picture while the camera turned.
 	 */
+	/** HUD panels of the embedded web UI, normalised 0..1 (left, top, right, bottom). */
+	TArray<FVector4> HudPanels;
+	bool bHasHudPanels = false;
 	bool bPinMark = false;
 	FVector PinMarkAt = FVector::ZeroVector;
 	FVector PinMarkBase = FVector::ZeroVector;

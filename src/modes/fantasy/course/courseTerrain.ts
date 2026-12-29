@@ -1194,6 +1194,8 @@ export type BuiltCourseTerrain = {
   flagPennant: THREE.Mesh;
   /** The pin's distance board: metres to the pin and its height over the ball. */
   updateBeacon(distanceM: number, elevDeltaM: number): void;
+  /** The course HUD draws the flag marker in screen space instead of this sprite. */
+  useScreenBeacon(): void;
   update(t: number, windDirRad?: number, windSpeedMs?: number): void;
   dispose(): void;
 };
@@ -2157,8 +2159,14 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     disposables.push(beaconTex, beaconMat);
   }
 
+  let screenBeacon = false;
+  const useScreenBeacon = () => {
+    screenBeacon = true;
+    if (beaconSprite) beaconSprite.visible = false;
+  };
   const updateBeacon = (distanceM: number, elevDeltaM: number) => {
     if (!beaconSprite) return;
+    if (screenBeacon) { beaconSprite.visible = false; return; }
     if (distanceM < 3.5) {
       beaconSprite.visible = false;
       return;
@@ -2186,6 +2194,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     waterMesh,
     flagPennant,
     updateBeacon,
+    useScreenBeacon,
     update(t: number, windDirRad = 0, windSpeedMs = 0) {
       if (waterTimeUniform) {
         waterTimeUniform.value = t;

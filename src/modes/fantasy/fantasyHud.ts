@@ -10,6 +10,7 @@ import {
   wireBallDataSettings,
 } from "../../ui/ballDataPrefs";
 import { isKidsMode, onPlayerProfileChange } from "../../core/playerProfile";
+import { placePinMarker, type HudRect, type PinMarkerInput } from "./course/pinMarker";
 import {
   formatToPar,
   type HoleOutBannerModel,
@@ -223,6 +224,13 @@ const BASE_CSS = [
   ".fg-pin-beacon-elev.down .fg-pin-beacon-arrow{color:#22d36b;}",
   ".fg-pin-beacon-ptr{width:13px;height:30px;margin-top:-3px;background:#ffffff;clip-path:polygon(0 0,100% 0,50% 100%);filter:drop-shadow(0 2px 3px rgba(0,0,0,0.5));}",
   ".fg-pin-beacon.under .fg-pin-beacon-ptr{order:-1;margin-top:0;margin-bottom:-3px;clip-path:polygon(50% 0,100% 100%,0 100%);}",
+
+  ".fg-pin-beacon.placed{display:block;transform:none;left:0;top:0;z-index:19;}",
+  ".fg-pin-beacon.placed .fg-pin-beacon-card{position:absolute;width:100%;min-width:0;}",
+  ".fg-pin-beacon.placed .fg-pin-beacon-ptr{position:absolute;left:50%;height:25px;margin:0;transform:translateX(-50%);}",
+  ".fg-pin-beacon.placed .fg-pin-dir{display:none;position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8));}",
+  ".fg-pin-beacon.placed.arrow .fg-pin-dir{display:block;}",
+  ".fg-pin-beacon.placed.arrow .fg-pin-beacon-ptr{display:none;}",
 
   // ── TOP-LEFT: Horizontal 6-Icon Toolbar ──
   ".fg-renderer-badge{position:static;align-self:center;margin:0 7px 0 2px;display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 8px;border-radius:999px;font:800 10.5px/1 'Segoe UI',system-ui,sans-serif;letter-spacing:0.08em;pointer-events:none;white-space:nowrap;}",
@@ -530,6 +538,12 @@ export class FantasyHud {
   private pinBeaconDistEl: HTMLDivElement | null = null;
   private pinBeaconElevEl: HTMLDivElement | null = null;
   private pinBeaconKey = "";
+  private pinCardW = 80;
+  private pinCardH = 62;
+  private panelCache: HudRect[] | null = null;
+  private panelCacheAt = 0;
+  private panelCacheW = 0;
+  private panelCacheH = 0;
   private commentTimer: number | null = null;
   private styleSplashEl: HTMLDivElement | null = null;
   private rendererBadgeWatch: MutationObserver | null = null;
@@ -830,7 +844,12 @@ export class FantasyHud {
     const pinPtr = document.createElement("div");
     pinPtr.className = "fg-pin-beacon-ptr";
     pinCard.append(pinDist, pinElev);
-    pinBeacon.append(pinCard, pinPtr);
+    const pinDir = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    pinDir.setAttribute("class", "fg-pin-dir");
+    pinDir.setAttribute("viewBox", "0 0 18 18");
+    pinDir.setAttribute("aria-hidden", "true");
+    pinDir.innerHTML = '<path d="M17 9 2 1.5 5.5 9 2 16.5Z" fill="#ffffff" stroke="#0b0f14" stroke-width="1.2" stroke-linejoin="round"/>';
+    pinBeacon.append(pinCard, pinPtr, pinDir as unknown as Node);
     root.appendChild(pinBeacon);
     this.pinBeaconEl = pinBeacon;
     this.pinBeaconDistEl = pinDist;
@@ -2392,47 +2411,106 @@ export class FantasyHud {
     }, duration);
   }
 
-  /** Position & update the floating pin yardage/elevation beacon (used when Unreal HQ draws 3D). */
-  setPinBeacon(
-    beacon: {
-      x: number;
-      y: number;
+  /** Visible panels the flag marker must keep clear of, including the minimap and the global control bars. */
+  hudPanelRects(): HudRect[] {
+    if (typeof document === "undefined" || !this.root) return [];
+    const now = performance.now();
+    const W = window.innerWidth, H = window.innerHeight;
+    if (this.panelCache && now - this.panelCacheAt < 100 && this.panelCacheW === W && this.panelCacheH === H) return this.panelCache;
+    const els: Element[] = [];
+    for (const child of Array.from(this.root.children)) {
+      if (child === this.pinBeaconEl || child.classList.contains("fg-pin-beacon")) continue;
+      if (child.classList.contains("fg-aim-arrows")) els.push(...Array.from(child.children));
+      else els.push(child);
+    }
+    els.push(...Array.from(document.querySelectorAll(".gmm-card, .sim-status, #ui .topbar, #ui .controls, #ui .hint, .sim-popover, .bd-settings")));
+    const out: HudRect[] = [];
+    for (const e of new Set(els)) {
+      if (this.pinBeaconEl?.contains(e)) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2 || r.right <= 0 || r.bottom <= 0 || r.left >= W || r.top >= H) continue;
+      if (r.width >= W * 0.95 && r.height >= H * 0.9) continue;
+      const st = getComputedStyle(e);
+      if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) < 0.05) continue;
+      const parent = e.parentElement;
+      if (parent && parent !== this.root && parent !== document.body) {
+        const ps = getComputedStyle(parent);
+        if (ps.display === "none" || ps.visibility === "hidden" || Number(ps.opacity) < 0.05) continue;
+      }
+      out.push({ l: Math.max(0, r.left), t: Math.max(0, r.top), r: Math.min(W, r.right), b: Math.min(H, r.bottom) });
+    }
+    this.panelCache = out;
+    this.panelCacheAt = now;
+    this.panelCacheW = W;
+    this.panelCacheH = H;
+    return out;
+  }
+
+  /** Screen-space flag marker: over the flag, or at the screen edge with an arrow toward it. */
+  setPinMarker(
+    marker: (Omit<PinMarkerInput, "cardW" | "cardH" | "panels"> & {
       distText: string;
       elevDir: -1 | 0 | 1;
       elevText: string;
-      accentHex?: string;
-      pointerUp?: boolean;
-    } | null,
+    }) | null,
   ): void {
     const el = this.pinBeaconEl;
     if (!el) return;
-    if (!beacon) {
+    if (!marker) {
       if (el.style.display !== "none") el.style.display = "none";
       return;
     }
-    if (el.style.display !== "flex") el.style.display = "flex";
-    el.style.left = beacon.x.toFixed(1) + "px";
-    el.style.top = beacon.y.toFixed(1) + "px";
-    el.classList.toggle("under", Boolean(beacon.pointerUp));
-    if (beacon.accentHex) el.style.setProperty("--fg-beacon-accent", beacon.accentHex);
-    const key = beacon.distText + "|" + beacon.elevDir + "|" + beacon.elevText;
-    if (key !== this.pinBeaconKey) {
+    const card = el.querySelector<HTMLElement>(".fg-pin-beacon-card")!;
+    const ptr = el.querySelector<HTMLElement>(".fg-pin-beacon-ptr")!;
+    const dir = el.querySelector<SVGElement>(".fg-pin-dir")!;
+    const key = marker.distText + "|" + marker.elevDir + "|" + marker.elevText;
+    let measure = this.pinBeaconKey !== key || !el.classList.contains("placed");
+    if (this.pinBeaconKey !== key) {
       this.pinBeaconKey = key;
-      if (this.pinBeaconDistEl) this.pinBeaconDistEl.textContent = beacon.distText;
+      if (this.pinBeaconDistEl) this.pinBeaconDistEl.textContent = marker.distText;
       if (this.pinBeaconElevEl) {
-        const arrow = beacon.elevDir > 0 ? "▲" : beacon.elevDir < 0 ? "▼" : "";
         this.pinBeaconElevEl.replaceChildren();
-        if (arrow) {
-          const arrowEl = document.createElement("span");
-          arrowEl.className = "fg-pin-beacon-arrow";
-          arrowEl.textContent = arrow;
-          this.pinBeaconElevEl.append(arrowEl, document.createTextNode(" " + beacon.elevText));
-        } else {
-          this.pinBeaconElevEl.textContent = beacon.elevText;
-        }
-        this.pinBeaconElevEl.classList.toggle("up", beacon.elevDir > 0);
-        this.pinBeaconElevEl.classList.toggle("down", beacon.elevDir < 0);
+        if (marker.elevDir !== 0) {
+          const arrow = document.createElement("span");
+          arrow.className = "fg-pin-beacon-arrow";
+          arrow.textContent = marker.elevDir > 0 ? "▲" : "▼";
+          this.pinBeaconElevEl.append(arrow, document.createTextNode(" " + marker.elevText));
+        } else this.pinBeaconElevEl.textContent = marker.elevText;
+        this.pinBeaconElevEl.classList.toggle("up", marker.elevDir > 0);
+        this.pinBeaconElevEl.classList.toggle("down", marker.elevDir < 0);
       }
+    }
+    el.classList.add("placed");
+    el.classList.remove("under");
+    if (el.style.display !== "block") { el.style.display = "block"; measure = true; }
+    if (measure) {
+      // measure the natural size of the card, then give the whole marker a fixed box
+      el.style.width = "max-content";
+      card.style.width = "max-content";
+      this.pinCardW = Math.ceil(card.offsetWidth) || 80;
+      this.pinCardH = Math.ceil(card.offsetHeight) || 62;
+      card.style.width = "";
+    }
+    const q = placePinMarker({ ...marker, cardW: this.pinCardW, cardH: this.pinCardH, panels: this.hudPanelRects() });
+    el.classList.toggle("arrow", q.mode === "arrow");
+    el.dataset.mode = q.mode;
+    el.style.transform = "translate(" + q.l.toFixed(1) + "px," + q.t.toFixed(1) + "px)";
+    el.style.width = q.w.toFixed(1) + "px";
+    el.style.height = q.h.toFixed(1) + "px";
+    card.style.left = (q.cardL - q.l).toFixed(1) + "px";
+    card.style.top = (q.cardT - q.t).toFixed(1) + "px";
+    card.style.width = q.cardW.toFixed(1) + "px";
+    if (q.mode === "below") {
+      ptr.style.top = "0px";
+      ptr.style.clipPath = "polygon(50% 0,100% 100%,0 100%)";
+    } else {
+      ptr.style.top = (q.cardH - 3).toFixed(1) + "px";
+      ptr.style.clipPath = "polygon(0 0,100% 0,50% 100%)";
+    }
+    if (q.mode === "arrow") {
+      dir.style.left = (q.arrowX - q.l).toFixed(1) + "px";
+      dir.style.top = (q.arrowY - q.t).toFixed(1) + "px";
+      dir.style.transform = "rotate(" + q.angle.toFixed(4) + "rad)";
     }
   }
 

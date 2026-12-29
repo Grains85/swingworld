@@ -457,7 +457,6 @@ function speedProfile(pts: P3[], cum: number[]): SpeedProf {
   for (let i = 0; i <= N; i++) P.push(arcAt(pts, cum, i * ds));
   const v = new Array<number>(N + 1).fill(V_MAX);
   const A_LAT = 15;
-  let kmax = 0;
   for (let i = 2; i < N - 1; i++) {
     const a = P[i - 2], b = P[i], c = P[i + 2];
     const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
@@ -465,7 +464,6 @@ function speedProfile(pts: P3[], cum: number[]): SpeedProf {
     const lu = Math.hypot(ux, uy, uz) || 1, lw = Math.hypot(wx, wy, wz) || 1;
     const cosang = Math.min(1, Math.max(-1, (ux * wx + uy * wy + uz * wz) / (lu * lw)));
     const kappa = Math.acos(cosang) / ((lu + lw) / 2);
-    if (kappa > kmax) { kmax = kappa; }
     if (kappa > 1e-6) v[i] = Math.min(v[i], Math.sqrt(A_LAT / kappa));
   }
   // spread low limits to neighbours so the limit itself changes gently
@@ -490,7 +488,6 @@ function speedProfile(pts: P3[], cum: number[]): SpeedProf {
   let T = t[N];
   const s: number[] = [];
   for (let i = 0; i <= N; i++) s.push(i * ds);
-  const s_ = s;
   // stretch to at least the minimum-jerk duration for the length, and scale time so the
   // start and end accelerate gently
   const Tmin = Math.max(4, Math.sqrt((PEAK_A * L) / A_MAX) * 0.6);

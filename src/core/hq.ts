@@ -218,7 +218,11 @@ export class HqLink {
       this.roundEnded = true;
       return;
     }
-    if (this.shownKey === key) this.send({ type: "frame", ...frame });
+    if (this.shownKey === key) {
+      const panels = (source as HqSource & { hqHudPanels?: () => number[][] }).hqHudPanels;
+      if (panels) this.send({ type: "frame", ...frame, hudPanels: panels.call(source) });
+      else this.send({ type: "frame", ...frame });
+    }
   }
 
   /** HQ is closed (or cleared when hosted inside Unreal) and this page draws again. */

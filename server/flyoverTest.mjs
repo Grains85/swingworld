@@ -6,6 +6,7 @@ const R = process.cwd() + "/";
 const { CourseField } = await import(R + "src/modes/fantasy/course/courseTerrain.ts");
 const { teeSpot } = await import(R + "src/modes/fantasy/course/courseTees.ts");
 const FP = await import(R + "src/modes/fantasy/course/flyoverPath.ts");
+const PM = await import(R + "src/modes/fantasy/course/pinMarker.ts");
 const { planTrees } = await import(R + "src/modes/fantasy/course/treePlan.ts");
 const { placeSetPieces } = await import(R + "src/modes/fantasy/course/holeSetPieces.ts");
 
@@ -91,6 +92,7 @@ const stats = {
   minGround: Infinity, minObstacle: Infinity, obstacleHits: 0, groundHits: 0,
   endMismatch: 0, startMismatch: 0,
   pinOutFrames: 0, pinRunsOut: 0, pinOutCruise: 0,
+  markerFrames: 0, markerOffscreenFrames: 0, markerBad: 0,
   skipOvershoot: 0, skipMaxOvershoot: 0,
   doglegMax: 0, doglegBad: 0,
   treeRuns: 0,
@@ -112,6 +114,57 @@ function sampleRun(st, untilDone = true) {
 }
 
 const LIMIT = { speed: 55, accel: 28, turn: 35 };
+
+// Adult and Kids layouts (Kids: collapsed Ball Data).
+const MARKER_SCREENS = [[1280, 720], [1280, 800]].flatMap(([W, H]) => [false, true].map((kids) => ({
+  W, H, kids,
+  panels: [
+    { l: 12, t: 12, r: 254, b: 106 },
+    { l: W - 330, t: 12, r: W - 12, b: 60 },
+    { l: W - 248, t: 64, r: W - 12, b: kids ? 98 : 400 },
+    { l: W - 248, t: H - 290, r: W - 12, b: H - 12 },
+    { l: 12, t: H - 122, r: 104, b: H - 12 },
+    { l: 114, t: H - 100, r: W - 260, b: H - 8 },
+  ],
+})));
+
+function checkMarker(pose, pin, where, offscreen) {
+  const f = dir(pose), r = norm(cross(f, [0, 1, 0])), u = cross(r, f);
+  for (const sc of MARKER_SCREENS) {
+    const { W, H } = sc;
+    const tv = Math.tan((pose.fov * Math.PI) / 360), th = tv * W / H;
+    const project = (pt) => {
+      const v = sub(pt, P(pose)), z = dot(v, f);
+      const d = Math.abs(z) < 1e-4 ? (z < 0 ? -1e-4 : 1e-4) : z;
+      return { x: W / 2 + dot(v, r) / d / th * W / 2, y: H / 2 - dot(v, u) / d / tv * H / 2, behind: z <= 0 };
+    };
+    const top = project(pin);
+    const base = project([pin[0], pin[1] - 2.65, pin[2]]);
+    const q = PM.placePinMarker({
+      W, H, x: top.x, y: top.y, behind: top.behind,
+      baseX: base.x, baseY: base.y, baseBehind: base.behind,
+      cardW: 84, cardH: 62, panels: sc.panels,
+    });
+    stats.markerFrames++;
+    if (offscreen) stats.markerOffscreenFrames++;
+    const box = { l: q.l, t: q.t, r: q.l + q.w, b: q.t + q.h };
+    const onScreen = [q.l, q.t, q.w, q.h, q.angle].every(Number.isFinite) &&
+      box.l >= -0.01 && box.t >= -0.01 && box.r <= W + 0.01 && box.b <= H + 0.01;
+    const clear = !sc.panels.some((o) => PM.overlaps(box, o));
+    let arrowOk = true;
+    const pinOut = (p) => p.behind || p.x < 0 || p.x > W || p.y < 0 || p.y > H;
+    if (pinOut(top) && pinOut(base)) {
+      const tx = (top.behind ? W - top.x : top.x) - (q.cardL + q.cardW / 2);
+      const ty = (top.behind ? H - top.y : top.y) - (q.cardT + q.cardH / 2);
+      arrowOk = q.mode === "arrow" && Math.cos(q.angle) * tx + Math.sin(q.angle) * ty > 0;
+    }
+    if (!onScreen || !clear || !arrowOk) {
+      stats.markerBad++;
+      if (stats.markerBad <= 20) fails.push(where + ": flag marker " + (!onScreen ? "off screen" : !clear ? "covers a HUD panel" : "points away from the pin"));
+    }
+  }
+}
+
 const waiting = new Map();
 function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
   const fades = poses.fades ?? poses.map(() => 0);
@@ -182,6 +235,13 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
     }
   }
   if (pinOut) { stats.pinRunsOut++; if (verbose) console.log("pin out:", where); }
+  // every frame, including the first and last ones: the flag marker must be on screen
+  for (let i = 0; i < poses.length; i++) {
+    const p = poses[i];
+    let out = false;
+    for (const asp of ASPECTS) if (!pinScreen(p, pin, asp).inside) out = true;
+    checkMarker(p, pin, where + " f" + i, out);
+  }
 }
 
 for (const [theme, [file, name]] of Object.entries(COURSES)) {
@@ -260,6 +320,19 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
     }
   }
 }
+
+// Synthetic directions, including straight behind the camera.
+{
+  const panels = MARKER_SCREENS[0].panels;
+  for (const [x, y, behind] of [[640, 360, true], [100, 100, true], [-500, 300, false], [2000, 300, false], [640, -400, false], [640, 1300, false], [1180, 200, false]]) {
+    const q = PM.placePinMarker({ W: 1280, H: 720, x, y, behind, baseX: x, baseY: y, baseBehind: behind, cardW: 84, cardH: 62, panels });
+    if (q.l < 0 || q.t < 0 || q.l + q.w > 1280 || q.t + q.h > 720 || panels.some((o) => PM.overlaps({ l: q.l, t: q.t, r: q.l + q.w, b: q.t + q.h }, o)))
+      fails.push("synthetic flag marker: bad placement at " + [x, y, behind].join(","));
+  }
+  if (PM.pinMarkerVisible(2, true, false) || !PM.pinMarkerVisible(2, false, false) || !PM.pinMarkerVisible(2, true, true) || !PM.pinMarkerVisible(10, true, false))
+    fails.push("flag marker visibility rule");
+}
+if (stats.markerFrames === 0) fails.push("flag marker: no frames checked");
 
 console.log(JSON.stringify(stats, null, 1));
 console.log("worst", JSON.stringify(worst, null, 1));

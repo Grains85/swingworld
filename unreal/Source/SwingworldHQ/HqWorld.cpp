@@ -459,6 +459,21 @@ void AHqWorld::Hear(const FString& Text)
 			Telemetry.bValid = false;
 		}
 
+		const TArray<TSharedPtr<FJsonValue>>* HudArr = nullptr;
+		HudPanels.Reset();
+		bHasHudPanels = O->TryGetArrayField(TEXT("hudPanels"), HudArr) && HudArr != nullptr;
+		if (bHasHudPanels)
+		{
+			for (const TSharedPtr<FJsonValue>& V : *HudArr)
+			{
+				const TArray<TSharedPtr<FJsonValue>>* R = nullptr;
+				if (V.IsValid() && V->TryGetArray(R) && R && R->Num() == 4)
+				{
+					HudPanels.Add(FVector4((*R)[0]->AsNumber(), (*R)[1]->AsNumber(), (*R)[2]->AsNumber(), (*R)[3]->AsNumber()));
+				}
+			}
+		}
+
 		// world-locked markers (pin card, click-to-aim landing point), drawn by the HUD
 		bPinMark = false;
 		bAimMark = false;

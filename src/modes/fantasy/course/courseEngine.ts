@@ -1,4 +1,5 @@
 import { describeLandform } from "./courseLandform";
+import { pinMarkerVisible } from "./pinMarker";
 import { buildFlyover, startFlyoverState, skipFlyover, advanceFlyover, flyoverPose, flyoverFade, type FlyoverState } from "./flyoverPath";
 import { smartAimHeading } from "./smartAim";
 import { contactTurf, spinFromLaunch, stepVelocity, touchesGround } from "../../../physics/flight";
@@ -1564,7 +1565,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
     const elevDelta = pinY - (this.ballPos.y - 0.14);
     // (the board over the pin says what the putting read-out says: from the ground the ball lies on)
-    this.builtTerrain?.updateBeacon(dist, this.inFlight ? elevDelta : pinY - this.field.sampleHeight(this.ballPos.x, this.ballPos.z));
+    this.builtTerrain?.useScreenBeacon();
     this.syncAimChevrons();
 
     const lie = this.getActiveLie();
@@ -2458,14 +2459,30 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.hqTracer.update(clampedDt, this.ballPos, this.inFlight, this.camera, this.field ? this.field.sampleHeight(this.ballPos.x, this.ballPos.z) : this.ballPos.y, !!this.flyover || this.session.roundFinished);
   }
 
-  /** Projects the pin yardage & elevation card onto the HTML HUD while Unreal HQ draws 3D. */
+  private pinMarkerShown(): boolean {
+    if (!this.field || this.session.roundFinished) return false;
+    const [pinX, pinZ] = this.field.pinPos;
+    const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
+    const onGreen = this.field.sampleSurface(this.ballPos.x, this.ballPos.z) === "green";
+    return pinMarkerVisible(dist, onGreen, !!this.flyover);
+  }
+
+  private readonly pinClip = new THREE.Vector4();
+  private readonly pinViewProjection = new THREE.Matrix4();
+
+  private projectPin(x: number, y: number, z: number, vw: number, vh: number): { x: number; y: number; behind: boolean } {
+    const v = this.pinClip.set(x, y, z, 1).applyMatrix4(this.pinViewProjection);
+    // Near the camera plane keep the direction finite; the placement mirrors it when behind.
+    const w = Math.abs(v.w) < 1e-4 ? (v.w < 0 ? -1e-4 : 1e-4) : v.w;
+    return { x: (v.x / w) * 0.5 * vw + vw / 2, y: (-v.y / w) * 0.5 * vh + vh / 2, behind: v.w <= 0 };
+  }
+
+  /** Web view: one screen-space flag marker, clamped to the edge and clear of the HUD.
+   *  Unreal draws the same marker on its own rendered frame (hqMarkers), so it stays glued to the flag. */
   private updatePinBeaconOverlay(): void {
-    // The pin card is drawn by Unreal HQ itself, projected on the exact frame it renders, so it
-    // stays glued to the flagstick while the camera turns (the HTML overlay in the embedded
-    // browser is composited asynchronously and slid against the 3D picture).
-    const hqActive = false; // (HTML pin card retired in HQ: Unreal draws it, see hqMarkers)
-    if (!hqActive || !this.field || this.flyover || this.session.roundFinished) {
-      this.hud.setPinBeacon(null);
+    this.builtTerrain?.useScreenBeacon();
+    if (!this.field || typeof document === "undefined" || this.hqDrawsMarkers() || !this.pinMarkerShown()) {
+      this.hud.setPinMarker(null);
       return;
     }
     const vw = Math.max(1, window.innerWidth);
@@ -2474,51 +2491,32 @@ export class FantasyCourseMode implements GameMode, HqSource {
     applyBallOffsetToCamera(this.camera);
     this.camera.updateProjectionMatrix();
     this.camera.updateWorldMatrix(true, false);
+    this.pinViewProjection.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     const [pinX, pinZ] = this.field.pinPos;
     const pinY = this.field.sampleHeight(pinX, pinZ);
     const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
-    if (dist < 0.8) {
-      this.hud.setPinBeacon(null);
-      return;
-    }
     const elevDelta = this.inFlight
       ? pinY - (this.ballPos.y - 0.14)
       : pinY - this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
-    // Unreal flagstick is 2.38 m tall; anchor pointer tip right above finial (2.65 m).
-    const topNdc = new THREE.Vector3(pinX, pinY + 2.65, pinZ).project(this.camera);
-    if (topNdc.z < -1 || topNdc.z > 1) {
-      this.hud.setPinBeacon(null);
-      return;
-    }
-    const px = (topNdc.x * 0.5 + 0.5) * vw;
-    let py = (-topNdc.y * 0.5 + 0.5) * vh;
-    if (px < -60 || px > vw + 60) {
-      this.hud.setPinBeacon(null);
-      return;
-    }
-    let pointerUp = false;
-    // Keep clear of the top toolbar; if the pin is near the top edge, hang the card below the cup.
-    const minTopY = Math.max(132, vh * 0.16);
-    if (py < minTopY) {
-      const baseNdc = new THREE.Vector3(pinX, pinY, pinZ).project(this.camera);
-      const baseY = (-baseNdc.y * 0.5 + 0.5) * vh;
-      if (baseNdc.z >= -1 && baseNdc.z <= 1 && baseY < minTopY) {
-        pointerUp = true;
-        py = Math.max(66, baseY + 6);
-      } else {
-        py = minTopY;
-      }
-    }
+    const top = this.projectPin(pinX, pinY + 5.0, pinZ, vw, vh);
+    const base = this.projectPin(pinX, pinY, pinZ, vw, vh);
     const fmt = formatPinBeacon(dist, elevDelta, getLocale() !== "en");
-    this.hud.setPinBeacon({
-      x: px,
-      y: py,
-      distText: fmt.distText,
-      elevDir: fmt.elevDir,
-      elevText: fmt.elevText,
-      accentHex: "#ff6b2b",
-      pointerUp,
+    this.hud.setPinMarker({
+      W: vw, H: vh,
+      x: top.x, y: top.y, behind: top.behind,
+      baseX: base.x, baseY: base.y, baseBehind: base.behind,
+      distText: fmt.distText, elevDir: fmt.elevDir, elevText: fmt.elevText,
     });
+  }
+
+  /** HUD panels for Unreal to keep its flag marker clear of (normalised 0..1). */
+  hqHudPanels(): number[][] {
+    if (typeof window === "undefined") return [];
+    const W = Math.max(1, window.innerWidth), H = Math.max(1, window.innerHeight);
+    return this.hud.hudPanelRects().map((p) => [
+      Math.round(p.l / W * 10000) / 10000, Math.round(p.t / H * 10000) / 10000,
+      Math.round(p.r / W * 10000) / 10000, Math.round(p.b / H * 10000) / 10000,
+    ]);
   }
 
   private stepFlight(dt: number): void {
@@ -3708,6 +3706,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       this.camera.updateProjectionMatrix();
     }
     if (fo.done) this.stopFlyover(false);
+    this.updatePinBeaconOverlay();
   }
 
   // ---------------------------------------------------------------------------
@@ -3996,7 +3995,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const [pinX, pinZ] = this.field.pinPos;
     const pinY = this.field.sampleHeight(pinX, pinZ);
     const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
-    if (idle && dist >= 0.8) {
+    if (idle && this.pinMarkerShown()) {
       const elevDelta = this.inFlight
         ? pinY - (this.ballPos.y - 0.14)
         : pinY - this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
@@ -4015,6 +4014,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    this.updatePinBeaconOverlay();
     this.horizonPanorama.position.copy(this.camera.position);
     this.horizonPanorama.position.y += 96 * this.horizonPanorama.scale.y;
     const ballRadius = this.placeBallMesh(renderer.domElement?.height);
