@@ -791,7 +791,8 @@ function otterCanal(k: SunKit): void {
   ball(boat, 1.1, 0xd8261c, [0, 0.12, 0], [0.45, 0.3, 1]);
   box(boat, [0.7, 0.06, 0.25], 0xd9b27a, [0, 0.3, 0.2]);
   // willow-like round trees? keep bushes with blossom
-  for (const [x, z] of [[-8.2, -4], [8.6, -5.5], [-8, -15]] as const) bush(group(k, x, z), 0, 0, 1.6, 0x3aa03c);
+  // (no bush beside the otter landmark: it read as a green blob stuck to the otter)
+  for (const [x, z] of [[-8.2, -4], [-8, -15]] as const) bush(group(k, x, z), 0, 0, 1.6, 0x3aa03c);
 }
 
 // ---- hole 9: dragon falls --------------------------------------------------------------------
@@ -1002,8 +1003,8 @@ function distant(k: SunKit, number: number): void {
       }
       for (const x of [-14, 12]) {
         const tw = group(k, x, -38);
-        for (const [dx, dz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) box(tw, [0.18, 12, 0.18], 0xd8dde6, [dx, 6, dz]);
-        for (let y = 1.5; y < 12; y += 1.8) box(tw, [1.8, 0.12, 0.12], 0xe8232b, [0, y, 0.8]);
+        for (const [dx, dz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) box(tw, [0.18, 7.5, 0.18], 0xd8dde6, [dx, 3.75, dz]);
+        for (let y = 1.2; y < 7.5; y += 1.4) box(tw, [1.8, 0.12, 0.12], 0xe8232b, [0, y, 0.8]);
       }
       break;
     }

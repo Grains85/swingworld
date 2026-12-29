@@ -475,7 +475,7 @@ function landmark(kind: LandmarkKind, k: SunKit): THREE.Group {
       // a big otter sitting up on a grey rock, holding a fish: brown fur, cream muzzle and belly, thick tail
       const fur = 0x8a5528;
       const dark = 0x5e3717;
-      const perch = ball(g, 0.62, 0x8d8f92, [0, 0.3, 0], [1.5, 0.7, 1.2]);
+      ball(g, 0.62, 0x8d8f92, [0, 0.3, 0], [1.5, 0.7, 1.2]);
 
       const b = new THREE.Group();
       b.position.y = 0.5;
