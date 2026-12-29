@@ -764,7 +764,7 @@ export class FantasyHud {
       this.kidsGuideEl = guide;
     }
     if (kids) {
-      let icon = "⛳", title = L("Sikta på flaggan!", "Aim for the flag!"), detail = L("Välj riktning med pilarna.", "Choose your direction with the arrows.");
+      let icon = "⛳", title = L("Sikta på flaggan!", "Aim for the flag!"), detail = L("Använd pilarna för att sikta.", "Use the arrows to aim.");
       const player = root.querySelector<HTMLElement>(".fg-player-chip.active");
       const holing = player?.querySelector(".fg-p-dist")?.textContent;
       if (this.flyoverActive) {

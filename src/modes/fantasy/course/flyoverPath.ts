@@ -217,7 +217,7 @@ function chooseFinishingView(g: FlyGround, ball: { x: number; z: number }, obsta
   const f = g as unknown as Partial<CourseField>;
   const radius = f.hole?.greenRadius ?? 14;
   const distance = Math.min(total * 0.72, Math.max(34, Math.min(38, radius * 1.7 + 8)));
-  const height = Math.max(17, Math.min(20, distance * 0.5));
+  const height = Math.max(20, Math.min(23, distance * 0.56));
   let bx = from.x - pinX, bz = from.z - pinZ;
   const sPin = alongOf(g, pinX, pinZ);
   const S = g.samples;
@@ -394,9 +394,9 @@ function sampleTrack(tr: Track, t: number): FlyPose {
   // Ease the lens in from the player's FOV to 43 degrees over the last two seconds of flight,
   // so the green fills more of the frame while the camera settles in front of it.
   let fov = tr.begin.fov;
-  if (tr.legS !== undefined && tr.begin.fov > 43) {
+  if (tr.legS !== undefined && tr.begin.fov > 54) {
     const w = smoother((t - (tr.legS - 2)) / 2);
-    fov = lerp(tr.begin.fov, 43, w);
+    fov = lerp(tr.begin.fov, 54, w);
   }
   return { px: p[0], py: p[1], pz: p[2], lx: p[0] + d[0] * dist, ly: p[1] + d[1] * dist, lz: p[2] + d[2] * dist, fov };
 }
@@ -836,7 +836,7 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
   const prof = speedProfile(dense, cum);
   const legS = prof.T;
   // Every hole finishes with three clear seconds in front of the green, then fades back.
-  const holdS = 3.0;
+  const holdS = 2.4;
   const flyHome = false;
   const fadeS = 0.6;
   const introS = legS;
