@@ -185,6 +185,8 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SkyDomeMat;
 	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Grass;
 	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Grass2;
+	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Grass3;
+	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> GrassFar;
 	UPROPERTY() TArray<TObjectPtr<UActorComponent>> HoleParts;
 	UPROPERTY() TObjectPtr<UTexture2D> SurfaceA;
 	UPROPERTY() TObjectPtr<UTexture2D> SurfaceB;

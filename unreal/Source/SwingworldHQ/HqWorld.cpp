@@ -929,6 +929,8 @@ void AHqWorld::ClearHole()
 	GroundTurf = nullptr;
 	Grass = nullptr;
 	Grass2 = nullptr;
+	Grass3 = nullptr;
+	GrassFar = nullptr;
 	TeeSignTex = nullptr;
 	TeeSignMat = nullptr;
 	FlagTex = nullptr;
@@ -1028,6 +1030,8 @@ void AHqWorld::BuildHole()
 	Ground = nullptr;
 	Grass = nullptr;
 	Grass2 = nullptr;
+	Grass3 = nullptr;
+	GrassFar = nullptr;
 	TeeSignTex = nullptr;
 	TeeSignMat = nullptr;
 	FlagTex = nullptr;
@@ -9473,6 +9477,12 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	UStaticMesh* Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueClump.SM_FescueClump"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Clump) Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_grass.SM_grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Clump) return;
+	UStaticMesh* ClumpB = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueClumpB.SM_FescueClumpB"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UStaticMesh* ClumpC = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueClumpC.SM_FescueClumpC"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UStaticMesh* ClumpFar = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueV9.SM_FescueV9"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!ClumpB) ClumpB = Clump;
+	if (!ClumpC) ClumpC = Clump;
+	if (!ClumpFar) ClumpFar = Clump;
 
 	if (!Grass)
 	{
@@ -9481,15 +9491,21 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		Grass->SetMobility(EComponentMobility::Movable);
 		Grass->SetCastShadow(false);
 	}
+	// A2: clump variants B/C nearby, wider-blade far LOD beyond 55 m
+	if (!Grass2) { Grass2 = AddPlants(ClumpB, 230.f, 320.f); Grass2->SetCastShadow(false); Grass2->bEvaluateWorldPositionOffset = false; }
+	if (!Grass3) { Grass3 = AddPlants(ClumpC, 230.f, 320.f); Grass3->SetCastShadow(false); Grass3->bEvaluateWorldPositionOffset = false; }
+	if (!GrassFar) { GrassFar = AddPlants(ClumpFar, 230.f, 320.f); GrassFar->SetCastShadow(false); GrassFar->bEvaluateWorldPositionOffset = false; }
 	Grass->ClearInstances();
 	if (Grass2) Grass2->ClearInstances();
+	if (Grass3) Grass3->ClearInstances();
+	if (GrassFar) GrassFar->ClearInstances();
 
 	const float Cx = (float)(Round.Y / 100.0);
 	const float Cz = (float)(-Round.X / 100.0);
 	FRandomStream Dice(Hole.Number * 977 + 5);
 
-	TArray<FTransform> Where;
-	TArray<float> Tints;
+	TArray<FTransform> Where, WhereB, WhereC, WhereFar;
+	TArray<float> Tints, TintsB, TintsC, TintsFar;
 	Where.Reserve(16000);
 
 	// v8: irregular rough patches (0.5-4 m) plus larger 5-20 m fields filling the slope between the
@@ -9573,30 +9589,40 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			// Distant fields: fewer but much wider clumps so the mass still reads at 60-250 m
 			const float FarW = FMath::Lerp(1.f, 1.9f, FMath::SmoothStep(45.f, 140.f, DistC));
 			// 15-55 cm: taller clumps so hillsides keep a silhouette
-			const float Sz = (bSeedHead ? Dice.FRandRange(0.95f, 1.25f) : Dice.FRandRange(0.55f, 0.95f)) * HScale * FMath::Lerp(1.f, 1.35f, FMath::SmoothStep(40.f, 140.f, DistC));
-			const float Sxy = (bSeedHead ? Dice.FRandRange(1.1f, 1.5f) : Dice.FRandRange(1.3f, 2.0f)) * FarW;
-			Where.Add(FTransform(
+			// A2: mesh blades are 25-60 cm and 3-6 mm wide; keep XY scale near 1 so blades stay thin
+			// Combine: thin new clumps only within 25 m; v9 mass (v9 scales) beyond
+			const bool bThin = DistC <= 25.f;
+			const float Sz = bThin ? (bSeedHead ? Dice.FRandRange(0.95f, 1.15f) : Dice.FRandRange(0.75f, 1.05f)) * FMath::Lerp(0.8f, 1.f, HScale)
+				: (bSeedHead ? Dice.FRandRange(0.95f, 1.25f) : Dice.FRandRange(0.55f, 0.95f)) * HScale * FMath::Lerp(1.f, 1.35f, FMath::SmoothStep(40.f, 140.f, DistC));
+			const float Sxy = bThin ? Dice.FRandRange(0.85f, 1.2f)
+				: (bSeedHead ? Dice.FRandRange(1.1f, 1.5f) : Dice.FRandRange(1.3f, 2.0f)) * FarW;
+			const FTransform Xf(
 				FRotator(Dice.FRandRange(-6.f, 6.f), Dice.FRand() * 360.f, Dice.FRandRange(-6.f, 6.f)),
-				Hq::ToUnreal(X, HqCourseArch::DrawnGroundHeight(Hole, X, Z) - 0.015f, Z),
-				FVector(Sxy, Sxy, Sz)));
+				Hq::ToUnreal(X, HqCourseArch::DrawnGroundHeight(Hole, X, Z), Z),
+				FVector(Sxy, Sxy, Sz));
+			const float VarPick = Dice.FRand();
+			if (!bThin) WhereFar.Add(Xf);
+			else if (VarPick < 0.40f) Where.Add(Xf);
+			else if (VarPick < 0.72f) WhereB.Add(Xf);
+			else WhereC.Add(Xf);
 
 			const float PalPick = Dice.FRand();
 			FVector3f Tint;
 			if (Hole.bAutumn)
 			{
-				// v8: lighter dormant straw/ochre so fields contrast in value against the olive ground
-				if (bSeedHead)            Tint = FVector3f(0.40f, 0.33f, 0.15f);  // pale straw seed heads
-				else if (PalPick < 0.46f) Tint = FVector3f(0.34f, 0.285f, 0.115f); // dormant straw / ochre
-				else if (PalPick < 0.76f) Tint = FVector3f(0.25f, 0.25f, 0.085f);  // olive-straw fescue
-				else if (PalPick < 0.92f) Tint = FVector3f(0.31f, 0.21f, 0.08f);   // soft russet
-				else                      Tint = FVector3f(0.19f, 0.21f, 0.065f);  // olive
+				// A2: multiplier on the mesh gradient; ~40 % olive/green, rest muted straw/ochre, a little russet
+				if (PalPick < 0.40f)      Tint = FVector3f(0.78f, 0.98f, 0.72f);  // olive / green
+				else if (PalPick < 0.75f) Tint = FVector3f(1.00f, 0.98f, 0.86f);  // muted straw
+				else if (PalPick < 0.90f) Tint = FVector3f(1.04f, 0.94f, 0.74f);  // ochre
+				else                      Tint = FVector3f(1.02f, 0.84f, 0.66f);  // muted russet
 			}
 			else
 			{
-				Tint = FMath::Lerp(FVector3f(0.052f, 0.142f, 0.026f), FVector3f(0.145f, 0.162f, 0.048f), PalPick);
+				Tint = FVector3f(0.8f, 1.0f, 0.75f);
 			}
 			Tint *= Dice.FRandRange(0.84f, 1.16f);
-			Tints.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
+			TArray<float>& TT = !bThin ? TintsFar : (VarPick < 0.40f ? Tints : (VarPick < 0.72f ? TintsB : TintsC));
+			TT.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
 		}
 	};
 
@@ -9605,13 +9631,18 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	FillRing(60.f, 130.f, 0.95f);
 	FillRing(130.f, 230.f, 1.55f);
 
-	if (Where.Num() > 0)
+	auto Put = [](UHierarchicalInstancedStaticMeshComponent* C, const TArray<FTransform>& W, const TArray<float>& Tn)
 	{
-		const TArray<int32> Ids = Grass->AddInstances(Where, true, true, false);
-		for (int32 I = 0; I < Ids.Num(); I++) Grass->SetCustomData(Ids[I], MakeArrayView(Tints.GetData() + I * 4, 4), false);
-		Grass->MarkRenderStateDirty();
-	}
-	UE_LOG(LogHq, Display, TEXT("[HQ_MAT_PARAMS] [HQ_GRASS_COUNT] mesh=SM_FescueClump total=%d center=(%.1f,%.1f)"), Where.Num(), Cx, Cz);
+		if (!C || W.Num() == 0) return;
+		const TArray<int32> Ids = C->AddInstances(W, true, true, false);
+		for (int32 I = 0; I < Ids.Num(); I++) C->SetCustomData(Ids[I], MakeArrayView(Tn.GetData() + I * 4, 4), false);
+		C->MarkRenderStateDirty();
+	};
+	Put(Grass, Where, Tints);
+	Put(Grass2, WhereB, TintsB);
+	Put(Grass3, WhereC, TintsC);
+	Put(GrassFar, WhereFar, TintsFar);
+	UE_LOG(LogHq, Display, TEXT("[HQ_MAT_PARAMS] [HQ_GRASS_COUNT] mesh=SM_FescueClump total=%d a=%d b=%d c=%d far=%d center=(%.1f,%.1f)"), Where.Num() + WhereB.Num() + WhereC.Num() + WhereFar.Num(), Where.Num(), WhereB.Num(), WhereC.Num(), WhereFar.Num(), Cx, Cz);
 }
 
 // ---------------------------------------------------------------------------
@@ -9620,6 +9651,22 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 
 void AHqWorld::Tick(float DeltaSeconds)
 {
+	// SWI-163 step 1 hot tweak: /tmp/swi163_canopy.txt = "gain contrast relief"
+	if (GroundTurf)
+	{
+		FString CTxt;
+		if (FFileHelper::LoadFileToString(CTxt, TEXT("/tmp/swi163_canopy.txt")))
+		{
+			TArray<FString> CT;
+			CTxt.TrimStartAndEnd().ParseIntoArrayWS(CT);
+			if (CT.Num() >= 3)
+			{
+				GroundTurf->SetScalarParameterValue(TEXT("CanopyGain"), FCString::Atof(*CT[0]));
+				GroundTurf->SetScalarParameterValue(TEXT("CanopyContrast"), FCString::Atof(*CT[1]));
+				GroundTurf->SetScalarParameterValue(TEXT("CanopyRelief"), FCString::Atof(*CT[2]));
+			}
+		}
+	}
 	// SWI-163 measurement only: /tmp/swi163_fpsab.txt = "grass reeds treeshadows" (0/1). Absent file = no effect.
 	{
 		static double AbNext = 0.0;
@@ -9642,6 +9689,8 @@ void AHqWorld::Tick(float DeltaSeconds)
 						AbState[0] = Want[0]; AbState[1] = Want[1]; AbState[2] = Want[2];
 						if (Grass) Grass->SetVisibility(Want[0] != 0);
 						if (Grass2) Grass2->SetVisibility(Want[0] != 0);
+						if (Grass3) Grass3->SetVisibility(Want[0] != 0);
+						if (GrassFar) GrassFar->SetVisibility(Want[0] != 0);
 						int32 NReed = 0, NTree = 0;
 						for (UActorComponent* Part : HoleParts)
 						{
