@@ -101,6 +101,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private shakeTime = 0;
   private shakeMag = 0;
   private lastShotHitSomething = false;
+  /** Seconds left before a cleared Story/Bomb stage advances by itself; < 0 = no advance pending. */
+  private autoAdvanceTimer = -1;
 
   // Queued TNT chain reactions
   private tntQueue: QueuedTnt[] = [];
@@ -197,6 +199,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.spec = buildRangeMode(index);
     }
     this.stageIndex = this.spec.stageIndex;
+    this.autoAdvanceTimer = -1; // any (manual) level load cancels a pending auto-advance
     this.rebuildSerial++;
     this.phase = "ready";
     this.shotsTaken = 0;
@@ -273,13 +276,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   stop(): void {
+    this.autoAdvanceTimer = -1;
     this.unmountHud();
     this.ctx.showStats(null);
   }
 
   onBallReady(_event: BallReadyEvent): void {
     if (this.phase === "stageClear") {
-      this.nextStage();
+      this.advanceFromClear();
     } else if (this.phase !== "ready" && this.phase !== "charging" && this.phase !== "detonating") {
       this.resetBallToTee();
     }
@@ -290,7 +294,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     else if (key === "ArrowRight" || key === "d" || key === "D") this.aimYaw += 0.06;
     else if (key === "r" || key === "R") this.rebuild();
     else if (key === "n" || key === "N" || key === "Enter") {
-      if (this.phase === "stageClear") this.nextStage();
+      if (this.phase === "stageClear") this.advanceFromClear();
     } else if (key === "1" || key === "2" || key === "3" || key === "4" || key === "5") {
       if (this.trilogyMode === "range") {
         this.loadStage(Number(key) - 1);
@@ -300,7 +304,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   onShot(event: ShotEvent): void {
     if (this.phase === "stageClear") {
-      this.nextStage();
+      // The shot only skips ahead; it is not played on the next level.
+      this.advanceFromClear();
       return;
     }
     if (this.phase !== "ready") return;
@@ -405,6 +410,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     // 4. Update Web fallback debris particles
     this.stepDebris(dt);
+
+    // 4b. Cleared Story/Bomb stage: advance by itself once the celebration has been shown.
+    if (this.phase === "stageClear" && this.autoAdvanceTimer >= 0) {
+      this.autoAdvanceTimer -= dt;
+      if (this.autoAdvanceTimer <= 0) this.advanceFromClear();
+    }
 
     // 5. Update camera (including dramatic zoom-out for 500-TNT Globe & 500-Mobs Blast!)
     this.updateCamera(dt);
@@ -824,7 +835,15 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.phase = "stageClear";
       this.starsEarned = this.shotsTaken <= this.spec.parShots ? 3 : this.shotsTaken <= this.spec.parShots + 2 ? 2 : 1;
       this.audio.cheer?.();
-      this.showCallout(L("KLAR! " + "★".repeat(this.starsEarned), "CLEARED! " + "★".repeat(this.starsEarned)), 3.5);
+      const finale = this.stageIndex >= this.spec.stageCount - 1;
+      const nextTitle = this.nextStageTitle();
+      const stars = "★".repeat(this.starsEarned);
+      const msg = finale
+        ? L("ALLA NIVÅER KLARA! " + stars + " · Börjar om: " + nextTitle.sv, "ALL LEVELS CLEARED! " + stars + " · Starting over: " + nextTitle.en)
+        : L("NIVÅ KLAR! " + stars + " · Nästa: " + nextTitle.sv, "LEVEL CLEARED! " + stars + " · Next: " + nextTitle.en);
+      this.autoAdvanceTimer = finale ? 5.5 : 4.0;
+      this.showCallout(msg, this.autoAdvanceTimer + 0.5);
+      this.ctx.setHint(msg);
     } else {
       this.resetBallToTee();
     }
@@ -836,6 +855,22 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
 
     this.hudDirty = true;
+  }
+
+  /** Advance exactly once from a cleared stage (timer, ball-ready, key or shot); later triggers are ignored. */
+  private advanceFromClear(): void {
+    if (this.phase !== "stageClear") return;
+    this.autoAdvanceTimer = -1;
+    this.nextStage();
+  }
+
+  private nextStageTitle(): { sv: string; en: string } {
+    if (this.trilogyMode === "bomb") {
+      const m = BOMB_LEVELS[(this.stageIndex + 1) % BOMB_LEVELS.length];
+      return { sv: m.titleSv, en: m.titleEn };
+    }
+    const m = STORY_STAGES[(this.stageIndex + 1) % STORY_STAGES.length];
+    return { sv: m.titleSv, en: m.titleEn };
   }
 
   private resetBallToTee(): void {
@@ -1227,6 +1262,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         ? L("Poäng", "Score") + ": " + this.score + (this.spec.mechanic === "range-zombie" ? " · " + L("Våg", "Wave") + " " + this.zombieWave : "")
         : this.destructionPct + "% / " + (this.spec.targetDestructionPct ?? 40) + "% · " + L("Poäng", "Score") + ": " + this.score;
 
+    const clearBanner =
+      this.phase === "stageClear" && this.calloutText
+        ? "<div data-bk-clear style='padding:8px 18px;border-radius:10px;background:rgba(16,24,40,0.92);border:2px solid #ffd84d;color:#ffe066;font-weight:900;font-size:22px;text-shadow:0 2px 4px rgba(0,0,0,0.8);'>" + this.calloutText + "</div>"
+        : "";
+
     this.hudEl.innerHTML =
       "<div style='display:flex;align-items:center;gap:6px;pointer-events:auto;background:rgba(22,34,46,0.88);padding:5px 8px;border-radius:2px;border:1px solid rgba(255,255,255,0.16);box-shadow:0 4px 16px rgba(0,0,0,0.38);'>" +
       modeBar +
@@ -1235,7 +1275,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       "</div>" +
       "<div style='display:flex;align-items:center;gap:5px;pointer-events:auto;flex-wrap:wrap;justify-content:center;'>" +
       subBar +
-      "</div>";
+      "</div>" +
+      clearBanner;
 
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-mode]").forEach((btn) => {
       btn.onclick = () => this.setTrilogyMode(btn.dataset.bkMode as TrilogyModeId, 0);
