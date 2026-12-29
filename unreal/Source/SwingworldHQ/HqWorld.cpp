@@ -1,4 +1,5 @@
 #include "HqWorld.h"
+#include "EngineUtils.h"
 #include "HqMiniGames.h"
 #include "HqTeeSign.h"
 #include "HqCourseArch.h"
@@ -377,6 +378,47 @@ void AHqWorld::Hear(const FString& Text)
 		ClearHole();
 		bPinMark = false;
 		bAimMark = false;
+	}
+	else if (Type == TEXT("perf"))
+	{
+		// Capture tooling: {"type":"perf","cmd":"..."} runs a console command; cmd "stats" logs draw cost.
+		const FString Cmd = O->GetStringField(TEXT("cmd"));
+		if (Cmd == TEXT("stats"))
+		{
+			int32 Prim = 0, Visible = 0, ShadowCasters = 0, Sections = 0, Tris = 0, Instances = 0, Isms = 0;
+			for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+			{
+				UPrimitiveComponent* C = *It;
+				if (!C || C->GetWorld() != GetWorld() || !C->IsRegistered()) continue;
+				Prim++;
+				if (!C->IsVisible()) continue;
+				Visible++;
+				if (C->CastShadow) ShadowCasters++;
+				if (UProceduralMeshComponent* PM = Cast<UProceduralMeshComponent>(C))
+				{
+					for (int32 S = 0; S < PM->GetNumSections(); S++)
+					{
+						FProcMeshSection* Sec = PM->GetProcMeshSection(S);
+						if (!Sec || !Sec->bSectionVisible) continue;
+						Sections++;
+						Tris += Sec->ProcIndexBuffer.Num() / 3;
+					}
+				}
+				if (UInstancedStaticMeshComponent* ISM = Cast<UInstancedStaticMeshComponent>(C))
+				{
+					Isms++;
+					Instances += ISM->GetInstanceCount();
+				}
+			}
+			UE_LOG(LogHq, Display, TEXT("PERF_STATS prims=%d visible=%d shadowCasters=%d sections=%d chunkTris=%d ism=%d instances=%d holeParts=%d Game=%.2fms Render=%.2fms GPU=%.2fms"),
+				Prim, Visible, ShadowCasters, Sections, Tris, Isms, Instances, HoleParts.Num(),
+				FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+		}
+		else if (!Cmd.IsEmpty() && GEngine)
+		{
+			GEngine->Exec(GetWorld(), *Cmd);
+			UE_LOG(LogHq, Display, TEXT("PERF_CMD %s"), *Cmd);
+		}
 	}
 	else if (Type == TEXT("capture"))
 	{

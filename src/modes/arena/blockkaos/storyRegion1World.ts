@@ -12,6 +12,7 @@
 // destructible voxels in spec.voxels with exact hit/quest rules.
 // ============================================================================
 
+import { optimizeStoryChunks } from "./storyChunkOptimize";
 import { VoxelBuilder } from "./builder";
 import {
   MobKind,
@@ -1363,7 +1364,7 @@ function getOrBuildRegion1Chunks(): VoxelChunkData[] {
   const village025Chunks = buildVillageAndMill025(region1GroundY);
   const horizonChunks = buildHorizonLandmarksAndClouds();
 
-  cachedTerrainChunks = [
+  cachedTerrainChunks = optimizeStoryChunks([
     ...heroChunks,
     ...valleyChunks,
     ...foothillChunks,
@@ -1372,7 +1373,7 @@ function getOrBuildRegion1Chunks(): VoxelChunkData[] {
     ...castle025Chunks,
     ...meadow025Chunks,
     ...village025Chunks,
-  ];
+  ]);
   return cachedTerrainChunks;
 }
 
