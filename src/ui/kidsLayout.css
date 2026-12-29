@@ -1150,3 +1150,8 @@ body.kph-on[data-profile="kids"][data-mode-kind="minigame"] :is(.mg-call, .dt-ca
 
 /* R9: Train kids: the game's own BULLSEYE/MISS callout duplicates the shared Swedish reward badge */
 body.kph-on[data-profile="kids"][data-mode-kind="minigame"] .rail2-call { display: none !important; }
+
+/* Garden Adventure kids: no yellow glow inside the target ring, so the big zombie's legs stay clear */
+body[data-mode="garden-adventure"] #kph .kph-ring {
+  box-shadow: 0 0 0 6px rgba(16,33,61,.55), 0 0 22px 6px rgba(255,225,77,.45);
+}

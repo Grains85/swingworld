@@ -22,7 +22,7 @@ import { Hero } from "./journey/hero";
 import { JourneyHud } from "./journey/hud";
 import { AHEAD, deedZ, groundY, JourneyWorld, roadX, roadY, stopZ } from "./journey/land";
 import { RoadLife } from "./journey/life";
-import { weather as wear } from "./journey/nature";
+import { kidsGardenUniform, weather as wear } from "./journey/nature";
 import { BOSS_HEARTS, CHATTER, freshJourney, GATHERINGS, LANDS, loadJourney, saveJourney, STOPS, type Gathering, type Journey, type Stop } from "./journey/story";
 import { kidsResult, kidsScreenOf, kidsTarget } from "../../ui/kidsResult";
 import { isKidsMode } from "../../core/playerProfile";
@@ -752,7 +752,8 @@ export class GardenAdventureMode implements GameMode {
   }
 
   private done(d: Deed, at: THREE.Vector3): void {
-    kidsResult(this.lastKnocked > 0 || d.stop.kind !== "zombies" || !this.strayed ? "hit" : "miss", kidsScreenOf(at, this.camera));
+    // a ball that came down somewhere else is a miss, even though the spark trail then finishes the stop
+    kidsResult(this.strayed ? "miss" : this.lastKnocked > 0 || d.stop.kind !== "zombies" ? "hit" : "miss", kidsScreenOf(at, this.camera));
     const { kind, land } = d.stop;
     this.phase = "blast";
     this.timer = 1.0;
@@ -1270,9 +1271,248 @@ export class GardenAdventureMode implements GameMode {
     this.camera.lookAt(this.camLook);
   }
 
+  private kidsProps: THREE.Group | null = null;
+  private kidsSavedExposure = -1;
+  private kidsRim: THREE.DirectionalLight | null = null;
+  private kidsShadow: THREE.Mesh | null = null;
+  private kidsLead: Sleeper | null = null;
+  private readonly kidsLightSaved = new Map<THREE.Light, { color: THREE.Color; ground: THREE.Color | null; intensity: number }>();
+  private kidsPostSaved: { post: { bloomStrength: number }; bloom: number } | null = null;
+
+  /** Kids: one big zombie of the current stop in the middle of the lane, the others of that stop and later stops hidden. */
+  private applyKidsStage(): void {
+    const kids = isKidsMode();
+    const here = this.sleepers.filter((s) => s.stop === this.stop.n);
+    let lead: Sleeper | null = null;
+    const d = this.deeds.get(this.stop.n);
+    if (kids && here.length && d) {
+      lead = here.reduce((a, b) => (Math.hypot(a.x - d.at.x, a.z - d.at.z) <= Math.hypot(b.x - d.at.x, b.z - d.at.z) ? a : b));
+    }
+    this.kidsLead = lead;
+    for (const s of this.sleepers) {
+      if (!kids) {
+        if (s.group.userData.kidsHidden) { s.group.visible = true; s.group.userData.kidsHidden = false; }
+        s.group.traverse((o) => { if (o.userData.kidsBlob) o.visible = true; });
+        continue;
+      }
+      if (s === lead && d) {
+        s.group.visible = true;
+        s.group.userData.kidsHidden = false;
+        const x = d.at.x, z = d.at.z + 1.5;
+        s.group.position.set(x, groundY(x, z), z);
+        s.group.scale.setScalar(4.2);
+        s.group.traverse((o) => {
+          o.castShadow = true;
+          // the zombie's own soft blob is a pale disc; kids get a darker contact shadow instead
+          const mesh = o as THREE.Mesh;
+          if (mesh.isMesh && mesh.geometry.type === "PlaneGeometry") { mesh.visible = false; mesh.userData.kidsBlob = true; }
+        });
+      } else if (s.stop >= this.stop.n) {
+        s.group.visible = false;
+        s.group.userData.kidsHidden = true;
+      }
+    }
+    // kids: the golden birdcage never stands in front of the big zombie; it goes behind it (or is hidden at the first stop)
+    for (const dd of this.deeds.values()) {
+      if (dd.stop.kind !== "cage") continue;
+      if (!kids) {
+        if (dd.group.userData.kidsMoved) { dd.group.position.z = dd.group.userData.kidsZ; dd.group.visible = true; dd.group.userData.kidsMoved = false; }
+        continue;
+      }
+      if (dd.group.userData.kidsZ === undefined) dd.group.userData.kidsZ = dd.group.position.z;
+      dd.group.userData.kidsMoved = true;
+      if (this.stop.n === 0) dd.group.visible = false;
+      else dd.group.position.z = (dd.group.userData.kidsZ as number) - 7;
+    }
+  }
+
+  private buildKidsProps(): void {
+    if (this.kidsProps) return;
+    const g = new THREE.Group();
+    g.name = "kids-garden-props";
+    const stem = new THREE.MeshStandardMaterial({ color: 0xfff1d6, roughness: 0.8 });
+    const caps = [0xff4f6d, 0xffb12e, 0xb45cff, 0xff6fb5];
+    const petal = [0xff5fa2, 0xffd23f, 0xff8a3d, 0xc77dff];
+    const leaf = new THREE.MeshStandardMaterial({ color: 0x3f9a2e, roughness: 0.8 });
+    for (let i = 0; i < 8; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const z = 2 - i * 4.2;
+      const off = 11 + (i % 3) * 1.5;
+      const x = roadX(z) + side * off;
+      const y = groundY(x, z);
+      const item = new THREE.Group();
+      if (i % 3 !== 1) {
+        const h = 1.6 + (i % 2) * 0.5;
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, h, 10), stem);
+        st.position.y = h / 2;
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(1.25, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: caps[i % caps.length], roughness: 0.55 }));
+        cap.position.y = h;
+        cap.scale.y = 0.7;
+        item.add(st, cap);
+        for (let k = 0; k < 4; k++) {
+          const dot = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), stem);
+          const a = k * 1.7 + i;
+          dot.position.set(Math.cos(a) * 0.7, h + 0.45, Math.sin(a) * 0.7);
+          item.add(dot);
+        }
+      } else {
+        const h = 2.2;
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, h, 6), leaf);
+        st.position.y = h / 2;
+        item.add(st);
+        const c = new THREE.MeshStandardMaterial({ color: petal[i % petal.length], roughness: 0.6 });
+        for (let k = 0; k < 7; k++) {
+          const a = (k / 7) * Math.PI * 2;
+          const pp = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), c);
+          pp.scale.set(1, 0.45, 1);
+          pp.position.set(Math.cos(a) * 0.75, h, Math.sin(a) * 0.75);
+          item.add(pp);
+        }
+        const mid = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffe066, roughness: 0.5 }));
+        mid.position.y = h + 0.1;
+        item.add(mid);
+      }
+      item.position.set(x, y, z);
+      item.userData.side = side;
+      item.userData.off0 = off;
+      item.scale.setScalar(1.0);
+      g.add(item);
+    }
+    this.scene.add(g);
+    this.kidsProps = g;
+  }
+
+  /** Kids: warm rim light from behind the big zombie and a soft contact shadow under its feet. */
+  private placeKidsZombieLight(): void {
+    const lead = this.kidsLead;
+    if (!this.kidsRim) {
+      this.kidsRim = new THREE.DirectionalLight(0xfff0c8, 2.2);
+      this.kidsRim.name = "kids-garden-rim";
+      this.scene.add(this.kidsRim, this.kidsRim.target);
+      const sh = new THREE.Mesh(
+        new THREE.CircleGeometry(1, 28),
+        new THREE.MeshBasicMaterial({ color: 0x1d3a1a, transparent: true, opacity: 0.6, depthWrite: false }),
+      );
+      sh.rotation.x = -Math.PI / 2;
+      sh.name = "kids-garden-contact";
+      sh.renderOrder = 2;
+      this.scene.add(sh);
+      this.kidsShadow = sh;
+    }
+    const on = !!lead && lead.group.visible;
+    this.kidsRim.visible = on;
+    if (this.kidsShadow) this.kidsShadow.visible = on;
+    if (!lead || !on) return;
+    const p = lead.group.position;
+    // behind the zombie, a little to the upper left, shining back toward the camera
+    this.kidsRim.position.set(p.x - 6, p.y + 12, p.z - 10);
+    this.kidsRim.target.position.set(p.x, p.y + 4, p.z);
+    this.kidsRim.target.updateMatrixWorld();
+    if (this.kidsShadow) {
+      this.kidsShadow.position.set(p.x, p.y + 0.06, p.z + 0.4);
+      this.kidsShadow.scale.set(4.2, 2.8, 1);
+    }
+  }
+
+  private restoreKidsLight(): void {
+    if (this.kidsProps) this.kidsProps.visible = false;
+    if (this.kidsRim) this.kidsRim.visible = false;
+    if (this.kidsShadow) this.kidsShadow.visible = false;
+    if (this.kidsSavedExposure >= 0) {
+      this.kidsSavedExposure = -1;
+    }
+    for (const [l, s] of this.kidsLightSaved) {
+      l.color.copy(s.color);
+      l.intensity = s.intensity;
+      if (s.ground && (l as THREE.HemisphereLight).isHemisphereLight) (l as THREE.HemisphereLight).groundColor.copy(s.ground);
+    }
+    this.kidsLightSaved.clear();
+    if (this.kidsPostSaved) {
+      this.kidsPostSaved.post.bloomStrength = this.kidsPostSaved.bloom;
+      this.kidsPostSaved = null;
+    }
+  }
+
   render(renderer: THREE.WebGLRenderer): void {
     this.aaa.ensure(renderer);
-    if (isKidsMode()) {
+    const kids = isKidsMode();
+    kidsGardenUniform.value = kids ? 1 : 0;
+    this.applyKidsStage();
+    if (kids) {
+      this.buildKidsProps();
+      if (this.kidsProps) {
+        this.kidsProps.visible = true;
+        // the props were laid out around z = 0; slide them along the road to where the camera is now
+        const cz = this.camera.position.z;
+        this.kidsProps.position.z = cz - 6;
+        for (const item of this.kidsProps.children) {
+          const wz = item.position.z + this.kidsProps.position.z;
+          const side = item.userData.side as number;
+          const base0 = item.userData.off0 as number;
+          const cam = this.camera;
+          const measure = (off: number, sc: number) => {
+            const x = roadX(wz) + side * off;
+            const y = groundY(x, wz);
+            let x0 = 9, x1 = -9, y0 = 9, y1 = -9, behind = false;
+            for (const dx of [-1.3 * sc, 1.3 * sc]) for (const dy of [0, 2.6 * sc]) for (const dz of [-1.3 * sc, 1.3 * sc]) {
+              const v = new THREE.Vector3(x + dx, y + dy, wz + dz);
+              const cp = v.clone().applyMatrix4(cam.matrixWorldInverse);
+              if (cp.z > -0.5) behind = true;
+              const q = v.project(cam);
+              x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y);
+            }
+            return { x, y, x0: (x0 + 1) / 2, x1: (x1 + 1) / 2, h: (y1 - y0) / 2, behind };
+          };
+          let sc = 1, off = base0;
+          let m = measure(off, sc);
+          for (let t = 0; t < 12 && !m.behind && m.h > 0.18; t++) { sc *= Math.max(0.5, 0.17 / m.h); m = measure(off, sc); }
+          // fully inside the outer 20 % of its side, and not cut off by the frame edge
+          for (let t = 0; t < 24 && !m.behind; t++) {
+            const tooIn = side < 0 ? m.x1 > 0.2 : m.x0 < 0.8;
+            const cut = side < 0 ? m.x0 < 0.005 : m.x1 > 0.995;
+            if (!tooIn && !cut) break;
+            off += tooIn ? 1.0 : -1.0;
+            m = measure(off, sc);
+          }
+          item.scale.setScalar(sc);
+          item.position.x = m.x;
+          item.position.y = m.y;
+          item.visible = !m.behind && m.x1 > 0 && m.x0 < 1;
+        }
+      }
+      this.placeKidsZombieLight();
+      // kids: golden midday, at most +0.35 stop over the adult exposure (the AAA preset resets it every frame)
+      if (this.kidsSavedExposure < 0) this.kidsSavedExposure = renderer.toneMappingExposure;
+      renderer.toneMappingExposure = this.kidsSavedExposure * 1.08;
+      const post = this.scene.userData.__aaaPost as { bloomStrength: number } | undefined;
+      if (post && typeof post.bloomStrength === "number") {
+        if (!this.kidsPostSaved) this.kidsPostSaved = { post, bloom: post.bloomStrength };
+        post.bloomStrength = this.kidsPostSaved.bloom * 0.45;
+      }
+      this.scene.traverse((o) => {
+        const l = o as THREE.Light;
+        if (o === this.kidsRim) return;
+        if ((l as THREE.DirectionalLight).isDirectionalLight || (l as THREE.HemisphereLight).isHemisphereLight) {
+          if (!this.kidsLightSaved.has(l)) {
+            const h = l as THREE.HemisphereLight;
+            this.kidsLightSaved.set(l, { color: l.color.clone(), ground: h.isHemisphereLight ? h.groundColor.clone() : null, intensity: l.intensity });
+          }
+          const saved = this.kidsLightSaved.get(l)!;
+          if ((l as THREE.DirectionalLight).isDirectionalLight) {
+            l.color.set(0xffe6a0);
+            l.intensity = saved.intensity * 1.15;
+          } else {
+            const h = l as THREE.HemisphereLight;
+            h.color.set(0xdff1ff);
+            h.groundColor.set(0x456e52);
+            h.intensity = saved.intensity * 1.1;
+          }
+        }
+      });
+    } else {
+      this.restoreKidsLight();
+    }
+    if (kids) {
       // kids: clear midday air, no haze over the road ahead
       const fog = this.scene.fog as THREE.Fog | null;
       if (fog && (fog as THREE.Fog).isFog) {
