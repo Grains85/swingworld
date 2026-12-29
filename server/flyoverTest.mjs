@@ -602,7 +602,7 @@ function pacing(plan, field, where) {
     if (plan.elevated || Math.hypot(q.px - plan.pin[0], q.pz - plan.pin[2]) > 90)
       cruise.push(q.py - FP.flySurface(field, q.px, q.pz));
   }
-  if (cruise.length && !plan.short && !plan.generic) {
+  if (cruise.length && !plan.short) {
     const long = plan.cruiseH > 23;
     const lo = long ? 24 : 19, hi = long ? 30 : 24;
     // A single smooth envelope may pass higher above valleys; it must still clear the lower

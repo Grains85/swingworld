@@ -66,7 +66,6 @@ export type FlyoverPlan = {
   /** factor by which the total flight time was stretched */
   stretch?: number;
   elevated?: boolean;
-  generic?: boolean;
 };
 
 export type FlyoverState = {
@@ -218,12 +217,6 @@ function smoothDirs(dirs: V3[], sigma: number, passes = 2): V3[] {
 type P3 = { x: number; y: number; z: number };
 
 /** Centripetal Catmull-Rom through the points, sampled densely. */
-function arcCum(pts: P3[]): number[] {
-  const cum = [0];
-  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y, pts[i].z - pts[i - 1].z));
-  return cum;
-}
-
 function arcAt(pts: P3[], cum: number[], d: number): P3 {
   const total = cum[cum.length - 1];
   const s = Math.min(total, Math.max(0, d));
@@ -426,7 +419,6 @@ function buildFlyoverBase(start: FlyPose, g: FlyGround, ball: { x: number; z: nu
     return [pinX + Math.cos(angle) * r, greenTop - greenDrop * smoother(q / 1.1), pinZ + Math.sin(angle) * r];
   };
   const greenPoint = (a0: number, side: number, q: number): V3 => greenAlong(a0, side, clamp01(q));
-  const settlePoint = (a0: number, side: number, q: number): V3 => greenAlong(a0, side, 1 + 0.1 * clamp01(q));
 
   const preApproach = centre.at(Math.max(0, centre.len - 65));
   const arriveDirX = (a0: number) => pinX + Math.cos(a0) * arrivalR - preApproach.x;
@@ -712,7 +704,6 @@ function buildFlyoverBase(start: FlyPose, g: FlyGround, ball: { x: number; z: nu
   for (let i = 1; i <= legFrames; i++) travel.push(travel[i - 1] + (speeds[i - 1] + speeds[i]) * 0.5 * H);
 
   const iHold0 = legFrames;
-  const iArc1 = iHold0 + Math.round(arcS / H);
   const iHold1 = iHold0 + Math.round(holdS / H);
   const n = iHold1 + Math.round(outroS / H) + 1;
   const pos: V3[] = new Array(n);
@@ -1488,7 +1479,7 @@ function elevatedFlyover(plan: FlyoverPlan): FlyoverPlan {
   return { ...plan, elevated: true, track: { ...tr, pos: next, dir: dirs } };
 }
 
-function viewCoverage(plan: FlyoverPlan, q: V3, d: V3, fov: number, o: FlyObstacle): number {
+function viewCoverage(q: V3, d: V3, fov: number, o: FlyObstacle): number {
   const right = vnorm(vcross(d, [0, 1, 0]));
   const up = vcross(right, d);
   const tv = Math.tan(fov * Math.PI / 360), th = tv * (16 / 9);
@@ -1623,7 +1614,7 @@ function clearViewObstacles(plan: FlyoverPlan): FlyoverPlan {
         if (dx * dx + dz * dz > bound) continue;
         const hold = i >= Math.round(plan.legS / H) && o.landmark;
         if (hold) continue;
-        if (viewCoverage(plan, q, d, fov, o) > (o.landmark ? 0.38 : 0.32)) {
+        if (viewCoverage(q, d, fov, o) > (o.landmark ? 0.38 : 0.32)) {
           hits.push({ i, o });
           break;
         }
@@ -1655,6 +1646,8 @@ function clearViewObstacles(plan: FlyoverPlan): FlyoverPlan {
     const options: [number, number, boolean][] = [
       [2, 0, false], [3, 0, false], [4, 0, false], [0, 4, false], [0, 5, false], [0, 6, false],
       [0, 6, true], [4, 6, true],
+      // Small additional movement if only a narrow margin of the view remains covered.
+      [0, 1, true], [1, 1, true], [0, 2, true], [1, 2, true], [2, 2, true],
     ];
     const awayLen = Math.hypot(q[0] - hit.o.x, q[2] - hit.o.z) || 1;
     for (const [up, side, plateau] of options) {
@@ -1677,6 +1670,61 @@ function clearViewObstacles(plan: FlyoverPlan): FlyoverPlan {
       }
     }
     if (!best) { searchFrom = end + 1; continue; }
+    pos = best;
+    changed = true;
+  }
+
+  // Clear a remaining narrow margin by moving 1–2 m sideways and/or up.
+  // Score the excess coverage itself, since a small move can improve many frames at once.
+  const excess = (arr: V3[], from: number, to: number): number => {
+    let sum = 0;
+    for (let i = from; i <= to; i++) {
+      const q = arr[i], d = tr.dir[i], fov = tr.fov ? tr.fov[i] : start.fov;
+      if (Math.hypot(q[0] - start.px, q[1] - start.py, q[2] - start.pz) < 12) continue;
+      for (const o of plan.obstacles) {
+        const dx = o.x - q[0], dz = o.z - q[2];
+        if (dx * dx + dz * dz > 250 * 250) continue;
+        if (i >= Math.round(plan.legS / H) && o.landmark) continue;
+        sum += Math.max(0, viewCoverage(q, d, fov, o) - (o.landmark ? 0.38 : 0.32));
+      }
+    }
+    return sum;
+  };
+  let residualFrom = 0;
+  for (let pass = 0; pass < 3; pass++) {
+    const hits = coverHits(pos, residualFrom, pos.length - 1, 1);
+    if (!hits.length) break;
+    const hit = hits[0];
+    const [a, b] = phaseOf(plan, hit.i);
+    let end = hit.i;
+    for (const h of hits) { if (h.i - end > 12 || h.i > b) break; end = h.i; }
+    const centre = Math.round((hit.i + end) / 2);
+    const prev = pos[Math.max(a, centre - 5)], next = pos[Math.min(b, centre + 5)];
+    const len = Math.hypot(next[0] - prev[0], next[2] - prev[2]) || 1;
+    let nx = -(next[2] - prev[2]) / len, nz = (next[0] - prev[0]) / len;
+    const q = pos[centre];
+    if ((q[0] - hit.o.x) * nx + (q[2] - hit.o.z) * nz < 0) { nx = -nx; nz = -nz; }
+    const lo = Math.max(a, hit.i - 40), hi = Math.min(b, end + 40);
+    let best: V3[] | undefined, bestScore = excess(pos, lo, hi);
+    const baseCollisions = collisions(pos, lo, hi + 1);
+    const options: [number, number][] = [[0, 1], [1, 0], [0, 2], [1, 2], [2, 0], [2, 2]];
+    for (const [up, side] of options) {
+      const cand = pos.map((p, i) => {
+        let w = 0;
+        if (i > a && i < b) {
+          if (i >= hit.i && i <= end) w = 1;
+          else if (i < hit.i) w = broadWindow(i, hit.i, a, b, 40);
+          else w = broadWindow(i, end, a, b, 40);
+        }
+        return [p[0] + nx * side * w, p[1] + up * w, p[2] + nz * side * w] as V3;
+      });
+      const score = excess(cand, lo, hi);
+      if (score < bestScore - 1e-8 && collisions(cand, lo, hi + 1) <= baseCollisions) {
+        best = cand; bestScore = score;
+        if (score <= 1e-8) break;
+      }
+    }
+    if (!best) { residualFrom = end + 1; continue; }
     pos = best;
     changed = true;
   }
@@ -1706,11 +1754,12 @@ function clearReturnGaps(plan: FlyoverPlan): FlyoverPlan {
     if (!changed) { pos = pos.map((q) => [...q] as V3); changed = true; }
     const centre = Math.min(n - 2, Math.max(ret + 1, at));
     const amount = worst + 0.06;
-    const from = Math.max(0, Math.min(ret - 180, centre - 90));
+    const leg = Math.round(plan.legS / H);
+    // Lift the whole green arc by the same amount so that it keeps descending.
+    const from = Math.max(0, leg - 120);
     for (let i = Math.max(1, from); i < n - 1; i++) {
-      const w = i <= centre
-        ? smoother((i - from) / Math.max(1, centre - from))
-        : 1 - smoother((i - centre) / 75);
+      const w = i < leg ? smoother((i - from) / Math.max(1, leg - from))
+        : i <= centre ? 1 : 1 - smoother((i - centre) / 75);
       pos[i][1] += amount * w;
     }
   }
