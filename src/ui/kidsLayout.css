@@ -1735,15 +1735,6 @@ body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"
 body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
   font-size: 8vh; line-height: 8vh; top: 48vh;
 }
-#kph .kph-earned-fly { display: none; }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-earned-fly {
-  display: block; position: absolute; left: 0; top: 18vh; width: 8vh; height: 8vh;
-  animation: kphR19Fly 1.1s .7s ease-in forwards;
-}
-@keyframes kphR19Fly {
-  from { transform: translate(-50%, 0) scale(1); opacity: 1; }
-  to { transform: translate(28vw, -48vh) scale(.45); opacity: .2; }
-}
 body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-star-glow {
   opacity: .22;
 }

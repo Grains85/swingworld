@@ -101,6 +101,17 @@ export class KidsToyStage {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
         map: texture, toneMapped: false, fog: false, depthWrite: false, depthTest: false,
       }));
+      // Keep the foreground crisp and give distant scenery less contrast
+      // than the playable pieces, even on a washed-out projector.
+      mesh.material.onBeforeCompile = shader => {
+        shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
+          #include <map_fragment>
+          float distanceFade = smoothstep(.18, .72, vMapUv.y);
+          float luma = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(luma), .20 * distanceFade);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.54, .80, 1.), .10 * distanceFade);
+        `);
+      };
       mesh.name = "kids-" + this.theme + "-rendered-backdrop";
       mesh.userData.laneIncluded = true;
       mesh.frustumCulled = false;
@@ -326,7 +337,7 @@ export class KidsToyStage {
   private bullseye(p: THREE.Object3D, r: number): THREE.Group {
     const g = this.group(p);
     const rings: [number, number][] = [
-      [1, 0x10213d], [.94, 0xfff9e6], [.78, 0xff3048], [.60, 0xfff9e6], [.40, 0xff3048], [.16, 0xfff9e6],
+      [1, 0x10213d], [.94, 0xfff4db], [.78, 0xff3048], [.60, 0xfff4db], [.40, 0xff3048], [.16, 0xfff4db],
     ];
     rings.forEach(([k, c], i) => {
       const geo = this.unitDisc();
@@ -806,7 +817,7 @@ export class KidsToyStage {
     const feet = this.hero.position;
     const hu = this.unit(this.depth(feet));
     this.heroShadow.position.set(feet.x + hu * .024, .035, feet.z);
-    this.heroShadow.scale.set(hu * .31, 1, hu * .18);
+    this.heroShadow.scale.set(hu * .35, 1, hu * .22);
     const bp = this.ground(.5, .878 + .106 * .43);
     const bu = this.unit(this.depth(bp));
     this.ballShadow.position.set(bp.x - bu * .008, .035, bp.z);
@@ -886,7 +897,7 @@ export class KidsToyStage {
     this.hero.scale.setScalar(scale);
     this.hero.updateMatrixWorld(true);
     if (!b.getObjectByName("kids-toy-gold-rim")) {
-      const gold = new THREE.Mesh(new THREE.RingGeometry(radius * .99, radius * 1.13, 64), new THREE.MeshBasicMaterial({ color: 0xffd21a, transparent: true, opacity: 1, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+      const gold = new THREE.Mesh(new THREE.RingGeometry(radius * 1.04, radius * 1.15, 64), new THREE.MeshBasicMaterial({ color: 0xffd21a, transparent: true, opacity: 1, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
       gold.userData.ownGeometry = true; gold.material.userData.own = true;
       gold.name = "kids-toy-gold-rim";
       gold.position.z = -.025;
@@ -956,6 +967,19 @@ export class KidsToyStage {
     let material = this.mats.get("faceted-crystal-world") as THREE.MeshBasicMaterial | undefined;
     if (!material) {
       material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false, fog: false });
+      // The crystal faces catch a narrow diagonal reflection from the sky.
+      material.onBeforeCompile = shader => {
+        shader.vertexShader = "varying vec3 gemPosition;\n" + shader.vertexShader.replace(
+          "#include <begin_vertex>", "#include <begin_vertex>\ngemPosition = position;");
+        shader.fragmentShader = "varying vec3 gemPosition;\n" + shader.fragmentShader.replace(
+          "#include <opaque_fragment>", `
+          float glint = 1.0 - smoothstep(.01, .10, abs(gemPosition.y - .54 * gemPosition.x - 3.18));
+          float edge = smoothstep(.65, 1.16, abs(gemPosition.x));
+          outgoingLight *= .68 + .40 * smoothstep(.1, 3.5, gemPosition.y);
+          outgoingLight += vec3(1., .64, .88) * (glint * .46 + edge * .18);
+          #include <opaque_fragment>
+        `);
+      };
       this.mats.set("faceted-crystal-world", material);
     }
     const geometry = new THREE.BufferGeometry();
@@ -1274,7 +1298,7 @@ export class KidsToyStage {
       const pulse = bull.getObjectByName("kids-toy-outer-pulse") as THREE.Mesh | undefined;
       if (pulse) {
         const phase = (t % 1.3) / 1.3;
-        pulse.visible = aiming;
+        pulse.visible = aiming && this.theme !== "crystal";
         pulse.scale.setScalar(1.14 + .28 * phase);
         (pulse.material as THREE.MeshBasicMaterial).opacity = .95 * (1 - phase);
       }

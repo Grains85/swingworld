@@ -308,7 +308,7 @@ class KidsPlayHud {
       let seed = 167;
       const random = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
       const spots: [number, number][] = [];
-      for (let tries = 0; tries < 5000 && spots.length < 40; tries++) {
+      for (let tries = 0; tries < 5000 && spots.length < 28; tries++) {
         const side = spots.length % 2;
         const x = side === 0 ? .025 + random() * .245 : .730 + random() * .245;
         const y = .035 + random() * .93;
@@ -346,7 +346,7 @@ class KidsPlayHud {
         '<polygon points="' + p + '" fill="url(#kphR16iGold)" stroke="#FFF9DE" stroke-width="10" stroke-linejoin="round" paint-order="stroke"/>' +
         '<path d="M45 24 L39 38 L25 40" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
       ico = '<div class="kph-confetti garden">' + conf + '</div><div class="kph-star3d"><div class="kph-star-glow"></div>' + star + '</div>' +
-        '<div class="kph-reward-stars">' + mini("a") + mini("b") + mini("c") + '</div><span class="kph-earned-fly">' + mini("b") + '</span>';
+        '<div class="kph-reward-stars">' + mini("a") + mini("b") + mini("c") + '</div>';
       for (const old of Array.from(this.root.querySelectorAll(".kph-dim"))) old.remove();
     }
     if (good && robots) {
