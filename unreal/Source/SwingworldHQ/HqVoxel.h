@@ -139,6 +139,16 @@ private:
 	void SyncDebrisAndShockwavesISM();
 	void LaunchBlock(int32 VIdx, const FVector& CenterU, bool bCollapse);
 	void CollapseUnsupported();
+	void DropWave(TArray<int32>& Wave, int32 Budget);
+	bool IsLodgeVoxel(int32 I) const;
+	TArray<int32> Wave1;
+	TArray<int32> Wave2;
+	TArray<int32> Wave3;
+	float BlastClock = -1.f;
+	int32 WaveBudget = 220;
+	int32 WaveLaunched = 0;
+	TArray<uint8> LodgeMask;
+	float PlinthTopY = 1.2f;
 	TArray<FHqVoxelItem> BuiltVoxels;
 	TMap<int32, UInstancedStaticMeshComponent*> DebrisMatISMs;
 	TObjectPtr<UStaticMesh> DebrisCubeMesh = nullptr;

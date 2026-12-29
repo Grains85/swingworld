@@ -233,6 +233,7 @@ void FHqVoxelEngine::Reset()
 	BuiltVoxels.Reset();
 	LaunchedBlocks = 0;
 	bCollapseDone = false;
+	Wave1.Reset(); Wave2.Reset(); Wave3.Reset(); BlastClock = -1.f; WaveBudget = 220; WaveLaunched = 0;
 }
 
 void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray<TObjectPtr<UActorComponent>>& OutParts)
@@ -1035,7 +1036,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	DebrisISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 178, 52)), false), false);
 	if (SphereMesh)
 	{
-		ShockwaveISM = MakeISM(SphereMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 152, 32)), true), false);
+		ShockwaveISM = MakeISM(SphereMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 244, 190)), true), false);
 	}
 	FireworkISM[0] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 224, 64)), true), false);  // Gold
 	FireworkISM[1] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(48, 240, 255)), true), false);  // Cyan
@@ -1152,9 +1153,23 @@ void FHqVoxelEngine::RemoveVoxelIndices(const TArray<int32>& Indices)
 }
 
 
+
+static void HqHideVoxelInstance(TMap<int32, UInstancedStaticMeshComponent*>& MatISMs, const TArray<int32>& VoxelMatByIndex, const TArray<int32>& VoxelInstByIndex, int32 VIdx, TSet<UInstancedStaticMeshComponent*>& Dirty)
+{
+	const FTransform Hidden(FRotator::ZeroRotator, FVector(0, 0, -100000.0), FVector::ZeroVector);
+	const int32 MatId = VoxelMatByIndex[VIdx];
+	const int32 InstIdx = VoxelInstByIndex[VIdx];
+	if (UInstancedStaticMeshComponent** Found = MatISMs.Find(MatId))
+	{
+		if (*Found) { (*Found)->UpdateInstanceTransform(InstIdx, Hidden, false, true, false); Dirty.Add(*Found); }
+	}
+}
+
 void FHqVoxelEngine::LaunchBlock(int32 VIdx, const FVector& CenterU, bool bCollapse)
 {
-	if (!BuiltVoxels.IsValidIndex(VIdx) || LaunchedBlocks >= 420) return;
+	if (!BuiltVoxels.IsValidIndex(VIdx)) return;
+	const int32 Budget = WaveBudget > 0 ? WaveBudget : 220;
+	if (WaveLaunched >= Budget) return;
 	const FHqVoxelItem& V = BuiltVoxels[VIdx];
 	const int32 MatId = (int32)V.Mat;
 	if (!DebrisMatISMs.Contains(MatId))
@@ -1171,81 +1186,180 @@ void FHqVoxelEngine::LaunchBlock(int32 VIdx, const FVector& CenterU, bool bColla
 		DebrisMatISMs.Add(MatId, C);
 	}
 	const FVector PosU = Hq::ToUnreal(V.X, V.Y, V.Z);
-	const FVector SizeU(V.Sz, V.Sx, V.Sy);
-	const float MaxS = FMath::Max3(V.Sx, V.Sy, V.Sz);
-	const int32 Parts = MaxS > 2.2f ? 3 : (MaxS > 1.3f ? 2 : 1);
-	for (int32 P = 0; P < Parts && LaunchedBlocks < 420; P++)
+	// SizeU axes: Unreal X = game z, Y = game x, Z = game y. Split any dimension > 1.5 m.
+	const float Sz3[3] = { V.Sz, V.Sx, V.Sy };
+	int32 N[3];
+	for (int32 k = 0; k < 3; k++) N[k] = FMath::Clamp(FMath::CeilToInt(Sz3[k] / 1.5f), 1, 4);
+	// keep piece count modest
+	while (N[0] * N[1] * N[2] > 6) { int32 m = N[0] >= N[1] && N[0] >= N[2] ? 0 : (N[1] >= N[2] ? 1 : 2); N[m]--; }
+	const FVector Piece(Sz3[0] / N[0], Sz3[1] / N[1], Sz3[2] / N[2]);
+	for (int32 ix = 0; ix < N[0]; ix++) for (int32 iy = 0; iy < N[1]; iy++) for (int32 iz = 0; iz < N[2]; iz++)
 	{
+		if (WaveLaunched >= Budget) return;
 		FHqVoxelDebris D;
 		D.MatId = MatId;
-		D.Pos = PosU + (Parts > 1 ? FVector(FMath::FRandRange(-40.f, 40.f), FMath::FRandRange(-40.f, 40.f), FMath::FRandRange(-20.f, 30.f)) : FVector::ZeroVector);
+		const FVector Local((ix + 0.5f - N[0] * 0.5f) * Piece.X * 100.f, (iy + 0.5f - N[1] * 0.5f) * Piece.Y * 100.f, (iz + 0.5f - N[2] * 0.5f) * Piece.Z * 100.f);
+		D.Pos = PosU + Local;
 		FVector Out = PosU - CenterU; Out.Z = 0.f;
 		if (Out.SizeSquared() < 1.f) Out = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f);
 		Out.Normalize();
 		const FVector ToCam(-1.f, 0.f, 0.f);
-		const FVector Dir = (Out * 0.55f + ToCam * 0.75f).GetSafeNormal();
+		const FVector Dir = (Out * 0.8f + ToCam * 0.45f).GetSafeNormal();
 		if (bCollapse)
 		{
-			D.Vel = Dir * FMath::FRandRange(80.f, 320.f) + FVector(0, 0, FMath::FRandRange(-60.f, 120.f));
-			D.Grav = 5200.f;
+			D.Vel = Dir * FMath::FRandRange(150.f, 520.f) + FVector(0, 0, FMath::FRandRange(150.f, 520.f));
+			D.Grav = 3600.f;
 		}
 		else
 		{
-			const float Spd = FMath::FRandRange(700.f, 1900.f);
-			D.Vel = Dir * Spd + FVector(0, 0, FMath::FRandRange(900.f, 2100.f));
+			const float Spd = FMath::FRandRange(350.f, 1050.f);
+			D.Vel = Dir * Spd + FVector(0, 0, FMath::FRandRange(900.f, 2000.f));
 			D.Grav = 2400.f;
 		}
 		D.Rot = FRotator(FMath::FRandRange(0.f, 360.f), FMath::FRandRange(0.f, 360.f), 0.f);
 		D.Spin = FRotator(FMath::FRandRange(-380.f, 380.f), FMath::FRandRange(-380.f, 380.f), FMath::FRandRange(-300.f, 300.f));
-		const float Shrink = Parts == 1 ? 1.f : (P == 0 ? 0.72f : 0.5f);
-		D.Scale3 = SizeU * Shrink;
+		D.Scale3 = Piece * 0.96f;
 		D.Scale = FMath::Max3((float)D.Scale3.X, (float)D.Scale3.Y, (float)D.Scale3.Z);
 		D.MaxLife = 60.f;
 		Debris.Add(D);
+		WaveLaunched++;
 		LaunchedBlocks++;
 	}
 }
 
+static bool HqBoxesTouch(const FHqVoxelItem& A, const FHqVoxelItem& B, float Tol)
+{
+	return A.X - A.Sx * 0.5f <= B.X + B.Sx * 0.5f + Tol && B.X - B.Sx * 0.5f <= A.X + A.Sx * 0.5f + Tol
+		&& A.Y - A.Sy * 0.5f <= B.Y + B.Sy * 0.5f + Tol && B.Y - B.Sy * 0.5f <= A.Y + A.Sy * 0.5f + Tol
+		&& A.Z - A.Sz * 0.5f <= B.Z + B.Sz * 0.5f + Tol && B.Z - B.Sz * 0.5f <= A.Z + A.Sz * 0.5f + Tol;
+}
+
+bool FHqVoxelEngine::IsLodgeVoxel(int32 I) const
+{
+	return LodgeMask.IsValidIndex(I) && LodgeMask[I] != 0;
+}
+
+// Display-only collapse. The lodge is found as connected components of destructible blocks (the packet
+// carries no tags): the component nearest the blast target is the barrel and is excluded; every other
+// destructible component within 40 m of the target belongs to the lodge (tower, chimney, rear roof...).
+// Support is flood-filled from lodge blocks resting on the plinth/ground through touching blocks that are
+// still alive. Every lodge block above the plinth that is still standing is then dropped in three waves by
+// distance from the barrel (0.05 s nearest, 0.25 s middle, 0.5 s farthest), so nothing is left hanging.
 void FHqVoxelEngine::CollapseUnsupported()
 {
 	if (bCollapseDone || BuiltVoxels.Num() == 0) return;
 	bCollapseDone = true;
-	TArray<int32> Fall;
-	for (int32 I = 0; I < BuiltVoxels.Num(); I++)
+	BlastClock = 0.f;
+	Wave1.Reset(); Wave2.Reset(); Wave3.Reset();
+	const int32 N = BuiltVoxels.Num();
+	LodgeMask.Init(0, N);
+	TArray<int32> Parent;
+	Parent.SetNum(N);
+	for (int32 I = 0; I < N; I++) Parent[I] = I;
+	auto Find = [&Parent](int32 I) { while (Parent[I] != I) { Parent[I] = Parent[Parent[I]]; I = Parent[I]; } return I; };
+	TArray<int32> Destr;
+	for (int32 I = 0; I < N; I++) if ((BuiltVoxels[I].Flags & 1) != 0) Destr.Add(I);
+	const float Tol = 0.0f; // touching faces only: kids scaling makes the TNT pad nearly reach the steps
+	for (int32 A = 0; A < Destr.Num(); A++)
+		for (int32 B = A + 1; B < Destr.Num(); B++)
+			if (HqBoxesTouch(BuiltVoxels[Destr[A]], BuiltVoxels[Destr[B]], Tol))
+			{
+				const int32 RA = Find(Destr[A]), RB = Find(Destr[B]);
+				if (RA != RB) Parent[RA] = RB;
+			}
+	const FVector Tgt(BlastTarget.X, BlastTarget.Y, BlastTarget.Z);
+	TMap<int32, float> CompDist;
+	for (int32 I : Destr)
+	{
+		const FHqVoxelItem& V = BuiltVoxels[I];
+		const float D = FVector::Dist(FVector(V.X, V.Y, V.Z), Tgt);
+		const int32 R = Find(I);
+		if (float* E = CompDist.Find(R)) *E = FMath::Min(*E, D); else CompDist.Add(R, D);
+	}
+	TMap<int32, int32> CompSize;
+	for (int32 I : Destr) { const int32 R = Find(I); CompSize.FindOrAdd(R)++; }
+	int32 BarrelRoot = -1; float Best = TNumericLimits<float>::Max();
+	for (const TPair<int32, float>& P : CompDist) if (P.Value < Best) { Best = P.Value; BarrelRoot = P.Key; }
+	TArray<int32> Lodge;
+	for (int32 I : Destr)
+	{
+		const int32 R = Find(I);
+		if (R == BarrelRoot) continue;
+		if (CompDist[R] > 40.f || (CompDist[R] <= 8.f && CompSize[R] <= 3)) continue; // loose fuse bits: tiny components near the barrel
+		LodgeMask[I] = 1;
+		Lodge.Add(I);
+	}
+	// Plinth top: the highest top of the lodge's lowest course of base blocks (bottom <= 0.3 m).
+	float PlinthTop = 0.f;
+	for (int32 I : Lodge)
+	{
+		const FHqVoxelItem& V = BuiltVoxels[I];
+		if (V.Y - V.Sy * 0.5f <= 0.3f) PlinthTop = FMath::Max(PlinthTop, V.Y + V.Sy * 0.5f);
+	}
+	if (PlinthTop < 0.5f) PlinthTop = 1.2f;
+	PlinthTopY = PlinthTop;
+	// Support flood-fill from blocks resting on the plinth / ground.
+	TSet<int32> Supported;
+	TArray<int32> Queue;
+	for (int32 I : Lodge)
+		if (VoxelAlive.IsValidIndex(I) && VoxelAlive[I] && BuiltVoxels[I].Y - BuiltVoxels[I].Sy * 0.5f <= PlinthTop + 0.05f) { Supported.Add(I); Queue.Add(I); }
+	while (Queue.Num() > 0)
+	{
+		const int32 A = Queue.Pop(EAllowShrinking::No);
+		for (int32 B : Lodge)
+			if (!Supported.Contains(B) && VoxelAlive.IsValidIndex(B) && VoxelAlive[B] && HqBoxesTouch(BuiltVoxels[A], BuiltVoxels[B], Tol)) { Supported.Add(B); Queue.Add(B); }
+	}
+	// Candidates: every standing lodge block above the plinth (unsupported first in spirit; the barrel blast
+	// brings the whole lodge down for kids' joy, so supported upper blocks join the same waves).
+	TArray<TPair<float, int32>> Cand;
+	int32 Unsupported = 0;
+	for (int32 I : Lodge)
 	{
 		if (!VoxelAlive.IsValidIndex(I) || !VoxelAlive[I]) continue;
 		const FHqVoxelItem& V = BuiltVoxels[I];
-		if (FMath::Abs(V.X - BlastTarget.X) > 14.f || FMath::Abs(V.Z - BlastTarget.Z) > 16.f) continue;
-		if (V.Y < BlastTarget.Y + 2.2f) continue;
-		Fall.Add(I);
+		if (V.Y - V.Sy * 0.5f <= PlinthTop + 0.05f) continue; // ragged plinth / low stubs stay
+		if (!Supported.Contains(I)) Unsupported++;
+		Cand.Add(TPair<float, int32>(FVector::Dist(FVector(V.X, V.Y, V.Z), Tgt), I));
 	}
-	// hide them, then launch as collapsing chunks
+	Cand.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key; });
+	const int32 C = Cand.Num();
+	for (int32 K = 0; K < C; K++)
 	{
-		TSet<UInstancedStaticMeshComponent*> Dirty;
-		const FTransform Hidden(FRotator::ZeroRotator, FVector(0, 0, -100000.0), FVector::ZeroVector);
-		for (int32 VIdx : Fall)
-		{
-			VoxelAlive[VIdx] = false;
-			const int32 MatId = VoxelMatByIndex[VIdx];
-			const int32 InstIdx = VoxelInstByIndex[VIdx];
-			if (UInstancedStaticMeshComponent** Found = MatISMs.Find(MatId))
-			{
-				if (*Found) { (*Found)->UpdateInstanceTransform(InstIdx, Hidden, false, false, false); Dirty.Add(*Found); }
-			}
-		}
-		for (UInstancedStaticMeshComponent* ISM : Dirty) ISM->MarkRenderStateDirty();
+		if (K < C / 3) Wave1.Add(Cand[K].Value);
+		else if (K < (2 * C) / 3) Wave2.Add(Cand[K].Value);
+		else Wave3.Add(Cand[K].Value);
 	}
+	UE_LOG(LogTemp, Display, TEXT("VOXEL_BLAST: lodge=%d barrel=%d plinthTop=%.2f abovePlinth=%d unsupported=%d waves=%d/%d/%d"),
+		Lodge.Num(), Destr.Num() - Lodge.Num(), PlinthTop, C, Unsupported, Wave1.Num(), Wave2.Num(), Wave3.Num());
+}
+
+void FHqVoxelEngine::DropWave(TArray<int32>& Wave, int32 Budget)
+{
+	WaveBudget = Budget; WaveLaunched = 0;
+	TSet<UInstancedStaticMeshComponent*> Dirty;
 	const FVector CenterU = Hq::ToUnreal(BlastTarget.X, BlastTarget.Y, BlastTarget.Z);
-	for (int32 VIdx : Fall) LaunchBlock(VIdx, CenterU, true);
-	UE_LOG(LogTemp, Display, TEXT("VOXEL_BLAST: launched=%d collapsed=%d"), LaunchedBlocks, Fall.Num());
+	TArray<int32> Launch;
+	for (int32 VIdx : Wave)
+	{
+		if (!VoxelAlive.IsValidIndex(VIdx) || !VoxelAlive[VIdx]) continue;
+		VoxelAlive[VIdx] = false;
+		HqHideVoxelInstance(MatISMs, VoxelMatByIndex, VoxelInstByIndex, VIdx, Dirty);
+		Launch.Add(VIdx);
+	}
+	for (UInstancedStaticMeshComponent* ISM : Dirty) ISM->MarkRenderStateDirty();
+	for (int32 VIdx : Launch) LaunchBlock(VIdx, CenterU, true);
+	int32 LeftAbove = 0;
+	for (int32 I = 0; I < BuiltVoxels.Num(); I++) if (IsLodgeVoxel(I) && VoxelAlive.IsValidIndex(I) && VoxelAlive[I] && BuiltVoxels[I].Y - BuiltVoxels[I].Sy * 0.5f > PlinthTopY + 0.05f) LeftAbove++;
+	UE_LOG(LogTemp, Display, TEXT("VOXEL_WAVE: hidden=%d launched=%d budget=%d lodgeAbovePlinthStillAlive=%d clock=%.2f"), Launch.Num(), WaveLaunched, Budget, LeftAbove, BlastClock);
+	Wave.Reset();
 }
 
 void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Power, const FString& Kind)
 {
 	FHqVoxelShockwave Sw;
 	Sw.Pos = PosU;
-	Sw.MaxRadiusCm = FMath::Clamp(RadiusM * 120.f, 250.f, 3600.f);
-	Sw.MaxLife = Kind == TEXT("mob") ? 0.85f : 0.48f;
+	Sw.MaxRadiusCm = 170.f; // ~3.4 m flash core at the barrel, never full-screen
+	Sw.MaxLife = 0.15f;
 	Shockwaves.Add(Sw);
 
 	const int32 SpawnN = Kind == TEXT("mob") ? 60 : 6;
@@ -1300,6 +1414,13 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 void FHqVoxelEngine::Tick(float DeltaSeconds)
 {
 	if (!bActive) return;
+	if (BlastClock >= 0.f)
+	{
+		BlastClock += DeltaSeconds;
+		if (BlastClock >= 0.05f && Wave1.Num() > 0) DropWave(Wave1, 220);
+		if (BlastClock >= 0.25f && Wave2.Num() > 0) DropWave(Wave2, 160);
+		if (BlastClock >= 0.50f && Wave3.Num() > 0) DropWave(Wave3, 160);
+	}
 	const float Dt = FMath::Min(DeltaSeconds, 0.05f);
 
 	if (Debris.Num() > 0)
