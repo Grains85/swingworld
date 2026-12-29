@@ -42,6 +42,8 @@ import {
 import { coinsFor, leaders, newRound, nextUp, scoreName, shotEnded, toHole, type Round } from "./minigolf/round";
 import { boundsOf } from "./minigolf/build";
 import { GROUND_Y, buildPark, type Park } from "./minigolf/park";
+/** Minimum distance (m) between the Mini-Golf camera and any obstacle. */
+const CAM_CLEAR = 1.2;
 import { buildHoleStage, type HoleStage } from "./minigolf/stage";
 import { MiniGolfHud, type HudPlayer } from "./minigolf/hud";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
@@ -68,6 +70,9 @@ export class MiniGolfMode implements GameMode, HqSource {
   readonly id = "mini-golf";
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.15, 400);
+  private readonly camWant = new THREE.Vector3();
+  private readonly camClear = new THREE.Vector3();
+  private camClearInit = false;
   private ctx: ModeContext;
   private park: Park;
   private stage: HoleStage | null = null;
@@ -747,8 +752,78 @@ export class MiniGolfMode implements GameMode, HqSource {
       this.look.lerp(look, f);
     }
     this.camera.position.y = Math.max(GROUND_Y + 0.7, this.camera.position.y);
+    this.keepCameraClear(dt);
     this.camera.lookAt(this.look);
     this.camera.updateMatrixWorld();
+  }
+
+  /**
+   * Keeps the follow camera out of obstacles (windmill, loop, walls, sunshine props): never inside one and
+   * never closer than CAM_CLEAR m. It rises over the obstacle, or pulls back toward the ball when rising
+   * would be a big jump, and blends the correction in smoothly. Camera only: ball physics are untouched.
+   */
+  private keepCameraClear(dt: number): void {
+    if (!this.stage || this.phase === "intro" || this.phase === "over") {
+      this.camClear.copy(this.camera.position);
+      return;
+    }
+    const want = this.camWant.copy(this.camera.position);
+    const M = CAM_CLEAR;
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false;
+      for (const s of this.stage.screens) {
+        const box = s.box;
+        const px = Math.max(box.min.x, Math.min(box.max.x, want.x));
+        const py = Math.max(box.min.y, Math.min(box.max.y, want.y));
+        const pz = Math.max(box.min.z, Math.min(box.max.z, want.z));
+        const dx = want.x - px, dy = want.y - py, dz = want.z - pz;
+        const d = Math.hypot(dx, dy, dz);
+        if (d >= M) continue;
+        moved = true;
+        const overY = box.max.y + M;
+        const rise = overY - want.y;
+        if (d < 1e-4) {
+          // inside: leave through the nearest face, preferring up or back toward the ball
+          const toBallX = this.ball.x - want.x, toBallZ = this.ball.z - want.z;
+          const faces = [
+            { c: rise, ax: "y" as const, sg: 1 },
+            { c: Math.abs(want.x - box.min.x) + M, ax: "x" as const, sg: -1 },
+            { c: Math.abs(box.max.x - want.x) + M, ax: "x" as const, sg: 1 },
+            { c: Math.abs(want.z - box.min.z) + M, ax: "z" as const, sg: -1 },
+            { c: Math.abs(box.max.z - want.z) + M, ax: "z" as const, sg: 1 },
+          ].filter((f) => f.ax === "y" || (f.ax === "x" ? f.sg * Math.sign(toBallX || 1) >= 0 || Math.abs(toBallX) < 0.3 : f.sg * Math.sign(toBallZ || 1) >= 0 || Math.abs(toBallZ) < 0.3));
+          faces.sort((a, b) => a.c - b.c);
+          const f = faces[0] ?? { c: rise, ax: "y" as const, sg: 1 };
+          if (f.ax === "y") want.y = overY;
+          else if (f.ax === "x") want.x += f.sg * f.c;
+          else want.z += f.sg * f.c;
+        } else if (rise > 0 && rise < 3.2 && dy >= -0.01 && d < M * 0.8) {
+          want.y = overY;
+        } else {
+          const k = M / d;
+          want.x = px + dx * k;
+          want.y = Math.max(GROUND_Y + 0.7, py + dy * k);
+          want.z = pz + dz * k;
+        }
+      }
+      if (!moved) break;
+    }
+    // smooth the correction so the camera never jumps
+    if (!this.camClearInit) {
+      this.camClear.copy(this.camera.position);
+      this.camClearInit = true;
+    }
+    const f = 1 - Math.exp(-7 * dt);
+    this.camClear.lerp(want, f);
+    // never let the smoothed position sit inside an obstacle
+    for (const s of this.stage.screens) {
+      const box = s.box;
+      if (this.camClear.x > box.min.x && this.camClear.x < box.max.x && this.camClear.y > box.min.y && this.camClear.y < box.max.y && this.camClear.z > box.min.z && this.camClear.z < box.max.z) {
+        this.camClear.copy(want);
+        break;
+      }
+    }
+    this.camera.position.copy(this.camClear);
   }
 
   /** A building between the camera and the ball (or with the camera inside it) turns to glass. */
