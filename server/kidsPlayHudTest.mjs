@@ -66,3 +66,24 @@ if (missReporters.length < 8) fail("too few games report misses: " + missReporte
 
 if (fails) { console.error(fails + " failure(s)"); process.exit(1); }
 console.log("kidsPlayHudTest: OK (" + Object.keys(OWNER).length + " kids games, " + missReporters.length + " report misses)");
+
+// Results and targets must never move live game objects: THREE.Vector3.project() writes back into the
+// vector, and games pass live positions (the Train plate was pushed behind the camera by this).
+{
+  const THREE = await import("three");
+  const { kidsScreenOf, kidsTarget } = await import("../src/ui/kidsResult.ts");
+  const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 200);
+  cam.position.set(0, 2, 5);
+  cam.lookAt(0, 0, -10);
+  cam.updateMatrixWorld(true);
+  const live = new THREE.Vector3(1, 0.5, -30);
+  const before = live.clone();
+  for (let i = 0; i < 5; i++) {
+    kidsScreenOf(live, cam, null);
+    kidsTarget(live, cam, undefined, null);
+  }
+  if (!live.equals(before)) fail("kidsScreenOf/kidsTarget mutated a live position: " + before.toArray() + " -> " + live.toArray());
+  const plain = { x: 1, y: 0.5, z: -30, project(c) { const v = new THREE.Vector3(this.x, this.y, this.z).project(c); this.x = v.x; this.y = v.y; this.z = v.z; return this; } };
+  kidsScreenOf(plain, cam, null);
+  if (plain.x !== 1 || plain.z !== -30) fail("kidsScreenOf mutated a projector without clone()");
+}

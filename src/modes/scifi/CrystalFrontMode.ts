@@ -1,3 +1,4 @@
+import { isKidsMode } from "../../core/playerProfile";
 import * as THREE from "three";
 import { L, onLocaleChange } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
@@ -404,9 +405,44 @@ export class CrystalFrontMode implements GameMode {
     this.resetModeState();
   }
 
+  /** Kids: no distance/name labels, no greenhouse "round map" clutter, enemies and crystals about twice as big. */
+  private applyKidsLook(): void {
+    this.scene.traverse((o) => {
+      if ((o as THREE.Sprite).isSprite) o.visible = false;
+    });
+    const site = this.scene.getObjectByName("cf-landing-site");
+    if (site) {
+      for (const c of site.children) {
+        const m = c as THREE.Mesh;
+        const col = (m.material as THREE.MeshStandardMaterial | undefined)?.color?.getHex();
+        const near = Math.hypot(c.position.x - 17, c.position.z + 2) < 5.5;
+        if (near || col === 0xd6f6ff || col === 0xff6a5a || col === 0x4fb45a) c.visible = false;
+      }
+    }
+    for (const e of this.sim.enemies) {
+      if (e.mesh.userData.kidsBig) continue;
+      e.mesh.userData.kidsBig = true;
+      e.mesh.scale.multiplyScalar(2);
+    }
+    if (!this.kidsCrystalsBig) {
+      this.kidsCrystalsBig = true;
+      this.scene.traverse((o) => {
+        if (o.name === "cf-great-crystal") o.scale.multiplyScalar(1.8);
+      });
+    }
+  }
+  private kidsCrystalsBig = false;
+
   render(renderer: THREE.WebGLRenderer): void {
     this.aaa.ensure(renderer);
-    { let best = null; let bd = Infinity; for (const e of this.sim.enemies) { if (e.alive === false) continue; const d = Math.hypot(e.x - this.playerX, e.z - this.playerZ); if (d < bd) { bd = d; best = e; } } if (best) kidsTarget(new THREE.Vector3(best.x, 1.2, best.z), this.camera, undefined, renderer.domElement); }
+    if (isKidsMode()) this.applyKidsLook();
+    if (isKidsMode()) {
+      // kids: the ring marks the great crystal the children defend
+      const c = this.scene.getObjectByName("cf-great-crystal");
+      if (c) kidsTarget(c.getWorldPosition(new THREE.Vector3()).setY(c.position.y + 6), this.camera, undefined, renderer.domElement);
+    } else {
+      let best = null; let bd = Infinity; for (const e of this.sim.enemies) { if (e.alive === false) continue; const d = Math.hypot(e.x - this.playerX, e.z - this.playerZ); if (d < bd) { bd = d; best = e; } } if (best) kidsTarget(new THREE.Vector3(best.x, 1.2, best.z), this.camera, undefined, renderer.domElement);
+    }
     renderer.render(this.scene, this.camera);
   }
 
@@ -544,8 +580,9 @@ export class CrystalFrontMode implements GameMode {
     const dirX = dx / len;
     const dirZ = dz / len;
     const py = getCrystalFrontMapHeight(this.playerX, this.playerZ);
-    const camHeight = this.playMode === "survival" ? 17 : 15.0;
-    const camBack = this.playMode === "survival" ? 17.5 : 18.5;
+    const kidsCam = isKidsMode();
+    const camHeight = kidsCam ? 8.5 : this.playMode === "survival" ? 17 : 15.0;
+    const camBack = kidsCam ? 11 : this.playMode === "survival" ? 17.5 : 18.5;
     this.camPos.set(this.playerX - dirX * camBack, py + camHeight, this.playerZ - dirZ * camBack);
     this.camLook.set(this.playerX + dirX * 42, py + 1.5, this.playerZ + dirZ * 42);
     this.camera.position.copy(this.camPos);
@@ -1274,8 +1311,9 @@ export class CrystalFrontMode implements GameMode {
     const dirZ = dz / len;
     const py = getCrystalFrontMapHeight(this.playerX, this.playerZ);
 
-    const camHeight = this.playMode === "survival" ? 17 : 15.0;
-    const camBack = this.playMode === "survival" ? 17.5 : 18.5;
+    const kidsCam = isKidsMode();
+    const camHeight = kidsCam ? 8.5 : this.playMode === "survival" ? 17 : 15.0;
+    const camBack = kidsCam ? 11 : this.playMode === "survival" ? 17.5 : 18.5;
     const teeCam = new THREE.Vector3(this.playerX - dirX * camBack, py + camHeight, this.playerZ - dirZ * camBack);
     const teeLook = new THREE.Vector3(this.playerX + dirX * 42, py + 1.5, this.playerZ + dirZ * 42);
 
