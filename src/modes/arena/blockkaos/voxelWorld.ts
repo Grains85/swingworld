@@ -212,17 +212,17 @@ function stampSpruce(vol: VoxelVolume, wx: number, baseY: number, wz: number, he
       }
     }
   }
-  for (let dy = 0; dy < hCells - 2; dy++) {
+  for (let dy = 0; dy < trunkH + 2; dy++) {
     vol.setCellHex(cx, cy0 + dy, cz, 0x4c321e, CHUNK_MAT_OPAQUE, 10, 4);
   }
-  const palette = [0x175230, 0x1f643b, 0x267444, 0x2f824a];
+  const palette = [0x2c681c, 0x367a22, 0x428c26, 0x4e9a2a];
   const baseCol = palette[Math.abs(seed) % palette.length];
   for (let dy = trunkH; dy < hCells; dy++) {
     const t = (dy - trunkH) / Math.max(1, hCells - trunkH);
     const tierWave = ((dy - trunkH) % 3 === 0) ? 1.12 : ((dy - trunkH) % 3 === 1) ? 0.90 : 0.70;
     const rad = Math.max(0.6, (1 - t * 0.88) * (height * 0.31) * inv * tierWave);
     const rInt = Math.ceil(rad);
-    const col = t > 0.68 ? lerpHex(baseCol, 0x42994c, 0.38) : baseCol;
+    const col = t > 0.48 ? lerpHex(baseCol, 0x82cc36, Math.min(0.62, (t - 0.48) * 1.15)) : baseCol;
     for (let dx = -rInt; dx <= rInt; dx++) {
       for (let dz = -rInt; dz <= rInt; dz++) {
         const d2 = dx * dx + dz * dz;
@@ -410,26 +410,31 @@ function stampVoxelClouds(
   warm = false,
 ): void {
   const s = vol.step;
-  const topHex = warm ? 0xfff8ec : 0xffffff;
-  const midHex = warm ? 0xf6e8d4 : 0xeef6ff;
-  const botHex = warm ? 0xe0c8b0 : 0xc8e0f8;
+  const topHex = warm ? 0xfffaf2 : 0xffffff;
+  const midHex = warm ? 0xf6ecdc : 0xf2f8ff;
+  const botHex = warm ? 0xdcc8b2 : 0xc6e2fc;
   for (const [cx, cy, cz, rx, rz] of specs) {
-    // 3 overlapping rounded puffs per cloud for organic storybook cumulus silhouettes!
-    const puffs: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
-      [cx, cy + 2.0, cz, rx * 0.62, Math.max(5.5, rx * 0.34), rz * 0.68],
-      [cx - rx * 0.42, cy - 0.5, cz + rz * 0.12, rx * 0.46, Math.max(4.5, rx * 0.25), rz * 0.56],
-      [cx + rx * 0.44, cy - 0.8, cz - rz * 0.10, rx * 0.44, Math.max(4.5, rx * 0.24), rz * 0.54],
+    // 7 tall, puffy, nearly spherical overlapping cumulus lobes (pry ~ 0.78*prx -> genuinely rounded clusters, ZERO flat slabs!)
+    const r = rx * 0.36;
+    const lobes: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
+      [cx,              cy + r * 0.72, cz,              r * 1.15, r * 0.96, r * 0.95],
+      [cx - r * 0.82,   cy + r * 0.32, cz + r * 0.18,   r * 0.92, r * 0.78, r * 0.82],
+      [cx + r * 0.86,   cy + r * 0.28, cz - r * 0.15,   r * 0.90, r * 0.76, r * 0.82],
+      [cx - r * 1.50,   cy - r * 0.08, cz + r * 0.08,   r * 0.68, r * 0.56, r * 0.64],
+      [cx + r * 1.52,   cy - r * 0.10, cz - r * 0.08,   r * 0.66, r * 0.54, r * 0.62],
+      [cx - r * 0.32,   cy + r * 1.12, cz + r * 0.12,   r * 0.76, r * 0.72, r * 0.70],
+      [cx + r * 0.42,   cy + r * 1.04, cz - r * 0.10,   r * 0.70, r * 0.66, r * 0.66],
     ];
-    for (const [px, py, pz, prx, pry, prz] of puffs) {
+    for (const [px, py, pz, prx, pry, prz] of lobes) {
       for (let x = px - prx; x <= px + prx; x += s) {
         for (let z = pz - prz; z <= pz + prz; z += s) {
-          for (let y = py - pry * 0.45; y <= py + pry; y += s) {
+          for (let y = py - pry * 0.65; y <= py + pry; y += s) {
             const dx = (x - px) / prx;
-            const dy = (y - py) / (y >= py ? pry : pry * 0.45);
+            const dy = (y - py) / (y >= py ? pry : pry * 0.65);
             const dz = (z - pz) / prz;
             if (dx * dx + dy * dy + dz * dz <= 1.0) {
-              const hex = dy > 0.32 ? topHex : dy > -0.15 ? midHex : botHex;
-              vol.setCellHex(Math.round(x / s), Math.round(y / s), Math.round(z / s), hex, CHUNK_MAT_OPAQUE, 4, 1);
+              const hex = dy > 0.18 ? topHex : dy > -0.22 ? midHex : botHex;
+              vol.setCellHex(Math.round(x / s), Math.round(y / s), Math.round(z / s), hex, CHUNK_MAT_OPAQUE, 2, 1);
             }
           }
         }
@@ -894,18 +899,25 @@ export function buildLevel01TimberCabinTarget(b: VoxelBuilder): [number, number,
   }
   b.add(9.2, 1.4 + 16 * 1.42, cz - 1.5, 2.95, 0.65, 2.95, VoxelMat.STONE_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-chimney");
 
-  // ICONIC HERO TARGET (+25% LARGER): GIANT PAINTED-TNT POWDER KEG on a sunlit stone pad clearly separated from the porch!
-  const kz = cz + 12.8;
-  b.add(0, 0.35, kz, 5.4, 0.7, 5.4, VoxelMat.GRANITE_LIGHT, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt-pad");
-  b.add(0, 1.25, kz, 3.7, 1.0, 3.7, VoxelMat.BRICK_RED, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT, "lodge-tnt");
-  b.add(0, 2.85, kz, 4.35, 2.25, 4.35, VoxelMat.TNT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT, "lodge-tnt");
-  b.add(0, 4.45, kz, 3.7, 1.0, 3.7, VoxelMat.BRICK_RED, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT, "lodge-tnt");
-  // Dark forged-iron barrel hoops
-  b.add(0, 1.72, kz, 4.55, 0.36, 4.55, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
-  b.add(0, 3.98, kz, 4.55, 0.36, 4.55, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
-  // Glowing golden sparking fuse on top of the giant powder keg!
-  b.add(0, 5.25, kz, 0.48, 0.75, 0.48, VoxelMat.TIMBER_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
-  b.add(0.3, 5.85, kz + 0.15, 1.05, 1.05, 1.05, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
+  // ICONIC HERO TARGET: GIANT GLOWING CRIMSON TNT BARREL forward on the sunlit plaza (pops immediately like the Bomb card!)
+  const kz = cz + 15.6;
+  b.add(0, 0.35, kz, 6.0, 0.7, 6.0, VoxelMat.GRANITE_LIGHT, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt-pad");
+  b.add(0, 1.35, kz, 4.2, 1.15, 4.2, VoxelMat.TNT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT, "lodge-tnt");
+  b.add(0, 3.15, kz, 5.0, 2.55, 5.0, VoxelMat.TNT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT, "lodge-tnt");
+  b.add(0, 4.95, kz, 4.2, 1.15, 4.2, VoxelMat.TNT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT, "lodge-tnt");
+  // Gleaming forged-iron + gold-accent barrel hoops
+  b.add(0, 1.85, kz, 5.25, 0.40, 5.25, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
+  b.add(0, 4.42, kz, 5.25, 0.40, 5.25, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
+  // Bold glowing yellow-white TNT emblem band on the front face!
+  b.add(0, 3.15, kz + 2.56, 3.6, 1.15, 0.24, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
+  b.add(-1.1, 3.15, kz + 2.68, 0.65, 0.85, 0.16, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
+  b.add(0.0,  3.15, kz + 2.68, 0.65, 0.85, 0.16, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
+  b.add(1.1,  3.15, kz + 2.68, 0.65, 0.85, 0.16, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
+  // Blazing golden-orange sparking fuse starburst on top of the powder keg!
+  b.add(0, 5.85, kz, 0.52, 0.85, 0.52, VoxelMat.TIMBER_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
+  b.add(0.25, 6.65, kz + 0.2, 1.55, 1.55, 1.55, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
+  b.add(-0.65, 7.15, kz + 0.4, 0.65, 0.65, 0.65, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
+  b.add(0.95, 7.05, kz - 0.1, 0.65, 0.65, 0.65, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
   // Warm side window on the cottage's right elevation (showcased by the 9-degree three-quarter view!)
   b.add(halfW * s + 0.35, 1.7 + 2.2 * s, cz - 0.5, 0.5, 2.6, 2.4, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-side-win");
 

@@ -496,14 +496,14 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 							{
 								const float Ox = ((BI == 0 ? R1 : R2) - 0.5f) * 0.38f;
 								const float Oz = ((BI == 0 ? R2 : R0) - 0.5f) * 0.38f;
-								const float BH = 0.18f + 0.14f * (BI == 0 ? R2 : R1);
-								const float BW = 0.105f + 0.060f * R1;
+								const float BH = 0.24f + 0.18f * (BI == 0 ? R2 : R1);
+								const float BW = 0.14f + 0.07f * R1;
 								const FTransform T(FRotator((R1 - 0.5f) * 26.f, R0 * 180.f, (R2 - 0.5f) * 26.f), Hq::ToUnreal(Q.X + Ox, Q.Y + BH * 0.45f, Q.Z + Oz), FVector(BW, BW, BH));
 								if (((H + BI) & 1u) == 0u) GrassBladesDark.Add(T); else GrassBladesLight.Add(T);
 							}
-							if (R2 > 0.85f && WildflowerYellow.Num() + WildflowerPink.Num() < 750)
+							if (R2 > 0.80f && WildflowerYellow.Num() + WildflowerPink.Num() < 900)
 							{
-								const FTransform FT(FRotator::ZeroRotator, Hq::ToUnreal(Q.X + (R1 - 0.5f) * 0.3f, Q.Y + 0.21f, Q.Z + (R0 - 0.5f) * 0.3f), FVector(0.165f, 0.165f, 0.165f));
+								const FTransform FT(FRotator::ZeroRotator, Hq::ToUnreal(Q.X + (R1 - 0.5f) * 0.3f, Q.Y + 0.34f, Q.Z + (R0 - 0.5f) * 0.3f), FVector(0.22f, 0.22f, 0.22f));
 								if ((H & 2u) == 0u) WildflowerYellow.Add(FT); else WildflowerPink.Add(FT);
 							}
 						}

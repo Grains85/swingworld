@@ -1705,33 +1705,31 @@ def voxel_ground_and_sky_materials():
 #define VGN(P) (lerp(lerp(frac(sin(dot(floor(P), float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(floor(P) + float2(1.0, 0.0), float2(127.1, 311.7))) * 43758.5453), frac(P).x * frac(P).x * (3.0 - 2.0 * frac(P).x)), lerp(frac(sin(dot(floor(P) + float2(0.0, 1.0), float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(floor(P) + float2(1.0, 1.0), float2(127.1, 311.7))) * 43758.5453), frac(P).x * frac(P).x * (3.0 - 2.0 * frac(P).x)), frac(P).y * frac(P).y * (3.0 - 2.0 * frac(P).y)))
 float3 N = normalize(Wn);
 float px = max(length(ddx(Wp)), length(ddy(Wp)));
-float2 uv = Wp.xy * 0.01; // metres
+float2 uv = Wp.xy * 0.01;
 
-// 3 world-space noise scales: macro meadow (~7m), mid grass clumps (~1.3m), fine blade grain (~18cm)
-float nMacro = VGN(uv * 0.14 + float2(3.1, 7.4)) * 0.65 + VGN(uv * 0.29 + float2(11.2, 2.7)) * 0.35;
-float nMid   = VGN(uv * 0.78 + float2(19.3, 5.1));
-float nFine  = VGN(uv * 5.6 + float2(41.7, 13.9));
-float fadeFine = saturate(12.0 / max(px, 0.001));
-
-// Subtle per-50cm-block tone variation (+-6%) with ZERO grout/bevel lines on top faces!
+// Macro rolling meadow tone (6m) + quantized 50cm voxel block steps (+-9%, NO grout lines!) + crisp 16.6cm voxel texels!
+float nMacro = VGN(uv * 0.15 + float2(3.1, 7.4)) * 0.65 + VGN(uv * 0.31 + float2(11.2, 2.7)) * 0.35;
 float2 b50 = floor(Wp.xy / 50.0);
-float h50 = frac(sin(dot(b50, float2(12.9898, 78.233))) * 43758.5453);
-float blkTone = 1.0 + (h50 - 0.5) * 0.12;
+float h50  = frac(sin(dot(b50, float2(12.9898, 78.233))) * 43758.5453);
+float blkTone = 1.0 + (h50 - 0.5) * 0.18; // crisp +-9% per-voxel block step!
 
-// Rich saturated emerald / spring meadow palette (calibrated for projector: sunlit ~RGB 95,175,62)
-float3 deepEmerald = float3(0.072, 0.305, 0.020);
-float3 springGreen = float3(0.145, 0.440, 0.032);
-float3 sunlitMeadow = float3(0.225, 0.505, 0.042);
-float3 baseGrass = lerp(deepEmerald, springGreen, smoothstep(0.18, 0.72, nMacro));
-baseGrass = lerp(baseGrass, sunlitMeadow, smoothstep(0.55, 0.92, nMacro * 0.7 + nMid * 0.3));
+float2 t16 = floor(Wp.xy / 16.67);
+float h16  = frac(sin(dot(t16, float2(93.9898, 67.345))) * 24634.6345);
+float fade16 = saturate(16.0 / max(px, 0.001));
+float pixGrain = lerp(1.0, lerp(0.86, 1.14, h16), fade16 * 0.72);
 
-// Blend vertex AO & slight hue variation from Vc while keeping rich saturation
+// Rich saturated spring/emerald meadow (target sunlit RGB ~95-115, 172-186, 54-68)
+float3 deepEmerald  = float3(0.072, 0.305, 0.018);
+float3 springGreen  = float3(0.148, 0.435, 0.030);
+float3 sunlitMeadow = float3(0.228, 0.498, 0.038);
+float3 baseGrass = lerp(deepEmerald, springGreen, smoothstep(0.18, 0.70, nMacro));
+baseGrass = lerp(baseGrass, sunlitMeadow, smoothstep(0.54, 0.92, nMacro * 0.72 + h50 * 0.28));
+
 float vcLum = dot(Vc, float3(0.299, 0.587, 0.114));
 float ao = saturate(vcLum * 2.15);
-float3 col = baseGrass * blkTone * lerp(0.76, 1.24, nMid) * lerp(1.0, lerp(0.82, 1.18, nFine), fadeFine * 0.78);
-col *= lerp(0.42, 1.06, ao);
+float3 col = baseGrass * blkTone * pixGrain * lerp(0.40, 1.06, ao);
 
-// Slight edge darkening ONLY at real vertical height steps (N.z < 0.7)
+// Slight edge darkening ONLY at real vertical height steps
 float isStep = 1.0 - smoothstep(0.45, 0.85, N.z);
 col *= (1.0 - isStep * 0.18);
 return saturate(col);
@@ -1761,28 +1759,37 @@ return normalize(N + float3(gx, gy, 0.0) * saturate(N.z));
     vp_wp = node(vp, unreal.MaterialExpressionWorldPosition, -1100, -100)
     vp_wn = node(vp, unreal.MaterialExpressionVertexNormalWS, -1100, 40)
     vp_col = code(vp, """
-#define VPN(P) (lerp(lerp(frac(sin(dot(floor(P), float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(floor(P) + float2(1.0, 0.0), float2(127.1, 311.7))) * 43758.5453), frac(P).x * frac(P).x * (3.0 - 2.0 * frac(P).x)), lerp(frac(sin(dot(floor(P) + float2(0.0, 1.0), float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(floor(P) + float2(1.0, 1.0), float2(127.1, 311.7))) * 43758.5453), frac(P).x * frac(P).x * (3.0 - 2.0 * frac(P).x)), frac(P).y * frac(P).y * (3.0 - 2.0 * frac(P).y)))
 float3 N = normalize(Wn);
 float px = max(length(ddx(Wp)), length(ddy(Wp)));
-float2 uv = Wp.xy * 0.01;
-float fadeFine = saturate(12.0 / max(px, 0.001));
+float fadePix = saturate(16.0 / max(px, 0.001));
 
-float nMacro = VPN(uv * 0.35 + float2(2.3, 8.1));
-float nPebble = VPN(uv * 2.8 + float2(17.4, 9.2));
-float nGrit = VPN(uv * 11.5 + float2(33.1, 21.7));
+// Quantized 50cm base earth blocks + staggered 25cm pixel-crisp voxel cobbles + 12.5cm pebble texels!
+float2 b50 = floor(Wp.xy / 50.0);
+float h50  = frac(sin(dot(b50, float2(12.9898, 78.233))) * 43758.5453);
 
-// Warm packed earth & sunlit sandstone cobble (rich warm ochre/tan, never pale cream!)
-float3 packedEarth = float3(0.26, 0.17, 0.09);
-float3 warmOchre   = float3(0.44, 0.31, 0.16);
-float3 cobbleStone = float3(0.50, 0.41, 0.28);
-float3 col = lerp(packedEarth, warmOchre, smoothstep(0.2, 0.8, nMacro));
-float isCobble = smoothstep(0.56, 0.78, nPebble);
-col = lerp(col, cobbleStone * lerp(0.86, 1.14, nGrit), isCobble * 0.72);
-col *= lerp(1.0, lerp(0.88, 1.12, nGrit), fadeFine * 0.55);
+float row = floor(Wp.x / 25.0);
+float2 cobCell = floor(float2(Wp.x / 25.0, (Wp.y + frac(row * 0.5) * 25.0) / 25.0));
+float hCob = frac(sin(dot(cobCell, float2(39.346, 11.135))) * 43758.5453);
+float2 cobF = frac(float2(Wp.x / 25.0, (Wp.y + frac(row * 0.5) * 25.0) / 25.0));
+float cobEdge = min(min(cobF.x, 1.0 - cobF.x), min(cobF.y, 1.0 - cobF.y));
+
+float2 t12 = floor(Wp.xy / 12.5);
+float h12  = frac(sin(dot(t12, float2(127.1, 311.7))) * 43758.5453);
+
+// Warm sunlit packed earth + distinct pixel-crisp sandstone/ochre cobbles (no blurry blotches, no bathroom tiles!)
+float3 packedEarth = float3(0.32, 0.22, 0.12) * lerp(0.92, 1.08, h50);
+float3 cobLight    = float3(0.56, 0.45, 0.30);
+float3 cobWarm     = float3(0.45, 0.32, 0.19);
+float3 cobCol      = lerp(cobWarm, cobLight, hCob);
+
+// Only ~58% of cells have raised cobbles (irregular rustic village path, NOT a uniform tile grid!)
+float hasCobble = step(0.42, hCob) * step(0.11, cobEdge);
+float3 col = lerp(packedEarth, cobCol, hasCobble * fadePix);
+col *= lerp(1.0, lerp(0.88, 1.12, h12), fadePix * 0.65);
 
 float vcLum = dot(Vc, float3(0.299, 0.587, 0.114));
 float ao = saturate(vcLum * 1.65);
-col *= lerp(0.48, 1.04, ao);
+col *= lerp(0.46, 1.05, ao);
 float isStep = 1.0 - smoothstep(0.45, 0.85, N.z);
 col *= (1.0 - isStep * 0.18);
 return saturate(col);
