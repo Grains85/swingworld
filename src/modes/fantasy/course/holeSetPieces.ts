@@ -493,6 +493,13 @@ function fillLayout(field: CourseField, layout: SetPieceLayout): SetPieceLayout 
         const bx = l.x + l.rx * off;
         const bz = l.z + l.rz * off;
         if (!free(ax, az, piece.radius, piece.height) || !free(bx, bz, piece.radius, piece.height)) continue;
+        // The middle of a gate must also stay clear of every forward tee and the camera behind it.
+        const nearTee = field.forwardTees.some((t) => {
+          const behind = (t.x - l.x) * t.tx + (t.z - l.z) * t.tz;
+          const across = Math.abs((t.x - l.x) * t.tz - (t.z - l.z) * t.tx);
+          return behind >= -8 && behind <= 15 && across <= 25;
+        });
+        if (nearTee) continue;
         const a = stand(piece, ax, az, l.heading, -1);
         const b = stand(piece, bx, bz, l.heading, 1);
         if (a && b && piece.arch) layout.arches.push({ look: piece.look, ax, az, bx, bz, y: Math.max(a.y, b.y) + piece.height, thickness: piece.radius });
