@@ -29,10 +29,27 @@ coverage and shared lighting, then compare temporal breakup in motion.
 ## Reproducible performance check
 
 Run from the worktree with its own generated content. Use a fresh output folder.
+A standalone CourseField builds approximate surface maps. For review use the
+actual course packet. In a local development session (?dev=1), select the
+adult yellow tee and Höst on Autumn Ridge 1, wait for the round to load, then
+export the current packet in the browser developer console.
+
+```js
+const mode = window.__swingworld.getMode()
+if (mode.hqKey() !== "autumn-ridge/1/autumn/day/yellow") throw Error("Check round settings")
+const link = document.createElement("a")
+link.href = URL.createObjectURL(new Blob([mode.hqHole()]))
+link.download = "autumn-day.bin"
+link.click()
+```
+
+Set PACKET to the downloaded file path. Regenerate after any course data
+change. The native game test still needs the actual controller and HUD.
 
 ```sh
 tools/agents/unreal_lock.sh setup npm run hq:setup
 tools/agents/unreal_lock.sh measure node --experimental-strip-types scripts/hq/capture_batch.mjs \
+  --game-packet="${PACKET:?Set PACKET to the local game export}" \
   --width=1920 --height=1080 --sample-ms=7000 --out="$(mktemp -d)" \
   --jobs=autumn-ridge:1:host:tee,fly2,roughball,green
 ```
@@ -42,7 +59,7 @@ milliseconds and focus state. FPS is frame count divided by elapsed time.
 The 1% low uses mean duration of the slowest 1% of frames. Do not add thread
 times because the pipelines overlap. The camera harness sends fixed frames
 and mounts the web view. Engine screenshots exclude the native overlay.
-Check the composited game separately.
+Reject unfocused runs. Check the composited game separately.
 
 Before the material changes, native 1920 × 1080 with the panel active measured
 32.55 / 34.19 / 37.84 / 33.13 FPS (tee / flyover / rough / green). Median GPU

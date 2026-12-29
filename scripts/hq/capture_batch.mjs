@@ -23,6 +23,9 @@ const resW = process.argv.find((a) => a.startsWith("--width="))?.split("=")[1] ?
 const resH = process.argv.find((a) => a.startsWith("--height="))?.split("=")[1] ?? "720";
 const execCmds = (process.argv.find(a => a.startsWith("--exec=")) || "").slice(7);
 const warmMs = Number(process.argv.find((a) => a.startsWith("--warm="))?.split("=")[1] ?? "0");
+// Exact bytes from the running game (getMode().hqHole()). Standalone
+// CourseField jobs have no renderer and use approximate surface maps.
+const gamePacket = process.argv.find(a => a.startsWith("--game-packet="))?.slice(14);
 const doProfile = process.argv.includes("--profile");
 // For profiling, pass --sample-ms=7000 --width=1920 --height=1080 and a fresh output directory.
 const sampleMs = Number(process.argv.find(a => a.startsWith("--sample-ms="))?.slice(12) ?? 0);
@@ -260,7 +263,8 @@ const makeReader = () => {
       }
       if (line.includes("[HQ_MAT_PARAMS]")) { console.log(line.slice(line.indexOf("[HQ_MAT_PARAMS]"))); }
       if (doProfile && (line.includes("ms ") || line.includes("ProfileGPU") || line.includes("Total Time"))) console.log("[GPU] " + line.trim());
-        if (line.includes("[HQ_FPS]")) { console.log(line.slice(line.indexOf("[HQ_FPS]"))); }
+      if (line.includes("[HQ_TURF]") || line.includes("missing usage flag") || line.includes("Failed to compile Material")) console.log(line.trim());
+      if (line.includes("[HQ_FPS]")) { console.log(line.slice(line.indexOf("[HQ_FPS]"))); }
       if (line.includes("[HQ_AUDIT]")) {
         const idx = line.indexOf("[HQ_AUDIT]");
         const jsonStr = line.slice(idx + 10).trim();
@@ -288,8 +292,8 @@ try {
     const holes = (await import(`../../src/modes/fantasy/course/${file}.ts`))[expName];
     const hole = holes.find((h) => h.holeNumber === job.holeNum);
     const field = new CourseField(hole, job.course);
-    const key = `${job.course}/${job.holeNum}/${job.style}`;
-    const pkt = buildHqHole(field, key, {
+    let key = `${job.course}/${job.holeNum}/${job.style}`;
+    const pkt = gamePacket ? readFileSync(gamePacket) : buildHqHole(field, key, {
       autumn: job.style === "host",
       block: job.style === "block",
       cartoon: job.style === "tecknat",
@@ -298,12 +302,21 @@ try {
       surfaceRes: 1024,
     });
     currentPacket = Buffer.from(pkt);
-    const len = new DataView(pkt).getUint32(4, true);
-    const head = JSON.parse(Buffer.from(pkt, 8, len).toString("utf8"));
+    const len = currentPacket.readUInt32LE(4);
+    const head = JSON.parse(currentPacket.subarray(8, 8 + len).toString("utf8"));
+    if (gamePacket) {
+      if (jobs.length !== 1 || head.course !== job.course || head.hole !== job.holeNum ||
+          !!head.autumn !== (job.style === "host") || !!head.block !== (job.style === "block") ||
+          !!head.cartoon !== (job.style === "tecknat") || !head.key) {
+        throw new Error("Game packet must match a single capture job: " + key);
+      }
+      key = head.key;
+      console.log("Using game packet", key, head.surface.res);
+    }
 
     const shownP = new Promise((res, rej) => {
       waitShownResolve = res;
-      setTimeout(() => rej(new Error(`Timed out waiting for shown: ${key}`)), 60000);
+      setTimeout(() => rej(new Error(`Timed out waiting for shown: ${key}`)), 120000).unref();
     });
     viewSock.send(JSON.stringify({ type: "hole", key }));
     await shownP;
@@ -339,7 +352,7 @@ try {
           info: "",
           shot: "",
           callout: "",
-          toPin: Math.hypot(head.pin[0] - head.tee[0], head.pin[2] - head.tee[2]),
+          toPin: Math.hypot(head.pin[0] - (v.ball ?? head.tee)[0], head.pin[2] - (v.ball ?? head.tee)[2]),
         }));
         await sleep(sampleMs ? 2500 : 600);
         let rows;
@@ -363,9 +376,11 @@ try {
           const total = ms.reduce((a, b) => a + b, 0);
           if (!ms.length || ms.some(n => !(n > 0)) || total < sampleMs * 0.9) throw new Error("Incomplete frame sample");
           const fps = a => 1000 * a.length / a.reduce((x, y) => x + y, 0);
-          const stats = { fps: fps(ms), low1: fps(ms.slice(0, Math.ceil(ms.length / 100))), frames: ms.length };
+          const focused = rows.every(r => r[4] === 1);
+          if (!focused) console.warn("Invalid performance run: focus lost", v.name);
+          const stats = { focused, fps: fps(ms), low1: fps(ms.slice(0, Math.ceil(ms.length / 100))), frames: ms.length };
           console.log(v.name, stats);
-          writeFileSync(outFile + ".json", JSON.stringify({ ...stats, sampleMs, execCmds,
+          writeFileSync(outFile + ".json", JSON.stringify({ ...stats, sampleMs, execCmds, key, source: gamePacket ? "game" : "field",
             columns: ["wallMs", "gpuMs", "gameMs", "renderMs", "focus"], rows }));
         }
         console.log("Captured:", outFile, existsSync(outFile) ? statSync(outFile).size : "MISSING");
