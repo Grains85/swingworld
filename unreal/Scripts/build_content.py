@@ -230,31 +230,33 @@ float rake = 0.93 + 0.07 * sin(dot(xz, along * 0.7 + across * 0.7) * 12.0 + wand
 float3 turfTex = fw * 0.45 + fwMicro * 0.35 + fwBlade * 0.20;
 float3 roughTex = rg * 0.65 + rgMicro * 0.35;
 // Healthy, lush emerald-pine rough in summer; cohesive golden-olive autumn rough (ZERO muddy brown patches!)
-float3 cRough = lerp(float3(0.015, 0.052, 0.011), float3(0.052, 0.056, 0.015), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.78);
-// Sunlit windswept coastal & highland golden fescue (warm gold in summer, burnished amber in autumn)
-float3 cStraw = lerp(float3(0.098, 0.094, 0.026), float3(0.158, 0.084, 0.018), Autumn) * lerp(float3(1, 1, 1), fs, 0.80);
+float3 cRough = lerp(float3(0.015, 0.052, 0.011), float3(0.026, 0.058, 0.014), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.84);
+// Restrained natural olive-ochre autumn fescue (zero garish mustard-yellow rough!)
+float3 cStraw = lerp(float3(0.068, 0.072, 0.022), float3(0.076, 0.068, 0.022), Autumn) * lerp(float3(1, 1, 1), fs, 0.84);
 // Scottish purple-violet heather on Old Heath (CourseBiome=2), warm wildflower/bracken elsewhere
 float3 heathSummer = lerp(float3(0.048, 0.088, 0.022), float3(0.128, 0.032, 0.148), isHeath);
 float3 heathAutumn = lerp(float3(0.135, 0.064, 0.020), float3(0.118, 0.038, 0.074), isHeath);
 float3 cHeather = lerp(heathSummer, heathAutumn, Autumn) * lerp(float3(1, 1, 1), fs, 0.76);
 float3 cSemi = lerp(float3(0.020, 0.068, 0.014), float3(0.030, 0.068, 0.016), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.68);
-// Ultra-subtle photographic championship mowing stripe sheen (Cape Kidnappers / Pebble Beach #7)
-float3 stripeTint = lerp(float3(0.94, 0.95, 0.94), float3(1.05, 1.05, 1.01), stripe);
+// Natural organic macro grass variation + subtle championship mowing stripes (zero synthetic carpet!)
+float macroTurf = 0.90 + 0.18 * smoothstep(-0.55, 0.55, sin(xz.x * 0.062 + xz.y * 0.047) * cos(xz.x * 0.041 - xz.y * 0.068) + wander * 0.45);
+float3 stripeTint = lerp(float3(0.96, 0.965, 0.955), float3(1.035, 1.035, 1.01), stripe);
 // Warm sunlit coastal olive-emerald on Cliff Coast; crisp emerald-pine elsewhere (healthy green in Autumn too!)
-float3 fairBase = lerp(float3(0.025, 0.082, 0.017), float3(0.038, 0.092, 0.015), isCoast);
-float3 fairAut  = lerp(float3(0.027, 0.075, 0.018), float3(0.036, 0.082, 0.016), isCoast);
-float3 cFair = lerp(fairBase, fairAut, Autumn) * lerp(float3(1, 1, 1), turfTex, 0.60) * stripeTint;
-float3 cTee  = lerp(fairBase * 1.08, fairAut * 1.08, Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.55 + fwBlade * 0.45, 0.62) * lerp(0.94, 1.06, teeStripe);
-float3 cGreen = lerp(float3(0.031, 0.098, 0.022), float3(0.032, 0.090, 0.021), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.5 + fwBlade * 0.5, 0.42) * lerp(0.93, 1.07, fine);
+float3 fairBase = lerp(float3(0.024, 0.078, 0.016), float3(0.036, 0.088, 0.015), isCoast);
+float3 fairAut  = lerp(float3(0.026, 0.072, 0.017), float3(0.035, 0.080, 0.015), isCoast);
+float3 cFair = lerp(fairBase, fairAut, Autumn) * lerp(float3(1, 1, 1), turfTex, 0.78) * stripeTint * macroTurf;
+float3 cTee  = lerp(fairBase * 1.08, fairAut * 1.08, Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.55 + fwBlade * 0.45, 0.70) * lerp(0.95, 1.05, teeStripe);
+float3 cGreen = lerp(float3(0.042, 0.122, 0.026), float3(0.044, 0.116, 0.025), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.5 + fwBlade * 0.5, 0.52) * lerp(0.95, 1.05, fine);
 // Deep mossy forest floor (Summer) & blazing crimson-copper-gold fallen maple/birch leaf carpet (Autumn)
 float3 autumnLeaf = lerp(float3(0.76, 0.22, 0.05), float3(0.88, 0.48, 0.08), smoothstep(0.25, 0.75, 0.5 + wander));
 float3 cWood = lerp(fo * float3(0.24, 0.42, 0.18), fo * autumnLeaf, Autumn);
 // Warm crushed-granite gravel cart path
 float3 cPath = float3(0.26, 0.24, 0.22) * lerp(float3(1, 1, 1), sd * 0.55 + sdFine * 0.45, 0.60) * lerp(0.95, 1.05, fine);
 float3 cPathEdge = float3(0.09, 0.072, 0.045) * lerp(float3(1, 1, 1), roughTex, 0.60);
-// Sculpted creamy-golden championship bunker sand
-float3 cSand = float3(0.76, 0.67, 0.50) * lerp(float3(1, 1, 1), sd * 0.60 + sdFine * 0.40, 0.70) * rake;
-float3 cSandWall = float3(0.32, 0.26, 0.17) * lerp(float3(1, 1, 1), sd, 0.68);
+// Natural warm ivory-tan granular championship bunker sand (never blown-out flat white under midday sun!)
+float sandRipple = 0.88 + 0.20 * sin(xz.x * 0.68 + xz.y * 0.54 + wander * 3.0);
+float3 cSand = float3(0.21, 0.165, 0.105) * lerp(float3(1, 1, 1), sd * 0.45 + sdFine * 0.55, 0.92) * rake * sandRipple;
+float3 cSandWall = float3(0.13, 0.10, 0.065) * lerp(float3(1, 1, 1), sd, 0.82);
 // Organic sweeping coastal fescue & Scottish heather drifts
 float strawBoost = lerp(wStraw, saturate(wStraw * 1.45 + smoothstep(6.0, 18.0, fairway) * 0.35 * (1.0 - wWood) * (1.0 - wTee) * (1.0 - wFair) * (1.0 - wSemi)), max(isCoast, isHeath));
 float heatherSweep = smoothstep(0.08, 0.58, 0.42 + 0.38 * sin(xz.x * 0.065 - xz.y * 0.052 + wander * 1.8) * cos(xz.x * 0.048 + xz.y * 0.072)) * (1.0 - wFair) * (1.0 - wTee) * (1.0 - wGreen) * (1.0 - wSand) * (1.0 - wSemi) * (1.0 - wWood * 0.6);
@@ -264,17 +266,17 @@ c = lerp(c, cHeather, wHeathFinal);
 c = lerp(c, cWood, wWood);
 c = lerp(c, cSemi, wSemi);
 c = lerp(c, cFair, wFair);
-c = lerp(c, cSemi * 0.96, wFringe);
+c = lerp(c, cSemi * 0.72, wFringe);
 c = lerp(c, cTee, wTee);
 c = lerp(c, cGreen, wGreen);
 // Restrained organic tone variation (kills patchy blotchy noise!)
 c *= 1.0 + clamp(wander, -0.35, 0.35) * lerp(0.18, 0.09, max(max(wFair, wGreen), wTee));
 c *= lerp(1.0, 0.80, smoothstep(0.25, 0.85, shade) * (1.0 - wFair * 0.65));
 c = lerp(c, float3(0.036, 0.030, 0.020), wMud * 0.85);
-c = lerp(c, cSemi * 0.50, wLip);
+c = lerp(c, cSemi * 0.90, wLip);
 c = lerp(c, cPathEdge, wPathEdge * 0.60);
 c = lerp(c, cPath, wPath);
-c = lerp(c, lerp(cSand, cSandWall, wSandInnerWall * 0.82), wSand);
+c = lerp(c, lerp(cSand, cSandWall, wSandInnerWall * 0.55), wSand);
 // Slope-dependent layered granite/slate cliff rock (coastal cliffs expose at ~26 deg, highlands at ~28 deg, alpine at ~32 deg)
 float cliffStart = lerp(0.84, lerp(0.90, 0.88, isHeath), max(isCoast, isHeath));
 float cliffFull = cliffStart - 0.26;

@@ -175,7 +175,7 @@ void AHqWorld::BeginPlay()
 	Sky->SetIntensity(1.02f);
 	Sky->IndirectLightingIntensity = 0.88f;
 	Sky->bLowerHemisphereIsBlack = false;
-	Sky->LowerHemisphereColor = FLinearColor(0.06f, 0.08f, 0.045f, 1.f);
+	Sky->LowerHemisphereColor = FLinearColor(0.14f, 0.16f, 0.11f, 1.f);
 	Sky->RegisterComponent();
 	SkyLight = Sky;
 
@@ -2636,6 +2636,7 @@ void AHqWorld::BuildPlants()
 				{
 					const float* T = Hole.Plants.GetData() + K; if (Hole.IsInsideLandmarkExclusion(T[1], T[3], 3.5f)) continue;
 					if ((int32)T[0] != Kind) continue;
+					if (bLow && !Hole.IsClearOfPlayable(T[1], T[3], 5.0f)) continue;
 					const int32 V = FMath::Abs(FMath::RoundToInt(T[1] * 31.f + T[3] * 17.f)) % VoxelMeshes.Num();
 					const FBox& B = VBoxes[V];
 					const double BoxH = FMath::Max(30.0, B.Max.Z - B.Min.Z);
@@ -2874,6 +2875,7 @@ void AHqWorld::BuildPlants()
 				}
 				if (bLow)
 				{
+					if (!Hole.IsClearOfPlayable(T[1], T[3], 5.0f)) continue;
 					if (FMath::Square(T[1] - Hole.Tee.X) + FMath::Square(T[3] - Hole.Tee.Z) < 16.5f * 16.5f ||
 						FMath::Square(T[1] - Hole.Pin.X) + FMath::Square(T[3] - Hole.Pin.Z) < 14.5f * 14.5f) continue;
 					if (Hole.SurfaceRes > 0)

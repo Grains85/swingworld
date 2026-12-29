@@ -605,12 +605,21 @@ namespace HqCourseArchDetail
 				Lateral[I] += 1.5f;
 			}
 		}
-		for (int32 Pass = 0; Pass < 12; ++Pass)
+		// Enforce gentle outward-preserving slope envelope so path never kinks sharply
+		const float MaxStepLat = 0.28f * Spacing;
+		for (int32 Sweep = 0; Sweep < 3; ++Sweep)
+		{
+			for (int32 I = 1; I < Num; ++I)
+				if (Lateral[I] < Lateral[I - 1] - MaxStepLat) Lateral[I] = Lateral[I - 1] - MaxStepLat;
+			for (int32 I = Num - 2; I >= 0; --I)
+				if (Lateral[I] < Lateral[I + 1] - MaxStepLat) Lateral[I] = Lateral[I + 1] - MaxStepLat;
+		}
+		for (int32 Pass = 0; Pass < 18; ++Pass)
 		{
 			const TArray<float> Prev = Lateral;
 			for (int32 I = 1; I + 1 < Num; ++I)
 			{
-				Lateral[I] = FMath::Max(Lateral[I], Prev[I - 1] * 0.25f + Prev[I] * 0.5f + Prev[I + 1] * 0.25f);
+				Lateral[I] = Prev[I - 1] * 0.25f + Prev[I] * 0.5f + Prev[I + 1] * 0.25f;
 			}
 		}
 		// Validate final smoothed path does not invade fairway/bunkers/green or climb extreme cliffs.

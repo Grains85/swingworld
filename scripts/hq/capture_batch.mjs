@@ -64,11 +64,25 @@ function makeViews(field, head) {
 }
 
 const jobs = [];
-if (preset === "ar1_host") {
+if (preset === "v4_check") {
+  jobs.push({ course: "autumn-ridge", holeNum: 1, style: "host", views: true });
+  for (const [course, style] of [["robot-golf","sommar"],["space-hop","sommar"],["candy-land","sommar"],["dino-safari","sommar"],["magic-golf","sommar"],["block-valley","block"]]) {
+    jobs.push({ course, holeNum: 1, style, views: ["tee", "green"] });
+  }
+} else if (preset === "ar1_host") {
   jobs.push({ course: "autumn-ridge", holeNum: 1, style: "host", views: true });
 } else if (preset === "ar1_styles") {
   for (const style of ["sommar", "block", "tecknat"]) {
-    jobs.push({ course: "autumn-ridge", holeNum: 1, style, views: true });
+    jobs.push({ course: "autumn-ridge", holeNum: 1, style, views: ["tee", "fly2", "green"] });
+  }
+} else if (preset === "styles_and_courses") {
+  for (const style of ["sommar", "block", "tecknat"]) {
+    jobs.push({ course: "autumn-ridge", holeNum: 1, style, views: ["tee", "fly2", "green"] });
+  }
+  for (const course of Object.keys(COURSE_MAP)) {
+    if (course === "autumn-ridge") continue;
+    const style = (course === "block-kingdom" || course === "block-valley") ? "block" : "sommar";
+    jobs.push({ course, holeNum: 1, style, views: ["tee", "green"] });
   }
 }
 
@@ -175,7 +189,8 @@ try {
     await sleep(600);
 
     if (job.views) {
-      const views = makeViews(field, head);
+      const allViews = makeViews(field, head);
+      const views = Array.isArray(job.views) ? allViews.filter((v) => job.views.includes(v.name)) : allViews;
       let t = 1.0;
       for (const v of views) {
         const outFile = path.join(outDir, `${job.course}_h${job.holeNum}_${job.style}_${v.name}.png`);

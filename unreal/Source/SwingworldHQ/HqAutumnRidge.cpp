@@ -482,7 +482,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				Comp->SetCastShadow(false);
 				Comp->SetWorldLocation(Hq::ToUnreal(X, Y + 0.085f, Z));
-				Comp->SetWorldScale3D(FVector(0.14f, 0.14f, 0.10f));
+				Comp->SetWorldScale3D(FVector(0.20f, 0.20f, 0.14f));
 				Comp->SetMaterial(0, Mid ? (UMaterialInterface*)Mid : BaseMarkerMat);
 				Comp->RegisterComponent();
 				HoleParts.Add(Comp);
