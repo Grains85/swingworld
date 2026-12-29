@@ -2010,7 +2010,9 @@ namespace
 			{
 				if (UStaticMesh* M = Ptr.Get()) Out.Add(M);
 			}
-			return Out;
+			// A previous hole may have released some or all of these meshes.
+			// Reload the original variant set instead of returning a partial cache hit.
+			if (Out.Num() == Found->Num()) return Out;
 		}
 
 		TArray<FString> Keywords;
@@ -2091,7 +2093,9 @@ namespace
 			{
 				if (USkeletalMesh* M = Ptr.Get()) Out.Add(M);
 			}
-			return Out;
+			// A previous hole may have released some or all of these meshes.
+			// Reload the original variant set instead of returning a partial cache hit.
+			if (Out.Num() == Found->Num()) return Out;
 		}
 
 		// Curated multi-variant Nanite Foliage Assemblies (strictly selected species -> ~6-7 GB RAM on 24 GB Mac, zero clone repetition!)
