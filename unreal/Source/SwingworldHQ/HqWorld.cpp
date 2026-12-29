@@ -1,4 +1,9 @@
 #include "HqWorld.h"
+#include "ContentStreaming.h"
+#include "PipelineStateCache.h"
+#include "ShaderPipelineCache.h"
+#include "UObject/UObjectGlobals.h"
+#include <atomic>
 static float GHqFrameMsEma = 16.6f;
 #include "HqMiniGames.h"
 #include "HqTeeSign.h"
@@ -1465,16 +1470,26 @@ void AHqWorld::BuildHole()
 			if (Prim->ComponentHasTag(TEXT("HqCartoonMountain"))) continue;
 			if (Prim->CastShadow) ++PreviouslyCasting;
 			const bool bSmall = Prim == Grass;
-			Prim->CastShadow = !bSmall;
 			Prim->bCastDynamicShadow = false;
 			Prim->bCastStaticShadow = false;
 			Prim->bCastFarShadow = false;
-			Prim->bCastContactShadow = !bSmall;
+			Prim->bCastContactShadow = !bSmall && Prim->CastShadow;
 			Prim->bAffectDistanceFieldLighting = false;
 			Prim->MarkRenderStateDirty();
 			++Changed;
 		}
 		UE_LOG(LogHq, Display, TEXT("[HQ_CARTOON] contact-only shadows components=%d previouslyCasting=%d hole=%s"), Changed, PreviouslyCasting, *Hole.Key);
+	}
+	if (SunLight)
+	{
+		// Screen-space contact shadows were 8% of the screen: long enough to look like full tree shadows.
+		const bool bSoftCartoon = Hole.bCartoon && !Hole.bBlock && !HqMiniGames::IsMiniGame(Hole.Course);
+		SunLight->ContactShadowLength = bSoftCartoon ? 120.f : 0.08f;
+		SunLight->ContactShadowLengthInWS = bSoftCartoon;
+		SunLight->ContactShadowCastingIntensity = bSoftCartoon ? 0.35f : 1.f;
+		SunLight->ContactShadowNonCastingIntensity = 0.f;
+		SunLight->SetShadowAmount(bSoftCartoon ? 0.35f : 1.f);
+		SunLight->MarkRenderStateDirty();
 	}
 	bShown = true;
 	// The sky is captured again on the next tick, once the new SkyDome and hole are registered and drawn.
@@ -7991,55 +8006,109 @@ void AHqWorld::BuildCourseProps()
 			};
 			FSection Sections[6];
 			const FLinearColor Colors[6] = {
-				FLinearColor::FromSRGBColor(FColor(104, 196, 139)),
-				FLinearColor::FromSRGBColor(FColor(177, 145, 224)),
-				FLinearColor::FromSRGBColor(FColor(199, 172, 235)),
-				FLinearColor::FromSRGBColor(FColor(91, 190, 194)),
-				FLinearColor::FromSRGBColor(FColor(126, 210, 207)),
+				FLinearColor::FromSRGBColor(FColor(103, 181, 91)),
+				FLinearColor::FromSRGBColor(FColor(166, 128, 220)),
+				FLinearColor::FromSRGBColor(FColor(190, 151, 232)),
+				FLinearColor::FromSRGBColor(FColor(67, 181, 190)),
+				FLinearColor::FromSRGBColor(FColor(92, 197, 190)),
 				FLinearColor::FromSRGBColor(FColor(250, 246, 255))
 			};
 			const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
 			const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
 			const FVector2D Fwd = (Pin2D - Tee2D).GetSafeNormal();
 			const FVector2D Right(-Fwd.Y, Fwd.X);
+			// Measure only the playable corridor; the old test also counted the empty corners of the terrain.
 			float Farthest = FVector2D::Distance(Tee2D, Pin2D);
-			for (int32 Ix = 0; Ix <= 4; ++Ix)
-			for (int32 Iz = 0; Iz <= 4; ++Iz)
+			for (const FHqTeeMarker& Tm : Hole.Tees)
+				Farthest = FMath::Max(Farthest, (float)FVector2D::DotProduct(FVector2D(Tm.Pos.X, Tm.Pos.Z) - Tee2D, Fwd));
+			for (int32 Ix = 1; Ix < 40; ++Ix)
+			for (int32 Iz = 1; Iz < 40; ++Iz)
 			{
-				const FVector2D Corner(Hole.MinX + Hole.Width * Ix / 4.f, Hole.MinZ + Hole.Depth * Iz / 4.f);
+				const FVector2D Corner(Hole.MinX + Hole.Width * Ix / 40.f, Hole.MinZ + Hole.Depth * Iz / 40.f);
 				FHqHole::FSurfaceSample Ss;
-				if (Hole.SampleSurface(Corner.X, Corner.Y, Ss) && (Ss.Fairway <= 0.f || Ss.Green <= 1.f))
+				if (Hole.SampleSurface(Corner.X, Corner.Y, Ss) && (Ss.Fairway <= 0.f || Ss.Green <= 1.f || Ss.Tee <= 0.f))
 					Farthest = FMath::Max(Farthest, (float)FVector2D::DotProduct(Corner - Tee2D, Fwd));
 			}
-			const float BaseY = FMath::Min(Hole.WaterLevel, FMath::Min(Hole.Tee.Y, Hole.Pin.Y)) - 35.f;
-			constexpr int32 Segs = 64;
-			constexpr int32 Rings = 20;
-			constexpr int32 Peaks = 11;
+			TArray<FVector> BackdropLand;
+			const int32 LandRound = Hole.ApronAround;
+			const bool bLandSculpt = HqCourseArch::IsEnabledFor(Hole);
+			const int32 LandStride = FMath::Max(1, LandRound / 100);
+			for (int32 Lr = 0; Lr < Hole.ApronRings && LandRound > 0; ++Lr)
+			for (int32 Li = 0; Li < LandRound; Li += LandStride)
+			{
+				const int32 Lk = (Lr * LandRound + Li) * 3;
+				if (Lk + 2 >= Hole.Apron.Num()) continue;
+				const float* La = Hole.Apron.GetData() + Lk;
+				const float Ly = bLandSculpt ? HqCourseArch::SculptApronHeight(Hole, La[0], La[2], La[1], Lr) : La[1];
+				BackdropLand.Add(FVector(La[0], Ly, La[2]));
+			}
+			const bool bMagicLow = Hole.Course == TEXT("magic-golf");
+			const int32 Segs = bMagicLow ? 11 : 64;
+			const int32 Rings = bMagicLow ? 6 : 20;
+			constexpr int32 Peaks = 17;
+			float NearestCenter = BIG_NUMBER;
 			for (int32 Pi = 0; Pi < Peaks; ++Pi)
 			{
 				const float Frac = (float)Pi / (float)(Peaks - 1);
 				const bool bBack = Pi % 2 == 0;
 				const float Hash = FMath::Frac(FMath::Sin((float)(Pi * 17 + Hole.Number * 31)) * 437.5453f);
-				const float U = FMath::Lerp(-1900.f, 1900.f, Frac) + (Hash - 0.5f) * 70.f;
-				const FVector2D CenterG = Tee2D + Fwd * (Farthest + 1050.f - 390.f * FMath::Abs(Frac - 0.5f) + (bBack ? 220.f : 0.f)) + Right * U;
-				const FVector2D Away = (CenterG - Tee2D).GetSafeNormal();
-				const FVector2D Side(-Away.Y, Away.X);
-				const float H = (bBack ? 340.f : 245.f) + Hash * 125.f;
-				const float W = 390.f + Hash * 120.f;
-				const float D = 300.f + Hash * 65.f;
+				const float W = 390.f + Hash * 100.f;
+				// On Magic Golf the mountains frame both sides and leave the extended line of play open.
+				const bool bLeftMagic = Pi < 8;
+				const float MagicSpread = bLeftMagic ? (7 - Pi) / 7.f : (Pi - 8) / 8.f;
+				const float U = bMagicLow
+					? (bLeftMagic ? -1.f : 1.f) * FMath::Lerp(W + 80.f, 2700.f, MagicSpread)
+					: FMath::Lerp(-2700.f, 2700.f, Frac) + (Hash - 0.5f) * 70.f;
+				const float D = 235.f + Hash * 35.f;
+				// Every footprint stays at least 125 m beyond the last playable surface.
+				const float Along = Farthest + D * 1.10f + 125.f + (bBack ? 230.f : 0.f);
+				NearestCenter = FMath::Min(NearestCenter, Along);
+				const FVector2D CenterG = Tee2D + Fwd * Along + Right * U;
+				const FVector2D Away = Fwd;
+				const FVector2D Side = Right;
 				const float Phase = Pi * 1.37f + Hole.Number * 0.61f;
+
+				TArray<float> FrontLand;
+				for (const FVector& Land : BackdropLand)
+				{
+					const FVector2D Delta(Land.X - CenterG.X, Land.Z - CenterG.Y);
+					const float Lv = (float)FVector2D::DotProduct(Delta, Away);
+					const float Lu = (float)FVector2D::DotProduct(Delta, Side);
+					if (FMath::Abs(Lu) < W * .65f && Lv < 0.f && Lv > -D * 1.65f)
+						FrontLand.Add((float)Land.Y);
+				}
+				float PeakBaseY = FMath::Max(Hole.Pin.Y, Hole.HeightAt(CenterG.X, CenterG.Y));
+				if (FrontLand.Num() > 0)
+				{
+					FrontLand.Sort();
+					PeakBaseY = FMath::Max(PeakBaseY, FrontLand[(FrontLand.Num() - 1) * 3 / 4]);
+				}
+				PeakBaseY = FMath::Max(PeakBaseY, Hole.WaterLevel);
+				const float DistanceScale = FMath::Clamp((float)FVector2D::Distance(Tee2D, CenterG) / FMath::Max(Along, 1.f), 1.f, 1.65f);
+				float H = ((bBack ? 330.f : 235.f) + Hash * 95.f) * FMath::Sqrt(DistanceScale);
+				if (bMagicLow)
+				{
+					// Keep the peaks within about 12% of the frame height, even from the green.
+					const float GreenDistance = (float)FVector2D::Distance(Pin2D, CenterG);
+					const float VisibleSlope = 0.044f + 0.014f * Hash + (bBack ? 0.006f : 0.f);
+					const float FrontY = FMath::Max((float)Hole.Pin.Y, PeakBaseY);
+					H = FMath::Max(10.f, (float)Hole.Pin.Y + GreenDistance * VisibleSlope - FrontY);
+					PeakBaseY = FMath::Min(PeakBaseY, (float)Hole.Pin.Y + GreenDistance * VisibleSlope - H);
+				}
 
 				auto Point = [&](float R, float A) -> FVector
 				{
 					const float Ca = FMath::Cos(A), Sa = FMath::Sin(A);
-					// Gently scalloped sides; the front (A = -90 deg) is the broad face turned toward the tee.
-					const float Lobe = 1.f + 0.09f * FMath::Sin(3.f * A + Phase) + 0.05f * FMath::Cos(5.f * A - Phase);
-					const float Front = Sa < 0.f ? 1.f - 0.16f * Sa : 1.f;
-					const float Profile = FMath::Pow(FMath::Max(0.f, 1.f - R), 1.22f);
-					const float Ridge = 0.035f * FMath::Sin(4.f * A + Phase + R * 5.f) * FMath::Sin(PI * R);
-					const float Y = BaseY + H * FMath::Max(0.f, Profile + Ridge);
+					const float Lobe = 1.f + 0.06f * FMath::Sin(3.f * A + Phase) + 0.03f * FMath::Cos(5.f * A - Phase);
+					const float Angular = R < 0.30f ? 1.f - 1.35f * R : 0.595f * (1.f - R) / 0.70f;
+					const float Profile = bMagicLow
+						? FMath::Max(0.f, Angular + 0.06f * FMath::Sin(3.f * A + Phase) * FMath::Sin(PI * R))
+						: FMath::Pow(FMath::Max(0.f, 0.5f + 0.5f * FMath::Cos(PI * R)), 1.35f);
+					const float Ridge = (bMagicLow ? 0.f : 0.035f) * FMath::Sin(4.f * A + Phase + R * 5.f) * FMath::Sin(PI * R);
+					const float Dip = (bMagicLow ? 35.f : 150.f) * FMath::SmoothStep(0.72f, 1.f, R);
+					const float Y = PeakBaseY + H * FMath::Max(0.f, Profile + Ridge) - Dip;
 					const float Lean = 0.12f * FMath::Sin(Phase) * Profile;
-					const FVector2D G = CenterG + Side * (W * (R * Ca * Lobe + Lean)) + Away * (D * R * Sa * Lobe * Front);
+					const FVector2D G = CenterG + Side * (W * (R * Ca * Lobe + Lean)) + Away * (D * R * Sa * Lobe);
 					return Hq::ToUnreal(G.X, Y, G.Y);
 				};
 				auto Normal = [&](float R, float A) -> FVector
@@ -8049,32 +8118,30 @@ void AHqWorld::BuildCourseProps()
 					const FVector Da = Point(R, A + 0.01f) - Point(R, A - 0.01f);
 					FVector N = FVector::CrossProduct(Dr, Da).GetSafeNormal();
 					if (N.Z < 0.f) N = -N;
-					// Soft cartoon lighting: keep the sides bright even when they face away from the sun.
 					return (N + FVector(0.f, 0.f, 0.85f)).GetSafeNormal();
 				};
 				auto Cap = [&](float A) { return 0.25f + 0.055f * FMath::Sin(5.f * A + Phase) + 0.025f * FMath::Cos(9.f * A - Phase); };
-				auto Foot = [&](float A) { return 0.73f + 0.07f * FMath::Sin(3.f * A + Phase); };
 				auto Radius = [&](int32 K, float A) -> float
 				{
-					if (K <= 5) return Cap(A) * K / 5.f;
-					if (K <= 14) return FMath::Lerp(Cap(A), Foot(A), (K - 5) / 9.f);
-					return FMath::Lerp(Foot(A), 1.f, (K - 14) / 6.f);
+					const int32 Caps = bMagicLow ? 1 : 5;
+					if (K <= Caps) return Cap(A) * K / (float)Caps;
+					return FMath::Lerp(Cap(A), 1.f, (K - Caps) / (float)(Rings - Caps));
+				};
+				const int32 PeakSection = (Pi % 3 == 1 ? 3 : 1) + ((Pi / 2) % 2);
+				const int32 CapRings = bMagicLow ? 1 : 5;
+				auto AddFace = [&](FSection& Target, int32 A, int32 B, int32 C3)
+				{
+					const FVector Face = FVector::CrossProduct(Target.V[C3] - Target.V[A], Target.V[B] - Target.V[A]);
+					if (Face.IsNearlyZero()) return;
+					if (Face.Z < 0.f) Swap(B, C3);
+					Target.T.Append({ A, B, C3 });
 				};
 				for (int32 J = 0; J < Segs; ++J)
 				{
 					const float A0 = UE_TWO_PI * J / Segs, A1 = UE_TWO_PI * (J + 1) / Segs;
-					const float Am = (A0 + A1) * 0.5f;
 					for (int32 K = 0; K < Rings; ++K)
 					{
-						int32 Si;
-						if (K < 5) Si = 5;
-						else if (K >= 14) Si = 0;
-						else
-						{
-							const bool bAlt = FMath::Sin(5.f * Am + Phase) > 0.35f;
-							Si = (Pi % 3 == 1 ? 3 : 1) + (bAlt ? 1 : 0);
-						}
-						FSection& Sec = Sections[Si];
+						FSection& Sec = Sections[K < CapRings ? 5 : PeakSection];
 						const int32 Ks[4] = { K, K + 1, K, K + 1 };
 						const float As[4] = { A0, A0, A1, A1 };
 						int32 Id[4];
@@ -8083,20 +8150,70 @@ void AHqWorld::BuildCourseProps()
 							const float R = Radius(Ks[Q], As[Q]);
 							Id[Q] = Sec.V.Add(Point(R, As[Q]));
 							Sec.N.Add(Normal(R, As[Q]));
-							Sec.UV.Add(FVector2D(0.f, 0.f));
+							const float Gradient = 1.f - FMath::SmoothStep(0.38f, 0.76f, R);
+							Sec.UV.Add(FVector2D(0.f, K < CapRings ? 1.f : Gradient));
 						}
-						auto AddTri = [&](int32 A, int32 B, int32 C3)
+						if (bMagicLow)
 						{
-							const FVector Face = FVector::CrossProduct(Sec.V[C3] - Sec.V[A], Sec.V[B] - Sec.V[A]);
-							if (Face.IsNearlyZero()) return;
-							if (Face.Z < 0.f) Swap(B, C3);
-							Sec.T.Append({ A, B, C3 });
-						};
-						AddTri(Id[0], Id[1], Id[2]);
-						AddTri(Id[2], Id[1], Id[3]);
+							const int32 Tris[6] = { Id[0], Id[1], Id[2], Id[2], Id[1], Id[3] };
+							for (int32 Ti = 0; Ti < 6; Ti += 3)
+							{
+								const FVector Pa = Sec.V[Tris[Ti]], Pb = Sec.V[Tris[Ti + 1]], Pc = Sec.V[Tris[Ti + 2]];
+								FVector Flat = FVector::CrossProduct(Pb - Pa, Pc - Pa).GetSafeNormal();
+								if (Flat.IsNearlyZero()) continue;
+								if (Flat.Z < 0.f) Flat = -Flat;
+								Flat = (Flat + FVector(0.f, 0.f, 0.25f)).GetSafeNormal();
+								int32 Fi[3];
+								for (int32 Vj = 0; Vj < 3; ++Vj)
+								{
+									const FVector Pv = Sec.V[Tris[Ti + Vj]];
+									const FVector2D Uv = Sec.UV[Tris[Ti + Vj]];
+									Fi[Vj] = Sec.V.Add(Pv);
+									Sec.N.Add(Flat);
+									Sec.UV.Add(Uv);
+								}
+								AddFace(Sec, Fi[0], Fi[1], Fi[2]);
+							}
+						}
+						else
+						{
+							AddFace(Sec, Id[0], Id[1], Id[2]);
+							AddFace(Sec, Id[2], Id[1], Id[3]);
+						}
+					}
+				}
+				// Rounded cartoon canopies on the lower slopes break up the intersection with the meadow.
+				for (int32 TreeIdx = 0; TreeIdx < (bMagicLow ? 0 : 24); ++TreeIdx)
+				{
+					const float Tj = FMath::Frac(FMath::Sin((float)(TreeIdx + 1) * 12.9898f + (float)Pi * 78.233f) * 437.31f);
+					const float Tj2 = FMath::Frac(Tj * 7.13f + 0.37f + TreeIdx * 0.271f);
+					const float Ta = -PI + 0.15f + (PI - 0.30f) * (TreeIdx + Tj) / 24.f;
+					const float Tr = 0.62f + 0.20f * Tj2;
+					const FVector RootU = Point(Tr, Ta);
+					const float TreeR = (15.f + 12.f * Tj) * 100.f;
+					FSection& Crown = Sections[0];
+					constexpr int32 CrownSegs = 10, CrownRings = 5;
+					for (int32 Cj = 0; Cj < CrownSegs; ++Cj)
+					for (int32 Ck = 0; Ck < CrownRings; ++Ck)
+					{
+						const int32 Js[4] = { Cj, Cj, Cj + 1, Cj + 1 };
+						const int32 Kc[4] = { Ck, Ck + 1, Ck, Ck + 1 };
+						int32 Id[4];
+						for (int32 Q = 0; Q < 4; ++Q)
+						{
+							const float Phi = PI * 0.62f * Kc[Q] / CrownRings;
+							const float Theta = UE_TWO_PI * Js[Q] / CrownSegs;
+							const FVector Nv(FMath::Sin(Phi) * FMath::Cos(Theta), FMath::Sin(Phi) * FMath::Sin(Theta), FMath::Cos(Phi));
+							Id[Q] = Crown.V.Add(RootU + FVector(Nv.X * TreeR, Nv.Y * TreeR, Nv.Z * TreeR * 1.15f - TreeR * 0.15f));
+							Crown.N.Add((Nv + FVector(0.f, 0.f, 0.55f)).GetSafeNormal());
+							Crown.UV.Add(FVector2D(0.f, 1.f));
+						}
+						AddFace(Crown, Id[0], Id[1], Id[2]);
+						AddFace(Crown, Id[2], Id[1], Id[3]);
 					}
 				}
 			}
+			UE_LOG(LogHq, Display, TEXT("[HQ_CARTOON] backdrop playEnd=%.1f nearestCenter=%.1f"), Farthest, NearestCenter);
 			UProceduralMeshComponent* M = NewObject<UProceduralMeshComponent>(this);
 			M->SetupAttachment(RootComponent);
 			M->SetMobility(EComponentMobility::Static);
@@ -8113,7 +8230,9 @@ void AHqWorld::BuildCourseProps()
 				FSection& Sec = Sections[Si];
 				M->CreateMeshSection_LinearColor(Si, Sec.V, Sec.T, Sec.N, Sec.UV, EmptyCol, EmptyTan, false);
 				UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(Base, this);
-				Mat->SetVectorParameterValue(TEXT("HazeTint"), Colors[Si]);
+				const bool bSlope = Si >= 1 && Si <= 4;
+				const FLinearColor Meadow = FLinearColor::FromSRGBColor(FColor(116, 190, 91));
+				Mat->SetVectorParameterValue(TEXT("HazeTint"), bSlope ? Meadow : Colors[Si]);
 				Mat->SetVectorParameterValue(TEXT("PeakTint"), Colors[Si]);
 				M->SetMaterial(Si, Mat);
 			}
@@ -9238,6 +9357,48 @@ void AHqWorld::Tick(float DeltaSeconds)
 		{
 			bFlyDumped = true;
 			UE_LOG(LogHq, Display, TEXT("[HQ_FLYSTAT] dumpframe dt=%.2f t=%.2f dirty=%d scaled=%d"), DeltaSeconds * 1000.f, FlyFrameAt.Last() - FlyFrameAt[0], FlyDirtyLast, FlyScaledLast);
+		}
+		{
+			static std::atomic<int32> HqGcCount{ 0 };
+			static std::atomic<double> HqGcStart{ 0.0 };
+			static std::atomic<double> HqGcMs{ 0.0 };
+			static bool bHqGcBound = false;
+			if (!bHqGcBound)
+			{
+				bHqGcBound = true;
+				FCoreUObjectDelegates::GetPreGarbageCollectDelegate().AddLambda([]()
+				{
+					++HqGcCount;
+					HqGcStart.store(FPlatformTime::Seconds());
+				});
+				FCoreUObjectDelegates::GetPostGarbageCollect().AddLambda([]()
+				{
+					HqGcMs.store((FPlatformTime::Seconds() - HqGcStart.load()) * 1000.0);
+				});
+			}
+			static FPSORuntimeCreationStats PrevPSO;
+			static int32 PrevGC = 0;
+			const FPSORuntimeCreationStats CurPSO = PipelineStateCache::GetPSORuntimeCreationStats();
+			const int32 CurGC = HqGcCount.load();
+			const double WallMs = FlyFrameAt.Num() > 0 ? (FPlatformTime::Seconds() - FlyFrameAt.Last()) * 1000.0 : 0.0;
+			if (FlyFrameAt.Num() > 0 && (DeltaSeconds > 0.080f || WallMs > 80.0))
+			{
+				const double HitchT = FPlatformTime::Seconds() - FlyFrameAt[0];
+				UE_LOG(LogHq, Display,
+					TEXT("[HQ_FLYHITCH] t=%.2f dt=%.2f wall=%.2f newPSO=%u psoHitches=%u precachePending=%u pipelineCachePending=%u streamingWanting=%d asyncLoading=%d gc=%d lastGcMs=%.2f Render=%.2f GPU=%.2f"),
+					HitchT, DeltaSeconds * 1000.f, WallMs,
+					CurPSO.TotalPSOCreations - PrevPSO.TotalPSOCreations,
+					(CurPSO.GraphicsPSOHitches - PrevPSO.GraphicsPSOHitches) + (CurPSO.ComputePSOHitches - PrevPSO.ComputePSOHitches),
+					PipelineStateCache::NumActivePrecacheRequests(),
+					FShaderPipelineCache::NumPrecompilesRemaining(),
+					IStreamingManager::Get().GetNumWantingResources(),
+					IsAsyncLoading() ? 1 : 0,
+					CurGC - PrevGC, HqGcMs.load(),
+					FPlatformTime::ToMilliseconds(GRenderThreadTime),
+					FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+			}
+			PrevPSO = CurPSO;
+			PrevGC = CurGC;
 		}
 		FlyFrameAt.Add(FPlatformTime::Seconds());
 		const double GtMs = FPlatformTime::ToMilliseconds(GGameThreadTime);
