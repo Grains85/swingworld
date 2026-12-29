@@ -77,6 +77,7 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
     70,
   );
 
+  const bombContentStart = b.voxels.length;
   let targetPos: [number, number, number] = [0, 8, -72];
   let epicCamPos: [number, number, number] | undefined;
   let epicCamLook: [number, number, number] | undefined;
@@ -460,6 +461,7 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
     epicCamLook,
     parShots: meta.parShots,
     targetDestructionPct: meta.targetPct,
+    bombContentStart,
     voxels: b.voxels,
     mobs: b.mobs,
   };

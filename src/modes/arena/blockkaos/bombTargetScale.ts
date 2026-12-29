@@ -9,12 +9,12 @@
 // non-destructible scenery stay as they are.
 // ============================================================================
 
-import { isKidsMode } from "../../../core/playerProfile";
-import { VOXEL_FLAG_DESTRUCTIBLE, type VoxelBlock, type VoxelSceneSpec } from "./palette";
+import { getProfileForgiveness, isKidsMode } from "../../../core/playerProfile";
+import { VOXEL_FLAG_DESTRUCTIBLE, VOXEL_FLAG_GLOW, VoxelMat, type VoxelBlock, type VoxelMatId, type VoxelSceneSpec } from "./palette";
 
 /** Adult targets are modestly larger than the original layout; kids targets much larger. */
 export const BOMB_TARGET_SCALE_ADULT = 1.2;
-export const BOMB_TARGET_SCALE_KIDS = 1.6;
+export const BOMB_TARGET_SCALE_KIDS = 1.7;
 
 export function bombTargetScale(kids: boolean = isKidsMode()): number {
   return kids ? BOMB_TARGET_SCALE_KIDS : BOMB_TARGET_SCALE_ADULT;
@@ -88,10 +88,10 @@ function bounds(members: VoxelBlock[]) {
   return { cx: (minX + maxX) * 0.5, cz: (minZ + maxZ) * 0.5, baseY, minX, maxX, minZ, maxZ };
 }
 
-export function applyBombTargetScale(spec: VoxelSceneSpec, s: number): VoxelSceneSpec {
-  if (spec.mode !== "bomb" || !(s > 0) || Math.abs(s - 1) < 1e-6) return spec;
+function scaleClusters(spec: VoxelSceneSpec, s: number): void {
+  
   const targets = spec.voxels.filter((v) => (v.flags & VOXEL_FLAG_DESTRUCTIBLE) !== 0);
-  if (targets.length === 0 && spec.mobs.length === 0) return spec;
+  if (targets.length === 0 && spec.mobs.length === 0) return;
 
   let clusters = targets.length ? clusterVoxels(targets, 0.6) : [];
   // Small fragments (a lone island slab, a flag) join the nearest sizeable structure.
@@ -141,6 +141,139 @@ export function applyBombTargetScale(spec: VoxelSceneSpec, s: number): VoxelScen
     }
     spec.targetPos = [best.cx + (t[0] - best.cx) * s, best.by + (t[1] - best.by) * s, best.cz + (t[2] - best.cz) * s];
   }
+
+
+
+}
+
+function translate(spec: VoxelSceneSpec, dy: number, dz: number, start: number): void {
+  for (let i = start; i < spec.voxels.length; i++) {
+    const v = spec.voxels[i];
+    if (v.flags & VOXEL_FLAG_DESTRUCTIBLE) v.y += dy;
+    v.z += dz;
+  }
+  for (const m of spec.mobs) {
+    m.z += dz;
+    m.homeZ += dz;
+  }
+  spec.targetPos = [spec.targetPos[0], spec.targetPos[1] + dy, spec.targetPos[2] + dz];
+}
+
+function block(x: number, y: number, z: number, sx: number, sy: number, sz: number, mat: VoxelMatId, tag: string, extra = 0): VoxelBlock {
+  return { x, y, z, sx, sy, sz, mat, flags: VOXEL_FLAG_DESTRUCTIBLE | extra, alive: true, tag, hp: 1 };
+}
+
+/** The TNT planet used to float so high and far away that most shots rolled underneath it. */
+function lowerGlobe(spec: VoxelSceneSpec, kids: boolean, start: number): void {
+  const globe = spec.voxels.filter((v) => v.tag === "tnt-globe");
+  if (!globe.length) return;
+  const bottom = Math.min(...globe.map((v) => v.y - v.sy * 0.5));
+  const desired = kids ? 1.5 : 3.0;
+  const dy = desired - bottom;
+  const cz = spec.targetPos[2];
+  const dz = (kids ? -62 : -68) - cz;
+  for (const v of globe) {
+    v.y += dy;
+    v.z += dz;
+  }
+  // Remove the old side pillars and support the planet on a visible central pedestal.
+  const keep = spec.voxels.filter((v, i) => i < start || (v.flags & VOXEL_FLAG_DESTRUCTIBLE) !== 0);
+  spec.voxels.length = 0;
+  spec.voxels.push(...keep);
+  spec.targetPos = [spec.targetPos[0], spec.targetPos[1] + dy, spec.targetPos[2] + dz];
+  const z = spec.targetPos[2];
+  spec.voxels.push(block(0, desired * 0.5 + 0.3, z, kids ? 16 : 12, desired + 0.6, kids ? 12 : 9, VoxelMat.CRYSTAL_CYAN, "globe-pedestal", VOXEL_FLAG_GLOW));
+  const half = (Math.max(...globe.map((v) => v.x + v.sx * 0.5)) - Math.min(...globe.map((v) => v.x - v.sx * 0.5))) * 0.5;
+  // Low side batteries make the planet reachable from a modest angle without covering it.
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 3; k++) {
+      const h = 7 - k * 1.5;
+      spec.voxels.push(block(side * (half + 1.6 + k * 3), h * 0.5, z + 2, 3, h, 3, k === 1 ? VoxelMat.GOLD : VoxelMat.CRYSTAL_MAGENTA, "globe-wing"));
+    }
+  }
+  if (spec.epicCamLook) spec.epicCamLook = [...spec.targetPos];
+}
+
+export function applyBombTargetScale(spec: VoxelSceneSpec, s: number, kids: boolean = isKidsMode()): VoxelSceneSpec {
+  if (spec.mode !== "bomb" || !(s > 0)) return spec;
+  const start = spec.bombContentStart ?? spec.voxels.findIndex((v) => (v.flags & VOXEL_FLAG_DESTRUCTIBLE) !== 0);
+  const contentStart = Math.max(0, start);
+  spec.targetScale = s;
+
+  // Downtown and the glacier are already wide; adults get a smaller enlargement there.
+  const adultCap = spec.stageId === "bomb-10-downtown" || spec.stageId === "bomb-11-glacier-citadel";
+  const effective = !kids && adultCap ? 1.12 : s;
+  spec.targetScale = effective;
+  if (Math.abs(effective - 1) > 1e-6) scaleClusters(spec, effective);
+
+  if (spec.mechanic === "tnt-globe-500") {
+    lowerGlobe(spec, kids, contentStart);
+  } else if (kids) {
+    const targets = spec.voxels.filter((v) => (v.flags & VOXEL_FLAG_DESTRUCTIBLE) !== 0);
+    if (spec.mechanic === "mobs-blast-500") {
+      // Bring the arena and its crowd nearer.
+      translate(spec, 0, 10, contentStart);
+    } else if (targets.length) {
+      const front = Math.max(...targets.map((v) => v.z + v.sz * 0.5));
+      // Never closer than 46 m to the tee; levels already nearer stay where they are.
+      const dz = front < -50 ? Math.min(14, -50 - front) : 0;
+      translate(spec, 0, dz, contentStart);
+    }
+  }
   return spec;
 }
 
+type AssistBall = { x: number; y: number; z: number; vx: number; vy: number; vz: number };
+type AssistState = { target: [number, number, number] | null; chosen: boolean };
+const assistStates = new WeakMap<AssistBall, AssistState>();
+
+/**
+ * Kids-only help for Bomb: after a short free flight, the ball curves gently toward the visible
+ * target nearest to its current line. Collisions still use the visible blocks only.
+ * Adults (including ProTee shots) never enter this path.
+ */
+export function assistKidsBombBall(spec: VoxelSceneSpec, ball: AssistBall, flightTime: number, dt: number): void {
+  if (spec.mode !== "bomb" || !getProfileForgiveness().isKids) return;
+  if (flightTime < 0.35) return;
+  let st = assistStates.get(ball);
+  if (!st) {
+    st = { target: null, chosen: false };
+    assistStates.set(ball, st);
+  }
+  if (!st.chosen) {
+    st.chosen = true;
+    const ballAngle = Math.atan2(ball.vx, -ball.vz);
+    if (spec.mechanic === "mobs-blast-500") {
+      // Land among the crowd, keeping the side the player aimed toward.
+      const side = Math.max(-1, Math.min(1, (ballAngle - Math.atan2(spec.targetPos[0], -spec.targetPos[2])) / 0.225));
+      st.target = [spec.targetPos[0] + side * 12, 0.2, spec.targetPos[2] + 4];
+    } else {
+      let best = Infinity;
+      for (const v of spec.voxels) {
+        if (!v.alive || !(v.flags & VOXEL_FLAG_DESTRUCTIBLE)) continue;
+        if (v.z >= ball.z - 2) continue;
+        const ang = Math.atan2(v.x - 0, -v.z);
+        const dist = Math.hypot(v.x - ball.x, v.z - ball.z);
+        // Prefer the nearest line to the player's aim and a reachable height.
+        const heightPenalty = Math.max(0, v.y - 14) * 0.7 + (v.y < 1.5 ? 2 : 0);
+        const score = Math.abs(ang - ballAngle) * 110 + dist * 0.16 + heightPenalty;
+        if (score < best) {
+          best = score;
+          st.target = [v.x, v.y, v.z];
+        }
+      }
+    }
+  }
+  if (!st.target) return;
+  const [tx, ty, tz] = st.target;
+  const dx = tx - ball.x, dy = ty - ball.y, dz = tz - ball.z;
+  const d = Math.hypot(dx, dy, dz);
+  if (d < 0.01) return;
+  const speed = Math.max(32, Math.min(60, Math.hypot(ball.vx, ball.vy, ball.vz)));
+  // Stronger correction as the ball gets closer, so the early flight still shows the player's aim.
+  const strength = 2.2 + Math.max(0, 1 - d / 45) * 7;
+  const k = 1 - Math.exp(-strength * dt);
+  ball.vx += ((dx / d) * speed - ball.vx) * k;
+  ball.vy += ((dy / d) * speed - ball.vy) * k;
+  ball.vz += ((dz / d) * speed - ball.vz) * k;
+}

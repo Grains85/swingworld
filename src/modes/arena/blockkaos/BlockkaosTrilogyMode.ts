@@ -31,7 +31,7 @@ import {
 import { encodeVoxelPacket } from "./voxelPacket";
 import { STORY_STAGES, buildStoryStage } from "./storyStages";
 import { BOMB_LEVELS, buildBombLevel } from "./bombLevels";
-import { applyBombTargetScale, bombTargetScale } from "./bombTargetScale";
+import { applyBombTargetScale, assistKidsBombBall, bombTargetScale } from "./bombTargetScale";
 import { RANGE_MODES, buildRangeMode } from "./rangeModes";
 
 type Phase = "ready" | "flight" | "charging" | "detonating" | "stageClear";
@@ -449,6 +449,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const drag = Math.exp(-0.14 * subDt);
       this.ballState.vx *= drag;
       this.ballState.vz *= drag;
+      if (this.spec.mode === "bomb" && isKidsMode() && !this.lastShotHitSomething) assistKidsBombBall(this.spec, this.ballState, this.flightTime, subDt);
       this.ballState.x += this.ballState.vx * subDt;
       this.ballState.y += this.ballState.vy * subDt;
       this.ballState.z += this.ballState.vz * subDt;
@@ -468,7 +469,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         // Signature Level 17: 500 Mobs Blast Arena — ball lands, stops, charges up & EXPLODES!
         if (this.spec.mechanic === "mobs-blast-500" && this.flightTime > 0.35) {
           const distArena = Math.hypot(this.ballState.x - this.spec.targetPos[0], this.ballState.z - this.spec.targetPos[2]);
-          if (distArena < 44) {
+          if (distArena < 44 * (this.spec.mechanic === "mobs-blast-500" && isKidsMode() ? 1.25 : 1)) {
             this.beginMobsCharge(this.ballState.x, 0.4, this.ballState.z);
             return;
           }
@@ -506,9 +507,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           this.triggerTntGlobeApocalypse(v.x, v.y, v.z);
           return;
         }
+        if (this.spec.mode === "bomb" && this.spec.mechanic === "mobs-blast-500" && v.tag?.startsWith("kids-")) {
+          this.beginMobsCharge(this.spec.targetPos[0], 0.4, this.spec.targetPos[2]);
+          return;
+        }
         if (this.spec.mechanic === "wrecking-ball") {
           // Wrecking-ball rips straight through layers keeping 94% momentum!
-          this.detonateAt(v.x, v.y, v.z, 4.2, 22, "wreck");
+          this.detonateAt(v.x, v.y, v.z, 4.2 * (this.spec.targetScale ?? 1), 22, "wreck");
           this.ballState.vx *= 0.94;
           this.ballState.vz *= 0.94;
           this.ballState.vy *= 0.95;
@@ -517,7 +522,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         // Standard impact or TNT hit
         const isTnt = (v.flags & VOXEL_FLAG_TNT) !== 0;
         const kidsBoost = isKidsMode() && this.missStreak >= 2 ? 1.55 : 1.0;
-        const radius = (isTnt ? 7.8 : this.spec.mechanic === "range-aerial" ? 4.4 : 4.8) * kidsBoost;
+        const radius = (isTnt ? 7.8 : this.spec.mechanic === "range-aerial" ? 4.4 : 4.8) * kidsBoost * (this.spec.targetScale ?? 1);
         this.detonateAt(v.x, v.y, v.z, radius, isTnt ? 28 : 16, isTnt ? "tnt" : this.spec.mechanic === "range-aerial" ? "shatter" : "bomb");
         if (this.spec.mechanic === "range-aerial") {
           this.combo++;
@@ -538,7 +543,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const bx = this.ballState.x;
     const by = this.ballState.y;
     const bz = this.ballState.z;
-    const hitR = this.spec.mechanic === "range-zombie" ? 2.4 : 2.0;
+    const hitR = (this.spec.mechanic === "range-zombie" ? 2.4 : 2.0) * (this.spec.mode === "bomb" ? this.spec.targetScale ?? 1 : 1);
 
     for (const m of this.spec.mobs) {
       if (!m.alive || m.blasted) continue;
@@ -714,7 +719,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           this.hideWebVoxel(item.voxelIdx, v.mat);
           // Every few TNT blocks emit a full explosion burst so 500 TNT stays buttery 60 FPS!
           if (burstsThisFrame % 2 === 0) {
-            this.detonateAt(v.x, v.y, v.z, 6.2, 26, "tnt");
+            this.detonateAt(v.x, v.y, v.z, 6.2 * (this.spec.targetScale ?? 1), 26, "tnt");
           } else {
             this.score += 45;
           }
