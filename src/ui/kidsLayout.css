@@ -1544,165 +1544,165 @@ body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.ga
 }
 
 /* R17: the same picture HUD for Robotfältet and Crystal Front. */
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-slot.on {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-slot.on {
   background: #FFD438; box-shadow: inset 0 0 0 .35vh #fff, 0 0 .8vh rgba(255,212,56,.65);
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-slot.earned {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-slot.earned {
   position: relative; z-index: 5; animation: kphG16Earned 1.9s ease-out forwards;
 }
-body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) .topbar > button[data-back] {
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) .topbar > button[data-back] {
   box-sizing: border-box !important; height: 6vh !important; min-width: 16vh !important;
   padding: 0 2.3vh !important; border-width: .45vh !important; font-size: 2.8vh !important;
   top: 3.2vh !important; box-shadow: 0 .5vh 0 var(--kids-blue-deep), var(--kids-shadow) !important;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal {
   box-sizing: border-box; height: 7.5vh; min-width: 0; top: 2.4vh; padding: 0 2.8vh 0 1.4vh;
   gap: 1.5vh; border-width: .55vh; box-shadow: 0 .55vh 0 var(--kids-sun-deep), var(--kids-shadow);
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal-ico {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal-ico {
   width: 15.2vh; height: 5.8vh; flex: 0 0 15.2vh; align-items: center; justify-content: center; gap: .35vh;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal-txt { font-size: 3vh; line-height: 1; padding: 0; }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-bd {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal-txt { font-size: 3vh; line-height: 1; padding: 0; }
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-bd {
   box-sizing: border-box; left: calc(36px + 17.3vh); top: 3.2vh; width: 6vh; height: 6vh; border-width: .35vh;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-connection { left: calc(36px + 17.3vh); }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-connection { left: calc(36px + 17.3vh); }
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal {
   top: 3.5vh; height: 7vh; width: auto; min-width: 0; max-width: none;
   padding: 0; gap: 0; border: 0; background: none; box-shadow: none; border-radius: 0;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal-ico {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal-ico {
   width: 27vh; height: 7vh; flex: 0 0 27vh; gap: 3vh; justify-content: center;
   filter: drop-shadow(0 .3vh .35vh rgba(16,33,29,.35));
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-pic-part {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-pic-part {
   width: 7vh; height: 7vh; flex: 0 0 7vh;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-pic-arrow {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-pic-arrow {
   display: inline-flex; width: 7vh; height: 7vh; flex: 0 0 7vh;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal-txt { display: none; }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-prog {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal-txt { display: none; }
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-prog {
   top: 4.25vh; right: 3vh; height: 5.5vh; min-width: 0; padding: 0; gap: 1.2vh;
   background: none; border: 0; border-radius: 0; box-shadow: none;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-prog .kph-slot {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-prog .kph-slot {
   display: inline-flex; width: 5.5vh; height: 5.5vh; min-width: 0; min-height: 0;
   flex: 0 0 5.5vh; background: none; box-shadow: none; border-radius: 0;
   filter: drop-shadow(0 .25vh .3vh rgba(16,33,29,.3));
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-prog .kph-slot.on {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-prog .kph-slot.on {
   filter: drop-shadow(0 0 .5vh rgba(255,230,120,.65));
 }
-body.kph-celebrating[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) .topbar > button[data-back] {
+body.kph-celebrating[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) .topbar > button[data-back] {
   opacity: .65 !important; transition: opacity .15s;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-prog .kph-slot.on,
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-prog .kph-slot.earned {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-prog .kph-slot.on,
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-prog .kph-slot.earned {
   background: none; box-shadow: none; animation: none;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-burst-ico {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-ico {
   left: -19.5vh; top: -19.5vh; width: 39vh; height: 39vh; z-index: 2;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-star3d {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-star3d {
   filter: drop-shadow(0 .5vh .6vh rgba(80,55,10,.22));
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-star3d > svg { position: relative; }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-confetti.garden { z-index: 1; }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-burst-word {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-star3d > svg { position: relative; }
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-confetti.garden { z-index: 1; }
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-word {
   left: 0; top: 36vh; font-size: 4.6vh; line-height: 4.8vh; white-space: nowrap;
   -webkit-text-stroke: .7vh #202044;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal.kph-goal {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal.kph-goal {
   top: 2.8vh; height: 8.4vh;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal .kph-goal-ico {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal .kph-goal-ico {
   width: 31.2vh; height: 8.4vh; flex: 0 0 31.2vh; gap: 3vh;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal .kph-pic-part,
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal .kph-pic-arrow {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal .kph-pic-part,
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal .kph-pic-arrow {
   width: 8.4vh; height: 8.4vh; flex: 0 0 8.4vh;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-prog.kph-prog {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-prog.kph-prog {
   top: 3.6vh; right: 2.5vh; height: 6vh; gap: 1.2vh;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-prog .kph-slot.kph-slot {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-prog .kph-slot.kph-slot {
   width: 6vh; height: 6vh; flex: 0 0 6vh; opacity: 1;
   filter: drop-shadow(0 .3vh .35vh rgba(10,30,25,.65));
 }
-body.kph-celebrating[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-goal,
-body.kph-celebrating[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-prog {
+body.kph-celebrating[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal,
+body.kph-celebrating[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-prog {
   visibility: hidden; opacity: 0; pointer-events: none;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden #kph-none,
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-reward-stars {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden #kph-none,
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-stars {
   left: calc(50% + 12vw); top: calc(50% + 24vh); gap: 2.4vh; align-items: flex-start;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-reward-star {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-star {
   width: 12vh; height: 12vh; margin-top: 1.5vh;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-reward-star.b {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-star.b {
   width: 15vh; height: 15vh; margin-top: 0;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
   left: 12vw; top: 47vh; font-size: 4.6vh; line-height: 4.8vh;
 }
 
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-reward-stars.kph-reward-stars {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-stars.kph-reward-stars {
   left: calc(50% + 20vw);
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
   left: 20vw;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-star-glow {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-star-glow {
   opacity: .35;
 }
 
 /* R17b: shared reward composition for all three kids games. */
-body[data-profile="kids"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-burst-ico.kph-burst-ico {
+body[data-profile="kids"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-ico.kph-burst-ico {
   left: -18vh; top: -18vh; width: 36vh; height: 36vh;
 }
-body[data-profile="kids"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-reward-stars.kph-reward-stars {
+body[data-profile="kids"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-stars.kph-reward-stars {
   left: 50%; top: calc(50% + 25.5vh); width: 45vh; justify-content: center; align-items: center;
 }
-body[data-profile="kids"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-reward-star { margin-top: 0; }
-body[data-profile="kids"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
+body[data-profile="kids"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-star { margin-top: 0; }
+body[data-profile="kids"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
   left: 0; top: 47vh; font-size: 6vh; line-height: 6vh;
 }
-body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-ring {
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-ring {
   display: none !important; animation: none;
 }
 
 /* R18: one navy capsule for the picture instructions and progress. */
 #kph .kph-capsule { display: contents; }
-body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-capsule.kph-capsule {
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-capsule.kph-capsule {
   position: fixed; top: 1.8vh; left: 54%; transform: translateX(-50%);
   display: inline-flex; align-items: center; justify-content: center; gap: 2.2vh;
   box-sizing: border-box; height: 8.6vh; padding: 0 3vh;
   background: rgba(25,57,88,.84); border: .25vh solid rgba(255,255,255,.65);
   border-radius: 999px; box-shadow: 0 .4vh .8vh rgba(10,24,45,.28);
 }
-body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-capsule > .kph-goal.kph-goal {
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-capsule > .kph-goal.kph-goal {
   position: relative; inset: auto; top: auto; left: auto; right: auto; bottom: auto;
   transform: none; width: auto; height: 6.6vh; min-width: 0; max-width: none;
   margin: 0; padding: 0; border: 0; background: none; box-shadow: none;
   animation: none;
 }
-body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-capsule > .kph-goal .kph-goal-ico {
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-capsule > .kph-goal .kph-goal-ico {
   width: 23.2vh; height: 6.6vh; flex: 0 0 23.2vh; gap: 1.7vh; filter: none;
 }
-body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-capsule > .kph-goal .kph-pic-part,
-body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-capsule > .kph-goal .kph-pic-arrow {
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-capsule > .kph-goal .kph-pic-part,
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-capsule > .kph-goal .kph-pic-arrow {
   width: 6.6vh; height: 6.6vh; flex: 0 0 6.6vh;
 }
-body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-capsule > .kph-prog.kph-prog {
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-capsule > .kph-prog.kph-prog {
   position: relative; inset: auto; top: auto; left: auto; right: auto; bottom: auto;
   transform: none; width: auto; height: 6vh; min-width: 0; max-width: none;
   margin: 0; padding: 0 0 0 2.2vh; gap: 1.1vh;
   border: 0; border-left: .2vh solid rgba(255,255,255,.4); border-radius: 0;
   background: none; box-shadow: none; animation: none;
 }
-body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-capsule .kph-prog .kph-slot.kph-slot {
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-capsule .kph-prog .kph-slot.kph-slot {
   width: 6vh; height: 6vh; min-width: 0; min-height: 0; flex: 0 0 6vh; opacity: 1;
 }
 body.kph-celebrating[data-profile="kids"][data-mode-kind="minigame"] #kph .kph-capsule.kph-capsule {
@@ -1710,11 +1710,11 @@ body.kph-celebrating[data-profile="kids"][data-mode-kind="minigame"] #kph .kph-c
 }
 
 /* R18: smaller supporting reward stars and a clearer result word. */
-body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-reward-star { width: 9vh; height: 9vh; margin-top: 0; }
-body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-reward-star.b { width: 11.25vh; height: 11.25vh; }
-body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-reward-stars.kph-reward-stars { width: 34vh; }
-body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-star { width: 9vh; height: 9vh; margin-top: 0; }
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-star.b { width: 11.25vh; height: 11.25vh; }
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-stars.kph-reward-stars { width: 34vh; }
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
   left: 0; top: 46vh; font-size: 7vh; line-height: 7vh; white-space: nowrap;
 }
 @keyframes kphR18Confetti { 0%, 100% { opacity: 0; } 10%, 86% { opacity: 1; } }
-body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-confetti.garden { animation: kphR18Confetti 1.9s ease-out forwards; }
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-confetti.garden { animation: kphR18Confetti 1.9s ease-out forwards; }

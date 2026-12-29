@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { KIDS_RESULT_EVENT, type KidsResultDetail } from "../../ui/kidsResult";
 import type { AaaPostConfig } from "../../core/postPipeline";
 
-export type ToyTheme = "robot" | "crystal";
+export type ToyTheme = "robot" | "crystal" | "bullseye";
 export type ToyState = {
   ready: boolean;
   /** 0..1 while the ball is in flight, otherwise null */
@@ -805,6 +805,33 @@ export class KidsToyStage {
     this.ballShadow.scale.set(bu * .048, 1, bu * .024);
   }
 
+
+  private buildBullseyeHero(): void {
+    // Replace the robot with one big upright target facing the camera.
+    this.world.remove(this.hero);
+    this.hero = this.group(this.world);
+    this.hero.name = "kids-toy-hero";
+    const g = this.hero;
+    const wood = 0xc9843a, woodDark = 0x8a5424;
+    for (const s of [-1, 1]) {
+      const leg = this.mesh(g, "box", wood, s * .72, 1.15, -.18, .22, 2.3, .22);
+      leg.rotation.z = s * .18;
+      this.mesh(g, "box", woodDark, s * .95, .12, .05, .7, .22, .55);
+    }
+    this.mesh(g, "box", wood, 0, 1.55, -.22, 2.15, .22, .28);
+    const b = this.bullseye(g, 1.55);
+    b.position.set(0, 2.35, .12);
+    b.name = "kids-toy-bullseye";
+    b.userData.radius = 1.55;
+    // friendly face above the rings, clear of the target
+    this.mesh(g, "sphere", 0xffe7a3, 0, 4.15, .05, .42, .38, .28);
+    for (const s of [-1, 1]) {
+      this.mesh(g, "sphere", 0x243454, s * .14, 4.22, .30, .055, .07, .03, "flat");
+      this.mesh(g, "sphere", 0xff9b91, s * .24, 4.08, .28, .07, .04, .02, "flat");
+    }
+    this.tube(g, [new THREE.Vector3(-.12, 4.04, .31), new THREE.Vector3(0, 3.96, .32), new THREE.Vector3(.12, 4.04, .31)], .025, 0x243454);
+  }
+
   private frameHero(): void {
     // Keep the feet on the ground while placing a 19 % H bullseye at the requested centre.
     const b = this.hero.getObjectByName("kids-toy-bullseye")!;
@@ -820,8 +847,8 @@ export class KidsToyStage {
       const centre = projected(b.localToWorld(new THREE.Vector3()));
       const top = projected(b.localToWorld(new THREE.Vector3(0, radius, 0)));
       const bottom = projected(b.localToWorld(new THREE.Vector3(0, -radius, 0)));
-      scale *= .19 / (bottom - top);
-      feetY += .55 - centre;
+      scale *= (this.theme === "bullseye" ? .34 : .19) / (bottom - top);
+      feetY += (this.theme === "bullseye" ? .52 : .55) - centre;
     }
     this.hero.position.copy(this.ground(.5, feetY));
     this.hero.scale.setScalar(scale);
@@ -1045,7 +1072,8 @@ export class KidsToyStage {
     this.makeBackdrop();
     this.makeGround();
     this.chevrons = [];
-    if (this.theme === "robot") this.buildRobotWorld(); else this.makeCrystalWorld();
+    if (this.theme === "crystal") this.makeCrystalWorld(); else this.buildRobotWorld();
+    if (this.theme === "bullseye") this.buildBullseyeHero();
     this.makeCommon();
     this.styleScenery();
     this.overlay(this.cheer, 25);
@@ -1136,8 +1164,8 @@ export class KidsToyStage {
   contains(e: PointerEvent): boolean {
     const x = e.clientX - window.innerWidth / 2;
     const y = e.clientY / window.innerHeight;
-    const width = window.innerHeight * (this.theme === "robot" ? .23 : .18);
-    return Math.abs(x) <= width && y >= .20 && y <= .70;
+    const width = window.innerHeight * (this.theme === "crystal" ? .18 : this.theme === "bullseye" ? .28 : .23);
+    return Math.abs(x) <= width && y >= (this.theme === "bullseye" ? .16 : .20) && y <= (this.theme === "bullseye" ? .78 : .70);
   }
 
   reset(): void {
@@ -1162,7 +1190,7 @@ export class KidsToyStage {
       this.cheer.position.set(0, 0, 0);
       // center the cheering model around the same right-hand composition as the Garden
       const h = .30, depth = 12;
-      this.facing(this.cheer, .76, .45 + h / 2 - hop, depth, h, this.theme === "robot" ? 3.25 : 4);
+      this.facing(this.cheer, .76, .45 + h / 2 - hop, depth, h, this.theme === "crystal" ? 4 : 3.25);
       this.cheer.rotateZ(Math.sin(age * 5) * .05);
     }
     const ready = state.ready && !celebrating;

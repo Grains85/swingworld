@@ -39,7 +39,8 @@ import { ShotTracer3D } from "../fantasy/course/shotTracer";
 import { BULLSEYE_THEME, buildBullseyeRange, bullseyeGround, bullseyeWater, type BullseyeRange } from "./bullseyeRange";
 import { BULLSEYE_BALLS, bullseyeBall, bullseyeScale, newBullseyePlayer, type BullseyePlayer } from "./targetGames";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
-import { kidsTarget } from "../../ui/kidsResult";
+import { kidsTarget, kidsTargetScreen, kidsClearTarget } from "../../ui/kidsResult";
+import { KidsToyStage } from "../shared/kidsToyStage";
 
 type Phase = "ready" | "flight" | "show";
 
@@ -90,6 +91,7 @@ function ballOn(x: number, z: number): number {
 
 export class TargetGameMode implements GameMode, HqSource {
   readonly id = "bullseye";
+  kidsStage: KidsToyStage | null = null;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(FOV_WIDE, 1, 0.25, 780);
 
@@ -272,6 +274,12 @@ export class TargetGameMode implements GameMode, HqSource {
   /** Shift + click: the ball is played to the spot under the mouse. */
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
+    if (isKidsMode() && this.kidsStage) {
+      const target = this.players[this.shooter]?.targetM ?? 60;
+      if (this.kidsStage.contains(event)) return { x: 0, y: ballOn(0, -target), z: -target };
+      const dx = (event.clientX / Math.max(1, window.innerWidth) - .5) * 2;
+      return { x: dx * 28, y: ballOn(dx * 28, -target), z: -target };
+    }
     return groundUnderPointer(event, this.camera, { x: 0, z: 0 }, { ground: ballOn, reach: 280 });
   }
 
@@ -446,7 +454,7 @@ export class TargetGameMode implements GameMode, HqSource {
       this.fx.spawnShockwave(at, 0xffffff, 2.2);
       this.ctx.setHint(L(`Utanför tavlan, ${res.missM.toFixed(1)} m från mitten.`, `Off the target, ${res.missM.toFixed(1)} m from the middle.`) + (res.roundOver ? L(" Ny tavla nästa gång!", " A new target next time!") : ""));
     }
-    if (res.kind !== "set") kidsResult(res.points > 0 ? (res.ring === 0 ? "super" : "hit") : "miss", kidsScreenOf(at, this.camera), res.ring === 0 && res.points > 0 ? "MITT I PRICK!" : undefined);
+    if (res.kind !== "set") kidsResult(res.points > 0 ? "hit" : "miss", kidsScreenOf(at, this.camera), undefined);
     this.stats(Math.hypot(forwardM, sideM));
     this.phase = "show";
     this.showT = SHOW_S;
@@ -551,6 +559,8 @@ export class TargetGameMode implements GameMode, HqSource {
    * Whatever is drawn for the first time in the middle of play stops the picture while it is compiled.
    */
   warmUp(): boolean {
+    // Kids draw the toy stage, so the realistic range tour must not hold the loading page.
+    if (isKidsMode()) return false;
     if (!this.realistic || this.toured) return false;
     this.tour ??= { frame: 0, grownAt: 0 };
     this.touring = true;
@@ -594,6 +604,24 @@ export class TargetGameMode implements GameMode, HqSource {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    if (isKidsMode()) {
+      if (!this.kidsStage) this.kidsStage = new KidsToyStage("bullseye");
+      let flight: number | null = null;
+      let miss = 0;
+      if (this.phase === "flight" && this.state) {
+        const target = this.players[this.shooter]?.targetM ?? 60;
+        flight = THREE.MathUtils.clamp(this.flightT / 1.6, 0, 1);
+        miss = THREE.MathUtils.clamp(this.state.pos.x / 30, -.4, .4);
+        void target;
+      }
+      const ready = this.phase === "ready";
+      this.kidsStage.render(renderer, this.camera.aspect, { ready, flight, miss, hero: true });
+      if (ready) {
+        const aim = this.kidsStage.target();
+        kidsTargetScreen(aim, aim.r * 2.2);
+      } else kidsClearTarget();
+      return;
+    }
     const off = this.shake.offset;
     this.camera.position.add(off);
     // the drawn ball: a real one, or the least the camera can show, with its foot where the ball stands
@@ -624,6 +652,8 @@ export class TargetGameMode implements GameMode, HqSource {
   }
 
   dispose(): void {
+    this.kidsStage?.dispose();
+    this.kidsStage = null;
     if (this.sign) realisticOverlays.delete(this.sign);
     this.realistic?.dispose();
     this.fx.dispose();

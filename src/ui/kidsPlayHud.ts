@@ -62,7 +62,7 @@ type ModeSpec = { icon: IconName; goal: string; progress: IconName; slots: numbe
 
 /** Picture-only Garden instructions and progress. */
 function pictureHud(mode: string): boolean {
-  return mode === "garden-adventure" || mode === "robotfaltet" || mode === "crystal-front";
+  return mode === "garden-adventure" || mode === "robotfaltet" || mode === "crystal-front" || mode === "bullseye";
 }
 function toyFace(mode: string, on: boolean, target: boolean): string {
   const art = toyFaceArt(mode, target);
