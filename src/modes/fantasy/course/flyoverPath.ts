@@ -157,6 +157,8 @@ function highGround(g: FlyGround, x: number, z: number, r: number): number {
 
 /** Clearance above the highest nearby ground while cruising: over trees and course furniture. */
 export const CRUISE_CLEARANCE_M = 30;
+/** Seconds the camera rises where it stands at the start, and descends onto it at the end. */
+export const LIFT_S = 3.0;
 /** Clearance kept over the top of a planned tree or landmark the camera passes. */
 const OBSTACLE_CLEARANCE_M = 6;
 /** An obstacle this much taller than the cruise clearance is routed around instead of climbed over. */
@@ -337,7 +339,7 @@ function heightCurve(need: number[], y0: number, y1: number, climbEnd0: number, 
     }
     return true;
   };
-  while (climbEnd > Math.max(4, Math.round(0.7 / H)) && !climbOk(climbEnd)) climbEnd--;
+  while (climbEnd > Math.max(4, Math.min(climbEnd0, Math.round(LIFT_S / H))) && !climbOk(climbEnd)) climbEnd--;
   let descStart = Math.min(n - 1 - minClimb, Math.max(descStart0, mid));
   const descOk = (ds: number) => {
     for (let i = Math.min(n - 2, Math.max(clearTo, n - 1 - Math.round(0.2 / H))); i >= mid; i--) {
@@ -364,23 +366,6 @@ function heightCurve(need: number[], y0: number, y1: number, climbEnd0: number, 
   return out;
 }
 // ---------- view ----------
-
-/** Narrow picture the flag must stay inside (16:10 is narrower than 16:9). */
-const SAFE_ASPECT = 16 / 10;
-const PIN_TOP = 0.5, PIN_BOTTOM = -0.82, PIN_SIDE = 0.8;
-
-function pinNdc(pos: V3, f: V3, pin: V3, fov: number): { nx: number; ny: number; z: number } {
-  let r = vcross(f, [0, 1, 0]);
-  if (vlen(r) < 1e-6) r = [1, 0, 0];
-  r = vnorm(r);
-  const up = vcross(r, f);
-  const v = vsub(pin, pos);
-  const z = vdot(v, f);
-  if (z <= 0.5) return { nx: 9, ny: 9, z };
-  const tv = Math.tan((fov * Math.PI) / 360);
-  return { nx: vdot(v, r) / (z * tv * SAFE_ASPECT), ny: vdot(v, up) / (z * tv), z };
-}
-
 
 /** Direction from pos that looks at the flag with the flag a little above the middle of the picture. */
 function lookAtPin(pos: V3, pin: V3): V3 {
@@ -426,10 +411,11 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
   const cum = polyLength(route);
   const routeLen = cum[cum.length - 1];
 
-  const introS = 3.2;
-  const cruiseS = Math.min(12, Math.max(6, routeLen / 34));
+  // the lift: the camera rises where it stands for LIFT_S, then sets off along the hole
+  const introS = LIFT_S;
+  const cruiseS = Math.max(6, routeLen / 24);
   const holdS = 1.6;
-  const outroS = Math.min(8, Math.max(4.2, routeLen / 55));
+  const outroS = LIFT_S + Math.max(4, routeLen / 24);
   const total = introS + cruiseS + holdS + outroS;
   const n = Math.round(total / H) + 1;
 
@@ -446,14 +432,14 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
   for (let i = 0; i < n; i++) {
     const t = Math.min(total, i * H);
     if (t <= tOut) {
-      const d = smoother(t / tOut) * outLen;
+      const d = t <= introS ? 0 : smoother((t - introS) / (tOut - introS)) * outLen;
       if (d <= inLen && inLen > 1e-6) xs.push({ x: lerp(S0.x, A.x, d / inLen), z: lerp(S0.z, A.z, d / inLen) });
       else xs.push(polyAt(route, cum, d - inLen));
     } else if (t <= tRet) {
       xs.push({ ...B });
     } else {
       // return: retrace to the route start, then to the starting view, one ease from rest to rest
-      const d = smoother((t - tRet) / outroS) * outLen;
+      const d = smoother(Math.min(1, (t - tRet) / (outroS - LIFT_S))) * outLen;
       if (d <= routeLen) xs.push(polyAt(route, cum, routeLen - d));
       else if (inLen > 1e-6) xs.push({ x: lerp(A.x, S0.x, (d - routeLen) / inLen), z: lerp(A.z, S0.z, (d - routeLen) / inLen) });
       else xs.push({ ...S0 });
@@ -464,17 +450,8 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
 
   const need = xs.map((p) => needAt(g, obstacles, p.x, p.z));
   // climb ends when the outbound reaches the route start (or after the intro, whichever is later)
-  let climbEnd = Math.round(1.3 / H);
-  for (let i = 0; i < n; i++) {
-    const t = i * H;
-    if (t > tOut) break;
-    if (Math.hypot(xs[i].x - A.x, xs[i].z - A.z) < 1.0) { climbEnd = Math.max(climbEnd, i); break; }
-  }
-  let descStart = n - 1 - Math.round(2.2 / H);
-  for (let i = n - 1; i >= 0; i--) {
-    if (i * H < tRet) break;
-    if (Math.hypot(xs[i].x - A.x, xs[i].z - A.z) < 1.0) { descStart = Math.min(descStart, i); break; }
-  }
+  let climbEnd = Math.round(LIFT_S / H);
+  let descStart = n - 1 - Math.round(LIFT_S / H);
   const ys = heightCurve(need, start.py, start.py, climbEnd, descStart, clearIdx(xs, S0, 14), n - 1 - clearIdx([...xs].reverse(), S0, 14));
   const pos: V3[] = xs.map((p, i) => [p.x, ys[i], p.z]);
   pos[0] = [start.px, start.py, start.pz];
