@@ -547,77 +547,103 @@ const HF_BOSS = 1 << 5;
  * crown voxels tagged crownTag so existing quest rules keep working.
  */
 export function appendSlimeKingVoxels(b: HeroVoxelSink, bx: number, baseY: number, bz: number, crownTag: string): void {
-  const S = 0.8;
-  // tier profile: [yBottom, height, halfWidth, halfDepth]
-  const tiers: Array<[number, number, number, number]> = [
-    [0.0, 3.0, 9.2, 7.2],
-    [3.0, 3.4, 8.6, 6.8],
-    [6.4, 3.4, 7.8, 6.2],
-    [9.8, 3.0, 6.6, 5.4],
-    [12.8, 2.4, 5.0, 4.2],
-  ];
+  const S = 0.5;
+  // Rounded dome profile: radius shrinks smoothly toward the top (superellipse in height).
   const bodyTop = 15.2;
-  for (const [y0, hh, hw, hd] of tiers) {
-    const ny = Math.max(1, Math.round(hh / S));
+  const R0 = 9.4;
+  const D0 = 7.4;
+  const radiusAt = (fy: number): number => {
+    const t = Math.max(0, Math.min(1, fy / bodyTop));
+    return Math.pow(Math.max(0, 1 - Math.pow(t, 2.6)), 0.5) * 0.92 + 0.08;
+  };
+  const ny = Math.round(bodyTop / S);
+  for (let iy = 0; iy < ny; iy++) {
+    const fy = (iy + 0.5) * S;
+    const k = radiusAt(fy);
+    const hw = R0 * k;
+    const hd = D0 * k;
     const nx = Math.ceil(hw / S);
     const nz = Math.ceil(hd / S);
-    for (let iy = 0; iy < ny; iy++) {
-      const y = baseY + y0 + (iy + 0.5) * (hh / ny);
-      for (let ix = -nx; ix <= nx; ix++) {
-        for (let iz = -nz; iz <= nz; iz++) {
-          const x = ix * S;
-          const z = iz * S;
-          // rounded corners: ellipse test with a small corner trim
-          const e = (x / hw) ** 2 + (z / hd) ** 2;
-          if (e > 1.0) continue;
-          const shell = e > 0.62 || iy === 0 || (y0 + hh >= bodyTop - 0.01 && iy === ny - 1);
-          if (!shell) continue;
-          const front = z > hd - S * 1.1;
-          let mat: number = HM.GRASS_BRIGHT;
-          let flags = HF_DESTR | HF_BOSS;
-          if (front) {
-            const fy = y - baseY;
-            const ax = Math.abs(x);
-            // eyes: big white blocks with dark pupils, around fy 8.5..11.5
-            if (fy > 7.6 && fy < 12.0 && ax > 1.3 && ax < 5.0) {
-              mat = HM.SNOW;
-              if (fy > 8.2 && fy < 11.2 && ax > 2.2 && ax < 4.4) mat = HM.OBSIDIAN;
-            } else if (fy > 11.8 && fy < 12.8 && ax > 1.6 && ax < 4.8) {
-              mat = HM.OBSIDIAN; // brows
-            } else if (fy > 4.2 && fy < 5.8 && ax < 3.4) {
-              mat = HM.OBSIDIAN; // grin
-            } else if (fy > 5.6 && fy < 6.6 && ax >= 3.2 && ax < 4.4) {
-              mat = HM.OBSIDIAN; // grin corners
-            }
+    for (let ix = -nx; ix <= nx; ix++) {
+      for (let iz = -nz; iz <= nz; iz++) {
+        const x = ix * S;
+        const z = iz * S;
+        const e = (x / hw) ** 2 + (z / hd) ** 2;
+        if (e > 1.0) continue;
+        // shell ~1.2 m thick keeps the voxel budget sane while the silhouette is fine
+        const inner = ((x) => x)(e);
+        const shellT = 1.2;
+        const ei = (Math.abs(x) / Math.max(0.01, hw - shellT)) ** 2 + (Math.abs(z) / Math.max(0.01, hd - shellT)) ** 2;
+        const shell = ei > 1.0 || iy === 0 || iy >= ny - 2;
+        if (!shell) continue;
+        void inner;
+        const front = z > hd - S * 1.2;
+        let mat: number = HM.GRASS_BRIGHT;
+        if (front) {
+          const ax = Math.abs(x);
+          if (fy > 7.4 && fy < 12.2 && ax > 1.2 && ax < 5.1) {
+            mat = HM.SNOW;
+            if (fy > 8.0 && fy < 11.4 && ax > 2.1 && ax < 4.5) mat = HM.OBSIDIAN;
+          } else if (fy > 12.2 && fy < 13.1 && ax > 1.5 && ax < 4.9) {
+            mat = HM.OBSIDIAN;
+          } else if (fy > 4.0 && fy < 5.6 && ax < 3.6) {
+            mat = HM.OBSIDIAN;
+          } else if (fy > 5.4 && fy < 6.5 && ax >= 3.4 && ax < 4.6) {
+            mat = HM.OBSIDIAN;
           }
-          b.add(bx + x, y, bz + z + (front && mat !== HM.GRASS_BRIGHT && mat !== HM.LEAVES ? 0.12 : 0), S * 0.98, (hh / ny) * 0.98, S * 0.98, mat, flags, "p3-boss");
         }
+        const face = front && mat !== HM.GRASS_BRIGHT;
+        b.add(bx + x, baseY + fy, bz + z + (face ? S * 0.3 : 0), S * 0.99, S * 0.99, S * 0.99, mat, HF_DESTR | HF_BOSS, "p3-boss");
       }
     }
   }
-  // raised jelly arms
+  // rounded jelly arms
   for (const side of [-1, 1]) {
-    for (let s = 0; s < 4; s++) {
-      b.add(bx + side * (9.4 + s * 0.7), baseY + 7.4 + s * 1.0, bz + 1.4, 1.9, 1.9, 1.9, HM.GRASS_BRIGHT, HF_DESTR | HF_BOSS, "p3-boss");
+    for (let s = 0; s < 7; s++) {
+      const ax = 8.6 + s * 0.55;
+      const ay = 6.6 + s * 0.75;
+      const rr = 1.25 - s * 0.05;
+      for (let dx = -rr; dx <= rr; dx += S) for (let dy = -rr; dy <= rr; dy += S) for (let dz = -rr; dz <= rr; dz += S) {
+        if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+        b.add(bx + side * ax + dx, baseY + ay + dy, bz + 1.4 + dz, S * 0.99, S * 0.99, S * 0.99, HM.GRASS_BRIGHT, HF_DESTR | HF_BOSS, "p3-boss");
+      }
     }
   }
-  // heavy gold crown seated on the head: band + 5 prongs + gems
-  const cy0 = baseY + bodyTop;
-  for (let ix = -5; ix <= 5; ix++) {
-    for (let iz = -4; iz <= 4; iz++) {
-      const e = (ix / 5.2) ** 2 + (iz / 4.2) ** 2;
-      if (e > 1.0) continue;
-      b.add(bx + ix * 0.9, cy0 + 0.9, bz + iz * 0.9, 0.88, 1.8, 0.88, HM.GOLD, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+  // ONE connected gold crown: solid band seated into the head top + 5 prongs growing out of the band
+  const kTop = radiusAt(bodyTop - 1.2);
+  const cRx = R0 * kTop * 0.92;
+  const cRz = D0 * kTop * 0.92;
+  const cy0 = baseY + bodyTop - 1.4;
+  const C = 0.5;
+  const bandH = 2.0;
+  for (let y = 0; y < bandH; y += C) {
+    for (let x = -cRx - C; x <= cRx + C; x += C) {
+      for (let z = -cRz - C; z <= cRz + C; z += C) {
+        const e = (x / cRx) ** 2 + (z / cRz) ** 2;
+        if (e > 1.08 || e < 0.5) continue;
+        b.add(bx + x, cy0 + y + C * 0.5, bz + z, C * 0.99, C * 0.99, C * 0.99, HM.GOLD, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+      }
     }
   }
-  const prongs: Array<[number, number]> = [[-4.2, 2.4], [-2.1, 2.0], [0, 3.2], [2.1, 2.0], [4.2, 2.4]];
-  for (const [px, ph] of prongs) {
-    b.add(bx + px, cy0 + 1.8 + ph * 0.5, bz + 3.4, 1.0, ph, 0.9, HM.GOLD, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
-    b.add(bx + px, cy0 + 1.8 + ph * 0.5, bz - 3.4, 1.0, ph * 0.8, 0.9, HM.GOLD, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+  const prongAngles = [-1.25, -0.62, 0, 0.62, 1.25];
+  for (const ang of prongAngles) {
+    const px = Math.sin(ang) * cRx * 0.98;
+    const pz = Math.cos(ang) * cRz * 0.98;
+    const ph = ang === 0 ? 3.4 : Math.abs(ang) < 1 ? 2.4 : 2.9;
+    for (let y = bandH - C; y < bandH + ph; y += C) {
+      const taper = 0.75 - 0.45 * ((y - bandH) / ph);
+      const w = Math.max(C, taper);
+      for (let dx = -w; dx <= w; dx += C) for (let dz = -w; dz <= w; dz += C) {
+        if (Math.abs(dx) + Math.abs(dz) > w * 1.5) continue;
+        b.add(bx + px + dx, cy0 + y + C * 0.5, bz + pz + dz, C * 0.99, C * 0.99, C * 0.99, HM.GOLD, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+      }
+    }
   }
-  b.add(bx, cy0 + 1.0, bz + 4.0, 1.2, 1.2, 0.6, HM.CRYSTAL_CYAN, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
-  b.add(bx - 2.6, cy0 + 0.9, bz + 3.9, 0.9, 0.9, 0.6, HM.CRYSTAL_MAGENTA, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
-  b.add(bx + 2.6, cy0 + 0.9, bz + 3.9, 0.9, 0.9, 0.6, HM.CRYSTAL_MAGENTA, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+  // gems set into the front of the band (overlap the band so they stay connected)
+  const gemZ = cRz * 0.98;
+  b.add(bx, cy0 + 1.0, bz + gemZ, 1.1, 1.1, 0.7, HM.CRYSTAL_CYAN, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+  b.add(bx - 2.8, cy0 + 1.0, bz + gemZ * 0.9, 0.8, 0.8, 0.6, HM.CRYSTAL_MAGENTA, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+  b.add(bx + 2.8, cy0 + 1.0, bz + gemZ * 0.9, 0.8, 0.8, 0.6, HM.CRYSTAL_MAGENTA, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
 }
 
 /**
