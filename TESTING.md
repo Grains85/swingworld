@@ -34,6 +34,11 @@ runs passed. With Unreal rendering, Galopplopp and Pony passed five times (worst
 terrain tests run 2 missed the Driving Range latency limit (3122 ms) and mini-golf
 distance limit (0.48 m on hills). The next five loaded runs passed consecutively with Unreal on Autumn Ridge 1, without parallel terrain tests. Driving Range peaked at 506 ms in that batch.
 
+CI 52623735412 later hit 793 ms on Driving Range (700 ms limit). After
+skipping terrain queries safely above the highest possible green, nine local
+clicks matched before/after excluding times (358 to 323 ms worst). The separate
+34-point test also passed (33 within 0.3 m). Verify on hosted CI before closing.
+
 | Test | Message | Note |
 | --- | --- | --- |
 | courseTees | block-valley hole 6: a gate stands -5 m behind blue | real layout fault |
