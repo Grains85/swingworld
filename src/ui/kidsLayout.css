@@ -1505,3 +1505,40 @@ body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.ga
   left: 0; top: 36vh; font-size: 4.6vh; line-height: 4.8vh; white-space: nowrap;
   -webkit-text-stroke: .7vh #202044;
 }
+
+
+/* R16j: more legible HUD and a unified celebration beneath the star and the zombie. */
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal.kph-goal {
+  top: 2.8vh; height: 8.4vh;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal .kph-goal-ico {
+  width: 31.2vh; height: 8.4vh; flex: 0 0 31.2vh; gap: 3vh;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal .kph-pic-part,
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal .kph-pic-arrow {
+  width: 8.4vh; height: 8.4vh; flex: 0 0 8.4vh;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog.kph-prog {
+  top: 3.6vh; right: 2.5vh; height: 6vh; gap: 1.2vh;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog .kph-slot.kph-slot {
+  width: 6vh; height: 6vh; flex: 0 0 6vh; opacity: 1;
+  filter: drop-shadow(0 .3vh .35vh rgba(10,30,25,.65));
+}
+body.kph-celebrating[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal,
+body.kph-celebrating[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog {
+  visibility: hidden; opacity: 0; pointer-events: none;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden #kph-none,
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-reward-stars {
+  left: calc(50% + 12vw); top: calc(50% + 24vh); gap: 2.4vh; align-items: flex-start;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-reward-star {
+  width: 12vh; height: 12vh; margin-top: 1.5vh;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-reward-star.b {
+  width: 15vh; height: 15vh; margin-top: 0;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
+  left: 12vw; top: 47vh; font-size: 4.6vh; line-height: 4.8vh;
+}

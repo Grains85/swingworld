@@ -74,16 +74,18 @@ function gardenPicture(kind: "ball" | "arrow" | "zombie"): string {
   return open + gardenFace(true, true) + "</svg>";
 }
 function gardenFace(on: boolean, target = false): string {
-  const face = on ? "#79DC87" : "#399F79";
-  return '<path d="M17 45C17 18 32 8 50 8S83 18 83 45V72C83 88 70 94 50 94S17 88 17 72Z" fill="' + face + '" stroke="#FFFFFF" stroke-width="9" stroke-linejoin="round"/>' +
-    '<path d="M17 45C17 18 32 8 50 8S83 18 83 45V72C83 88 70 94 50 94S17 88 17 72Z" fill="none" stroke="#302052" stroke-width="3" stroke-linejoin="round"/>' +
+  const face = on ? "#B5FA72" : "#83F0A2";
+  return '<g transform="translate(7 7) scale(.86)">' +
+    '<path d="M17 45C17 18 32 8 50 8S83 18 83 45V72C83 88 70 94 50 94S17 88 17 72Z" fill="' + face + '" stroke="#FFFFFF" stroke-width="17" stroke-linejoin="round"/>' +
+    '<path d="M17 45C17 18 32 8 50 8S83 18 83 45V72C83 88 70 94 50 94S17 88 17 72Z" fill="none" stroke="#302052" stroke-width="2.5" stroke-linejoin="round"/>' +
     '<circle cx="36" cy="32" r="10" fill="#FFFFFF" stroke="#302052" stroke-width="3"/><circle cx="64" cy="32" r="10" fill="#FFFFFF" stroke="#302052" stroke-width="3"/>' +
     '<circle cx="37" cy="33" r="4.5" fill="#302052"/><circle cx="63" cy="33" r="4.5" fill="#302052"/>' +
     '<path d="M35 47Q50 59 65 47" fill="none" stroke="#302052" stroke-width="4" stroke-linecap="round"/>' +
     (target
       ? '<circle cx="50" cy="75" r="16" fill="#FFCB29" stroke="#302052" stroke-width="3"/><circle cx="50" cy="75" r="10" fill="#FFFDF2"/><circle cx="50" cy="75" r="5" fill="#F23B42"/>'
-      : (on ? '<path d="M50 60l4.6 9.2 10.2 1.5-7.4 7.2 1.8 10.1L50 83.2 40.8 88l1.8-10.1-7.4-7.2 10.2-1.5Z" fill="#FFD438" stroke="#FFFFFF" stroke-width="2.5" stroke-linejoin="round"/>'
-            : '<circle cx="29" cy="45" r="6" fill="#6CD4A0"/><circle cx="71" cy="45" r="6" fill="#6CD4A0"/>'));
+      : (on ? '<path d="M50 60l4.6 9.2 10.2 1.5-7.4 7.2 1.8 10.1L50 83.2 40.8 88l1.8-10.1-7.4-7.2 10.2-1.5Z" fill="#FFCB29" stroke="#302052" stroke-width="2.5" stroke-linejoin="round"/>'
+            : '<circle cx="29" cy="45" r="6" fill="#FFB3C7"/><circle cx="71" cy="45" r="6" fill="#FFB3C7"/>')) +
+    '</g>';
 }
 
 const SPECS: Record<string, ModeSpec> = {
@@ -252,7 +254,7 @@ class KidsPlayHud {
     const W = window.innerWidth, H = window.innerHeight;
     let sx = Math.max(80, Math.min(W - 80, ix ?? W * 0.5));
     let sy = Math.max(160, Math.min(H - 80, iy ?? H * 0.55));
-    if (this.mode === "garden-adventure" && good) { sx = W * 0.35; sy = H * 0.37; }
+    if (this.mode === "garden-adventure" && good) { sx = W * 0.375; sy = H * 0.34; }
     const burst = document.createElement("div");
     burst.className = "kph-burst" + (good ? "" : " near");
     burst.style.left = sx + "px";
@@ -272,20 +274,18 @@ class KidsPlayHud {
       const random = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
       const spots: [number, number][] = [];
       for (let tries = 0; tries < 5000 && spots.length < 40; tries++) {
-        const a = random() * Math.PI * 2;
-        const k = 1 + random() * .28;
-        const x = .46 + Math.cos(a) * .355 * k;
-        const y = .45 + Math.sin(a) * .355 * k;
-        if (x < .035 || x > .965 || y < .115 || y > .94) continue;
-        // keep confetti outside the stars, the zombie's face and the reward text
-        if (Math.hypot((x - .35) * W, (y - .37) * H) < H * .245) continue;
-        if (Math.abs(x - .585) * W < H * .20 && y > .10 && y < .66) continue;
-        if (Math.abs(x - .37) * W < H * .23 && y > .55 && y < .84) continue;
-        if (spots.some(([px, py]) => Math.hypot((px - x) * W, (py - y) * H) < H * .045)) continue;
+        const x = .035 + random() * .93, y = .035 + random() * .93;
+        // confetti stays in the outer quarter of the screen
+        if (x > .235 && x < .765 && y > .235 && y < .765) continue;
+        if (x < .22 && y < .15) continue;
+        if (Math.hypot((x - .375) * W, (y - .34) * H) < H * .245) continue;
+        if (Math.abs(x - .615) * W < H * .22 && y > .06 && y < .62) continue;
+        if (Math.abs(x - .495) * W < H * .27 && y > .54 && y < .86) continue;
+        if (spots.some(([px, py]) => Math.hypot((px - x) * W, (py - y) * H) < H * .065)) continue;
         spots.push([x, y]);
       }
       spots.forEach(([fx, fy], i) => {
-        const size = 1.5 + (i % 4) * 0.5;
+        const size = 2.6 + (i % 4) * 0.45;
         conf += '<b style="left:' + (fx * W - sx - size * H / 300).toFixed(2) + 'px;top:' + (fy * H - sy - size * H / 200).toFixed(2) +
           'px;width:' + (size * 0.66).toFixed(2) + 'vh;height:' + size.toFixed(2) + 'vh;background:' + cols[i % cols.length] +
           ';transform:rotate(' + ((i * 47) % 120 - 60) + 'deg)"></b>';
@@ -308,7 +308,9 @@ class KidsPlayHud {
         '<ellipse cx="35.5" cy="56" rx="3.6" ry="2.2" fill="#FF8290"/><ellipse cx="64.5" cy="56" rx="3.6" ry="2.2" fill="#FF8290"/>' +
         '<path d="M42 56 Q50 68 58 56 Z" fill="#202044" stroke="#202044" stroke-width="1.8" stroke-linejoin="round"/></svg>';
       const mini = (cls: string): string => '<span class="kph-reward-star ' + cls + '"><svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true" style="overflow:visible">' +
-        '<polygon points="' + p + '" fill="url(#kphR16iGold)" stroke="#FFF9DE" stroke-width="10" stroke-linejoin="round" paint-order="stroke"/></svg></span>';
+        '<polygon points="' + p + '" fill="#E8890E" stroke="#E8890E" stroke-width="12" stroke-linejoin="round" transform="translate(0,4)"/>' +
+        '<polygon points="' + p + '" fill="url(#kphR16iGold)" stroke="#FFF9DE" stroke-width="10" stroke-linejoin="round" paint-order="stroke"/>' +
+        '<path d="M45 24 L39 38 L25 40" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
       ico = '<div class="kph-confetti garden">' + conf + '</div><div class="kph-star3d"><div class="kph-star-glow"></div>' + star + '</div>' +
         '<div class="kph-reward-stars">' + mini("a") + mini("b") + mini("c") + '</div>';
       for (const old of Array.from(this.root.querySelectorAll(".kph-dim"))) old.remove();

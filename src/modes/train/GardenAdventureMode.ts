@@ -1491,7 +1491,7 @@ export class GardenAdventureMode implements GameMode {
         }
         s.group.position.copy(base).addScaledVector(f, (lo + hi) / 2);
         const localBottom = art ? -0.015 : 0;
-        const localTop = art ? 3.032 : height;
+        const localTop = art ? 3.582 : height;
         let sc = 1.4;
         for (let k = 0; k < 5; k++) {
           const feet = screen(s.group.position.clone().add(new THREE.Vector3(0, localBottom * sc, 0)));
@@ -1501,7 +1501,7 @@ export class GardenAdventureMode implements GameMode {
         s.group.scale.setScalar(sc);
         const bull = art?.group.getObjectByName("kids-chest-bullseye");
         if (bull) {
-          bull.position.set(0, 1.15, 0.66);
+          bull.position.set(0, 1.62, 0.66);
           s.group.updateMatrixWorld(true);
           // measure the projected diameter, including the small difference in depth
           let r = 0.74;
@@ -1676,7 +1676,7 @@ export class GardenAdventureMode implements GameMode {
 
     cam.updateMatrixWorld();
     const o = f.obj;
-    const height = o.userData.kidsFriendly ? 3.032 : ((o.userData.kidsHeight as number | undefined) ?? 2.8);
+    const height = o.userData.kidsFriendly ? 3.582 : ((o.userData.kidsHeight as number | undefined) ?? 2.8);
     const depth = 10;
     const worldH = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth * 0.45;
     const sc = worldH / height;
@@ -1687,13 +1687,13 @@ export class GardenAdventureMode implements GameMode {
     o.rotation.set(0, 0, 0);
     o.quaternion.copy(cam.quaternion);
     o.rotateZ(0.06);
-    const centre = point(0.585, 0.38 + bob, depth);
+    const centre = point(0.615, 0.34 + bob, depth);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(o.quaternion);
     const feet = centre.addScaledVector(up, -worldH * 0.5);
     o.position.copy(o.parent ? o.parent.worldToLocal(feet.clone()) : feet);
     const friendly = o.userData.kidsFriendly as KidsFriendlyZombie | undefined;
     const jumpBull = friendly?.group.getObjectByName("kids-chest-bullseye");
-    if (jumpBull) { jumpBull.position.set(0, 1.15, .66); jumpBull.scale.setScalar(.79); }
+    if (jumpBull) { jumpBull.position.set(0, 1.62, .66); jumpBull.scale.setScalar(.90); }
     const limbs = friendly ? { head: friendly.head, arms: friendly.arms, legs: friendly.legs } : o.userData.kidsLimbs as ZombieLimbs | undefined;
     if (limbs) {
       limbs.arms.forEach((arm, i) => {
@@ -1901,7 +1901,7 @@ export class GardenAdventureMode implements GameMode {
     this.kidsRim.target.position.copy(p).add(new THREE.Vector3(0, jump ? 1.5 : 4, 0));
     this.kidsRim.target.updateMatrixWorld();
     if (this.kidsShadow && lead && on) {
-      this.kidsShadow.position.copy(p).addScaledVector(right, -0.18).addScaledVector(fwd, -0.05);
+      this.kidsShadow.position.copy(p).addScaledVector(right, -0.32).addScaledVector(fwd, -0.16);
       this.kidsShadow.position.y = p.y + 0.025;
       this.kidsShadow.scale.set(1.45 * lead.group.scale.x / 1.4, 0.85 * lead.group.scale.x / 1.4, 1);
     }

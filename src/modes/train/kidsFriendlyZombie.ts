@@ -20,11 +20,11 @@ export function buildKidsFriendlyZombie(): KidsFriendlyZombie {
         "float charD = dot(charN, normalize(vec3(0.72, 0.62, 0.32)));",
         "outgoingLight = mix(diffuseColor.rgb * vec3(0.48, 0.55, 0.65), diffuseColor.rgb, smoothstep(-0.35, 0.45, charD));",
         "float charRim = pow(1.0 - abs(charN.z), 2.0) * smoothstep(0.0, 0.7, charN.x * 0.7 + charN.y * 0.7);",
-        "outgoingLight += diffuseColor.rgb * vec3(0.35, 0.27, 0.08) * charRim;",
+        "outgoingLight = mix(outgoingLight, vec3(1.0, 0.88, 0.40), charRim * 0.78);",
         "#include <opaque_fragment>"
       ].join("\n"));
     };
-    m.customProgramCacheKey = () => "kids-character-directional";
+    m.customProgramCacheKey = () => "kids-character-directional-r16j";
   };
   shadeCharacter(skin);
   const cloth = mat(0x7651c9, 0.7);
@@ -163,6 +163,26 @@ export function buildKidsFriendlyZombie(): KidsFriendlyZombie {
   head.add(smile);
   g.add(head);
 
+  // longer legs and outstretched arms keep the whole character readable around the big bullseye
+  const lift = 0.55;
+  for (const part of [body, collar, head, bull, ...arms]) part.position.y += lift;
+  body.scale.set(1.65, 1.08, .90);
+  for (let i = 0; i < legs.length; i++) {
+    const leg = legs[i];
+    const s = i === 0 ? -1 : 1;
+    leg.position.set(s * .27, .95 + lift, 0);
+    const limb = leg.children[0] as THREE.Mesh;
+    limb.geometry.dispose();
+    limb.geometry = new THREE.CapsuleGeometry(.15, .55 + lift, 8, 16);
+    limb.position.y = -.42 - lift / 2;
+    leg.children[1].position.y = -.84 - lift;
+    leg.rotation.z = -s * .12;
+  }
+  arms.forEach((arm, i) => {
+    const s = i === 0 ? -1 : 1;
+    arm.position.x = s * .70;
+    arm.rotation.z = s * 1.05;
+  });
   g.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) { mesh.castShadow = true; mesh.receiveShadow = true; } });
   return { group: g, head, arms: [arms[0], arms[1]], legs: [legs[0], legs[1]] };
 }
