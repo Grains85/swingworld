@@ -876,3 +876,62 @@ body[data-profile="kids"] .bb-callout.show {
   box-shadow: 0 10px 0 var(--kids-ink), 0 18px 42px rgba(0, 0, 0, 0.55) !important;
   font-size: clamp(46px, 4vw, 68px) !important; font-weight: 900 !important;
 }
+/* R4d: explicit full-screen height for menu cards + full-bleed Golf Selector course cards */
+body[data-profile="kids"] .gs-cards-wrap {
+  height: calc(100vh - 200px) !important;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+}
+body[data-profile="kids"] .gs-cards {
+  height: 100% !important;
+  width: 100% !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-row-play,
+body[data-profile="kids"] .sw-selector .gsp-thumb-badge,
+body[data-profile="kids"] .sw-selector .gsp-thumb-todo,
+body[data-profile="kids"] .sw-selector .gsp-row-meta,
+body[data-profile="kids"] .sw-selector .gsp-row-sub {
+  display: none !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-row,
+body[data-profile="kids"] .sw-selector .gsp-course-card {
+  position: relative !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  border-radius: 30px !important;
+  border: 6px solid #fff !important;
+  overflow: hidden !important;
+  box-shadow: 0 10px 0 rgba(16, 33, 61, 0.55), var(--kids-shadow) !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-thumb-wrap {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-thumb {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-row-main,
+body[data-profile="kids"] .sw-selector .gsp-row-info {
+  position: absolute !important;
+  left: 0 !important; right: 0 !important; bottom: 0 !important;
+  padding: 36px 18px 18px !important;
+  background: linear-gradient(180deg, rgba(16, 33, 61, 0) 0%, rgba(16, 33, 61, 0.9) 100%) !important;
+  text-align: center !important;
+  z-index: 4 !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-row-name,
+body[data-profile="kids"] .sw-selector .gsp-row-title {
+  font-size: clamp(26px, 2.2vw, 36px) !important;
+  font-weight: 900 !important;
+  color: #fff !important;
+  text-shadow: 0 3px 0 var(--kids-ink), 0 6px 14px rgba(0, 0, 0, 0.8) !important;
+}
