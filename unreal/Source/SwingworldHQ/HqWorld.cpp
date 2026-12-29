@@ -9072,9 +9072,6 @@ void AHqWorld::Tick(float DeltaSeconds)
 		{
 			bFlyDumped = true;
 			UE_LOG(LogHq, Display, TEXT("[HQ_FLYSTAT] dumpframe dt=%.2f t=%.2f dirty=%d scaled=%d"), DeltaSeconds * 1000.f, FlyFrameAt.Last() - FlyFrameAt[0], FlyDirtyLast, FlyScaledLast);
-			GEngine->Exec(GetWorld(), TEXT("stat dumpframe"));
-			GEngine->Exec(GetWorld(), TEXT("stat scenerendering"));
-			GEngine->Exec(GetWorld(), TEXT("stat initviews"));
 		}
 		FlyFrameAt.Add(FPlatformTime::Seconds());
 		const double GtMs = FPlatformTime::ToMilliseconds(GGameThreadTime);
