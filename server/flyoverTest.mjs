@@ -269,7 +269,7 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
     for (const asp of ASPECTS) if (!pinScreen(p, pin, asp).inside) out = true;
     checkMarker(p, pin, where + " f" + i, out);
   }
-  // No tree crown or set piece may cover more than 33 % of the frame while the camera flies.
+  // No tree crown or set piece may cover more than 32 % of the frame while the camera flies.
   for (let i = 0; i < poses.length; i++) {
     const p = poses[i];
     if (fades[i] >= 0.5) continue;
@@ -292,7 +292,7 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
       if (x1 <= x0 || y1 <= y0) continue;
       const frac = ((x1 - x0) * (y1 - y0)) / 4;
       if (frac > (stats.maxFrameCover ?? 0)) { stats.maxFrameCover = frac; stats.maxFrameCoverAt = where + " f" + i + " " + o.kind; }
-      if (frac > 0.33) {
+      if (frac > 0.32) {
         stats.frameCoverHits = (stats.frameCoverHits ?? 0) + 1;
         if (stats.frameCoverHits <= 10) fails.push(where + " f" + i + ": " + o.kind + " covers " + Math.round(frac * 1000) / 10 + " % of the frame" + " [cam h " + (p.py - field.sampleHeight(p.px, p.pz)).toFixed(1) + ", obj dist " + Math.hypot(o.x - p.px, o.z - p.pz).toFixed(1) + ", r " + o.r.toFixed(1) + ", h " + o.h.toFixed(1) + ", depth " + z.toFixed(1) + "]");
       }

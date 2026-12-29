@@ -199,6 +199,7 @@ export const GOLF_HUD_POLISH_CSS = [
 // Putting values lead Ball Data, so the separate putting strip is not repeated; kids keep their aim pill.
 "body.fg-golf:not(.fg-golf-kids) .fg-putt{display:none!important;}",
 "body.fg-golf.fg-golf-kids.fg-golf-fly .fg-callout{display:none!important;}",
+    "body.fg-golf.fg-golf-kids .fg-callout{top:104px!important;}",
 "body.fg-golf .fg-bottom-left{border-radius:12px;}",
 "body.fg-golf .sim-status{border-radius:12px!important;}",
 "body.fg-golf .fg-col-right{width:var(--fg-side);}",
