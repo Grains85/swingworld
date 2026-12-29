@@ -274,8 +274,8 @@ function flowerGeometry(): THREE.BufferGeometry {
     ng.deleteAttribute("uv");
     geos.push(ng);
   };
-  const petal = new THREE.SphereGeometry(0.11, 6, 4);
-  const stem = new THREE.CylinderGeometry(0.018, 0.024, 0.34, 5);
+  const petal = new THREE.SphereGeometry(0.11, 5, 3);
+  const stem = new THREE.CylinderGeometry(0.018, 0.024, 0.34, 4);
   const green = new THREE.Color(0x3f9a32);
   const yellow = new THREE.Color(0xffd23f);
   const white = new THREE.Color(0xffffff);
@@ -294,22 +294,35 @@ function flowerGeometry(): THREE.BufferGeometry {
 }
 
 function mergeFlowerGeometries(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  let total = 0;
-  for (const g of geos) total += g.attributes.position.count;
-  const pos = new Float32Array(total * 3);
-  const nor = new Float32Array(total * 3);
-  const col = new Float32Array(total * 3);
-  let o = 0;
+  // Reuse identical vertices: the merged flower is drawn thousands of times.
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const col: number[] = [];
+  const index: number[] = [];
+  const lookup = new Map<string, number>();
   for (const g of geos) {
-    pos.set(g.attributes.position.array as Float32Array, o * 3);
-    nor.set(g.attributes.normal.array as Float32Array, o * 3);
-    col.set(g.attributes.color.array as Float32Array, o * 3);
-    o += g.attributes.position.count;
+    const p = g.attributes.position;
+    const n = g.attributes.normal;
+    const c = g.attributes.color;
+    for (let i = 0; i < p.count; i++) {
+      const v = [p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getY(i), n.getZ(i), c.getX(i), c.getY(i), c.getZ(i)];
+      const key = v.map((x) => x.toFixed(5)).join(",");
+      let id = lookup.get(key);
+      if (id === undefined) {
+        id = pos.length / 3;
+        lookup.set(key, id);
+        pos.push(v[0], v[1], v[2]);
+        nor.push(v[3], v[4], v[5]);
+        col.push(v[6], v[7], v[8]);
+      }
+      index.push(id);
+    }
   }
   const out = new THREE.BufferGeometry();
-  out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  out.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
-  out.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  out.setIndex(index);
   return out;
 }
 
@@ -1385,8 +1398,8 @@ export function instanceCosyDecor(scene: THREE.Scene): void {
         (mesh.name === "CosyBarkMark" && g === barkMarkGeos.get((g as THREE.BoxGeometry).parameters?.width));
       if (eligible && mesh.matrixWorld.determinant() > 0) {
         const e = mesh.matrixWorld.elements;
-        const cx = Math.floor(e[12] / 360);
-        const cz = Math.floor(e[14] / 360);
+        const cx = Math.floor(e[12] / 160);
+        const cz = Math.floor(e[14] / 160);
         const key = [g.uuid, mesh.material.uuid, mesh.castShadow ? 1 : 0, mesh.receiveShadow ? 1 : 0, mesh.layers.mask, mesh.renderOrder, cx, cz].join("|");
         let b = batches.get(key);
         if (!b) {
