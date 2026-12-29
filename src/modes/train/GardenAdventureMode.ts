@@ -24,7 +24,8 @@ import { AHEAD, deedZ, groundY, JourneyWorld, roadX, roadY, stopZ } from "./jour
 import { RoadLife } from "./journey/life";
 import { weather as wear } from "./journey/nature";
 import { BOSS_HEARTS, CHATTER, freshJourney, GATHERINGS, LANDS, loadJourney, saveJourney, STOPS, type Gathering, type Journey, type Stop } from "./journey/story";
-import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsResult, kidsScreenOf, kidsTarget } from "../../ui/kidsResult";
+import { isKidsMode } from "../../core/playerProfile";
 
 type Phase = "ready" | "flight" | "sparks" | "blast" | "travel" | "finale" | "away";
 
@@ -1271,6 +1272,17 @@ export class GardenAdventureMode implements GameMode {
 
   render(renderer: THREE.WebGLRenderer): void {
     this.aaa.ensure(renderer);
+    if (isKidsMode()) {
+      // kids: clear midday air, no haze over the road ahead
+      const fog = this.scene.fog as THREE.Fog | null;
+      if (fog && (fog as THREE.Fog).isFog) {
+        fog.near = Math.max(fog.near, 260);
+        fog.far = Math.max(fog.far, 1400);
+      }
+      // the ring sits on the zombies / gate of the current stop
+      const d = this.deeds.get(this.stop.n);
+      if (d) kidsTarget(d.at.clone().setY(d.at.y + 1.6), this.camera, undefined, renderer.domElement);
+    }
     this.world.beforeRender(renderer, this.camera);
     renderer.render(this.scene, this.camera);
   }

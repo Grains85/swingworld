@@ -82,7 +82,7 @@ const SPECS: Record<string, ModeSpec> = {
   zombietaget: { icon: "zombie", goal: "Väck zombierna!", progress: "zombie", slots: 5, praise: "TRÄFF!" },
   tradgardskriget: { icon: "sunflower", goal: "Försvara trädgården!", progress: "sunflower", slots: 5, praise: "TRÄFF!" },
   "garden-3d": { icon: "sunflower", goal: "Skydda trädgården!", progress: "shield", slots: 5, praise: "TRÄFF!" },
-  "garden-adventure": { icon: "zombie", goal: "Skjutsa hem zombierna!", progress: "zombie", slots: 5, praise: "TRÄFF!" },
+  "garden-adventure": { icon: "zombie", goal: "Skjutsa hem zombierna!", progress: "zombie", slots: 5, ring: [0.5, 0.4, 260], praise: "TRÄFF!" },
   "crystal-front": { icon: "crystal", goal: "Försvara kristallerna!", progress: "crystal", slots: 5, ring: [0.5, 0.5, 300], praise: "TRÄFF!" },
   "desert-marksman": { icon: "fox", goal: "Hitta räven!", progress: "fox", slots: 3, praise: "TRÄFF!" },
 };
