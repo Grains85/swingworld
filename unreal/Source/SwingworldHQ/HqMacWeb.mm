@@ -1,5 +1,6 @@
 #include "CoreMinimal.h"
 #if PLATFORM_MAC
+#include "Mac/CocoaThread.h"
 #include <CoreGraphics/CGGeometry.h>
 #include <objc/runtime.h>
 #include <objc/message.h>
@@ -479,7 +480,9 @@ bool HqConfigureMacWebView(double* OutWidthPts, double* OutZoom)
 		HqApplyMacBrandingNow(false);
 	};
 	if (pthread_main_np()) Work();
-	else dispatch_sync(dispatch_get_main_queue(), Work);
+	// AppKit can synchronously ask the game thread to process a focus
+	// change. Pump Unreal's Cocoa run loop while waiting for the result.
+	else MainThreadCall(Work, true);
 	if (OutWidthPts) *OutWidthPts = WidthPts;
 	if (OutZoom) *OutZoom = Zoom;
 	return bFound;
