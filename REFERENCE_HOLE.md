@@ -567,3 +567,30 @@ rough 5.7 tie and 57.4 FPS. Bright pixels are a local diagnostic, not a
 visibility score. Keep de01680 as comparison for playability. No accepted
 version. Try clearance along the actual eye ray; 30 cm grass can mask the
 ball 1.4 metres away at 12 degrees. Validate in motion and while aiming.
+
+### Camera clearance in the summer study
+
+- 587fbfb projects the ball into the sightline through the nearest patches.
+  It left 271 bright pixels on the ball, 62.73 FPS in rough.
+- 686e8c6 widens clearance for segments that cross the line between sampled
+  vertices. 411 bright pixels, 64.31 FPS in rough, slowest percent 33.98.
+  Paired Astra rough 6.1 vs 5.7, overall 6.4 vs 6.3. Angular blades and
+  exposed ground still visible. Retained for tests only.
+- An unmerged patch on 686e8c6 added 384 flattened blades to each model.
+  Paired rough 5.7 tie, overall 5.8 tie. 411 pixels. First run unfocused.
+  Focused repeat averaged 58.60 / 59.82 / 59.87 / 58.16 FPS (tee, fly,
+  rough, green). Worst percent in rough 16.98 FPS. Collection frame
+  101.598 ms. Discarded. Evidence under sightline/686e8c6-ray3.
+  Next investigate continuous ground coverage and collection costs.
+  Paired judgments vary between calls, so compare within each pair.
+
+### Yellow tee verge
+
+An unmerged trial on 686e8c6 placed 5614 plants including 1097 blooms
+outside the short grass. The slope hides nearly all of them. The fairway
+extends down the bank, so moving them upslope would invade play.
+Astra 6.25 tie, tee 6.5 tie. Removed. Focused 1080p live play at 65%
+internal resolution averaged 69.19 FPS, slowest percent 48.63 FPS.
+382/5723 frames exceeded 16.67 ms. Longest frame 66.996 ms including
+61.706 ms collection. Drive, repeat, both approaches and putt completed.
+Evidence and patch under verge/686e8c6-verge1.

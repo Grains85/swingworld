@@ -5,7 +5,11 @@
 ## Autumn Ridge 1 · summer realism study
 
 Six changes to grass around the ball fell short. Radial changes are
-blocked. Try camera-to-ball clearance using real triangles near the lie.
+blocked. Camera-to-ball clearance improved ball visibility in 686e8c6
+(rough 6.1 vs 5.7 paired). Extra basal geometry gave no visual gain
+and was dropped. A planted margin at the yellow tee scored 6.25 overall, tied
+with its control. Removed. The trial averaged 69.19 FPS but 382 of
+5723 frames took too long.
 No stable 60 FPS. Live shadow trial c217ec7 averaged 70.13 FPS with
 240 late frames out of 5909. See REFERENCE_HOLE.md for performance and
 paired scores. No rollout or change to children's games.
