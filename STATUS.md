@@ -2,6 +2,16 @@
 
 `main` is the game the owner plays. The five branches below are pushed and unmerged. **No major area has reached 9/10 in independent review.** Work on them stopped for the handover, not because they were finished.
 
+## Autumn Ridge 1 · light trials blocked, summer experiment isolated
+
+After six lighting and woodland trials L6 scored 6.40 vs L2 at 6.30,
+rough 5.80. All 1,532 live collision positions match tree roots and
+the model widths now track the physics radii. Individual branches
+are still approximations. The 60 FPS gate remains open. See
+REFERENCE_HOLE.md. New summer experiments require hqSummerStudy=1
+and realistic summer on this single hole. Keep children's games and
+the existing stylized modes separate. No rollout.
+
 ## Blocked after six cut and planting trials · Autumn Ridge 1, golf only
 
 The cut and planting experiments are isolated on codex/autumn-cut.

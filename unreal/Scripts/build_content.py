@@ -652,6 +652,38 @@ colour *= 1.0-0.20*occlusion*exposed;
 return colour;
 """
 
+# Summer grass retains deep cool roots under yellow-green sunlit stems.
+# Keep the maintenance boundaries tied to the measured course maps.
+SUMMER_COLOUR = GROUND + """
+float2 row = float2(cos(Heading),sin(Heading));
+float2 cut = float2(dot(xz,row),dot(xz,float2(-row.y,row.x)));
+float3 shortLeaf = Texture2DSample(CutNap,CutNapSampler,cut).rgb;
+float fine = shortLeaf.b*(255.0/152.27);
+float3 grass = Texture2DSample(Rough,RoughSampler,xz/2.6).rgb;
+float textureMean = max(0.005,dot(Texture2DSampleLevel(Rough,RoughSampler,float2(0.5,0.5),12).rgb,1.0/3.0));
+float grassTone = clamp(dot(grass,1.0/3.0)/textureMean,0.40,1.60);
+float growth = saturate(0.3 + wander*0.52 + 0.42*sb.a);
+float3 deep = lerp(float3(0.024,0.046,0.010),float3(0.083,0.093,0.018),growth);
+float3 colour = deep*(0.39+0.61*grassTone);
+colour *= lerp(1.0,0.49,wWood);
+float nap = 0.72*fine+0.16*grassTone+0.12;
+float mowPass = smoothstep(-0.2,0.2,sin(cut.x*0.78+0.08*wander));
+float swath = 0.978+0.044*mowPass;
+colour = lerp(colour,float3(0.033,0.064,0.012)*nap,wSemi);
+colour = lerp(colour,float3(0.058,0.095,0.018)*nap*swath,wFair);
+colour = lerp(colour,float3(0.041,0.081,0.015)*nap,wFringe);
+colour = lerp(colour,float3(0.076,0.118,0.024)*(0.58+0.42*fine),wGreen);
+colour = lerp(colour,float3(0.047,0.087,0.014)*nap*(0.98+0.02*cos(3.2*cut.y)),wTee);
+float silt = (1.0-smoothstep(0.974,1.064,water+0.023*wander))*(1.0-wFair);
+colour = lerp(colour,float3(0.036,0.026,0.012)*grassTone,silt);
+float3 grit = Texture2DSample(Sand,SandSampler,xz/1.36).rgb;
+float3 meanSand = max(0.01,Texture2DSampleLevel(Sand,SandSampler,float2(0.5,0.5),12).rgb);
+float edge = max(0.005,0.6*fwidth(bunker));
+float sandMask = 1.0-smoothstep(1.0-edge,1.0+edge,bunker);
+float3 sand = float3(0.30,0.245,0.175)*clamp(grit/meanSand,0.65,1.35);
+return lerp(colour,sand,sandMask);
+"""
+
 GROUND_NR = GROUND + """
 #define READ(T, s) (Texture2DSample(T, T##Sampler, xz / s).rgb)
 float3 fw = READ(FairwayN, 2.0) * 0.40 + READ(FairwayN, 0.55) * 0.35 + READ(FairwayN, 0.16) * 0.25;
@@ -742,8 +774,8 @@ return saturate(ao);
 """
 
 
-def ground(tex, parkland=False):
-    m = material("M_Parkland" if parkland else "M_Ground", tangent_space_normal=False)
+def ground(tex, parkland=False, summer=False):
+    m = material("M_SummerLinks" if summer else "M_Parkland" if parkland else "M_Ground", tangent_space_normal=False)
     metres = node(m, unreal.MaterialExpressionTextureCoordinate, -900, -300, coordinate_index=0)
     where = node(m, unreal.MaterialExpressionTextureCoordinate, -900, -220, coordinate_index=1)
     linear = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
@@ -788,7 +820,7 @@ return (XZ - float2(MinX, MinZ)) * float2(InverseWidth, InverseDepth);
         "Map": (where, ""),
         "SurfaceA": (surface("SurfaceA", -100), ""),
         "SurfaceB": (surface("SurfaceB", 0), ""),
-        "Autumn": (setting("Autumn", 1.0, 100), ""),
+        "Autumn": (setting("Autumn", 0.0 if summer else 1.0, 100), ""),
         "Fringe": (value("Fringe", 0.2, 170), ""),
         "Heading": (value("Heading", 0.0, 240), ""),
         "FescueAmt": (value("FescueAmt", 0.68, 300), ""),
@@ -805,7 +837,10 @@ return (XZ - float2(MinX, MinZ)) * float2(InverseWidth, InverseDepth);
     colours = {n: (picture("T_%s_albedo" % n.lower(), 100 + 90 * i), "") for i, n in enumerate(["Fairway", "Rough", "Fescue", "Sand"])}
     bumps = {n + "N": (picture("T_%s_nr" % n.lower(), 500 + 90 * i, linear), "") for i, n in enumerate(["Fairway", "Rough", "Fescue", "Forest", "Sand"])}
     up = {"Up": (node(m, unreal.MaterialExpressionVertexNormalWS, -900, 320), "")}
-    plug(code(m, PARKLAND_COLOUR if parkland else GROUND_COLOUR, {**base, **colours, **up, "ReferenceTurf": (node(m, unreal.MaterialExpressionConstant, -900, 340, r=float(parkland)), "")}, 3, -200), P.MP_BASE_COLOR)
+    turf_code = PARKLAND_COLOUR if parkland else GROUND_COLOUR
+    if summer:
+        turf_code = SUMMER_COLOUR
+    plug(code(m, turf_code, {**base, **colours, **up, "ReferenceTurf": (node(m, unreal.MaterialExpressionConstant, -900, 340, r=float(parkland)), "")}, 3, -200), P.MP_BASE_COLOR)
     frequency = node(m, unreal.MaterialExpressionConstant, -900, 620, r=0.78 if parkland else 0.58)
     normal_code = GROUND_NR
     if parkland:
@@ -1324,6 +1359,22 @@ for (int i = 0; i < 6; i++)
     float phase = dot(p, d) * k + Time * sqrt(9.8 * k) * 0.68 + i * 1.73;
     n.xy += d * cos(phase) * amp;
 }
+// Short, oblique wave packets. Rotate wind locally and attenuate
+// slopes once the pixel footprint exceeds a quarter wavelength.
+if (PondWind > 0.5)
+{
+    float gust = sin(dot(p,float2(0.34,0.51))+Time*0.67);
+    float2 q = p+float2(0.15,0.21)*gust;
+    for (int j=0; j<5; ++j)
+    {
+        float a = 0.68+0.76*sin(float(j)*4.3);
+        float2 heading = float2(cos(a),sin(a));
+        float k = 6.0*pow(1.74,j);
+        float phase = dot(q,heading)*k-Time*sqrt(9.81*k);
+        float visible = 1.0-smoothstep(0.7,2.4,fwidth(phase));
+        n.xy += heading*cos(phase)*(0.012+0.005*gust)*visible;
+    }
+}
 float3 lakeN = normalize(n);
 float swPx = max(length(ddx(p)), length(ddy(p)));
 float2 grad = float2(0.0, 0.0);
@@ -1456,6 +1507,7 @@ def water(tex):
     autumn = node(m, unreal.MaterialExpressionScalarParameter, -1100, 310, parameter_name="Autumn", default_value=0.0)
     tm = node(m, unreal.MaterialExpressionTime, -1100, 370)
     n_wave = code(m, WAVES, {
+        "PondWind": (node(m, unreal.MaterialExpressionScalarParameter, -1100, 410, parameter_name="PondWind", default_value=0.0), ""),
         "WorldPos": (wp, ""),
         "Time": (tm, ""),
         "Coastal": (coastal, ""),
@@ -2400,6 +2452,7 @@ def main():
         shrub = unreal.load_asset(spindle)
         if shrub:
             say(f"Spindle bounds {shrub.get_bounds()}")
+    ground(tex, parkland=True, summer=True)
     ground(tex, parkland=True)
     ground(tex)  # last: its file is what says that all of this is in place
     say("DONE")

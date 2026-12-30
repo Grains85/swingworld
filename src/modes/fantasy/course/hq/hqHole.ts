@@ -70,6 +70,7 @@ export type HqHoleOptions = {
   extraTees?: HqTeeMarker[];
   /** Active adult collision field, including the woodland beyond the terrain grid. */
   collisionTrees?: readonly TreeObstacleSpec[];
+  summerStudy?: boolean;
 };
 
 export type HqHoleHead = {
@@ -98,6 +99,7 @@ export type HqHoleHead = {
   plantFloats: number;
   /** Metres, indexed by plant record. Zero marks decorative vegetation. */
   collisionRadii?: number[];
+  summerStudy?: boolean;
   blobs: Record<"heights" | "surfaceA" | "surfaceB" | "apron" | "plants", { at: number; count: number; type: "f32" | "u8" }>;
 };
 
@@ -302,7 +304,9 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
   }
   const { res, a, b } = surfaceMaps(field, o);
   const beyond = (x: number, z: number) => Math.max(bounds.minX - x, x - bounds.maxX, bounds.minZ - z, z - bounds.maxZ);
-  const outerTrees = theme === "autumn-ridge" && hole.holeNumber === 1 && o.autumn && !o.cartoon && !o.block
+  const pilot = theme === "autumn-ridge" && hole.holeNumber === 1 && !o.cartoon && !o.block;
+  const summerStudy = pilot && !o.autumn && o.summerStudy === true;
+  const outerTrees = pilot && (o.autumn || summerStudy)
     ? o.collisionTrees?.filter(t => !t.trunkRadius && beyond(t.x, t.z) > 0) : undefined;
   const measured = !!outerTrees?.length;
   const rings = measured ? [...Array.from({ length: 24 }, (_, i) => i * 8), 202, 224, 252, 286, 330, 400, 490, 630, 820, 1100] : APRON;
@@ -609,6 +613,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     ...(sculptEnabledForTheme(theme) && !o.block ? { heightsSculpted: true } : {}),
     plantFloats: HQ_PLANT_FLOATS,
     ...(measured ? { collisionRadii } : {}),
+    ...(summerStudy ? { summerStudy } : {}),
     blobs,
   };
   let text = JSON.stringify(head);

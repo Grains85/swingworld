@@ -63,6 +63,17 @@ for (const [file, name, id] of [
         matches++;
       }
       assert.equal(matches, 1);
+      const trial = buildHqHole(field, at, { ...opts, autumn: false, summerStudy: true, collisionTrees });
+      const trialHead = JSON.parse(Buffer.from(trial, 8, new DataView(trial).getUint32(4, true)).toString("utf8"));
+      assert.equal(trialHead.summerStudy, true);
+      assert.equal(trialHead.autumn, false);
+      assert.equal(trialHead.apron.measured, true);
+      for (const style of [{ cartoon: true }, { block: true }]) {
+        const base = { ...opts, ...style, autumn: false };
+        assert.ok(Buffer.from(buildHqHole(field, at, base)).equals(
+          Buffer.from(buildHqHole(field, at, { ...base, collisionTrees, summerStudy: true }))),
+          "summer study must not change stylized packets");
+      }
       for (const style of [{ cartoon: true }, { block: true }, { autumn: false }]) {
         const base = { ...opts, ...style };
         assert.ok(Buffer.from(buildHqHole(field, at, base)).equals(

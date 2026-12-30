@@ -8,7 +8,7 @@ const packet = readFileSync(packetFile);
 assert.equal(packet.toString("ascii", 0, 4), "SWHQ");
 const offset = 8 + packet.readUInt32LE(4);
 const { key, rect, plants, plantFloats, blobs, apron, collisionRadii } = JSON.parse(packet.toString("utf8", 8, offset));
-assert.match(key, /^autumn-ridge\/1\/autumn\//);
+assert.match(key, /^autumn-ridge\/1\/(?:autumn|summer)\//);
 assert.equal(plantFloats, 12);
 assert.equal(blobs.plants.count % plantFloats, 0);
 const data = readFileSync(logFile, "utf8");

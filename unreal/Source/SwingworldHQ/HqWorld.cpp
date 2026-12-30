@@ -1096,7 +1096,7 @@ void AHqWorld::BuildHole()
 		// Bright high midday sun (60 deg realistic / 55 deg block) across ALL courses & styles so shadows stay short and never darken tees or fairways!
 		const float ElevRadMid = FMath::DegreesToRadians(bBlockCourse ? 55.0f : 60.0f);
 		// Keep the midday elevation, but light the playing side of the tree belt.
-		const float AzMid = Hole.TeeHeading + (Hole.IsReferenceStand() ? 2.18f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
+		const float AzMid = Hole.TeeHeading + (Hole.bSummerStudy ? -1.23f : Hole.IsReferenceStand() ? 2.18f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzMid) * FMath::Cos(ElevRadMid), FMath::Sin(ElevRadMid), -FMath::Cos(AzMid) * FMath::Cos(ElevRadMid))).GetSafeNormal();
 	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
@@ -1370,8 +1370,8 @@ void AHqWorld::BuildHole()
 		else
 		{
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Strength"), 0.0f);
-			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Brightness"), 1.26f);
-			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Saturation"), 1.32f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Brightness"), Hole.bSummerStudy ? 0.94f : 1.26f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Saturation"), Hole.bSummerStudy ? 0.81f : 1.32f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Health"), 1.0f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Overall Color Variation"), 0.48f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Random Color Variation"), 0.55f);
@@ -1389,7 +1389,7 @@ void AHqWorld::BuildHole()
 	}
 	const float SunBaseInt = bSoftDay ? 9.8f : 11.4f;
 	// Preserve bright open turf but give the canopy a shaded interior.
-	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.IsReferenceStand() ? 0.89f : 1.95f);
+	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.bSummerStudy ? 0.78f : Hole.IsReferenceStand() ? 0.89f : 1.95f);
 	SunLight->Temperature = FMath::Max(SunBaseTemp, 5650.f);
 	SunLight->SetIntensity(SunBaseInt);
 	SunLight->LightSourceAngle = Hole.IsReferenceStand() ? 1.1f : 1.6f;
@@ -1433,6 +1433,7 @@ void AHqWorld::BuildHole()
 	Water->SetWorldScale3D(bCoastal ? FVector(28000.0, 28000.0, 1.0) : FVector(6000.0, 6000.0, 1.0));
 	if (WaterMat)
 	{
+		WaterMat->SetScalarParameterValue(TEXT("PondWind"), Hole.bSummerStudy ? 1.f : 0.f);
 		WaterMat->SetScalarParameterValue(TEXT("Coastal"), Hole.bBlock ? 3.f : (Hole.bCartoon ? 4.f : (bCoastal ? 1.f : 0.f)));
 		WaterMat->SetScalarParameterValue(TEXT("Autumn"), Hole.bAutumn ? 1.f : 0.f);
 	}
@@ -1984,7 +1985,7 @@ void AHqWorld::BuildGround()
 			}
 		}
 	}
-	else if (UMaterialInterface* M = Asset<UMaterialInterface>(Hole.IsReferenceStand()
+	else if (UMaterialInterface* M = Asset<UMaterialInterface>(Hole.bSummerStudy ? TEXT("/Game/SW/M_SummerLinks.M_SummerLinks") : Hole.IsReferenceStand()
 		? TEXT("/Game/SW/M_Parkland.M_Parkland") : TEXT("/Game/SW/M_Ground.M_Ground")))
 	{
 		Turf = UMaterialInstanceDynamic::Create(M, this);

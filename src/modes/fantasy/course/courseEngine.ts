@@ -4349,6 +4349,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       sun: this.realistic.sunDir,
       ground: getRealisticGroundData(this.field),
       collisionTrees: this.builtFoliage?.obstacles,
+      summerStudy: typeof window !== "undefined" && new URLSearchParams(window.location.search).get("hqSummerStudy") === "1",
       extraTees,
     });
   }

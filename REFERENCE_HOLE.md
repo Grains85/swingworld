@@ -393,3 +393,35 @@ Rejected at 5.75 vs 6.02, fly 5.25 vs 6.33 with a bare left hillside.
 Use L2 as the visual baseline. Reconstruct the perimeter past the last
 physical tree with a graduated ridge and hierarchical stands. Keep the
 physical tree matches and retest. No approved release.
+
+### Light L4–L6 · blocked after six attempts
+
+L4 (6fb1578) restored wooded slopes on triangles beyond the collision
+band. Paired 6.10 vs L2 6.30. The smooth distant silhouettes cut
+across the scanned peaks. L5 (37994ec) generated one square metre of
+clipped turf from 245,000 blade profiles. The tee regressed by 0.1
+and green by 0.2, overall 6.10 vs 6.15. Keep it experimental.
+
+L6 (9f4d4c9) removed the duplicate opaque skyline and sized tree
+models to the actual collision field. Pass a fourth numeric value
+(crown radius in metres) in each field row for the width test. This
+checks the larger imported horizontal half-extent against the radius
+to 1 cm. It does not certify individual leaf, branch or trunk surfaces.
+All 1,532 matched at the yellow tee, including the perimeter. The
+current placement audit recorded 4,178 trees and other tall objects,
+0 corridor violations, legacy counter 24. HQ tests passed. Compared
+with L2, L6 achieved 6.40 vs 6.30, with 6.5 tee, 6.7 fly, 5.8 rough
+and 6.6 green. Fixed means were 57.91, 59.93, 60.76 and 57.80 FPS
+respectively. Keep L6 for physical correspondence, L2 for comparison.
+No visual approval. Increased canopy coverage cannot solve the lack
+of fine natural structure across the central play surfaces. New work
+uses a distinct summer ground and water response on the same hole.
+
+### Summer 1 · isolated golf study
+
+Independent image review against six Pureplay references rejected the
+candidate at 5.75 vs original 5.18. Tee 5.71, fly 5.66, rough 6.21,
+green 5.41. Turf, edge transitions and direct light still look artificial.
+Focused 1080p / 65% pilot means 58.05, 60.28, 63.62 and 58.26 FPS,
+worst 1% 38.43. HQ suite passed 252 holes, link and browser return.
+720/720 in-grid stems matched. No release or rollout.

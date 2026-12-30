@@ -65,6 +65,9 @@ bool FHqHole::Read(const TArray<uint8>& Bytes, FString& Error)
 	bCartoon = false;
 	O->TryGetBoolField(TEXT("cartoon"), bCartoon);
 	if (Key.Contains(TEXT("/cartoon"))) bCartoon = true;
+	bSummerStudy = false;
+	if (Course == TEXT("autumn-ridge") && Number == 1 && !bAutumn && !bCartoon && !bBlock)
+		O->TryGetBoolField(TEXT("summerStudy"), bSummerStudy);
 	Arch = FHqArch();
 	const TSharedPtr<FJsonObject>* ArchObj = nullptr;
 	if (O->TryGetObjectField(TEXT("arch"), ArchObj) && ArchObj && (*ArchObj).IsValid())
