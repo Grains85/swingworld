@@ -9,10 +9,15 @@ try {
     api.setPlayerProfile('adult');
     const rs = await import('/src/modes/fantasy/course/roundSetup.ts');
     rs.setRoundSetup({ tee: 'yellow', mulligans: true });
+    const summer = new URLSearchParams(location.search).get("hqSummerStudy") === "1";
+    if (summer) {
+        const looks = await import('/src/modes/fantasy/course/golfLaunchOptions.ts');
+        looks.setSeason("summer");
+    }
     m.loadHole(0);
     await pause(1500);
     await signal('key ' + m.hqKey());
-    if (m.hqKey() !== 'autumn-ridge/1/autumn/day/yellow')
+    if (m.hqKey() !== 'autumn-ridge/1/' + (summer ? 'summer' : 'autumn') + '/day/yellow')
         throw Error("wrong course");
     for (let i = 0; i < 240 && !document.body.classList.contains('hq-overlay-active'); i++)
         await pause(250);

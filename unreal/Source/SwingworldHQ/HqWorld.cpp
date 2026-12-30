@@ -9725,20 +9725,18 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 
 	// The tuft atlas uses crossed cards. At playing distance use the original
 	// curved blade meshes with an opaque material and per-instance tint.
-	const bool bSwept = Hole.IsReferenceStand() && Hole.bSummerStudy;
-	UMaterialInterface* Meadow = bSwept ? Asset<UMaterialInterface>(TEXT("/Game/SW/M_BentField.M_BentField")) :
-		Hole.IsReferenceStand() ? Asset<UMaterialInterface>(TEXT("/Game/SW/M_Meadow.M_Meadow")) : nullptr;
+	UMaterialInterface* Meadow = Hole.IsReferenceStand() ? Asset<UMaterialInterface>(TEXT("/Game/SW/M_Meadow.M_Meadow")) : nullptr;
 	auto LoadTuft = [Meadow](const TCHAR* Cards, const TCHAR* Stems) {
 		const TCHAR* Which = Meadow ? Stems : Cards;
 		const FString Path = FString::Printf(TEXT("/Game/SW/Meshes/%s.%s"), Which, Which);
 		return LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
 	};
-	UStaticMesh* Clump = LoadTuft(TEXT("SM_FescueTuftA"), bSwept ? TEXT("SM_BentA") : TEXT("SM_FescueClump"));
+	UStaticMesh* Clump = LoadTuft(TEXT("SM_FescueTuftA"), TEXT("SM_FescueClump"));
 	if (!Clump) Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_grass.SM_grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Clump) return;
-	UStaticMesh* ClumpB = LoadTuft(TEXT("SM_FescueTuftB"), bSwept ? TEXT("SM_BentB") : TEXT("SM_FescueClumpB"));
-	UStaticMesh* ClumpC = LoadTuft(TEXT("SM_FescueTuftC"), bSwept ? TEXT("SM_BentC") : TEXT("SM_FescueClumpC"));
-	UStaticMesh* ClumpFar = LoadTuft(TEXT("SM_FescueTuftD"), bSwept ? TEXT("SM_BentFar") : TEXT("SM_FescueFar"));
+	UStaticMesh* ClumpB = LoadTuft(TEXT("SM_FescueTuftB"), TEXT("SM_FescueClumpB"));
+	UStaticMesh* ClumpC = LoadTuft(TEXT("SM_FescueTuftC"), TEXT("SM_FescueClumpC"));
+	UStaticMesh* ClumpFar = LoadTuft(TEXT("SM_FescueTuftD"), TEXT("SM_FescueFar"));
 	if (!ClumpB) ClumpB = Clump;
 	if (!ClumpC) ClumpC = Clump;
 	if (!ClumpFar) ClumpFar = Clump;
@@ -9904,8 +9902,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 				Sxy = FMath::Min(Sxy, Sz * 1.4f);
 			}
 			const FVector Loc = Hq::ToUnreal(X, HqCourseArch::DrawnGroundHeight(Hole, X, Z) - (bUnderlayer ? 0.004f : 0.08f), Z);
-			const float Azimuth = bSwept ? 42.f + 80.f * Noise(X * 0.4f, Z * 0.4f) + Dice.FRandRange(-32.f,32.f) : Dice.FRand() * 360.f;
-			const FTransform Xf(FRotator(0.f, Azimuth, 0.f), Loc, FVector(Sxy, Sxy, Sz));
+			const FTransform Xf(FRotator(0.f, Dice.FRand() * 360.f, 0.f), Loc, FVector(Sxy, Sxy, Sz));
 			const int32 Cell = Meadow && DistC > 9.f ? 3 : FMath::Clamp(FMath::FloorToInt(Dice.FRand() * 4.f), 0, 3);
 			if (Cell == 0) Where.Add(Xf);
 			else if (Cell == 1) WhereB.Add(Xf);
@@ -9918,7 +9915,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 
 	if (Meadow)
 	{
-		FillRing(0.f, 9.f, bSwept ? 0.21f : 0.28f);
+		FillRing(0.f, 9.f, 0.28f);
 		FillRing(9.f, 20.f, 0.61f);
 		FillRing(20.f, 40.f, 1.42f);
 		// Infill between the larger clumps with low, tightly spaced tillers.
@@ -10142,10 +10139,7 @@ namespace HqRough
 			// Uneven at two sizes: patches of about a metre, and tussocks a few hands wide inside them
 			const float Vigour = FMath::SmoothStep(0.28f, 0.72f, Noise(Px / 1.3f + 21.7f, Pz / 1.3f + 3.9f) * 0.55f + Noise(Px / 0.42f + 5.1f, Pz / 0.42f + 17.3f) * 0.45f);
 			const float Thin = Dist <= FullM ? 1.f : FMath::Pow(FullM / Dist, 2.4f);
-			// Hand off to the swept clumps before billowing stems collapse to single triangles.
-			const float Fade = bMeadow && Hole.bSummerStudy
-				? 1.f - FMath::SmoothStep(1.45f, 4.5f, Dist)
-				: 1.f - FMath::SmoothStep(ReachM * 0.70f, ReachM, Dist);
+			const float Fade = 1.f - FMath::SmoothStep(ReachM * 0.70f, ReachM, Dist);
 			// Concentrate geometry near the lie. Fall off continuously before the
 			// existing terrain-scale tuft layer takes over. Density is in stems/m².
 			const float Density = bMeadow

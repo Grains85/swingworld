@@ -45,10 +45,11 @@ C = unreal.TextureCompressionSettings
 def pictures():
     made = {}
     rebuild_all = os.environ.get("HQ_REBUILD_ALL") == "1"
+    MANIFEST["textures"]["T_Sward"] = {"kind": "packed", "file": "../Saved/Setup/T_Sward.tga"}
     MANIFEST["textures"]["T_CutNap"] = {"kind": "packed", "file": "../Saved/Setup/T_CutNap.tga"}
     for name, t in MANIFEST["textures"].items():
         asset_path = "%s/Textures/%s" % (SW, name)
-        if not rebuild_all and name != "T_CutNap" and assets.does_asset_exist(asset_path):
+        if not rebuild_all and name not in ("T_CutNap", "T_Sward") and assets.does_asset_exist(asset_path):
             tex = unreal.load_asset(asset_path)
             if tex:
                 made[name] = tex
@@ -666,14 +667,34 @@ float growth = saturate(0.3 + wander*0.52 + 0.42*sb.a);
 float3 deep = lerp(float3(0.024,0.046,0.010),float3(0.083,0.093,0.018),growth);
 float3 colour = deep*(0.39+0.61*grassTone);
 colour *= lerp(1.0,0.49,wWood);
-float nap = 0.72*fine+0.16*grassTone+0.12;
-float mowPass = smoothstep(-0.2,0.2,sin(cut.x*0.78+0.08*wander));
-float swath = 0.978+0.044*mowPass;
+// Coarser clusters survive the pixel footprint of a standing player.
+// The second scale breaks the tile period and exposes broad growth variation.
+float2 grainUv = float2(0.8*cut.x+0.6*cut.y,0.8*cut.y-0.6*cut.x);
+float3 clusters = Texture2DSample(Sward,SwardSampler,grainUv/2.0).rgb;
+float growthTone = Texture2DSample(Sward,SwardSampler,cut.yx/13.7).g;
+float grain = (clusters.r-0.5)*0.63 + (clusters.g-0.5)*0.29 + (growthTone-0.5)*0.28;
+float nap = clamp(0.48*fine+0.52+grain,0.53,1.56);
+// World X is -course Z. The light/dark sides of reel passes swap when viewed in reverse.
+float2 look = float2(Eye.y,-Eye.x);
+float along = dot(look,float2(-row.y,row.x));
+float lane = cut.x+0.18*sin(cut.y*0.058);
+float mowPass = smoothstep(-0.15,0.15,sin(lane*0.78))*2.0-1.0;
+float swath = 1.0+0.072*mowPass*along;
+float narrow = sin(grainUv.x*3.85);
+float crossing = sin(grainUv.y*3.85);
+float toe = max(fwidth(green),0.006);
+float putting = 1.0-smoothstep(1.0-toe,1.0+toe,green);
+float sheen = dot(look,float2(-row.y,row.x)*0.8-row*0.6);
+float reel = 1.0+sheen*(0.039*narrow+0.017*crossing)*(1.0-smoothstep(0.18,0.60,fwidth(grainUv.x)));
 colour = lerp(colour,float3(0.033,0.064,0.012)*nap,wSemi);
-colour = lerp(colour,float3(0.058,0.095,0.018)*nap*swath,wFair);
-colour = lerp(colour,float3(0.041,0.081,0.015)*nap,wFringe);
-colour = lerp(colour,float3(0.076,0.118,0.024)*(0.58+0.42*fine),wGreen);
-colour = lerp(colour,float3(0.047,0.087,0.014)*nap*(0.98+0.02*cos(3.2*cut.y)),wTee);
+colour = lerp(colour,float3(0.053,0.091,0.017)*nap*swath,wFair);
+colour = lerp(colour,float3(0.048,0.085,0.017)*nap,wFringe);
+colour = lerp(colour,float3(0.079,0.124,0.025)*(0.72+0.28*fine+0.65*grain)*reel,putting);
+colour = lerp(colour,float3(0.047,0.087,0.014)*nap*(1.0+0.044*along*cos(3.2*cut.x)),wTee);
+// The grass at the lip shades the upper cut face and sand immediately below it.
+float edgeWidth = clamp(fwidth(bunker),0.003,0.022);
+float rim = smoothstep(0.956-edgeWidth,0.985,bunker)*(1.0-smoothstep(1.0,1.07,bunker));
+colour = lerp(colour,float3(0.028,0.050,0.009)*(0.78+0.22*grassTone+grain),rim);
 float silt = (1.0-smoothstep(0.974,1.064,water+0.023*wander))*(1.0-wFair);
 colour = lerp(colour,float3(0.036,0.026,0.012)*grassTone,silt);
 float3 grit = Texture2DSample(Sand,SandSampler,xz/1.36).rgb;
@@ -681,6 +702,11 @@ float3 meanSand = max(0.01,Texture2DSampleLevel(Sand,SandSampler,float2(0.5,0.5)
 float edge = max(0.005,0.6*fwidth(bunker));
 float sandMask = 1.0-smoothstep(1.0-edge,1.0+edge,bunker);
 float3 sand = float3(0.30,0.245,0.175)*clamp(grit/meanSand,0.65,1.35);
+float face = smoothstep(0.939,0.977,bunker)*(1.0-smoothstep(0.984,1.012,bunker));
+sand *= 1.0-0.37*face;
+sand = lerp(sand,float3(0.078,0.048,0.022)*grassTone,face*saturate((1.0-Up.z)*7.0));
+float gravel = smoothstep(0.16,0.60,cartPath)*pathMask;
+colour = lerp(colour,float3(0.125,0.108,0.076)*clamp(grit/meanSand,0.58,1.48),gravel);
 return lerp(colour,sand,sandMask);
 """
 
@@ -839,6 +865,8 @@ return (XZ - float2(MinX, MinZ)) * float2(InverseWidth, InverseDepth);
     up = {"Up": (node(m, unreal.MaterialExpressionVertexNormalWS, -900, 320), "")}
     turf_code = PARKLAND_COLOUR if parkland else GROUND_COLOUR
     if summer:
+        colours["Eye"] = (node(m, unreal.MaterialExpressionCameraVectorWS, -900, -450), "")
+        colours["Sward"] = (picture("T_Sward", 1130, linear), "")
         turf_code = SUMMER_COLOUR
     plug(code(m, turf_code, {**base, **colours, **up, "ReferenceTurf": (node(m, unreal.MaterialExpressionConstant, -900, 340, r=float(parkland)), "")}, 3, -200), P.MP_BASE_COLOR)
     frequency = node(m, unreal.MaterialExpressionConstant, -900, 620, r=0.78 if parkland else 0.58)
@@ -966,7 +994,7 @@ def build_fescue_clump_mesh():
     # Variants B/C and a far LOD (fewer, 8-10 mm blades). Uv.y = 0 at the buried base .. 1 at the tip.
     import math, random
 
-    def build(name, seed, blades, width_cm, spread, lod_far=False, drift=False, swept=False):
+    def build(name, seed, blades, width_cm, spread, lod_far=False, drift=False):
         rng = random.Random(seed)
         verts, uvs, norms, faces = [], [], [], []
         bury = -19.0 if drift else -4.0
@@ -991,21 +1019,7 @@ def build_fescue_clump_mesh():
             if drift:
                 h *= 1.82 - 0.40 * (rad / spread) ** 2
                 lean *= 1.6
-            # A sward has a prevailing lean. Small groups of tillers share a
-            # root and fan out, with thin flowering culms above the canopy.
-            if swept:
-                if b % 5 == 0:
-                    root_x, root_y = bx, by
-                    gust = rng.uniform(-0.74, 0.74)
-                    tuft_height = rng.uniform(19.0, 37.0)
-                bx = root_x + rng.uniform(-2.2, 2.2)
-                by = root_y + rng.uniform(-2.2, 2.2)
-                a = gust + rng.uniform(-1.25, 1.25)
-                dx, dy = math.cos(a), math.sin(a)
-                h = tuft_height * (1.43 if seed_stem else rng.uniform(0.65, 1.12))
-                lean = h * (0.32 if seed_stem else rng.uniform(0.55, 1.16))
-                droop = 0.24 if seed_stem else rng.uniform(0.35, 0.82)
-            segs = (2 if lod_far else 3) if swept else (2 if drift else 5)
+            segs = 2 if drift else 5
             base_v = len(verts) + 1
             for k in range(segs + 1):
                 tt = k / float(segs)
@@ -1080,10 +1094,6 @@ def build_fescue_clump_mesh():
     build("SM_FescueClumpB", 7717, 40, (0.4, 0.6), 15.0)
     build("SM_FescueClumpC", 1543, 45, (0.45, 0.65), 21.0)
     build("SM_FescueFar", 991, 22, (0.8, 1.0), 24.0, lod_far=True)
-
-    for suffix, seed, radius in (("A", 223, 18), ("B", 511, 21), ("C", 742, 16)):
-        build("SM_Bent" + suffix, seed, 80, (0.48, 0.84), radius, swept=True)
-    build("SM_BentFar", 777, 50, (0.85, 1.45), 33, lod_far=True, swept=True)
 
     # Broad opaque ribbons represent groups of stems at 40–120 metres.
     build("SM_SedgeDrift", 7933, 112, (4.6, 9.5), 87.0, lod_far=True, drift=True)
@@ -1340,21 +1350,6 @@ return pigment * lerp(0.34, 1.47, t) * (0.84 + 0.22 * Uv.x);
     number(meadow, 0.88, P.MP_ROUGHNESS, 120)
     number(meadow, 0.12, P.MP_SPECULAR, 220)
     done(meadow, *PLANT)
-    field = material("M_BentField", two_sided=True, tangent_space_normal=False)
-    face = node(field, unreal.MaterialExpressionTwoSidedSign, -900, -450)
-    uv = node(field, unreal.MaterialExpressionTextureCoordinate, -900, -340)
-    grain = node(field, unreal.MaterialExpressionPerInstanceRandom, -900, -270)
-    plug(code(field, """
-float t = saturate(1.0 - Uv.y);
-float3 straw = float3(R,G,B) * lerp(float3(0.71,0.98,0.80),float3(1.22,1.05,0.87),Grain);
-return straw * lerp(float3(0.40,0.47,0.34),float3(1.83,1.57,1.15),smoothstep(0.0,0.93,t));
-""", {**tint_inputs(field, -120), "Uv": (uv, ""), "Grain": (grain, "")}, 3, -120), P.MP_BASE_COLOR)
-    # Cancel the back-face flip on a world-space canopy normal.
-    plug(code(field, "return Facing * normalize(float3(0.36*(Uv.x-0.5),0.21,1));",
-              {"Facing": (face, ""), "Uv": (uv, "")}, 3, 0), P.MP_NORMAL)
-    number(field, 0.78, P.MP_ROUGHNESS, 120)
-    number(field, 0.16, P.MP_SPECULAR, 220)
-    done(field, *PLANT)
     drift = material("M_SedgeDrift", two_sided=True)
     grain = node(drift, unreal.MaterialExpressionTextureCoordinate, -900, -410)
     rnd = node(drift, unreal.MaterialExpressionPerInstanceRandom, -900, -320)

@@ -425,3 +425,20 @@ green 5.41. Turf, edge transitions and direct light still look artificial.
 Focused 1080p / 65% pilot means 58.05, 60.28, 63.62 and 58.26 FPS,
 worst 1% 38.43. HQ suite passed 252 holes, link and browser return.
 720/720 in-grid stems matched. No release or rollout.
+
+### Summer 2–3 · rough rollback and mown turf
+
+A579c84 tested clustered, swept grass and a different two-sided normal.
+Rough regressed 5.5 to 5.0 and got darker. Overall 5.62 vs 5.75.
+The 1% low at the ball fell to 24.50. Restored Summer 1 grass for 3.
+
+The new periodic density bake, directional mowing and soil section
+scored 6.00 vs 5.70 in a paired review of 3 vs 1. Tee 6.1, fly 6.4,
+rough 5.5, green 6.0. No pass. All 720 in-grid stems matched. Tall
+audit 0/4177 using the actual stride (legacy count still 24).
+Static means 57.63/60.00/62.79/57.75. With HQ_SUMMER_STUDY=1,
+reference_motion completed the yellow-tee drive, repeat to identical
+coordinates, both approaches and a holed putt. At 1080p and 65% internal
+resolution, 5662 focused frames averaged 67.30 FPS, 1% low 50.22,
+861 frames late. Longest 60.212 ms, game thread 59.516 ms. Neither
+performance nor visuals accepted. Address physical planting and shadows.

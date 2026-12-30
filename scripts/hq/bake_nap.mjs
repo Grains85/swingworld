@@ -66,3 +66,52 @@ export function napTga() {
   }
   return Buffer.concat([header, pixels]);
 }
+
+// A periodic 2 m plot. Rasterize clipped tufts 20–60 mm across into a
+// coverage field. G contains slower changes in density around stolons.
+// B stores the shadowed floor, for inspection independently of the turf.
+export function swardTga(size = 1024) {
+  const scale = size / 2;
+  const cover = new Float32Array(size * size);
+  const patches = new Float32Array(size * size);
+  let seed = 92453;
+  function roll() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  function tuft(field, radius, aspect) {
+    const x = roll() * size, y = roll() * size;
+    const a = roll() * 6.28318530718;
+    const c = Math.cos(a) / radius, s = Math.sin(a) / radius;
+    const strength = 0.3 + roll() * 0.7;
+    for (let j = Math.floor(y - radius); j <= y + radius; ++j) {
+      for (let i = Math.floor(x - radius); i <= x + radius; ++i) {
+        const u = (i - x) * c - (j - y) * s;
+        const v = ((i - x) * s + (j - y) * c) * aspect;
+        const r2 = u * u + v * v;
+        if (r2 >= 1) continue;
+        const idx = ((j + size) % size) * size + (i + size) % size;
+        field[idx] += (1 - r2) ** 2 * strength * (1 + 0.35 * v);
+      }
+    }
+  }
+  for (let i = 0; i < 18000; ++i) tuft(cover, (0.01 + 0.02 * roll()) * scale, 1 + roll() * 1.8);
+  for (let i = 0; i < 330; ++i) tuft(patches, (0.055 + 0.17 * roll()) * scale, 1 + roll());
+  const out = Buffer.alloc(18 + size * size * 3);
+  out[2] = 2;
+  out.writeUInt16LE(size, 12);
+  out.writeUInt16LE(size, 14);
+  out[16] = 24;
+  out[17] = 32;
+  function encode(field, offset) {
+    const mean = field.reduce((a, b) => a + b, 0) / field.length;
+    const sd = Math.sqrt(field.reduce((a, b) => a + (b - mean) ** 2, 0) / field.length);
+    for (let i = 0; i < field.length; ++i) {
+      out[18 + i * 3 + offset] = Math.round(128 + 116 * Math.tanh((field[i] - mean) / (sd * 2.5)));
+    }
+  }
+  encode(cover, 2);
+  encode(patches, 1);
+  for (let i = 0; i < cover.length; ++i) out[18 + i * 3] = 255 * Math.exp(-cover[i]);
+  return out;
+}

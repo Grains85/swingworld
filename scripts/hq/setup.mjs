@@ -114,8 +114,9 @@ async function build() {
   return made.ok || failed(made, "Bygget misslyckades.");
 }
 async function content() {
-  const { napTga } = await import("./bake_nap.mjs");
+  const { napTga, swardTga } = await import("./bake_nap.mjs");
   writeFileSync(path.join(logs, "T_CutNap.tga"), napTga());
+  writeFileSync(path.join(logs, "T_Sward.tga"), swardTga());
   const script = path.join(root, "unreal/Scripts/build_content.py");
   const made = await run("Gör träd, gräs och material", cmd, [project, "-run=pythonscript", `-script=${script}`, "-AllowCommandletRendering", "-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput"], "content.log");
   if (!made.out.includes("[HQ] DONE")) return failed(made, "Innehållet blev inte klart.");

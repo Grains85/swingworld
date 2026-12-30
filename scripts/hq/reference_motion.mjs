@@ -23,6 +23,8 @@ function windowId() {
     const out = execFileSync("swift", ["-e", code], { encoding: "utf8" });
     return out.trim().split(/\s+/)[0];
 }
+// Opt in only for the test host. The game default and other golf modes stay unchanged.
+const study = process.env.HQ_SUMMER_STUDY === '1';
 const script = fs.readFileSync(new URL("./reference_steps.js", import.meta.url), "utf8").replace("__NONCE__", nonce);
 const server = await createServer({
     server: { port: 5393, strictPort: true, host: '127.0.0.1' },
@@ -70,7 +72,7 @@ const server = await createServer({
 });
 await server.listen();
 try {
-    const args = [process.cwd() + "/unreal/SwingworldHQ.uproject", "-game", "-DisablePython", "-ForceRes", "-ResX=1920", "-ResY=1080", "-WINDOWED", "-HqFrameTimings", "-HqPort=8787", "-HqWebUrl=http://127.0.0.1:5393/?hqHost=1&dev=1&mode=autumn-ridge", "-nosplash", "-NoSound", "-Unattended", "-stdout", "-FullStdOutLogOutput", ...process.argv.slice(2)];
+    const args = [process.cwd() + "/unreal/SwingworldHQ.uproject", "-game", "-DisablePython", "-ForceRes", "-ResX=1920", "-ResY=1080", "-WINDOWED", "-HqFrameTimings", "-HqPort=8787", "-HqWebUrl=http://127.0.0.1:5393/?hqHost=1&dev=1&mode=autumn-ridge" + (study ? "&hqSummerStudy=1" : ""), "-nosplash", "-NoSound", "-Unattended", "-stdout", "-FullStdOutLogOutput", ...process.argv.slice(2)];
     proc = spawn(engine, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     proc.stderr.pipe(log, { end: false });
     let rest = "";
