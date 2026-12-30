@@ -349,7 +349,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			const float MeshW = FMath::Max(10.f, FMath::Max((float)(Box.Max.X - Box.Min.X), (float)(Box.Max.Y - Box.Min.Y)));
 			// Keep the distant alpine ridge below the tree line in most
 			// directions. Preserve its footprint and drop the scale vertically.
-			const float Relief = Hole.IsReferenceStand() ? 0.82f : 1.f;
+			const float Relief = Hole.IsReferenceStand() ? 0.67f : 1.f;
 			const float ScaleZ = (Spec.TargetHeightM * Relief * 100.f) / MeshH;
 			const float MaxXY = (720.f * 100.f) / MeshW; // Broad natural mountain base, deeply seated far behind the hole
 			const float ScaleXY = FMath::Min(ScaleZ * Spec.WidthRatio / Relief, MaxXY);
@@ -489,7 +489,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				};
 				FRandomStream Stand(4221+TIdx);
 				for (const FVector2D& Centre : Clusters)
-				for (int32 J=0; J<5; ++J)
+				for (int32 J=0; J<3; ++J)
 				{
 					const float Height = Stand.FRandRange(6.f,18.f);
 					const float S = 100.f*Height/MeshH;
@@ -556,9 +556,10 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 					if (!Ground(At,Y)) continue;
 					const int32 Idx = Garden.RandRange(0,BoulderMeshes.Num()-1);
 					const FBox Box = BoulderMeshes[Idx]->GetBoundingBox();
-					const double H = (2.05 - 0.43*FMath::Abs(I))*Garden.FRandRange(0.82f,1.15f);
+					const bool GreenBank = Bed.Z < -570.f;
+					const double H = (GreenBank ? 0.59 : 1.) * (2.05 - 0.43*FMath::Abs(I))*Garden.FRandRange(0.82f,1.15f);
 					const double S = H*100./FMath::Max(10.,Box.GetSize().Z);
-					const FVector Scale(S*1.22,S*1.38,S);
+					const FVector Scale(S*1.08,S*1.16,S);
 					const FRotator Rot(Garden.FRandRange(-9.f,9.f),Garden.FRandRange(0.f,360.f),Garden.FRandRange(-7.f,7.f));
 					const FVector Loc = Hq::ToUnreal(At.X,Y+0.07*H,At.Y) - Rot.RotateVector(Box.GetCenter()*Scale);
 					Stone[Idx].Emplace(Rot,Loc,Scale);
@@ -577,10 +578,13 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 					if (!Ground(At,Y)) continue;
 					const float Strength = FMath::Clamp(Cover,0.f,1.f);
 					const float Yaw = Garden.FRandRange(0.f,360.f);
-					if (Bush && I%137==0 && Strength>0.38f && Hole.IsClearOfPlayable(At.X,At.Y,12.f))
+					// Grow a lower understorey behind the green, including the
+					// areas where the tall tree footprint must remain clear.
+					const bool Low = Bed.Z < -570.f && I%47 == 0;
+					if (Bush && Strength>0.28f && (Low || (I%137 == 0 && Hole.IsClearOfPlayable(At.X,At.Y,12.f))))
 					{
 						const FBox Bounds = Bush->GetImportedBounds().GetBox();
-						const float S = Garden.FRandRange(125.f,310.f)/FMath::Max(10.f,float(Bounds.GetSize().Z));
+						const float S = (Low ? Garden.FRandRange(70.f,157.f) : Garden.FRandRange(125.f,310.f))/FMath::Max(10.f,float(Bounds.GetSize().Z));
 						Thicket.Emplace(FRotator(0,Yaw,0),Hq::ToUnreal(At.X,Y-0.18f-Bounds.Min.Z*S*0.01,At.Y),FVector(S));
 					}
 					const float H = (0.32f+0.72f*Strength)*Garden.FRandRange(0.72f,1.12f);

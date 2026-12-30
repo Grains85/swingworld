@@ -975,12 +975,31 @@ namespace HqCourseArchDetail
 	// ---------------------------------------------------------------------------------------------
 	// B. Bunker lips and rim fescue
 	// ---------------------------------------------------------------------------------------------
+	// March the same continuous contour as the terrain material. Nearest
+	// texels can misplace a whole tuft into sand on a diagonal section.
+	static float BankValue(const FHqHole& Hole, float X, float Z, float* Green = nullptr)
+	{
+		const int32 N = Hole.SurfaceRes;
+		const float U = (X - Hole.MinX) * N / Hole.Width - 0.5f;
+		const float V = (Z - Hole.MinZ) * N / Hole.Depth - 0.5f;
+		const int32 I = FMath::FloorToInt(U), J = FMath::FloorToInt(V);
+		if (I < 0 || J < 0 || I + 1 >= N || J + 1 >= N) return 2.55f;
+		const uint8* Data = Hole.SurfaceA.GetData() + (J * N + I) * 4;
+		auto Sample = [&](int32 C)
+		{
+			return FMath::Lerp(FMath::Lerp(float(Data[C]), float(Data[C + 4]), U - I),
+				FMath::Lerp(float(Data[4*N + C]), float(Data[4*N + C + 4]), U - I), V - J);
+		};
+		if (Green) *Green = Sample(1);
+		return Sample(2) / 100.f;
+	}
+
 	static void BuildBunkers(FContext& Ctx)
 	{
 		const FHqHole& Hole = *Ctx.Hole;
 		auto Field = [&Hole](float X, float Z) -> float
 		{
-			return Sample(Hole, X, Z).Bunker - (Hole.IsReferenceStand() ? 1.f : 0.92f);
+			return Hole.IsReferenceStand() ? BankValue(Hole,X,Z)-1.f : Sample(Hole,X,Z).Bunker-0.92f;
 		};
 
 		const float Stride = Hole.SurfaceRes > 128 ? 2.0f : 1.0f;
@@ -1030,7 +1049,9 @@ namespace HqCourseArchDetail
 		// rooted on the lip and leaning slightly over the sand.
 		if (!bWild && Hole.Course == TEXT("autumn-ridge") && !Hole.bCartoon && !Hole.bBlock)
 		{
-			UStaticMesh* Clump = LoadGrassTuft();
+			UStaticMesh* Clump = Hole.IsReferenceStand()
+				? LoadObject<UStaticMesh>(nullptr,TEXT("/Game/SW/Meshes/SM_FescueClumpB.SM_FescueClumpB"))
+				: LoadGrassTuft();
 			if (Clump)
 			{
 				const double MeshH = FMath::Max(1.0, Clump->GetBounds().BoxExtent.Z * 2.0);
@@ -1039,23 +1060,23 @@ namespace HqCourseArchDetail
 				for (const FSegment& Seg : Segments)
 				{
 					const float Len = (Seg.B - Seg.A).Size();
-					const float Spacing = Hole.IsReferenceStand() ? 0.092f : 0.55f;
+					const float Spacing = Hole.IsReferenceStand() ? 0.073f : 0.55f;
 					const int32 N = FMath::Max(1, FMath::RoundToInt(Len / Spacing));
 					for (int32 K = 0; K < N; ++K)
 					{
 						const float Breaks = Hole.IsReferenceStand()
-							? FMath::Lerp(0.10f, 0.84f, FMath::SmoothStep(-0.15f, 0.28f, Noise(Seg.A.X, Seg.A.Y, 2.5f, 3.2f))) : 0.35f;
+							? FMath::Lerp(0.04f, 0.44f, FMath::SmoothStep(-0.15f, 0.28f, Noise(Seg.A.X, Seg.A.Y, 2.5f, 3.2f))) : 0.35f;
 						if (LRng.FRand() < Breaks) continue;
 						const float T = (K + LRng.FRand()) / float(N);
 						const FVector2f Out = FMath::Lerp(Seg.OutA, Seg.OutB, T).GetSafeNormal();
 						const FVector2f Q = FMath::Lerp(Seg.A, Seg.B, T) + Out * LRng.FRandRange(0.02f, 0.16f);
-						if (Hole.IsReferenceStand() && Sample(Hole, Q.X, Q.Y).Bunker < 1.01f) continue;
+						if (Hole.IsReferenceStand() && BankValue(Hole,Q.X,Q.Y) < 1.003f) continue;
 						const float Hm = Hole.IsReferenceStand() ? LRng.FRandRange(0.055f, 0.16f) : LRng.FRandRange(0.05f, 0.10f);
 						const double Scale = Hm * 100.0 / MeshH;
 						const FVector Inward = Hq::Direction(FVector3f(-Out.X, 0.f, -Out.Y));
 						const FVector Up = FMath::Lerp(FVector::UpVector, Inward, 0.38f).GetSafeNormal();
 						const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector, Up) * FQuat(FVector::UpVector, LRng.FRandRange(0.f, 2.f * PI));
-						Blades.Add(FTransform(Rot, Hq::ToUnreal(Q.X, GroundY(Hole, Q.X, Q.Y) - 0.01f, Q.Y), FVector(Scale * 0.7, Scale * 0.7, Scale)));
+						Blades.Add(FTransform(Rot, Hq::ToUnreal(Q.X, GroundY(Hole, Q.X, Q.Y) - 0.01f, Q.Y), Hole.IsReferenceStand() ? FVector(Scale*1.95,Scale*1.95,Scale) : FVector(Scale*0.7,Scale*0.7,Scale)));
 					}
 				}
 				if (Blades.Num() > 0)
@@ -1063,6 +1084,8 @@ namespace HqCourseArchDetail
 					UHierarchicalInstancedStaticMeshComponent* Comp = NewObject<UHierarchicalInstancedStaticMeshComponent>(Ctx.Owner);
 					PrepareComponent(Ctx, Comp);
 					Comp->SetStaticMesh(Clump);
+					if (Hole.IsReferenceStand())
+						Comp->SetMaterial(0,LoadMaterial(TEXT("/Game/SW/M_Meadow.M_Meadow")));
 					Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 					Comp->SetCanEverAffectNavigation(false);
 					Comp->SetCastShadow(false);
@@ -1534,22 +1557,12 @@ namespace HqCourseArch
 	// Same texel centres and bilinear interpolation as the ground shader.
 	static float BankRise(const FHqHole& Hole, float X, float Z)
 	{
-		const int32 N = Hole.SurfaceRes;
-		const float U = (X - Hole.MinX) * N / Hole.Width - 0.5f;
-		const float V = (Z - Hole.MinZ) * N / Hole.Depth - 0.5f;
-		const int32 I = FMath::FloorToInt(U), J = FMath::FloorToInt(V);
-		if (I < 0 || J < 0 || I + 1 >= N || J + 1 >= N) return 0.f;
-		const uint8* Data = Hole.SurfaceA.GetData() + (J * N + I) * 4;
-		auto Sample = [&](int32 C)
-		{
-			return FMath::Lerp(FMath::Lerp(float(Data[C]), float(Data[C + 4]), U - I),
-				FMath::Lerp(float(Data[4*N + C]), float(Data[4*N + C + 4]), U - I), V - J);
-		};
-		const float B = Sample(2) / 100.f;
+		float Green = 0.f;
+		const float B = HqCourseArchDetail::BankValue(Hole, X, Z, &Green);
 		// Shape the wall across the *sand* contour. Fairway distance jumps
 		// at the hazard and cannot serve as a continuous displacement mask.
 		if (B <= 0.86f || B >= 1.29f) return 0.f;
-		const float Clear = FMath::SmoothStep(101.f, 119.f, Sample(1));
+		const float Clear = FMath::SmoothStep(101.f, 119.f, Green);
 		const FVector2D Place(X, Z);
 		const float Exposure = FMath::Clamp(0.52f + 0.85f * FMath::PerlinNoise2D(Place * 0.115), 0.f, 1.f);
 		const float Wear = FMath::PerlinNoise2D(Place * 0.73);

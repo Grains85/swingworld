@@ -1096,7 +1096,7 @@ void AHqWorld::BuildHole()
 		// Bright high midday sun (60 deg realistic / 55 deg block) across ALL courses & styles so shadows stay short and never darken tees or fairways!
 		const float ElevRadMid = FMath::DegreesToRadians(bBlockCourse ? 55.0f : 60.0f);
 		// Keep the midday elevation, but light the playing side of the tree belt.
-		const float AzMid = Hole.TeeHeading + (Hole.IsReferenceStand() ? 1.94f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
+		const float AzMid = Hole.TeeHeading + (Hole.IsReferenceStand() ? 2.18f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzMid) * FMath::Cos(ElevRadMid), FMath::Sin(ElevRadMid), -FMath::Cos(AzMid) * FMath::Cos(ElevRadMid))).GetSafeNormal();
 	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
@@ -2010,8 +2010,17 @@ void AHqWorld::BuildGround()
 							const float X = Hole.MinX + (I0 + I + U / float(Steps)) * StepX;
 							const float Z = Hole.MinZ + (J0 + J + V / float(Steps)) * StepZ;
 							P.Add(Hq::ToUnreal(X, Y(X, Z), Z));
-							N.Add(SlopeNormal((Y(X + Dx, Z) - Y(X - Dx, Z)) / (2 * Dx),
-								(Y(X, Z + Dz) - Y(X, Z - Dz)) / (2 * Dz)));
+							// The 1 m base is piecewise planar. Differencing it at
+							// 12 cm exposed the same diagonal on every bank cell.
+							// Blend broad area normals with local detail on the cut.
+							constexpr float Span = 0.62f;
+							auto Derivative = [&](float Ax, float Az, float D)
+							{
+								const float Wide = (Y(X + Ax*Span, Z + Az*Span) - Y(X - Ax*Span, Z - Az*Span)) / (2.f*Span);
+								const float Local = (Y(X + Ax*D, Z + Az*D) - Y(X - Ax*D, Z - Az*D)) / (2.f*D);
+								return FMath::Lerp(Wide,Local,0.22f);
+							};
+							N.Add(SlopeNormal(Derivative(1.f,0.f,2.f*Dx),Derivative(0.f,1.f,2.f*Dz)));
 							Uv.Add(FVector2D(X, Z));
 							Map.Add(FVector2D((X - Hole.MinX) / Hole.Width, (Z - Hole.MinZ) / Hole.Depth));
 							if (U == Steps || V == Steps) continue;

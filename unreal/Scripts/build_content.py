@@ -597,11 +597,11 @@ colour = meadow * clamp(0.49 + 0.27 * wild + 0.24 * tufts,0.67,1.32);
 colour = lerp(colour,float3(0.038,0.033,0.016) * wild, wWood);
 float3 shortGrass = clamp(0.45 * nap + 0.38 * blades + 0.17 * wear,0.48,1.58);
 colour = lerp(colour,float3(0.030,0.070,0.016) * (0.55*wild+0.45*nap),wSemi);
-colour = lerp(colour,float3(0.028,0.080,0.019) * shortGrass * (0.927+0.146*stripe+0.016*crossCut),wFair);
+colour = lerp(colour,float3(0.039,0.084,0.016) * shortGrass * (0.962+0.076*stripe+0.008*crossCut),wFair);
 colour = lerp(colour,float3(0.024,0.068,0.014) * nap,wFringe);
 float puttEdge = max(0.008, fwidth(green));
 float puttMask = 1.0-smoothstep(1.0-puttEdge,1.0+puttEdge,green);
-float3 putting = float3(0.042,0.111,0.024) * (0.79+0.21*blades) * (0.971+0.058*stripe+0.021*crossCut);
+float3 putting = float3(0.061,0.125,0.023) * (0.79+0.21*blades) * (0.971+0.058*stripe+0.021*crossCut);
 colour = lerp(colour,putting,puttMask);
 colour = lerp(colour,float3(0.034,0.093,0.019) * shortGrass * (1.0+0.05*sin(cut.x*1.5)),wTee);
 colour *= 1.0 + clamp(wander,-0.35,0.35) * 0.22;
@@ -627,9 +627,11 @@ float3 sand = float3(0.255,0.205,0.139) * clamp(0.59*grit+0.41*dune,0.65,1.4) * 
 float3 damp = float3(0.13,0.085,0.042)*dune;
 sand = lerp(sand,damp,0.34*smoothstep(-1.25,0.0,distM));
 colour = lerp(colour,sand * (1.0-0.42*side),sandMask);
-float3 soil = lerp(float3(0.119,0.073,0.038),float3(0.037,0.022,0.010),smoothstep(0.97,1.003,bunker));
-colour = lerp(colour,soil * (0.65*wild+0.35*grit),cutFace*saturate(0.015/sectionAA));
-colour *= 1.0-0.36*occlusion;
+// Sod only shows through on steep, cut faces. Sand runs up shallower slopes.
+float exposed = smoothstep(0.014,0.12,1.0-Up.z);
+float3 soil = lerp(float3(0.134,0.092,0.054),float3(0.038,0.031,0.015),smoothstep(0.977,1.005,bunker));
+colour = lerp(colour,soil * (0.65*wild+0.35*grit),cutFace*exposed*saturate(0.015/sectionAA));
+colour *= 1.0-0.20*occlusion*exposed;
 #undef REL
 return colour;
 """
