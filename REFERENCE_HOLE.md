@@ -1249,3 +1249,27 @@ frame time at or below 16.3 ms before considering extra bank geometry.
    0.151–0.479 ms. Live 72.75 FPS, 1% low 45.54, 55/6121 late
    with 98.43 and 80.57 ms render stalls near green. No pass.
    Retain opt-in only for isolated measurements.
+### Two isolated cost probes, no visual acceptance
+- Flat-ground ceiling. Keep terrain chunks. Substitute constant base
+  colour and vertex normals with roughness 0.85 in M_SummerLinks.
+  Green 62.49 FPS vs 59.58 before and 60.24 after (all focused).
+  Even this extreme diagnostic only saved 0.60–0.78 ms. Below the
+  proposed 1 ms trigger for branching around zero-weight samples.
+  Restored the original preview, repeated all four cameras.
+- Nanite MaxPixelsPerEdge 0.65 alone. Same terrain and shadows.
+  Tee/fly/green fell to 53.20/52.36/49.64 FPS. Branch vs fine
+  detail ratios relative to tiles1 were 0.971/1.010/1.047 against
+  repeat 1.001/0.996/0.999. Right crown P90–P10 luma range 45.7
+  against 48.1 and 48.3. No justification to enable globally.
+  Views are real static captures, not runtime performance approval.
+
+### Woodland lighting checks
+The independent art brief puts grouped woodland ahead of shoreline,
+lighting, rough and turf. Preserve the mountain window and camera.
+At 480x270 look for three readable groups on the right, then check
+the flyover and the green for walls, repetition and lost openings.
+Run python3 -B scripts/hq/stand_light.py CONTROL CANDIDATE alongside
+canopy_report.py. Report the tee and central fairway separately.
+A change beyond ±5% in either median is a warning, not a way to
+award points. Use original 1920x1080 summer captures, same camera.
+Do not compare native pixel spread to resized concept measurements.
