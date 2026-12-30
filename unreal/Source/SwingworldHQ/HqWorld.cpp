@@ -1794,10 +1794,10 @@ static void MakeCrownShadows(AActor* Owner, TArray<TObjectPtr<UActorComponent>>&
 				const FVector Point = Foot + FVector(0,0,H*(0.30+0.63*U)) + Radial*Radius*Dice.FRandRange(0.25f,0.87f);
 				const FVector Joint = Foot+FVector(0,0,H*(0.22+0.55*U));
 				Tile.Blade(Joint-Cross*H*0.007,Joint+Cross*H*0.007,Point);
-				for (int32 L=0; L<5; ++L)
+				for (int32 L=0; L<7; ++L)
 				{
 					const FVector Centre = Point + Dice.VRand()*Radius*0.26;
-					const double Width = Radius*Dice.FRandRange(0.085f,0.26f);
+					const double Width = Radius*Dice.FRandRange(0.095f,0.31f);
 					const FVector Along = Radial*Width;
 					const FVector Across = Cross*Width*0.79+FVector(0,0,Width*Dice.FRandRange(-0.4f,0.4f));
 					Tile.Blade(Centre-Along, Centre+Along+Across, Centre+Along-Across);

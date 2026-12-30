@@ -4,11 +4,11 @@
 
 ## Autumn Ridge 1 · summer realism study
 
-Six summer studies, three sod trials and two pond trials are below
-the gate. The latest paired review on codex/ridge-pond gave b63d99d
-6.47 vs 6.45. No stable 60 FPS. Test clipped blades around the yellow
-tee and investigate crown shading. See REFERENCE_HOLE.md for evidence.
-No rollout or change to children's games.
+Summer grass, pond and tree experiments on codex/ridge-tee remain
+below acceptance. The tiled branch shadows in c217ec7 averaged 70.13
+FPS in live play, with 240 late frames out of 5909. Paired review
+6.04 vs 6.08. Repeat with denser shadow geometry and investigate GC.
+See REFERENCE_HOLE.md. No rollout or change to children's games.
 
 ## Autumn Ridge 1 · light trials blocked, summer experiment isolated
 

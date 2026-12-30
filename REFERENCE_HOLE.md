@@ -512,3 +512,26 @@ calls out missing foliage depth, turf detail and shoreline structure.
   review. Tee 57.39 FPS. Original material colours alone are insufficient.
   The two captures both froze the pond at engine frame 3. The next test
   waits at least 60 frames before the one-shot probe and readiness event.
+
+### Delayed capture, tree models and shadow geometry
+
+d505461 waits at least 60 frames. Three restarts showed zero strongly
+magenta or green pixels in the pond strip (y=520..629, magenta R-G>38
+and B-G>30, green G-R>70 and G-B>55). On b6a9c60 one run produced 1994
+and 1679 respectively. This does not prove the artifact impossible.
+Paired 6.4 tie with tee down 0.1. Not accepted.
+
+fdc4912 tests beech and hornbeam at 76 flank positions. 720 packet
+stems matched. 6.5 tie, tee down 0.1, green up 0.1. 2ab4c13 separates
+leaf transmission from pigment. 6.1 tie, tee up 0.1, fly down 0.1.
+At Nanite MaxPixelsPerEdge 0.75 and VSM directional bias -1, the tee
+fell to 46.82 FPS and square canopy shadows remained. Rejected.
+
+41b75b6 tests 1449 separate branch shadows combined in one procedural
+mesh. Tee gained 0.1 but averaged 52.09 FPS, 6.5 tie overall. c217ec7
+uses 161 spatial tiles and fewer, smaller leaves, 59.06 tee, 60.01 fly,
+63.24 rough and 59.30 green. Rejected at 6.04 vs 6.08 (fly and green).
+The live game with -HqMirrorPond passed a repeated drive, two approaches
+and a putt. Across 5909 focused frames, mean 70.13 FPS, low 53.02, 240
+late. A 72.282 ms drive hitch included 66.480 ms of garbage collection.
+Static camera and live play differ. Neither passes stable 60.
