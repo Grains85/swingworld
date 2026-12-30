@@ -1452,8 +1452,11 @@ float run = max(0.01,length(ray.xy));
 float2 axis = ray.xy/run;
 float along = dot(rel.xy,axis);
 float side = length(rel.xy-axis*along);
-float lid = along*ray.z/run - 0.35*Radius + 2.5*max(0.0,side-1.2*Radius)
-            + 8.0*max(0.0,-along-0.5*Radius);
+// Include the width swept between successive blade vertices. Otherwise
+// the tip may lie outside the ray while a whole segment crosses the ball.
+float padding = 3.2*Radius + 0.035*max(0.0,along);
+float lid = along*ray.z/run - 1.08*Radius + 1.4*max(0.0,side-padding)
+            + 4.0*max(0.0,-along-1.2*Radius);
 float over = clamp(rel.z-lid,-50.0,50.0);
 return float3(0,0,-0.5*(over+sqrt(over*over+4.0)));
 """, {"Pos": (world, ""), "Ball": (centre, ""), "Eye": (eye, ""), "Radius": (radius, "")},
