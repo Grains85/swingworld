@@ -9972,11 +9972,23 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	if (!Grass2) { Grass2 = AddPlants(ClumpB, 230.f, 320.f); Grass2->SetCastShadow(bSod); Grass2->bEvaluateWorldPositionOffset = false; }
 	if (!Grass3) { Grass3 = AddPlants(ClumpC, 230.f, 320.f); Grass3->SetCastShadow(bSod); Grass3->bEvaluateWorldPositionOffset = false; }
 	if (!GrassFar) { GrassFar = AddPlants(ClumpFar, 230.f, 320.f); GrassFar->SetCastShadow(bSod); GrassFar->bEvaluateWorldPositionOffset = false; }
+	if (bSod && Meadow)
+	{
+		auto* Lie = UMaterialInstanceDynamic::Create(Meadow,this);
+		Lie->SetVectorParameterValue(TEXT("LieCentre"),FLinearColor(GrassBall.X,GrassBall.Y,GrassBall.Z,1.f));
+		Meadow = Lie;
+	}
 	if (Meadow)
 	{
 		for (UHierarchicalInstancedStaticMeshComponent* Layer : { Grass.Get(), Grass2.Get(), Grass3.Get(), GrassFar.Get() })
 		{
-			if (Layer) Layer->SetMaterial(0, Meadow);
+			if (!Layer) continue;
+			Layer->SetMaterial(0, Meadow);
+			if (bSod)
+			{
+				Layer->SetEvaluateWorldPositionOffset(true);
+				Layer->SetWorldPositionOffsetDisableDistance(2400);
+			}
 		}
 	}
 	Grass->ClearInstances();
@@ -10149,11 +10161,6 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			if (FMath::Square(X-Cx)+FMath::Square(Z-Cz)>34.f*34.f) continue;
 			float Density, Height, Fair;
 			if (!EvalField(X,Z,Density,Height,Fair)) continue;
-			const float Distance = FMath::Sqrt(FMath::Square(X-BallX)+FMath::Square(Z-BallZ));
-			// Preserve the same rootstock through the lie. Scale the nearest
-			// clumps inside their available radial space so no full patch
-			// can hide the ball. Fine blades still reach its lower edge.
-			if (Distance<0.18f) continue;
 			auto SodHeight = [&](float A, float B) { return HqCourseArch::DrawnGroundHeight(Hole,A,B); };
 			const float Y = SodHeight(X,Z);
 			if (Y < Hole.WaterLevel + 0.03f) continue;
@@ -10161,10 +10168,8 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			const float Dz = (SodHeight(X,Z+0.28f)-SodHeight(X,Z-0.28f))/0.56f;
 			const FVector Up = FVector(Dz,-Dx,1.).GetSafeNormal();
 			if (Up.Z < 0.80) continue;
-			const float Spread = FMath::Min(Patch.FRandRange(1.04f,1.22f),
-				(Distance-0.085f)/1.21f);
-			const float Length = FMath::Min((0.42f+0.58f*Height)*(0.85f+0.20f*Density)*Patch.FRandRange(0.86f,1.18f),
-				0.035f+0.68f*(Distance-0.18f));
+			const float Spread = Patch.FRandRange(1.04f,1.22f);
+			const float Length = (0.42f+0.58f*Height)*(0.85f+0.20f*Density)*Patch.FRandRange(0.86f,1.18f);
 			const float Heading = Noise(X*0.18f,Z*0.18f)*1.95f + Patch.FRandRange(-0.42f,0.42f);
 			const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector,Up)*FQuat(FVector::UpVector,Heading);
 			const FTransform Transform(Rot,Hq::ToUnreal(X,Y-0.012f,Z),FVector(Spread,Spread,Length));
@@ -10174,26 +10179,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			auto& Colours = Variant==0 ? Tints : Variant==1 ? TintsB : Variant==2 ? TintsC : TintsFar;
 			Plants.Add(Transform);
 			Colours.Append({Tint.X,Tint.Y,Tint.Z,1.f});
-			// Flatten a second wind-combed layer between patches. Keep its
-			// origins tied to fixed cells as the camera moves around a lie.
-			if (Distance>0.34f && FMath::Abs(X-BallX)<6.f && FMath::Abs(Z-BallZ)<6.f)
-			{
-				const float OffsetX = X+0.29f;
-				const float OffsetZ = Z-0.31f;
-				const float Gap = FMath::Sqrt(FMath::Square(OffsetX-BallX)+FMath::Square(OffsetZ-BallZ));
-				float MatDensity, MatHeight, MatFair;
-				if (Gap<0.19f || Gap>5.5f || !EvalField(OffsetX,OffsetZ,MatDensity,MatHeight,MatFair)) continue;
-				const float Level = SodHeight(OffsetX,OffsetZ);
-				if (Level < Hole.WaterLevel+0.03f) continue;
-				const float MatWidth = FMath::Min(1.05f,(Gap-0.075f)/1.21f);
-				const float MatLength = FMath::Min(0.055f+0.09f*MatHeight,0.24f*(Gap-0.12f))
-					*(1.f-FMath::SmoothStep(3.2f,5.5f,Gap));
-				if (MatLength<0.02f) continue;
-				const FQuat MatRot = Rot*FQuat(FVector::UpVector,Patch.FRandRange(1.25f,2.1f));
-				Plants.Emplace(MatRot,Hq::ToUnreal(OffsetX,Level-0.003f,OffsetZ),FVector(MatWidth,MatWidth,MatLength));
-				const FVector3f Base = MeadowColour(DryFraction(OffsetX,OffsetZ),MatFair);
-				Colours.Append({Base.X*0.76f,Base.Y*0.83f,Base.Z*0.81f,1.f});
-			}
+
 		}
 	}
 	else if (Meadow)
@@ -10611,6 +10597,8 @@ void AHqWorld::ForgetRoughBlades()
  */
 void AHqWorld::UpdateRoughBlades()
 {
+	// The summer pilot uses the same world-rooted patches at all distances.
+	if (Hole.IsReferenceStand() && Hole.bSummerStudy) return;
 	if (!bShown || !Camera || !Ground || VoxelEngine.IsActive() || Hole.Nx < 2 || Hole.Nz < 2 || !HqCourseArch::IsEnabledFor(Hole)
 		|| HqMiniGames::IsMiniGame(Hole.Course)) return;
 

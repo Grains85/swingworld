@@ -1429,6 +1429,19 @@ return pigment * lerp(float3(0.41,0.49,0.28),float3(2.15,1.93,1.36),smoothstep(0
     plug(code(sod, "return float3(0,0,1);", {}, 3, 0), P.MP_NORMAL)
     number(sod, 0.81, P.MP_ROUGHNESS, 120)
     number(sod, 0.12, P.MP_SPECULAR, 220)
+    # Bend only the leaves next to a resting ball. All distances in cm.
+    # A distant default also keeps decorative patches independent.
+    centre = node(sod, unreal.MaterialExpressionVectorParameter, -900, 520,
+                  parameter_name="LieCentre", default_value=unreal.LinearColor(1e9,1e9,1e9,1.0))
+    world = node(sod, unreal.MaterialExpressionWorldPosition, -900, 660)
+    plug(code(sod, """
+float3 rel = Pos.xyz-Ball.xyz;
+float gap = length(rel.xy);
+float influence = 1.0-smoothstep(4.0,39.0,gap);
+float limit = -1.2 + max(0.0,gap-2.2)*0.46;
+float bend = min(48.0,max(0.0,rel.z-limit))*influence;
+return float3(rel.xy*(0.15*bend/max(1.0,gap)), -bend);
+""", {"Pos": (world, ""), "Ball": (centre, "")}, 3, 380), P.MP_WORLD_POSITION_OFFSET)
     done(sod, *PLANT, unreal.MaterialUsage.MATUSAGE_VOXELS)
     build_fescue_clump_mesh()
     build_fescue_tuft_meshes()
