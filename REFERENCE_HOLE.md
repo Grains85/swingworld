@@ -1172,3 +1172,23 @@ sand preservation. Camera changes invalidate the crops.
    ground contact and smeared shadows. Requested Claude diagnosis.
    Retire the light function. Switch to visible crown volumes.
    Also isolate the pond first-hit hypothesis on control lighting.
+
+## First-hit reflection
+
+1. Changed only the mirror pond ray intersection. Twelve expanding
+   steps bracket an occluder, then two secant refinements. Confirmed
+   a 512 px scene capture at frame 60. In x=450..649 from row 520,
+   the reflected texture before three smooth rows grew by only 2 px
+   at all three RGB deviation thresholds (6, 8, 10). Target +4 px.
+   Paired 6.70 vs 6.67, tee 6.9 vs 6.8. Tee 57.99 FPS, fly 59.92,
+   rough 63.94, green 57.37. Rejected before moving any rushes.
+   See first-hit/3bffc1f-hit1. Do not retain shader or infer a
+   gameplay speed improvement from a static camera.
+
+## Visible crown study
+
+Use `python3 scripts/hq/crown_detail.py CONTROL CANDIDATE`
+on matched 1080p cameras. Compare log-luminance standard deviation
+at 4 to 24 px scales with fine detail below 1.5 px. Linear exposure
+multiplication leaves this ratio unchanged. Sky fraction is a colour
+proxy and can change with tint. Inspect the silhouettes directly.
