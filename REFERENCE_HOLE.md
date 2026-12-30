@@ -623,3 +623,25 @@ ready frames. Verify the GPU profile marker follows pond capture. The
 first corrected sample (frame 245 after pond at 61) showed base pass
 4.816 ms, depth 2.037 ms and cloud view 1.225 ms. Profile only to
 identify bottlenecks. Run separate focused benchmarks for acceptance.
+
+### More frequent memory collection in the editor
+
+Repeat the live command above at 409db53 with HQ_SUMMER_STUDY=1,
+-HqMirrorPond and '-LogCmds=LogGarbage Verbose'. Prepend
+'gc.TimeBetweenPurgingPendingKillObjects 5,r.VolumetricCloud.ShadowMap 1,'
+inside the existing -ExecCmds value. Separate folders for all three runs.
+Keep this experimental. No shipping change. Use
+`node scripts/hq/collection_report.mjs RUN1 RUN2 RUN3` for focused runs.
+Frame totals include every transition from tee to putt. Collection
+statistics cover pond capture through shutdown, including warm-up.
+
+| Run | FPS | Slowest 1% | Late / total | Max wall ms | Max GC ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 69.52 | 55.79 | 264 / 5862 | 30.895 | 6.974 |
+| 2 | 68.92 | 48.23 | 355 / 5794 | 59.223 | 6.845 |
+| 3 | 69.40 | 49.61 | 254 / 5837 | 54.534 | 6.678 |
+
+All three holed out. Two of 54 collection frames were late. GPU timing
+was at least 16 ms on 835 of 873 late frames. The 60 FPS gate still
+fails. Memory compression as the cause of the long intervals remains
+unproven. Do not equate this editor measurement with a cooked build.

@@ -4,15 +4,12 @@
 
 ## Autumn Ridge 1 · summer realism study
 
-Six changes to grass around the ball fell short. Radial changes are
-blocked. Camera-to-ball clearance improved ball visibility in 686e8c6
-(rough 6.1 vs 5.7 paired). Extra basal geometry gave no visual gain
-and was dropped. A planted margin at the yellow tee scored 6.25 overall, tied
-with its control. Removed. The trial averaged 69.19 FPS but 382 of
-5723 frames took too long.
-No stable 60 FPS. Live shadow trial c217ec7 averaged 70.13 FPS with
-240 late frames out of 5909. See REFERENCE_HOLE.md for performance and
-paired scores. No rollout or change to children's games.
+Unmerged. Three focused live runs of 409db53 with five-second collection
+intervals recorded 873 late frames out of 17493. Maximum collection
+6.974 ms. No stable 60 FPS. Shape-based tree selection improved tee
+and regressed flyover in a paired review. Replacement beeches and added
+ambient light regressed and were dropped. See REFERENCE_HOLE.md.
+No rollout or change to children's games.
 
 ## Autumn Ridge 1 · light trials blocked, summer experiment isolated
 
