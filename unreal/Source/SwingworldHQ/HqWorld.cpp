@@ -11017,12 +11017,22 @@ void AHqWorld::Tick(float DeltaSeconds)
 	}
 	// (the hole has had a moment to come up on the screen: now the game may hand the picture over)
 	// (-HqShot=<file>: a picture of the hole a few seconds after it is shown, for looking at HQ from outside)
+	// The loading screen may take longer than the old wall-clock delay.
+	// Sample a rendered hole after the sky and pond captures have settled.
 	static bool bHqProfileRan = false;
-	if (bShown && !bHqProfileRan && (FPlatformTime::Seconds() - BuiltAt) > 3.5 &&
-	    (FParse::Param(FCommandLine::Get(), TEXT("HqProfile")) || FPlatformMisc::GetEnvironmentVariable(TEXT("SW_HQ_PROFILE")) == TEXT("1")))
+	static const bool bProfileRequested = FParse::Param(FCommandLine::Get(), TEXT("HqProfile")) ||
+		FPlatformMisc::GetEnvironmentVariable(TEXT("SW_HQ_PROFILE")) == TEXT("1");
+	static int32 ProfileFrames = 0;
+	if (bProfileRequested && !bHqProfileRan && GEngine)
 	{
-		bHqProfileRan = true;
-		if (GEngine) { GEngine->Exec(GetWorld(), TEXT("r.ProfileGPU.ShowUI 0")); GEngine->Exec(GetWorld(), TEXT("ProfileGPU")); }
+		ProfileFrames = bShown && bShownSent ? ProfileFrames + 1 : 0;
+		if (ProfileFrames >= 180)
+		{
+			bHqProfileRan = true;
+			UE_LOG(LogHq, Display, TEXT("[HQ_STAND] GPU profile after %d ready frames"), ProfileFrames);
+			GEngine->Exec(GetWorld(), TEXT("r.ProfileGPU.ShowUI 0"));
+			GEngine->Exec(GetWorld(), TEXT("ProfileGPU"));
+		}
 	}
 	if (bShown && !bShownSent) SettleFrames++;
 	if (SkyRecaptureAt < 0.0 && SettleFrames >= 1)
@@ -11078,7 +11088,6 @@ void AHqWorld::Tick(float DeltaSeconds)
 		if (Now > ShotDue && ShotFrames >= 45)
 		{
 			ShotDue = 0;
-			if (FParse::Param(FCommandLine::Get(), TEXT("HqProfile")) && GEngine) GEngine->Exec(GetWorld(), TEXT("ProfileGPU"));
 			FScreenshotRequest::RequestScreenshot(ShotFile, !FParse::Param(FCommandLine::Get(), TEXT("HqClean")), false);
 			const double AvgFps = FpsTime > 0.0 ? (double)FpsFrames / FpsTime : 0.0;
 			const double AvgMs = FpsFrames > 0 ? (FpsTime * 1000.0) / (double)FpsFrames : 0.0;

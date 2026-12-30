@@ -594,3 +594,32 @@ internal resolution averaged 69.19 FPS, slowest percent 48.63 FPS.
 382/5723 frames exceeded 16.67 ms. Longest frame 66.996 ms including
 61.706 ms collection. Drive, repeat, both approaches and putt completed.
 Evidence and patch under verge/686e8c6-verge1.
+
+### Woodland shape and colour
+
+1. Adding 1390 understory plants and reducing the tint exposed bronze
+   foliage. Tee 6.5 tie, fly and green down 0.1. Removed (21dd303-grove1).
+2. ef960a0 selects models by native aspect where the requested width
+   and height distort a scan. 323/803 changed, 437 to 181 above 1.5x.
+   Checked all 1532 summer obstacle root positions and crown radii, all
+   stem contacts registered. Tee 6.7 vs 6.6, fly 6.3 vs 6.4, overall 6.3
+   tie. Repeated rowan fruit breaks up the near right canopy. Unaccepted.
+3. Replacing the rowan with beech removed red highlights (5510 to 1
+   pixels in the right flyover crop), but exposed branches. Tee 6.4,
+   fly 6.0, rough 6.1, green 6.1, 6.15 vs 6.30 overall. Discarded.
+   All three archived under grove. No visual acceptance. Investigate
+   ground response and canopy structure before further planting.
+
+### Timing of the GPU profile
+
+The fifth shadow experiment broadened the sun from 0.54 to 1.1 degrees
+and raised sky intensity from 0.78 to 1.20. The median of a right-bank
+luminance crop rose from 64.9 to 73.7 without improving local contrast.
+6.2 vs 6.3, rejected. Patch and review at shade/ef960a0-shade5.
+
+With --profile, the two legacy ProfileGPU requests fired on frames 7
+and 49 before the reflection capture. Use a single request after 180
+ready frames. Verify the GPU profile marker follows pond capture. The
+first corrected sample (frame 245 after pond at 61) showed base pass
+4.816 ms, depth 2.037 ms and cloud view 1.225 ms. Profile only to
+identify bottlenecks. Run separate focused benchmarks for acceptance.
