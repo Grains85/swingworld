@@ -10213,7 +10213,8 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	};
 	if (bSod && Meadow && LocalPatches[0].Num()+LocalPatches[1].Num()+LocalPatches[2].Num()+LocalPatches[3].Num()>0)
 	{
-		auto* Lie = UMaterialInstanceDynamic::Create(Meadow,this);
+		auto* Pressed = Asset<UMaterialInterface>(TEXT("/Game/SW/M_PressedSod.M_PressedSod"));
+		auto* Lie = UMaterialInstanceDynamic::Create(Pressed ? Pressed : Meadow,this);
 		Lie->SetVectorParameterValue(TEXT("LieCentre"),FLinearColor(GrassBall.X,GrassBall.Y,GrassBall.Z,1.f));
 		if (LieGrass.IsEmpty())
 		{
@@ -10232,7 +10233,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			Put(LieGrass[K],LocalPatches[K],LocalColours[K]);
 			LocalCount += LocalPatches[K].Num();
 		}
-		UE_LOG(LogHq,Display,TEXT("[HQ_STAND] bending patches=%d"),LocalCount);
+		UE_LOG(LogHq,Display,TEXT("[HQ_STAND] bending patches=%d material=%s"),LocalCount,*Lie->GetName());
 	}
 	Put(Grass, Where, Tints);
 	Put(Grass2, WhereB, TintsB);

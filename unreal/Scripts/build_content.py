@@ -1418,31 +1418,34 @@ return straw * lerp(float3(0.22,0.25,0.18),float3(1.95,1.66,1.14),smoothstep(0.0
     number(drift, 0.85, P.MP_ROUGHNESS, 120)
     number(drift, 0.1, P.MP_SPECULAR, 220)
     done(drift, *PLANT)
-    sod = material("M_Sod", two_sided=True, tangent_space_normal=False)
-    span = node(sod, unreal.MaterialExpressionTextureCoordinate, -900, -380)
-    variety = node(sod, unreal.MaterialExpressionPerInstanceRandom, -900, -270)
-    plug(code(sod, """
-float t = saturate(1.0-Uv.y);
-float3 pigment = float3(R,G,B)*lerp(float3(0.75,1.04,0.82),float3(1.21,1.10,0.87),Variant);
-return pigment * lerp(float3(0.41,0.49,0.28),float3(2.15,1.93,1.36),smoothstep(0.08,0.94,t));
-""", {**tint_inputs(sod, -120), "Uv": (span, ""), "Variant": (variety, "")}, 3, -120), P.MP_BASE_COLOR)
-    plug(code(sod, "return float3(0,0,1);", {}, 3, 0), P.MP_NORMAL)
-    number(sod, 0.81, P.MP_ROUGHNESS, 120)
-    number(sod, 0.12, P.MP_SPECULAR, 220)
-    # Bend only the leaves next to a resting ball. All distances in cm.
-    # A distant default also keeps decorative patches independent.
-    centre = node(sod, unreal.MaterialExpressionVectorParameter, -900, 520,
-                  parameter_name="LieCentre", default_value=unreal.LinearColor(1e9,1e9,1e9,1.0))
-    world = node(sod, unreal.MaterialExpressionWorldPosition, -900, 660)
-    plug(code(sod, """
-float3 rel = Pos.xyz-Ball.xyz;
-float gap = length(rel.xy);
-float influence = 1.0-smoothstep(6.0,54.0,gap);
-float limit = -1.2 + max(0.0,gap-2.2)*0.21;
-float bend = min(48.0,max(0.0,rel.z-limit))*influence;
-return float3(rel.xy*(0.15*bend/max(1.0,gap)), -bend);
-""", {"Pos": (world, ""), "Ball": (centre, "")}, 3, 380), P.MP_WORLD_POSITION_OFFSET)
-    done(sod, *PLANT, unreal.MaterialUsage.MATUSAGE_VOXELS)
+    # Keep the ordinary, static shader on the course and its shadow pass.
+    for reactive in (False, True):
+        sod = material("M_PressedSod" if reactive else "M_Sod", two_sided=True, tangent_space_normal=False)
+        span = node(sod, unreal.MaterialExpressionTextureCoordinate, -900, -380)
+        variety = node(sod, unreal.MaterialExpressionPerInstanceRandom, -900, -270)
+        plug(code(sod, """
+    float t = saturate(1.0-Uv.y);
+    float3 pigment = float3(R,G,B)*lerp(float3(0.75,1.04,0.82),float3(1.21,1.10,0.87),Variant);
+    return pigment * lerp(float3(0.41,0.49,0.28),float3(2.15,1.93,1.36),smoothstep(0.08,0.94,t));
+    """, {**tint_inputs(sod, -120), "Uv": (span, ""), "Variant": (variety, "")}, 3, -120), P.MP_BASE_COLOR)
+        plug(code(sod, "return float3(0,0,1);", {}, 3, 0), P.MP_NORMAL)
+        number(sod, 0.81, P.MP_ROUGHNESS, 120)
+        number(sod, 0.12, P.MP_SPECULAR, 220)
+        if reactive:
+            # Bend only the leaves next to a resting ball. All distances in cm.
+            # A distant default also keeps decorative patches independent.
+            centre = node(sod, unreal.MaterialExpressionVectorParameter, -900, 520,
+                          parameter_name="LieCentre", default_value=unreal.LinearColor(1e9,1e9,1e9,1.0))
+            world = node(sod, unreal.MaterialExpressionWorldPosition, -900, 660)
+            plug(code(sod, """
+        float3 rel = Pos.xyz-Ball.xyz;
+        float gap = length(rel.xy);
+        float influence = 1.0-smoothstep(6.0,54.0,gap);
+        float limit = -1.2 + max(0.0,gap-2.2)*0.21;
+        float bend = min(48.0,max(0.0,rel.z-limit))*influence;
+        return float3(rel.xy*(0.15*bend/max(1.0,gap)), -bend);
+        """, {"Pos": (world, ""), "Ball": (centre, "")}, 3, 380), P.MP_WORLD_POSITION_OFFSET)
+        done(sod, *PLANT, unreal.MaterialUsage.MATUSAGE_VOXELS)
     build_fescue_clump_mesh()
     build_fescue_tuft_meshes()
     return {"leaf": leaf, "wood": wood, "grass": grass}
