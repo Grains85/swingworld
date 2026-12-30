@@ -1942,6 +1942,7 @@ void AHqWorld::BuildGround()
 	const TArray<FLinearColor> NoColour;
 	const TArray<FProcMeshTangent> NoTangent;
 	int32 Section = 0;
+	int32 RefinedCells = 0;
 	// The hole itself, in tiles so that what is out of the picture is not drawn.
 	// UV0 = metres (x, z); UV1 = the surface maps, x < -0.5 on the land beyond the edge
 	for (int32 J0 = 0; J0 < Hole.Nz - 1; J0 += TileQuads)
@@ -1976,6 +1977,32 @@ void AHqWorld::BuildGround()
 			{
 				for (int32 I = 0; I < W; I++)
 				{
+					if (HqCourseArch::RefineBank(Hole, I0 + I, J0 + J))
+					{
+						// Replace this quad, never overlay another strip. Neighbouring
+						// coarse edges have zero relief across their entire length.
+						++RefinedCells;
+						constexpr int32 Steps = HqCourseArch::BankSteps;
+						const int32 Start = P.Num();
+						const float Dx = StepX / Steps, Dz = StepZ / Steps;
+						auto Y = [this](float X, float Z) { return HqCourseArch::DrawnGroundHeight(Hole, X, Z); };
+						for (int32 V = 0; V <= Steps; ++V)
+						for (int32 U = 0; U <= Steps; ++U)
+						{
+							const float X = Hole.MinX + (I0 + I + U / float(Steps)) * StepX;
+							const float Z = Hole.MinZ + (J0 + J + V / float(Steps)) * StepZ;
+							P.Add(Hq::ToUnreal(X, Y(X, Z), Z));
+							N.Add(SlopeNormal((Y(X + Dx, Z) - Y(X - Dx, Z)) / (2 * Dx),
+								(Y(X, Z + Dz) - Y(X, Z - Dz)) / (2 * Dz)));
+							Uv.Add(FVector2D(X, Z));
+							Map.Add(FVector2D((X - Hole.MinX) / Hole.Width, (Z - Hole.MinZ) / Hole.Depth));
+							if (U == Steps || V == Steps) continue;
+							const int32 NW = Start + V * (Steps + 1) + U;
+							const int32 SW = NW + Steps + 1;
+							Tri.Append({NW, SW, NW + 1, NW + 1, SW, SW + 1});
+						}
+						continue;
+					}
 					const int32 A = J * (W + 1) + I;
 					const int32 C = A + W + 1;
 					Tri.Append({ A, C, A + 1, A + 1, C, C + 1 });
@@ -1986,6 +2013,8 @@ void AHqWorld::BuildGround()
 			Section++;
 		}
 	}
+	if (Hole.IsReferenceStand())
+		UE_LOG(LogHq, Display, TEXT("[HQ_STAND] refined sand cells=%d"), RefinedCells);
 	// the land beyond the edge
 	{
 		TArray<FVector> P, N;

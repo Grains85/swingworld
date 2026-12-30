@@ -1531,6 +1531,48 @@ namespace HqCourseArch
 		return Y;
 	}
 
+	// Same texel centres and bilinear interpolation as the ground shader.
+	static float BankRise(const FHqHole& Hole, float X, float Z)
+	{
+		const int32 N = Hole.SurfaceRes;
+		const float U = (X - Hole.MinX) * N / Hole.Width - 0.5f;
+		const float V = (Z - Hole.MinZ) * N / Hole.Depth - 0.5f;
+		const int32 I = FMath::FloorToInt(U), J = FMath::FloorToInt(V);
+		if (I < 0 || J < 0 || I + 1 >= N || J + 1 >= N) return 0.f;
+		const uint8* Data = Hole.SurfaceA.GetData() + (J * N + I) * 4;
+		auto Sample = [&](int32 C)
+		{
+			return FMath::Lerp(FMath::Lerp(float(Data[C]), float(Data[C + 4]), U - I),
+				FMath::Lerp(float(Data[4*N + C]), float(Data[4*N + C + 4]), U - I), V - J);
+		};
+		const float B = Sample(2) / 100.f;
+		if (B <= 0.975f || B >= 1.29f) return 0.f;
+		const float Collar = FMath::SmoothStep(0.975f, 1.045f, B) * (1.f - FMath::SmoothStep(1.05f, 1.29f, B));
+		const float Clear = FMath::SmoothStep(104.f, 127.f, Sample(1)) * FMath::SmoothStep(128.f, 139.f, Sample(0));
+		const float Wear = FMath::PerlinNoise2D(FVector2D(X, Z) * 0.55);
+		return Collar * Clear * (0.125f + 0.052f * Wear);
+	}
+
+	bool RefineBank(const FHqHole& Hole, int32 I, int32 J)
+	{
+		if (!Hole.IsReferenceStand() || Hole.SurfaceRes < 2) return false;
+		const int32 N = Hole.SurfaceRes;
+		const int32 X0 = FMath::Max(0, I * N / (Hole.Nx - 1) - 1);
+		const int32 X1 = FMath::Min(N - 1, (I + 1) * N / (Hole.Nx - 1) + 1);
+		const int32 Z0 = FMath::Max(0, J * N / (Hole.Nz - 1) - 1);
+		const int32 Z1 = FMath::Min(N - 1, (J + 1) * N / (Hole.Nz - 1) + 1);
+		bool Inside = false, Outside = false;
+		for (int32 Row = Z0; Row <= Z1; ++Row)
+		for (int32 Col = X0; Col <= X1; ++Col)
+		{
+			const int32 B = Hole.SurfaceA[(Row * N + Col) * 4 + 2];
+			Inside |= B < 129;
+			Outside |= B > 97;
+			if (Inside && Outside) return true;
+		}
+		return false;
+	}
+
 	float DrawnGroundHeight(const FHqHole& Hole, float X, float Z)
 	{
 		if (Hole.Nx < 2 || Hole.Nz < 2 || Hole.Heights.Num() < Hole.Nx * Hole.Nz || Hole.Width <= 1e-4f || Hole.Depth <= 1e-4f)
@@ -1573,8 +1615,21 @@ namespace HqCourseArch
 		const float B = FMath::Clamp(V - (float)J, 0.f, 1.f);
 		const float H00 = VY(I, J), H10 = VY(I + 1, J), H01 = VY(I, J + 1), H11 = VY(I + 1, J + 1);
 		// BuildGround triangles: (I,J)-(I,J+1)-(I+1,J) and (I+1,J)-(I,J+1)-(I+1,J+1); diagonal A + B = 1
-		if (A + B <= 1.f) return H00 + A * (H10 - H00) + B * (H01 - H00);
-		return H11 + (1.f - A) * (H01 - H11) + (1.f - B) * (H10 - H11);
+		const float Base = A + B <= 1.f ? H00 + A * (H10 - H00) + B * (H01 - H00)
+			: H11 + (1.f - A) * (H01 - H11) + (1.f - B) * (H10 - H11);
+		if (!RefineBank(Hole, I, J)) return Base;
+		// Query the very same small triangles emitted by BuildGround. This
+		// keeps even the ball and clump roots on the rendered cross-section.
+		const float Tu = A * BankSteps, Tv = B * BankSteps;
+		const int32 Si = FMath::Min(int32(Tu), BankSteps - 1), Sj = FMath::Min(int32(Tv), BankSteps - 1);
+		const float F = Tu - Si, G = Tv - Sj;
+		auto Rise = [&](int32 Di, int32 Dj) {
+			return BankRise(Hole, Hole.MinX + (I + (Si + Di) / float(BankSteps)) * StepX,
+				Hole.MinZ + (J + (Sj + Dj) / float(BankSteps)) * StepZ);
+		};
+		const float E = Rise(1, 0), S = Rise(0, 1);
+		return Base + (F + G <= 1.f ? (1.f - F - G) * Rise(0, 0) + F * E + G * S
+			: (F + G - 1.f) * Rise(1, 1) + (1.f - F) * S + (1.f - G) * E);
 	}
 
 	float SculptApronHeight(const FHqHole& Hole, float X, float Z, float RawY, int32 RingIdx)

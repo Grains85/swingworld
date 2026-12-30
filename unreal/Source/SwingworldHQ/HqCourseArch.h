@@ -22,6 +22,10 @@ namespace HqCourseArch
 	 * Ball / physics keep using FHqHole::HeightAt.
 	 */
 	float DrawnGroundHeight(const FHqHole& Hole, float X, float Z);
+	// Render-only refinement of the terrain triangles bordering sand.
+	constexpr int32 BankSteps = 8;
+	bool RefineBank(const FHqHole& Hole, int32 I, int32 J);
+
 
 	/** Lifts outer apron rings (RingIdx >= 1) into distant rolling ridges. */
 	float SculptApronHeight(const FHqHole& Hole, float X, float Z, float RawY, int32 RingIdx);
