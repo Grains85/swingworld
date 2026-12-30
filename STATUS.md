@@ -168,3 +168,8 @@ Sightline adjustments, proxy shadows and woodland rearrangements have
 each reached six trials. None accepted. The last retained blade layout
 is f61ddcf (paired rough 6.4 vs 6.2). Keep further work on this hole,
 with independent captures and continuous frame checks before rollout.
+
+Two photographic summer sky trials rejected. Sky 2 had 8 late frames
+in 6187 and scored 6.1 against 6.2 in the same review. Volumetric
+clouds remain in place. Investigating the actual foliage material
+parameters on Autumn Ridge 1. No rollout.

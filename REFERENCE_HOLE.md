@@ -689,3 +689,29 @@ See shade/f61ddcf-shade6. Revisit only with a different shadow source.
    six. Grove 4 is the retained colour comparison, 5 the planting
    comparison. Do not mix the independent score scales between reviews.
    Next change the source geometry and its shading as a single system.
+
+### Summer photographic dome, two rejected studies
+
+Compared the same four game-packet views with fe3d282. Local CC0
+Kloppenheim 05 and 03 pure skies from Poly Haven, separately aligned
+to the existing 60 degree sun. Source pages
+[05](https://polyhaven.com/a/kloppenheim_05_puresky) and
+[03](https://polyhaven.com/a/kloppenheim_03_puresky). No asset
+redistribution. The second test also reduced skylight intensity to
+0.54. The editor reported the dome active on the summer packet and
+inactive on the following autumn load in the same process.
+
+| Trial | Paired Astra control → candidate | Tee / fly / rough / green | Continuous FPS | Slow 1% | Late frames | Worst ms |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Volumetric control | — | — | 70.20 | 55.79 | 185/5910 | 29.975 |
+| Sky 1 | 6.35 → 6.05 | 6.1 / 5.8 / 6.0 / 6.3 | 73.27 | 57.40 | 15/6165 | 43.890 |
+| Sky 2 | 6.2 → 6.1 | 6.0 / 5.9 / 6.5 / 6.0 | 73.57 | 59.91 | 8/6187 | 28.256 |
+
+One focused live run each, 1080p output at 65% linear resolution,
+five-second collections, motion blur and depth of field off. The
+fixed five-second Sky 2 green sample averaged only 59.88 FPS.
+The first dome flattened light and the second showed grey cloud bands
+over bright ground. Keep volumetric clouds. Neither the speed nor the
+visual gate passed. Patches and frames are in the local review archive
+under sky/fe3d282-sky1 and sky/fe3d282-sky2. Review totals are as
+reported by the independent reviewer and vary between pairs.
