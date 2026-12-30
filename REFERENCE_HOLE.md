@@ -1121,3 +1121,40 @@ independent random patches. Compare tee shadow interruptions per
 row and preservation of the 2879 lit flyover bunker pixels together.
 Ray6 had 40.4 interruptions per row, leaf4 21.8 but only 57.5%
 sand retention. Do not treat either proxy as a visual score.
+
+Three separate Claude reviews used the captured tee and concept,
+each with five objections and a revision. My implementation decisions:
+
+- Shadow. Confirmed 60 degree sun before BuildGround and a linear
+  BGRA texture path. Test sun attenuation with a height ramp and
+  preserve trunks. Replace repeated 2048-square calibration passes
+  with a histogram. The calibration estimates integrated projected
+  coverage. It cannot guarantee equivalent light on sand. Require
+  the paired crops and inspect motion for smearing.
+- Canopy. Do not blanket 1532 trees with 18 solid meshes apiece.
+  At 1280 triangles per bough that is over 35 million source
+  triangles. First test light distribution from assembled branches.
+  Any geometry study needs independent near/far cost and ball tests.
+- Shore. Confirmed the live cube capture uses scene colour with
+  depth and two intersection refinements. Isolate first-hit sampling
+  before moving rushes. A 12-step probe risks GPU time, streaks and
+  disappearing reflections at grazing angles. Check the reflected
+  height, an oblique view, and the 11.29 m lane margin.
+
+Use `python3 scripts/hq/canopy_report.py CONTROL CANDIDATE`
+on matching 1080p game frames (numpy and ffmpeg). A lower local
+contrast alone can also mean blur. Compare coarse contrast and
+sand preservation. Camera changes invalidate the crops.
+
+1. Field1, 3b495f8. Sun-projected transmittance from proxy leaf
+   positions, trunk geometry retained. Verified light function in
+   Unreal log. Build 265 ms for 1449 crowns and 2898 triangles.
+   Tee 59.40, fly 61.94, rough 64.46 and green 60.00 FPS. Fixed
+   paired review 6.30 vs 6.40. Tee -0.2 and fly -0.3. Rejected.
+   Retained 98.85% of 2879 sunlit bunker pixels. Right bank local
+   RMS 61.39% of control, block contrast 102.41%. The softened
+   image lost directional detail. Focused gameplay 72.77 FPS,
+   slowest 1% 58.67, 37 of 6124 frames late, worst 29.48 ms.
+   This single run cannot establish a performance improvement.
+   Archive transmittance/3b495f8-field1. Next use measured living
+   branch locations and two kernel sizes at equivalent proxy area.
