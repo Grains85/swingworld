@@ -936,3 +936,42 @@ isolated from ordinary play.
    Focused playthrough 70.18 FPS, slow 1% 54.54, 149/5914 late.
    Worst frame 67.504 ms on tee. Six bending patches, no mesh
    waits, landing window max 16.609 ms. Archive meadow/e7c8ecc-fixed3.
+4. Separate the static canopy from a short layer whose individual
+   roots follow the terrain triangles. 46525 extra blades in the
+   rough, max generation slice 5.64 ms. Paired review 6.1 vs 6.2,
+   fly 6.0 vs 5.9 but rough 5.8 vs 6.2. Ball 418 near-white pixels.
+   Tee 57.83, fly 59.80, rough 65.95, green 57.48 FPS. Focused
+   playthrough 70.16, slow 1% 51.86, 167/5891 late. Landing
+   window max 16.721 ms. Rejected. Archive meadow/e7c8ecc-fixed4.
+   All four runs had a 55.9–79.0 ms render spike 50.1–50.9 seconds
+   after the first timestamped engine log entry. GPU under 15 ms
+   and game thread under 1.2 ms on each spike. Cause unverified.
+5. A spiral distribution with 1024 three-leaf crowns instead of
+   512 six-leaf tufts raised the area above the nominal plane to
+   1.377 m²/m² at the same triangle count. Raised terrain (+5 cm)
+   still exposed 0.744 m²/m². Review 6.15 vs 6.10. Rough 5.8 vs
+   5.5 but fly regressed 6.0 vs 6.1 and the ball clearing looked
+   artificial. Tee 57.85, fly 59.69, rough 63.95, green 57.69 FPS.
+   Focused playthrough 70.18 FPS, slow 1% 55.25, 152/5903 late,
+   worst frame 48.959 ms. First landing window max 17.405 ms.
+   Rejected. Archive meadow/e7c8ecc-fixed5.
+
+### Render timing diagnosis
+
+Run `node scripts/hq/render_report.mjs DIR ...` on complete focused
+reference_motion runs. The report matches every consecutive wall and
+GPU sample to the post-pond engine log. Render-only means that the
+reported render duration exceeded 1000/60 ms while game and GPU were
+within budget. Durations overlap. Never add them together or infer
+the cause from this classification. The first five fixed meadow
+experiments show their longest such frames at 50884, 50132, 50294,
+50167 and 52195 ms after the first timestamped log entry.
+
+A separate six-second macOS sample of the child editor beginning
+8.2 seconds after pond capture found 1562/1915 render stacks waiting
+in FVisibilityTaskData::ProcessRenderThreadTasks. Worker stacks
+included FGPUOcclusion::WaitForLastOcclusionQuery and Metal sync.
+This suggests testing a second buffered query frame. The profiler
+itself adds stalls, so exclude this run from performance acceptance.
+Compare the same code, camera sequence and resolution without sampling,
+and check for stale visibility on fast camera moves before adoption.
