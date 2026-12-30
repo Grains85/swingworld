@@ -2,6 +2,7 @@
 // Overlapping thread durations cannot establish the cause of a hitch.
 import assert from "node:assert/strict";
 import { basename } from "node:path";
+import { grassWindow } from "./grass_window.mjs";
 import { alignMotion } from "./align_motion.mjs";
 
 function stamp(line) {
@@ -27,6 +28,7 @@ for (const dir of inputs) {
         run: basename(dir), frames: frames.length, late: late.length,
         gpuOver: late.filter(t => +t[2] > limit).length,
         gameOver: late.filter(t => +t[3] > limit).length,
+        grassRefresh: grassWindow({run, text}),
         renderOnlyOver: waits.length, longestRenderOnly: values,
     }));
 }

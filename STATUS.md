@@ -218,3 +218,7 @@ Rough blade and cover study blocked at six. Best initial rough gain
 +0.5 in trial 1 did not survive a blind comparison. Trial 6 improved
 measured coverage but regressed visually. Retain the original sod.
 Next focus is landscape-scale vegetation on the reference hole.
+
+Bank placement blocked at six. Trial 5 gained 0.15 overall but
+missed 46 of 6110 focused frames. No approval. Keep the original.
+The render report now counts late frames near grass rebuilds.

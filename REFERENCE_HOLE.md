@@ -1500,3 +1500,64 @@ missed 50%. Thresholds 10 and 50 confirm the direction. Key frames
 are diagnostics only, never acceptance evidence. Archived under
 tuft/dd7a514-tuft6. Blocked at six. Keep the original sod and
 address the bank at landscape scale next.
+
+## Summer banks · 2026-12-30
+
+On 016df81, use crownLight1 as the paired control. Measure
+yellow highlights in the 600 by 200 flyover crop at (1250,680)
+using weighted luma over 145, R-B > 48, G-B > 55, R > G-12.
+This is a diagnostic of bright straw, not a plant count.
+
+1. Matched material albedo and normal variation to the sway of a
+   4.8 m verge and tapered sod height before the hard 34 m limit.
+   Highlights 2.80 to 0.40%, but a smaller abrupt edge survives.
+   Tee 6.5 vs 6.4, fly 6.0 vs 5.8, rough 6.0 tie, green 6.0 vs
+   5.8. Overall 6.1 vs 6.0. Green 59.86 FPS. Not accepted.
+2. Added 242 sedge patches in four groups at terrain intersections
+   of the requested art targets. Minimum path clearance 10 m.
+   Independent A/B preferred the new integration around both rocks
+   but identified the fourth isolated clump and the distant fringe
+   above the ball as artificial. 425 bright ball pixels. Tee 6.5
+   vs 6.4, fly 6.1 vs 5.9, rough 5.8 vs 5.9, green 6.4 vs 6.2.
+   Overall 6.2 vs 6.1. Tee 59.87 FPS. Rejected.
+3. Tested redistribution with a separate random stream, terrain
+   curvature and a softened envelope. Only eight of 2905 moved.
+   0.61% of the left bank differed from the material-only trial
+   by over 12 levels in any RGB channel. Target 25%. Minimum
+   path clearance 12.01 m. 424 bright pixels. Against the original
+   control, tee 6.5 vs 6.4, fly 6.4 vs 6.2, rough 6.5 tie,
+   green 6.6 vs 6.5, overall 6.5 vs 6.4. Tee 59.81, green 59.91.
+   Rejected. Changed method after three small paired gains.
+4. Replaced bright sedge clusters with 176 scanned bracken plants
+   with irregular falloff. Minimum path clearance 11.47 m and
+   428 bright pixels. Tee 6.5 tie, fly 6.1 vs 6.0, rough 6.2 tie,
+   green 6.0 vs 5.8, overall 6.2 vs 6.1. Green 59.99 FPS.
+   Rejected. Dedicated art review identified the missing mid-storey
+   on the right in tee and flyover, independent of the left bank.
+5. Added 70 spindle shrubs in eight communities, leaving 8.75 m
+   minimum footprint clearance across the tee lanes and pin lines.
+   Compared to the first bank material, 1.38% of the tee target and
+   7.34% of the flyover target changed by over 15 RGB levels.
+   Tee 6.3 vs 6.2, fly 5.9 vs 5.7, rough 6.4 tie, green 6.0 vs
+   5.7, overall 6.15 vs 6.00. The same reviewer noted coarse
+   mottling at the green. These comparisons do not isolate the
+   shrub contribution from the underlying ground material.
+   Focused gameplay recorded 6110 frames, 72.45 mean FPS and
+   58.52 slow 1%. 46 frames missed 1000/60 ms, including 14
+   over on GPU and 25 over on render only. No misses at tee or
+   on green, 12 in flight. Worst 28.434 ms, GPU 14.837 ms.
+   Rejected. render_report.mjs now separates the four frames after
+   a grass rebuild. Six of 335 nearby frames were late, versus
+   40/5775 elsewhere. The same direction held in motionGC5, b, c
+   and motionCrownLight1. This association does not establish a
+   cause. No frame is removed and the budget is unchanged.
+6. Young hazel, 29 instances on right flyover bank, none at tee
+   after clearance checks. Flyover target 22.97% change, but brown
+   foliage in summer. Tee 6.5 tie, fly 6.3 vs 6.2, rough 6.2 tie,
+   green 6.3 vs 6.2, overall 6.3 vs 6.2. Green 59.68 FPS.
+   4183 tall objects, no violations. All 1532 obstacle roots matched.
+   HQ tests passed 252 holes, browser switch and bridge. Contact
+   passed 108360 planes, worst 0.589 mm. Rejected. Blocked after
+   six. Trial 5 had the largest paired gain. Keep control. Archives
+   banks/016df81-bank1 through bank6. Next test a continuous meadow
+   surface following the actual terrain instead of plant islands.
