@@ -3722,6 +3722,73 @@ void AHqWorld::BuildMarkers()
 	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 0.3), FVector(0.122, 0.122, 0.004)));
 	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Cup"), Pin + FVector(0, 0, 0.5), FVector(0.106, 0.106, 0.005)));
 	PinTop = Pin + FVector(0, 0, 298);
+	if (Hole.IsReferenceStand() && Hole.bSummerStudy)
+	{
+		// A clipped canopy on the forward tee. Generate once in course space,
+		// keeping the nearest few centimetres around the strike point clear.
+		for (const FHqTeeMarker& Tee : Hole.Tees)
+		{
+			if (!Tee.Id.Equals(TEXT("yellow"), ESearchCase::IgnoreCase)) continue;
+			const float BaseY = Hole.HeightAt(Tee.Pos.X,Tee.Pos.Z);
+			if (auto* Turf = Asset<UMaterialInterface>(TEXT("/Game/SW/M_MeadowBlade.M_MeadowBlade")))
+			{
+				const FVector Centre = Hq::ToUnreal(Tee.Pos.X,BaseY,Tee.Pos.Z);
+				FRandomStream Rng(71291);
+				TArray<FVector> P, N;
+				TArray<FColor> Ink;
+				TArray<int32> Faces;
+				constexpr int32 Attempts = 46000;
+				P.Reserve(Attempts*9);
+				N.Reserve(Attempts*9);
+				Ink.Reserve(Attempts*9);
+				Faces.Reserve(Attempts*18);
+				for (int32 I=0; I<Attempts; ++I)
+				{
+					const float Dx = Rng.FRandRange(-6.f,6.f);
+					const float Dz = Rng.FRandRange(-5.f,6.f);
+					const float D = FMath::Sqrt(Dx*Dx+Dz*Dz);
+					if (D<0.08f || Rng.FRand()<FMath::SmoothStep(3.2f,6.f,D)) continue;
+					const float X = Tee.Pos.X+Dx;
+					const float Z = Tee.Pos.Z+Dz;
+					FHqHole::FSurfaceSample LieSample;
+					if (!Hole.SampleSurface(X,Z,LieSample) || (LieSample.Tee>1.f && LieSample.Fairway>0.f) || LieSample.Water<1.04f) continue;
+					const float Y = HqCourseArch::DrawnGroundHeight(Hole,X,Z);
+					const FVector Root = Hq::ToUnreal(X,Y,Z)-Centre-FVector(0,0,0.28);
+					const float Tone = Rng.FRandRange(0.65f,1.35f);
+					const float H = Rng.FRandRange(1.05f,1.84f);
+					const float Axis = Rng.FRand()*UE_TWO_PI;
+					for (int32 Leaf=0; Leaf<3; ++Leaf)
+					{
+						const float A = Axis+Leaf*2.0944f;
+						const FVector Out(FMath::Cos(A),FMath::Sin(A),0);
+						const FVector Side(-Out.Y*0.25,Out.X*0.25,0);
+						const FVector Start = Root+Out*0.42;
+						const FVector Tip = Start+Out*0.74+FVector(0.34,0,H);
+						const FVector Normal = (Out*0.5+FVector::UpVector).GetSafeNormal();
+						const int32 Base = P.Num();
+						P.Append({Start-Side,Start+Side,Tip});
+						N.Append({Normal,Normal,Normal});
+						const FColor Foot(5,9,2);
+						Ink.Append({Foot,Foot,FColor(uint8(35*Tone),uint8(52*Tone),uint8(9*Tone))});
+						Faces.Append({Base,Base+1,Base+2,Base+2,Base+1,Base});
+					}
+				}
+				auto* Mown = NewObject<UProceduralMeshComponent>(this);
+				Mown->SetupAttachment(RootComponent);
+				Mown->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Mown->SetCanEverAffectNavigation(false);
+				Mown->SetCastShadow(false);
+				Mown->SetCullDistance(2600.f);
+				Mown->SetWorldLocation(Centre);
+				Mown->SetMaterial(0,Turf);
+				Mown->CreateMeshSection(0,P,Faces,N,TArray<FVector2D>(),Ink,TArray<FProcMeshTangent>(),false);
+				Mown->RegisterComponent();
+				HoleParts.Add(Mown);
+				UE_LOG(LogHq,Display,TEXT("[HQ_STAND] clipped leaves=%d"),P.Num()/3);
+			}
+		}
+	}
+
 	if (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath") || HqMiniGames::IsMiniGame(Hole.Course)) return; // World-specific tee markers & real sculpted boulders built in dedicated world module
 
 	// Handcrafted rustic Nordic timber & granite tee markers (weathered timber block + colored tournament cap)
