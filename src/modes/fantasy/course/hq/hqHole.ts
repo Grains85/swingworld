@@ -267,7 +267,18 @@ function apron(field: CourseField, heightAt: (x: number, z: number) => number, r
       const ridge = d === 0 ? y0 : y0 + (far - y0) * smooth(0, blendDist, d);
       // The collision field extends up to 150 m past the grid. The distant
       // ridge must not rise through near woodland and bury collidable trees.
-      points[k++] = rings === APRON || d >= 290 ? ridge : heightAt(x, z);
+      if (rings === APRON) {
+        points[k++] = ridge;
+      } else {
+        // Follow the measured collision ground to the last physical tree.
+        // Roll the outer forest into the distant hills over several rings.
+        // A single jump to the full ridge height exposes a steep bare wall.
+        const near = heightAt(x, z);
+        const fold = 4 * Math.sin(x * 0.027 + z * 0.023) + 3 * Math.cos(z * 0.057 - x * 0.011);
+        const rise = Math.min(42, Math.max(8, (ridge - y0) * 0.52)) + fold;
+        const shoulder = y0 + rise * smooth(60, 300, d);
+        points[k++] = near + (shoulder - near) * smooth(152, 300, d);
+      }
       points[k++] = z;
     }
   }
@@ -292,7 +303,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
   const outerTrees = theme === "autumn-ridge" && hole.holeNumber === 1 && o.autumn && !o.cartoon && !o.block
     ? o.collisionTrees?.filter(t => !t.trunkRadius && beyond(t.x, t.z) > 0) : undefined;
   const measured = !!outerTrees?.length;
-  const rings = measured ? [...Array.from({ length: 24 }, (_, i) => i * 8), 290, 460, 720, 1100] : APRON;
+  const rings = measured ? [...Array.from({ length: 24 }, (_, i) => i * 8), 202, 224, 252, 286, 330, 400, 490, 630, 820, 1100] : APRON;
   const land = apron(field, (x, z) => field.sampleHeight(x, z), rings);
 
   // ---- what grows ----
@@ -465,8 +476,39 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     add(kind, tree.x, field.sampleHeight(tree.x, tree.z), tree.z, tree.height,
       tree.crownRadius / (tree.height * CROWN_RATIO[kind]), rnd() * 6.283, 0, colour, amount);
   }
-  for (let i = 0; i < (measured ? 420 : outerCount); i++) {
-    const ring = measured ? 23 + Math.floor(rnd() * 2) : Math.min(APRON.length - 4, 1 + Math.floor(rnd() * rnd() * (APRON.length - 3)));
+  if (measured) {
+    // Woodland islands, with smaller trees on the exposed margins. Plant
+    // directly on the same pair of triangles built by AHqWorld::BuildGround.
+    // The first decorative ring starts beyond all collidable trees.
+    const start = rings.findIndex(d => d > 150);
+    const point = (r: number, index: number, c: number) => land.points[(r * land.around + index % land.around) * 3 + c];
+    for (let group = 0; group < 174; group++) {
+      const centre = rnd() * land.around;
+      const row = start + 0.8 + rnd() ** 1.65 * 7;
+      const kind = (["spruce", "maple", "oak", "birch"] as const)[Math.floor(rnd() * 4)];
+      const size = 17 + 14 * rnd();
+      const count = 5 + Math.floor(rnd() * 7);
+      for (let j = 0; j < count; j++) {
+        const a = j * 2.39996 + group, radius = Math.sqrt(j / count);
+        const along = (centre + Math.cos(a) * radius * 2.9 + land.around) % land.around;
+        const radial = row + Math.sin(a) * radius * 0.8;
+        const i = Math.floor(along), r = Math.floor(radial);
+        const u = along - i, v = radial - r;
+        const sample = (c: number) => {
+          const b = point(r, i + 1, c), d = point(r + 1, i, c);
+          return u + v <= 1 ? point(r, i, c) * (1 - u - v) + b * u + d * v
+            : point(r + 1, i + 1, c) * (u + v - 1) + b * (1 - v) + d * (1 - u);
+        };
+        const x = sample(0), y = sample(1), z = sample(2);
+        if (y < field.waterLevel + 0.8) continue;
+        const [colour, amount] = leaves(kind, rnd(), rnd());
+        add(kind, x, y, z, size * (1.24 - 0.54 * radius) * (0.85 + rnd() * 0.38),
+          0.89 + rnd() * 0.25, rnd() * Math.PI * 2, 0, colour, amount);
+      }
+    }
+  }
+  for (let i = 0; !measured && i < outerCount; i++) {
+    const ring = Math.min(APRON.length - 4, 1 + Math.floor(rnd() * rnd() * (APRON.length - 3)));
     const at = Math.floor(rnd() * land.around);
     const [u, v] = [rnd(), rnd()];
     const p = (r: number, n: number, c: number): number => land.points[(r * land.around + (n % land.around)) * 3 + c];
@@ -482,7 +524,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     const spec = mix.find((k) => (left -= k.share) <= 0) ?? mix[0];
     const kind = spec.kind as "oak" | "maple" | "birch" | "spruce" | "palm";
     const [colour, amount] = leaves(kind, tint, dice);
-    const farBoost = measured ? 1.4 : (theme === "autumn-ridge" || theme === "old-heath" || theme === "dino-safari" || theme === "magic-golf") && ring >= 3 ? 1.28 + ring * 0.08 : 1.0;
+    const farBoost = (theme === "autumn-ridge" || theme === "old-heath" || theme === "dino-safari" || theme === "magic-golf") && ring >= 3 ? 1.28 + ring * 0.08 : 1.0;
     add(kind, x, y - 0.5, z, (spec.height[0] + (spec.height[1] - spec.height[0]) * r) * farBoost, 0.92 + rnd() * 0.22, rnd() * 6.283, 0, colour, amount);
   }
 

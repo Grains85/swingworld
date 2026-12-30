@@ -356,3 +356,40 @@ The open slopes, lack of depth between vegetation layers and weak
 contact lighting persist despite adding geometry. Block this method.
 Next address missing collision trunks independently and derive terrain
 light occlusion from actual instance transforms. Keep all gates.
+
+## Light and physical woodland · Autumn Ridge 1, autumn pilot only
+
+L1 (859dcca) paired 6.40 against 6.30 for C6, with +0.20 at tee
+and fly. Bake cover from the actual instances into a copy of the
+ground shade map. Physical tests identified 25 missing in-grid
+trunks. The new placement fits one upright tree into the rough for
+those planned obstacles. No changes to the collision field. Capture
+with --trace-stems and the actual --game-packet, then run
+
+```
+node scripts/hq/reference_stems.mjs packet.bin capture.log field.json
+```
+
+The optional field file contains the same game key and an obstacles
+array of [x,z,height] from the active TreeField. The script checks
+planar roots within 5 cm and the height stored in the packet, not
+canopy dimensions or vertical alignment. Prior to L1 the packet test
+failed 25 of 720. After L1 it passed all 720. The real 12-float audit
+showed 0 violations, the retained obsolete five-float walk showed 19.
+Another 812 actual field obstacles outside the grid had no packet tree.
+
+L2 (4aec25a) paired 5.95 against 5.90, +0.20 in rough. Repartition
+the dense tiles using the same seeds. On identical 64,138-blade
+workloads peak construction per frame dropped from 14.92 to 2.63 ms.
+Worst-percent rough performance still fell to 35.59 FPS. Do not equate
+geometry generation time with total frame cost.
+
+L3 (eec43d3) sent the actual perimeter trees, measured terrain rings
+and 420 distant trees. All 1,532 active trunks now matched XY roots.
+The new HQ tests passed for all 252 holes, also checking isolation
+by byte comparison of summer, cartoon and block packets. Fixed tee,
+fly, rough and green means were 59.81, 61.32, 64.73 and 58.35 FPS.
+Rejected at 5.75 vs 6.02, fly 5.25 vs 6.33 with a bare left hillside.
+Use L2 as the visual baseline. Reconstruct the perimeter past the last
+physical tree with a graduated ridge and hierarchical stands. Keep the
+physical tree matches and retest. No approved release.
