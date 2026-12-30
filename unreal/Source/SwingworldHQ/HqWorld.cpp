@@ -1389,14 +1389,14 @@ void AHqWorld::BuildHole()
 	}
 	const float SunBaseInt = bSoftDay ? 9.8f : 11.4f;
 	// Preserve bright open turf but give the canopy a shaded interior.
-	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.IsReferenceStand() ? 1.38f : 1.95f);
+	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.IsReferenceStand() ? 0.89f : 1.95f);
 	SunLight->Temperature = FMath::Max(SunBaseTemp, 5650.f);
 	SunLight->SetIntensity(SunBaseInt);
 	SunLight->LightSourceAngle = Hole.IsReferenceStand() ? 1.1f : 1.6f;
 	if (SkyLight)
 	{
 		SkyLight->SetIntensity(SkyBaseInt);
-		SkyLight->IndirectLightingIntensity = 1.28f;
+		SkyLight->IndirectLightingIntensity = Hole.IsReferenceStand() ? 0.96f : 1.28f;
 		SkyLight->LowerHemisphereColor = Hole.bAutumn
 			? FLinearColor(0.18f, 0.15f, 0.10f, 1.f)
 			: (bCoastal ? FLinearColor(0.11f, 0.18f, 0.22f, 1.f) : FLinearColor(0.14f, 0.19f, 0.13f, 1.f));
@@ -1465,8 +1465,10 @@ void AHqWorld::BuildHole()
 	if (ClubName.IsEmpty()) ClubName = ToPin > 210.f ? TEXT("Driver") : (ToPin > 155.f ? TEXT("5-iron") : TEXT("7-iron"));
 	if (FParse::Param(FCommandLine::Get(), TEXT("HqScorecard"))) bShowScorecard = true;
 	BuildMinimap();
+	// The pilot bakes sky visibility from the final planted positions.
+	if (Hole.IsReferenceStand()) BuildPlants();
 	BuildGround();
-	BuildPlants();
+	if (!Hole.IsReferenceStand()) BuildPlants();
 	BuildMarkers();
 	BuildCourseProps();
 	PlaceGrass(Hq::ToUnreal(Hole.Tee));
@@ -1649,6 +1651,64 @@ namespace
 	}
 }
 
+// Accumulate sky occlusion from the actual instances after placement,
+// including volunteer saplings and grass outside the source tree plan.
+// SurfaceB.r already represents shade. Keep the gameplay map immutable.
+static void BakeStandCover(const FHqHole& Hole, const TArray<TObjectPtr<UActorComponent>>& Parts, TArray<uint8>& Visual)
+{
+	const int32 N = Hole.SurfaceRes;
+	if (N < 2 || Visual.Num() != N*N*4 || Hole.Width <= 0.f || Hole.Depth <= 0.f) return;
+	const float Dx = Hole.Width/N, Dz = Hole.Depth/N;
+	int32 Roots = 0;
+	auto Deposit = [&](const FTransform& Transform, float Radius, float Density)
+	{
+		const FVector Pos = Transform.GetLocation();
+		const double X = Pos.Y*0.01-Hole.MinX, Z = -Pos.X*0.01-Hole.MinZ;
+		if (X < -Radius || X > Hole.Width+Radius || Z < -Radius || Z > Hole.Depth+Radius) return;
+		++Roots;
+		const int32 X0 = FMath::Max(0,FMath::FloorToInt((X-Radius)/Dx));
+		const int32 X1 = FMath::Min(N-1,FMath::FloorToInt((X+Radius)/Dx));
+		const int32 Z0 = FMath::Max(0,FMath::FloorToInt((Z-Radius)/Dz));
+		const int32 Z1 = FMath::Min(N-1,FMath::FloorToInt((Z+Radius)/Dz));
+		for (int32 J=Z0; J<=Z1; ++J)
+		for (int32 I=X0; I<=X1; ++I)
+		{
+			const double D2 = FMath::Square((I+0.5)*Dx-X)+FMath::Square((J+0.5)*Dz-Z);
+			const float Weight = FMath::Max(0.f,1.f-float(D2)/(Radius*Radius));
+			uint8& Occlusion = Visual[4*(J*N+I)];
+			Occlusion += uint8(FMath::RoundToInt((255-Occlusion)*Density*Weight*Weight));
+		}
+	};
+	for (const auto& Part : Parts)
+	{
+		if (const auto* Stand = Cast<UInstancedSkinnedMeshComponent>(Part.Get()))
+		{
+			const USkinnedAsset* Mesh = Stand->GetSkinnedAsset();
+			if (!Mesh) continue;
+			const FVector Extent = Mesh->GetBounds().BoxExtent;
+			for (int32 I=0; I<Stand->GetInstanceCount(); ++I)
+			{
+				FTransform T;
+				if (!Stand->GetInstanceTransform(FPrimitiveInstanceId{I}, T, true)) continue;
+				const FVector Size = Extent*T.GetScale3D().GetAbs();
+				const float R = FMath::Clamp(float(FMath::Min(Size.X,Size.Y)*0.012),0.66f,10.f);
+				Deposit(T,R,Size.Z>250. ? 0.62f : 0.38f);
+			}
+		}
+		else if (const auto* Patch = Cast<UInstancedStaticMeshComponent>(Part.Get()))
+		{
+			if (!Patch->GetStaticMesh() || Patch->GetStaticMesh()->GetFName()!=TEXT("SM_SedgeDrift")) continue;
+			for (int32 I=0; I<Patch->GetInstanceCount(); ++I)
+			{
+				FTransform T;
+				if (Patch->GetInstanceTransform(I,T,true))
+					Deposit(T,float(FMath::Abs(T.GetScale3D().X))*1.16f,0.44f);
+			}
+		}
+	}
+	UE_LOG(LogHq,Display,TEXT("[HQ_STAND] cover roots=%d"),Roots);
+}
+
 void AHqWorld::BuildGround()
 {
 	Ground = NewObject<UProceduralMeshComponent>(this);
@@ -1673,6 +1733,7 @@ void AHqWorld::BuildGround()
 			const float Z = Hole.MinZ + (J + 0.5f) * Hole.Depth / N;
 			Visual[(J * N + I) * 4 + 3] = uint8(FMath::RoundToInt(255.f * DryFraction(X, Z)));
 		}
+		BakeStandCover(Hole,HoleParts,Visual);
 		SurfaceB = SurfaceTexture(Visual, N);
 	}
 	else
@@ -3236,13 +3297,27 @@ void AHqWorld::BuildPlants()
 					EffXY *= (11.5 / RawRadM);
 				}
 				const float ActualRadM = (float)(FMath::Max(SkBox.Max.X - SkBox.Min.X, SkBox.Max.Y - SkBox.Min.Y) * 0.5 * EffXY / 100.0);
-				if (!bLow && !Hole.IsClearOfPlayable(T[1], T[3], ActualRadM + 3.0f)) continue;
-				if (!bLow && Hole.IsReferenceStand())
+				bool bClearCrown = bLow || Hole.IsClearOfPlayable(T[1], T[3], ActualRadM + 3.0f);
+				if (!bLow && Hole.IsReferenceStand() && bClearCrown)
 				{
-					// The runtime audit uses expanded bounds, which can exceed imported bounds.
 					const FBox Bounds = LocalMegaplants[V % NumMeshes]->GetBounds().GetBox();
 					const float Radius = float(FMath::Max(Bounds.Max.X - Bounds.Min.X, Bounds.Max.Y - Bounds.Min.Y) * EffXY / 200.0);
-					if (!Hole.IsClearOfPlayable(T[1], T[3], Radius + 6.f)) continue;
+					bClearCrown = Hole.IsClearOfPlayable(T[1], T[3], Radius + 6.f);
+				}
+				if (!bClearCrown)
+				{
+					// The course plan owns collision trunks. Additional decorative
+					// crowns must never decide whether the player can see a trunk.
+					// Keep the authored root and fit an upright single crown within
+					// the available rough. Never move an obstacle or add a coppice.
+					FHqHole::FSurfaceSample RootSurface;
+					if (!Hole.IsReferenceStand() || !bInPlayGrid || !Hole.SampleSurface(T[1],T[3],RootSurface) ||
+						RootSurface.Fairway <= 0.f || RootSurface.Tee <= 0.f || RootSurface.Green <= 1.f ||
+						RootSurface.Bunker <= 1.f || RootSurface.Water <= 1.f) continue;
+					const float Room = FMath::Min(RootSurface.Fairway,RootSurface.Tee);
+					const double Width = FMath::Min(EffXY, EffXY * 0.80 * Room / FMath::Max(0.01f,ActualRadM));
+					WhereNear[V].Emplace(FRotator(0,Turn.Yaw,0),At,FVector(Width,Width,Scale));
+					continue;
 				}
 				(bNear ? WhereNear[V] : WhereFar[V]).Add(FTransform(Turn, At, FVector(EffXY, EffXY, Scale)));
 				// Coppiced stands: a second, smaller stem with a different
@@ -9519,12 +9594,17 @@ void AHqWorld::BuildCourseProps()
 		int32 BackdropWithin120 = 0;
 		TArray<FString> Samples;
 
+		const bool bTraceStems = Hole.IsReferenceStand() && FParse::Param(FCommandLine::Get(), TEXT("HqTraceStems"));
 		auto CheckPlacement = [&](const FString& CompLabel, const FVector& WorldLocCm, float RadiusM, float HeightM)
 		{
 			if (HeightM < 2.5f) return;
 			CheckedTall++;
 			const float Xg = (float)(WorldLocCm.Y / 100.0);
 			const float Zg = (float)(-WorldLocCm.X / 100.0);
+			// Compare actual instance roots to the authoritative collision field.
+			// Include all tall objects so a missing species cannot be silently ignored.
+			if (bTraceStems)
+				UE_LOG(LogHq, Display, TEXT("[HQ_STAND] root=%.4f,%.4f,%.2f,%s"), Xg, Zg, HeightM, *CompLabel);
 			const float CheckMargin = FMath::Clamp(RadiusM + 6.0f, 10.0f, 26.0f);
 			const bool bClear = Hole.IsClearOfPlayable(Xg, Zg, CheckMargin);
 			// Retain the old measurement alongside the corrected count for the pilot.
