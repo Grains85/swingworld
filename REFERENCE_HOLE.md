@@ -1,5 +1,55 @@
 # Autumn Ridge 1, Höst
 
+## R2 material correction after review · no new score
+
+Use **M_Woodland02**. The first R2 material applied mud outside the bunker
+because the ledge mask had no upper bound. Fade the mask to zero over
+normalized bunker radii 1.0–1.045. Remove the second 0.059 stripe multiplier,
+fade the single 0.042 pass by slope and fairway distance, and confine exposed
+rock to steeper slopes. Lighting, cameras, collision and vegetation unchanged.
+
+Matched left hill patch x474 y330 w137 h69 median RGB, R1 → R2 → corrected,
+124/137/70 → 125/126/71 → 124/137/69. Flight patch luminance SD 2.53 →
+4.78 → 2.39. Tee −0.67%, fairway −0.10% vs R1. Rough ball 487 vs 487.
+All 807 frames focused. FPS tee 35.17, flight 43.34, rough 40.54, green
+42.32. No further scoring in this round. Next isolate MakeCrownShadows
+against native masked shadows, checking GPU cost and playing corridor.
+Do not roll out. The 6.75 review below applies only to M_Woodland01.
+
+## Summer pilot, integrated landscape 2
+
+Branch only, c26b961. Recheck the owner's ASSETS.md and assets.json at the
+start of any other course or minigame. The 20:53 index lacks several later
+downloads. Eight requested source folders were present. Giant Reed 7df9d5b8
+was absent. Keep all vendor material, including derived files, outside Git.
+The local Volumetr plugin is excluded in full.
+
+The pilot needs both local Hostsjon_R1 and Hostsjon_R2 in Content/Megascans.
+R2 adds 8.9 MiB of packages. Base colours at 1K or 2K use scanArea dimensions.
+Cliff uses 10 m tiles, forest floor 1 m and clover 1.5 m. Sand, mud, grassy
+soil and gravel use 2 m. The existing surface normals and reactive rough
+remain. Three simplified pebbles share one atlas. Runtime logs show 1419
+pebbles, 569 existing reeds and bulrushes, 4270 R1 tufts and 41 green hill
+sections. Thirteen decorative Norway maples at scale 1 outside playable
+ground clear the aim and pin segments by at least 32.55 m counting crown
+extent. The largest field maple had no safe site. All 1532 physical stems
+matched. No changes to shot logic.
+
+The first cold capture timed out loading geometry and logged a macOS window
+crash at shutdown. Warm-up completed separately. The unchanged capture
+then passed. Discarded two runs with focus loss. Final run woodlandActive
+matched pairedAfter cameras, ball positions and render settings with focus
+on all 800 frames. Luma changed −2.23% tee and −4.55% fairway. Rough ball
+488 vs 487 bright connected pixels. Five-second FPS at 1080p and 100% were
+34.85 tee, 43.24 flight, 39.90 rough and 41.98 green. Below 60. No rollout.
+
+One fixed-prompt paired review with gpt-6.3-astra requested at xhigh
+(returned model ID unavailable). R1 control and R2 scored 6.85 / 6.75.
+Tee 7.0 → 6.7 regressed. Flight 6.6 → 6.6, rough 7.0 → 7.0 and green
+6.8 → 6.7 remain inconclusive. The flight route reads better, but mowing
+crosses slopes and reveals terraces. Compare within this pair only.
+Evidence in reviews/landscape/c26b961-2. Do not mark accepted.
+
 ## Summer pilot, integrated landscape 1
 
 Isolated on `codex/ridge-rebuild` at c37af62. Control bcc2fe0 uses the
