@@ -112,16 +112,58 @@ for (const n of [1, 9, 13, 15]) {
     }
   }
 }
+// Every layup of every par 4 and 5 on all fourteen courses: from anywhere on the fairway more than
+// 215 m from the flag the aim is the landing zone, a point of the centre line a drive ahead. Where the
+// hole bends (the way to the landing zone is more than 10 degrees off the flag) that is far from the
+// flag; where it runs straight on, as Höstparken 13 does after its corner 190 m out, the two agree.
+// (This used to ask Höstparken 13 itself for 10 degrees at 200 m, from before the course was redrawn.)
+const COURSES = {
+  "magic-golf": "MagicGolf", "dino-safari": "DinoSafari", "pirate-island": "PirateIsland", "space-hop": "SpaceHop",
+  "candy-land": "CandyLand", "block-valley": "BlockValley", "zombie-garden": "ZombieGarden", "giant-garden": "GiantGarden",
+  "horse-golf": "HorseGolf", "robot-golf": "RobotGolf", "autumn-ridge": "AutumnRidge", "cliff-coast": "CliffCoast",
+  "old-heath": "OldHeath", "block-kingdom": "BlockKingdom",
+};
+const bending = new Set();
+let straight13 = 0;
+for (const [id, file] of Object.entries(COURSES)) {
+  const mod = await import(`../src/modes/fantasy/${file}Mode.ts`);
+  const holes = mod[`${id.replace("-", "_").toUpperCase()}_HOLES`];
+  assert.equal(holes.length, 18, id);
+  for (const h of holes) {
+    if (h.par === 3) continue;
+    const f = new CourseField(h, id);
+    const { total, at } = lineOf(f);
+    for (let s = 100; s < total - 20; s += 10) {
+      const p = at(s);
+      if (Math.hypot(f.pinPos[0] - p.x, f.pinPos[1] - p.z) <= 215 || f.sampleSurface(p.x, p.z) !== "fairway") continue;
+      const where = `${id} H${h.holeNumber} at ${s} m`;
+      const lzS = landingZoneS(f, s);
+      assert.ok(lzS - s <= 205 + 1e-6 && (lzS - s >= 150 || lzS >= total - 20 - 1e-6), `${where}: the landing zone is ${(lzS - s).toFixed(0)} m ahead`);
+      const lz = at(lzS);
+      const lzH = headingTo(p.x, p.z, lz.x, lz.z);
+      const aim = smartAimHeading(f, p.x, p.z, h.par);
+      const pinH = headingTo(p.x, p.z, f.pinPos[0], f.pinPos[1]);
+      assert.ok(Math.abs(deg(angleDiff(aim, lzH))) < 0.5, `${where}: layup aims ${deg(angleDiff(aim, lzH)).toFixed(1)}° off its landing zone`);
+      layups++;
+      if (Math.abs(deg(angleDiff(lzH, pinH))) > 10) {
+        assert.ok(Math.abs(deg(angleDiff(aim, pinH))) > 10, `${where}: layup looks down the fairway, not at the flag`);
+        bending.add(`${id} ${h.holeNumber}`);
+      }
+      if (id === "autumn-ridge" && h.holeNumber === 13 && s >= 200) straight13++;
+    }
+  }
+}
+assert.ok(straight13 >= 3, `Höstparken 13 has layups beyond its corner (${straight13})`);
+assert.ok(bending.size >= 20, `holes that bend more than 10° ahead of a layup (${bending.size})`);
 {
-  // Höstparken 13 bends hard late: from the fairway ~300 m out the layup looks down the fairway
-  const h = AUTUMN_RIDGE_HOLES.find((x) => x.holeNumber === 13);
+  // Höstparken 1 is such a hole: from the fairway 240 m out the layup looks down the fairway
+  const h = AUTUMN_RIDGE_HOLES.find((x) => x.holeNumber === 1);
   const f = new CourseField(h, "autumn-ridge");
-  const { at } = lineOf(f);
-  const p = at(200);
+  const p = lineOf(f).at(240);
+  assert.equal(f.sampleSurface(p.x, p.z), "fairway", "H1 at 240 m");
   const aim = smartAimHeading(f, p.x, p.z, h.par);
   const pinH = headingTo(p.x, p.z, f.pinPos[0], f.pinPos[1]);
-  assert.ok(Math.abs(deg(angleDiff(aim, pinH))) > 10, `H13 layup looks down the fairway, not at the flag (${deg(angleDiff(aim, pinH)).toFixed(1)}°)`);
-  layups++;
+  assert.ok(Math.abs(deg(angleDiff(aim, pinH))) > 10, `H1 layup looks down the fairway, not at the flag (${deg(angleDiff(aim, pinH)).toFixed(1)}°)`);
 }
 // on the green the aim is always the flag
 for (const h of AUTUMN_RIDGE_HOLES) {
@@ -136,4 +178,4 @@ for (const h of AUTUMN_RIDGE_HOLES) {
   }
 }
 console.log(rows.join("\n"));
-console.log(`smartAimTest: ok (${doglegs} dogleg tee shots down the fairway, ${par3s} par 3s at the flag, ${approaches} approaches at the flag, ${layups} layup)`);
+console.log(`smartAimTest: ok (${doglegs} dogleg tee shots down the fairway, ${par3s} par 3s at the flag, ${approaches} approaches at the flag, ${layups} layups at their landing zone on 14 courses, ${bending.size} holes bending more than 10° ahead of one)`);
