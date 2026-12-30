@@ -11,7 +11,15 @@ With software Lumen and virtual shadow maps the two focused five-second
 samples were 26.31 and 25.36 FPS. Reference game c6853da was 35.17 FPS.
 These are different workloads. Mountain_01 control with the same rig and
 pose ran at 58.30 and 57.49 FPS. Its own sky disc stays fixed. Desktop
-Metal rendered despite mobile landscape material errors. Review pending.
+Metal rendered despite mobile landscape material errors. Review 1 requested gpt-6.3-astra via Codex, model ID not returned.
+BASE 7.45, HIGH 7.67 (+0.22), SIDE 7.25 (−0.20). Below +0.70.
+High recovered 0.90 each on depth and light, lost 0.40 each on vegetation
+and shore. Low lost 2.20 clarity. At x740–980 y344–442, median display
+luma changed from 143.5 to 129.8 to 72.0. Disabling diffuse GI under
+low sun took it to 74.9. Lighting geometry dominates this loss on this Mac.
+Stop turf and material changes. One combined experiment remains, keeping
+the original bank and testing native shadows with more depth layers.
+HQ bridge, 252 holes, web and editor builds passed.
 No visual approval, deployment or merge. See scripts/hq/ridge_lab.
 
 ## R2 material correction after review · no new score
