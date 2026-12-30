@@ -599,7 +599,10 @@ float3 shortGrass = clamp(0.45 * nap + 0.38 * blades + 0.17 * wear,0.48,1.58);
 colour = lerp(colour,float3(0.030,0.070,0.016) * (0.55*wild+0.45*nap),wSemi);
 colour = lerp(colour,float3(0.028,0.080,0.019) * shortGrass * (0.927+0.146*stripe+0.016*crossCut),wFair);
 colour = lerp(colour,float3(0.024,0.068,0.014) * nap,wFringe);
-colour = lerp(colour,float3(0.045,0.117,0.025) * (0.55 + 0.45 * shortGrass) * (1.0+0.073*crossCut),wGreen);
+float puttEdge = max(0.008, fwidth(green));
+float puttMask = 1.0-smoothstep(1.0-puttEdge,1.0+puttEdge,green);
+float3 putting = float3(0.042,0.111,0.024) * (0.79+0.21*blades) * (0.971+0.058*stripe+0.021*crossCut);
+colour = lerp(colour,putting,puttMask);
 colour = lerp(colour,float3(0.034,0.093,0.019) * shortGrass * (1.0+0.05*sin(cut.x*1.5)),wTee);
 colour *= 1.0 + clamp(wander,-0.35,0.35) * 0.22;
 colour = lerp(colour,float3(0.069,0.048,0.022) * wild, wMud*0.78);
@@ -612,13 +615,21 @@ float distM = (bunker - 1.0) / clamp(magnitude,0.035,1.0);
 float footprint = clamp(fwidth(bunker),0.006,0.085);
 float sandMask = 1.0 - smoothstep(1.0-footprint,1.0+footprint,bunker);
 float side = smoothstep(0.86,1.0,bunker) * saturate((1.0-Up.z)*7.0+0.24);
-float face = smoothstep(-0.15,-0.025,distM) * (1.0-smoothstep(0.0,0.046,distM));
-colour *= 0.83 + 0.17 * smoothstep(0.0,0.26,abs(distM));
-float rakePhase = 74.0*(xz.x+0.14*sin(xz.y*1.8));
+// Keep the cut-earth band registered to BankRise. Fade it into the
+// sand over a pixel footprint, retaining the underlying grass at distance.
+float sectionAA = clamp(0.5 * fwidth(bunker),0.002,0.045);
+float cutFace = smoothstep(0.968-sectionAA,0.977+sectionAA,bunker)
+              * (1.0-smoothstep(1.000-sectionAA,1.008+sectionAA,bunker));
+float occlusion = smoothstep(0.85,0.971,bunker) * (1.0-smoothstep(0.977,1.016,bunker));
+float rakePhase = 58.0*(xz.x+0.12*sin(xz.y*1.35)+0.014*xz.y);
 float rake = sin(rakePhase)*(1.0-smoothstep(0.75,2.8,fwidth(rakePhase)));
-float3 sand = float3(0.295,0.228,0.142) * (0.08+0.54*grit+0.38*dune) * (1.0+0.055*rake);
-colour = lerp(colour,sand * (1.0-0.36*side),sandMask);
-colour = lerp(colour,float3(0.058,0.038,0.017)*wild,face*0.62*saturate(0.014/footprint));
+float3 sand = float3(0.255,0.205,0.139) * clamp(0.59*grit+0.41*dune,0.65,1.4) * (1.0+0.085*rake);
+float3 damp = float3(0.13,0.085,0.042)*dune;
+sand = lerp(sand,damp,0.34*smoothstep(-1.25,0.0,distM));
+colour = lerp(colour,sand * (1.0-0.42*side),sandMask);
+float3 soil = lerp(float3(0.119,0.073,0.038),float3(0.037,0.022,0.010),smoothstep(0.97,1.003,bunker));
+colour = lerp(colour,soil * (0.65*wild+0.35*grit),cutFace*saturate(0.015/sectionAA));
+colour *= 1.0-0.36*occlusion;
 #undef REL
 return colour;
 """

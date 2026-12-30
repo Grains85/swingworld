@@ -1546,11 +1546,21 @@ namespace HqCourseArch
 				FMath::Lerp(float(Data[4*N + C]), float(Data[4*N + C + 4]), U - I), V - J);
 		};
 		const float B = Sample(2) / 100.f;
-		if (B <= 0.975f || B >= 1.29f) return 0.f;
-		const float Collar = FMath::SmoothStep(0.975f, 1.045f, B) * (1.f - FMath::SmoothStep(1.05f, 1.29f, B));
-		const float Clear = FMath::SmoothStep(104.f, 127.f, Sample(1)) * FMath::SmoothStep(128.f, 139.f, Sample(0));
-		const float Wear = FMath::PerlinNoise2D(FVector2D(X, Z) * 0.55);
-		return Collar * Clear * (0.125f + 0.052f * Wear);
+		// Shape the wall across the *sand* contour. Fairway distance jumps
+		// at the hazard and cannot serve as a continuous displacement mask.
+		if (B <= 0.86f || B >= 1.29f) return 0.f;
+		const float Clear = FMath::SmoothStep(101.f, 119.f, Sample(1));
+		const FVector2D Place(X, Z);
+		const float Exposure = FMath::Clamp(0.52f + 0.85f * FMath::PerlinNoise2D(Place * 0.115), 0.f, 1.f);
+		const float Wear = FMath::PerlinNoise2D(Place * 0.73);
+		// Asymmetric section from sand toe to rolled sod. The toe stays
+		// above the deep bowl and both ends meet the base with zero slope.
+		const float Toe = FMath::SmoothStep(0.86f, 0.964f, B);
+		const float Face = FMath::SmoothStep(0.966f, 1.018f, B);
+		const float Crown = 1.f - FMath::SmoothStep(1.022f, 1.29f, B);
+		const float Cut = FMath::Lerp(0.044f, 0.105f, Exposure);
+		const float Roll = FMath::Lerp(0.095f, 0.215f, Exposure) + Wear * 0.034f;
+		return Clear * FMath::Lerp(-Cut * Toe, Roll * Crown, Face);
 	}
 
 	bool RefineBank(const FHqHole& Hole, int32 I, int32 J)
@@ -1567,7 +1577,7 @@ namespace HqCourseArch
 		{
 			const int32 B = Hole.SurfaceA[(Row * N + Col) * 4 + 2];
 			Inside |= B < 129;
-			Outside |= B > 97;
+			Outside |= B > 86;
 			if (Inside && Outside) return true;
 		}
 		return false;
