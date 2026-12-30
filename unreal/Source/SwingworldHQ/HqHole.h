@@ -79,7 +79,7 @@ struct FHqHole
 	int32 PlantFloats = 12;
 
 	TArray<float> Heights;
-	TArray<uint8> SurfaceA, SurfaceB;
+	TArray<uint8> SurfaceA, SurfaceB, Woodland;
 	TArray<float> Apron;
 	TArray<float> Plants;
 	TArray<float> CollisionRadii;

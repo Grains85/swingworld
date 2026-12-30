@@ -3503,7 +3503,7 @@ void AHqWorld::BuildPlants()
 			for (int32 I = 0; I < Saplings.Num(); I++)
 			{
 				UInstancedSkinnedMeshComponent* C = AddSkinnedPlants(Saplings[I], 220.f, 340.f);
-				C->SetCastShadow(false);
+				C->SetCastShadow(Hole.bSummerStudy);
 				const FString SapTint = bCoastBiome ? TEXT("coastal_sapling") : (bHeathBiome ? TEXT("sapling") : ((I == 0) ? TEXT("maple") : TEXT("sapling")));
 				ApplyMegaplantSeasonTint(C, Saplings[I], SapTint, I, Hole.bAutumn);
 				SapComps.Add(C);
@@ -3545,7 +3545,14 @@ void AHqWorld::BuildPlants()
 						const float GrD = (Hole.SurfaceA[SIdx + 1] - 128) / 10.f;
 						const float BkD = (Hole.SurfaceA[SIdx + 2] - 128) / 10.f;
 						const float TeD = (Hole.SurfaceA[SIdx + 3] - 128) / 10.f;
-						if (FwD < 3.5f || GrD < 4.5f || BkD < 2.8f || TeD < 4.0f) return false;
+						// The packet tests green >= 4.5 and bunker >= 2.8 on
+						// original samples. Neither value fits in the material bytes.
+						const int32 Cell = SIdx / 4;
+						if (Hole.bSummerStudy && Hole.Woodland.IsValidIndex(Cell / 8))
+						{
+							if (!(Hole.Woodland[Cell / 8] & (1 << (Cell % 8)))) return false;
+						}
+						else if (FwD < 3.5f || GrD < 4.5f || BkD < 2.8f || TeD < 4.0f) return false;
 					}
 				}
 				return true;
@@ -3600,6 +3607,8 @@ void AHqWorld::BuildPlants()
 					}
 				}
 			}
+			if (Hole.bSummerStudy)
+				UE_LOG(LogHq, Display, TEXT("[HQ_STAND] woodland bytes=%d saplings=%d understory=%d"), Hole.Woodland.Num(), SapCount, UndCount);
 			for (int32 I = 0; I < SapComps.Num(); I++)
 			{
 				if (SapXforms[I].Num() > 0)

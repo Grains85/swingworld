@@ -166,6 +166,14 @@ bool FHqHole::Read(const TArray<uint8>& Bytes, FString& Error)
 	const int64 Start = 8 + (int64)Length;
 	const bool bRead = Blob(Blobs, TEXT("heights"), Bytes, Start, Heights) && Blob(Blobs, TEXT("surfaceA"), Bytes, Start, SurfaceA)
 		&& Blob(Blobs, TEXT("surfaceB"), Bytes, Start, SurfaceB) && Blob(Blobs, TEXT("apron"), Bytes, Start, Apron) && Blob(Blobs, TEXT("plants"), Bytes, Start, Plants);
+	Woodland.Reset();
+	if (bSummerStudy && Blobs->HasField(TEXT("woodland")) &&
+		(!Blob(Blobs, TEXT("woodland"), Bytes, Start, Woodland) ||
+		 Woodland.Num() != (int64(SurfaceRes) * SurfaceRes + 7) / 8))
+	{
+		Error = TEXT("Invalid woodland mask");
+		return false;
+	}
 	CollisionRadii.Reset();
 	const TArray<TSharedPtr<FJsonValue>>* Radii = nullptr;
 	if (IsReferenceStand() && O->TryGetArrayField(TEXT("collisionRadii"), Radii))

@@ -68,6 +68,23 @@ for (const [file, name, id] of [
       assert.equal(trialHead.summerStudy, true);
       assert.equal(trialHead.autumn, false);
       assert.equal(trialHead.apron.measured, true);
+      assert.equal(header.blobs.woodland, undefined);
+      const mask = trialHead.blobs.woodland;
+      const res = opts.surfaceRes;
+      assert.equal(mask.count, Math.ceil(res * res / 8));
+      const bits = new Uint8Array(trial, 8 + new DataView(trial).getUint32(4, true) + mask.at, mask.count);
+      const metrics = {};
+      let safe = 0;
+      const { minX, minZ, maxX, maxZ } = field.bounds;
+      for (let cell = 0; cell < res * res; cell++) {
+        const x = minX + ((cell % res + 0.5) / res) * (maxX - minX);
+        const z = minZ + ((Math.floor(cell / res) + 0.5) / res) * (maxZ - minZ);
+        field.surfaceMetrics(x, z, metrics);
+        const ok = metrics.greenNorm >= 4.5 && metrics.bunkerNorm >= 2.8 && metrics.fairwaySd >= 3.5 && metrics.teeSd >= 4;
+        assert.equal(Boolean(bits[cell >> 3] & (1 << (cell & 7))), ok);
+        if (ok) safe++;
+      }
+      assert.ok(safe > 0 && safe < res * res);
       for (const style of [{ cartoon: true }, { block: true }]) {
         const base = { ...opts, ...style, autumn: false };
         assert.ok(Buffer.from(buildHqHole(field, at, base)).equals(

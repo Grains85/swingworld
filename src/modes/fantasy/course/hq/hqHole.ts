@@ -100,7 +100,7 @@ export type HqHoleHead = {
   /** Metres, indexed by plant record. Zero marks decorative vegetation. */
   collisionRadii?: number[];
   summerStudy?: boolean;
-  blobs: Record<"heights" | "surfaceA" | "surfaceB" | "apron" | "plants", { at: number; count: number; type: "f32" | "u8" }>;
+  blobs: Record<"heights" | "surfaceA" | "surfaceB" | "apron" | "plants", { at: number; count: number; type: "f32" | "u8" }> & { woodland?: { at: number; count: number; type: "f32" | "u8" } };
 };
 
 const byte = (v: number): number => Math.max(0, Math.min(255, Math.round(v)));
@@ -110,12 +110,18 @@ const byte = (v: number): number => Math.max(0, Math.min(255, Math.round(v)));
  * inside), green (1 = its edge, 100 steps), bunker (the same), tee (as the fairway). B: forest cover
  * (0..1.5), water (as the green), spare, 255.
  */
-function surfaceMaps(field: CourseField, o: HqHoleOptions): { res: number; a: Uint8Array; b: Uint8Array } {
+function surfaceMaps(field: CourseField, o: HqHoleOptions, study: boolean): { res: number; a: Uint8Array; b: Uint8Array; woodland?: Uint8Array } {
   const ground = o.ground ?? null;
   const res = ground ? ground.splatA.image.width : (o.surfaceRes ?? 1024);
   const a = new Uint8Array(res * res * 4);
   const b = new Uint8Array(res * res * 4);
+  // In the byte map the green and bunker channels both saturate at 2.55.
+  // Preserve the woodland exclusion test before that quantization.
+  const woodland = study ? new Uint8Array(Math.ceil(res * res / 8)) : undefined;
   const put = (k: number, fairwaySd: number, green: number, bunker: number, teeSd: number, forest: number, water: number, path = 0): void => {
+    if (woodland && green >= 4.5 && bunker >= 2.8 && fairwaySd >= 3.5 && teeSd >= 4) {
+      woodland[k >>> 5] |= 1 << ((k >>> 2) & 7);
+    }
     a[k] = byte(128 + fairwaySd * 10);
     a[k + 1] = byte(green * 100);
     a[k + 2] = byte(bunker * 100);
@@ -131,7 +137,7 @@ function surfaceMaps(field: CourseField, o: HqHoleOptions): { res: number; a: Ui
     const sb = ground.splatB.image.data as unknown as Uint16Array;
     for (let k = 0; k < sa.length; k += 4) put(k, h(sa[k]), h(sa[k + 1]), h(sa[k + 2]), h(sa[k + 3]), h(sb[k]), h(sb[k + 1]));
     // 3D cart path is built cleanly by HqCourseArch::BuildPath; never paint blurry terrain path patches.
-    return { res, a, b };
+    return { res, a, b, woodland };
   }
   const { minX, maxX, minZ, maxZ } = field.bounds;
   const cover = new Float32Array(res * res);
@@ -177,7 +183,7 @@ function surfaceMaps(field: CourseField, o: HqHoleOptions): { res: number; a: Ui
     }
   }
   // 3D cart path is built cleanly by HqCourseArch::BuildPath; never paint blurry terrain path patches.
-  return { res, a, b };
+  return { res, a, b, woodland };
 }
 
 /** The land that carries on past the edge: rings of points, each ring once round the hole. */
@@ -302,10 +308,10 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     const z = bounds.minZ + (j / (nz - 1)) * depth;
     for (let i = 0; i < nx; i++) heights[j * nx + i] = field.sampleHeight(bounds.minX + (i / (nx - 1)) * width, z);
   }
-  const { res, a, b } = surfaceMaps(field, o);
   const beyond = (x: number, z: number) => Math.max(bounds.minX - x, x - bounds.maxX, bounds.minZ - z, z - bounds.maxZ);
   const pilot = theme === "autumn-ridge" && hole.holeNumber === 1 && !o.cartoon && !o.block;
   const summerStudy = pilot && !o.autumn && o.summerStudy === true;
+  const { res, a, b, woodland } = surfaceMaps(field, o, summerStudy);
   const outerTrees = pilot && (o.autumn || summerStudy)
     ? o.collisionTrees?.filter(t => !t.trunkRadius && beyond(t.x, t.z) > 0) : undefined;
   const measured = !!outerTrees?.length;
@@ -549,6 +555,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     { name: "apron", data: land.points },
     { name: "plants", data: new Float32Array(plants) },
   ];
+  if (woodland) parts.push({ name: "woodland", data: woodland });
   const blobs = {} as HqHoleHead["blobs"];
   let size = 0;
   for (const p of parts) {
@@ -624,7 +631,11 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
   bytes.set([0x53, 0x57, 0x48, 0x51]);
   new DataView(out).setUint32(4, json.length, true);
   bytes.set(json, 8);
-  for (const p of parts) bytes.set(new Uint8Array(p.data.buffer, p.data.byteOffset, p.data.byteLength), 8 + json.length + blobs[p.name].at);
+  for (const p of parts) {
+    const blob = blobs[p.name];
+    if (!blob) throw new Error("Missing HQ blob " + p.name);
+    bytes.set(new Uint8Array(p.data.buffer, p.data.byteOffset, p.data.byteLength), 8 + json.length + blob.at);
+  }
   return out;
 }
 
