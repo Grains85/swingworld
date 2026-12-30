@@ -1444,3 +1444,59 @@ diagnostics and have no art score.
    conspicuous. Blocked after six trials. Retain original trees.
    Trials 4 and 5 shared the best paired overall gain (+0.1).
    No binary assets in Git. The next focus is the ball lie.
+
+## Rough at the ball · 2026-12-30
+
+Summer reference stand only, dd7a514, crownLight1 control. Same
+four game cameras with the six photographic benchmarks. Control
+scores vary by review, so compare pairs within a row only. Bright
+groups are connected detections of narrow highlights over at least
+55 of 67 samples in the central 1230 by 650 crop, not a count of
+actual leaves. The control had 209, luma 98.14 and detail 19.14.
+White pixels are a separate readability check. They cannot establish
+a correct lie or replace the live landing and motion tests.
+
+|Trial|Rough control → trial|Overall control → trial|Groups|White|
+|---|---|---|---:|---:|
+|1|6.0 → 6.5|6.25 → 6.375|139|416|
+|2|5.7 → 5.9|5.95 → 6.00|122|413|
+|3|6.0 → 6.2|6.4 → 6.4|146|418|
+|4|5.8 → 5.8|6.1 → 6.1|250|428|
+|5|6.4 → 6.7|6.30 → 6.35|249|420|
+|6|6.2 → 5.8|6.40 → 6.30|164|417|
+
+1. Curved leaves, radial groups and short infill. Best initial
+   rough improvement but repeated dark-centred fans.
+2. Asymmetric clusters. Fewer long highlights, crossings looked
+   like shredded straw. Fewer lines alone did not predict quality.
+3. Five-leaf shoots with curved tips and baked overhead leaf area.
+   The widest blades read as oversized sedge. A second blinded
+   review ranked control above 1, 2 and 3, in that order.
+4. Switched to the control geometry. Verified all vertex positions
+   against all four originals. Baked projected canopy attenuation
+   into a UV channel and dimmed the close substrate. Luma 93.54,
+   detail 20.16. Greater contrast made bright strands more obvious.
+5. Varied pigment by leaf age with a separate dry stem class
+   while reducing attenuation. Luma 95.81 and detail 20.22.
+   Flyover lost 0.1 in the paired review. An isolated diagnostic
+   preferred its colour separation but called for half as much
+   visible substrate in two near crops. No geometry change yet.
+6. Following the diagnostic, changed one leaf in three to 55%
+   height and 180% basal width, tapering over the last third.
+   Kept original roots, seed heads, triangle count and lighting
+   from trial 5. The separate 51-pixel highlight test in the
+   630 by 440 left crop dropped from 183 to 157 groups (-14.2%,
+   short of -30%). The dark fraction rose from 9.26% to 19.2%.
+   The acceptance reviewer found oversized, angular ribbons.
+   Tee 59.90 FPS, rough low 1% 31.38 during still capture.
+   Rejected before live qualification. No stable 60 FPS claim.
+
+Separate magenta substrate passes for 5 and 6 used the same locked
+rough camera. Run python3 scripts/hq/rough_cover.py tuft5Key tuft6Key
+from the repository with paths to the archived folders. At threshold
+30 the visible floor fell from 62.67 to 45.35% and 65.03 to 47.97%
+in the two crops. Relative reductions of 27.64 and 26.24% both
+missed 50%. Thresholds 10 and 50 confirm the direction. Key frames
+are diagnostics only, never acceptance evidence. Archived under
+tuft/dd7a514-tuft6. Blocked at six. Keep the original sod and
+address the bank at landscape scale next.

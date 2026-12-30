@@ -213,3 +213,8 @@ Reactive grass now loads before play on the summer study. Two measured
 landings showed zero mesh waits after the change. Standard grass still
 missed 173/5830 frame deadlines. Two approach grass experiments were
 rejected. Keep working on this hole without rollout.
+
+Rough blade and cover study blocked at six. Best initial rough gain
++0.5 in trial 1 did not survive a blind comparison. Trial 6 improved
+measured coverage but regressed visually. Retain the original sod.
+Next focus is landscape-scale vegetation on the reference hole.
