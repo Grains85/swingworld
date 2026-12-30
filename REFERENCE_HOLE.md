@@ -465,3 +465,18 @@ Re-scoring varies across reviews. Compare paired changes. Evidence under
 reviews/summer by commit. No approval. More scattered instances failed
 to connect lit leaf tips, dark roots and soil between rough and short cut.
 Test coherent, slope-aligned Nanite patches in a separate branch.
+
+### Nanite grass and wetland · not accepted
+
+12d0fc7: rough 6.0 vs 6.4. Projected wires and hard patch boundaries.
+a799743: 21 shrubs on five ledges, minimum 8.75 m from aim and pin
+lines including footprint. Tie 6.15. Third experiment added basal
+leaves and aligned blade widths. The mesh tangent warnings disappeared.
+First review timed out, retry with an extra, separately graded AI concept
+gave 6.0 vs 5.9 overall (rough 5.7 vs 5.3, fly 6.0 vs 6.1). Rejected.
+Static means 57.64/59.76/59.70/57.93. One unfocused live run discarded.
+Repeat completed drives, approaches and putt. 5592 focused frames:
+66.43 FPS, 1% low 52.01, 1187 late. Of the 64.456 ms hitch,
+59.534 ms coincided with collection and 48.853 ms with reachability
+analysis in the editor process. No changes to GC settings. Test the
+pond separately against the new concept using real in-engine reflections.

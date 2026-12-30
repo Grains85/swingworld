@@ -123,6 +123,20 @@ AHqWorld::AHqWorld()
 void AHqWorld::BeginPlay()
 {
 	Super::BeginPlay();
+	// Diagnostic only. Do not force, defer or mask collection in benchmarks.
+	if (FParse::Param(FCommandLine::Get(), TEXT("HqFrameTimings")))
+	{
+		TraceGcStart = FCoreUObjectDelegates::GetPreGarbageCollectDelegate().AddLambda([this]()
+		{
+			TraceGcAt = FPlatformTime::Seconds();
+		});
+		TraceGcEnd = FCoreUObjectDelegates::GetPostGarbageCollect().AddLambda([this]()
+		{
+			if (TraceGcAt > 0.0)
+				TraceGcMs += (FPlatformTime::Seconds() - TraceGcAt) * 1000.;
+			TraceGcAt = 0.0;
+		});
+	}
 	HqApplyMacBranding(TCHAR_TO_UTF8(*(FPaths::ProjectDir() / TEXT("Resources/SwingworldIcon.png"))), "Swingworld");
 	GAreScreenMessagesEnabled = false;
 	FParse::Value(FCommandLine::Get(), TEXT("HqPort="), Port);
@@ -301,6 +315,8 @@ void AHqWorld::BeginPlay()
 
 void AHqWorld::EndPlay(const EEndPlayReason::Type Reason)
 {
+	if (TraceGcStart.IsValid()) FCoreUObjectDelegates::GetPreGarbageCollectDelegate().Remove(TraceGcStart);
+	if (TraceGcEnd.IsValid()) FCoreUObjectDelegates::GetPostGarbageCollect().Remove(TraceGcEnd);
 	if (WebOverlay.IsValid() && GEngine && GEngine->GameViewport)
 	{
 		GEngine->GameViewport->RemoveViewportWidgetContent(WebOverlay.ToSharedRef());
@@ -9959,8 +9975,8 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			const float Dz = (SodHeight(X,Z+0.28f)-SodHeight(X,Z-0.28f))/0.56f;
 			const FVector Up = FVector(Dz,-Dx,1.).GetSafeNormal();
 			if (Up.Z < 0.80) continue;
-			const float Spread = Patch.FRandRange(0.86f,1.14f);
-			const float Length = FMath::Min(Height*(0.6f+0.44f*Density)*Patch.FRandRange(0.86f,1.18f),
+			const float Spread = Patch.FRandRange(1.04f,1.22f);
+			const float Length = FMath::Min((0.42f+0.58f*Height)*(0.85f+0.20f*Density)*Patch.FRandRange(0.86f,1.18f),
 				0.12f+0.52f*(Distance-0.92f));
 			const float Heading = Noise(X*0.18f,Z*0.18f)*1.95f + Patch.FRandRange(-0.42f,0.42f);
 			const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector,Up)*FQuat(FVector::UpVector,Heading);
@@ -10710,12 +10726,15 @@ void AHqWorld::Tick(float DeltaSeconds)
 		static const bool bTraceFrameTimes = FParse::Param(FCommandLine::Get(), TEXT("HqFrameTimings"));
 		if (bTraceFrameTimes)
 		{
+			if (TraceGcMs > 0.)
+				UE_LOG(LogHq, Display, TEXT("[HQ_COLLECTION] wall=%.3f collection=%.3f"), ElapsedMs, TraceGcMs);
 			UE_LOG(LogHq, Display, TEXT("[HQ_TIMING] wall=%.3f gpu=%.3f game=%.3f render=%.3f focus=%d"),
 				ElapsedMs, FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()),
 				FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime),
 				FApp::HasFocus() ? 1 : 0);
 		}
 	}
+	TraceGcMs = 0.;
 	LastFrameWallTime = TickTime;
 	if (DeltaSeconds > 0.0005f && DeltaSeconds < 0.25f) GHqFrameMsEma = GHqFrameMsEma * 0.90f + (DeltaSeconds * 1000.f) * 0.10f;
 	Super::Tick(DeltaSeconds);

@@ -663,16 +663,19 @@ float fine = shortLeaf.b*(255.0/152.27);
 float3 grass = Texture2DSample(Rough,RoughSampler,xz/2.6).rgb;
 float textureMean = max(0.005,dot(Texture2DSampleLevel(Rough,RoughSampler,float2(0.5,0.5),12).rgb,1.0/3.0));
 float grassTone = clamp(dot(grass,1.0/3.0)/textureMean,0.40,1.60);
-float growth = saturate(0.3 + wander*0.52 + 0.42*sb.a);
-float3 deep = lerp(float3(0.024,0.046,0.010),float3(0.083,0.093,0.018),growth);
-float3 colour = deep*(0.39+0.61*grassTone);
-colour *= lerp(1.0,0.49,wWood);
 // Coarser clusters survive the pixel footprint of a standing player.
 // The second scale breaks the tile period and exposes broad growth variation.
 float2 grainUv = float2(0.8*cut.x+0.6*cut.y,0.8*cut.y-0.6*cut.x);
 float3 clusters = Texture2DSample(Sward,SwardSampler,grainUv/2.0).rgb;
 float growthTone = Texture2DSample(Sward,SwardSampler,cut.yx/13.7).g;
 float grain = (clusters.r-0.5)*0.63 + (clusters.g-0.5)*0.29 + (growthTone-0.5)*0.28;
+// A shaded basal layer of clipped leaves between the geometry.
+float3 low = lerp(float3(0.037,0.068,0.017),float3(0.071,0.065,0.020),
+                  sb.a * smoothstep(2.0,8.0,fairway));
+float3 floorTufts = Texture2DSample(Sward,SwardSampler,turned*1.52).rgb;
+float floorTone = 0.80 + 0.29*floorTufts.r - 0.25*floorTufts.b + 0.19*grassTone;
+float3 colour = low*clamp(floorTone + 0.66*grain,0.41,1.56);
+colour *= lerp(1.0,0.48,wWood);
 float nap = clamp(0.48*fine+0.52+grain,0.53,1.56);
 // World X is -course Z. The light/dark sides of reel passes swap when viewed in reverse.
 float2 look = float2(Eye.y,-Eye.x);
@@ -1030,13 +1033,25 @@ def build_fescue_clump_mesh():
                 by = root_y + rng.uniform(-3.1, 3.1)
                 wind = bearing + rng.uniform(-1.3, 1.3)
                 dx, dy = math.cos(wind), math.sin(wind)
+                # Keep the width axis perpendicular to the actual growth direction.
+                sx, sy = -dy, dx
                 seed_stem = b % 12 == 0 and vigour > 0.78
-                lying = b % 12 in (1, 2)
+                # Spread a second generation over the interstices instead
+                # of burying short, reclining blades below the root plane.
+                lying = False
+                basal = b % 12 in (1, 2, 3, 4, 5)
+                if basal:
+                    bx += rng.uniform(-10, 10)
+                    by += rng.uniform(-10, 10)
                 h = vigour * (46.0 if seed_stem else rng.uniform(13.0, 36.0))
                 lean = h * (0.25 if seed_stem else rng.uniform(0.40, 1.14))
                 droop = 0.20 if seed_stem else rng.uniform(0.23, 0.77)
                 w0 = 0.11 if seed_stem else rng.uniform(0.20, 0.42)
-                bury = -8.0
+                if basal:
+                    h = rng.uniform(8.0, 15.0)
+                    lean = rng.uniform(5.5, 10.5)
+                    w0 = rng.uniform(0.35, 0.60)
+                bury = -4.5
             segs = 3 if sod else 2 if drift else 5
             base_v = len(verts) + 1
             for k in range(segs + 1):
@@ -1052,6 +1067,8 @@ def build_fescue_clump_mesh():
                 # normals mostly up so clumps light like the terrain
                 tilt = 0.3 + tt * 0.44 if drift else 0.15
                 n = (dx * tilt, dy * tilt, math.sqrt(1.0 - tilt * tilt)) if drift else (dx * 0.15, dy * 0.15, 0.99)
+                if sod:
+                    n = (-dx * 0.8, -dy * 0.8, 0.6)
                 if k < segs:
                     verts.append((cx - sx * w, cy - sy * w, z))
                     verts.append((cx + sx * w, cy + sy * w, z))

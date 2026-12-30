@@ -143,6 +143,9 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
+	FDelegateHandle TraceGcStart, TraceGcEnd;
+	double TraceGcAt = 0.0;
+	double TraceGcMs = 0.0;
 	void Connect();
 	void Send(const FString& Text);
 	void Hear(const FString& Text);
