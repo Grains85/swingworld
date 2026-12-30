@@ -1848,3 +1848,25 @@ check, never an acceptance decision. The bunker camera reported
 captures. Do not equate that counter with time spent rendering.
 The two focused gameplay runs had 81.98 and 83.07 GPU seconds over
 82.78 and 83.89 wall seconds. Keep all wall misses in both reports.
+
+### Deposit study closed, 2026-12-30
+
+Six attempts archived under reviews/deposit. Compare only within
+each review because the same control received different scores.
+
+| Test | Observation | Decision |
+| --- | --- | --- |
+| Sand on slopes | Dark band 24 to 14 px, weaker depth cues, 75 late frames of 5891 | Reject |
+| Recessed pocket | Green 7.65 vs 7.70, contact and 252 holes passed | Reject |
+| Baked horizon | 5271 cells in 24.46 ms, paired 7.32 vs 7.30, green 57.70 FPS, ball 414 vs 415 | Best delta, fails |
+| Reprojected fringe | 5458 groups, median edge change zero, green 59.18 FPS | Reject |
+| Sun azimuth | 328 visible ball pixels vs 415 | Reject |
+| Rake normals | Paired 7.50 vs 7.50, green 59.40 FPS | Reject |
+
+The rear bank already drops a median 0.87 m over two metres.
+Extra depth alone risks changing contact without making that drop
+read in the midday view. Keep the original bank and sun. Reopen
+only with a new method for showing the cross-section in game.
+The independent near-grass study uses UV-encoded roots for rigid
+blade compression. Its first Metal pass left soil exposed despite
+419 connected ball pixels. No changes to shipped materials.

@@ -261,3 +261,8 @@ separate test of sand deposition on the existing bank geometry.
 Reference green 7.70 vs candidate 7.65. 252 HQ holes and synthetic
 contact tests passed. No stable 60. See REFERENCE_HOLE.md for the
 separate Metal timing anomaly and repeat. Next check horizon light.
+
+2026-12-30 · Deposit blocked at six attempts. Best paired change
++0.02 overall with a ball regression. Original bunker restored.
+See REFERENCE_HOLE.md for all six results. Local grass compression
+under evaluation. Summer hole 1 remains below both gates.
