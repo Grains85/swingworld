@@ -10803,7 +10803,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 				Probe->SetupAttachment(RootComponent);
 				Probe->bCaptureEveryFrame = false;
 				Probe->bCaptureOnMovement = false;
-				Probe->CaptureSource = ESceneCaptureSource::SCS_SceneColorHDR;
+				Probe->CaptureSource = ESceneCaptureSource::SCS_SceneColorSceneDepth;
 				Probe->TextureTarget = Cube;
 				Probe->SetWorldLocation(Hq::ToUnreal(36.f,Hole.WaterLevel+0.65f,-144.f));
 				Probe->HideComponent(Water);

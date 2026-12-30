@@ -1605,20 +1605,33 @@ for (int i=0;i<7;++i) {
 }
 float3 n=normalize(float3(slope,1.0));
 float3 r=reflect(-Eye,n);
-float3 q=float3(p-float2(144.0,36.0),-0.65);
-float3 o=q/float3(41,63,52);
-float3 v=r/float3(41,63,52);
-float b=dot(o,v);
-float t=(-b+sqrt(max(0.0,b*b-dot(v,v)*(dot(o,o)-1.0))))/max(1e-6,dot(v,v));
-float3 ray=lerp(r,normalize(q+r*max(0.1,t)),1.0-smoothstep(0.78,1.05,length(o)));
+float3 ray=r;
 float fresnel=0.021+0.979*pow(1.0-saturate(dot(Eye,n)),5);
 return float4(ray,fresnel);
 """, {"WorldPos": (wp,""), "Eye": (eye,""), "Time": (clock,"")}, 4, -280)
-    cube = node(m, unreal.MaterialExpressionTextureSampleParameterCube, -450, -400,
-                parameter_name="BankSky", texture=unreal.EditorAssetLibrary.load_asset("/Engine/EngineResources/DefaultTextureCube"))
+    def sample(direction, step):
+        probe = node(m, unreal.MaterialExpressionTextureSampleParameterCube, -450, -400-300*step,
+                     parameter_name="BankSky", texture=unreal.EditorAssetLibrary.load_asset("/Engine/EngineResources/DefaultTextureCube"))
+        if not edit.connect_material_expressions(direction,"",probe,"UVs"):
+            raise RuntimeError("Missing pond reflection coordinate")
+        return probe
     ray = code(m,"return Ray.xyz;", {"Ray": (surface,"")},3,-510)
-    if not edit.connect_material_expressions(ray,"",cube,"UVs"):
-        raise RuntimeError("Missing pond reflection coordinate")
+    cube = sample(ray,0)
+    # Alpha holds axial scene depth in cm. Correct for cube face
+    # orientation and project the hit back onto the water reflection ray.
+    for step in (1,2):
+        ray = code(m, """
+float3 q = WorldPos*0.01 - float3(144.0,36.0,-0.15);
+float radial = Depth*0.01 / max(abs(D.x),max(abs(D.y),abs(D.z)));
+float3 r = Reflected.xyz;
+float along = dot(q,r);
+float disc = radial*radial-dot(q,q)+along*along;
+float distance = max(0.0,sqrt(max(disc,0.0))-along);
+float3 nearRay = normalize(q + r*distance);
+float reliable = smoothstep(0.5,4.0,disc)*(1.0-smoothstep(150.0,460.0,radial));
+return normalize(lerp(r,nearRay,reliable));
+""", {"Depth":(cube,"A"),"D":(ray,""),"WorldPos":(wp,""),"Reflected":(surface,"")},3,-500-step*300)
+        cube = sample(ray,step)
     plug(code(m, """
 float3 bed = float3(0.013,0.038,0.022);
 return lerp(bed,clamp(Environment,0.0,8.0),saturate(Ray.w));

@@ -708,6 +708,37 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] shrub footprints=%d minLane=%.2f"),Roots.Num(),MinLane);
 			}
 			UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] fen grass=%d shrubs=%d"),GrassDrifts.Num()-Before,Thicket.Num()-Bushes);
+			// Low granite lenses emerge from the wet shelf. Keep the
+			// entire footprint off all cuts and the mapped landing lanes.
+			if (bInlets && !BoulderMeshes.IsEmpty())
+			{
+				struct FGranite { float X, Z, H, Yaw; };
+				const FGranite Rocks[] = {
+					{3.4f,-181.3f,1.14f,44}, {5.4f,-181.8f,1.92f,78}, {7.7f,-182.3f,1.31f,-37},
+					{10.f,-182.7f,0.64f,19}, {13.4f,-182.8f,1.56f,-51}, {15.2f,-183.f,0.87f,69},
+					{56.1f,-178.8f,0.78f,17}, {57.8f,-179.3f,1.17f,-13}, {60.1f,-179.8f,0.62f,45}
+				};
+				int32 RockCount = 0;
+				for (const auto& K : Rocks)
+				{
+					const int32 Which = RockCount % BoulderMeshes.Num();
+					const FBox Box = BoulderMeshes[Which]->GetBoundingBox();
+					const double HScale = 100.*K.H / FMath::Max(1., Box.GetSize().Z);
+					const double Wide = FMath::Min(1.24*HScale,195./FMath::Max(1.,Box.GetExtent().Size2D()));
+					const FVector Scale(Wide,Wide,HScale);
+					FHqHole::FSurfaceSample S;
+					if (!Hole.SampleSurface(K.X,K.Z,S) || S.Fairway<3.25f || S.Tee<6.f ||
+						S.Green<1.4f || S.Bunker<1.4f || Hole.IsInsideLandmarkExclusion(K.X,K.Z,2.f)) continue;
+					const float Y = HqCourseArch::DrawnGroundHeight(Hole,K.X,K.Z);
+					if (FMath::Abs(Y-Hole.WaterLevel)>0.7f) continue;
+					const FRotator Rot(0,K.Yaw,0);
+					const FVector At = Hq::ToUnreal(K.X,Y+K.H*0.08f,K.Z)-Rot.RotateVector(Box.GetCenter()*Scale);
+					Stone[Which].Emplace(Rot,At,Scale);
+					++RockCount;
+				}
+				Stones += RockCount;
+				UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] granite=%d"),RockCount);
+			}
 			for (int32 I=0; I<Stone.Num(); ++I)
 				PlaceScans(Owner,HoleParts,BoulderMeshes[I],Stone[I],260.f,true,true);
 			if (Seed && Meadow && !GrassDrifts.IsEmpty())
