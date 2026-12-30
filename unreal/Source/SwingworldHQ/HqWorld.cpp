@@ -1740,6 +1740,82 @@ static void BakeStandCover(const FHqHole& Hole, const TArray<TObjectPtr<UActorCo
 	UE_LOG(LogHq,Display,TEXT("[HQ_STAND] cover roots=%d"),Roots);
 }
 
+// Alternate shadow geometry for the pilot. Keep the scanned foliage visible,
+// but avoid projecting the coarse voxel cells of remote Nanite clusters.
+static void MakeCrownShadows(AActor* Owner, TArray<TObjectPtr<UActorComponent>>& Parts)
+{
+	TArray<FVector> P;
+	TArray<int32> Faces;
+	int32 Count = 0;
+	auto Blade = [&](const FVector& A,const FVector& B,const FVector& C)
+	{
+		const int32 Start = P.Num();
+		P.Append({A,B,C});
+		Faces.Append({Start,Start+1,Start+2,Start+2,Start+1,Start});
+	};
+	for (const auto& Part : Parts)
+	{
+		auto* Stand = Cast<UInstancedSkinnedMeshComponent>(Part.Get());
+		if (!Stand || !Stand->ComponentHasTag(TEXT("StandNear")) || !Stand->GetSkinnedAsset()) continue;
+		const auto Bounds = Stand->GetSkinnedAsset()->GetBounds();
+		const bool Conifer = Stand->GetSkinnedAsset()->GetName().Contains(TEXT("Spruce"));
+		const int32 Before = Count;
+		for (int32 I=0; I<Stand->GetInstanceCount(); ++I)
+		{
+			FTransform T;
+			if (!Stand->GetInstanceTransform(FPrimitiveInstanceId{I},T,true)) continue;
+			const FVector Size = Bounds.BoxExtent*T.GetScale3D().GetAbs();
+			const double H = Size.Z*2.;
+			const double R = FMath::Min(Size.X,Size.Y)*0.90;
+			if (R<10. || H<150.) continue;
+			const FVector Foot = T.TransformPosition(Bounds.Origin) - FVector(0,0,Size.Z);
+			FRandomStream Dice(int32(GetTypeHash(T.GetLocation())));
+			const FVector Fork = Foot+FVector(0,0,H*0.70);
+			for (int32 K=0; K<2; ++K)
+			{
+				const FVector Axis = (K==0 ? FVector::ForwardVector : FVector::RightVector)*H*0.016;
+				Blade(Foot-Axis,Foot+Axis,Fork);
+			}
+			const double Phase = Dice.FRand()*UE_TWO_PI;
+			for (int32 Limb=0; Limb<19; ++Limb)
+			{
+				const double U = (Limb+0.5)/19.;
+				const double Theta = Phase+Limb*2.39996;
+				const FVector Radial(FMath::Cos(Theta),FMath::Sin(Theta),0);
+				const FVector Cross(-Radial.Y,Radial.X,0);
+				const double Radius = R*(Conifer ? 1.-U : FMath::Sqrt(4.*U*(1.-U)));
+				const FVector Point = Foot + FVector(0,0,H*(0.30+0.63*U)) + Radial*Radius*Dice.FRandRange(0.25f,0.87f);
+				const FVector Joint = Foot+FVector(0,0,H*(0.22+0.55*U));
+				Blade(Joint-Cross*H*0.007,Joint+Cross*H*0.007,Point);
+				for (int32 L=0; L<7; ++L)
+				{
+					const FVector Centre = Point + Dice.VRand()*Radius*0.26;
+					const double Width = Radius*Dice.FRandRange(0.095f,0.31f);
+					const FVector Along = Radial*Width;
+					const FVector Across = Cross*Width*0.79+FVector(0,0,Width*Dice.FRandRange(-0.4f,0.4f));
+					Blade(Centre-Along, Centre+Along+Across, Centre+Along-Across);
+				}
+			}
+			++Count;
+		}
+		if (Count>Before) Stand->SetCastShadow(false);
+	}
+	if (!Count) return;
+	auto* Proxy = NewObject<UProceduralMeshComponent>(Owner);
+	Proxy->SetupAttachment(Owner->GetRootComponent());
+	Proxy->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Proxy->SetCanEverAffectNavigation(false);
+	Proxy->SetMobility(EComponentMobility::Static);
+	Proxy->SetHiddenInGame(true);
+	Proxy->SetCastShadow(true);
+	Proxy->SetCastHiddenShadow(true);
+	Proxy->SetWorldTransform(FTransform::Identity);
+	Proxy->CreateMeshSection(0,P,Faces,TArray<FVector>(),TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>(),false);
+	Proxy->RegisterComponent();
+	Parts.Add(Proxy);
+	UE_LOG(LogHq,Display,TEXT("[HQ_STAND] shadow crowns=%d triangles=%d"),Count,Faces.Num()/3);
+}
+
 void AHqWorld::BuildGround()
 {
 	Ground = NewObject<UProceduralMeshComponent>(this);
@@ -1765,6 +1841,7 @@ void AHqWorld::BuildGround()
 			Visual[(J * N + I) * 4 + 3] = uint8(FMath::RoundToInt(255.f * DryFraction(X, Z)));
 		}
 		BakeStandCover(Hole,HoleParts,Visual);
+		if (Hole.bSummerStudy) MakeCrownShadows(this,HoleParts);
 		SurfaceB = SurfaceTexture(Visual, N);
 	}
 	else
