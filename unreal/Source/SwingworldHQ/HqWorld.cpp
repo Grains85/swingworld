@@ -2145,7 +2145,7 @@ void AHqWorld::BuildGround()
 		}
 	}
 	else if (UMaterialInterface* M = Asset<UMaterialInterface>(Hole.bSummerStudy && Hole.IsReferenceStand() && FParse::Param(FCommandLine::Get(),TEXT("HqBank"))
-        ? TEXT("/Game/Megascans/Hostsjon_R1/M_Meadow02.M_Meadow02") : Hole.bSummerStudy ? TEXT("/Game/SW/M_SummerLinks.M_SummerLinks") : Hole.IsReferenceStand()
+        ? TEXT("/Game/Megascans/Hostsjon_R2/M_Woodland01.M_Woodland01") : Hole.bSummerStudy ? TEXT("/Game/SW/M_SummerLinks.M_SummerLinks") : Hole.IsReferenceStand()
 		? TEXT("/Game/SW/M_Parkland.M_Parkland") : TEXT("/Game/SW/M_Ground.M_Ground")))
 	{
 		Turf = UMaterialInstanceDynamic::Create(M, this);

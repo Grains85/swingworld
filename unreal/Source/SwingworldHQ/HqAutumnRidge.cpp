@@ -241,6 +241,125 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		if (UStaticMesh* M = LoadSM(*Path)) BoulderMeshes.Add(M);
 	}
 
+	const bool bWoodland = Hole.IsReferenceStand() && Hole.bSummerStudy &&
+		FParse::Param(FCommandLine::Get(),TEXT("HqBank"));
+	// Distance to the playable window from each tee, both to the pin and
+	// along the intended drive. Callers account for full canopy width.
+	auto WindowDistance = [&](const FVector2D& At)
+	{
+		auto Distance = [&](FVector2D Start, double Direction)
+		{
+			const FVector2D Aim = Start + FVector2D(FMath::Sin(Direction),-FMath::Cos(Direction))*HoleLen;
+			return FMath::Min(FVector2D::Distance(At,FMath::ClosestPointOnSegment2D(At,Start,Pin2D)),
+				FVector2D::Distance(At,FMath::ClosestPointOnSegment2D(At,Start,Aim)));
+		};
+		double D = Distance(Tee2D,Hole.TeeHeading);
+		for (const FHqTeeMarker& T : Hole.Tees)
+			D = FMath::Min(D,Distance(FVector2D(T.Pos.X,T.Pos.Z),T.Heading));
+		return D;
+	};
+	if (bWoodland)
+	{
+		// Native-scale maples beyond playable ground. Use the actual imported
+		// origin and extents, including lateral offset from the trunk.
+		FRandomStream Grove(48192);
+		TArray<FVector2D> EdgeRoots;
+		double Clearance = 1.e6;
+		for (const TCHAR* Variant : {TEXT("Field_01"),TEXT("Forest_01"),TEXT("Forest_05"),TEXT("Sapling_01")})
+		{
+			const FString N = FString(TEXT("SM_NorwayMaple_"))+Variant;
+			UStaticMesh* Maple = LoadSM(*FString::Printf(TEXT("/Game/NorwayMaple/Geometry/SimpleWind/%s.%s"),*N,*N));
+			if (!Maple) continue;
+			const FBox Box = Maple->GetBoundingBox();
+			const double Radius = .01*(Box.GetExtent().Size2D()+Box.GetCenter().Size2D());
+			TArray<FTransform> Group;
+			for (FVector2D Centre : {FVector2D(-29,-179),FVector2D(98,-194),FVector2D(-52,-442),
+				FVector2D(52,-465),FVector2D(-34,-557),FVector2D(35,-567),FVector2D(5,-613)})
+			{
+				for (int32 I=0; I<30; ++I)
+				{
+					const FVector2D P = Centre+FVector2D(Grove.FRandRange(-14,14),Grove.FRandRange(-18,18));
+					const double Margin = WindowDistance(P)-Radius;
+					if (Margin<10. || !Hole.IsClearOfPlayable(P.X,P.Y,Radius+4.) ||
+						Hole.IsInsideLandmarkExclusion(P.X,P.Y,Radius)) continue;
+					FHqHole::FSurfaceSample Soil;
+					if (!Hole.SampleSurface(P.X,P.Y,Soil) || Soil.Water<1.17 || Soil.Green<1.45 ||
+						Soil.Bunker<1.25 || Soil.Tee<Radius+4. || Soil.Fairway<Radius+2.) continue;
+					if (EdgeRoots.ContainsByPredicate([&](FVector2D K){ return (K-P).Size()<FMath::Max(4.,Radius*.85); })) continue;
+					const float Height = HqCourseArch::DrawnGroundHeight(Hole,P.X,P.Y);
+					Group.Emplace(FRotator(0,Grove.FRandRange(0,360),0),Hq::ToUnreal(P.X,Height-.11f,P.Y),FVector::OneVector);
+					EdgeRoots.Add(P);
+					Clearance = FMath::Min(Clearance,Margin);
+					break;
+				}
+			}
+			PlaceScans(Owner,HoleParts,Maple,Group,450.f,true,true);
+			UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] maple=%s count=%d scale=1 clearance=%.2f"),Variant,Group.Num(),Clearance);
+		}
+		// Pebble fans on exposed mud, with open intervals for reflections.
+		UMaterialInterface* PebbleMat = LoadObject<UMaterialInterface>(nullptr,
+			TEXT("/Game/Megascans/Hostsjon_R2/M_Pebbles01.M_Pebbles01"));
+		FRandomStream Fan(45721);
+		for (int32 Variant : {0,3,5})
+		{
+			const FString N = FString::Printf(TEXT("SM_Stone%d"),Variant);
+			UStaticMesh* Stone = LoadSM(*FString::Printf(TEXT("/Game/Megascans/Hostsjon_R2/%s.%s"),*N,*N));
+			if (!Stone || !PebbleMat) continue;
+			TArray<FTransform> Bed;
+			for (int32 I=0; I<24000 && Bed.Num()<470; ++I)
+			{
+				const FVector2D P(Fan.FRandRange(-24,91),Fan.FRandRange(-188,-100));
+				if (FMath::PerlinNoise2D(P*.28)<.13 || WindowDistance(P)<8.6) continue;
+				FHqHole::FSurfaceSample Soil;
+				if (!Hole.SampleSurface(P.X,P.Y,Soil) || Soil.Water<.93 || Soil.Water>1.1 || Soil.Tee<4 || Soil.Fairway<2.) continue;
+				const double Base = HqCourseArch::DrawnGroundHeight(Hole,P.X,P.Y)-Hole.WaterLevel;
+				if (Base<-.04 || Base>.23) continue;
+				for (int32 J=0; J<16; ++J)
+				{
+					const FVector2D Q = P+FVector2D(Fan.FRandRange(-.49,.49),Fan.FRandRange(-.28,.28));
+					const float Ground = HqCourseArch::DrawnGroundHeight(Hole,Q.X,Q.Y);
+					if (Ground<Hole.WaterLevel-.035f || Ground>Hole.WaterLevel+.29f) continue;
+					const FRotator Turn(Fan.FRandRange(-18,18),Fan.FRandRange(0,360),Fan.FRandRange(-16,16));
+					Bed.Emplace(Turn,Hq::ToUnreal(Q.X,Ground+.005f,Q.Y),FVector::OneVector);
+				}
+			}
+			MakeHISM(Owner,HoleParts,Stone,92.f,true,PebbleMat)->AddInstances(Bed,false,true,false);
+			UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] pebble=%d placed=%d"),Variant,Bed.Num());
+		}
+	}
+
+	// The range is exported as contiguous sections. Preserve a common origin
+	// and a single transform so the section seams line up on the horizon.
+	bool bGreenRange = false;
+	if (bWoodland)
+	{
+		TArray<UStaticMesh*> Sections;
+		FBox Extent(ForceInit);
+		for (int32 Id=4; Id<=44; ++Id)
+		{
+			const FString Path = FString::Printf(TEXT("/Game/Fab/Mountains/Lush_Green_Mountains/lush_green_mountains/StaticMeshes/Object_%d.Object_%d"),Id,Id);
+			if (UStaticMesh* Section = LoadSM(*Path))
+			{
+				Extent += Section->GetBoundingBox();
+				Sections.Add(Section);
+			}
+		}
+		if (Sections.Num()==41 && Extent.GetSize().Z>0.)
+		{
+			const FVector Size = Extent.GetSize();
+			const double Width = FMath::Max(Size.X,Size.Y);
+			const double Scale = 195000./Width;
+			const FRotator Facing(0,YawDeg+(Size.X>Size.Y ? 90. : 0.),0);
+			const FVector2D Back = Pin2D+Fwd*1330.;
+			const FVector Foot(Extent.GetCenter().X,Extent.GetCenter().Y,Extent.Min.Z);
+			const FVector Origin = Hq::ToUnreal(Back.X,Hole.WaterLevel-36.f,Back.Y)-Facing.RotateVector(Foot*Scale);
+			const TArray<FTransform> Range = { FTransform(Facing,Origin,FVector(Scale)) };
+			for (UStaticMesh* Section : Sections)
+				PlaceScans(Owner,HoleParts,Section,Range,4200.f,false,true);
+			bGreenRange = true;
+			UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] green hills sections=%d box=%s"),Sections.Num(),*Size.ToString());
+		}
+	}
 	TArray<UStaticMesh*> PeakMeshes;
 	if (UStaticMesh* M = LoadSM(TEXT("/Game/Fab/Mountains/Snow_Mountain_Peak/Snow_Mountain_Peak.Snow_Mountain_Peak")))
 	{
@@ -321,7 +440,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			for (int32 ci = 0; ci < 5; ++ci) if (FlwXfs[ci].Num() > 0) FlwISMs[ci]->AddInstances(FlwXfs[ci], false, true, false);
 		}
 	}
-	if (PeakMeshes.Num() > 0 && !Hole.bBlock && !Hole.bCartoon)
+	if (!bGreenRange && PeakMeshes.Num() > 0 && !Hole.bBlock && !Hole.bCartoon)
 	{
 		TArray<TArray<FTransform>> PeakXforms;
 		PeakXforms.SetNum(PeakMeshes.Num());
@@ -822,19 +941,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				const auto Bounds = Bush->GetBounds();
 				const auto Box = Bounds.GetBox();
 				const float FullHeight = FMath::Max(1.f,float(Box.GetSize().Z));
-				auto Lane = [&](const FVector2D& At)
-				{
-					auto Clearance = [&](const FVector2D& Start,float Direction)
-					{
-						const FVector2D Target = Start+FVector2D(FMath::Sin(Direction),-FMath::Cos(Direction))*HoleLen;
-						return FMath::Min(FVector2D::Distance(At,FMath::ClosestPointOnSegment2D(At,Start,Pin2D)),
-							FVector2D::Distance(At,FMath::ClosestPointOnSegment2D(At,Start,Target)));
-					};
-					double D = Clearance(Tee2D,Hole.TeeHeading);
-					for (const FHqTeeMarker& T : Hole.Tees)
-						D = FMath::Min(D,Clearance(FVector2D(T.Pos.X,T.Pos.Z),T.Heading));
-					return D;
-				};
+				const auto& Lane = WindowDistance;
 				TArray<FVector2D> Roots;
 				double MinLane = 1000.;
 				for (const FBed& Site : Sites)
@@ -1106,7 +1213,8 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 						if (Hole.bSummerStudy)
 						{
 							const float Cove = FMath::PerlinNoise2D(Place*0.041 + FVector2D(2.84,7.77));
-							if (Cove + Mass*0.42f < (RType == 0 ? 0.28f : -0.025f)) continue;
+							const float Shelter = bWoodland && WindowDistance(Place)>10. ? .125f : 0.f;
+							if (Cove + Mass*0.42f + Shelter < (RType == 0 ? 0.28f : -0.025f)) continue;
 						}
 						if (Mass < -0.09f || (RType == 0) != (Level + Marsh.FRandRange(-0.22f,0.22f) > 0.04f)) continue;
 						const float Across = FMath::Abs(float(FVector2D::DotProduct(Place - Tee2D, Right)));
