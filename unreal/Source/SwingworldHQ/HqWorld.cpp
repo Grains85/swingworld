@@ -1096,7 +1096,7 @@ void AHqWorld::BuildHole()
 		// Bright high midday sun (60 deg realistic / 55 deg block) across ALL courses & styles so shadows stay short and never darken tees or fairways!
 		const float ElevRadMid = FMath::DegreesToRadians(bBlockCourse ? 55.0f : 60.0f);
 		// Keep the midday elevation, but light the playing side of the tree belt.
-		const float AzMid = Hole.TeeHeading + (Hole.IsReferenceStand() ? 1.37f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
+		const float AzMid = Hole.TeeHeading + (Hole.IsReferenceStand() ? 1.94f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzMid) * FMath::Cos(ElevRadMid), FMath::Sin(ElevRadMid), -FMath::Cos(AzMid) * FMath::Cos(ElevRadMid))).GetSafeNormal();
 	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
@@ -1392,7 +1392,7 @@ void AHqWorld::BuildHole()
 	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.IsReferenceStand() ? 1.38f : 1.95f);
 	SunLight->Temperature = FMath::Max(SunBaseTemp, 5650.f);
 	SunLight->SetIntensity(SunBaseInt);
-	SunLight->LightSourceAngle = Hole.IsReferenceStand() ? 0.72f : 1.6f;
+	SunLight->LightSourceAngle = Hole.IsReferenceStand() ? 1.1f : 1.6f;
 	if (SkyLight)
 	{
 		SkyLight->SetIntensity(SkyBaseInt);
