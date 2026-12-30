@@ -1763,3 +1763,36 @@ next three. Median GPU time rose from 12.91 to 16.07 ms. Timers
 overlap. A wait alone cannot identify the limiting worker or GPU
 dependency. Compare worker tasks and GPU timing in the same interval
 before changing culling. No performance pass or art approval.
+
+### Summer first approach and close grass, 2026-12-30
+
+Run `python3 -B scripts/hq/approach_gpu.py PROFILE.csv RUN_DIR` on
+a UE CSV capture and its matching engine.log and motion.json. This
+diagnostic uses the original GPU counter columns, even as the CSV
+grows new columns. It requires a unique timing match above 0.95
+and an exact match for the shot's wall and GPU samples in the log.
+Do not use a profiled run to accept performance.
+
+In motionGpuCsv1, 5,300 frames matched the engine trace at offset
+710 with correlation 0.99985. The first approach averaged 13.171 ms
+GPU for seconds 0–2 and 16.028 ms for seconds 2–5. Basepass rose
+0.771 ms, ShadowDepths 0.312 ms and VolumetricCloud 0.192 ms.
+These counters do not explain all the delay. A separate 4x anisotropy
+trial still missed 43 of 185 frames in the second interval and 86
+of 6,028 overall. Keep 8x. HZB occlusion also missed 3,794 of 4,755.
+
+Run `python3 -B scripts/hq/lie_guard.py CONTROL TRIAL MESH_A` on
+sibling capture folders with matching .log files. The fixed 1080p
+camera must show the ball at centre. Inspect a loss of connected
+light pixels before seeking review. This is a regression signal,
+not an art score. It cannot prove the near mesh was loaded, so
+also check the individual pressed mesh names in the engine log.
+
+Root fork 1–3 used the same 54 bending patches and 1,532 physical
+tree positions. Control had 415 connected pixels. Fork 1 had 410.
+Fine 2 had 411. Independent diagnostic comparison, control versus
+Fine 2, scored tee 7.4 both, flight 7.1 both, rough 5.4 to 5.8 and
+green 6.9 both. Better coverage but angular ribbons. Arc 3 bent
+both edges together and recovered 416 pixels, but tee and green
+averaged 59.37 and 58.44 FPS. Move extra segments to nearby clumps
+only. All three are rejected. Local evidence in reviews/rootfork.

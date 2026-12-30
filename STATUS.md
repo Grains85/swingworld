@@ -245,3 +245,9 @@ Next test changes crown structure on the right bank under fixed lighting.
 tee gain +0.1, other views unchanged. No stable 60. No rollout.
 Orthographic sun transmission study next. Capture preflight and Unreal
 material fallback guards on codex/ridge-tee, nine related tests passed.
+
+2026-12-30 · Autumn Ridge 1 · Summer rough study, not accepted.
+Paired visual review 6.7 to 6.8 overall. Rough 5.4 to 5.8, ball
+readability 9.1 in both. Green and tee still below 60 in the next
+trial. See REFERENCE_HOLE.md for trace alignment and visibility
+checks. Next test denser curved blades only in the local lie.
