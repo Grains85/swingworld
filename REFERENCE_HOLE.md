@@ -1870,3 +1870,31 @@ only with a new method for showing the cross-section in game.
 The independent near-grass study uses UV-encoded roots for rigid
 blade compression. Its first Metal pass left soil exposed despite
 419 connected ball pixels. No changes to shipped materials.
+
+### Whole-blade compression, first three trials
+
+The first material requested an unsupported Metal permutation. Even
+though Unreal reported a successful import, discard those images.
+Local non-Nanite usage then compiled cleanly. The 54 reactive patches
+now use one encoded anchor per blade to resist ribbon stretching.
+This is experimental and confined to local trials.
+
+| Model | Connected pixels vs 415 | Result |
+| --- | --- | --- |
+| 1680 blades per patch | 419 | Exposed substrate |
+| 5376 blades grouped into fans | 411 | Rough 54.82 FPS, visibility failed |
+| Dense within 1.8 m of the camera, 12 of 54 patches | 418 | 6.9 overall vs control 7.1, exposed soil away from camera |
+
+All tiered samples lacked focus. The rough GPU counter reported
+38.27 seconds over 5.0 seconds of wall time. Neither the 63.4 mean
+nor the GPU counter constitutes a pass. Restore the control.
+The next method needs continuous low cover across the lie.
+
+Check the mesh families as well as the dynamic material. One import
+succeeded while the executable still loaded the previous four meshes.
+The guard now rejects that case before counting visible ball pixels.
+
+```sh
+python3 -B scripts/hq/lie_guard.py place5 sedgeTier SM_SodA \
+  --material MID_M_StemMetal02 --family SM_HillSedge02 --family SM_PressedStem01
+```

@@ -32,3 +32,16 @@ class LieTests(unittest.TestCase):
         rgb[40, 40] = 0
         with self.assertRaises(ValueError):
             ball(rgb)
+
+    def test_local_mesh_binding(self):
+        names = ('SM_Inner', 'SM_Outer')
+        meshes = ''.join(f'[HQ_STAND] rooted={name}{letter}\n'
+                         for name in names for letter in 'ABCD')
+        prior = meshes + 'Captured: tee\n'
+        log = prior + '[HQ_STAND] dense=12\n' + LOG.replace('PressedSod', 'Stem')
+        self.assertEqual(active(log, 'SM_SodA', 'MID_M_Stem', names)[0], 54)
+        for before, after in [('OuterD', 'InnerD'), ('InnerA', 'StaleA'),
+                              ('dense=12', 'dense=54'), ('dense=12', 'dense=0'),
+                              ('dense=12', ''), ('MID_M_Stem', 'MID_M_Stems')]:
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                active(log.replace(before, after), 'SM_SodA', 'MID_M_Stem', names)

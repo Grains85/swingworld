@@ -266,3 +266,9 @@ separate Metal timing anomaly and repeat. Next check horizon light.
 +0.02 overall with a ball regression. Original bunker restored.
 See REFERENCE_HOLE.md for all six results. Local grass compression
 under evaluation. Summer hole 1 remains below both gates.
+
+2026-12-30 · Three whole-blade trials rejected. Tiered geometry lost
+0.2 overall in paired review. Reverted to control grass. The capture
+guard now verifies local mesh names and both tiers when requested.
+An independent bank study is testing whether directional shading
+can reveal the existing section without losing sunlit sand.
