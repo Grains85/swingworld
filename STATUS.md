@@ -1,6 +1,19 @@
-# Status, 2026-12-29
+# Status, 2026-12-30
 
 `main` is the game the owner plays. The five branches below are pushed and unmerged. **No major area has reached 9/10 in independent review.** Work on them stopped for the handover, not because they were finished.
+
+## BLOCKED after six surface trials — Autumn Ridge 1, 2026-12-30
+
+On codex/autumn-surface, retain S4 ad52b7b as the comparison build.
+Final S6 ef4ea64 tied it at 6.7/10 with a minor bunker-edge regression
+in flight. Lowest category 5.6, ball readability 9.0. No rollout.
+The independent comparison used four reference images and four matched
+Unreal views per build. Requested gpt-6.3-astra xhigh, no fallback.
+The CLI did not confirm the responding model. See REFERENCE_HOLE.md
+for the trial log, technical diagnosis, timing profile and decision point.
+Local evidence is under ~/swingworld-handover/reviews/surface/ef4ea64/.
+The next design decision concerns a custom bunker cross-section, with
+playable height validation, before any work on other holes.
 
 ## BLOCKED after six attempts — Autumn Ridge 1, 2026-12-30
 

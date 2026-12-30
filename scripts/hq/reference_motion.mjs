@@ -80,9 +80,10 @@ try {
     for (let i = 0; i < 400 && !done && proc.exitCode === null; i++)
         await sleep(500);
     const phases = ['tee', 'flight', 'shot', 'repeat', 'approach0', 'green', 'putt'];
-    const lies = events.filter(e => e.startsWith('land ')).map(e => JSON.parse(e.substring(5)).ball);
+    const drives = events.filter(e => e.startsWith('land ')).map(e => JSON.parse(e.substring(5)));
+    const lies = drives.map(d => d.ball);
     const holed = events.some(e => e.startsWith('puttResult ') && JSON.parse(e.slice(11)).holed);
-    if (!holed || !events.includes('done') || phases.some(k => !rows[k]?.length) ||
+    if (!events.includes('standard-ball') || drives.some(d => d.ballType !== null) || !holed || !events.includes('done') || phases.some(k => !rows[k]?.length) ||
         Object.values(rows).some(a => a.some(([w, , focus]) => focus !== 1 || !(w > 0))) ||
         lies.length !== 2 || Math.hypot(lies[0].x - lies[1].x, lies[0].z - lies[1].z) > 0.001 ||
         !['start', 'green', 'putt'].every(k => fs.existsSync(path.join(out, 'capture-' + k + '.png')))) {

@@ -36,6 +36,12 @@ try {
     await pause(1800);
     const dyn = await import('/src/modes/fantasy/course/ballDynamics.ts');
     const log = (event, o) => signal(event + ' ' + JSON.stringify(o));
+    // A persisted reward bag can supply different balls on consecutive swings.
+    // Isolate only this benchmark instance, without consuming stored rewards.
+    if (typeof m.takeSpecialBall !== 'function')
+        throw Error('missing ball selector');
+    m.takeSpecialBall = () => null;
+    await signal('standard-ball');
     for (let attempt = 0; attempt < 2; attempt++) {
         if (attempt) {
             m.takeMulligan();

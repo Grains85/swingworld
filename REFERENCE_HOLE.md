@@ -141,3 +141,135 @@ A cold start that times out is a loading defect even if a warm run passes.
   Profile the GPU during flight and near the green, including WebKit and
   presentation costs. Measure any proposed preset as a unit. Savings from
   individual render passes can overlap. No acceptance on background frames.
+
+## Focused simulator run on macOS, 2026-12-30
+
+The unlocked run initiated by the owner started a separate surface study
+on the same hole. Keep the prior block and all six earlier reviews. This
+study measures 1920 × 1080 output, not native internal resolution, on
+M4 Pro. It does not certify performance on the minimum Windows PC.
+
+Start the observer on 8787 first. Build the actual revision through the
+Unreal lock. Use a new output directory outside Git each time. The motion
+test starts its own Vite on loopback 5393, drives an adult round with a
+synthetic launch and click shots, captures the game window only and closes
+the editor it started. Keep that window in focus. Never run this during an
+active simulator session.
+
+```sh
+tools/agents/unreal_lock.sh prepare npm run hq:setup
+OUT="$TMPDIR/swingworld-round-$(date +%s)" tools/agents/unreal_lock.sh round \
+  node scripts/hq/reference_motion.mjs \
+  '-ExecCmds=r.TSR.History.ScreenPercentage 100,r.TSR.History.UpdateQuality 2,r.VolumetricCloud.ViewRaySampleMaxCount 20,r.VolumetricRenderTarget.Mode 0,r.SSR.HalfResSceneColor 1,r.AmbientOcclusionLevels 1,r.ScreenPercentage 65,r.Shadow.Virtual.ResolutionLodBiasDirectional 1,r.TSR.History.R11G11B10 1,r.TSR.RejectionAntiAliasingQuality 1,r.TSR.ShadingRejection.Flickering 1,r.Shadow.Virtual.SMRT.RayCountDirectional 1,r.Shadow.Virtual.MaxPhysicalPages 2048,r.Shadow.Virtual.AllowScreenOverflowMessages 1,r.BloomQuality 1,t.MaxFPS 0'
+```
+
+These settings are an uncapped experiment. No change was made to the
+shipping defaults. With the above settings TSR reconstructs a 1080p output
+from a requested 65% linear resolution. Frame times are from Unreal, not
+the capture utility. The Retina window captures include the window frame.
+Compare only runs of the same revision and profile. Save the command,
+audit, motion.json and images. Match the launch, spin, wind, assistance,
+lie and landing, not just the input speed.
+
+The harness fails if the approach or putt is missing, the putt misses,
+the repeated shot lands over 1 mm away, required captures are missing or
+a measured frame lacks focus. A complete run is not an FPS or visual pass.
+The 1% low is 1000 divided by the mean wall time in ms of the slowest
+ceil(N/100) frames. Use separate segments for stance, flyover, both drives,
+each approach, green and putt. Exclude no stutters. Compare the four fixed
+views separately, using the identical game packet and CVar list.
+
+### Evidence and remaining work on the surface branch
+
+All trial pairs used one prompt with the same four benchmark images,
+the same yellow-tee packet and matched fixed cameras. Review requested
+gpt-6.3-astra xhigh with no fallback. The backend did not report the
+returned model. Compare within each pair because separate judgements of
+the same images vary. S1 compared the first surface revision to
+the original pilot. The live motion test is separate from these grades.
+
+| Trial | Commit | Compared with | Overall vs comparator | Tee / fly / rough / green | Lowest |
+|---|---|---|---|---|---|
+| S1 | 88ed8a6 | original R4 | 6.41 vs 6.62 | 6.50 / 6.58 / 6.14 / 6.41 | 4.5 |
+| S2 | 27572cb | S1 | 6.58 vs 6.55 | 6.64 / 6.75 / 6.28 / 6.66 | 5.0 |
+| S3 | 777950b | S2 | 6.90 vs 6.80 | 7.2 / 7.0 / 6.4 / 7.0 | 5.0 |
+| S4 | ad52b7b | S3 | 6.80 vs 6.70 | 7.1 / 7.1 / 6.3 / 6.7 | 5.1 |
+| S5 | 0cf79bf | S4 | 6.53 vs 7.15 | 7.0 / 6.91 / 7.21 / 5.0 | 2.0 |
+| S6 | ef4ea64 | S4 | 6.70 vs 6.70 | 6.7 / 6.6 / 6.9 / 6.6 | 5.6 |
+
+**Blocked after six trials. Keep S4 as the comparison build.** The S6
+flyover has slightly darker steps at the nearest bunker tip. The equal
+overall score does not clear the regression gate. No view reached 9 and
+the weakest category was rough vegetation. Ball readability reached 9.
+
+#### Why the surface method stalled
+
+- S1–3 aligned the ground and grass colour fields and repaired placement.
+  An 18 m tee exclusion could never pass a signed byte capped at 12.7 m.
+  Sampling across the footprint preserved clearance and enabled 43 trees.
+  The final placement audit found zero violations. This solves spacing,
+  but reference 1 has a wet bank, varied water depth and a woodland edge
+  with visible shrub and canopy layers. Reference 3 has better separation
+  between terrain, tree crowns and distant relief. Adding trees alone
+  leaves a uniform wall with weak contact shadows.
+- After S3 the independent image diagnosis and Claude's code review
+  shifted work to geometry. S4 anchored nearby grass to the resting ball
+  instead of a camera target 38 m ahead of an 18 m activation radius.
+  This restored 1,941 instances in the rough view. Reference 2 still has
+  finer directional cuts and distinct collars. The near blades need varied
+  curvature, widths, height and grouped growth tied to the ground material.
+  None of the four references shows the identical ball close-up.
+- S5 subdivided 3,076 bunker cells to 12.5 cm and raised a variable rim.
+  Half-precision material coordinates lost sub-cell detail near 570 m.
+  S6 reconstructed coordinates from world position and removed the bands.
+  More samples on the same shallow profile still leave an angular brown
+  outline and flat sand. Reference 4 has a cut turf shelf, exposed soil,
+  sloped sand and grass framing the edge. Lighting alone cannot form them.
+
+#### Next method for a separate decision
+
+Start with an authored cross-section at the foreground green bunker.
+Use a continuous contour and vary the cut, roll, depth and slope along
+it. Verify rendered and playable heights against each other, including
+ball rests, before expanding. Match measured sand, soil and grass texture
+scale and roughness with rights-cleared materials. Preserve noon lighting
+and test local contact shading. Compare S4 and the new section at ground
+level and from the flyover before spending GPU time on more foliage.
+Reuse meshes at distance and measure the same route. There is no evidence
+yet that replacing Unreal would fix the missing geometry.
+
+#### Motion control
+
+The first S6 run holed out but failed the repeat check. The recorded
+drives used feather and laser balls respectively. Full swings consume a
+queued reward via takeSpecialBall, and a mulligan can therefore change
+the ball. The harness now uses a standard ball only on its test instance
+and rejects any special ball logged on either drive. No game rules changed.
+The older 300.2 m versus 203.5 m discrepancy predates ball logging and
+cannot be attributed conclusively. Keep the failed trace separate.
+
+#### S6 focused measurements on M4 Pro
+
+Standard-ball rerun completed with identical landing coordinates after
+a mulligan and four counted strokes on par five. The engine logged one
+Apple web browser snapshot error at startup. All six external window
+captures were present and decoded. This is an automated local test with
+the experimental settings above, without a launch monitor or projector.
+
+| Phase | Mean FPS | 1% low FPS |
+|---|---:|---:|
+| Fixed tee | 62.90 | 57.48 |
+| Fixed flyover | 62.34 | 57.06 |
+| Fixed rough | 75.63 | 50.76 |
+| Fixed green | 60.02 | 55.99 |
+| Live tee | 66.54 | 63.43 |
+| Live flyover | 67.20 | 59.83 |
+| Drive | 75.93 | 59.42 |
+| Replay | 75.85 | 60.96 |
+| Approach 1 | 74.77 | 59.31 |
+| Approach 2 | 89.62 | 62.32 |
+| Live green | 87.03 | 78.05 |
+| Putt | 73.13 | 55.90 |
+
+Averages clear 60 but sustained 60 is unproven. The fixed green has
+essentially no margin. Validate on the target Windows PC before signoff.
