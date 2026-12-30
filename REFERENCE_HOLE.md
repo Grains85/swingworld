@@ -495,3 +495,20 @@ Focused 1920x1080 static means (65% internal resolution) were 58.04 tee,
 Bank 1% low 33.27. Capture is static, so moving objects and changing
 lighting cannot update it. Side views are diagnostic only. Review still
 calls out missing foliage depth, turf detail and shoreline structure.
+
+### Forward tee and canopy diagnostics · rejected
+
+- 561d15a. The generic marker function skips this course. Moving the
+  clipped surface before the early return produced 70,167 leaves at the
+  yellow tee. Tee 6.4 vs 6.3, overall 6.15 vs 6.12. Tee 56.91 FPS.
+- b6a9c60. World-space clusters increased foreground luminance detail.
+  On the 1920x1080 tee view, standard deviation of adjacent horizontal
+  luma differences in [360,1540) x [865,1040) went from 3.15 (pond 2)
+  through 4.45 to 7.55. The concept measures 14.71. Diagnostic only.
+  Tee 57.31 FPS. Pink shoreline and green reflection artifacts caused
+  rejection, 5.95 vs 6.05. Rough 1% low 26.38.
+- e4797e9. Scanned tree materials without local tint overrides. Water
+  artifact absent, but both fly and green regressed 0.1 in the paired
+  review. Tee 57.39 FPS. Original material colours alone are insufficient.
+  The two captures both froze the pond at engine frame 3. The next test
+  waits at least 60 frames before the one-shot probe and readiness event.

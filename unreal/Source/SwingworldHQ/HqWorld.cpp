@@ -10855,7 +10855,12 @@ void AHqWorld::Tick(float DeltaSeconds)
 		if (SkyLight) SkyLight->RecaptureSky();
 		SkyRecaptureAt = Now + 0.35;
 	}
-	else if (SkyRecaptureAt > 0.0 && Now >= SkyRecaptureAt)
+	// The first few frames can span the whole sky timer during streaming.
+	// Wait for rendered frames before freezing the six pond faces and
+	// signalling readiness. Keep the existing timing for ordinary rounds.
+	else if (SkyRecaptureAt > 0.0 && Now >= SkyRecaptureAt &&
+		(!Hole.bSummerStudy || !FParse::Param(FCommandLine::Get(),TEXT("HqMirrorPond")) ||
+		 (SettleFrames >= 60 && Now - BuiltAt >= 2.0)))
 	{
 		SkyRecaptureAt = 0.0;
 		if (SkyLight) SkyLight->RecaptureSky();
@@ -10882,7 +10887,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 				auto* Pond = UMaterialInstanceDynamic::Create(Base,this);
 				Pond->SetTextureParameterValue(TEXT("BankSky"),Cube);
 				Water->SetMaterial(0,Pond);
-				UE_LOG(LogHq,Display,TEXT("[HQ_STAND] pond capture=512 source=scene"));
+				UE_LOG(LogHq,Display,TEXT("[HQ_STAND] pond capture=512 source=scene frames=%d seconds=%.3f"),SettleFrames,Now-BuiltAt);
 			}
 		}
 	}
