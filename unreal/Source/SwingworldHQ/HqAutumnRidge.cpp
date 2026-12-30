@@ -521,13 +521,15 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				{-32,-153,12,4,0.84f,true}, {-17,-180,9,3,-0.4f,false},
 				{63,-181,14,4,0.19f,true}, {84,-203,15,7,0.34f,false},
 				{-22,-226,17,6,1.14f,false}, {69,-298,20,7,1.45f,false},
+				{-46,-388,22,9,1.12f,false}, {-54,-422,16,7,0.93f,false},
+				{-49,-457,23,10,1.65f,false}, {-34,-486,14,6,0.56f,false},
 				{-34,-355,19,6,1.09f,false}, {53,-414,15,6,1.27f,false},
 				{56,-475,14,8,1.27f,false}, {-24,-507,15,7,1.65f,false},
 				{-28,-594,9,5,0.88f,true}, {-9,-602,12,5,-0.35f,false},
 				{15,-599,11,4,0.18f,true}, {29,-586,13,5,1.24f,false}
 			};
-			UStaticMesh* Seed = LoadSM(TEXT("/Game/SW/Meshes/SM_FescueFar.SM_FescueFar"));
-			UMaterialInterface* Meadow = LoadMat(TEXT("M_Meadow"));
+			UStaticMesh* Seed = LoadSM(TEXT("/Game/SW/Meshes/SM_SedgeDrift.SM_SedgeDrift"));
+			UMaterialInterface* Meadow = LoadMat(TEXT("M_SedgeDrift"));
 			USkeletalMesh* Bush = LoadSK(TEXT("/Game/Megaplant_Library/Shrub_European_Spindle/Shrub_European_Spindle_01/Shrub_European_Spindle_01_A.Shrub_European_Spindle_01_A"));
 			FRandomStream Garden(29204);
 			TArray<FTransform> GrassDrifts, Thicket;
@@ -565,7 +567,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 					Stone[Idx].Emplace(Rot,Loc,Scale);
 					++Stones;
 				}
-				const int32 Samples = int32(18.f*Bed.Length*Bed.Depth);
+				const int32 Samples = int32(4.5f*Bed.Length*Bed.Depth);
 				for (int32 I=0; I<Samples; ++I)
 				{
 					const float U = Garden.FRandRange(-1.f,1.f);
@@ -580,8 +582,8 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 					const float Yaw = Garden.FRandRange(0.f,360.f);
 					// Grow a lower understorey behind the green, including the
 					// areas where the tall tree footprint must remain clear.
-					const bool Low = Bed.Z < -570.f && I%47 == 0;
-					if (Bush && Strength>0.28f && (Low || (I%137 == 0 && Hole.IsClearOfPlayable(At.X,At.Y,12.f))))
+					const bool Low = Bed.Z < -570.f && I%13 == 0;
+					if (Bush && Strength>0.28f && (Low || (I%37 == 0 && Hole.IsClearOfPlayable(At.X,At.Y,12.f))))
 					{
 						const FBox Bounds = Bush->GetImportedBounds().GetBox();
 						const float S = (Low ? Garden.FRandRange(70.f,157.f) : Garden.FRandRange(125.f,310.f))/FMath::Max(10.f,float(Bounds.GetSize().Z));
@@ -594,6 +596,46 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 					Pigment.Append({0.037f + 0.079f*Dry,0.076f+0.025f*Dry,0.016f+0.015f*Dry,1.f});
 				}
 			}
+			// Cover only selected coves. Vary density across the actual
+			// inundation line, with open windows onto the landing area.
+			FRandomStream Fen(77391);
+			const int32 Before = GrassDrifts.Num(), Bushes = Thicket.Num();
+			const FVector2D Coves[] = {
+				{-11,-172}, {1,-180}, {17,-182}, {41,-171}, {51,-177},
+				{72,-179}, {4,-130}, {39,-109}, {49,-100}
+			};
+			for (const FVector2D& Centre : Coves)
+			{
+				const float Radius = Fen.FRandRange(6.f,12.f);
+				for (int32 I=0; I<520; ++I)
+				{
+					const float Dx = Fen.FRandRange(-1.f,1.f);
+					const float Dz = Fen.FRandRange(-1.f,1.f);
+					const FVector2D At = Centre + FVector2D(Dx*Radius,Dz*7.);
+					const float Mass = 1.f-Dx*Dx-Dz*Dz + 0.67f*FMath::PerlinNoise2D(At*0.31);
+					if (Mass < 0.12f) continue;
+					FHqHole::FSurfaceSample S;
+					if (!Hole.SampleSurface(At.X,At.Y,S) || S.Tee<4.f || S.Fairway<2.6f ||
+						S.Green<1.4f || S.Bunker<1.24f || Hole.IsInsideLandmarkExclusion(At.X,At.Y,1.f)) continue;
+					const float Y = HqCourseArch::DrawnGroundHeight(Hole,At.X,At.Y);
+					const float Rise = Y-Hole.WaterLevel;
+					if (Rise < -0.07f || Rise > 2.6f) continue;
+					const float Vigor = FMath::Clamp(Mass,0.f,1.f)*(1.f-FMath::SmoothStep(0.7f,2.6f,Rise));
+					const FRotator Rot(0,Fen.FRandRange(0.f,360.f),0);
+					if (Bush && I%19 == 0 && Rise>0.38f && Mass>0.36f && Hole.IsClearOfPlayable(At.X,At.Y,7.f))
+					{
+						const FBox Bounds = Bush->GetImportedBounds().GetBox();
+						const float Scale = Fen.FRandRange(75.f,196.f)/FMath::Max(10.f,float(Bounds.GetSize().Z));
+						Thicket.Emplace(Rot,Hq::ToUnreal(At.X,Y-0.16f-Bounds.Min.Z*Scale*0.01,At.Y),FVector(Scale));
+					}
+					const float Height = (0.32f+Vigor*1.08f)*Fen.FRandRange(0.76f,1.14f);
+					const float Spread = Fen.FRandRange(1.f,1.8f);
+					GrassDrifts.Emplace(Rot,Hq::ToUnreal(At.X,Y-0.055f,At.Y),FVector(Spread,Spread,Height));
+					const float Straw = FMath::SmoothStep(0.26f,0.84f,Vigor);
+					Pigment.Append({0.038f+0.099f*Straw,0.059f+0.058f*Straw,0.013f+0.016f*Straw,1.f});
+				}
+			}
+			UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] fen grass=%d shrubs=%d"),GrassDrifts.Num()-Before,Thicket.Num()-Bushes);
 			for (int32 I=0; I<Stone.Num(); ++I)
 				PlaceScans(Owner,HoleParts,BoulderMeshes[I],Stone[I],260.f,true,true);
 			if (Seed && Meadow && !GrassDrifts.IsEmpty())

@@ -603,9 +603,20 @@ float puttEdge = max(0.008, fwidth(green));
 float puttMask = 1.0-smoothstep(1.0-puttEdge,1.0+puttEdge,green);
 float3 putting = float3(0.061,0.125,0.023) * (0.79+0.21*blades) * (0.971+0.058*stripe+0.021*crossCut);
 colour = lerp(colour,putting,puttMask);
-colour = lerp(colour,float3(0.034,0.093,0.019) * shortGrass * (1.0+0.05*sin(cut.x*1.5)),wTee);
+// Keep the tee cut distinct at foot distance. Sample the fine nap
+// in the direction of play and break up the repeating coarse albedo.
+float3 closeNap = REL(Fairway, float2(cut.y,-cut.x) / float2(0.19,0.27));
+float3 lie = clamp(0.10*nap+0.38*blades+0.52*closeNap,0.50,1.55);
+float mower = smoothstep(-0.2,0.2,sin(3.1*cut.y+0.05*wander));
+colour = lerp(colour,float3(0.043,0.086,0.015)*lie*(0.969+0.062*mower),wTee);
 colour *= 1.0 + clamp(wander,-0.35,0.35) * 0.22;
-colour = lerp(colour,float3(0.069,0.048,0.022) * wild, wMud*0.78);
+// Damp organic sediment at the foot of the bank and a broken band
+// of rush roots on higher ground. Do not cover cut grass or paths.
+float bank = water + 0.035*clamp(wander,-0.6,0.6);
+float marsh = (1.0-smoothstep(1.015,1.15,bank))*pathMask*(1.0-wPath);
+float3 roots = lerp(float3(0.028,0.035,0.009),float3(0.082,0.078,0.019),smoothstep(0.994,1.09,bank));
+colour = lerp(colour,roots*(0.42*wild+0.58*tufts),marsh);
+colour = lerp(colour,float3(0.039,0.027,0.014)*wild,wMud*0.86);
 // Recover the gradient in metres even on oblique views. The texture's
 // bunker channel is normalized by bunker size, so a fixed mask width is wrong.
 float2 dx = ddx(xz), dy = ddy(xz);
@@ -902,10 +913,10 @@ def build_fescue_clump_mesh():
     # Variants B/C and a far LOD (fewer, 8-10 mm blades). Uv.y = 0 at the buried base .. 1 at the tip.
     import math, random
 
-    def build(name, seed, blades, width_cm, spread, lod_far=False):
+    def build(name, seed, blades, width_cm, spread, lod_far=False, drift=False):
         rng = random.Random(seed)
         verts, uvs, norms, faces = [], [], [], []
-        bury = -4.0
+        bury = -19.0 if drift else -4.0
         for b in range(blades):
             ang = rng.uniform(0.0, math.tau)
             rad = spread * math.sqrt(rng.uniform(0.0, 1.0))
@@ -924,7 +935,10 @@ def build_fescue_clump_mesh():
             w0 = rng.uniform(width_cm[0], width_cm[1]) * 0.5
             if seed_stem:
                 w0 *= 0.45
-            segs = 5
+            if drift:
+                h *= 1.82 - 0.40 * (rad / spread) ** 2
+                lean *= 1.6
+            segs = 2 if drift else 5
             base_v = len(verts) + 1
             for k in range(segs + 1):
                 tt = k / float(segs)
@@ -937,7 +951,8 @@ def build_fescue_clump_mesh():
                 w = w0 * (1.0 - tt) ** 0.8
                 cx, cy = bx + dx * arch, by + dy * arch
                 # normals mostly up so clumps light like the terrain
-                n = (dx * 0.15, dy * 0.15, 0.99)
+                tilt = 0.3 + tt * 0.44 if drift else 0.15
+                n = (dx * tilt, dy * tilt, math.sqrt(1.0 - tilt * tilt)) if drift else (dx * 0.15, dy * 0.15, 0.99)
                 if k < segs:
                     verts.append((cx - sx * w, cy - sy * w, z))
                     verts.append((cx + sx * w, cy + sy * w, z))
@@ -998,6 +1013,9 @@ def build_fescue_clump_mesh():
     build("SM_FescueClumpB", 7717, 40, (0.4, 0.6), 15.0)
     build("SM_FescueClumpC", 1543, 45, (0.45, 0.65), 21.0)
     build("SM_FescueFar", 991, 22, (0.8, 1.0), 24.0, lod_far=True)
+
+    # Broad opaque ribbons represent groups of stems at 40–120 metres.
+    build("SM_SedgeDrift", 7933, 112, (4.6, 9.5), 87.0, lod_far=True, drift=True)
 
     # Fallback combine: v9 clump (mass) for everything beyond 25 m, as SM_FescueV9
     rng = random.Random(4219)
@@ -1251,6 +1269,17 @@ return pigment * lerp(0.34, 1.47, t) * (0.84 + 0.22 * Uv.x);
     number(meadow, 0.88, P.MP_ROUGHNESS, 120)
     number(meadow, 0.12, P.MP_SPECULAR, 220)
     done(meadow, *PLANT)
+    drift = material("M_SedgeDrift", two_sided=True)
+    grain = node(drift, unreal.MaterialExpressionTextureCoordinate, -900, -410)
+    rnd = node(drift, unreal.MaterialExpressionPerInstanceRandom, -900, -320)
+    plug(code(drift, """
+float t = saturate(1.0 - Uv.y);
+float3 straw = float3(R,G,B) * lerp(float3(0.82,1.02,0.87),float3(1.38,1.13,0.93),Variant);
+return straw * lerp(float3(0.22,0.25,0.18),float3(1.95,1.66,1.14),smoothstep(0.08,0.98,t));
+""", {**tint_inputs(drift, -220), "Uv": (grain, ""), "Variant": (rnd, "")}, 3, -120), P.MP_BASE_COLOR)
+    number(drift, 0.85, P.MP_ROUGHNESS, 120)
+    number(drift, 0.1, P.MP_SPECULAR, 220)
+    done(drift, *PLANT)
     build_fescue_clump_mesh()
     build_fescue_tuft_meshes()
     return {"leaf": leaf, "wood": wood, "grass": grass}
