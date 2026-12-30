@@ -1685,3 +1685,51 @@ Views 6.9/6.7/7.0/6.8. No acceptance. Keep p5 for comparison only.
 Astra identified repeated tapering shadows, exposed banks and disconnected
 plant layers. Test branch geometry separately with place5 as control.
 Evidence in reviews/penumbra/440cfe9-p6 and preceding attempts.
+
+## 2026-12-30 — right woodland edge, blocked 6/6
+
+Paired with place5 using the same four game views, midday, summer
+and 1080p. No rollout. Comparisons are within each review only.
+The area diagnostic is the share of 10 px squares in x1120–1920,
+y300–480 whose mean RGB changes by over 10 levels on average.
+It measures change, not quality or projected plant coverage.
+
+| Study | Tee before → after | Area | Result |
+| --- | --- | --- | --- |
+| 1 · Nine original beech assemblies | 6.64 → 6.50 | 31.46% | Pale trunks, brown foliage, 55% dark bank |
+| 2 · Static summer material | 7.2 → 7.0 | 34.17% | 56% dark, tee 59.78 FPS |
+| 3 · Restore trees, 62 shrubs, 408 ferns | 6.5 → 6.5 | 6.39% | Mainly at far right |
+| 4 · Switch to persistent sedge, 9004 patches | 6.5 → 6.6 | 31.39% | Square yellow edge |
+| 5 · Feathered 1678 patches | 6.9 → 7.0 | 18.68% | 57.56 tee, 59.20 green |
+| 6 · 2225 simplified patches | 6.5 → 6.4 | 6.74% | Lost the coverage gain |
+
+No other camera improved. Keep 5 as a visual experiment only.
+Trials 3, 4 and 6 lacked focus. Exclude from performance conclusions.
+Two invalid intermediates excluded from art evidence were the missing
+static material permutation and zero instances due to treating a
+normalized green value as metres. Shared placement checks restored.
+Specialist feedback points to 13–21 m mature trees. Existing collision
+heights reach 37 m here. Keep the physics intact while testing sun
+transmission and reviewing stand generation. Local evidence under
+reviews/beechstand/215055f-b1 through 13f2a82-b6.
+
+### Directional stand depth preflight
+
+Orthographic SceneDepth for StandNear components only on six 20.48 m
+squares perpendicular to the actual sun, centred at ground height.
+Fraction of rays without geometry between camera and target plane at
+64 cm / 8 cm / 1 cm sample spacing, three immediate reads per size.
+
+| X,Z | 64 cm | 8 cm | 1 cm |
+| --- | --- | --- | --- |
+| 99,-184 | 5.27% | 6.10% | 7.49% |
+| 96,-199 | 5.57% | 5.57% | 3.41% |
+| 103,-171 | 3.12% | 2.70% | 2.48% |
+| 94,-215 | 0.19% | 0.10% | 0.01% |
+| 103,-156 | 5.86% | 5.58% | 4.85% |
+| 90,-228 | 0.19% | 0.10% | 0.04% |
+
+Largest absolute difference 2.22 percentage points. Do not pursue
+higher shadow resolution alone. This measures geometry coverage in
+a plane, not terrain irradiance, leaf translucency, actual VSM LOD
+or the proxy shadows. Evidence in reviews/solardepth/13f2a82-s1.

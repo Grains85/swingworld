@@ -240,3 +240,8 @@ rejected. render_report.mjs now includes consecutive misses and p99.
 2026-12-30 · Autumn Ridge 1 · Penumbra blocked after six trials.
 Last paired review 6.8 vs 6.7, green 59.53 FPS. No rollout.
 Next test changes crown structure on the right bank under fixed lighting.
+
+2026-12-30 · Autumn Ridge 1 · Woodland edge blocked 6/6. Best paired
+tee gain +0.1, other views unchanged. No stable 60. No rollout.
+Orthographic sun transmission study next. Capture preflight and Unreal
+material fallback guards on codex/ridge-tee, nine related tests passed.
