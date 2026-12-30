@@ -1352,3 +1352,39 @@ expected [HQ_STUDY] bindings, six species. Completed repeat drive,
 approaches and putt. 6127 focused frames, mean 72.80 FPS, 1% low
 58.49 FPS, 68 frames over 16.67 ms, 27 GPU over, 34 render-only.
 Longest 25.371 ms during flight. No 60 FPS acceptance.
+
+3. Greener floor with the same crowns tied 6.50 vs terrain chunks
+   (flyover −0.1). Blind comparison against the first crown treatment
+   alone was 6.60 vs 6.50, with less surface variation. No clear win.
+   Retain the control. Switch from pigment and normals to geometry.
+4. Sampled scan branches away from play for 718/1449 crowns. Tied
+   6.50, with green −0.1 and slightly better tee and flyover.
+   The diagonal banding survived. Isolating hidden proxy casters
+   specifically removed the bands. Right tee bank edge alignment fell
+   from 0.737 to 0.555 with only those casters off and 0.543 with
+   dynamic shadows off (original full-crop diagnostic). Neither
+   diagnostic qualifies for scoring. The automated test now uses
+   centred differences throughout, discarding the one-sided border.
+5. Projected grove density with collision-free shadow geometry.
+   30,678 triangles. 6.00 vs 6.30, tee −0.5. Disconnected shadows.
+   Only 8% of the right bank below luminance 45. Normalized green
+   and bunker radii saturate at 2.55, so subtracting 1.5 then
+   dividing by 4 never gave more than 26.25% of intended density.
+6. Corrected the range and density with irregular 97 cm cells.
+   161,604 triangles. 6.18 vs 6.06 in its own pair. Tee and green
+   +0.25 each. Preserved 99.79% lit sand versus trial 1, but 47.9%
+   of the bank is dark, overwhelming the thin canopy. Tee 60.86,
+   fly 62.64, rough 66.87 (low 31.66), green 61.44 FPS. 426 ball
+   pixels and 1532 matching stems. Blocked. Reverted to the first
+   optional study. All six trials in handover reviews/crownlight.
+
+Separate foliage health diagnostic, 1 vs 10. Red over green
+fraction fell from 37.59% to 20.96% in the spruce crop and 52.98%
+to 10.19% in ginkgo, but also from 4.69% to 3.44% in hornbeam.
+Failed negative control. No global health override.
+
+Next isolate spruce needles and test their branch architecture.
+The tee spruce projects to x418 at 119 m depth. Two equivalent
+flyover spruces project to x1469 and x1369 at 119 and 121 m.
+Hold exposure, camera and placement. Diagnostic frames may
+identify causes only. Require new full-game pairs for review.

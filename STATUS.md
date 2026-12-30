@@ -20,6 +20,9 @@ reduced but no paired improvement. Final birch variant timed out
 twice. Restored original trees. Optional crown light won both orders
 (6.30 vs 6.20, 6.58 vs 6.50), but live 68/6127 frames late
 and 1% low 58.49 FPS. No default changes.
+Crown treatment blocked after six trials. Grove projection gained
+0.12 in the final pair but merged too much shadow. Retain the first
+opt-in treatment. Next investigate the actual spruce geometry.
 No visual acceptance.
 See REFERENCE_HOLE.md for the evidence.
 
