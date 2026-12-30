@@ -9947,7 +9947,9 @@ namespace HqRough
 	constexpr float BladesPerM2 = 910.f;
 	constexpr int32 MaxBlades = 64000;
 	constexpr int32 MaxTiles = 64;
-	const FIntPoint NoTile(MAX_int32, MAX_int32);
+	// Z=-1 is an entire tile. Otherwise Z identifies a 5x5-cell patch.
+	static_assert(TileClumps == 25);
+	const FIntVector NoTile(MAX_int32, MAX_int32, MAX_int32);
 
 	struct FField
 	{
@@ -10029,7 +10031,7 @@ namespace HqRough
 	}
 
 	/** Grows the blades of one tile into Out, as seen from Origin (Unreal, cm). Returns how many. */
-	static int32 GrowTile(const FHqHole& Hole, const FField& Field, const FIntPoint& Tile, const FVector& Origin, FBuf& Out)
+	static int32 GrowTile(const FHqHole& Hole, const FField& Field, const FIntVector& Tile, const FVector& Origin, FBuf& Out)
 	{
 		// The drawn ground: the corners of its triangles under this tile, then the same triangles as BuildGround.
 		const float StepX = Hole.Width / (Hole.Nx - 1), StepZ = Hole.Depth / (Hole.Nz - 1);
@@ -10066,8 +10068,11 @@ namespace HqRough
 		int32 Grown = 0;
 		const bool bMeadow = Hole.IsReferenceStand();
 
-		for (int32 Cj = 0; Cj < TileClumps; Cj++)
-		for (int32 Ci = 0; Ci < TileClumps; Ci++)
+		const int32 CellSpan = Tile.Z < 0 ? TileClumps : 5;
+		const int32 StartI = Tile.Z < 0 ? 0 : (Tile.Z % 5)*5;
+		const int32 StartJ = Tile.Z < 0 ? 0 : (Tile.Z / 5)*5;
+		for (int32 Cj = StartJ; Cj < StartJ + CellSpan; Cj++)
+		for (int32 Ci = StartI; Ci < StartI + CellSpan; Ci++)
 		{
 			const FIntPoint Cell(Tile.X * TileClumps + Ci, Tile.Y * TileClumps + Cj);
 			const uint32 Hash = HashCombine(HashCombine(GetTypeHash(Cell.X), GetTypeHash(Cell.Y)), GetTypeHash(Hole.Number));
@@ -10158,6 +10163,15 @@ namespace HqRough
 				float High = FMath::Min(12.f, Tall * FMath::Lerp(0.6f, 1.1f, Growth) * (bBetween ? 0.6f : 1.f));
 				FVector2f Lean = Dir * (bBetween ? 0.3f : 0.8f) + Wind * 0.55f;
 
+				// Mix basal leaves, broad arching fans and sparse tall
+				// seed stems. Apply the ball-clearance envelope afterwards.
+				const bool SeedHead = bMeadow && !bBetween && Chance>0.81f;
+				if (bMeadow)
+				{
+					const float HeightScale = bBetween ? 0.92f : (SeedHead ? 2.45f : 1.53f);
+					High *= FMath::Lerp(1.f,HeightScale,Rise);
+					Lean += Wind * (Vigour*0.68f);
+				}
 				// The ball lies in the grass, not in a clearing: blades reach right up to it but stay under the
 				// line of sight to it, each by its own measure, and bend away from it.
 				const FVector2f FromBall = At - Field.BallXZ;
@@ -10188,10 +10202,10 @@ namespace HqRough
 				const FVector LeanU = FVector(-Lean.Y, Lean.X, 0.0).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
 				const float Twist = (Turn - 0.5f) * 1.2f;
 				const float Half = bMeadow
-					? FMath::Min(FMath::Lerp(0.13f, 0.245f, Girth) * (1.f + FMath::SmoothStep(0.8f, 4.f, Dist)), High * 0.13f)
+					? FMath::Min((SeedHead ? 0.11f : FMath::Lerp(0.21f, 0.37f, Girth)) * (1.f + FMath::SmoothStep(0.8f, 4.f, Dist)), High * 0.13f)
 					: FMath::Min(FMath::Lerp(0.29f, 0.49f, Girth) * Wide, High * 0.30f);
 				const FVector Side = (FVector(-LeanU.Y, LeanU.X, 0.0) * FMath::Cos(Twist) + LeanU * FMath::Sin(Twist)) * Half;
-				const float Over = High * (bMeadow ? FMath::Lerp(0.43f, 1.42f, Bend) : FMath::Lerp(0.20f, 0.75f, Bend));
+				const float Over = High * (bMeadow ? (SeedHead ? 0.32f : FMath::Lerp(0.43f, 1.42f, Bend)) : FMath::Lerp(0.20f, 0.75f, Bend));
 				const FVector Tip = Root + LeanU * Over + FVector(0.0, 0.0, 1.0 + High * (1.f - 0.18f * Bend));
 				const FVector N = (GroundN * 0.8 + LeanU * 0.3).GetSafeNormal();
 
@@ -10203,6 +10217,7 @@ namespace HqRough
 				{
 					const FVector3f Hue = FMath::Lerp(FVector3f(0.64f,1.04f,0.83f), FVector3f(1.34f,1.02f,0.86f), Lush);
 					Body = Body * Hue * 255.f;
+					if (SeedHead) Body *= FVector3f(1.7f,1.44f,1.12f);
 				}
 				else Body = Body * Undo * 255.f;
 				// (bytes are coarse this dark: rounded by chance, so that the mean is right)
@@ -10247,7 +10262,20 @@ namespace HqRough
 					Out.Tris.Append({ V0, V0 + 1, V0 + 2, V0 + 1, V0 + 3, V0 + 2, V0 + 2, V0 + 3, V0 + 4,
 						V0, V0 + 2, V0 + 1, V0 + 1, V0 + 2, V0 + 3, V0 + 2, V0 + 4, V0 + 3 });
 				}
-				for (int32 Vi = V0; Vi < Out.Verts.Num(); Vi++) Out.Normals.Add(N);
+				if (bMeadow && !bSimple)
+				{
+					const FVector Ridge = (GroundN*0.68+LeanU*0.52).GetSafeNormal();
+					const FVector FoldNormal = Side.GetSafeNormal()*0.32;
+					const FVector Left = (Ridge-FoldNormal).GetSafeNormal();
+					const FVector Right = (Ridge+FoldNormal).GetSafeNormal();
+					for (int32 Vi=V0; Vi<Out.Verts.Num()-1; Vi+=2)
+					{
+						Out.Normals.Add(Left);
+						Out.Normals.Add(Right);
+					}
+					Out.Normals.Add(N);
+				}
+				else for (int32 Vi = V0; Vi < Out.Verts.Num(); Vi++) Out.Normals.Add(N);
 				Grown++;
 			}
 		}
@@ -10315,6 +10343,7 @@ void AHqWorld::UpdateRoughBlades()
 			RoughBladeMs = RoughBladeWorstMs = 0.0;
 			RoughBladeQueue.Reset();
 			const FVector2f At((float)(Focus.Y / 100.0), (float)(-Focus.X / 100.0));
+			TArray<FIntPoint> Parents;
 			auto Middle = [](const FIntPoint& T) { return FVector2f((T.X + 0.5f) * HqRough::TileM, (T.Y + 0.5f) * HqRough::TileM); };
 			const int32 Span = FMath::CeilToInt(HqRough::ReachM / HqRough::TileM);
 			const FIntPoint Home(FMath::FloorToInt(At.X / HqRough::TileM), FMath::FloorToInt(At.Y / HqRough::TileM));
@@ -10324,14 +10353,39 @@ void AHqWorld::UpdateRoughBlades()
 				const FIntPoint T = Home + FIntPoint(I, J);
 				const FVector2f Off = Middle(T) - At;
 				const FVector2f Beyond(FMath::Max(0.f, FMath::Abs(Off.X) - HqRough::TileM * 0.5f), FMath::Max(0.f, FMath::Abs(Off.Y) - HqRough::TileM * 0.5f));
-				if (Beyond.SizeSquared() < FMath::Square(HqRough::ReachM)) RoughBladeQueue.Add(T);
+				if (Beyond.SizeSquared() < FMath::Square(HqRough::ReachM)) Parents.Add(T);
 			}
-			RoughBladeQueue.Sort([&](const FIntPoint& A, const FIntPoint& B)
+			Parents.Sort([&](const FIntPoint& A, const FIntPoint& B)
 			{
 				const float Da = FVector2f::DistSquared(Middle(A), At), Db = FVector2f::DistSquared(Middle(B), At);
 				return Da != Db ? Da < Db : (A.X != B.X ? A.X < B.X : A.Y < B.Y);
 			});
-			if (RoughBladeQueue.Num() > HqRough::MaxTiles) RoughBladeQueue.SetNum(HqRough::MaxTiles);
+			if (Parents.Num() > HqRough::MaxTiles) Parents.SetNum(HqRough::MaxTiles);
+			for (const FIntPoint& Parent : Parents)
+			{
+				// Split only dense tiles. The patch indices partition the exact
+				// same cell seeds, including on the negative side of the origin.
+				if (!Hole.IsReferenceStand() || FVector2f::DistSquared(Middle(Parent),At)>16.f)
+				{
+					RoughBladeQueue.Emplace(Parent.X,Parent.Y,-1);
+					continue;
+				}
+				for (int32 Part=0; Part<25; ++Part)
+					RoughBladeQueue.Emplace(Parent.X,Parent.Y,Part);
+			}
+			if (Hole.IsReferenceStand())
+			{
+				auto Centre = [&](const FIntVector& Key)
+				{
+					const FVector2f Offset = Key.Z<0 ? FVector2f::ZeroVector :
+						FVector2f(Key.Z%5-2,Key.Z/5-2)*(HqRough::TileM/5.f);
+					return Middle(FIntPoint(Key.X,Key.Y))+Offset;
+				};
+				RoughBladeQueue.StableSort([&](const FIntVector& A,const FIntVector& B)
+				{
+					return FVector2f::DistSquared(Centre(A),At)<FVector2f::DistSquared(Centre(B),At);
+				});
+			}
 			// (tiles that stay in reach keep their old blades until their turn comes)
 			for (int32 K = 0; K < RoughBlades.Num(); K++)
 			{
@@ -10395,7 +10449,7 @@ void AHqWorld::UpdateRoughBlades()
 	int32 Done = 0;
 	while (Done < RoughBladeQueue.Num() && SpentMs < BudgetMs)
 	{
-		const FIntPoint Tile = RoughBladeQueue[Done++];
+		const FIntVector Tile = RoughBladeQueue[Done++];
 		int32 Slot = RoughBladeTiles.Find(Tile);
 		HqRough::FBuf Buf;
 		const float MidX = (Tile.X + 0.5f) * HqRough::TileM, MidZ = (Tile.Y + 0.5f) * HqRough::TileM;
@@ -10445,7 +10499,7 @@ void AHqWorld::UpdateRoughBlades()
 	{
 		if (Hole.IsReferenceStand()) UE_LOG(LogHq, Display, TEXT("[HQ_STAND] meadow=%s blades=%d worstMs=%.2f"), *RoughBladeMat->GetName(), RoughBladeCount, RoughBladeWorstMs);
 		int32 Used = 0;
-		for (const FIntPoint& T : RoughBladeTiles) Used += T != HqRough::NoTile ? 1 : 0;
+		for (const FIntVector& T : RoughBladeTiles) Used += T != HqRough::NoTile ? 1 : 0;
 		UE_LOG(LogHq, Display, TEXT("[HQ_ROUGH_BLADES] blades=%d tiles=%d meshes=%d buildMs=%.1f worstFrameMs=%.1f pathCells=%d at=(%.2f,%.2f)"),
 			RoughBladeCount, Used, RoughBlades.Num(), RoughBladeMs, RoughBladeWorstMs, RoughBladePath.Num(), Field.Focus.X, Field.Focus.Y);
 	}

@@ -263,8 +263,8 @@ private:
 	FVector GrassBallSeen = FVector(1e9, 1e9, 1e9);
 	double GrassBallSince = 0.0;
 	/** The tile each of RoughBlades holds, the tiles still to be laid, and the clump cells under the gravel path. */
-	TArray<FIntPoint> RoughBladeTiles;
-	TArray<FIntPoint> RoughBladeQueue;
+	TArray<FIntVector> RoughBladeTiles;
+	TArray<FIntVector> RoughBladeQueue;
 	TSet<FIntPoint> RoughBladePath;
 	bool bRoughPathRead = false;
 	/** What the blades are laid round, and how long the camera has stood still. */
