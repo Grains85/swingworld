@@ -17,7 +17,9 @@ Optional terrain chunks tied 6.25, green 59.58 FPS against 57.93
 and 59.05 controls. Live 55/6121 frames late. Default unchanged.
 Six woodland grouping and species trials blocked. Colour artefacts
 reduced but no paired improvement. Final birch variant timed out
-twice. Restore control and investigate crown shading.
+twice. Restored original trees. Optional crown light won both orders
+(6.30 vs 6.20, 6.58 vs 6.50), but live 68/6127 frames late
+and 1% low 58.49 FPS. No default changes.
 No visual acceptance.
 See REFERENCE_HOLE.md for the evidence.
 

@@ -2662,7 +2662,52 @@ def preview_summer_ground():
     say("SUMMER PREVIEW COMPLETE")
 
 
-if "-HqPreviewSummerGround" in unreal.SystemLibrary.get_command_line().split():
+def preview_summer_crown():
+    """Atlas alpha preserves leaf edges. Instance-space distances are in cm."""
+    m = material("M_SummerCrownProbe", blend_mode=unreal.BlendMode.BLEND_MASKED,
+                 opacity_mask_clip_value=0.42, two_sided=True,
+                 shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    tex = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -800, -200,
+               parameter_name="Scan", texture=unreal.load_asset("/Game/SW/Textures/T_oak_2_A"))
+    pos = node(m, unreal.MaterialExpressionLocalPosition, -850, 50)
+
+    def vector(label, y):
+        return node(m, unreal.MaterialExpressionVectorParameter, -850, y,
+                    parameter_name=label, default_value=unreal.LinearColor(0, 0, 1, 1))
+
+    # Do not normalise after transforming the sunlight into the scaled instance.
+    tr = node(m, unreal.MaterialExpressionTransform, -630, 700,
+              transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD,
+              transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_INSTANCE)
+    if not edit.connect_material_expressions(vector("SunDir", 700), "RGB", tr, ""):
+        raise RuntimeError("Cannot connect crown sun direction")
+    params = {"LocalPoint": (pos, ""), "Centre": (vector("CrownCentre", 270), "RGB"),
+              "Radii": (vector("CrownRadii", 490), "RGB"), "Incoming": (tr, ""),
+              "ScanRGB": (tex, "RGB"), "LeafTone": (vector("LeafTone", 900), "RGB")}
+    rgb = code(m, """
+float3 R=max(Radii,1.0);
+float3 q=(LocalPoint-Centre)/R, d=Incoming/R;
+float a=max(dot(d,d),1.e-10), b=dot(q,d);
+float h=b*b-a*(dot(q,q)-1);
+float distanceM=h>0 ? max(0.0,(sqrt(max(h,0.0))-b)/a)*0.01 : 0;
+float light=lerp(0.35,1.0,exp(-0.35*distanceM));
+float lum=dot(ScanRGB,float3(0.2126,0.7152,0.0722));
+float detail=lerp(1,clamp(lum/0.115,0.36,1.86),0.58);
+return LeafTone*detail*light;
+""", params, 3)
+    plug(rgb, P.MP_BASE_COLOR)
+    plug(code(m, "return c*0.52;", {"c": (rgb, "")}, 3, 130), P.MP_SUBSURFACE_COLOR)
+    number(m, 0.85, P.MP_ROUGHNESS, 240)
+    number(m, 0.12, P.MP_SPECULAR, 320)
+    plug(tex, P.MP_OPACITY_MASK, "A")
+    usages = ["SKELETAL_MESH", "NANITE", "VOXELS", "NANITE_ASSEMBLIES", "INSTANCED_SKINNED_MESH"]
+    done(m, *(getattr(unreal.MaterialUsage, "MATUSAGE_" + k) for k in usages))
+    say("CROWN PREVIEW COMPLETE")
+
+
+if "-HqPreviewSummerCrown" in unreal.SystemLibrary.get_command_line().split():
+    preview_summer_crown()
+elif "-HqPreviewSummerGround" in unreal.SystemLibrary.get_command_line().split():
     preview_summer_ground()
 else:
     main()

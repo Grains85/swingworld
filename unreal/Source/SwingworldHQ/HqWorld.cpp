@@ -2576,7 +2576,7 @@ namespace
 	}
 
 	/** Apply physically-based botanical seasonal colors, backlit Subsurface Scattering, AO depth & leaf roughness to Megaplant MA_Foliage_Trees materials. */
-	void ApplyMegaplantSeasonTint(UInstancedSkinnedMeshComponent* Comp, USkeletalMesh* Mesh, const FString& Species, int32 VariantIdx, bool bAutumn, bool bMixedStand = false, bool bSummerCrown = false)
+	void ApplyMegaplantSeasonTint(UInstancedSkinnedMeshComponent* Comp, USkeletalMesh* Mesh, const FString& Species, int32 VariantIdx, bool bAutumn, bool bMixedStand = false, bool bSummerCrown = false, FVector TowardSun = FVector::UpVector)
 	{
 		if (!Comp || !Mesh) return;
 
@@ -2918,6 +2918,28 @@ namespace
 			}
 			if (Combined.Contains(TEXT("bark")) || Combined.Contains(TEXT("trunk")) || Combined.Contains(TEXT("stem"))) continue;
 			if (bSummerCrown && (Combined.Contains(TEXT("wood")) || Combined.Contains(TEXT("branch")))) continue;
+			if (bSummerCrown && !bConifer && Combined.Contains(TEXT("foliage")) && Mats[MIdx].MaterialInterface
+				&& FParse::Param(FCommandLine::Get(),TEXT("HqCrownLight")))
+			{
+				UTexture* Scan = nullptr;
+				UMaterialInterface* Probe = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/SW/M_SummerCrownProbe.M_SummerCrownProbe"));
+				if (Probe && Mats[MIdx].MaterialInterface->GetTextureParameterValue(FMaterialParameterInfo(TEXT("Base Color")),Scan) && Scan)
+				{
+					const FBox Bounds = Mesh->GetImportedBounds().GetBox();
+					const FVector Size = Bounds.GetSize();
+					UMaterialInstanceDynamic* Study = UMaterialInstanceDynamic::Create(Probe,Comp);
+					Study->SetTextureParameterValue(TEXT("Scan"),Scan);
+					Study->SetVectorParameterValue(TEXT("SunDir"),TowardSun);
+					const FLinearColor Tone = Species == TEXT("birch") ? FLinearColor(0.062f,0.125f,0.02f)
+						: Species == TEXT("maple") ? FLinearColor(0.048f,0.112f,0.017f) : FLinearColor(0.042f,0.1f,0.017f);
+					Study->SetVectorParameterValue(TEXT("LeafTone"),Tone);
+					Study->SetVectorParameterValue(TEXT("CrownCentre"),FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z+0.615*Size.Z));
+					Study->SetVectorParameterValue(TEXT("CrownRadii"),FVector(0.475*Size.X,0.475*Size.Y,0.36*Size.Z));
+					Comp->SetMaterial(MIdx,Study);
+					UE_LOG(LogHq,Display,TEXT("[HQ_STUDY] crown=%s scan=%s"),*Mesh->GetName(),*Scan->GetName());
+					continue;
+				}
+			}
 			if (UMaterialInstanceDynamic* Mid = Comp->CreateAndSetMaterialInstanceDynamic(MIdx))
 			{
 				Mid->SetScalarParameterValue(TEXT("Season Strength"), SeasonStr);
@@ -3434,13 +3456,13 @@ void AHqWorld::BuildPlants()
 				WNear->SetCastShadow(!bLow);
 				const bool bCourseAutumn = Hole.bAutumn || (Hole.Course == TEXT("zombie-garden"));
 				ApplyMegaplantSeasonTint(WNear, SM, BiomeSpecies, V, bCourseAutumn, Hole.IsReferenceStand(),
-					!bLow && Hole.IsReferenceStand() && Hole.bSummerStudy);
+					!bLow && Hole.IsReferenceStand() && Hole.bSummerStudy, Hq::Direction(Hole.Sun).GetSafeNormal());
 				SkNear.Add(WNear);
 
 				UInstancedSkinnedMeshComponent* WFar = AddSkinnedPlants(SM, bLow ? 180.f : 0.f, bLow ? 240.f : 1100.f);
 				WFar->SetCastShadow(false);
 				ApplyMegaplantSeasonTint(WFar, SM, BiomeSpecies, V, bCourseAutumn, Hole.IsReferenceStand(),
-					!bLow && Hole.IsReferenceStand() && Hole.bSummerStudy);
+					!bLow && Hole.IsReferenceStand() && Hole.bSummerStudy, Hq::Direction(Hole.Sun).GetSafeNormal());
 				if (!bLow && Hole.IsReferenceStand())
 				{
 					WNear->ComponentTags.Add(TEXT("StandNear"));

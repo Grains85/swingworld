@@ -1319,3 +1319,36 @@ python3 -B scripts/hq/stand_change.py CONTROL REPEAT CANDIDATE
 placement if no instances were placed or change is near control
 variation. It never approves a build. A 4x4 box average differs
 slightly from ffmpeg area scaling used in the initial reports.
+
+### Crown-scale light, opt-in summer experiment
+Use hq:setup then run the same Python content commandlet as the
+summer ground preview with -HqPreviewSummerCrown. Use --crown-light
+in capture_batch.mjs or -HqCrownLight for gameplay. Check [HQ_STUDY]
+for the six broadleaf scans and the texture bound to each.
+Keep the flag off outside the experiment. No visual acceptance.
+No vendor material or binary is redistributed.
+
+1. Instance-local height diagnostic produced one gradient per ginkgo.
+   The first study uses original texture alpha and luminance, new
+   species pigment, and the forward intersection with an approximate
+   crown ellipsoid to attenuate incoming sun. Paired 6.30 vs 6.20,
+   with tee +0.2, fly +0.1, rough equal and green +0.2. Reversing
+   order with neutral file names gave 6.58 vs 6.50 (A is the study).
+   Both comparisons favour it but remain below the bar. 1532 roots
+   matched, 425 bright pixels and 99.58% of lit sand retained. No
+   median tee or fairway shift. Static means 60.03/61.42/67.74/59.98
+   FPS at 65% TSR, terrain chunks on. The branch-to-fine ratio
+   improved by factors 1.138/1.046/1.001 in tee/fly/green, compared
+   with 1.115/1.086/1.029 for pigment alone. Cannot attribute the
+   paired win to the light term. Keep this as an experimental control.
+2. Trial with world-space normals blended toward crown envelope
+   over 40–120 m scored 6.0 vs 5.9. Detail ratios 1.178/1.072/1.034.
+   Rough low 19.5 FPS and 423 bright pixels. No proof of a gain
+   over trial 1. Keep the second version in the evidence archive.
+
+Live check of the rebuilt first material, 1080p output, 65% TSR,
+terrain chunks and pond mirror, five-second GC interval. All 24
+expected [HQ_STUDY] bindings, six species. Completed repeat drive,
+approaches and putt. 6127 focused frames, mean 72.80 FPS, 1% low
+58.49 FPS, 68 frames over 16.67 ms, 27 GPU over, 34 render-only.
+Longest 25.371 ms during flight. No 60 FPS acceptance.

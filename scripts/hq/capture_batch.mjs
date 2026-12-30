@@ -233,7 +233,7 @@ try {
 } catch {}
 
 const child = spawn(ueBin, [
-  uproj, "-game", "-DisablePython", ...(process.argv.includes("--trace-leaves") ? ["-HqTraceLeaves"] : []), ...(process.argv.includes("--terrain-chunks") ? ["-HqTerrainChunks"] : []), ...(process.argv.includes("--mirror-pond") ? ["-HqMirrorPond"] : []), ...(process.argv.includes("--trace-stems") ? ["-HqTraceStems"] : []), ...(sampleMs ? ["-ForceRes", "-HqFrameTimings"] : []), "-ResX=" + resW, "-ResY=" + resH, "-WINDOWED", "-WinX=40", "-WinY=40",
+  uproj, "-game", "-DisablePython", ...(process.argv.includes("--trace-leaves") ? ["-HqTraceLeaves"] : []), ...(process.argv.includes("--crown-light") ? ["-HqCrownLight"] : []), ...(process.argv.includes("--terrain-chunks") ? ["-HqTerrainChunks"] : []), ...(process.argv.includes("--mirror-pond") ? ["-HqMirrorPond"] : []), ...(process.argv.includes("--trace-stems") ? ["-HqTraceStems"] : []), ...(sampleMs ? ["-ForceRes", "-HqFrameTimings"] : []), "-ResX=" + resW, "-ResY=" + resH, "-WINDOWED", "-WinX=40", "-WinY=40",
   `-HqPort=${PORT}`, ...(execCmds ? [`-ExecCmds=${execCmds}`] : []), ...(doProfile ? ["-HqProfile", "-HqShot=" + path.resolve(outDir, "profile.png")] : []), "-nosplash", "-Unattended", "-NoSound", "-stdout", "-FullStdOutLogOutput"
 ], { stdio: ["ignore", "pipe", "pipe"] });
 
