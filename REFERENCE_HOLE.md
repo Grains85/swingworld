@@ -1,4 +1,15 @@
 # Autumn Ridge 1, Höst
+## Owner exception for the overnight ceiling study, 30–31 December 2026
+
+Only on codex/ridge-night-1230, from c6853da until 07:00 CET, AGENTS rule
+8, this file's terrain, collision and renderer restrictions, and the 9/10
+and 60 FPS gates are suspended. Work only on Autumn Ridge 1 and the local
+reference scene. The standalone level has no game physics. Preserve game
+ball behaviour. No release, PR or merge. Other rules remain in force.
+Stop the standalone build phase by 00:19 CET. Use at most six fixed-prompt
+Astra comparisons. Transfer only on a paired gain of at least 0.7. Otherwise
+freeze turf and materials and allow one more large experiment. No paid API,
+purchases, asset commits or overlapping Unreal processes. Keep levels local.
 
 ## R2 material correction after review · no new score
 
