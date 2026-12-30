@@ -19,3 +19,6 @@ Quixel*/
 # Any Fab / Quixel download folder under unreal/ (named '<Title>-<8hex>/') & resume files
 *-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]/
 *.fabresume
+
+# Local Fab plugin including source, docs and resources
+/Plugins/Volumetr49a3ab0ef979V7/
