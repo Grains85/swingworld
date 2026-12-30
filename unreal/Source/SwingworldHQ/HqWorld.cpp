@@ -1918,6 +1918,13 @@ void AHqWorld::BuildGround()
 		Turf = UMaterialInstanceDynamic::Create(M, this);
 		Turf->SetTextureParameterValue(TEXT("SurfaceA"), SurfaceA);
 		Turf->SetTextureParameterValue(TEXT("SurfaceB"), SurfaceB);
+		if (Hole.IsReferenceStand())
+		{
+			Turf->SetScalarParameterValue(TEXT("BankMinX"), Hole.MinX);
+			Turf->SetScalarParameterValue(TEXT("BankMinZ"), Hole.MinZ);
+			Turf->SetScalarParameterValue(TEXT("BankInvWidth"), 1.f / Hole.Width);
+			Turf->SetScalarParameterValue(TEXT("BankInvDepth"), 1.f / Hole.Depth);
+		}
 		Turf->SetScalarParameterValue(TEXT("Autumn"), Hole.bAutumn ? 1.f : 0.f);
 		Turf->SetScalarParameterValue(TEXT("Fringe"), Hole.FringeNorm);
 		Turf->SetScalarParameterValue(TEXT("Heading"), Hole.TeeHeading);

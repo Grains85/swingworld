@@ -737,6 +737,23 @@ def ground(tex, parkland=False):
             return node(m, unreal.MaterialExpressionConstant, -900, y, r=default)
         return value(name, default, y)
 
+    if parkland:
+        # A half-precision metre UV at 570 m cannot resolve the new 12.5 cm
+        # bank segments. Use the interpolated world position for both the
+        # surface field and detail sampling. Preserve the apron sentinel.
+        wp = node(m, unreal.MaterialExpressionWorldPosition, -1300, -460)
+        metres = code(m, "return float2(Pos.y, -Pos.x) * 0.01;", {"Pos": (wp, "")}, 2, -470)
+        where = code(m, """
+if (Original.x < -0.5) return float2(-1.0, -1.0);
+return (XZ - float2(MinX, MinZ)) * float2(InverseWidth, InverseDepth);
+""", {
+            "XZ": (metres, ""), "Original": (where, ""),
+            "MinX": (value("BankMinX", 0.0, -580), ""),
+            "MinZ": (value("BankMinZ", 0.0, -650), ""),
+            "InverseWidth": (value("BankInvWidth", 1.0, -720), ""),
+            "InverseDepth": (value("BankInvDepth", 1.0, -790), ""),
+        }, 2, -360)
+
     base = {
         "Metres": (metres, ""),
         "Map": (where, ""),
