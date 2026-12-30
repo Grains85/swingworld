@@ -862,3 +862,23 @@ under reviews/cloud/6eda31c-cloud1 and reviews/relief/6eda31c-reliefN.
   structure. The HQ suite passed 252 hole packets, browser handoff
   and bridge. Sward bake passed. Contact stress test passed 108360
   planes, worst error 0.589 mm.
+- Relief 3 removed the pocket shading and blended the resident sod
+  into the baked ground colour with a 22 m radius. The opening
+  tee loaded 2630 patches instead of 8840 in the capture run. 6.10 vs
+  6.20 (6.5 / 5.9 / 6.2 / 5.9). Ground colour exposed missing plant
+  structure. Reject and change method after three attempts. The focused
+  playthrough reached the cup, 70.28 FPS over 5918 frames, slowest
+  percentile 57.25 FPS, worst 26.547 ms. Of 172 late frames, 159
+  spent at least 16 ms on GPU. No mesh waits around first landing.
+- Relief 4 changed to vertical masked strips following both terrain
+  endpoints. The path texture was zero throughout this packet, so
+  placement used the generated path centreline. 66505 strips in 81
+  sections, at least 2.101 m clear including half-width. A camera to
+  ball segment mask covers moving and resting balls. A separate CPU
+  model checked 131072 segments. The actual rough view retained 425
+  light pixels. All 1532 trunk positions matched. Straight, dark turf
+  marks covered the banks in flight. Astra 6.20 vs 6.50 (6.6 / 5.7 /
+  6.6 / 5.9). Reject. Do not retain isolated strips.
+  Live 69.04 FPS, slow 1% 51.90, 323/5825 late, 313 at GPU >=16 ms.
+  Longest 67.366 ms, including 66.791 ms render time. No late
+  collections or landing mesh waits. Archive relief/6eda31c-relief4.
