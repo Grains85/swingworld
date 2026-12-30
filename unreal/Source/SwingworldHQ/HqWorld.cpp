@@ -1689,7 +1689,7 @@ namespace
 // Accumulate sky occlusion from the actual instances after placement,
 // including volunteer saplings and grass outside the source tree plan.
 // SurfaceB.r already represents shade. Keep the gameplay map immutable.
-static void BakeStandCover(const FHqHole& Hole, const TArray<TObjectPtr<UActorComponent>>& Parts, TArray<uint8>& Visual)
+static void BakeStandCover(const FHqHole& Hole, const TArray<TObjectPtr<UActorComponent>>& Parts, TArray<uint8>& Visual, bool bSkyDisc=false)
 {
 	const int32 N = Hole.SurfaceRes;
 	if (N < 2 || Visual.Num() != N*N*4 || Hole.Width <= 0.f || Hole.Depth <= 0.f) return;
@@ -1728,6 +1728,30 @@ static void BakeStandCover(const FHqHole& Hole, const TArray<TObjectPtr<UActorCo
 				const FVector Size = Extent*T.GetScale3D().GetAbs();
 				const float R = FMath::Clamp(float(FMath::Min(Size.X,Size.Y)*0.012),0.66f,10.f);
 				Deposit(T,R,Size.Z>250. ? 0.62f : 0.38f);
+				// Diffuse sky lost to each crown, approximated by a porous
+				// horizontal disc. Two cosine terms: emitter and receiver.
+				if (!bSkyDisc || Size.Z<240.) continue;
+				const FVector Crown = T.TransformPosition(Mesh->GetBounds().Origin);
+				const float H = FMath::Max(2.f,float((Crown.Z-T.GetLocation().Z)*.01 + Size.Z*.002));
+				const float X = Crown.Y*.01-Hole.MinX;
+				const float Z = -Crown.X*.01-Hole.MinZ;
+				const float Reach = FMath::Min(34.f,H*2.f+R);
+				const float Area = R*R*.65f;
+				const int32 LastRow=FMath::Min(N-1,FMath::FloorToInt((Z+Reach)/Dz));
+				const int32 LastCol=FMath::Min(N-1,FMath::FloorToInt((X+Reach)/Dx));
+				for(int32 Row=FMath::Max(0,FMath::FloorToInt((Z-Reach)/Dz));Row<=LastRow;++Row)
+				for(int32 Col=FMath::Max(0,FMath::FloorToInt((X-Reach)/Dx));Col<=LastCol;++Col)
+				{
+					const float D2=FMath::Square((Row+.5f)*Dz-Z)+FMath::Square((Col+.5f)*Dx-X);
+					if (D2>=Reach*Reach) continue;
+					const int32 Idx=4*(Row*N+Col);
+					const float Fair=(int32(Hole.SurfaceA[Idx])-128)*.1f;
+					if (Fair<1.f) continue;
+					const float VF = Area*H*H/FMath::Square(H*H+D2+Area);
+					const float W=VF*FMath::SmoothStep(1.f,4.f,Fair)*(1.f-FMath::SmoothStep(.55f,1.f,D2/(Reach*Reach)));
+					uint8& Occlusion=Visual[Idx];
+					Occlusion+=uint8(FMath::RoundToInt((255-Occlusion)*W));
+				}
 			}
 		}
 		else if (const auto* Patch = Cast<UInstancedStaticMeshComponent>(Part.Get()))
@@ -2120,7 +2144,8 @@ void AHqWorld::BuildGround()
 			}
 		}
 	}
-	else if (UMaterialInterface* M = Asset<UMaterialInterface>(Hole.bSummerStudy ? TEXT("/Game/SW/M_SummerLinks.M_SummerLinks") : Hole.IsReferenceStand()
+	else if (UMaterialInterface* M = Asset<UMaterialInterface>(Hole.bSummerStudy && Hole.IsReferenceStand() && FParse::Param(FCommandLine::Get(),TEXT("HqBank"))
+        ? TEXT("/Game/SW/M_RidgeBank.M_RidgeBank") : Hole.bSummerStudy ? TEXT("/Game/SW/M_SummerLinks.M_SummerLinks") : Hole.IsReferenceStand()
 		? TEXT("/Game/SW/M_Parkland.M_Parkland") : TEXT("/Game/SW/M_Ground.M_Ground")))
 	{
 		Turf = UMaterialInstanceDynamic::Create(M, this);
@@ -9924,6 +9949,95 @@ void AHqWorld::BuildCourseProps()
 	if (HqCourseArch::IsEnabledFor(Hole))
 	{
 		HqCourseArch::Build(this, Hole, HoleParts, &PathAudit);
+		if (Hole.IsReferenceStand() && Hole.bSummerStudy && FParse::Param(FCommandLine::Get(),TEXT("HqBankBeds")) && PathAudit.Centreline.Num()>1)
+		{
+				const auto& Route = PathAudit.Centreline;
+				auto RoadDistance = [&Route](const FVector2f& P)
+				{
+					float Best = MAX_flt;
+					for (int32 K=1; K<Route.Num(); ++K)
+					{
+						const FVector2f Delta = Route[K]-Route[K-1];
+						const float T = FMath::Clamp(FVector2f::DotProduct(P-Route[K-1],Delta)/FMath::Max(0.001f,Delta.SizeSquared()),0.f,1.f);
+						Best = FMath::Min(Best,(P-Route[K-1]-T*Delta).SizeSquared());
+					}
+					return FMath::Sqrt(Best);
+				};
+
+
+				// Cluster existing bracken scans in the cool pockets below the granite.
+				bool FernPlaced=false, ShrubPlaced=false;
+				for (const auto& Part : HoleParts)
+				{
+					auto* Field = Cast<UInstancedSkinnedMeshComponent>(Part.Get());
+					if (!Field) continue;
+					const auto* Fern = Cast<USkeletalMesh>(Field->GetSkinnedAsset());
+					if (!Fern) continue;
+					const bool Woody = Fern->GetName().Contains(TEXT("Arroyo_Willow"));
+					if (!Woody && !Fern->GetName().Contains(TEXT("Bracken_Fern"))) continue;
+					bool& Placed = Woody ? ShrubPlaced : FernPlaced;
+					if (Placed) continue;
+					Placed = true;
+					const FBox Bounds=Fern->GetImportedBounds().GetBox();
+					const float Height=FMath::Max(10.f,float(Bounds.GetSize().Z));
+					float MinClear = MAX_flt;
+					FRandomStream Herb(Woody ? 8271 : 91881);
+					TArray<FTransform> Ferns;
+					// Follow long contours, interrupted by sheltered gaps. A
+					// declining height profile leaves grass at the lower edge.
+					struct FRun { FVector2f A,B; float Width, Height; };
+					const FRun Runs[] = {
+						{{-108,-437},{-78,-496},9,5.2f},{{-101,-475},{-88,-518},8,4.7f},
+						{{-39,-603},{-8,-637},11,5.8f},{{10,-632},{48,-600},12,6.1f},
+						{{42,-601},{51,-578},7,3.8f},{{-39,-183},{-12,-229},10,4.8f},
+						{{106,-148},{101,-218},9,5.3f},{{44,-398},{36,-449},10,5.7f}
+					};
+					for (const FRun& Run : Runs)
+					for (int32 J=0; J<(Woody ? 195 : 370); ++J)
+					{
+						const float T=Herb.FRand();
+						const float Side=Herb.FRandRange(-1.f,1.f);
+						const FVector2f Dir=(Run.B-Run.A).GetSafeNormal();
+						const float ArcDistance=T*(Run.B-Run.A).Size();
+						const FVector2f P=Run.A+Dir*ArcDistance+FVector2f(-Dir.Y,Dir.X)*(Run.Width*Side+3.f*FMath::Sin(.31f*ArcDistance));
+						const float Wave=FMath::PerlinNoise2D(FVector2D(P.X*.085,P.Y*.085));
+						const float Mass=FMath::Clamp(1.f-1.32f*Side*Side+Wave-.32f*FMath::Cos(ArcDistance*.35f),0.f,1.f);
+						if (Mass < (Woody ? .25f : .07f) || (!Woody && Mass>.8f)) continue;
+						FHqHole::FSurfaceSample Soil;
+						if (!Hole.SampleSurface(P.X,P.Y,Soil) || Soil.Fairway<8.f || Soil.Green<1.6f ||
+							Soil.Bunker<1.4f || Soil.Tee<6.f || Soil.Water<1.14f ||
+							Hole.IsInsideLandmarkExclusion(P.X,P.Y,2.f) || !Hole.IsClearOfPlayable(P.X,P.Y,8.f)) continue;
+						const float Y=HqCourseArch::DrawnGroundHeight(Hole,P.X,P.Y);
+						const float FernScale=(Woody ? 100.f*Run.Height : 87.f)*Herb.FRandRange(.52f,1.13f)*FMath::Clamp(.32f+.68f*Mass,.42f,1.f)/Height;
+						const float Clear=RoadDistance(P)-float(Bounds.GetExtent().Size2D())*.01f*FernScale;
+						if (Clear<2.1f || FVector2f::Distance(P,FVector2f(-85.7f,-428.5f))<10.f) continue;
+						if (Woody && Ferns.ContainsByPredicate([&](const FTransform& Other){
+							return FVector::Dist2D(Other.GetLocation(),Hq::ToUnreal(P.X,Y,P.Y)) < 244.;
+						})) continue;
+						MinClear=FMath::Min(MinClear,Clear);
+						Ferns.Emplace(FRotator(0,Herb.FRandRange(0.f,360.f),0),Hq::ToUnreal(P.X,Y-.04f-Bounds.Min.Z*.01f*FernScale,P.Y),FVector(FernScale));
+					}
+					TArray<int32> Indices;
+					Indices.Init(0,Ferns.Num());
+					Field->AddInstances(Ferns,Indices,false);
+					UE_LOG(LogHq,Display,TEXT("[HQ_STAND] bank beds=%d clear=%.2f species=%s"),Ferns.Num(),MinClear,*Fern->GetName());
+				}
+				if (GroundTurf)
+				{
+					TArray<uint8> Visual = Hole.SurfaceB;
+					const int32 N = Hole.SurfaceRes;
+					for (int32 J=0; J<N; ++J)
+					for (int32 I=0; I<N; ++I)
+					{
+						const float X = Hole.MinX + (I + .5f) * Hole.Width / N;
+						const float Z = Hole.MinZ + (J + .5f) * Hole.Depth / N;
+						Visual[(J*N+I)*4+3]=uint8(FMath::RoundToInt(255.f*DryFraction(X,Z)));
+					}
+					BakeStandCover(Hole,HoleParts,Visual,true);
+					SurfaceB = SurfaceTexture(Visual,N);
+					GroundTurf->SetTextureParameterValue(TEXT("SurfaceB"),SurfaceB);
+				}
+		}
 	}
 
 	// Ground-truth C++ visual geometry audit over every actually spawned component/instance on this hole.
@@ -10291,6 +10405,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		// 49 cm patches still overlap, even at their farthest corners.
 		constexpr float Pitch = 0.6662334f;
 		constexpr float RowPitch = 0.62f*0.62f/Pitch;
+		const bool bBank = Hole.bSummerStudy && Hole.IsReferenceStand() && FParse::Param(FCommandLine::Get(),TEXT("HqBank"));
 		const int32 CentreX = FMath::FloorToInt(Cx/Pitch);
 		const int32 CentreZ = FMath::FloorToInt(Cz/RowPitch);
 		for (int32 Row = CentreZ - 60; Row <= CentreZ + 60; ++Row)
@@ -10315,7 +10430,18 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			const float Length = (0.42f+0.58f*Height)*(0.85f+0.20f*Density)*Patch.FRandRange(0.86f,1.18f);
 			const float Heading = Noise(X*0.18f,Z*0.18f)*1.95f + Patch.FRandRange(-0.42f,0.42f);
 			const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector,Up)*FQuat(FVector::UpVector,Heading);
-			const FTransform Transform(Rot,Hq::ToUnreal(X,Y-0.012f,Z),FVector(Spread,Spread,Length));
+			float Rise = Length;
+			if (bBank)
+			{
+				const float Radial = FMath::Sqrt(FMath::Square(X-Cx)+FMath::Square(Z-Cz));
+				const float Wave = FMath::Sin(0.47f*X+0.29f*Z) * FMath::Sin(0.83f*Z-0.21f*X);
+				const float Thin = FMath::SmoothStep(11.f,34.f,Radial);
+				const float Strip = 1.f-FMath::SmoothStep(0.7f,2.4f,FMath::Abs(Fair-4.8f-1.6f*Wave));
+				Rise *= 1.f-Thin*(1.f-0.55f*Strip*FMath::SmoothStep(-0.45f,0.2f,Wave));
+				Rise *= 1.f-FMath::SmoothStep(30.f,34.f,Radial);
+				if (Rise < 0.045f) continue;
+			}
+			const FTransform Transform(Rot,Hq::ToUnreal(X,Y-0.012f,Z),FVector(Spread,Spread,Rise));
 			const FVector3f Tint = MeadowColour(DryFraction(X,Z),Fair);
 			const int32 Variant = Patch.RandRange(0,3);
 			auto& Plants = Variant==0 ? Where : Variant==1 ? WhereB : Variant==2 ? WhereC : WhereFar;

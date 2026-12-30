@@ -749,6 +749,8 @@ namespace HqCourseArchDetail
 		Ctx.PathAudit.LengthM = TotalPathLen;
 		Ctx.PathAudit.MaxDegPer10m = MaxDeg10m;
 		Ctx.PathAudit.Points = Num;
+		if (Hole.IsReferenceStand() && Hole.bSummerStudy)
+			for (const auto& Pt : Path) Ctx.PathAudit.Centreline.Add(Pt.P);
 
 		TArray<bool> RawWet;
 		RawWet.SetNum(Num);

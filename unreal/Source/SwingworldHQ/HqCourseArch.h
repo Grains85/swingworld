@@ -37,6 +37,7 @@ namespace HqCourseArch
 		float LengthM = 0.f;
 		float MaxDegPer10m = 0.f;
 		int32 Points = 0;
+		TArray<FVector2f> Centreline;
 		FString OmitReason;
 	};
 

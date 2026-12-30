@@ -516,6 +516,43 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 					Xfs.Emplace(FRotator(0.f,Stand.FRandRange(0.f,360.f),0.f),Hq::ToUnreal(X,Y-0.31f,Z),FVector(S));
 				}
 			}
+			if (Hole.IsReferenceStand() && Hole.bSummerStudy && TIdx < 3 &&
+				FParse::Param(FCommandLine::Get(),TEXT("HqBankBeds")))
+			{
+				struct FStand { FVector2D Edge, Back; };
+				const FStand Lines[] = {
+					{{104,-152},{.91,.4}}, {{109,-177},{1,0}}, {{108,-210},{.96,-.28}},
+					{{-98,-456},{-.92,.38}}, {{-94,-480},{-.98,-.19}}, {{-80,-513},{-.92,-.38}},
+					{{-40,-613},{-.83,-.55}}, {{-11,-625},{-.12,-.99}}, {{32,-613},{.65,-.76}},
+					{{46,-593},{1,0}}, {{46,-418},{1,0}}
+				};
+				FRandomStream Grove(8314);
+				int32 Added=0;
+				for (const auto& StandSite : Lines)
+				{
+					const FVector2D Lateral(-StandSite.Back.Y,StandSite.Back.X);
+					for (int32 Tier=0;Tier<3;Tier++)
+					for (int32 K=0; K<3; K++)
+					{
+						const int32 Species = Grove.RandRange(0,2);
+						const float H = (Tier==0 ? 6.f : Tier==1 ? 12.f : 18.f)+Grove.FRandRange(0.f,Tier==2 ? 4.f : 3.f);
+						const auto At = StandSite.Edge + Lateral*((K-1)*7.3+Grove.FRandRange(-2.2f,2.2f)+Tier*1.3)
+							+ StandSite.Back*(Tier*7.5+Grove.FRandRange(-1.7f,1.7f));
+						const float Yaw=Grove.FRandRange(0.f,360.f);
+						if (Species!=TIdx) continue;
+						const float Scale=100.f*H/MeshH;
+						const float Rad=SK->GetBounds().BoxExtent.Size2D()*Scale*.01;
+						if (!Hole.IsClearOfPlayable(At.X,At.Y,Rad+6.f) || Hole.IsInsideLandmarkExclusion(At.X,At.Y,Rad)) continue;
+						FHqHole::FSurfaceSample Soil;
+						if (!Hole.SampleSurface(At.X,At.Y,Soil) || Soil.Water<1.18f || Soil.Bunker<1.4f) continue;
+						const float Y=HqCourseArch::DrawnGroundHeight(Hole,At.X,At.Y);
+						if (Y<Hole.WaterLevel+.6f) continue;
+						Xfs.Emplace(FRotator(0,Yaw,0),Hq::ToUnreal(At.X,Y-.32f,At.Y),FVector(Scale));
+						++Added;
+					}
+				}
+				UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] tier species=%d added=%d"),TIdx,Added);
+			}
 			if (Hole.IsReferenceStand())
 				UE_LOG(LogTemp, Display, TEXT("[HQ_STAND] flank=%s count=%d"), *SK->GetName(), Xfs.Num());
 			if (Xfs.Num() > 0) { TArray<int32> Idx; Idx.Init(0, Xfs.Num()); Comp->AddInstances(Xfs, Idx, false); }
@@ -541,7 +578,9 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			};
 			UStaticMesh* Seed = LoadSM(TEXT("/Game/SW/Meshes/SM_SedgeDrift.SM_SedgeDrift"));
 			UMaterialInterface* Meadow = LoadMat(TEXT("M_SedgeDrift"));
-			USkeletalMesh* Bush = LoadSK(TEXT("/Game/Megaplant_Library/Shrub_European_Spindle/Shrub_European_Spindle_01/Shrub_European_Spindle_01_A.Shrub_European_Spindle_01_A"));
+			USkeletalMesh* Bush = FParse::Param(FCommandLine::Get(),TEXT("HqBankBeds"))
+				? LoadSK(TEXT("/Game/Megaplant_Library/Shrub_Arroyo_Willow/Shrub_Arroyo_Willow_01/Shrub_Arroyo_Willow_01_A.Shrub_Arroyo_Willow_01_A"))
+				: LoadSK(TEXT("/Game/Megaplant_Library/Shrub_European_Spindle/Shrub_European_Spindle_01/Shrub_European_Spindle_01_A.Shrub_European_Spindle_01_A"));
 			FRandomStream Garden(29204);
 			TArray<FTransform> GrassDrifts, Thicket;
 			TArray<float> Pigment;
@@ -715,6 +754,46 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 						++Planted;
 					}
 					UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] ledge x=%.1f z=%.1f shrubs=%d"),Site.X,Site.Z,Planted);
+				}
+				if (FParse::Param(FCommandLine::Get(),TEXT("HqBankBeds")))
+				{
+					// Crescent-shaped thickets, taller on the uphill side.
+					const FBed Skirts[] = {
+						{101,-179,7,12,.44f,2.1f},{103,-192,4,5,.65f,1.9f},
+						{97,-216,6,9,.5f,1.55f},{100,-166,5,8,.35f,1.3f},
+						{34,-421,8,15,.55f,2.35f},{41,-413,5,7,.35f,1.24f},
+						{32,-407,6,9,.4f,1.75f},{29,-432,4,5,.64f,1.61f}
+					};
+					FRandomStream Rim(451);
+					for (const FBed& Site : Skirts)
+					{
+						int32 Accepted=0;
+						for (int32 J=0; J<90 && Accepted<Site.Count; ++J)
+						{
+							const float Along=Rim.FRandRange(-1,1);
+							const float Side=Rim.FRandRange(-1,1);
+							const float Vigour=FMath::Clamp(1.f-Along*Along-.64f*Side*Side,0.f,1.f);
+							if (Rim.FRand()>Vigour+.19f) continue;
+							const FVector2D At(Site.X+Site.Radius*(.41*Side+.38*Along*Along),Site.Z+Site.Radius*Along);
+							const float H=FMath::Lerp(Site.Low,Site.High,Vigour*Rim.FRandRange(.53f,1.f));
+							const float Scale=100.f*H/FullHeight;
+							const double Radius=(Bounds.BoxExtent.Size2D()+Bounds.Origin.Size2D())*Scale*.01;
+							const double Gap=Lane(At)-Radius;
+							if (Gap<8.5 || Hole.IsInsideLandmarkExclusion(At.X,At.Y,Radius)) continue;
+							FHqHole::FSurfaceSample Soil;
+							if (!Hole.SampleSurface(At.X,At.Y,Soil) || Soil.Fairway<Radius+3.f || Soil.Tee<5.f+Radius ||
+								Soil.Green<1.4f || Soil.Bunker<1.3f || Soil.Water<1.1f) continue;
+							if (Roots.ContainsByPredicate([&](const FVector2D& P){return FVector2D::Distance(P,At)<1.32;})) continue;
+							const float Y=HqCourseArch::DrawnGroundHeight(Hole,At.X,At.Y);
+							if (Y<Hole.WaterLevel+.4f) continue;
+							Thicket.Emplace(FRotator(0,Rim.FRandRange(0.f,360.f),0),
+								Hq::ToUnreal(At.X,Y-.06f-Box.Min.Z*Scale*.01,At.Y),FVector(Scale));
+							Roots.Add(At);
+							MinLane=FMath::Min(MinLane,Gap);
+							++Accepted;
+						}
+						UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] skirt x=%.1f z=%.1f added=%d"),Site.X,Site.Z,Accepted);
+					}
 				}
 				UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] shrub footprints=%d minLane=%.2f"),Roots.Num(),MinLane);
 			}

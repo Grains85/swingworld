@@ -237,6 +237,8 @@ try {
 
 const child = spawn(ueBin, [
   uproj, "-game", "-DisablePython",
+  ...(process.argv.includes("--bank-beds") ? ["-HqBankBeds"] : []),
+  ...(process.argv.includes("--bank") ? ["-HqBank"] : []),
   ...(process.argv.includes("--needle-key") ? ["-HqNeedleKey"] : []),
   ...(process.argv.includes("--needle-grey") ? ["-HqNeedleGrey"] : []),
   ...(process.argv.includes("--trace-leaves") ? ["-HqTraceLeaves"] : []), ...(process.argv.includes("--crown-light") ? ["-HqCrownLight"] : []), ...(process.argv.includes("--terrain-chunks") ? ["-HqTerrainChunks"] : []), ...(process.argv.includes("--mirror-pond") ? ["-HqMirrorPond"] : []), ...(process.argv.includes("--trace-stems") ? ["-HqTraceStems"] : []), ...(sampleMs ? ["-ForceRes", "-HqFrameTimings"] : []), "-ResX=" + resW, "-ResY=" + resH, "-WINDOWED", "-WinX=40", "-WinY=40",
