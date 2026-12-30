@@ -43,6 +43,22 @@ jobs:
             echo "::endgroup::"
           done
 
+  input-regressions:
+    name: Aim and click regressions
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --experimental-strip-types server/smartAimTest.mjs
+      - run: node --experimental-strip-types server/clickCapTest.mjs
+      - run: node --experimental-strip-types server/drivingRangeClickTest.mjs
+      - run: node --experimental-strip-types server/allGamesClickTest.mjs
+
   asset-guard:
     name: Open-Source Asset Guard
     runs-on: ubuntu-latest
