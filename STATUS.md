@@ -256,3 +256,8 @@ checks. Next test denser curved blades only in the local lie.
 Close model reduced paired rough by 0.4. Tiered geometry recovered
 some performance but failed stable 60. Restore control grass for a
 separate test of sand deposition on the existing bank geometry.
+
+2026-12-30 · Autumn Ridge 1 · Deposit and Pocket studies rejected.
+Reference green 7.70 vs candidate 7.65. 252 HQ holes and synthetic
+contact tests passed. No stable 60. See REFERENCE_HOLE.md for the
+separate Metal timing anomaly and repeat. Next check horizon light.

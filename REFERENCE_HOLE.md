@@ -1822,3 +1822,29 @@ angular blades and reduced measured ball coverage. The controls
 scored differently across pairs, so compare within pairs only.
 Return to the reference sod. Local evidence under reviews/rootfork.
 Do not spend another iteration on blade count alone.
+
+### Sand depth and frame timing · 30 December
+
+1. Deposit 01. At the locked green camera the median longest dark
+   run over 920 columns fell from 24 to 14 px. Independent critique
+   found lighter sand and a softer edge but less depth at left and
+   rear. No numerical ratings returned, no approval. In focused play
+   75 of 5,891 frames missed 60, mean 71.16, slow 1% 57.65. With
+   directional shadow bias 1.5 the misses increased to 113 of 6,001
+   and slow 1% fell to 53.44. Rejected.
+2. Pocket 02. Vary toe, face and crest. A sweep of 724,511 samples
+   found a maximum change of 32.964 mm. Green fell 7.70 to 7.65,
+   overall 7.75 to 7.7375. Same 1,532 roots and 415 connected ball
+   pixels. 252 HQ holes passed, worst synthetic contact error 0.589 mm.
+   The contact offsets in sand and at the toe repeated at +0.29 and
+   −3.40 cm. Reject and restore original geometry. The reference
+   packet already falls by a median 0.87 m across 2 m at the rear
+   of the greenside bunker before visual sculpting. Test lighting.
+
+Run `python3 -B scripts/hq/timing_audit.py RUN/motion.json` or
+supply the fixed-view .png.json files. This is a separate sanity
+check, never an acceptance decision. The bunker camera reported
+117.96 and 113.23 seconds of GPU time in separate five-second
+captures. Do not equate that counter with time spent rendering.
+The two focused gameplay runs had 81.98 and 83.07 GPU seconds over
+82.78 and 83.89 wall seconds. Keep all wall misses in both reports.
