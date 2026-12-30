@@ -20,6 +20,38 @@ def scores(text):
     return tuple(map(Decimal, match.groups()))
 
 
+VIEWS = ("Tee", "Flyover", "Ball in rough", "Green")
+
+
+def view_deltas(report):
+    """Read paired camera scores only, failing closed on unknown layouts."""
+    rows = {}
+    for line in report.splitlines():
+        if not line.startswith("|"):
+            continue
+        name, *values = [c.strip().strip("*") for c in line.strip("|").split("|")]
+        rows.setdefault(name, values)
+    if all(k in rows for k in VIEWS):
+        pairs = [rows[k][:2] for k in VIEWS]
+    elif rows.get("Category") == ["Tee", "Flyover", "Rough", "Green"]:
+        if "View score" in rows:
+            pairs = [cell.split("→") for cell in rows["View score"]]
+        else:
+            pairs = list(zip(rows.get("Previous, frames 7–10", []),
+                             rows.get("Candidate, frames 11–14", []), strict=True))
+    else:
+        raise ValueError("Unknown camera labels")
+    if len(pairs) != 4 or any(len(pair) != 2 for pair in pairs):
+        raise ValueError("Incomplete camera comparison")
+    result = []
+    for old, new in pairs:
+        a, b = Decimal(old), Decimal(new)
+        if not (0 <= a <= 10 and 0 <= b <= 10):
+            raise ValueError("Invalid camera score")
+        result.append(b-a)
+    return result
+
+
 def group(meta):
     paths = meta["images"]
     if len(paths) != 15:
@@ -49,6 +81,7 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("anchor")
     parser.add_argument("--through", help="Last review name, inclusive")
+    parser.add_argument("--views", action="store_true", help="Append per-view changes")
     args = parser.parse_args()
     stop = "9999" if not args.through else json.loads(
         (args.directory / (args.through+"review.json")).read_text())["time"]
@@ -61,7 +94,11 @@ def main():
           f"gains={sum(d>0 for d in changes)} ties={changes.count(0)} "
           f"losses={sum(d<0 for d in changes)} best={max(changes)}", file=sys.stderr)
     writer = csv.writer(sys.stdout)
-    writer.writerow(["time", "trial", "control", "candidate", "delta"])
+    header = ["time", "trial", "control", "candidate", "delta"]
+    if args.views:
+        header.extend(VIEWS)
+        rows = [(*r, *view_deltas((args.directory / (r[1]+"review.txt")).read_text())) for r in rows]
+    writer.writerow(header)
     writer.writerows(rows)
 
 
