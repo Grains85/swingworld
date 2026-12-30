@@ -834,3 +834,31 @@ Trial 6 live, focused through holed putt, 70.02 FPS, slow 1% 56.36,
 mesh waits. Claude identified a separate material issue: summer sets
 both Autumn and CanopyOn to zero, disabling the normal variation and
 pocket occlusion on distant rough. Test that independently of planting.
+
+### Cloud self-shadow and summer rough relief
+
+Opt-in summer study, yellow tee, 1920×1080 at 65% linear TSR. Separate
+pairs against ray6. No setting or material promoted. Local evidence
+under reviews/cloud/6eda31c-cloud1 and reviews/relief/6eda31c-reliefN.
+
+- Cloud 1 capped r.VolumetricCloud.Shadow.ViewRaySampleMaxCount at 4.
+  The log confirmed the override. 6.60 vs 6.60 with no reliable visual
+  difference. Tee 59.13 FPS, green 58.61 FPS. Keep the existing profile.
+- Relief 1 enabled the dormant rough normal and pocket occlusion paths
+  in M_SummerLinks. Eight-pixel horizontal luminance difference in the
+  left flyover bank crop increased from 5.06 to 6.44 on an 8-bit scale.
+  Astra identified artificial mottling. 6.25 vs 6.40. Tee 6.5, fly 6.0,
+  rough 6.2, green 6.3. Rejected.
+- Relief 2 added an anisotropic two-pass distance approximation to both
+  short grass and crown footprints. Render-only alpha peaks between the
+  two. The metre grid is non-square even though the map is 1024².
+  A standalone test verified 28,561 distances against the analytical
+  eight-neighbour grid metric. Full packet test preserved all RGB bytes
+  and zeroed the meadow envelope on every fairway sample. The live
+  camera set matched 1532 trunk positions. Tee and green 57.70 FPS,
+  rough slow 1% 28.77 FPS. No stable 60.
+  Paired Astra 6.10 vs 6.20. Tee 6.6, fly 6.1, rough 5.8, green 5.9.
+  Rejected. Sunlit detail improved, but the vegetation still lacked
+  structure. The HQ suite passed 252 hole packets, browser handoff
+  and bridge. Sward bake passed. Contact stress test passed 108360
+  planes, worst error 0.589 mm.
