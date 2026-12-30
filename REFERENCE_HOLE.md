@@ -913,3 +913,26 @@ isolated from ordinary play.
    first approach triggered three bending tiles. No mesh waits,
    16.578 ms maximum in that landing window. Expand landing_report
    to detect both new mesh families. Archive meadow/e7c8ecc-fixed1.
+2. Fixed meadow 2 removed the solid bases and used overlapping
+   radial clusters. 70619 patches, 50376 reduced. The dark wedge
+   diagnostic fell to zero and the ball retained 418 near-white
+   pixels against 425. The newly exposed gaps cost 1.2 in the
+   rough (5.6 vs 6.8), overall 6.0 vs 6.4. Fixed tee 58.10 FPS.
+   Focused playthrough 70.19 FPS, slow 1% 54.51, 117/5913 late.
+   Worst frame 67.801 ms, landing window max 16.257 ms. Rejected.
+   Archive meadow/e7c8ecc-fixed2.
+3. Fixed meadow 3 staggered the lattice, reduced density under
+   crowns and blended pigment at distance. 63037 patches, 7830
+   reduced. Review 5.85 vs 6.02, rough 5.4 vs 6.1. Bare ground
+   remained visible under thin stems. 421 near-white ball pixels.
+   All 1532 trunk matches and zero corridor violations. Fixed tee
+   57.39, fly 59.80, rough 67.88, green 57.72 FPS. Rejected.
+   A geometric diagnostic clips the generated triangles against a
+   plane before measuring one-sided area. At XY scale 0.71, Z 0.64,
+   full lattice pitch 1.32 m, nominal area above ground is 0.382
+   square metres per square metre. A 5 cm rise reduces it to 0.120.
+   This is a geometric sensitivity estimate, not pixel coverage.
+   Requested Claude diagnosis and per-view Astra gap analysis.
+   Focused playthrough 70.18 FPS, slow 1% 54.54, 149/5914 late.
+   Worst frame 67.504 ms on tee. Six bending patches, no mesh
+   waits, landing window max 16.609 ms. Archive meadow/e7c8ecc-fixed3.

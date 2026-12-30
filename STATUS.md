@@ -5,7 +5,10 @@
 ## Autumn Ridge 1 · summer realism study
 
 Summer rough relief blocked after six trials. Experimental fixed
-meadow trial 1 failed on visible seams. No visual acceptance.
+meadow trials 1–3 failed on seams followed by exposed ground.
+Trial 3 scored 5.85 vs 6.02, with 149/5914 frames over budget.
+Testing an independent terrain-rooted lower layer on the same hole.
+No visual acceptance.
 See REFERENCE_HOLE.md for the evidence.
 
 Summer bank planting blocked after six trials. Trial 6 improved flyover
