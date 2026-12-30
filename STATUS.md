@@ -4,6 +4,10 @@
 
 ## Autumn Ridge 1 · summer realism study
 
+Summer bank planting blocked after six trials. Trial 6 improved flyover
+from 6.25 to 6.50 but obscured the rough ball (3.00). Keep the original
+bank. See REFERENCE_HOLE.md for the paired reviews and diagnostic.
+
 Unmerged. Three focused live runs of 409db53 with five-second collection
 intervals recorded 873 late frames out of 17493. Maximum collection
 6.974 ms. No stable 60 FPS. Shape-based tree selection improved tee

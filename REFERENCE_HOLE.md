@@ -799,3 +799,38 @@ timings before taking 30 frames on either side of the first nonzero lie.
 The standard preloaded run recorded 70.44 FPS, slow 1% 56.89,
 worst 26.453 ms. GPU time reached 16 ms on 165 of the 173 late frames.
 One run per configuration. No claim of stable frame pacing.
+
+### Summer bank planting, trials 3–6
+
+All trials use the yellow tee game packet, 1080p output and the same
+65% TSR profile. Paired reviews compare against ray6. Scores vary
+between reviews. Local archive in reviews/edge/163da27-edgeN.
+
+| Trial | Method | Control → trial | Tee / fly / rough / green |
+| --- | --- | --- | --- |
+| 3 | Path and moisture driven sedge, continuous substrate | 6.2 → 5.7 | Rough 4.0 |
+| 4 | Narrow blade geometry, 2975 fixed clumps | 6.3 → 6.4 | 6.4 / 6.5 / 6.3 / 6.5 |
+| 5b | Two prebuilt spindle variants, 115 shrubs | 6.0 → 5.5 | 6.2 / 6.2 / 3.5 / 6.1 |
+| 6 | Trace the opposite fairway edge at each path section, 200 shrubs | 6.33 → 5.56 | 6.42 / 6.50 / 3.00 / 6.33 |
+
+Blocked after six attempts. Retain the control. Trial 4 was the best
+paired alternative. Narrow blades removed the dark wedges, but left
+the distant bank nearly bare. Its repeat averaged 57.74 FPS on tee.
+The path bends too far away to seed the opposite bank by fixed offsets.
+Tracing fairway crossings gave 110 left and 90 right. All 1532 trunk
+positions matched, with minimum shrub clearances of 2.111 m from path
+centre and 8.99 m from tee sightlines. These constraints miss the
+moving lie camera. A shrub intercepted the rough view even with its
+bounds clear of the ball. Any future tall understorey needs visibility
+checks along the camera-to-ball segment for arbitrary lies.
+
+Run `python3 scripts/hq/rough_report.py <capture-directory> ...`.
+Longest dark horizontal run in the lower left went from 25 px to
+132, 25, 67 and 89 px. Near-white centre pixels went from 425 to
+426, 425, 394 and 0. Neither metric alone certifies playability.
+
+Trial 6 live, focused through holed putt, 70.02 FPS, slow 1% 56.36,
+222/5892 late, 212 with GPU time at least 16 ms. First landing had no
+mesh waits. Claude identified a separate material issue: summer sets
+both Autumn and CanopyOn to zero, disabling the normal variation and
+pocket occlusion on distant rough. Test that independently of planting.
