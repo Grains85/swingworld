@@ -1733,3 +1733,33 @@ Largest absolute difference 2.22 percentage points. Do not pursue
 higher shadow resolution alone. This measures geometry coverage in
 a plane, not terrain irradiance, leaf translucency, actual VSM LOD
 or the proxy shadows. Evidence in reviews/solardepth/13f2a82-s1.
+
+## First approach frame-time investigation · 2026-12-30
+
+Run `node scripts/hq/approach_window.mjs path/to/motion.json` on
+focused, continuous summer yellow-tee runs. The first approach starts
+about 274 m from the pin and aims 145 m ahead. The normal chase
+camera ramps from 0.9 to 1.95 seconds, subject to distance. This
+diagnostic bins by elapsed wall time starting at the approach signal.
+Keep all transitions and the original full-run requirements.
+
+| Study | First approach late | Late from 2 to <5 s | Full run late |
+|---|---:|---:|---:|
+| CrownLight1 | 15 | 15/189 | 68 |
+| Bank5 | 7 | 7/188 | 46 |
+| Place4 | 22 | 21/186 | 86 |
+| Place5 | 38 | 37/186 | 100 |
+| SkyField1 | 36 | 36/185 | 106 |
+
+Of 30,201 frames, 406 exceeded 1000/60 ms. The interval accounted
+for 116 of 118 first-approach misses and 116 of 406 overall. These
+are varied studies, not five repeats of an identical build.
+
+In a separate SkyTrace run the 708 render durations match the
+Insights frame sequence from 91.925 s with correlation 0.99992
+and maximum absolute difference 0.069 ms. Mean WaitForVisibilityTasks
+rose from 10.745 ms in the first two seconds to 13.404 ms in the
+next three. Median GPU time rose from 12.91 to 16.07 ms. Timers
+overlap. A wait alone cannot identify the limiting worker or GPU
+dependency. Compare worker tasks and GPU timing in the same interval
+before changing culling. No performance pass or art approval.
