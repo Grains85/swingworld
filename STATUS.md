@@ -226,3 +226,9 @@ The render report now counts late frames near grass rebuilds.
 Continuous meadow study blocked after six. Best paired gain 0.025
 overall. A nine-position diagnostic traverse still missed 17 of 745
 frame deadlines. Preserve the control and the diagnostic cameras.
+
+Landscape study blocked after six. The strongest comparison used
+contour willows and 95 additional trees in three height bands. The
+reviewer reported 7.0 against 6.8, with hedge repetition and 59.37
+FPS at the green. Keep the study for comparisons only. Checking
+indirect lighting in the actual renderer next.

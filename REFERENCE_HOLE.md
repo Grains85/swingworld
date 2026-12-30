@@ -1612,3 +1612,29 @@ it improves visual quality.
    original and the diagnostic cameras. The best small paired gain
    was trial 6. No change to serving code or physics.
    Archive meadowmesh/960a779-lea1 through lea6.
+
+## Whole-hole planting and depth — 2026-12-30
+
+Six studies against the same bank5 frames. Each line is a separate
+independent judgement. Compare within rows because the control score
+moves more than most changes. Totals below are as reported.
+
+| Study | Control | Trial | Finding |
+|---|---:|---:|---|
+| 19 groups | 6.2 | 6.2 | Diagnostic only, duplicated fern batches |
+| Deduplicate and bake after planting | 6.6 | 6.6 | Green +0.1 |
+| Add porous crown discs to ground cover | 6.2 | 6.2 | Flyover -0.2 |
+| Contour willows and bracken | 6.50 | 6.62 | Flyover and green +0.2 |
+| Three tiers on eleven flanks | 6.8 | 7.0 | Green +0.3, repeated masses |
+| Use scanned shadows on flank trees | 6.45 | 6.50 | Green 57.51 FPS |
+
+Blocked. No acceptance. Preserve #5 for lighting trials. The cold
+willow build exceeded the 60 s load timeout, so the mesh was built
+in an isolated Unreal commandlet before retesting. No change to the
+timeout. All 1532 obstacle roots matched in trials 4–6. HQ tests
+covered 252 holes, browser switch, bridge and 108360 contact planes.
+No stable motion pass or UI sign-off.
+
+Local evidence lives under reviews/landscape. Run
+`python3 scripts/hq/scene_delta.py CONTROL CANDIDATE` for coarse and
+fine coverage. Compare matched frames, since motion also registers.
