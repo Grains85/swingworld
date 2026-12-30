@@ -3400,7 +3400,31 @@ void AHqWorld::BuildPlants()
 				}
 				if (bClearClubhouse && !bLow && FMath::Square(T[1] - ClubX) + FMath::Square(T[3] - ClubZ) < 42.f * 42.f) continue;
 				const int32 Hash = FMath::Abs(FMath::RoundToInt(T[1] * 13.7f + T[3] * 29.3f)) + (K / Hole.PlantFloats);
-				const int32 V = Hash % Buckets;
+				int32 V = Hash % Buckets;
+				// A narrow scan stretched over a broad collision crown exposes
+				// the leaf cards edge-on. Prefer a closer native aspect ratio,
+				// retaining the original variant when both scans fit.
+				const int32 TreeIndex = K / Hole.PlantFloats;
+				if (!bLow && Hole.bSummerStudy && Hole.IsReferenceStand() && NumMeshes > 1 &&
+					Hole.CollisionRadii.IsValidIndex(TreeIndex) && Hole.CollisionRadii[TreeIndex] > 0.f && T[4] > 0.f)
+				{
+					const double Target = 2.0 * Hole.CollisionRadii[TreeIndex] / T[4];
+					auto Stretch = [&](int32 Id)
+					{
+						const FVector Span = SkBoxes[Id].GetSize();
+						const double Aspect = FMath::Max(1., FMath::Max(Span.X, Span.Y)) / FMath::Max(1., Span.Z);
+						return FMath::Max(Aspect / Target, Target / Aspect);
+					};
+					const double Original = Stretch(V);
+					if (Original > 1.24)
+					{
+						const int32 Start = V - V % NumMeshes;
+						for (int32 Id=Start; Id<Start+NumMeshes; ++Id)
+							if (Stretch(Id)*1.08 < Stretch(V)) V = Id;
+					}
+					if (FParse::Param(FCommandLine::Get(),TEXT("HqTraceStems")))
+						UE_LOG(LogHq,Display,TEXT("[HQ_FIT] tree=%d before=%.3f after=%.3f"),TreeIndex,Original,Stretch(V));
+				}
 				const FBox& SkBox = SkBoxes[V];
 				const double MeshH = FMath::Max(1.0, SkBox.Max.Z - SkBox.Min.Z);
 				const bool bHeroScaleCourse = (Hole.Course == TEXT("dino-safari") || Hole.Course == TEXT("pirate-island") || Hole.Course == TEXT("magic-golf"));
