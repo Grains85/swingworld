@@ -661,3 +661,31 @@ unproven. Do not equate this editor measurement with a cooked build.
 No more variations of sightline bending. The remaining exposed substrate
 and ribbon silhouettes need different ground and blade geometry. Preserve
 the actual lie, unassisted launch and camera controls. See sightline archive.
+
+### Crown shadows · blocked after six
+
+The last patch on f61ddcf removed long limb triangles and expanded
+each local leaf cluster. 410296 proxy triangles. Tee 58.20 FPS, rough
+64.66, slowest percent in rough 31.26. Astra 6.35 vs 6.30, with better
+contact in flight and on green but stronger repetition on the tee's right
+bank. Keep the prior ec75039 geometry as comparator. No approval.
+See shade/f61ddcf-shade6. Revisit only with a different shadow source.
+
+### Woodland margin trials
+
+4. Patch 3446d27-grove4 reduced the dry tint and double shadow on low
+   growth. Astra 6.15 vs 6.10. More uniformly green banks. Tested before
+   the staggered patch layout. Kept in the grove archive.
+5. Patch f020aae-grove5 selected 130 saplings and 84 ferns by distance
+   to the cut within existing safety checks. 280 and 420 total. Astra
+   6.47 vs 6.42. Repetition on two banks and flyover 57.94 vs 60.00.
+   Held separately. The terrain band between edge and trunk line still
+   lacks a continuous plant community. Moving collision trees would
+   change play. Keep them fixed.
+6. Patch f61ddcf-grove6 split 130 broad crowns over the same root.
+   All 1532 physical centres and radii matched, fly 60.01 FPS,
+   tee 57.83. Astra tee 6.5 vs 6.4, overall 6.2 tie. Repeated shadows
+   intrude toward the fairway. Removed. Woodland trials blocked after
+   six. Grove 4 is the retained colour comparison, 5 the planting
+   comparison. Do not mix the independent score scales between reviews.
+   Next change the source geometry and its shading as a single system.

@@ -161,3 +161,10 @@ When merging clicks and kids work in `CrystalFrontMode`, `GardenAdventureMode`, 
 ## Open questions for the owner
 - Should Garden Adventure and Zombie Garden also use the cartoon zombies? They keep the current model for now.
 - Are the free Fab assets downloaded?
+
+### Summer study update
+
+Sightline adjustments, proxy shadows and woodland rearrangements have
+each reached six trials. None accepted. The last retained blade layout
+is f61ddcf (paired rough 6.4 vs 6.2). Keep further work on this hole,
+with independent captures and continuous frame checks before rollout.
