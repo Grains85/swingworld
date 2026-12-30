@@ -1437,8 +1437,8 @@ return pigment * lerp(float3(0.41,0.49,0.28),float3(2.15,1.93,1.36),smoothstep(0
     plug(code(sod, """
 float3 rel = Pos.xyz-Ball.xyz;
 float gap = length(rel.xy);
-float influence = 1.0-smoothstep(4.0,39.0,gap);
-float limit = -1.2 + max(0.0,gap-2.2)*0.46;
+float influence = 1.0-smoothstep(6.0,54.0,gap);
+float limit = -1.2 + max(0.0,gap-2.2)*0.21;
 float bend = min(48.0,max(0.0,rel.z-limit))*influence;
 return float3(rel.xy*(0.15*bend/max(1.0,gap)), -bend);
 """, {"Pos": (world, ""), "Ball": (centre, "")}, 3, 380), P.MP_WORLD_POSITION_OFFSET)
