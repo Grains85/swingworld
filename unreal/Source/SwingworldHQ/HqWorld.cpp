@@ -1838,15 +1838,23 @@ static void MakeCrownShadows(AActor* Owner, TArray<TObjectPtr<UActorComponent>>&
 
 void AHqWorld::BuildGround()
 {
-	Ground = NewObject<UProceduralMeshComponent>(this);
-	Ground->SetupAttachment(RootComponent);
-	Ground->SetMobility(EComponentMobility::Static);
-	Ground->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Ground->SetCastShadow(false);
-	Ground->bUseAsyncCooking = true;
-	Ground->RegisterComponent();
-	HoleParts.Add(Ground);
-
+	// Procedural mesh sections share a primitive bounds test. Give
+	// each terrain chunk its own bounds without resampling any vertices.
+	auto NewTerrainPart = [this]()
+	{
+		auto* Part = NewObject<UProceduralMeshComponent>(this);
+		Part->SetupAttachment(RootComponent);
+		Part->SetMobility(EComponentMobility::Static);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->SetCastShadow(false);
+		Part->bUseAsyncCooking = true;
+		Part->RegisterComponent();
+		HoleParts.Add(Part);
+		return Part;
+	};
+	const bool bIndependent = Hole.IsReferenceStand() && Hole.bSummerStudy &&
+		FParse::Param(FCommandLine::Get(),TEXT("HqTerrainChunks"));
+	Ground = NewTerrainPart();
 	SurfaceA = SurfaceTexture(Hole.SurfaceA, Hole.SurfaceRes);
 	if (Hole.IsReferenceStand())
 	{
@@ -2224,13 +2232,16 @@ void AHqWorld::BuildGround()
 					Tri.Append({ A, C, A + 1, A + 1, C, C + 1 });
 				}
 			}
-			Ground->CreateMeshSection_LinearColor(Section, P, Tri, N, Uv, Map, None, None, NoColour, NoTangent, false);
-			if (Turf) Ground->SetMaterial(Section, Turf);
+			UProceduralMeshComponent* Piece = bIndependent ? NewTerrainPart() : Ground.Get();
+			const int32 Index = bIndependent ? 0 : Section;
+			Piece->CreateMeshSection_LinearColor(Index, P, Tri, N, Uv, Map, None, None, NoColour, NoTangent, false);
+			if (Turf) Piece->SetMaterial(Index, Turf);
 			Section++;
 		}
 	}
 	if (Hole.IsReferenceStand())
-		UE_LOG(LogHq, Display, TEXT("[HQ_STAND] refined sand cells=%d"), RefinedCells);
+		UE_LOG(LogHq, Display, TEXT("[HQ_STAND] refined sand cells=%d chunks=%d independent=%d"),RefinedCells,Section,int32(bIndependent));
+	if (bIndependent) Section=0;
 	// the land beyond the edge
 	{
 		TArray<FVector> P, N;

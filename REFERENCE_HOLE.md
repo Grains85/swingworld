@@ -1229,3 +1229,23 @@ the 64-quad patches with control before and after the change. Verify
 the active flag and identical refined cell counts in the game log.
 Inspect every view for cracks or newly missing patches. Require green
 frame time at or below 16.3 ms before considering extra bank geometry.
+
+1. Independent component bounds via -HqTerrainChunks (capture
+   --terrain-chunks). Confirmed 60 chunks and 3473 refined sand
+   cells in both modes. Initial repeat lost focus in 191 rough
+   frames, so discard that run. Paired review 6.25 vs 6.25.
+   No convincing regression, no visual acceptance. All 1532
+   physical roots matched, stride 12 violations zero, 425 bright
+   ball pixels, 46206 rock samples with 11.29 m minimum clearance.
+   HQ tests passed 252 holes, browser switch, bridge, sward,
+   motion alignment, 13 Python checks and 108360 contact planes
+   including ridge and seam, worst contact error 0.589 mm.
+   Second repeat also lost focus. Valid A/B/A (tilesBase, tiles1,
+   tilesClean2) FPS by view at 1080p, 65% TSR, identical packet:
+   tee 58.20/59.50/59.25, fly 60.00/60.13/60.65, rough
+   64.89/67.19/65.46, green 57.93/59.58/59.05. Mean absolute
+   RGB, p99 and worst 30px tile differences within control
+   variation in all views. Mixed fly result. Green gain only
+   0.151–0.479 ms. Live 72.75 FPS, 1% low 45.54, 55/6121 late
+   with 98.43 and 80.57 ms render stalls near green. No pass.
+   Retain opt-in only for isolated measurements.
