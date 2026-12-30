@@ -445,7 +445,9 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			if (Hole.IsReferenceStand()) Comp->ComponentTags.Add(TEXT("StandNear"));
 			Comp->RegisterComponent();
 			HoleParts.Add(Comp);
-			TintMegaplantAutumn(Comp, SK, Hole.bAutumn, Trees[TIdx].SumTint, Trees[TIdx].AutTint, Owner);
+			// Use the original scanned leaf colour and translucency in the summer pilot.
+			if (!(Hole.IsReferenceStand() && Hole.bSummerStudy))
+				TintMegaplantAutumn(Comp, SK, Hole.bAutumn, Trees[TIdx].SumTint, Trees[TIdx].AutTint, Owner);
 
 			const FBox Box = SK->GetImportedBounds().GetBox();
 			const float MeshH = FMath::Max(10.f, (float)(Box.Max.Z - Box.Min.Z));

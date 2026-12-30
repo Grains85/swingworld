@@ -3239,12 +3239,14 @@ void AHqWorld::BuildPlants()
 				UInstancedSkinnedMeshComponent* WNear = AddSkinnedPlants(SM, bLow ? 160.f : 0.f, bLow ? 220.f : 0.f);
 				WNear->SetCastShadow(!bLow);
 				const bool bCourseAutumn = Hole.bAutumn || (Hole.Course == TEXT("zombie-garden"));
-				ApplyMegaplantSeasonTint(WNear, SM, BiomeSpecies, V, bCourseAutumn, Hole.IsReferenceStand());
+				if (bLow || !Hole.IsReferenceStand() || !Hole.bSummerStudy)
+					ApplyMegaplantSeasonTint(WNear, SM, BiomeSpecies, V, bCourseAutumn, Hole.IsReferenceStand());
 				SkNear.Add(WNear);
 
 				UInstancedSkinnedMeshComponent* WFar = AddSkinnedPlants(SM, bLow ? 180.f : 0.f, bLow ? 240.f : 1100.f);
 				WFar->SetCastShadow(false);
-				ApplyMegaplantSeasonTint(WFar, SM, BiomeSpecies, V, bCourseAutumn, Hole.IsReferenceStand());
+				if (bLow || !Hole.IsReferenceStand() || !Hole.bSummerStudy)
+					ApplyMegaplantSeasonTint(WFar, SM, BiomeSpecies, V, bCourseAutumn, Hole.IsReferenceStand());
 				if (!bLow && Hole.IsReferenceStand())
 				{
 					WNear->ComponentTags.Add(TEXT("StandNear"));
