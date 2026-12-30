@@ -604,9 +604,19 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				{-11,-172}, {1,-180}, {17,-182}, {41,-171}, {51,-177},
 				{72,-179}, {4,-130}, {39,-109}, {49,-100}
 			};
-			for (const FVector2D& Centre : Coves)
+			// A colony should spread up the slope and taper into open water.
+			// Keep the low points of the bank visible between outcrops.
+			const FVector2D Inlets[] = {
+				{-15,-172}, {4,-181}, {11,-180}, {42,-174}, {63,-180},
+				{73,-176}, {7,-126}, {36,-104}, {49,-97}, {86,-145}
+			};
+			const bool bInlets = Hole.bSummerStudy;
+			const TArrayView<const FVector2D> Beds = bInlets
+				? MakeArrayView(Inlets) : MakeArrayView(Coves);
+			for (const FVector2D& Centre : Beds)
 			{
 				const float Radius = Fen.FRandRange(6.f,12.f);
+				const float Shelter = bInlets ? Fen.FRandRange(0.52f,1.14f) : 1.f;
 				for (int32 I=0; I<520; ++I)
 				{
 					const float Dx = Fen.FRandRange(-1.f,1.f);
@@ -614,6 +624,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 					const FVector2D At = Centre + FVector2D(Dx*Radius,Dz*7.);
 					const float Mass = 1.f-Dx*Dx-Dz*Dz + 0.67f*FMath::PerlinNoise2D(At*0.31);
 					if (Mass < 0.12f) continue;
+					if (bInlets && FMath::Abs(At.X-37.) < 5. && At.Y < -150.) continue;
 					FHqHole::FSurfaceSample S;
 					if (!Hole.SampleSurface(At.X,At.Y,S) || S.Tee<4.f || S.Fairway<2.6f ||
 						S.Green<1.4f || S.Bunker<1.24f || Hole.IsInsideLandmarkExclusion(At.X,At.Y,1.f)) continue;
@@ -628,11 +639,13 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 						const float Scale = Fen.FRandRange(75.f,196.f)/FMath::Max(10.f,float(Bounds.GetSize().Z));
 						Thicket.Emplace(Rot,Hq::ToUnreal(At.X,Y-0.16f-Bounds.Min.Z*Scale*0.01,At.Y),FVector(Scale));
 					}
-					const float Height = (0.32f+Vigor*1.08f)*Fen.FRandRange(0.76f,1.14f);
+					const float Height = Shelter*(0.32f+Vigor*1.08f)*Fen.FRandRange(0.76f,1.14f);
 					const float Spread = Fen.FRandRange(1.f,1.8f);
 					GrassDrifts.Emplace(Rot,Hq::ToUnreal(At.X,Y-0.055f,At.Y),FVector(Spread,Spread,Height));
 					const float Straw = FMath::SmoothStep(0.26f,0.84f,Vigor);
-					Pigment.Append({0.038f+0.099f*Straw,0.059f+0.058f*Straw,0.013f+0.016f*Straw,1.f});
+					if (bInlets)
+						Pigment.Append({0.027f+0.058f*Straw,0.055f+0.053f*Straw,0.010f+0.013f*Straw,1.f});
+					else Pigment.Append({0.038f+0.099f*Straw,0.059f+0.058f*Straw,0.013f+0.016f*Straw,1.f});
 				}
 			}
 			UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] fen grass=%d shrubs=%d"),GrassDrifts.Num()-Before,Thicket.Num()-Bushes);
@@ -640,7 +653,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				PlaceScans(Owner,HoleParts,BoulderMeshes[I],Stone[I],260.f,true,true);
 			if (Seed && Meadow && !GrassDrifts.IsEmpty())
 			{
-				auto* Bank = MakeHISM(Owner,HoleParts,Seed,185.f,false,Meadow);
+				auto* Bank = MakeHISM(Owner,HoleParts,Seed,185.f,bInlets,Meadow);
 				Bank->NumCustomDataFloats = 4;
 				const TArray<int32> Ids = Bank->AddInstances(GrassDrifts,true,true,false);
 				for (int32 I=0; I<Ids.Num(); ++I)
@@ -715,7 +728,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				ReedC->SetMobility(EComponentMobility::Static);
 				ReedC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				ReedC->SetSkinnedAsset(ReedSK);
-				ReedC->SetCastShadow(false);
+				ReedC->SetCastShadow(Hole.IsReferenceStand() && Hole.bSummerStudy);
 				ReedC->SetCullDistances(0, 14000);
 				ReedC->RegisterComponent();
 				HoleParts.Add(ReedC);
@@ -772,6 +785,13 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 						if (Level < -0.30f || Level > 0.49f) continue;
 						const FVector2D Place(X,Z);
 						const float Mass = FMath::PerlinNoise2D(Place * 0.084) + 0.32f * FMath::PerlinNoise2D(Place * 0.52);
+						// Dry stems occupy only the high pockets in summer. Leave shallow open
+						// bays across the centre and let green rushes occupy sheltered corners.
+						if (Hole.bSummerStudy)
+						{
+							const float Cove = FMath::PerlinNoise2D(Place*0.041 + FVector2D(2.84,7.77));
+							if (Cove + Mass*0.42f < (RType == 0 ? 0.28f : -0.025f)) continue;
+						}
 						if (Mass < -0.09f || (RType == 0) != (Level + Marsh.FRandRange(-0.22f,0.22f) > 0.04f)) continue;
 						const float Across = FMath::Abs(float(FVector2D::DotProduct(Place - Tee2D, Right)));
 						const float H = FMath::Lerp(0.55f,1.48f,FMath::SmoothStep(6.f,24.f,Across))
@@ -831,8 +851,10 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				Comp->SetMobility(EComponentMobility::Static);
 				Comp->SetStaticMesh(SphereM);
 				Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-				Comp->SetCastShadow(false);
-				Comp->SetWorldLocation(Hq::ToUnreal(X, Y + 0.085f, Z));
+				const bool bStudy = Hole.IsReferenceStand() && Hole.bSummerStudy;
+				Comp->SetCastShadow(bStudy);
+				const float Surface = bStudy ? HqCourseArch::DrawnGroundHeight(Hole,X,Z) : Y;
+				Comp->SetWorldLocation(Hq::ToUnreal(X, Surface + (bStudy ? 0.079f : 0.085f), Z));
 				Comp->SetWorldScale3D(FVector(0.25f, 0.25f, 0.17f));
 				Comp->SetMaterial(0, Mid ? (UMaterialInterface*)Mid : BaseMarkerMat);
 				Comp->RegisterComponent();
