@@ -1,5 +1,19 @@
 # Status, 2026-12-30
 
+## Isolated ceiling study · codex/ridge-night-1230 only
+
+30 Dec 22:36 CET. Standalone editor-only preview Tee02, no game world,
+one continuous shadow-casting terrain surface (686,334 triangles), 4,519
+placed meshes plus water and a static ball. The first 36-tile prototype had
+visible dark seams from internal edges and is excluded. No content in Git.
+Fixed 1920×1080 camera and exposure. 48° at 15.4 and 23° at 18, same azimuth.
+With software Lumen and virtual shadow maps the two focused five-second
+samples were 26.31 and 25.36 FPS. Reference game c6853da was 35.17 FPS.
+These are different workloads. Mountain_01 control with the same rig and
+pose ran at 58.30 and 57.49 FPS. Its own sky disc stays fixed. Desktop
+Metal rendered despite mobile landscape material errors. Review pending.
+No visual approval, deployment or merge. See scripts/hq/ridge_lab.
+
 ## R2 material correction after review · no new score
 
 Use **M_Woodland02**. The first R2 material applied mud outside the bunker

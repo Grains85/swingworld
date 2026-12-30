@@ -53,6 +53,14 @@ AHqGameMode::AHqGameMode()
 void AHqGameMode::StartPlay()
 {
 	Super::StartPlay();
+	#if WITH_EDITOR
+	if (FParse::Param(FCommandLine::Get(), TEXT("RidgeLab")))
+	{
+		extern void StartRidgeLab(UWorld*);
+		StartRidgeLab(GetWorld());
+		return;
+	}
+#endif
 	GetWorld()->SpawnActor<AHqWorld>();
 }
 
