@@ -1044,7 +1044,10 @@ def build_fescue_clump_mesh():
                     vigour = rng.uniform(0.52, 1.12) * (1.0 - 0.32 * (rad / spread) ** 2)
                 bx = root_x + rng.uniform(-3.1, 3.1)
                 by = root_y + rng.uniform(-3.1, 3.1)
-                wind = bearing + rng.uniform(-1.3, 1.3)
+                # Alternate successive leaves around the root. Keep a small
+                # shared wind bias while allowing blades to cross in silhouette.
+                leaf_angle = bearing + (b % 12) * 2.39996323 + rng.uniform(-0.31, 0.31)
+                wind = math.atan2(math.sin(leaf_angle), math.cos(leaf_angle) + 0.32)
                 dx, dy = math.cos(wind), math.sin(wind)
                 # Keep the width axis perpendicular to the actual growth direction.
                 sx, sy = -dy, dx

@@ -645,3 +645,19 @@ All three holed out. Two of 54 collection frames were late. GPU timing
 was at least 16 ms on 835 of 873 late frames. The 60 FPS gate still
 fails. Memory compression as the cause of the long intervals remains
 unproven. Do not equate this editor measurement with a cooked build.
+
+### Sightline and patch coverage · blocked after six
+
+- Trial 4 laid blades over the local tangent plane. 375 bright pixels vs
+  413. Astra 5.3 vs 5.5 rough. Removed. Patch under 3446d27-ray4.
+- Trial 5 f020aae staggered patch cells at fixed density. 426 pixels,
+  64.59 FPS rough, 41.59 slowest percent. Astra 5.7 vs 5.6 rough.
+- Trial 6 distributed leaves around a common root with wind bias.
+  425 pixels, 64.28 FPS rough, 30.01 slowest percent. Astra 6.4 vs 6.2
+  rough, 6.30 vs 6.25 overall. Tee 6.5, fly 6.1, green 6.2.
+  Strongest visual comparison, not accepted. The last two timing samples
+  include default editor GC. Keep trial 5 as the performance comparator.
+
+No more variations of sightline bending. The remaining exposed substrate
+and ribbon silhouettes need different ground and blade geometry. Preserve
+the actual lie, unassisted launch and camera controls. See sightline archive.
