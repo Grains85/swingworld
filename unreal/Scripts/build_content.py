@@ -966,7 +966,7 @@ def build_fescue_clump_mesh():
     # Variants B/C and a far LOD (fewer, 8-10 mm blades). Uv.y = 0 at the buried base .. 1 at the tip.
     import math, random
 
-    def build(name, seed, blades, width_cm, spread, lod_far=False, drift=False):
+    def build(name, seed, blades, width_cm, spread, lod_far=False, drift=False, swept=False):
         rng = random.Random(seed)
         verts, uvs, norms, faces = [], [], [], []
         bury = -19.0 if drift else -4.0
@@ -991,7 +991,21 @@ def build_fescue_clump_mesh():
             if drift:
                 h *= 1.82 - 0.40 * (rad / spread) ** 2
                 lean *= 1.6
-            segs = 2 if drift else 5
+            # A sward has a prevailing lean. Small groups of tillers share a
+            # root and fan out, with thin flowering culms above the canopy.
+            if swept:
+                if b % 5 == 0:
+                    root_x, root_y = bx, by
+                    gust = rng.uniform(-0.74, 0.74)
+                    tuft_height = rng.uniform(19.0, 37.0)
+                bx = root_x + rng.uniform(-2.2, 2.2)
+                by = root_y + rng.uniform(-2.2, 2.2)
+                a = gust + rng.uniform(-1.25, 1.25)
+                dx, dy = math.cos(a), math.sin(a)
+                h = tuft_height * (1.43 if seed_stem else rng.uniform(0.65, 1.12))
+                lean = h * (0.32 if seed_stem else rng.uniform(0.55, 1.16))
+                droop = 0.24 if seed_stem else rng.uniform(0.35, 0.82)
+            segs = (2 if lod_far else 3) if swept else (2 if drift else 5)
             base_v = len(verts) + 1
             for k in range(segs + 1):
                 tt = k / float(segs)
@@ -1066,6 +1080,10 @@ def build_fescue_clump_mesh():
     build("SM_FescueClumpB", 7717, 40, (0.4, 0.6), 15.0)
     build("SM_FescueClumpC", 1543, 45, (0.45, 0.65), 21.0)
     build("SM_FescueFar", 991, 22, (0.8, 1.0), 24.0, lod_far=True)
+
+    for suffix, seed, radius in (("A", 223, 18), ("B", 511, 21), ("C", 742, 16)):
+        build("SM_Bent" + suffix, seed, 80, (0.48, 0.84), radius, swept=True)
+    build("SM_BentFar", 777, 50, (0.85, 1.45), 33, lod_far=True, swept=True)
 
     # Broad opaque ribbons represent groups of stems at 40–120 metres.
     build("SM_SedgeDrift", 7933, 112, (4.6, 9.5), 87.0, lod_far=True, drift=True)
@@ -1322,6 +1340,21 @@ return pigment * lerp(0.34, 1.47, t) * (0.84 + 0.22 * Uv.x);
     number(meadow, 0.88, P.MP_ROUGHNESS, 120)
     number(meadow, 0.12, P.MP_SPECULAR, 220)
     done(meadow, *PLANT)
+    field = material("M_BentField", two_sided=True, tangent_space_normal=False)
+    face = node(field, unreal.MaterialExpressionTwoSidedSign, -900, -450)
+    uv = node(field, unreal.MaterialExpressionTextureCoordinate, -900, -340)
+    grain = node(field, unreal.MaterialExpressionPerInstanceRandom, -900, -270)
+    plug(code(field, """
+float t = saturate(1.0 - Uv.y);
+float3 straw = float3(R,G,B) * lerp(float3(0.71,0.98,0.80),float3(1.22,1.05,0.87),Grain);
+return straw * lerp(float3(0.40,0.47,0.34),float3(1.83,1.57,1.15),smoothstep(0.0,0.93,t));
+""", {**tint_inputs(field, -120), "Uv": (uv, ""), "Grain": (grain, "")}, 3, -120), P.MP_BASE_COLOR)
+    # Cancel the back-face flip on a world-space canopy normal.
+    plug(code(field, "return Facing * normalize(float3(0.36*(Uv.x-0.5),0.21,1));",
+              {"Facing": (face, ""), "Uv": (uv, "")}, 3, 0), P.MP_NORMAL)
+    number(field, 0.78, P.MP_ROUGHNESS, 120)
+    number(field, 0.16, P.MP_SPECULAR, 220)
+    done(field, *PLANT)
     drift = material("M_SedgeDrift", two_sided=True)
     grain = node(drift, unreal.MaterialExpressionTextureCoordinate, -900, -410)
     rnd = node(drift, unreal.MaterialExpressionPerInstanceRandom, -900, -320)
