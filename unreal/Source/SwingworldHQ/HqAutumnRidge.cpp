@@ -432,7 +432,16 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 
 		for (int32 TIdx = 0; TIdx < UE_ARRAY_COUNT(Trees); TIdx++)
 		{
-			USkeletalMesh* SK = LoadSK(Trees[TIdx].Path);
+			// Test broader crowns on the side slopes only. Preserve the seed,
+			// spacing, shot corridors and separate packet-driven obstacles.
+			const TCHAR* TreePath = Trees[TIdx].Path;
+			if (Hole.IsReferenceStand() && Hole.bSummerStudy)
+			{
+				if (TIdx == 0) TreePath = TEXT("/Game/Megaplant_Library/Tree_European_Beech/Tree_European_Beech_01/Tree_European_Beech_01_B.Tree_European_Beech_01_B");
+				if (TIdx == 2) TreePath = TEXT("/Game/Megaplant_Library/Tree_Hornbeam/Tree_Hornbeam_01/Tree_Hornbeam_01_A.Tree_Hornbeam_01_A");
+			}
+			USkeletalMesh* SK = LoadSK(TreePath);
+			if (!SK && TreePath != Trees[TIdx].Path) SK = LoadSK(Trees[TIdx].Path);
 			if (!SK) continue;
 			UInstancedSkinnedMeshComponent* Comp = NewObject<UInstancedSkinnedMeshComponent>(Owner);
 			Comp->SetupAttachment(Owner->GetRootComponent());
