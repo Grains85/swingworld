@@ -9436,6 +9436,10 @@ void AHqWorld::BuildCourseProps()
 			if (!bClear)
 			{
 				CorridorViolations++;
+				if (Hole.IsReferenceStand())
+				{
+					UE_LOG(LogHq, Display, TEXT("[HQ_STAND] conflict=%s x=%.2f z=%.2f radius=%.2f height=%.2f"), *CompLabel, Xg, Zg, RadiusM, HeightM);
+				}
 				if (Samples.Num() < 5)
 				{
 					Samples.Add(FString::Printf(TEXT("{\"comp\":\"%s\",\"along\":%.1f,\"lat\":%.1f,\"r\":%.1f,\"h\":%.1f}"), *CompLabel, Along, Lat, RadiusM, HeightM));

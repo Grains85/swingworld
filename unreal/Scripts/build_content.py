@@ -572,6 +572,48 @@ if (isCartoon > 0.01)
 return c;
 """
 
+# Single terrain pass for the autumn pilot. All bands sample the same
+# unwarped bunker contour as the sculpted course. Match the filter footprint
+# to the camera so the narrow cut face disappears smoothly at distance.
+PARKLAND_COLOUR = GROUND + """
+#define REL(T,U) (Texture2DSample(T, T##Sampler, U).rgb / max(0.005, Texture2DSampleLevel(T, T##Sampler, float2(0.5,0.5),12).rgb))
+float2 across = float2(cos(Heading), sin(Heading));
+float2 along = float2(-across.y, across.x);
+float2 cut = float2(dot(xz, across), dot(xz, along));
+float3 blades = REL(Fairway, cut / float2(0.42,0.63));
+float3 nap = REL(Fairway, turned / 2.7);
+float3 wear = REL(Rough, cut / float2(7.5,17.0));
+float3 wild = REL(Rough, xz / 1.8);
+float3 tufts = REL(Fescue, turned / 0.72);
+float3 grit = REL(Sand, turned / 0.47);
+float3 dune = REL(Sand, xz / 3.8);
+float stripe = smoothstep(-0.15,0.15,sin(cut.x * 0.78 + 0.04 * wander));
+float crossCut = sin(cut.y * 1.5 + cut.x * 0.28);
+float3 colour = float3(0.033,0.069,0.018) * (0.32 + 0.46 * wild + 0.22 * tufts);
+float dry = smoothstep(2.0,12.0,fairway) * saturate(0.52 + wander * 1.45 + (wear.g-1.0)*0.45);
+colour = lerp(colour,float3(0.068,0.070,0.021) * (0.41 + 0.59 * tufts),dry);
+colour = lerp(colour,float3(0.038,0.033,0.016) * wild, wWood);
+float3 shortGrass = clamp(0.45 * nap + 0.38 * blades + 0.17 * wear,0.48,1.58);
+colour = lerp(colour,float3(0.030,0.070,0.016) * (0.55*wild+0.45*nap),wSemi);
+colour = lerp(colour,float3(0.028,0.080,0.019) * shortGrass * (0.927+0.146*stripe+0.016*crossCut),wFair);
+colour = lerp(colour,float3(0.024,0.068,0.014) * nap,wFringe);
+colour = lerp(colour,float3(0.036,0.100,0.023) * shortGrass * (1.0+0.054*crossCut),wGreen);
+colour = lerp(colour,float3(0.034,0.093,0.019) * shortGrass * (1.0+0.05*sin(cut.x*1.5)),wTee);
+colour *= 1.0 + clamp(wander,-0.35,0.35) * 0.22;
+colour = lerp(colour,float3(0.069,0.048,0.022) * wild, wMud*0.78);
+float footprint = clamp(fwidth(bunker),0.006,0.085);
+float sandMask = 1.0 - smoothstep(1.0-footprint,1.0+footprint,bunker);
+float side = smoothstep(0.86,1.0,bunker) * saturate((1.0-Up.z)*7.0+0.24);
+float face = 1.0-smoothstep(0.003,0.017+footprint,abs(1.0-bunker));
+float rakePhase = 74.0*(xz.x+0.14*sin(xz.y*1.8));
+float rake = sin(rakePhase)*(1.0-smoothstep(0.75,2.8,fwidth(rakePhase)));
+float3 sand = float3(0.355,0.294,0.204) * (0.21+0.56*grit+0.23*dune) * (1.0+0.055*rake);
+colour = lerp(colour,sand * (1.0-0.36*side),sandMask);
+colour = lerp(colour,float3(0.058,0.038,0.017)*wild,face*0.62*saturate(0.014/footprint));
+#undef REL
+return colour;
+"""
+
 GROUND_NR = GROUND + """
 #define READ(T, s) (Texture2DSample(T, T##Sampler, xz / s).rgb)
 float3 fw = READ(FairwayN, 2.0) * 0.40 + READ(FairwayN, 0.55) * 0.35 + READ(FairwayN, 0.16) * 0.25;
@@ -706,7 +748,7 @@ def ground(tex, parkland=False):
     colours = {n: (picture("T_%s_albedo" % n.lower(), 100 + 90 * i), "") for i, n in enumerate(["Fairway", "Rough", "Fescue", "Sand"])}
     bumps = {n + "N": (picture("T_%s_nr" % n.lower(), 500 + 90 * i, linear), "") for i, n in enumerate(["Fairway", "Rough", "Fescue", "Forest", "Sand"])}
     up = {"Up": (node(m, unreal.MaterialExpressionVertexNormalWS, -900, 320), "")}
-    plug(code(m, GROUND_COLOUR, {**base, **colours, **up, "ReferenceTurf": (node(m, unreal.MaterialExpressionConstant, -900, 340, r=float(parkland)), "")}, 3, -200), P.MP_BASE_COLOR)
+    plug(code(m, PARKLAND_COLOUR if parkland else GROUND_COLOUR, {**base, **colours, **up, "ReferenceTurf": (node(m, unreal.MaterialExpressionConstant, -900, 340, r=float(parkland)), "")}, 3, -200), P.MP_BASE_COLOR)
     frequency = node(m, unreal.MaterialExpressionConstant, -900, 620, r=0.78 if parkland else 0.58)
     nr = code(m, GROUND_NR, {**base, **bumps, **up, "StripeFrequency": (frequency, ""), "ReferenceTurf": (node(m, unreal.MaterialExpressionConstant, -900, 680, r=float(parkland)), "")}, 4, 140)
     plug(code(m, "return NR.xyz;", {"NR": (nr, "")}, 3, 100), P.MP_NORMAL)

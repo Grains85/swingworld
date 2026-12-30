@@ -1001,35 +1001,8 @@ namespace HqCourseArchDetail
 
 		FRandomStream Rng(Hole.Number * 7919 + 11);
 		FMeshBuf& Lip = Ctx.Lip;
-		if (Hole.IsReferenceStand())
-		{
-			// A narrow cut face and a separate turf roll on the grass side of
-			// the actual contour. The same endpoint yields the same profile
-			// on either segment. No change to the ball surface or collision.
-			struct FEdgeSection { FVector Toe, Crest, Back; };
-			auto EdgeSection = [&Hole](const FVector2f& P, const FVector2f& Out)
-			{
-				const float Wear = FMath::Clamp(0.5f + Noise(P.X, P.Y, 2.4f, 4.f), 0.f, 1.f);
-				const float Grain = Noise(P.X, P.Y, 0.39f, 9.f);
-				const FVector2f Rim = P + Out * (0.025f + 0.012f * Grain);
-				const FVector2f Back = P + Out * (0.09f + 0.08f * Wear);
-				const float Raise = 0.006f + 0.020f * Wear + 0.004f * Grain;
-				return FEdgeSection{
-					ToU(P, GroundY(Hole, P.X, P.Y) - 0.025f),
-					ToU(Rim, GroundY(Hole, Rim.X, Rim.Y) + Raise),
-					ToU(Back, GroundY(Hole, Back.X, Back.Y) - 0.012f)
-				};
-			};
-			FMeshBuf TurfRoll;
-			for (const FSegment& Seg : Segments)
-			{
-				const FEdgeSection A = EdgeSection(Seg.A, Seg.OutA);
-				const FEdgeSection B = EdgeSection(Seg.B, Seg.OutB);
-				Lip.Quad(A.Toe, B.Toe, B.Crest, A.Crest, -DirU(Seg.OutA + Seg.OutB));
-				TurfRoll.Quad(A.Crest, B.Crest, B.Back, A.Back, FVector::UpVector);
-			}
-			SpawnMesh(Ctx, TurfRoll, TEXT("/Game/SW/M_TurfLip.M_TurfLip"));
-		}
+		// Sand, exposed soil and the grass shoulder share the terrain surface.
+		// A second rim built from coarse contour segments cannot match its triangles.
 		// Clean manicured grass bunker lips: terrain itself already sculpts smooth recessed bunker bowls.
 		// Only wild links/heathland courses get light outer rough fescue well outside the sand edge (never ragged brown walls or weeds in sand).
 		if (bWild)

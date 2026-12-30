@@ -518,10 +518,18 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 					const float Y = FMath::Max(GroundY, Hole.WaterLevel - 0.22f);
 					const float TargetH = (RType == 0) ? Dice.FRandRange(1.15f, 1.95f) : Dice.FRandRange(1.05f, 1.75f);
 					const float S = (TargetH * 100.f) / RMeshH;
-					RXf.Add(FTransform(
+					const FTransform Plant(
 						FRotator(Dice.FRandRange(-4.f, 4.f), Dice.FRandRange(0.f, 360.f), Dice.FRandRange(-4.f, 4.f)),
 						Hq::ToUnreal(P.X, Y - 0.14f, P.Y),
-						FVector(S * Dice.FRandRange(0.95f, 1.35f), S * Dice.FRandRange(0.95f, 1.35f), S)));
+						FVector(S * Dice.FRandRange(0.95f, 1.35f), S * Dice.FRandRange(0.95f, 1.35f), S));
+					if (Hole.IsReferenceStand())
+					{
+						// Evaluate the final scale with the runtime bounds used by the audit.
+						const FVector Extent = ReedSK->GetBounds().BoxExtent * Plant.GetScale3D().GetAbs();
+						const float Radius = float(FMath::Max(Extent.X, Extent.Y) / 100.0);
+						if (!Hole.IsClearOfPlayable(P.X, P.Y, FMath::Max(10.f, Radius + 6.f))) continue;
+					}
+					RXf.Add(Plant);
 				}
 				if (RXf.Num() > 0)
 				{
