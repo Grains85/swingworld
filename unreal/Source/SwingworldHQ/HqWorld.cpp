@@ -10168,15 +10168,21 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	{
 		// Root each Nanite patch in a stable world cell. Camera movement
 		// only changes residency, never the seed, spacing or orientation.
-		constexpr float Step = 0.62f;
-		const int32 CentreX = FMath::FloorToInt(Cx/Step);
-		const int32 CentreZ = FMath::FloorToInt(Cz/Step);
-		for (int32 Row = CentreZ - 55; Row <= CentreZ + 55; ++Row)
-		for (int32 Col = CentreX - 55; Col <= CentreX + 55; ++Col)
+		// Stagger rows at equal area per tuft. A triangular cell has a
+		// 38.5 cm covering radius. Keep jitter within 8 cm so adjacent
+		// 49 cm patches still overlap, even at their farthest corners.
+		constexpr float Pitch = 0.6662334f;
+		constexpr float RowPitch = 0.62f*0.62f/Pitch;
+		const int32 CentreX = FMath::FloorToInt(Cx/Pitch);
+		const int32 CentreZ = FMath::FloorToInt(Cz/RowPitch);
+		for (int32 Row = CentreZ - 60; Row <= CentreZ + 60; ++Row)
+		for (int32 Col = CentreX - 53; Col <= CentreX + 53; ++Col)
 		{
 			FRandomStream Patch(int32(HashCombine(GetTypeHash(Row),GetTypeHash(Col))));
-			const float X = (Col+Patch.FRandRange(-0.41f,0.41f))*Step;
-			const float Z = (Row+Patch.FRandRange(-0.41f,0.41f))*Step;
+			const float Angle = Patch.FRand()*UE_TWO_PI;
+			const float Offset = 0.08f*FMath::Sqrt(Patch.FRand());
+			const float X = (Col+0.5f*(Row&1))*Pitch + Offset*FMath::Cos(Angle);
+			const float Z = Row*RowPitch + Offset*FMath::Sin(Angle);
 			if (FMath::Square(X-Cx)+FMath::Square(Z-Cz)>34.f*34.f) continue;
 			float Density, Height, Fair;
 			if (!EvalField(X,Z,Density,Height,Fair)) continue;
