@@ -1345,6 +1345,14 @@ void AHqWorld::BuildHole()
 				HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.04f, 0.86f, 0.58f, 1.f);
 			}
 		}
+		if (Hole.IsReferenceStand())
+		{
+			HeightFog->StartDistance = 13500.f;
+			HeightFog->FogDensity = 0.0026f;
+			HeightFog->FogHeightFalloff = 0.046f;
+			HeightFog->FogMaxOpacity = 0.62f;
+			HeightFog->FogInscatteringLuminance = FLinearColor(0.46f,0.57f,0.70f,1.f);
+		}
 		HeightFog->MarkRenderStateDirty();
 	}
 	if (UMaterialParameterCollection* FoliageMpc = LoadObject<UMaterialParameterCollection>(
@@ -8104,8 +8112,8 @@ void AHqWorld::BuildCourseProps()
 				for (int32 Pi = 0; Pi < 5; Pi++)
 				{
 					const FVector2D WP = TeeF + FwdF * (DistF + Offsets[Pi][1]) + RightF * Offsets[Pi][0];
-					const float TH = Offsets[Pi][2];
-					const float TW = TH * 3.1f;
+					const float TH = Offsets[Pi][2] * (Hole.IsReferenceStand() ? (Pi == 2 ? 0.77f : 0.61f) : 1.f);
+					const float TW = TH * (Hole.IsReferenceStand() ? 4.8f : 3.1f);
 					const double Sz = (TH * 100.0) / Pz;
 					const double Sxy = (TW * 100.0) / Pxy;
 					FVector At = Hq::ToUnreal(WP.X, ValleyBaseY - TH * 0.36f, WP.Y);

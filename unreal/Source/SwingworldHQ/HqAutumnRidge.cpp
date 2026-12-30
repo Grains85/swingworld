@@ -480,6 +480,66 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			if (Xfs.Num() > 0) { TArray<int32> Idx; Idx.Init(0, Xfs.Num()); Comp->AddInstances(Xfs, Idx, false); }
 		}
 
+		if (Hole.IsReferenceStand())
+		{
+			// Woodland margins: low heath outside, larger spindle in the
+			// sheltered centres. Use scan bounds to sink roots on slopes.
+			const TCHAR* Layers[] = {
+				TEXT("/Game/Megaplant_Library/Shrub_Heather/Shrub_Heather_01/Shrub_Heather_01_A.Shrub_Heather_01_A"),
+				TEXT("/Game/Megaplant_Library/Shrub_European_Spindle/Shrub_European_Spindle_01/Shrub_European_Spindle_01_A.Shrub_European_Spindle_01_A")
+			};
+			const FVector2D Centres[] = {
+				{-37,-143},{-30,-181},{-18,-218},{83,-203},{89,-236},
+				{-43,-330},{-28,-374},{56,-416},{65,-468},{-30,-509},
+				{-35,-591},{-22,-604},{-7,-610},{26,-600},{40,-581}
+			};
+			for (int32 L=0; L<2; ++L)
+			{
+				USkeletalMesh* Bush = LoadSK(Layers[L]);
+				if (!Bush) continue;
+				const FBox Bounds = Bush->GetImportedBounds().GetBox();
+				const double MeshHeight = FMath::Max(10., Bounds.GetSize().Z);
+				FRandomStream Rng(80532+L);
+				TArray<FTransform> Instances;
+				for (const FVector2D& Centre : Centres)
+				for (int32 K=0; K<(L ? 11 : 36); ++K)
+				{
+					const float Phase = Rng.FRandRange(0.f,2.f*UE_PI);
+					const float R = L ? Rng.FRandRange(0.f,0.75f) : Rng.FRandRange(0.18f,1.f);
+					const float X = Centre.X + 11.f*R*FMath::Cos(Phase);
+					const float Z = Centre.Y + 6.f*R*FMath::Sin(Phase);
+					FHqHole::FSurfaceSample Site;
+					if (!Hole.SampleSurface(X,Z,Site) || Site.Green < 1.6f || Site.Fairway < 5.f
+						|| Site.Bunker < 1.35f || Site.Tee < 8.f || Site.Water < 1.05f
+						|| Hole.IsInsideLandmarkExclusion(X,Z,2.f)) continue;
+					const float Y = HqCourseArch::DrawnGroundHeight(Hole,X,Z);
+					if (Y < Hole.WaterLevel + 0.4f) continue;
+					const float H = L ? Rng.FRandRange(1.3f,3.8f) : Rng.FRandRange(0.45f,1.1f);
+					const double S = H * 100. / MeshHeight;
+					const FVector Scale(S*1.14,S*1.14,S);
+					const FVector Extent = Bush->GetBounds().BoxExtent * Scale;
+					const float Radius = float(FMath::Max(Extent.X,Extent.Y)*0.01);
+					if (L && !Hole.IsClearOfPlayable(X,Z,Radius + 6.f)) continue;
+					Instances.Emplace(FRotator(0.f,Rng.FRandRange(0.f,360.f),0.f),
+						Hq::ToUnreal(X,Y-0.12f-Bounds.Min.Z*S*0.01,Z),Scale);
+				}
+				UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] woodland=%s count=%d"),*Bush->GetName(),Instances.Num());
+				if (Instances.IsEmpty()) continue;
+				auto* Layer = NewObject<UInstancedSkinnedMeshComponent>(Owner);
+				Layer->SetupAttachment(Owner->GetRootComponent());
+				Layer->SetMobility(EComponentMobility::Static);
+				Layer->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Layer->SetSkinnedAsset(Bush);
+				Layer->SetCastShadow(L==1);
+				Layer->SetCullDistances(0,L ? 23000 : 14500);
+				Layer->RegisterComponent();
+				HoleParts.Add(Layer);
+				TArray<int32> Idx;
+				Idx.Init(0,Instances.Num());
+				Layer->AddInstances(Instances,Idx,false);
+			}
+		}
+
 		// Golden-russet Bracken Fern & Heather understory along the tee rough edges and hillside boulders
 		if (USkeletalMesh* FernSK = LoadSK(TEXT("/Game/Megaplant_Library/Plant_Bracken_Fern/Plant_Bracken_Fern_01/Plant_Bracken_Fern_01_A.Plant_Bracken_Fern_01_A")))
 		{
@@ -566,6 +626,41 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 						if (!Hole.IsClearOfPlayable(P.X, P.Y, FMath::Max(10.f, Radius + 6.f))) continue;
 					}
 					RXf.Add(Plant);
+				}
+				if (Hole.IsReferenceStand())
+				{
+					// Follow the true water elevation. Scatter from the connected
+					// bank rather than distributing seeds over the entire hole.
+					FRandomStream Marsh(8210 + RType);
+					int32 Added = 0;
+					for (int32 Row = 0; Row < 170; ++Row)
+					for (int32 Col = 0; Col < 245; ++Col)
+					{
+						const float X = -28.f + 0.60f * Col + Marsh.FRandRange(-0.25f,0.25f);
+						const float Z = -186.f + 0.60f * Row + Marsh.FRandRange(-0.25f,0.25f);
+						FHqHole::FSurfaceSample Sample;
+						if (!Hole.SampleSurface(X, Z, Sample) || Sample.Water < 0.86f || Sample.Water > 1.16f
+							|| Sample.Tee < 5.f || Sample.Bunker < 1.2f || Sample.Fairway < 0.8f) continue;
+						const float Y = HqCourseArch::DrawnGroundHeight(Hole, X, Z);
+						const float Level = Y - Hole.WaterLevel;
+						if (Level < -0.30f || Level > 0.49f) continue;
+						const FVector2D Place(X,Z);
+						const float Mass = FMath::PerlinNoise2D(Place * 0.084) + 0.32f * FMath::PerlinNoise2D(Place * 0.52);
+						if (Mass < -0.09f || (RType == 0) != (Level + Marsh.FRandRange(-0.22f,0.22f) > 0.04f)) continue;
+						const float Across = FMath::Abs(float(FVector2D::DotProduct(Place - Tee2D, Right)));
+						const float H = FMath::Lerp(0.55f,1.48f,FMath::SmoothStep(6.f,24.f,Across))
+							* Marsh.FRandRange(0.78f,1.14f) * FMath::Clamp(0.80f + Mass,0.55f,1.15f);
+						if (Level + H < 0.18f) continue;
+						const float S = H * 100.f / RMeshH;
+						const FVector Scale(S*1.25f,S*1.25f,S);
+						const FVector Extent = ReedSK->GetBounds().BoxExtent * Scale;
+						const float Radius = float(FMath::Max(Extent.X,Extent.Y) * 0.01);
+						if (Extent.Z > 125. && !Hole.IsClearOfPlayable(X,Z,Radius + 6.f)) continue;
+						RXf.Emplace(FRotator(0.f,Marsh.FRandRange(0.f,360.f),0.f),
+							Hq::ToUnreal(X,Y - 0.055f - RBox.Min.Z*S*0.01f,Z),Scale);
+						++Added;
+					}
+					UE_LOG(LogTemp, Display, TEXT("[HQ_STAND] marsh=%s count=%d"), *ReedSK->GetName(), Added);
 				}
 				if (RXf.Num() > 0)
 				{
