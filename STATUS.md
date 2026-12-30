@@ -10,9 +10,11 @@ Overall 6.75 vs 6.60 with a flyover regression. Focused gameplay
 missed 159/5914 frames. Keep the existing summer sod. Six bunker and rear slope trials blocked.
 The sixth scored 6.2 overall and missed 206/5895 live frames.
 The new paired review tool separates camera changes with --views.
-Three canopy transmittance studies lost 0.1 to 0.2 in paired
-review. Reverted. Testing the pond reflection separately and
-preparing visible crown volume. No visual acceptance.
+Canopy transmittance and visible crown inserts blocked after six
+paired trials. Restored control. First-hit pond reflection gained
+0.03 overall but failed the reflection span and frame tests.
+Testing independent terrain bounds with controls before and after.
+No visual acceptance.
 See REFERENCE_HOLE.md for the evidence.
 
 Summer bank planting blocked after six trials. Trial 6 improved flyover

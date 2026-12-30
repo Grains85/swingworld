@@ -1192,3 +1192,40 @@ on matched 1080p cameras. Compare log-luminance standard deviation
 at 4 to 24 px scales with fine detail below 1.5 px. Linear exposure
 multiplication leaves this ratio unchanged. Sky fraction is a colour
 proxy and can change with tint. Inspect the silhouettes directly.
+4. Bough1, 3bffc1f. Fitted ellipsoids to living assembly clusters.
+   Imported a 404 triangle crown insert and spawned 44928 instances.
+   Fixed tee 58.11, fly 56.92, rough 64.11 and green 56.84 FPS.
+   Relative branch-to-fine ratio 1.62, 1.52, 1.34 on tee, fly and
+   green respectively. Lit sand retention 99.62%. Large opaque
+   surfaces showed through the original scans. Rejected 5.9 vs 6.1.
+   Live 69.00, slowest 1% 54.34, 590/5817 late, 412 GPU over.
+   Archive transmittance/3bffc1f-bough1. Editor-only assembly
+   metadata would have to be baked before any shipping use.
+5. Bough2, 5949072. 34092 smaller inserts, each 220 triangles with
+   filtered leaf variation. Fixed tee 58.09, fly 58.74, rough 65.04,
+   green 57.28. Relative contrast ratios 1.35, 1.32, 1.16. Retained
+   99.65% of lit sand. Paired 6.0 vs 6.2. Large flat shapes persisted
+   in the flyover. Live 69.61 FPS, slowest 1% 50.58, 315/5858 late,
+   max 84.33 ms. Rejected. Archive transmittance/5949072-bough2.
+6. Bough3, 5949072. Eight rotated, 70–85% scaled scans in the
+   original non-shadow-casting batch. All eight fitted original
+   root positions and radii. All 1532 collision roots retained.
+   Relative ratios 1.003, 0.996 and 0.997. Paired 6.0 tie in
+   aggregate, no view changed. Tee 58.30, fly 59.91, rough 64.47,
+   green 58.22 FPS. Focused 70.32 FPS, slowest 1% 56.10, late
+   192/5920. Archive transmittance/5949072-bough3.
+
+Blocked after six. Keep control. Bough3 avoided the broad opaque
+shapes but affected few projected pixels. The two broad-coverage
+inserts filled gaps at the cost of implausible foliage sheets.
+Meaningful reuse requires actual fine branch geometry with varied
+leaf normals and light transmission, rather than a solid centre.
+
+## Terrain submission study
+
+Keep the same ground positions, UVs, normals, triangles, material,
+apron, physics and frame settings. Compare independent bounds for
+the 64-quad patches with control before and after the change. Verify
+the active flag and identical refined cell counts in the game log.
+Inspect every view for cracks or newly missing patches. Require green
+frame time at or below 16.3 ms before considering extra bank geometry.
