@@ -232,3 +232,7 @@ contour willows and 95 additional trees in three height bands. The
 reviewer reported 7.0 against 6.8, with hedge repetition and 59.37
 FPS at the green. Keep the study for comparisons only. Checking
 indirect lighting in the actual renderer next.
+
+Height-aware ambient occlusion tested on place5. Lost shadow detail,
+6.5 vs 6.5 as reported. No stable 60 FPS. Both scheduling variants
+rejected. render_report.mjs now includes consecutive misses and p99.

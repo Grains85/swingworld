@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { grassWindow } from "./grass_window.mjs";
 import { alignMotion } from "./align_motion.mjs";
+import { framePacing } from "./frame_pacing.mjs";
 
 function stamp(line) {
     const m = line.match(/^\[(\d{4})\.(\d\d)\.(\d\d)-(\d\d)\.(\d\d)\.(\d\d):(\d{3})\]/m);
@@ -25,7 +26,7 @@ for (const dir of inputs) {
         wall: +longest[1], gpu: +longest[2], game: +longest[3], render: +longest[4],
     };
     console.log(JSON.stringify({
-        run: basename(dir), frames: frames.length, late: late.length,
+        run: basename(dir), frames: frames.length, ...framePacing(frames),
         gpuOver: late.filter(t => +t[2] > limit).length,
         gameOver: late.filter(t => +t[3] > limit).length,
         grassRefresh: grassWindow({run, text}),

@@ -1638,3 +1638,35 @@ No stable motion pass or UI sign-off.
 Local evidence lives under reviews/landscape. Run
 `python3 scripts/hq/scene_delta.py CONTROL CANDIDATE` for coarse and
 fine coverage. Compare matched frames, since motion also registers.
+
+## Indirect lighting and frame pacing
+
+Sky volume trial 1 on place5. Metal SM6 reported static lighting
+allowed. A constant AO-only decal at 0.30 darkened shadow samples
+by 30–45%. A world-space field of 32 slices, 2 m apart, modulated by
+4694 plants took 97 ms at load. It changed open turf by at most
+0.11% in stand_light.py, darkened the sampled shadow pixels by
+13/30/40% and retained 99.41% lit sand. Paired 6.5 vs 6.5 as
+reported, loss of woodland detail. Reject. No change to global lighting.
+
+Focused continuous runs at 1080p, 65% TSR, M4 Pro, 16.667 ms budget.
+The p99 is nearest rank. All late frames count, including transitions.
+
+| Trial | Misses | Longest streak | p99 ms |
+|---|---:|---:|---:|
+| Willow contours | 86/6007 | 3 | 16.768 |
+| Three tiers (place5) | 100/5992 | 5 | 16.809 |
+| Three tiers and sky volume | 106/5965 | 7 | 16.806 |
+| With CPU tracing | 109/5969 | 5 | 16.864 |
+| Two buffered queries | 660/5958 | 5 | 17.147 |
+| Inline RDG compile | 112/5959 | 22 | 16.976 |
+
+The two buffered queries again made pacing worse. Reject both
+scheduling changes. A single run per configuration cannot isolate
+small effects. In the 23.82 ms render frame at 123.083 s in the CPU
+trace, visibility took 12.71 ms (median 12.05), followed by an
+unusual 7.75 ms task wait overlapping FRDGBuilder::CreateViews.
+This describes one frame, not a proven general cause. On Mac use
+UnrealInsights.app/Contents/MacOS/UnrealInsights via unreal_lock.sh
+to export timing events, since the sibling executable did not find
+the TCP plugin. Local records in reviews/skyvolume/4097c98-sky1.
