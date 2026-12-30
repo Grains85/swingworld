@@ -232,7 +232,7 @@ try {
 } catch {}
 
 const child = spawn(ueBin, [
-  uproj, "-game", "-DisablePython", ...(process.argv.includes("--mirror-pond") ? ["-HqMirrorPond"] : []), ...(process.argv.includes("--trace-stems") ? ["-HqTraceStems"] : []), ...(sampleMs ? ["-ForceRes", "-HqFrameTimings"] : []), "-ResX=" + resW, "-ResY=" + resH, "-WINDOWED", "-WinX=40", "-WinY=40",
+  uproj, "-game", "-DisablePython", ...(process.argv.includes("--trace-leaves") ? ["-HqTraceLeaves"] : []), ...(process.argv.includes("--mirror-pond") ? ["-HqMirrorPond"] : []), ...(process.argv.includes("--trace-stems") ? ["-HqTraceStems"] : []), ...(sampleMs ? ["-ForceRes", "-HqFrameTimings"] : []), "-ResX=" + resW, "-ResY=" + resH, "-WINDOWED", "-WinX=40", "-WinY=40",
   `-HqPort=${PORT}`, ...(execCmds ? [`-ExecCmds=${execCmds}`] : []), ...(doProfile ? ["-HqProfile", "-HqShot=" + path.resolve(outDir, "profile.png")] : []), "-nosplash", "-Unattended", "-NoSound", "-stdout", "-FullStdOutLogOutput"
 ], { stdio: ["ignore", "pipe", "pipe"] });
 
@@ -263,7 +263,7 @@ const makeReader = () => {
       }
       if (line.includes("[HQ_MAT_PARAMS]")) { console.log(line.slice(line.indexOf("[HQ_MAT_PARAMS]"))); }
       if (doProfile && (line.includes("ms ") || line.includes("ProfileGPU") || line.includes("Total Time"))) console.log("[GPU] " + line.trim());
-      if (settings.some(name => line.includes(name)) || line.includes("[HQ_TURF]") || line.includes("[HQ_COLLECTION]") || line.includes("[HQ_STAND]") ||
+      if (line.includes("[HQ_LEAF]") || settings.some(name => line.includes(name)) || line.includes("[HQ_TURF]") || line.includes("[HQ_COLLECTION]") || line.includes("[HQ_STAND]") ||
           line.includes("missing usage flag") || line.includes("Failed to compile Material") || line.includes("Command not recognized")) {
         console.log(line.trim());
       }

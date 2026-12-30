@@ -2859,6 +2859,52 @@ namespace
 			const FString MatName = Mats[MIdx].MaterialInterface ? Mats[MIdx].MaterialInterface->GetName() : FString();
 			const FString SlotName = Mats[MIdx].MaterialSlotName.ToString();
 			const FString Combined = (MatName + TEXT(" ") + SlotName).ToLower();
+			if (bSummerCrown && VariantIdx == 0 && Mats[MIdx].MaterialInterface &&
+				FParse::Param(FCommandLine::Get(),TEXT("HqTraceLeaves")))
+			{
+				UMaterialInterface* Material = Mats[MIdx].MaterialInterface;
+				UE_LOG(LogHq,Display,TEXT("[HQ_LEAF] %s %s slot=%s material=%s"),
+					*Species,*Mesh->GetName(),*SlotName,*MatName);
+				TArray<FMaterialParameterInfo> Params;
+				TArray<FGuid> Ids;
+				Material->GetAllScalarParameterInfo(Params,Ids);
+				for (const auto& Info : Params)
+				{
+					float Value = 0.f;
+					if (Material->GetScalarParameterValue(Info,Value))
+						UE_LOG(LogHq,Display,TEXT("[HQ_LEAF] %s=%.4f"),*Info.Name.ToString(),Value);
+				}
+				Params.Reset();
+				Ids.Reset();
+				Material->GetAllVectorParameterInfo(Params,Ids);
+				for (const auto& Info : Params)
+				{
+					FLinearColor Value;
+					if (Material->GetVectorParameterValue(Info,Value))
+						UE_LOG(LogHq,Display,TEXT("[HQ_LEAF] %s=%s"),*Info.Name.ToString(),*Value.ToString());
+				}
+#if WITH_EDITOR
+				Params.Reset();
+				Ids.Reset();
+				Material->GetAllStaticSwitchParameterInfo(Params,Ids);
+				for (const auto& Info : Params)
+				{
+					bool Value = false;
+					FGuid Id;
+					if (Material->GetStaticSwitchParameterValue(Info,Value,Id))
+						UE_LOG(LogHq,Display,TEXT("[HQ_LEAF] switch %s=%d"),*Info.Name.ToString(),int32(Value));
+				}
+#endif
+				Params.Reset();
+				Ids.Reset();
+				Material->GetAllTextureParameterInfo(Params,Ids);
+				for (const auto& Info : Params)
+				{
+					UTexture* Value = nullptr;
+					if (Material->GetTextureParameterValue(Info,Value) && Value)
+						UE_LOG(LogHq,Display,TEXT("[HQ_LEAF] %s=%s"),*Info.Name.ToString(),*Value->GetName());
+				}
+			}
 			if (Combined.Contains(TEXT("bark")) || Combined.Contains(TEXT("trunk")) || Combined.Contains(TEXT("stem"))) continue;
 			if (bSummerCrown && (Combined.Contains(TEXT("wood")) || Combined.Contains(TEXT("branch")))) continue;
 			if (UMaterialInstanceDynamic* Mid = Comp->CreateAndSetMaterialInstanceDynamic(MIdx))
