@@ -1096,7 +1096,7 @@ void AHqWorld::BuildHole()
 		// Bright high midday sun (60 deg realistic / 55 deg block) across ALL courses & styles so shadows stay short and never darken tees or fairways!
 		const float ElevRadMid = FMath::DegreesToRadians(bBlockCourse ? 55.0f : 60.0f);
 		// Keep the midday elevation, but light the playing side of the tree belt.
-		const float AzMid = Hole.TeeHeading + (Hole.bSummerStudy ? -1.23f : Hole.IsReferenceStand() ? 2.18f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
+		const float AzMid = Hole.TeeHeading + (Hole.bSummerStudy ? 1.95f : Hole.IsReferenceStand() ? 2.18f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzMid) * FMath::Cos(ElevRadMid), FMath::Sin(ElevRadMid), -FMath::Cos(AzMid) * FMath::Cos(ElevRadMid))).GetSafeNormal();
 	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
@@ -1387,12 +1387,23 @@ void AHqWorld::BuildHole()
 		else if (bHeath)       SunBaseTemp = Hole.bAutumn ? 5000.f : 5600.f;
 		else if (bAutumnRidge) SunBaseTemp = Hole.bAutumn ? 4900.f : 5900.f;
 	}
-	const float SunBaseInt = bSoftDay ? 9.8f : 11.4f;
+	const float SunBaseInt = bSoftDay ? 9.8f : Hole.bSummerStudy ? 13.2f : 11.4f;
 	// Preserve bright open turf but give the canopy a shaded interior.
 	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.bSummerStudy ? 0.78f : Hole.IsReferenceStand() ? 0.89f : 1.95f);
 	SunLight->Temperature = FMath::Max(SunBaseTemp, 5650.f);
 	SunLight->SetIntensity(SunBaseInt);
-	SunLight->LightSourceAngle = Hole.IsReferenceStand() ? 1.1f : 1.6f;
+	// The separate summer capture profile can enable volumetric shadow maps.
+	// Keep the ordinary project cvar off. Restore component defaults on hole changes.
+	const bool bBrokenSky = Hole.IsReferenceStand() && Hole.bSummerStudy;
+	const UDirectionalLightComponent* Defaults = GetDefault<UDirectionalLightComponent>();
+	SunLight->bCastCloudShadows = bBrokenSky || Defaults->bCastCloudShadows;
+	SunLight->CloudShadowExtent = bBrokenSky ? 3.0f : Defaults->CloudShadowExtent;
+	SunLight->CloudShadowMapResolutionScale = bBrokenSky ? 0.5f : Defaults->CloudShadowMapResolutionScale;
+	SunLight->CloudShadowRaySampleCountScale = bBrokenSky ? 0.6f : Defaults->CloudShadowRaySampleCountScale;
+	SunLight->CloudShadowOnSurfaceStrength = bBrokenSky ? 0.54f : Defaults->CloudShadowOnSurfaceStrength;
+	SunLight->CloudShadowOnAtmosphereStrength = bBrokenSky ? 0.24f : Defaults->CloudShadowOnAtmosphereStrength;
+	SunLight->LightSourceAngle = bBrokenSky ? 0.54f : Hole.IsReferenceStand() ? 1.1f : 1.6f;
+	SunLight->MarkRenderStateDirty();
 	if (SkyLight)
 	{
 		SkyLight->SetIntensity(SkyBaseInt);
