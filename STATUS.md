@@ -222,3 +222,7 @@ Next focus is landscape-scale vegetation on the reference hole.
 Bank placement blocked at six. Trial 5 gained 0.15 overall but
 missed 46 of 6110 focused frames. No approval. Keep the original.
 The render report now counts late frames near grass rebuilds.
+
+Continuous meadow study blocked after six. Best paired gain 0.025
+overall. A nine-position diagnostic traverse still missed 17 of 745
+frame deadlines. Preserve the control and the diagnostic cameras.

@@ -1561,3 +1561,54 @@ This is a diagnostic of bright straw, not a plant count.
    six. Trial 5 had the largest paired gain. Keep control. Archives
    banks/016df81-bank1 through bank6. Next test a continuous meadow
    surface following the actual terrain instead of plant islands.
+
+## Continuous hillside · 2026-12-30
+
+Compare against crownLight1, without the bank material. Summer pilot
+on 960a779 only. Eight terrain tiles, actual path audit, opaque leaf
+geometry. These are isolated visual prototypes without collision.
+For the 430 by 85 flyover region at (90,510), report the fraction
+of pixels changing by over 12 in at least one 8-bit RGB channel.
+Two control captures tiles1 and tilesBack differed by 0.02% there.
+This measurement determines whether a change is visible, not whether
+it improves visual quality.
+
+1. Five tapered leaves per rooted patch, 6951 roots, 104265
+   triangles and 6.25 m minimum clearance after subtracting 0.9 m
+   from the centreline distance. Flyover 1.44% changed, 5.8 tie.
+   Rough fell to 4.7 vs 5.9. Broad angular leaves at the ball
+   despite 426 bright pixels. Tee and green tied. Overall 5.7
+   vs 6.0. Rejected.
+2. Two-sided leaves with a world-position offset pulling the coarse
+   layer under the fine one between 54 and 27.5 m. Same roots,
+   wider leaves. Rough recovered (6.5 tie, 424 bright pixels)
+   but repeated clumps in the left field lowered flyover to 6.3
+   vs 6.5, overall 6.50 vs 6.55. 29.91% changed. Rejected.
+3. Three leaves spread further apart, 9707 roots, 87363 triangles.
+   21.71% changed. Rough 6.9 tie, flyover 6.0 vs 6.1 and overall
+   6.3 tie. 426 bright pixels. Rejected. Independent comparison
+   preferred its smaller clumps but found sparse coverage, weak
+   contact and a smooth crest. Change method to connected relief.
+4. Eight tiles of continuous, opaque relief. 49739 valid cells
+   and 99478 triangles, path clearance 5.52 m. 35.92% changed.
+   Median apparent rock base overlap 3 and 4 px vs control
+   (last blue-rich pixel along nine central columns). This met
+   a local target, but exposed a conspicuous edge above the road.
+   Flyover 6.1 vs 6.2, overall 6.32 vs 6.35. 425 bright pixels,
+   green 59.77 FPS. Rejected.
+5. Varied height and colour around the outer rim using four spatial
+   frequencies. Flyover 6.25 vs 6.33 and overall 6.31 vs 6.33.
+   35.67% change, 3/4 px rock overlap, 424 bright pixels at ball.
+   The artificial diagonal persisted. Reject. A separate nine-camera
+   traverse without ForceRes produced 1440 by 1080 frames. Exclude
+   from acceptance and force the native resolution on the next run.
+6. Match surface dry fraction and add two world-space scales of
+   sward texture. 9.77% change. Tee 6.7 tie, flyover 6.4 vs 6.3,
+   rough 6.7 tie, green 6.6 tie. Overall 6.600 vs 6.575. 427 bright
+   pixels. Nine additional 1920x1080 stops, meadow0 through meadow8,
+   spaced 6 m apart. All focused but 17 of 745 frames late. These
+   are separate still samples, not continuous motion proof. The
+   bank still looks bare. Blocked after six trials. Retain the
+   original and the diagnostic cameras. The best small paired gain
+   was trial 6. No change to serving code or physics.
+   Archive meadowmesh/960a779-lea1 through lea6.

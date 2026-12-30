@@ -329,6 +329,15 @@ try {
     if (job.views) {
       const allViews = makeViews(field, head);
       if (job.course === "autumn-ridge" && job.holeNum === 1 && Array.isArray(job.views)) {
+        // A lateral traverse, looking at the same two boulders through the grass LOD transition.
+        // Diagnostic only. The scored gameplay views retain their original cameras.
+        for (let index = 0; index <= 8; ++index) {
+          if (!job.views.includes("meadow" + index)) continue;
+          const x = -32 - index * 6, z = -432;
+          const y = Math.max(field.sampleHeight(x, z), head.waterLevel + 0.5) + 4.5;
+          allViews.push({ name: "meadow" + index, cam: [x, y, z],
+            look: [-87, field.sampleHeight(-87, -451) + 0.6, -451], fov: 56 });
+        }
         // Independent views of the reflection from the bank and over the water.
         allViews.push(
           { name: "bank", cam: [14, 4.2, -124], look: [37, 0.3, -175], fov: 66 },
