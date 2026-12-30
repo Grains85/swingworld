@@ -251,3 +251,8 @@ Paired visual review 6.7 to 6.8 overall. Rough 5.4 to 5.8, ball
 readability 9.1 in both. Green and tee still below 60 in the next
 trial. See REFERENCE_HOLE.md for trace alignment and visibility
 checks. Next test denser curved blades only in the local lie.
+
+2026-12-30 · Autumn Ridge 1 · Root fork blocked after six. No rollout.
+Close model reduced paired rough by 0.4. Tiered geometry recovered
+some performance but failed stable 60. Restore control grass for a
+separate test of sand deposition on the existing bank geometry.

@@ -1796,3 +1796,29 @@ green 6.9 both. Better coverage but angular ribbons. Arc 3 bent
 both edges together and recovered 416 pixels, but tee and green
 averaged 59.37 and 58.44 FPS. Move extra segments to nearby clumps
 only. All three are rejected. Local evidence in reviews/rootfork.
+
+### Root fork blocked after six, 30 December
+
+The first three studies above kept the triangle count of the control.
+After the independent diagnostic and the engineering request, switch
+to different meshes close to the resting ball.
+
+4. Grow 2,304 blades per local patch with four to five longitudinal
+   segments and twist, 18,432 triangles. All four mesh loads verified
+   in Unreal's native log, as the capture reader filtered the marker.
+   Matched 416 ball pixels. Fixed rough 57.94 FPS, slow 1% 52.46.
+   Paired rough fell from 6.0 to 5.6, overall 6.8 to 6.7. Correcting
+   apparent width revealed more mottled ground. Bottom-centre local
+   contrast (SD of 10 px block means) fell from 16.3 to 10.9.
+5. Restrict dense crowns to 10 patches within 1.15 m. Keep the 44
+   outer meshes reactive with cheaper geometry. 416 pixels, rough
+   59.33 FPS, slow 1% 26.96. Collection took 68.742 ms.
+6. Merge 2,048 additional curved basal blades with the taller Arc
+   canopy per inner patch. Rough 60.09 FPS, slow 1% 37.17, collection
+   49.150 ms. Only 412 connected pixels. Tee and green under 60.
+
+Reject all six. Best paired gain on rough was Fine 2 (+0.4) with
+angular blades and reduced measured ball coverage. The controls
+scored differently across pairs, so compare within pairs only.
+Return to the reference sod. Local evidence under reviews/rootfork.
+Do not spend another iteration on blade count alone.
