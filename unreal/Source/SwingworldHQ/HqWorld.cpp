@@ -10150,7 +10150,10 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			float Density, Height, Fair;
 			if (!EvalField(X,Z,Density,Height,Fair)) continue;
 			const float Distance = FMath::Sqrt(FMath::Square(X-BallX)+FMath::Square(Z-BallZ));
-			if (Distance<0.92f) continue;
+			// Preserve the same rootstock through the lie. Scale the nearest
+			// clumps inside their available radial space so no full patch
+			// can hide the ball. Fine blades still reach its lower edge.
+			if (Distance<0.18f) continue;
 			auto SodHeight = [&](float A, float B) { return HqCourseArch::DrawnGroundHeight(Hole,A,B); };
 			const float Y = SodHeight(X,Z);
 			if (Y < Hole.WaterLevel + 0.03f) continue;
@@ -10158,9 +10161,10 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			const float Dz = (SodHeight(X,Z+0.28f)-SodHeight(X,Z-0.28f))/0.56f;
 			const FVector Up = FVector(Dz,-Dx,1.).GetSafeNormal();
 			if (Up.Z < 0.80) continue;
-			const float Spread = Patch.FRandRange(1.04f,1.22f);
+			const float Spread = FMath::Min(Patch.FRandRange(1.04f,1.22f),
+				(Distance-0.085f)/1.21f);
 			const float Length = FMath::Min((0.42f+0.58f*Height)*(0.85f+0.20f*Density)*Patch.FRandRange(0.86f,1.18f),
-				0.12f+0.52f*(Distance-0.92f));
+				0.035f+0.68f*(Distance-0.18f));
 			const float Heading = Noise(X*0.18f,Z*0.18f)*1.95f + Patch.FRandRange(-0.42f,0.42f);
 			const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector,Up)*FQuat(FVector::UpVector,Heading);
 			const FTransform Transform(Rot,Hq::ToUnreal(X,Y-0.012f,Z),FVector(Spread,Spread,Length));
