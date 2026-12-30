@@ -1,8 +1,26 @@
-# Status, 2026-12-29
+# Status, 2026-12-30
+
+## Current priorities
+
+| Work | Evidence | Next decision |
+| --- | --- | --- |
+| Autumn Ridge 1, summer | Experimental branch `codex/ridge-tee`, [study log](https://github.com/Grains85/swingworld/blob/codex/ridge-tee/REFERENCE_HOLE.md). Six woodland trials rejected. The strongest local tee gain was 0.1. The feathered grass trial ran at 57.56 FPS on the tee and 59.20 on the green. | Keep work on this hole. No rollout. |
+| Separate tree layout experiment | 21 of 1,532 trees changed size, all roots retained. Tee 6.9, flyover 6.7, rough 6.1, green 6.5. Overall 6.55 vs 6.60. Unfocused timings excluded. | Reject. Retain the normal collision field. |
+| Main CI | Baseline `3f81f53` failed [run 52620373874](https://github.com/Grains85/swingworld/actions/runs/52620373874). [PR #2](https://github.com/Grains85/swingworld/pull/2) isolates B-06. Local build, players and Blockkaos tests passed on the fix. | Track GitHub checks separately from art approval. |
+| Other regressions | `codex/repair-tests` combines fixes with terrain and rendering changes. Candy Land 4 and Dino Safari 4 regressed. B-14 still needs consecutive loaded runs. | Keep the bundle off main. Separate remaining fixes and verify independently. |
+
+Astra acceptance requires at least 9.0 per view and overall, every category
+at least 8.0, functional checks and stable 60 FPS. Compare paired game
+frames against the same references. Use the same camera and lighting.
+After three unsuccessful trials change method, after six document the
+blocker and move to another method on this hole. Leave children's games
+and other courses unchanged. See [roadmap](ROADMAP.md) and [tests](TESTING.md).
+
+## Handover baseline, 2026-12-29
 
 `main` is the game the owner plays. The five branches below are pushed and unmerged. **No major area has reached 9/10 in independent review.** Work on them stopped for the handover, not because they were finished.
 
-## On main
+### On main at handover
 Implemented: 14 courses x 18 holes x 4 styles, Unreal rendering, mini-games, central click-to-aim (all but Driving Range), Blockkaos Bomb and Boss Battle first versions, mini-golf Solskensparken (reviewed 8.6), horse game theme (8.0-8.7), Dart, Bullseye, cartoon zombies.
 B-07 and B-11 pass locally (build, ballDynamics, i18n). B-14 partial. Both horse modes passed five times idle and five times with Unreal, full active suite 4/5. Seven historical failures remain to verify; see `TESTING.md`.
 Earlier hole 1 scores: Block Kingdom 7.5, Block Valley 7.1, Dino Safari 6.7, Autumn Ridge Sommar 6.6 / Block 6.3 / Tecknat 6.1, Giant Garden 6.4, Pirate Island 6.2, Old Heath 6.1, Magic Golf 5.9, Candy Land 5.8, Cliff Coast 5.6, Horse 5.4, Robot 5.3, Zombie 5.1, Space Hop 5.0.
