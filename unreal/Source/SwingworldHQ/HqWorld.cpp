@@ -9762,7 +9762,12 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		FillRing(20.f, 40.f, 1.42f);
 		// Infill between the larger clumps with low, tightly spaced tillers.
 		if (FMath::Abs(BallX - Cx) < 18.f && FMath::Abs(BallZ - Cz) < 18.f)
+		{
+			const int32 Before = Where.Num() + WhereB.Num() + WhereC.Num() + WhereFar.Num();
 			FillRing(0.f, 3.2f, 0.11f, true);
+			const int32 Added = Where.Num() + WhereB.Num() + WhereC.Num() + WhereFar.Num() - Before;
+			UE_LOG(LogHq, Display, TEXT("[HQ_STAND] lie=(%.2f,%.2f) infill=%d"), BallX, BallZ, Added);
+		}
 	}
 	else
 	{
@@ -10870,7 +10875,13 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 		const FVector CamPos = Camera->GetActorLocation();
 		const FVector CamFwd = Camera->GetActorForwardVector();
 		const FVector FlatFwd = FVector(CamFwd.X, CamFwd.Y, 0.f).GetSafeNormal();
-		PlaceGrass(CamPos + FlatFwd * 3800.f);
+		// Only aim the distance layer ahead when the lie is out of view.
+		// Near the resting ball a 38 m lead made the 18 m infill test
+		// unreachable. Anchor the rings to the lie so aiming won't slide them.
+		const bool bNearLie = Hole.IsReferenceStand() && !B.bFlying
+			&& FVector::DistSquaredXY(CamPos, BallAt) < FMath::Square(1800.0)
+			&& FVector::DistSquaredXY(GrassBall, BallAt) <= FMath::Square(30.0);
+		PlaceGrass(bNearLie ? GrassBall : CamPos + FlatFwd * 3800.f);
 	}
 	else if (!B.bFlying)
 	{
