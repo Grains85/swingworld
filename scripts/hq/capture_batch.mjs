@@ -189,6 +189,17 @@ let waitConnectResolve = null;
 
 if (sampleMs) checkTargets(jobs, outDir);
 let invalidMaterial;
+// Renderer startup overrides affect the entire process. Reject mixed jobs
+// before opening the bridge or launching the editor.
+const ridgeDepth = process.argv.includes("--ridge-depth");
+if (!ridgeDepth && (process.argv.includes("--ridge-side") || process.argv.includes("--ridge-light-only"))) {
+  throw new Error("Ridge comparison flags require --ridge-depth");
+}
+if (ridgeDepth && (!gamePacket || jobs.length !== 1 || jobs[0].course !== "autumn-ridge" ||
+    jobs[0].holeNum !== 1 || jobs[0].style !== "sommar")) {
+  throw new Error("Ridge depth requires a single Autumn Ridge 1 summer game packet");
+}
+
 const server = createServer((req, res) => {
   if (req.url?.startsWith("/hq/hole") && currentPacket) {
     res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": currentPacket.length });
@@ -239,6 +250,12 @@ try {
 
 const child = spawn(ueBin, [
   uproj, "-game", "-DisablePython",
+  ...(ridgeDepth ? [
+    "-RidgeDepth",
+    "-ini:Engine:[/Script/Engine.RendererSettings]:r.GenerateMeshDistanceFields=True,[/Script/Engine.RendererSettings]:r.DynamicGlobalIlluminationMethod=1,[/Script/Engine.RendererSettings]:r.ReflectionMethod=1",
+    ...(process.argv.includes("--ridge-side") ? ["-RidgeSide"] : []),
+    ...(process.argv.includes("--ridge-light-only") ? ["-RidgeLightOnly"] : []),
+  ] : []),
   ...(process.argv.includes("--bank-beds") ? ["-HqBankBeds"] : []),
   ...(process.argv.includes("--bank") ? ["-HqBank"] : []),
   ...(process.argv.includes("--needle-key") ? ["-HqNeedleKey"] : []),

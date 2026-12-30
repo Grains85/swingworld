@@ -296,6 +296,55 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			PlaceScans(Owner,HoleParts,Maple,Group,450.f,true,true);
 			UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] maple=%s count=%d scale=1 clearance=%.2f"),Variant,Group.Num(),Clearance);
 		}
+		// Editor study. Keep the original bed and the packet's obstacle trees.
+		// A separate seed prevents the new groups from perturbing other layers.
+		if (FParse::Param(FCommandLine::Get(),TEXT("RidgeDepth")) &&
+			!FParse::Param(FCommandLine::Get(),TEXT("RidgeLightOnly")))
+		{
+			FRandomStream Layer(73102);
+			const FVector2D Shelves[] = {
+				{3,-125},{-3,-129},{-12,-132},{-19,-174},{-7,-189},
+				{-19,-218},{-7,-238},{-9,-278},{-15,-306},{-4,-324},
+				{7,-339},{16,-356},{78,-248},{98,-291},{95,-166},{89,-181}
+			};
+			for (const TCHAR* Variant : {TEXT("Forest_03"),TEXT("Forest_05"),TEXT("Forest_07"),
+				TEXT("Sapling_01"),TEXT("Sapling_02"),TEXT("Seedling_01")})
+			{
+				const FString Name=FString(TEXT("SM_NorwayMaple_"))+Variant;
+				auto* Tree=LoadSM(*FString::Printf(TEXT("/Game/NorwayMaple/Geometry/SimpleWind/%s.%s"),*Name,*Name));
+				if (!Tree) continue;
+				const FBox Bounds=Tree->GetBoundingBox();
+				const double R=.01*(Bounds.GetExtent().Size2D()+Bounds.GetCenter().Size2D());
+				const bool Low=Bounds.GetSize().Z<500.;
+				TArray<FTransform> Instances;
+				for (const FVector2D& Centre : Shelves)
+				{
+					const bool Near=Centre.Y > -140;
+					const int32 Limit=Low ? 6 : Near ? 1 : 3;
+					int32 Planted=0;
+					for (int32 J=0; J<40 && Planted<Limit; ++J)
+					{
+						const FVector2D P=Centre+FVector2D(Layer.FRandRange(-10,10),Layer.FRandRange(-10,10))*(Near?.53:1.);
+						const double Margin=WindowDistance(P)-R;
+						if (Margin<12. || Hole.IsInsideLandmarkExclusion(P.X,P.Y,R)) continue;
+						if (!Near && !Hole.IsClearOfPlayable(P.X,P.Y,R+3.)) continue;
+						if (FVector2D::Distance(Tee2D,P)<22.+R) continue;
+						const float H=HqCourseArch::DrawnGroundHeight(Hole,P.X,P.Y);
+						if (H<Hole.WaterLevel+.38f) continue;
+						FHqHole::FSurfaceSample Soil;
+						if (!Hole.SampleSurface(P.X,P.Y,Soil) || Soil.Green<1.45 ||
+							Soil.Tee<R+5. || Soil.Bunker<1.25 || Soil.Fairway<R+1.) continue;
+						if (EdgeRoots.ContainsByPredicate([&](FVector2D K){return (K-P).Size()<(Low ? 1.25 : 5.);})) continue;
+						Instances.Emplace(FRotator(0,Layer.FRandRange(0,360),0),Hq::ToUnreal(P.X,H-.08f,P.Y),FVector::OneVector);
+						EdgeRoots.Add(P);
+						Clearance=FMath::Min(Clearance,Margin);
+						++Planted;
+					}
+				}
+				PlaceScans(Owner,HoleParts,Tree,Instances,450.f,true,true);
+				UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] layer=%s count=%d clearance=%.2f"),Variant,Instances.Num(),Clearance);
+			}
+		}
 		// Pebble fans on exposed mud, with open intervals for reflections.
 		UMaterialInterface* PebbleMat = LoadObject<UMaterialInterface>(nullptr,
 			TEXT("/Game/Megascans/Hostsjon_R2/M_Pebbles01.M_Pebbles01"));

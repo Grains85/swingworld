@@ -30,3 +30,13 @@ Each measurement follows at least 16 s of settling for the scored views.
 Export comparison frames as JPEG. Use prompt.txt unchanged, with the original
 two GSPro references and game baseline first, then candidate high and side,
 then sample high and side. Do not send unreviewed debug views for scoring.
+
+## Game capture comparison
+
+Use capture_batch.mjs with the baseline packet and --jobs=autumn-ridge:1:sommar:tee.
+The opt-in --ridge-depth switch starts the process with distance fields and
+Lumen, retains native tree shadows in place of hidden crown geometry, enables
+terrain casting, adds a staggered maple layer and brings the fog start to
+96 m. --ridge-side selects 23° instead of 48°. --ridge-light-only removes
+the additional tree and fog layer as a diagnostic control. No course data,
+physics, grass or materials change. No switches are enabled in ordinary play.

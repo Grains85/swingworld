@@ -1,5 +1,23 @@
 # Status, 2026-12-30
 
+## Final game experiment · branch only, 22:43 CET
+
+Second and last design. No surface or grass edits. StandNear native shadow
+components 18, ground casting on, no hidden crown substitutes. Added 55
+native-scale maples and seedlings with a minimum recorded 14.01 m window
+clearance. Original water, shoreline and game packet. Fog starts at 96 m.
+Runtime audit reports zero corridor violations across 4,514 tall checks,
+not a substitute for tracking every additional visual-only instance.
+
+Fixed-prompt review 2 via Codex, same requested model and seven positions.
+BASE 6.85, HIGH 7.40 (+0.55), SIDE 7.35 (+0.50). BASE varied 0.60 between
+reviews despite identical bytes. Compare within each pair only. HIGH gained
+0.80 depth and 1.20 light/contact. SIDE lost 1.10 clarity. Initial focused
+measurements at 1080p were 26.75 and 26.71 FPS vs 35.17 in the old run.
+Keep HIGH opt-in for evaluation only. No rollout, no further design attempts.
+The remaining issue is the continuous central slope. Next study should
+test two overlapping shoulders before spending more on foliage density.
+
 ## Isolated ceiling study · codex/ridge-night-1230 only
 
 30 Dec 22:36 CET. Standalone editor-only preview Tee02, no game world,

@@ -1089,6 +1089,10 @@ void AHqWorld::BuildHole()
 	const bool bHeath = (Hole.Course == TEXT("old-heath"));
 	const bool bSoftDay = Hole.Key.Contains(TEXT("/soft/"));
 	const bool bAfternoon = Hole.Key.Contains(TEXT("/afternoon/"));
+	const bool bRidgeStudy = Hole.IsReferenceStand() && Hole.bSummerStudy &&
+		FParse::Param(FCommandLine::Get(),TEXT("RidgeDepth"));
+	const bool bRidgeSide = bRidgeStudy && FParse::Param(FCommandLine::Get(),TEXT("RidgeSide"));
+	const bool bRidgeLayers = bRidgeStudy && !FParse::Param(FCommandLine::Get(),TEXT("RidgeLightOnly"));
 	FVector SunDirUnreal = Hq::Direction(Hole.Sun).GetSafeNormal();
 	{
 		// Bright midday sun (high 54-58 deg elevation) by default on EVERY course — zero dark full-shadow tee boxes or fairways on projector!
@@ -1117,7 +1121,7 @@ void AHqWorld::BuildHole()
 	}
 	{
 		// Bright high midday sun (60 deg realistic / 55 deg block) across ALL courses & styles so shadows stay short and never darken tees or fairways!
-		const float ElevRadMid = FMath::DegreesToRadians(bBlockCourse ? 55.0f : Hole.bSummerStudy ? 48.f : 60.0f);
+		const float ElevRadMid = FMath::DegreesToRadians(bRidgeSide ? 23.f : bBlockCourse ? 55.0f : Hole.bSummerStudy ? 48.f : 60.0f);
 		// Keep the midday elevation, but light the playing side of the tree belt.
 		const float AzMid = Hole.TeeHeading + (Hole.bSummerStudy ? 1.17f : Hole.IsReferenceStand() ? 2.18f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzMid) * FMath::Cos(ElevRadMid), FMath::Sin(ElevRadMid), -FMath::Cos(AzMid) * FMath::Cos(ElevRadMid))).GetSafeNormal();
@@ -1370,8 +1374,8 @@ void AHqWorld::BuildHole()
 		}
 		if (Hole.IsReferenceStand())
 		{
-			HeightFog->StartDistance = 13500.f;
-			HeightFog->FogDensity = 0.0026f;
+			HeightFog->StartDistance = bRidgeLayers ? 9600.f : 13500.f;
+			HeightFog->FogDensity = bRidgeLayers ? .009f : 0.0026f;
 			HeightFog->FogHeightFalloff = 0.046f;
 			HeightFog->FogMaxOpacity = 0.62f;
 			HeightFog->FogInscatteringLuminance = FLinearColor(0.46f,0.57f,0.70f,1.f);
@@ -1414,7 +1418,7 @@ void AHqWorld::BuildHole()
 	// Preserve bright open turf but give the canopy a shaded interior.
 	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.bSummerStudy ? (Hole.IsReferenceStand() ? 1.12f : 0.78f) : Hole.IsReferenceStand() ? 0.89f : 1.95f);
 	SunLight->Temperature = FMath::Max(SunBaseTemp, 5650.f);
-	SunLight->SetIntensity(SunBaseInt);
+	SunLight->SetIntensity(bRidgeSide ? 18.f : SunBaseInt);
 	// The separate summer capture profile can enable volumetric shadow maps.
 	// Keep the ordinary project cvar off. Restore component defaults on hole changes.
 	const bool bBrokenSky = Hole.IsReferenceStand() && Hole.bSummerStudy;
@@ -1425,7 +1429,7 @@ void AHqWorld::BuildHole()
 	SunLight->CloudShadowRaySampleCountScale = bBrokenSky ? 0.6f : Defaults->CloudShadowRaySampleCountScale;
 	SunLight->CloudShadowOnSurfaceStrength = bBrokenSky ? 0.54f : Defaults->CloudShadowOnSurfaceStrength;
 	SunLight->CloudShadowOnAtmosphereStrength = bBrokenSky ? 0.24f : Defaults->CloudShadowOnAtmosphereStrength;
-	SunLight->LightSourceAngle = bBrokenSky ? 0.83f : Hole.IsReferenceStand() ? 1.1f : 1.6f;
+	SunLight->LightSourceAngle = bRidgeStudy ? 1.2f : bBrokenSky ? 0.83f : Hole.IsReferenceStand() ? 1.1f : 1.6f;
 	SunLight->MarkRenderStateDirty();
 	if (SkyLight)
 	{
@@ -1870,7 +1874,8 @@ void AHqWorld::BuildGround()
 		Part->SetupAttachment(RootComponent);
 		Part->SetMobility(EComponentMobility::Static);
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Part->SetCastShadow(false);
+		Part->SetCastShadow(Hole.IsReferenceStand() && Hole.bSummerStudy &&
+			FParse::Param(FCommandLine::Get(),TEXT("RidgeDepth")));
 		Part->bUseAsyncCooking = true;
 		Part->RegisterComponent();
 		HoleParts.Add(Part);
@@ -1893,7 +1898,18 @@ void AHqWorld::BuildGround()
 			Visual[(J * N + I) * 4 + 3] = uint8(FMath::RoundToInt(255.f * DryFraction(X, Z)));
 		}
 		BakeStandCover(Hole,HoleParts,Visual);
-		if (Hole.bSummerStudy) MakeCrownShadows(this,HoleParts);
+		// Both StandNear creation sites already enable native shadows.
+		// Avoid building the hidden proxies that disable those casters.
+		if (Hole.bSummerStudy && !FParse::Param(FCommandLine::Get(),TEXT("RidgeDepth")))
+			MakeCrownShadows(this,HoleParts);
+		else if (Hole.bSummerStudy)
+		{
+			int32 Casters=0;
+			for (const auto& Part : HoleParts)
+				if (const auto* Stand=Cast<UInstancedSkinnedMeshComponent>(Part.Get()))
+					if (Stand->ComponentHasTag(TEXT("StandNear")) && Stand->CastShadow) ++Casters;
+			UE_LOG(LogHq,Display,TEXT("[HQ_STAND] native=%d ground=%d"),Casters,int32(Ground->CastShadow));
+		}
 		SurfaceB = SurfaceTexture(Visual, N);
 	}
 	else
