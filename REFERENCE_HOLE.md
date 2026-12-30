@@ -1,5 +1,40 @@
 # Autumn Ridge 1, Höst
 
+## Summer pilot, integrated landscape 1
+
+Isolated on `codex/ridge-rebuild` at c37af62. Control bcc2fe0 uses the
+same capture harness fix. It now puts the ball at the selected yellow tee
+and records camera, target, FOV and ball for each frame. All four pairs
+match at 1920 × 1080 with 100% render scale. The full course and kids'
+modes are outside the pilot.
+
+Local prerequisites under Content/Megascans/Hostsjon_R1 include M_Meadow02,
+the three masked foliage materials and 19 meshes. Grass Cut and Grass and
+Leaves use 1 m scans, Uncut Grass 2 m. The plant packs have no physicalSize
+entry. Imported bounds match glTF geometry and node transforms within
+0.005 mm. Clump, Wild and Swamp use 2500, 1250 and 520 instances at unit
+scale near the opening water. The standard reactive sod remains at the deep
+rough lie. No source, processed texture or Unreal package belongs in Git.
+
+The 1532 physical roots match rendered trees. All crowns pass the scale and
+height check. Tee and fairway median luma changed +0.89% and +1.64%.
+The connected bright region on the rough ball went from 411 to 487 pixels.
+The terrain test sampled 99015 locations. HQ data passed 252 holes, 41
+Python tests passed and the synthetic contact error peaked at 0.589 mm.
+Five-second focused FPS samples before → after were 37.6 → 33.5 at tee,
+38.0 → 39.0 in flight, 37.9 → 38.3 in rough and 36.9 → 38.4 on green.
+This fails 60 FPS. Do not roll out or mark approved.
+
+One fixed review (scripts/hq/ridge_review.txt, gpt-6.3-astra requested,
+xhigh, no returned model ID) gave 6.65 → 6.65. Tee 6.9 → 6.9, flight
+6.6 → 6.2, rough 6.4 → 6.4, green 6.7 → 7.1. The flight regression
+blocks promotion. Prioritize a layered forest edge and less fragmented
+shadows, restore directional mowing, replace wire-like deep rough and
+break up repeated ripples. Retain the improved bunker contact. Differences
+below 0.30 are inconclusive. Evidence in reviews/landscape/c37af62-1.
+
+## Earlier branch notes
+
 ## Acceptance and evidence
 
 Keep this trial isolated until independent review reaches 9/10, every category
