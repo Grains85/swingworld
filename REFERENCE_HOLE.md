@@ -975,3 +975,44 @@ This suggests testing a second buffered query frame. The profiler
 itself adds stalls, so exclude this run from performance acceptance.
 Compare the same code, camera sequence and resolution without sampling,
 and check for stale visibility on fast camera moves before adoption.
+
+### Fixed meadow conclusion
+
+6. Local shadows on the bending canopy, clustered crowns, hue
+   variation within a patch and flowering stems. The paired review
+   found a substantial improvement in the rough (7.2 vs 6.5),
+   especially density, seed heads and tonal separation. The
+   flattened ball surround, stiff leaves and lower-left bare ground
+   remain conspicuous. Tee 6.8, fly 6.4 (down 0.1), green 6.6.
+   Overall 6.75 vs 6.60. Fixed tee 57.93, fly 59.73, green 57.72
+   and rough 59.99 FPS. The latter includes a 97.873 ms frame with
+   92.459 ms collection. 416 near-white ball pixels, 26-pixel dark
+   run, 1532 trunk matches, zero corridor violations.
+
+Blocked after six trials. Keep the existing summer sod. Archive
+trial 6 as the strongest paired rough gain. The independent technical
+diagnosis proposes fitting triangular patches to the terrain grid,
+avoiding the current 5 cm tolerance and covering the ground with
+curved basal leaves independently of the taller layer. Test this
+as a separate architecture after the green surround. Neither a
+higher triangle count nor a larger cleared disc resolves the causes.
+
+Trial 6 focused playthrough 70.24 FPS, slow 1% 56.97, 159/5914
+late. Longest frame 38.270 ms in flight. Landing window max 16.915
+ms. Archive meadow/e7c8ecc-fixed6 with geometry, review and diagnosis.
+
+### Visibility experiment 1
+
+Same fixed 6 patch, gameplay script, 1080p output and 65% internal
+scale. Console confirmed r.NumBufferedOcclusionQueries 2. Focused
+playthrough 70.18 FPS, slow 1% 53.52. The worst frame shortened
+from 38.270 to 30.068 ms, but total late frames rose from 159/5914
+to 679/5897, including 340 render-only vs 89 previously. Late frames
+with GPU over budget stayed close (53 vs 54). Reject the second
+buffer. No shipping change. Archive visibility/a193d4e-query2.
+
+Before retiring fixed 6, test:hq passed all 252 holes, browser switch
+and HQ bridge. Sward and alignment tests passed. Ball contact passed
+108360 planes, worst error 0.589 mm, ridge and seam checks included.
+The archived patch matched the working tree byte-for-byte before
+reverting the experiment. No fixed meadow changes went to main.

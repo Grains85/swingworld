@@ -4,11 +4,11 @@
 
 ## Autumn Ridge 1 · summer realism study
 
-Summer rough relief blocked after six trials. Experimental fixed
-meadow trials 1–3 failed on seams followed by exposed ground.
-Trial 3 scored 5.85 vs 6.02, with 149/5914 frames over budget.
-Testing an independent terrain-rooted lower layer on the same hole.
-No visual acceptance.
+Summer rough relief and fixed meadow each blocked after six trials.
+The strongest paired rough gain came in fixed 6 (7.2 vs 6.5).
+Overall 6.75 vs 6.60 with a flyover regression. Focused gameplay
+missed 159/5914 frames. Keep the existing summer sod. Investigate
+the bunker edge on the same hole. No visual acceptance.
 See REFERENCE_HOLE.md for the evidence.
 
 Summer bank planting blocked after six trials. Trial 6 improved flyover
