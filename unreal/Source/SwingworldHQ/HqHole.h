@@ -81,6 +81,7 @@ struct FHqHole
 	TArray<uint8> SurfaceA, SurfaceB;
 	TArray<float> Apron;
 	TArray<float> Plants;
+	TArray<float> CollisionRadii;
 
 	/** False, with the reason in Error, if the packet is not one this program understands. */
 	bool Read(const TArray<uint8>& Bytes, FString& Error);

@@ -52,11 +52,13 @@ for (const [file, name, id] of [
       assert.equal(header.apron.measured, true);
       const spec = header.blobs.plants;
       const data = new Float32Array(measured, 8 + length + spec.at, spec.count);
+      assert.equal(header.collisionRadii.length, spec.count / HQ_PLANT_FLOATS);
       let matches = 0;
       for (let k = 0; k < data.length; k += HQ_PLANT_FLOATS) {
         if (Math.hypot(data[k + 1] - tree.x, data[k + 3] - tree.z) > 0.001) continue;
         assert.equal(HQ_PLANTS[data[k]], "spruce");
         assert.equal(data[k + 4], tree.height);
+        assert.equal(header.collisionRadii[k / HQ_PLANT_FLOATS], tree.crownRadius);
         assert.ok(Math.abs(data[k + 2] - field.sampleHeight(tree.x, tree.z)) < 0.001);
         matches++;
       }

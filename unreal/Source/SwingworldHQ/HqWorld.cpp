@@ -3292,6 +3292,16 @@ void AHqWorld::BuildPlants()
 					EffXY *= 1.05 + (Hash % 17) * 0.012;
 				}
 				const double RawRadM = FMath::Max(SkBox.Max.X - SkBox.Min.X, SkBox.Max.Y - SkBox.Min.Y) * 0.5 * EffXY / 100.0;
+				// The course already sizes collision crowns against the shot lines.
+				// Keep their radius independent of artistic crown boosts and caps.
+				const int32 PlantIndex = K / Hole.PlantFloats;
+				if (!bLow && Hole.IsReferenceStand() && Hole.CollisionRadii.IsValidIndex(PlantIndex)
+					&& Hole.CollisionRadii[PlantIndex] > 0.f && RawRadM > 0.01)
+				{
+					const double DiameterScale = EffXY * Hole.CollisionRadii[PlantIndex] / RawRadM;
+					(bNear ? WhereNear[V] : WhereFar[V]).Emplace(FRotator(0,Turn.Yaw,0),At,FVector(DiameterScale,DiameterScale,Scale));
+					continue;
+				}
 				if (!bLow && RawRadM > 11.5)
 				{
 					EffXY *= (11.5 / RawRadM);
@@ -4842,7 +4852,9 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 9. DISTANT LAYERED MISTY BLUE-GREY MOUNTAIN SILHOUETTES (100-Course Rulebook)
 	// =========================================================================
-	if (Hole.Arch.MountainBackdrop > 0.15f && (Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath")))
+	// The measured reference perimeter already has a scanned alpine range.
+	// A second ring of opaque silhouette cards cuts through its snow line.
+	if (!Hole.IsReferenceStand() && Hole.Arch.MountainBackdrop > 0.15f && (Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath")))
 	{
 		UProceduralMeshComponent* Mtns = NewObject<UProceduralMeshComponent>(this);
 		Mtns->SetupAttachment(RootComponent);
@@ -9670,6 +9682,15 @@ void AHqWorld::BuildCourseProps()
 					const FVector Sc = Xf.GetScale3D().GetAbs();
 					const float HeightM = (float)((Box.Max.Z - Box.Min.Z) * Sc.Z / 100.0);
 					const float RadiusM = (float)(FMath::Max((Box.Max.X - Box.Min.X) * Sc.X, (Box.Max.Y - Box.Min.Y) * Sc.Y) * 0.5 / 100.0);
+					if (bTraceStems && Label.StartsWith(TEXT("Tree_")))
+					{
+						const USkeletalMesh* TreeMesh = Cast<USkeletalMesh>(Asset);
+
+						const FVector Imported = (TreeMesh ? TreeMesh->GetImportedBounds().BoxExtent : Box.GetExtent()) * Sc;
+						const FVector RootPos = Xf.GetLocation();
+						UE_LOG(LogHq,Display,TEXT("[HQ_STAND] crown=%.4f,%.4f,%.4f"),
+							RootPos.Y*0.01,-RootPos.X*0.01,FMath::Max(Imported.X,Imported.Y)*0.01);
+					}
 					CheckPlacement(Label, Xf.GetLocation(), RadiusM, HeightM);
 				}
 			}

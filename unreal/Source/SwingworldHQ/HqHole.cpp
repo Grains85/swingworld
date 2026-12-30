@@ -163,6 +163,26 @@ bool FHqHole::Read(const TArray<uint8>& Bytes, FString& Error)
 	const int64 Start = 8 + (int64)Length;
 	const bool bRead = Blob(Blobs, TEXT("heights"), Bytes, Start, Heights) && Blob(Blobs, TEXT("surfaceA"), Bytes, Start, SurfaceA)
 		&& Blob(Blobs, TEXT("surfaceB"), Bytes, Start, SurfaceB) && Blob(Blobs, TEXT("apron"), Bytes, Start, Apron) && Blob(Blobs, TEXT("plants"), Bytes, Start, Plants);
+	CollisionRadii.Reset();
+	const TArray<TSharedPtr<FJsonValue>>* Radii = nullptr;
+	if (IsReferenceStand() && O->TryGetArrayField(TEXT("collisionRadii"), Radii))
+	{
+		if (PlantFloats < 12 || Radii->Num() != Plants.Num()/PlantFloats)
+		{
+			Error = TEXT("collision radii do not match the plant records");
+			return false;
+		}
+		for (const TSharedPtr<FJsonValue>& Value : *Radii)
+		{
+			double Metres = 0;
+			if (!Value->TryGetNumber(Metres) || !FMath::IsFinite(Metres) || Metres < 0 || Metres > 100)
+			{
+				Error = TEXT("invalid tree radius");
+				return false;
+			}
+			CollisionRadii.Add(float(Metres));
+		}
+	}
 	if (!bRead || Nx < 2 || Nz < 2 || PlantFloats < 12 || Heights.Num() != Nx * Nz || SurfaceA.Num() != SurfaceRes * SurfaceRes * 4
 		|| SurfaceB.Num() != SurfaceA.Num() || Apron.Num() != ApronAround * ApronRings * 3)
 	{

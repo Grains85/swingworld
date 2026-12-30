@@ -96,6 +96,8 @@ export type HqHoleHead = {
   strategicTrees?: { x: number; y: number; z: number; height: number; kind: string }[];
   plants: readonly string[];
   plantFloats: number;
+  /** Metres, indexed by plant record. Zero marks decorative vegetation. */
+  collisionRadii?: number[];
   blobs: Record<"heights" | "surfaceA" | "surfaceB" | "apron" | "plants", { at: number; count: number; type: "f32" | "u8" }>;
 };
 
@@ -308,8 +310,16 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
 
   // ---- what grows ----
   const plan = planTrees(field);
+  const radiiByPosition = new Map<string, number>();
+  if (measured) {
+    for (const tree of o.collisionTrees ?? []) {
+      if (!tree.trunkRadius) radiiByPosition.set(tree.x + "/" + tree.z, tree.crownRadius);
+    }
+  }
+  const collisionRadii: number[] = [];
   const plants: number[] = [];
   const add = (plant: (typeof HQ_PLANTS)[number], x: number, y: number, z: number, height: number, slim: number, rotY: number, lean: number, tint: Rgb, amount: number): void => {
+    if (measured) collisionRadii.push(radiiByPosition.get(x + "/" + z) ?? 0);
     plants.push(HQ_PLANTS.indexOf(plant), x, y, z, height, slim, rotY, lean, tint[0], tint[1], tint[2], amount);
   };
   const coastal = plan.profile.flora === "coastal";
@@ -598,6 +608,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     // Heights (and plant/tee/pin y) already include the Unreal terrain sculpt; Unreal must not sculpt again.
     ...(sculptEnabledForTheme(theme) && !o.block ? { heightsSculpted: true } : {}),
     plantFloats: HQ_PLANT_FLOATS,
+    ...(measured ? { collisionRadii } : {}),
     blobs,
   };
   let text = JSON.stringify(head);
