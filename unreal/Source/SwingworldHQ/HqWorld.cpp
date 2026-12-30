@@ -2468,7 +2468,7 @@ namespace
 	}
 
 	/** Apply physically-based botanical seasonal colors, backlit Subsurface Scattering, AO depth & leaf roughness to Megaplant MA_Foliage_Trees materials. */
-	void ApplyMegaplantSeasonTint(UInstancedSkinnedMeshComponent* Comp, USkeletalMesh* Mesh, const FString& Species, int32 VariantIdx, bool bAutumn, bool bMixedStand = false)
+	void ApplyMegaplantSeasonTint(UInstancedSkinnedMeshComponent* Comp, USkeletalMesh* Mesh, const FString& Species, int32 VariantIdx, bool bAutumn, bool bMixedStand = false, bool bSummerCrown = false)
 	{
 		if (!Comp || !Mesh) return;
 
@@ -2739,6 +2739,23 @@ namespace
 			TransTint.B += 0.035f;
 		}
 
+		// In the pilot override seasonal pigment separately from transmission.
+		// Retain the scan's surface detail, especially on woody material slots.
+		if (bSummerCrown && !bConifer)
+		{
+			static const FLinearColor Leaf[] = {
+				{0.122f,0.217f,0.041f}, {0.219f,0.316f,0.065f},
+				{0.084f,0.188f,0.053f}, {0.167f,0.241f,0.046f}
+			};
+			BaseTint = Leaf[VariantIdx % 4];
+			SeasonCol1 = BaseTint;
+			SeasonCol2 = BaseTint*0.68f;
+			SeasonStr = 0.f;
+			TintBaseWeight = 0.48f;
+			TransTint = BaseTint*1.15f;
+			AoStrength = 1.15f;
+		}
+
 		const TArray<FSkeletalMaterial>& Mats = Mesh->GetMaterials();
 		for (int32 MIdx = 0; MIdx < Mats.Num(); MIdx++)
 		{
@@ -2746,6 +2763,7 @@ namespace
 			const FString SlotName = Mats[MIdx].MaterialSlotName.ToString();
 			const FString Combined = (MatName + TEXT(" ") + SlotName).ToLower();
 			if (Combined.Contains(TEXT("bark")) || Combined.Contains(TEXT("trunk")) || Combined.Contains(TEXT("stem"))) continue;
+			if (bSummerCrown && (Combined.Contains(TEXT("wood")) || Combined.Contains(TEXT("branch")))) continue;
 			if (UMaterialInstanceDynamic* Mid = Comp->CreateAndSetMaterialInstanceDynamic(MIdx))
 			{
 				Mid->SetScalarParameterValue(TEXT("Season Strength"), SeasonStr);
@@ -3239,14 +3257,14 @@ void AHqWorld::BuildPlants()
 				UInstancedSkinnedMeshComponent* WNear = AddSkinnedPlants(SM, bLow ? 160.f : 0.f, bLow ? 220.f : 0.f);
 				WNear->SetCastShadow(!bLow);
 				const bool bCourseAutumn = Hole.bAutumn || (Hole.Course == TEXT("zombie-garden"));
-				if (bLow || !Hole.IsReferenceStand() || !Hole.bSummerStudy)
-					ApplyMegaplantSeasonTint(WNear, SM, BiomeSpecies, V, bCourseAutumn, Hole.IsReferenceStand());
+				ApplyMegaplantSeasonTint(WNear, SM, BiomeSpecies, V, bCourseAutumn, Hole.IsReferenceStand(),
+					!bLow && Hole.IsReferenceStand() && Hole.bSummerStudy);
 				SkNear.Add(WNear);
 
 				UInstancedSkinnedMeshComponent* WFar = AddSkinnedPlants(SM, bLow ? 180.f : 0.f, bLow ? 240.f : 1100.f);
 				WFar->SetCastShadow(false);
-				if (bLow || !Hole.IsReferenceStand() || !Hole.bSummerStudy)
-					ApplyMegaplantSeasonTint(WFar, SM, BiomeSpecies, V, bCourseAutumn, Hole.IsReferenceStand());
+				ApplyMegaplantSeasonTint(WFar, SM, BiomeSpecies, V, bCourseAutumn, Hole.IsReferenceStand(),
+					!bLow && Hole.IsReferenceStand() && Hole.bSummerStudy);
 				if (!bLow && Hole.IsReferenceStand())
 				{
 					WNear->ComponentTags.Add(TEXT("StandNear"));
