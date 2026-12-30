@@ -1095,3 +1095,29 @@ Check for SUMMER PREVIEW COMPLETE and shader errors. Preview changed
 only M_SummerLinks by size/time inventory of 190 SW assets in two
 tests (24 and 20 seconds). The full setup marker is left alone.
 Always rebuild normally for validation and after reverting.
+6. Replaced the second grass loop with 215 static understory
+   instances in eligible woodland behind the pin. Only 0.44% of
+   pixels in the rear slope crop (500,385,900,95) changed by more
+   than 12 mean absolute RGB levels vs trial 3. Green 6.2 vs 6.0,
+   overall 6.2 vs 6.1 against ray6 as reported. No evidence that
+   undergrowth improved on trial 3. Tee 57.91, flyover 59.65,
+   rough 64.04 and green 57.90 FPS. Matched 1532 stem positions,
+   425 bright ball pixels and 11.29 m minimum rock lane clearance.
+   Live 70.05 FPS, low 56.77, 206/5895 late. Archive surround/8ec04cc-lip6.
+
+Surround blocked after six. Keep trial 2 as the simpler archived
+edge study. Restore control. The playable clearance and woodland
+mask leave the exposed foreground outside the planting zone.
+Neither repeated distant mesh placement nor denser camera-local
+sod resolved this transition. Return with a continuous ground
+cover solution across the collar and bank.
+
+## Sun-space canopy study
+
+Paired report option `--views` shows only four of 32 trials improved
+three views without a fourth-view loss. Leaf4–6 and edge4 did this.
+Investigate integrated coverage along sunlight rays instead of
+independent random patches. Compare tee shadow interruptions per
+row and preservation of the 2879 lit flyover bunker pixels together.
+Ray6 had 40.4 interruptions per row, leaf4 21.8 but only 57.5%
+sand retention. Do not treat either proxy as a visual score.
