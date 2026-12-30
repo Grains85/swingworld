@@ -1273,3 +1273,49 @@ canopy_report.py. Report the tee and central fairway separately.
 A change beyond ±5% in either median is a warning, not a way to
 award points. Use original 1920x1080 summer captures, same camera.
 Do not compare native pixel spread to resized concept measurements.
+
+#### Woodland, summer tee
+1. Height bands across 14 existing flank groups, 158 instead of
+   149 decorative trees. Paired 6.45 vs 6.50, fly and green -0.1.
+   In the upper right 35% by 44% of the tee at 480x270, 0.05% of
+   pixels changed by >10 mean absolute RGB steps, repeat 0.06%.
+   Green changed much more (9.71% in its top 45%). Rejected.
+2. Place 33 layered trees near the east side of the pond. Zero
+   passed the existing clearance checks. Same scene 6.25 tie.
+3. Search inland until the footprint clears the dogleg. 33/33
+   placed and 2.47% changed in the tee region. 1532/1532 roots
+   matched, no stride-12 violations, 424 bright ball pixels,
+   99.72% of lit bunker pixels retained. Tee 59.80 FPS. No
+   perceptible improvement per paired review (6.70 tie). Revert.
+   Asked for technical root cause and switch to asset selection.
+   The same control varies between reviews. Do not compare absolute
+   scores across those trials as progress.
+4. Replace rowan in the summer maple group with beech, leaving
+   the separate groves alone. In the fly crop (1536,0,384,507)
+   pixels with R > 90 and R > max(G,B)+30 fell from 7192 to 47.
+   Over the tee right side (1248,0,672,475) 628 to 72. All physical
+   roots matched, but sparse branches cost 0.1 in the flyover.
+   Tee +0.1, total 6.30 tie. Rejected.
+5. Second Norway maple scan in the pilot, including grove trees.
+   Initial duplicate function error corrected before testing. Fly
+   crop 38 red pixels, green top 484 rows 599 vs 14517. Paired
+   6.30 vs 6.40 with fly -0.2. Tree colour alone is insufficient.
+   Neutral BaseColor Noise Tint on ginkgo in an isolated control
+   changed R>G by under one percentage point in each 140x196 fly
+   window at y=292 centred on x=238/737/1523. No clear support
+   for that parameter as the primary source of warm leaves.
+6. Added a Silver Birch B variant in place of ginkgo. Two real
+   starts exceeded the unchanged 60 s shown timeout during mesh
+   preparation. No captures, no score. Reverted. Placement and
+   species replacement blocked after six trials. Retain the
+   original stand. Next investigate material coordinates.
+   The timeout exposed a shutdown bug. Await exit after TERM
+   and escalate only on the owned capture child before releasing
+   the Unreal lock.
+
+For trials targeting visible change in the right tee woodland use
+python3 -B scripts/hq/stand_change.py CONTROL REPEAT CANDIDATE
+--log CAPTURE.log before independent image comparison. Recheck
+placement if no instances were placed or change is near control
+variation. It never approves a build. A 4x4 box average differs
+slightly from ffmpeg area scaling used in the initial reports.

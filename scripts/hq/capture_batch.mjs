@@ -5,6 +5,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { existsSync, readFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import path from "node:path";
+import { stopCapture } from "./stop_capture.mjs";
 
 registerHooks({
   resolve(id, ctx, next) {
@@ -236,19 +237,14 @@ const child = spawn(ueBin, [
   `-HqPort=${PORT}`, ...(execCmds ? [`-ExecCmds=${execCmds}`] : []), ...(doProfile ? ["-HqProfile", "-HqShot=" + path.resolve(outDir, "profile.png")] : []), "-nosplash", "-Unattended", "-NoSound", "-stdout", "-FullStdOutLogOutput"
 ], { stdio: ["ignore", "pipe", "pipe"] });
 
-let childKilled = false;
-function killOwnChild() {
-  if (childKilled || !child || !child.pid) return;
-  childKilled = true;
-  try { process.kill(child.pid, "SIGTERM"); } catch {}
-  const pid = child.pid;
-  setTimeout(() => { try { process.kill(pid, "SIGKILL"); } catch {} }, 1800).unref();
+let stopping;
+function abortCapture(code) {
+  stopping ??= stopCapture(child, 0).then(() => process.exit(code));
 }
-process.on("exit", killOwnChild);
-process.on("SIGINT", () => { killOwnChild(); process.exit(130); });
-process.on("SIGTERM", () => { killOwnChild(); process.exit(143); });
-process.on("uncaughtException", (err) => { console.error(err); killOwnChild(); process.exit(1); });
-process.on("unhandledRejection", (err) => { console.error(err); killOwnChild(); process.exit(1); });
+process.on("SIGINT", () => abortCapture(130));
+process.on("SIGTERM", () => abortCapture(143));
+process.on("uncaughtException", (err) => { console.error(err); abortCapture(1); });
+process.on("unhandledRejection", (err) => { console.error(err); abortCapture(1); });
 
 const makeReader = () => {
   let partial = "";
@@ -399,10 +395,7 @@ try {
   }
 } finally {
   try { viewSock?.send(JSON.stringify({ type: "quit" })); } catch {}
-  await new Promise((res) => {
-    const timer = setTimeout(() => { try { child.kill("SIGTERM"); } catch {} res(); }, 8000);
-    child.once("exit", () => { clearTimeout(timer); res(); });
-  });
+  await stopCapture(child);
   server.close();
   writeFileSync(path.join(outDir, "audits.jsonl"), audits.join("\n") + "\n");
 }

@@ -15,6 +15,9 @@ paired trials. Restored control. First-hit pond reflection gained
 0.03 overall but failed the reflection span and frame tests.
 Optional terrain chunks tied 6.25, green 59.58 FPS against 57.93
 and 59.05 controls. Live 55/6121 frames late. Default unchanged.
+Six woodland grouping and species trials blocked. Colour artefacts
+reduced but no paired improvement. Final birch variant timed out
+twice. Restore control and investigate crown shading.
 No visual acceptance.
 See REFERENCE_HOLE.md for the evidence.
 
