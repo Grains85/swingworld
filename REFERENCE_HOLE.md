@@ -535,3 +535,22 @@ The live game with -HqMirrorPond passed a repeated drive, two approaches
 and a putt. Across 5909 focused frames, mean 70.13 FPS, low 53.02, 240
 late. A 72.282 ms drive hitch included 66.480 ms of garbage collection.
 Static camera and live play differ. Neither passes stable 60.
+
+### Static shadow cache, wet ledges and short rough
+
+- 978082d restored the dense geometry in 161 tiles. Static tee 58.67.
+  Paired 6.30 vs 6.35. Separate live test with single-thread incremental
+  reachability requested at 1.5 ms still took 66.86 ms on the first
+  iteration. 69.54 FPS, 54.09 low, 283 late / 5849. Settings discarded.
+- ec75039 uses smaller double-sided clusters, caching only fixed geometry.
+  Paired 6.1 vs 6.0 with tee 6.7 vs 6.5. Tee 58.22 FPS, rough low 41.44.
+- The first outcrop patch on ec75039 was rejected despite a 0.1 tee
+  improvement. Its footprint reached 0.17 m across the white pin line.
+  c83f245 checks all tee directions and flag lines before placement.
+  Ten scans remained, with 11.29 m minimum clearance. 46,206 samples
+  within the bounding discs all had water norm below 1. 720/720 roots.
+  6.00 vs 5.95, tee 6.5 vs 6.3. All are experimental, none accepted.
+- de01680 reduced the exclusion around the ball. Discarded the first
+  timing run for focus loss. Repeat focused means 58.47/59.43/65.44/58.50.
+  The HQ test passed 252 holes, web return and link. 6a0326b exposed
+  more bare ground, paired rough 5.7 vs 6.1. Reject that distribution.

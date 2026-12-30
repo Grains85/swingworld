@@ -10174,6 +10174,26 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			auto& Colours = Variant==0 ? Tints : Variant==1 ? TintsB : Variant==2 ? TintsC : TintsFar;
 			Plants.Add(Transform);
 			Colours.Append({Tint.X,Tint.Y,Tint.Z,1.f});
+			// Flatten a second wind-combed layer between patches. Keep its
+			// origins tied to fixed cells as the camera moves around a lie.
+			if (Distance>0.34f && FMath::Abs(X-BallX)<6.f && FMath::Abs(Z-BallZ)<6.f)
+			{
+				const float OffsetX = X+0.29f;
+				const float OffsetZ = Z-0.31f;
+				const float Gap = FMath::Sqrt(FMath::Square(OffsetX-BallX)+FMath::Square(OffsetZ-BallZ));
+				float MatDensity, MatHeight, MatFair;
+				if (Gap<0.19f || Gap>5.5f || !EvalField(OffsetX,OffsetZ,MatDensity,MatHeight,MatFair)) continue;
+				const float Level = SodHeight(OffsetX,OffsetZ);
+				if (Level < Hole.WaterLevel+0.03f) continue;
+				const float MatWidth = FMath::Min(1.05f,(Gap-0.075f)/1.21f);
+				const float MatLength = FMath::Min(0.055f+0.09f*MatHeight,0.24f*(Gap-0.12f))
+					*(1.f-FMath::SmoothStep(3.2f,5.5f,Gap));
+				if (MatLength<0.02f) continue;
+				const FQuat MatRot = Rot*FQuat(FVector::UpVector,Patch.FRandRange(1.25f,2.1f));
+				Plants.Emplace(MatRot,Hq::ToUnreal(OffsetX,Level-0.003f,OffsetZ),FVector(MatWidth,MatWidth,MatLength));
+				const FVector3f Base = MeadowColour(DryFraction(OffsetX,OffsetZ),MatFair);
+				Colours.Append({Base.X*0.76f,Base.Y*0.83f,Base.Z*0.81f,1.f});
+			}
 		}
 	}
 	else if (Meadow)
@@ -10407,12 +10427,10 @@ namespace HqRough
 				: 1.f - FMath::SmoothStep(ReachM * 0.70f, ReachM, Dist);
 			// Concentrate geometry near the lie. Fall off continuously before the
 			// existing terrain-scale tuft layer takes over. Density is in stems/m².
-			// The near patch and surrounding turf share a grass population.
-			// Vary the distribution by rootstock, not distance from the ball.
-			const bool bMixedLie = bMeadow && Hole.bSummerStudy;
-			const float Density = bMixedLie ? 3900.f * FMath::Lerp(0.82f,1.19f,Vigour) : bMeadow
+			const float Density = bMeadow
 				? (250.f + 13800.f / FMath::Square(1.f + Dist * Dist * 0.96f)) * FMath::Lerp(1.18f, 0.86f, DryFraction(Px, Pz))
 				: BladesPerM2;
+			// Even basal cover under groups of longer, wind-combed leaves.
 			const float Stand = bMeadow ? FMath::Lerp(0.82f,1.22f,Vigour) * FMath::Lerp(0.85f,1.15f,Lush)
 				: FMath::Lerp(0.35f, 1.5f, Vigour) * FMath::Lerp(0.5f, 1.4f, Lush);
 			const int32 Count = FMath::FloorToInt(Density * ClumpM * ClumpM * Cover * Stand * Thin * Fade + Rest);
@@ -10459,13 +10477,7 @@ namespace HqRough
 				{
 					const float HeightScale = bBetween ? 0.92f : (SeedHead ? 2.45f : 1.53f);
 					High *= FMath::Lerp(1.f,HeightScale,Rise);
-					if (bMixedLie)
-					{
-						const float Az = UE_TWO_PI*Lush;
-						Lean = Dir*0.67f + FVector2f(FMath::Cos(Az),FMath::Sin(Az))*0.72f + Wind*0.43f;
-						High *= FMath::Lerp(0.75f,1.65f,Size);
-					}
-					else Lean += Wind * (Vigour*0.68f);
+					Lean += Wind * (Vigour*0.68f);
 				}
 				// The ball lies in the grass, not in a clearing: blades reach right up to it but stay under the
 				// line of sight to it, each by its own measure, and bend away from it.
@@ -10479,8 +10491,7 @@ namespace HqRough
 						if (Gap < -0.16f) continue;
 						// Compress the basal mat under the ball. Leave individual
 						// leaf tips in front of its lower silhouette.
-						const float RiseRate = bMixedLie ? FMath::Lerp(0.27f,0.48f,Turn) : FMath::Lerp(0.12f,0.22f,Turn);
-						High = FMath::Min(High,Field.BallCm * FMath::Lerp(0.38f,0.83f,Tone) + Gap * RiseRate);
+						High = FMath::Min(High,Field.BallCm * FMath::Lerp(0.38f,0.83f,Tone) + Gap * FMath::Lerp(0.12f,0.22f,Turn));
 						Lean += FromBall.GetSafeNormal() * (0.36f * (1.f - FromBallCm / 60.f));
 					}
 					else
