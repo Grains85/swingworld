@@ -1174,7 +1174,7 @@ namespace HqCourseArchDetail
 			}
 
 			// Tier 1: Tall reeds right in the water margin (also tucked between rocky points)
-			const float Colony = Hole.IsReferenceStand() ? 0.16f + 1.45f * FMath::SmoothStep(-0.25f, 0.22f, Noise(P.X, P.Y, 6.f, 7.f)) : 1.f;
+			const float Colony = Hole.IsReferenceStand() ? (Hole.bSummerStudy ? 0.f : 0.16f) + 1.45f * FMath::SmoothStep(-0.25f, 0.22f, Noise(P.X, P.Y, 6.f, 7.f)) : 1.f;
 			const int32 NReeds = StochasticCount(ReedRate * Colony * SegLen * (RockPatch > RockThresh ? 0.45f : 1.15f), Rng);
 			for (int32 K = 0; K < NReeds; ++K)
 			{
@@ -1187,7 +1187,7 @@ namespace HqCourseArchDetail
 			}
 
 			// Tier 2: Dense golden-green sedge/fescue along the wet bank
-			const int32 NSedge = StochasticCount(SedgeRate * SegLen, Rng);
+			const int32 NSedge = StochasticCount(SedgeRate * SegLen * (Hole.bSummerStudy ? Colony : 1.f), Rng);
 			for (int32 K = 0; K < NSedge; ++K)
 			{
 				const float T = Rng.FRand();

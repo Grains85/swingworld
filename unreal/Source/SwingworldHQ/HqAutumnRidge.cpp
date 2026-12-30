@@ -608,7 +608,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			// Keep the low points of the bank visible between outcrops.
 			const FVector2D Inlets[] = {
 				{-15,-172}, {4,-181}, {11,-180}, {42,-174}, {63,-180},
-				{73,-176}, {7,-126}, {36,-104}, {49,-97}, {86,-145}
+				{73,-176}, {7,-126}, {36,-104}, {49,-97}, {92,-147}
 			};
 			const bool bInlets = Hole.bSummerStudy;
 			const TArrayView<const FVector2D> Beds = bInlets
@@ -624,7 +624,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 					const FVector2D At = Centre + FVector2D(Dx*Radius,Dz*7.);
 					const float Mass = 1.f-Dx*Dx-Dz*Dz + 0.67f*FMath::PerlinNoise2D(At*0.31);
 					if (Mass < 0.12f) continue;
-					if (bInlets && FMath::Abs(At.X-37.) < 5. && At.Y < -150.) continue;
+					if (bInlets && FMath::Abs(At.X-42.) < 5. && At.Y < -150.) continue;
 					FHqHole::FSurfaceSample S;
 					if (!Hole.SampleSurface(At.X,At.Y,S) || S.Tee<4.f || S.Fairway<2.6f ||
 						S.Green<1.4f || S.Bunker<1.24f || Hole.IsInsideLandmarkExclusion(At.X,At.Y,1.f)) continue;
@@ -647,6 +647,65 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 						Pigment.Append({0.027f+0.058f*Straw,0.055f+0.053f*Straw,0.010f+0.013f*Straw,1.f});
 					else Pigment.Append({0.038f+0.099f*Straw,0.059f+0.058f*Straw,0.013f+0.016f*Straw,1.f});
 				}
+			}
+			// Shrub colonies occupy dry ledges, never the mown surface.
+			// Check the full foliage footprint against both the pin and aim
+			// from every tee, separately from the standard tall-tree audit.
+			if (bInlets && Bush)
+			{
+				struct FBed { double X, Z, Radius; int32 Count; float Low, High; };
+				const FBed Sites[] = {
+					{36,-103,3,5,1.9f,2.4f}, {10.5,-126.5,2,2,1.2f,1.7f},
+					{-14,-172,5,4,1.4f,2.2f}, {62,-181,5,3,1.2f,1.8f},
+					{88,-168,6,7,1.6f,2.4f}
+				};
+				FRandomStream Shrubs(61932);
+				const auto Bounds = Bush->GetBounds();
+				const auto Box = Bounds.GetBox();
+				const float FullHeight = FMath::Max(1.f,float(Box.GetSize().Z));
+				auto Lane = [&](const FVector2D& At)
+				{
+					auto Clearance = [&](const FVector2D& Start,float Direction)
+					{
+						const FVector2D Target = Start+FVector2D(FMath::Sin(Direction),-FMath::Cos(Direction))*HoleLen;
+						return FMath::Min(FVector2D::Distance(At,FMath::ClosestPointOnSegment2D(At,Start,Pin2D)),
+							FVector2D::Distance(At,FMath::ClosestPointOnSegment2D(At,Start,Target)));
+					};
+					double D = Clearance(Tee2D,Hole.TeeHeading);
+					for (const FHqTeeMarker& T : Hole.Tees)
+						D = FMath::Min(D,Clearance(FVector2D(T.Pos.X,T.Pos.Z),T.Heading));
+					return D;
+				};
+				TArray<FVector2D> Roots;
+				double MinLane = 1000.;
+				for (const FBed& Site : Sites)
+				{
+					int32 Planted = 0;
+					for (int32 I=0; I<128 && Planted<Site.Count; ++I)
+					{
+						const double A = Shrubs.FRand()*UE_TWO_PI;
+						const double R = Site.Radius*FMath::Sqrt(Shrubs.FRand());
+						const FVector2D At = FVector2D(Site.X,Site.Z)+FVector2D(FMath::Cos(A),FMath::Sin(A))*R;
+						const float H = FMath::Lerp(Site.Low,Site.High,float(0.5+0.5*(At.X-Site.X)/Site.Radius));
+						const float Scale = H*100.f/FullHeight;
+						const double Radius = (Bounds.BoxExtent.Size2D()+Bounds.Origin.Size2D())*Scale*0.01;
+						const double LaneEdge = Lane(At)-Radius;
+						if (LaneEdge<8.5 || Hole.IsInsideLandmarkExclusion(At.X,At.Y,Radius)) continue;
+						FHqHole::FSurfaceSample S;
+						if (!Hole.SampleSurface(At.X,At.Y,S) || S.Fairway<Radius+1. || S.Tee<5.f+Radius ||
+							S.Green<1.4f || S.Bunker<1.24f || S.Water<1.f) continue;
+						const float Y = HqCourseArch::DrawnGroundHeight(Hole,At.X,At.Y);
+						if (Y-Hole.WaterLevel<0.4f || Y-Hole.WaterLevel>3.9f) continue;
+						if (Roots.ContainsByPredicate([&](const FVector2D& P){return FVector2D::Distance(P,At)<1.32;})) continue;
+						Thicket.Emplace(FRotator(0,Shrubs.FRandRange(0.f,360.f),0),
+							Hq::ToUnreal(At.X,Y-0.10f-Box.Min.Z*Scale*0.01f,At.Y),FVector(Scale));
+						Roots.Add(At);
+						MinLane = FMath::Min(MinLane,LaneEdge);
+						++Planted;
+					}
+					UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] ledge x=%.1f z=%.1f shrubs=%d"),Site.X,Site.Z,Planted);
+				}
+				UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] shrub footprints=%d minLane=%.2f"),Roots.Num(),MinLane);
 			}
 			UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] fen grass=%d shrubs=%d"),GrassDrifts.Num()-Before,Thicket.Num()-Bushes);
 			for (int32 I=0; I<Stone.Num(); ++I)
