@@ -88,7 +88,7 @@ function straightStrength(hole: Hole, x: number, z: number, tx: number, tz: numb
   return clampSpeed(Math.sqrt(Math.max(0.09, min)));
 }
 
-type Trial = { speed: number; o: Outcome; distance: number; progress: number; deviated: boolean; pipe: number };
+type Trial = { speed: number; o: Outcome; distance: number; progress: number; peak: number; deviated: boolean; pipe: number };
 const predictions = new WeakMap<Hole, { now: number; hole: Hole }>();
 const cache = new WeakMap<Hole, Map<string, ClickPutt>>();
 
@@ -173,7 +173,7 @@ function searchClickPutt(hole: Hole, x: number, z: number, tx: number, tz: numbe
     }
     const state = b.state === "water" ? "water" : b.state === "hole" ? "hole" : "rest";
     const o: Outcome = { state, x: b.x, z: b.z, t: b.t };
-    return { speed, o, distance: Math.hypot(b.x - tx, b.z - tz) + (state === "water" ? 5 : 0), progress: (b.x - x) * ux + (b.z - z) * uz, deviated, pipe };
+    return { speed, o, peak: maxProgress, distance: Math.hypot(b.x - tx, b.z - tz) + (state === "water" ? 5 : 0), progress: (b.x - x) * ux + (b.z - z) * uz, deviated, pipe };
   };
 
   const estimated = straightStrength(hole, x, z, tx, tz, now);
@@ -231,6 +231,19 @@ function searchClickPutt(hole: Hole, x: number, z: number, tx: number, tz: numbe
   let lo = 0.3, hi = MAX_SPEED;
   let q = consider(estimated);
   const good = (tolerance: number): boolean => (best as Trial | null) !== null && (best as Trial).distance <= tolerance;
+  // If the shot reached the slope but rolled back, more strength can
+  // increase the miss. Find the strongest putt that still holds its line
+  // before spending the remaining time searching beyond the slope.
+  if (!good(0.08) && q.peak >= dist - 0.1 && q.progress < q.peak - 0.04 && q.o.state === "rest") {
+    let rollsBack = q.speed;
+    let holds = 0.3;
+    for (let i = 0; i < 7; i++) {
+      const probe = consider((holds + rollsBack) / 2);
+      if (probe.distance <= 0.08) return save({ heading, speed: probe.speed });
+      if (probe.peak - probe.progress > 0.015 || probe.o.state !== "rest") rollsBack = probe.speed;
+      else holds = probe.speed;
+    }
+  }
 
   // Bracket the strength near the estimate, then alternate between interpolation and bisection.
   // This finds regular rolls in fewer simulations than always halving the whole speed range.
