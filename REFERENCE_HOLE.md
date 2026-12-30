@@ -337,3 +337,22 @@ Python available to content builders. On the focused C4 replay with
 default GC, the first frame after collection took 67.491 ms. The full
 run averaged 72.37 FPS but missed 16.67 ms on 150 of 6,079 frames.
 These are development measurements, not shipping performance.
+
+C4c split reachability and gather into nominal 1.5 ms slices. The
+first two frames still cost 64.286 and 28.555 ms (145/6094 misses).
+Do not adopt the experimental GC settings.
+
+### C5 and C6 · blocked after six attempts
+
+C5 (09d3d9f) shared a bilinear bank sampler between blades and terrain,
+changed bank normals, lighting and rock scale. Audit 3957/0. Paired
+5.41 vs 5.36. Fly 59.99, tee 62.86, rough 72.90, green 60.21 FPS.
+C6 (948b966) used broad distant ribbons and broken reed colonies,
+including 1321 shoreline groups, zero new shoreline shrubs. 3948/0.
+Paired 6.00 vs 5.95. Tee 60.73, fly and green roughly 60, rough 72.35
+with 39.21 worst-percent FPS. Keep C6 as the shoreline comparison.
+Differences within each pair are more useful than scores across runs.
+The open slopes, lack of depth between vegetation layers and weak
+contact lighting persist despite adding geometry. Block this method.
+Next address missing collision trunks independently and derive terrain
+light occlusion from actual instance transforms. Keep all gates.

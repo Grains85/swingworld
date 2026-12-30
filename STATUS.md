@@ -2,10 +2,12 @@
 
 `main` is the game the owner plays. The five branches below are pushed and unmerged. **No major area has reached 9/10 in independent review.** Work on them stopped for the handover, not because they were finished.
 
-## In progress · Autumn Ridge 1, golf only
+## Blocked after six cut and planting trials · Autumn Ridge 1, golf only
 
 The cut and planting experiments are isolated on codex/autumn-cut.
-C1–C4 have no visual pass. C4 tied C3 at 6.20 in paired review
+C1–C6 have no visual pass. C6 scored 6.00 vs C5 at 5.95.
+The next investigation concerns visibility of physical tree obstacles.
+ C4 tied C3 at 6.20 in paired review
 against the new Pureplay references. Continuous replay exposed a
 minute hitch between shots. See REFERENCE_HOLE.md. Keep the existing
 styles and children's games unchanged while developing realistic
