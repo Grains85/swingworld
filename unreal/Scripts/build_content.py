@@ -694,6 +694,19 @@ colour = lerp(colour,float3(0.053,0.091,0.017)*nap*swath,wFair);
 colour = lerp(colour,float3(0.048,0.085,0.017)*nap,wFringe);
 colour = lerp(colour,float3(0.079,0.124,0.025)*(0.72+0.28*fine+0.65*grain)*reel,putting);
 colour = lerp(colour,float3(0.047,0.087,0.014)*nap*(1.0+0.044*along*cos(3.2*cut.x)),wTee);
+// Resolve groups of clipped leaves in world space. A metre-scale
+// individual blade bake converges to the mean under grazing-angle mips.
+// Use groups with correlated sun-facing tips and dark thatch between them.
+float2 fibreUV = float2(grainUv.x*0.37,grainUv.y*0.25);
+float3 fibre = Texture2DSample(CutNap,CutNapSampler,fibreUV).rgb;
+float3 thatch = Texture2DSample(Sward,SwardSampler,cut*0.82).rgb;
+float pore = saturate(thatch.b * 1.3);
+float bladeLight = dot(fibre.rg-float2(0.5,0.44),float2(-0.88,0.63));
+float sparkle = (fibre.b-0.597)*2.8 + bladeLight*1.08;
+float body = clamp(0.97+sparkle+0.93*(thatch.r-0.5)-0.25*pore,0.21,2.1);
+float3 strand = lerp(float3(0.90,0.85,0.51),float3(1.13,1.02,0.79),thatch.g);
+float coverage = max(wFair,wTee)*(1.0-wFringe)*(1.0-smoothstep(0.012,0.045,fwidth(xz.x)+fwidth(xz.y)));
+colour *= lerp(float3(1,1,1),strand*body,coverage);
 // The grass at the lip shades the upper cut face and sand immediately below it.
 float edgeWidth = clamp(fwidth(bunker),0.003,0.022);
 float rim = smoothstep(0.956-edgeWidth,0.985,bunker)*(1.0-smoothstep(1.0,1.07,bunker));
