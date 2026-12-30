@@ -719,33 +719,60 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] shrub footprints=%d minLane=%.2f"),Roots.Num(),MinLane);
 			}
 			UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] fen grass=%d shrubs=%d"),GrassDrifts.Num()-Before,Thicket.Num()-Bushes);
-			// Low granite lenses emerge from the wet shelf. Keep the
-			// entire footprint off all cuts and the mapped landing lanes.
+			// Root submerged outcrops in the water hazard. Sample the whole
+			// bounding circle, including the margin for a surface-map cell.
 			if (bInlets && !BoulderMeshes.IsEmpty())
 			{
-				struct FGranite { float X, Z, H, Yaw; };
-				const FGranite Rocks[] = {
-					{3.4f,-181.3f,1.14f,44}, {5.4f,-181.8f,1.92f,78}, {7.7f,-182.3f,1.31f,-37},
-					{10.f,-182.7f,0.64f,19}, {13.4f,-182.8f,1.56f,-51}, {15.2f,-183.f,0.87f,69},
-					{56.1f,-178.8f,0.78f,17}, {57.8f,-179.3f,1.17f,-13}, {60.1f,-179.8f,0.62f,45}
+				struct FReef { double X, Z, Angle, Height; };
+				const FReef Reefs[] = {
+					{-14.7,-167.6,0.64,1.52}, {-18.8,-158.5,1.14,0.92},
+					{58.3,-175.0,0.31,1.42}, {71.8,-174.4,-0.52,1.15}
 				};
 				int32 RockCount = 0;
-				for (const auto& K : Rocks)
+				for (const auto& K : Reefs)
 				{
-					const int32 Which = RockCount % BoulderMeshes.Num();
-					const FBox Box = BoulderMeshes[Which]->GetBoundingBox();
-					const double HScale = 100.*K.H / FMath::Max(1., Box.GetSize().Z);
-					const double Wide = FMath::Min(1.24*HScale,195./FMath::Max(1.,Box.GetExtent().Size2D()));
-					const FVector Scale(Wide,Wide,HScale);
-					FHqHole::FSurfaceSample S;
-					if (!Hole.SampleSurface(K.X,K.Z,S) || S.Fairway<3.25f || S.Tee<6.f ||
-						S.Green<1.4f || S.Bunker<1.4f || Hole.IsInsideLandmarkExclusion(K.X,K.Z,2.f)) continue;
-					const float Y = HqCourseArch::DrawnGroundHeight(Hole,K.X,K.Z);
-					if (FMath::Abs(Y-Hole.WaterLevel)>0.7f) continue;
-					const FRotator Rot(0,K.Yaw,0);
-					const FVector At = Hq::ToUnreal(K.X,Y+K.H*0.08f,K.Z)-Rot.RotateVector(Box.GetCenter()*Scale);
-					Stone[Which].Emplace(Rot,At,Scale);
-					++RockCount;
+					for (int32 J=-1; J<=1; ++J)
+					{
+						const int32 Which = (RockCount+1)%BoulderMeshes.Num();
+						const FBox Box = BoulderMeshes[Which]->GetBoundingBox();
+						const double X = K.X + 2.05*J*FMath::Cos(K.Angle);
+						const double Top = K.Height*(J<0 ? 0.53 : J>0 ? 0.69 : 1.);
+						const double Radius = J ? 1.77 : 2.22;
+						const double Wide = Radius*100./FMath::Max(1.,Box.GetExtent().Size2D());
+						const FVector Scale(Wide,Wide,(Top+0.85)*100./FMath::Max(1.,Box.GetSize().Z));
+						if (X+Radius>14. && X-Radius<47.) continue;
+						for (int32 Step=0; Step<=18; ++Step)
+						{
+							const double Z = K.Z - 2.05*J*FMath::Sin(K.Angle)+Step*0.28;
+							if (Hole.IsInsideLandmarkExclusion(X,Z,Radius)) continue;
+							const FVector2D Centre(X,Z);
+							auto LaneFree = [&](const FVector2D& Start,float Direction)
+							{
+								const FVector2D Target = Start+FVector2D(FMath::Sin(Direction),-FMath::Cos(Direction))*HoleLen;
+								return FVector2D::Distance(Centre,FMath::ClosestPointOnSegment2D(Centre,Start,Pin2D)) >= Radius+8.5
+									&& FVector2D::Distance(Centre,FMath::ClosestPointOnSegment2D(Centre,Start,Target)) >= Radius+8.5;
+							};
+							if (!LaneFree(Tee2D,Hole.TeeHeading) || Hole.Tees.ContainsByPredicate([&](const FHqTeeMarker& T){
+								return !LaneFree(FVector2D(T.Pos.X,T.Pos.Z),T.Heading);
+							})) continue;
+							bool Wet = true;
+							for (int32 P=0; P<25 && Wet; ++P)
+							{
+								const double A = P*UE_TWO_PI/24.;
+								const double Rad = P ? Radius+0.45 : 0.;
+								FHqHole::FSurfaceSample Soil;
+								Wet = Hole.SampleSurface(X+Rad*FMath::Cos(A),Z+Rad*FMath::Sin(A),Soil)
+									&& Soil.Water<1.f && Soil.Tee>6.f && Soil.Fairway>3.25f && Soil.Green>1.4f && Soil.Bunker>1.4f;
+							}
+							if (!Wet) continue;
+							const FRotator Rot(0,37.+RockCount*137.5,0);
+							const FVector At = Hq::ToUnreal(X,Hole.WaterLevel+(Top-0.85)*0.5,Z)-Rot.RotateVector(Box.GetCenter()*Scale);
+							Stone[Which].Emplace(Rot,At,Scale);
+							++RockCount;
+							UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] reef x=%.2f z=%.2f radius=%.2f top=%.2f"),X,Z,Radius,Top);
+							break;
+						}
+					}
 				}
 				Stones += RockCount;
 				UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] granite=%d"),RockCount);
