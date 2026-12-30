@@ -2705,7 +2705,27 @@ return LeafTone*detail*light;
     say("CROWN PREVIEW COMPLETE")
 
 
-if "-HqPreviewSummerCrown" in unreal.SystemLibrary.get_command_line().split():
+def preview_needle():
+    """Same alpha in both passes. Chroma key separates needles from bright sky."""
+    m = material("M_NeedleDiagnostics", blend_mode=unreal.BlendMode.BLEND_MASKED,
+                 opacity_mask_clip_value=0.42, two_sided=True,
+                 shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    tex = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -800, -200,
+               parameter_name="Scan", texture=unreal.load_asset("/Game/SW/Textures/T_oak_2_A"))
+    plug(tex, P.MP_OPACITY_MASK, "A")
+    for i, (name, prop) in enumerate([("Diffuse", P.MP_BASE_COLOR), ("KeyColour", P.MP_EMISSIVE_COLOR)]):
+        plug(node(m, unreal.MaterialExpressionVectorParameter, -530, i*210, parameter_name=name,
+                  default_value=unreal.LinearColor(0, 0, 0, 1)), prop, "RGB")
+    number(m, 0.9, P.MP_ROUGHNESS, 420)
+    number(m, 0.0, P.MP_SPECULAR, 540)
+    usages = ["SKELETAL_MESH", "NANITE", "VOXELS", "NANITE_ASSEMBLIES", "INSTANCED_SKINNED_MESH"]
+    done(m, *(getattr(unreal.MaterialUsage, "MATUSAGE_" + k) for k in usages))
+    say("NEEDLE PREVIEW COMPLETE")
+
+
+if "-HqPreviewNeedle" in unreal.SystemLibrary.get_command_line().split():
+    preview_needle()
+elif "-HqPreviewSummerCrown" in unreal.SystemLibrary.get_command_line().split():
     preview_summer_crown()
 elif "-HqPreviewSummerGround" in unreal.SystemLibrary.get_command_line().split():
     preview_summer_ground()

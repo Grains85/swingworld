@@ -1388,3 +1388,22 @@ The tee spruce projects to x418 at 119 m depth. Two equivalent
 flyover spruces project to x1469 and x1369 at 119 and 121 m.
 Hold exposure, camera and placement. Diagnostic frames may
 identify causes only. Require new full-game pairs for review.
+
+### Spruce coverage diagnostic (summer, reference hole only)
+
+Build the optional M_NeedleDiagnostics via the locked build_content.py
+commandlet with -HqPreviewNeedle. For the standard 1080p game packet
+tee and fly2 capture pair, add --needle-key for magenta needles or
+--needle-grey for 18% diffuse grey. Both use the same foliage atlas
+and alpha clip of 0.42. Check [HQ_NEEDLE] in the engine log. The
+diagnostic replaces the production shader and cannot measure its
+exact opacity. Never score or benchmark a diagnostic as game art.
+
+Run python3 scripts/hq/needle_report.py CONTROL_KEY TEST_KEY.
+Read the three tee coverages inside the same control convex hull
+from leader to base. Proposed ranges 50–65%, 70–85%, 55–70%.
+Baseline 42.6%, 47.8%, 47.3%. Count small enclosed voids only as
+a secondary check. Target 40% fewer 1–4 pixel holes (baseline 221
+tee, 2405 fly), at least 80% of original large voids still open,
+and envelope within 5%. The fly hull spans multiple visible trees.
+Verify attachment, motion, all normal game views and collision separately.

@@ -2918,6 +2918,23 @@ namespace
 			}
 			if (Combined.Contains(TEXT("bark")) || Combined.Contains(TEXT("trunk")) || Combined.Contains(TEXT("stem"))) continue;
 			if (bSummerCrown && (Combined.Contains(TEXT("wood")) || Combined.Contains(TEXT("branch")))) continue;
+			if (bSummerCrown && Species==TEXT("spruce") && Combined.Contains(TEXT("foliage")) && Mats[MIdx].MaterialInterface
+				&& (FParse::Param(FCommandLine::Get(),TEXT("HqNeedleKey")) || FParse::Param(FCommandLine::Get(),TEXT("HqNeedleGrey"))))
+			{
+				UTexture* Atlas = nullptr;
+				auto* Diagnostic = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/SW/M_NeedleDiagnostics.M_NeedleDiagnostics"));
+				if (Diagnostic && Mats[MIdx].MaterialInterface->GetTextureParameterValue(FMaterialParameterInfo(TEXT("Base Color")),Atlas) && Atlas)
+				{
+					const bool Key = FParse::Param(FCommandLine::Get(),TEXT("HqNeedleKey"));
+					auto* Instance = UMaterialInstanceDynamic::Create(Diagnostic,Comp);
+					Instance->SetTextureParameterValue(TEXT("Scan"),Atlas);
+					if (Key) Instance->SetVectorParameterValue(TEXT("KeyColour"),FLinearColor(1.0f,0.f,1.0f));
+					else Instance->SetVectorParameterValue(TEXT("Diffuse"),FLinearColor(.18f,.18f,.18f));
+					Comp->SetMaterial(MIdx,Instance);
+					UE_LOG(LogHq,Display,TEXT("[HQ_NEEDLE] key=%d atlas=%s"),int32(Key),*Atlas->GetName());
+					continue;
+				}
+			}
 			if (bSummerCrown && !bConifer && Combined.Contains(TEXT("foliage")) && Mats[MIdx].MaterialInterface
 				&& FParse::Param(FCommandLine::Get(),TEXT("HqCrownLight")))
 			{
