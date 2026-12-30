@@ -1744,15 +1744,20 @@ static void BakeStandCover(const FHqHole& Hole, const TArray<TObjectPtr<UActorCo
 // but avoid projecting the coarse voxel cells of remote Nanite clusters.
 static void MakeCrownShadows(AActor* Owner, TArray<TObjectPtr<UActorComponent>>& Parts)
 {
-	TArray<FVector> P;
-	TArray<int32> Faces;
-	int32 Count = 0;
-	auto Blade = [&](const FVector& A,const FVector& B,const FVector& C)
+	// Shadow page invalidation should visit nearby groves only.
+	struct FShadowTile
 	{
-		const int32 Start = P.Num();
-		P.Append({A,B,C});
-		Faces.Append({Start,Start+1,Start+2,Start+2,Start+1,Start});
+		TArray<FVector> Positions;
+		TArray<int32> Indices;
+		void Blade(const FVector& A,const FVector& B,const FVector& C)
+		{
+			const int32 Start = Positions.Num();
+			Positions.Append({A,B,C});
+			Indices.Append({Start,Start+1,Start+2,Start+2,Start+1,Start});
+		}
 	};
+	TMap<FIntPoint,FShadowTile> Tiles;
+	int32 Count = 0;
 	for (const auto& Part : Parts)
 	{
 		auto* Stand = Cast<UInstancedSkinnedMeshComponent>(Part.Get());
@@ -1769,12 +1774,14 @@ static void MakeCrownShadows(AActor* Owner, TArray<TObjectPtr<UActorComponent>>&
 			const double R = FMath::Min(Size.X,Size.Y)*0.90;
 			if (R<10. || H<150.) continue;
 			const FVector Foot = T.TransformPosition(Bounds.Origin) - FVector(0,0,Size.Z);
+			const FIntPoint Key(FMath::FloorToInt(Foot.X/4800.),FMath::FloorToInt(Foot.Y/4800.));
+			FShadowTile& Tile = Tiles.FindOrAdd(Key);
 			FRandomStream Dice(int32(GetTypeHash(T.GetLocation())));
 			const FVector Fork = Foot+FVector(0,0,H*0.70);
 			for (int32 K=0; K<2; ++K)
 			{
 				const FVector Axis = (K==0 ? FVector::ForwardVector : FVector::RightVector)*H*0.016;
-				Blade(Foot-Axis,Foot+Axis,Fork);
+				Tile.Blade(Foot-Axis,Foot+Axis,Fork);
 			}
 			const double Phase = Dice.FRand()*UE_TWO_PI;
 			for (int32 Limb=0; Limb<19; ++Limb)
@@ -1786,14 +1793,14 @@ static void MakeCrownShadows(AActor* Owner, TArray<TObjectPtr<UActorComponent>>&
 				const double Radius = R*(Conifer ? 1.-U : FMath::Sqrt(4.*U*(1.-U)));
 				const FVector Point = Foot + FVector(0,0,H*(0.30+0.63*U)) + Radial*Radius*Dice.FRandRange(0.25f,0.87f);
 				const FVector Joint = Foot+FVector(0,0,H*(0.22+0.55*U));
-				Blade(Joint-Cross*H*0.007,Joint+Cross*H*0.007,Point);
-				for (int32 L=0; L<7; ++L)
+				Tile.Blade(Joint-Cross*H*0.007,Joint+Cross*H*0.007,Point);
+				for (int32 L=0; L<5; ++L)
 				{
 					const FVector Centre = Point + Dice.VRand()*Radius*0.26;
-					const double Width = Radius*Dice.FRandRange(0.095f,0.31f);
+					const double Width = Radius*Dice.FRandRange(0.085f,0.26f);
 					const FVector Along = Radial*Width;
 					const FVector Across = Cross*Width*0.79+FVector(0,0,Width*Dice.FRandRange(-0.4f,0.4f));
-					Blade(Centre-Along, Centre+Along+Across, Centre+Along-Across);
+					Tile.Blade(Centre-Along, Centre+Along+Across, Centre+Along-Across);
 				}
 			}
 			++Count;
@@ -1801,19 +1808,24 @@ static void MakeCrownShadows(AActor* Owner, TArray<TObjectPtr<UActorComponent>>&
 		if (Count>Before) Stand->SetCastShadow(false);
 	}
 	if (!Count) return;
-	auto* Proxy = NewObject<UProceduralMeshComponent>(Owner);
-	Proxy->SetupAttachment(Owner->GetRootComponent());
-	Proxy->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Proxy->SetCanEverAffectNavigation(false);
-	Proxy->SetMobility(EComponentMobility::Static);
-	Proxy->SetHiddenInGame(true);
-	Proxy->SetCastShadow(true);
-	Proxy->SetCastHiddenShadow(true);
-	Proxy->SetWorldTransform(FTransform::Identity);
-	Proxy->CreateMeshSection(0,P,Faces,TArray<FVector>(),TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>(),false);
-	Proxy->RegisterComponent();
-	Parts.Add(Proxy);
-	UE_LOG(LogHq,Display,TEXT("[HQ_STAND] shadow crowns=%d triangles=%d"),Count,Faces.Num()/3);
+	int32 Triangles = 0;
+	for (const auto& Pair : Tiles)
+	{
+		Triangles += Pair.Value.Indices.Num()/3;
+		auto* Proxy = NewObject<UProceduralMeshComponent>(Owner);
+		Proxy->SetupAttachment(Owner->GetRootComponent());
+		Proxy->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Proxy->SetCanEverAffectNavigation(false);
+		Proxy->SetMobility(EComponentMobility::Static);
+		Proxy->SetHiddenInGame(true);
+		Proxy->SetCastShadow(true);
+		Proxy->SetCastHiddenShadow(true);
+		Proxy->SetWorldTransform(FTransform::Identity);
+		Proxy->CreateMeshSection(0,Pair.Value.Positions,Pair.Value.Indices,TArray<FVector>(),TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>(),false);
+		Proxy->RegisterComponent();
+		Parts.Add(Proxy);
+	}
+	UE_LOG(LogHq,Display,TEXT("[HQ_STAND] shadow crowns=%d triangles=%d tiles=%d"),Count,Triangles,Tiles.Num());
 }
 
 void AHqWorld::BuildGround()
