@@ -10407,10 +10407,12 @@ namespace HqRough
 				: 1.f - FMath::SmoothStep(ReachM * 0.70f, ReachM, Dist);
 			// Concentrate geometry near the lie. Fall off continuously before the
 			// existing terrain-scale tuft layer takes over. Density is in stems/m².
-			const float Density = bMeadow
+			// The near patch and surrounding turf share a grass population.
+			// Vary the distribution by rootstock, not distance from the ball.
+			const bool bMixedLie = bMeadow && Hole.bSummerStudy;
+			const float Density = bMixedLie ? 3900.f * FMath::Lerp(0.82f,1.19f,Vigour) : bMeadow
 				? (250.f + 13800.f / FMath::Square(1.f + Dist * Dist * 0.96f)) * FMath::Lerp(1.18f, 0.86f, DryFraction(Px, Pz))
 				: BladesPerM2;
-			// Even basal cover under groups of longer, wind-combed leaves.
 			const float Stand = bMeadow ? FMath::Lerp(0.82f,1.22f,Vigour) * FMath::Lerp(0.85f,1.15f,Lush)
 				: FMath::Lerp(0.35f, 1.5f, Vigour) * FMath::Lerp(0.5f, 1.4f, Lush);
 			const int32 Count = FMath::FloorToInt(Density * ClumpM * ClumpM * Cover * Stand * Thin * Fade + Rest);
@@ -10457,7 +10459,13 @@ namespace HqRough
 				{
 					const float HeightScale = bBetween ? 0.92f : (SeedHead ? 2.45f : 1.53f);
 					High *= FMath::Lerp(1.f,HeightScale,Rise);
-					Lean += Wind * (Vigour*0.68f);
+					if (bMixedLie)
+					{
+						const float Az = UE_TWO_PI*Lush;
+						Lean = Dir*0.67f + FVector2f(FMath::Cos(Az),FMath::Sin(Az))*0.72f + Wind*0.43f;
+						High *= FMath::Lerp(0.75f,1.65f,Size);
+					}
+					else Lean += Wind * (Vigour*0.68f);
 				}
 				// The ball lies in the grass, not in a clearing: blades reach right up to it but stay under the
 				// line of sight to it, each by its own measure, and bend away from it.
@@ -10471,7 +10479,8 @@ namespace HqRough
 						if (Gap < -0.16f) continue;
 						// Compress the basal mat under the ball. Leave individual
 						// leaf tips in front of its lower silhouette.
-						High = FMath::Min(High,Field.BallCm * FMath::Lerp(0.38f,0.83f,Tone) + Gap * FMath::Lerp(0.12f,0.22f,Turn));
+						const float RiseRate = bMixedLie ? FMath::Lerp(0.27f,0.48f,Turn) : FMath::Lerp(0.12f,0.22f,Turn);
+						High = FMath::Min(High,Field.BallCm * FMath::Lerp(0.38f,0.83f,Tone) + Gap * RiseRate);
 						Lean += FromBall.GetSafeNormal() * (0.36f * (1.f - FromBallCm / 60.f));
 					}
 					else
