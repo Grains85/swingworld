@@ -994,7 +994,7 @@ def build_fescue_clump_mesh():
     # Variants B/C and a far LOD (fewer, 8-10 mm blades). Uv.y = 0 at the buried base .. 1 at the tip.
     import math, random
 
-    def build(name, seed, blades, width_cm, spread, lod_far=False, drift=False):
+    def build(name, seed, blades, width_cm, spread, lod_far=False, drift=False, sod=False):
         rng = random.Random(seed)
         verts, uvs, norms, faces = [], [], [], []
         bury = -19.0 if drift else -4.0
@@ -1019,7 +1019,25 @@ def build_fescue_clump_mesh():
             if drift:
                 h *= 1.82 - 0.40 * (rad / spread) ** 2
                 lean *= 1.6
-            segs = 2 if drift else 5
+            if sod:
+                # A tussock consists of the previous cut, fresh leaves and
+                # occasional flowering culms on the same rootstock.
+                if b % 12 == 0:
+                    root_x, root_y = bx, by
+                    bearing = rng.uniform(-0.88, 0.88)
+                    vigour = rng.uniform(0.52, 1.12) * (1.0 - 0.32 * (rad / spread) ** 2)
+                bx = root_x + rng.uniform(-3.1, 3.1)
+                by = root_y + rng.uniform(-3.1, 3.1)
+                wind = bearing + rng.uniform(-1.3, 1.3)
+                dx, dy = math.cos(wind), math.sin(wind)
+                seed_stem = b % 12 == 0 and vigour > 0.78
+                lying = b % 12 in (1, 2)
+                h = vigour * (46.0 if seed_stem else rng.uniform(13.0, 36.0))
+                lean = h * (0.25 if seed_stem else rng.uniform(0.40, 1.14))
+                droop = 0.20 if seed_stem else rng.uniform(0.23, 0.77)
+                w0 = 0.11 if seed_stem else rng.uniform(0.20, 0.42)
+                bury = -8.0
+            segs = 3 if sod else 2 if drift else 5
             base_v = len(verts) + 1
             for k in range(segs + 1):
                 tt = k / float(segs)
@@ -1086,6 +1104,12 @@ def build_fescue_clump_mesh():
         sm = unreal.EditorAssetLibrary.load_asset("/Game/SW/Meshes/" + name)
         mat = unreal.EditorAssetLibrary.load_asset("/Game/SW/M_Grass")
         if sm and mat:
+            if sod:
+                ns = sm.get_editor_property("nanite_settings")
+                ns.set_editor_property("enabled", True)
+                ns.set_editor_property("shape_preservation", unreal.NaniteShapePreservation.VOXELIZE)
+                sm.set_editor_property("nanite_settings", ns)
+                mat = unreal.EditorAssetLibrary.load_asset("/Game/SW/M_Sod")
             sm.set_material(0, mat)
             unreal.EditorAssetLibrary.save_loaded_asset(sm)
             unreal.log("Built fescue %s: %d blades" % (name, blades))
@@ -1094,6 +1118,9 @@ def build_fescue_clump_mesh():
     build("SM_FescueClumpB", 7717, 40, (0.4, 0.6), 15.0)
     build("SM_FescueClumpC", 1543, 45, (0.45, 0.65), 21.0)
     build("SM_FescueFar", 991, 22, (0.8, 1.0), 24.0, lod_far=True)
+
+    for letter, seed in zip("ABCD", (2273, 9811, 3971, 5711)):
+        build("SM_Sod" + letter, seed, 768, (0.4, 0.8), 47.0, sod=True)
 
     # Broad opaque ribbons represent groups of stems at 40–120 metres.
     build("SM_SedgeDrift", 7933, 112, (4.6, 9.5), 87.0, lod_far=True, drift=True)
@@ -1361,6 +1388,18 @@ return straw * lerp(float3(0.22,0.25,0.18),float3(1.95,1.66,1.14),smoothstep(0.0
     number(drift, 0.85, P.MP_ROUGHNESS, 120)
     number(drift, 0.1, P.MP_SPECULAR, 220)
     done(drift, *PLANT)
+    sod = material("M_Sod", two_sided=True, tangent_space_normal=False)
+    span = node(sod, unreal.MaterialExpressionTextureCoordinate, -900, -380)
+    variety = node(sod, unreal.MaterialExpressionPerInstanceRandom, -900, -270)
+    plug(code(sod, """
+float t = saturate(1.0-Uv.y);
+float3 pigment = float3(R,G,B)*lerp(float3(0.75,1.04,0.82),float3(1.21,1.10,0.87),Variant);
+return pigment * lerp(float3(0.41,0.49,0.28),float3(2.15,1.93,1.36),smoothstep(0.08,0.94,t));
+""", {**tint_inputs(sod, -120), "Uv": (span, ""), "Variant": (variety, "")}, 3, -120), P.MP_BASE_COLOR)
+    plug(code(sod, "return float3(0,0,1);", {}, 3, 0), P.MP_NORMAL)
+    number(sod, 0.81, P.MP_ROUGHNESS, 120)
+    number(sod, 0.12, P.MP_SPECULAR, 220)
+    done(sod, *PLANT, unreal.MaterialUsage.MATUSAGE_VOXELS)
     build_fescue_clump_mesh()
     build_fescue_tuft_meshes()
     return {"leaf": leaf, "wood": wood, "grass": grass}

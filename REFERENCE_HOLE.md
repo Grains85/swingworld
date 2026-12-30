@@ -442,3 +442,26 @@ coordinates, both approaches and a holed putt. At 1080p and 65% internal
 resolution, 5662 focused frames averaged 67.30 FPS, 1% low 50.22,
 861 frames late. Longest 60.212 ms, game thread 59.516 ms. Neither
 performance nor visuals accepted. Address physical planting and shadows.
+
+### Summer 4–6 · blocked on environmental construction
+
+- c7bda27 grounded tee markers and grouped rushes. 6.10 vs 6.05,
+  improved tee only. No woody shrubs in the pond colonies.
+- 2687ddc tested volumetric cloud shadows (r.VolumetricCloud.ShadowMap 1
+  for the capture only) with different sun orientation. 6.10 vs 5.90.
+- 1076463 retains the original woodland eligibility before byte clipping.
+  Green and bunker distances on the material map saturate at 2.55 and
+  cannot encode thresholds of 4.5 and 2.8. The mask matched 1,048,576
+  original half-float samples and the other binary arrays were identical.
+  HQ tests include a separate 128-square field and unchanged stylized
+  packets. Runtime layer totals 280 saplings and 421 understory plants,
+  not additions. All 720 in-grid stems matched. Tall audit 0/4174,
+  legacy stride 5 still reports 24. Static means 57.70/60.01/62.05/57.70,
+  worst 1% 35.93. Web and Unreal built. HQ suite passed all 252 holes.
+
+In the last paired review both 5 and 6 scored 6.30 (6.6 tee, 6.4 fly,
+5.8 rough, 6.4 green). Retain 6 as the technical baseline only.
+Re-scoring varies across reviews. Compare paired changes. Evidence under
+reviews/summer by commit. No approval. More scattered instances failed
+to connect lit leaf tips, dark roots and soil between rough and short cut.
+Test coherent, slope-aligned Nanite patches in a separate branch.

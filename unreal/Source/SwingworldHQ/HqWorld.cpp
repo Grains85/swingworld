@@ -9745,18 +9745,19 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 
 	// The tuft atlas uses crossed cards. At playing distance use the original
 	// curved blade meshes with an opaque material and per-instance tint.
-	UMaterialInterface* Meadow = Hole.IsReferenceStand() ? Asset<UMaterialInterface>(TEXT("/Game/SW/M_Meadow.M_Meadow")) : nullptr;
+	const bool bSod = Hole.IsReferenceStand() && Hole.bSummerStudy;
+	UMaterialInterface* Meadow = bSod ? Asset<UMaterialInterface>(TEXT("/Game/SW/M_Sod.M_Sod")) : Hole.IsReferenceStand() ? Asset<UMaterialInterface>(TEXT("/Game/SW/M_Meadow.M_Meadow")) : nullptr;
 	auto LoadTuft = [Meadow](const TCHAR* Cards, const TCHAR* Stems) {
 		const TCHAR* Which = Meadow ? Stems : Cards;
 		const FString Path = FString::Printf(TEXT("/Game/SW/Meshes/%s.%s"), Which, Which);
 		return LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
 	};
-	UStaticMesh* Clump = LoadTuft(TEXT("SM_FescueTuftA"), TEXT("SM_FescueClump"));
+	UStaticMesh* Clump = LoadTuft(TEXT("SM_FescueTuftA"), bSod ? TEXT("SM_SodA") : TEXT("SM_FescueClump"));
 	if (!Clump) Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_grass.SM_grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Clump) return;
-	UStaticMesh* ClumpB = LoadTuft(TEXT("SM_FescueTuftB"), TEXT("SM_FescueClumpB"));
-	UStaticMesh* ClumpC = LoadTuft(TEXT("SM_FescueTuftC"), TEXT("SM_FescueClumpC"));
-	UStaticMesh* ClumpFar = LoadTuft(TEXT("SM_FescueTuftD"), TEXT("SM_FescueFar"));
+	UStaticMesh* ClumpB = LoadTuft(TEXT("SM_FescueTuftB"), bSod ? TEXT("SM_SodB") : TEXT("SM_FescueClumpB"));
+	UStaticMesh* ClumpC = LoadTuft(TEXT("SM_FescueTuftC"), bSod ? TEXT("SM_SodC") : TEXT("SM_FescueClumpC"));
+	UStaticMesh* ClumpFar = LoadTuft(TEXT("SM_FescueTuftD"), bSod ? TEXT("SM_SodD") : TEXT("SM_FescueFar"));
 	if (!ClumpB) ClumpB = Clump;
 	if (!ClumpC) ClumpC = Clump;
 	if (!ClumpFar) ClumpFar = Clump;
@@ -9766,12 +9767,12 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		Grass = AddPlants(Clump, 230.f, 320.f); // v8: far rough fields 60-250 m must survive culling
 		Grass->bEvaluateWorldPositionOffset = false;
 		Grass->SetMobility(EComponentMobility::Movable);
-		Grass->SetCastShadow(false);
+		Grass->SetCastShadow(bSod);
 	}
 	// A2: clump variants B/C nearby, wider-blade far LOD beyond 55 m
-	if (!Grass2) { Grass2 = AddPlants(ClumpB, 230.f, 320.f); Grass2->SetCastShadow(false); Grass2->bEvaluateWorldPositionOffset = false; }
-	if (!Grass3) { Grass3 = AddPlants(ClumpC, 230.f, 320.f); Grass3->SetCastShadow(false); Grass3->bEvaluateWorldPositionOffset = false; }
-	if (!GrassFar) { GrassFar = AddPlants(ClumpFar, 230.f, 320.f); GrassFar->SetCastShadow(false); GrassFar->bEvaluateWorldPositionOffset = false; }
+	if (!Grass2) { Grass2 = AddPlants(ClumpB, 230.f, 320.f); Grass2->SetCastShadow(bSod); Grass2->bEvaluateWorldPositionOffset = false; }
+	if (!Grass3) { Grass3 = AddPlants(ClumpC, 230.f, 320.f); Grass3->SetCastShadow(bSod); Grass3->bEvaluateWorldPositionOffset = false; }
+	if (!GrassFar) { GrassFar = AddPlants(ClumpFar, 230.f, 320.f); GrassFar->SetCastShadow(bSod); GrassFar->bEvaluateWorldPositionOffset = false; }
 	if (Meadow)
 	{
 		for (UHierarchicalInstancedStaticMeshComponent* Layer : { Grass.Get(), Grass2.Get(), Grass3.Get(), GrassFar.Get() })
@@ -9933,7 +9934,46 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		}
 	};
 
-	if (Meadow)
+	if (bSod)
+	{
+		// Root each Nanite patch in a stable world cell. Camera movement
+		// only changes residency, never the seed, spacing or orientation.
+		constexpr float Step = 0.62f;
+		const int32 CentreX = FMath::FloorToInt(Cx/Step);
+		const int32 CentreZ = FMath::FloorToInt(Cz/Step);
+		for (int32 Row = CentreZ - 55; Row <= CentreZ + 55; ++Row)
+		for (int32 Col = CentreX - 55; Col <= CentreX + 55; ++Col)
+		{
+			FRandomStream Patch(int32(HashCombine(GetTypeHash(Row),GetTypeHash(Col))));
+			const float X = (Col+Patch.FRandRange(-0.41f,0.41f))*Step;
+			const float Z = (Row+Patch.FRandRange(-0.41f,0.41f))*Step;
+			if (FMath::Square(X-Cx)+FMath::Square(Z-Cz)>34.f*34.f) continue;
+			float Density, Height, Fair;
+			if (!EvalField(X,Z,Density,Height,Fair)) continue;
+			const float Distance = FMath::Sqrt(FMath::Square(X-BallX)+FMath::Square(Z-BallZ));
+			if (Distance<0.92f) continue;
+			auto SodHeight = [&](float A, float B) { return HqCourseArch::DrawnGroundHeight(Hole,A,B); };
+			const float Y = SodHeight(X,Z);
+			if (Y < Hole.WaterLevel + 0.03f) continue;
+			const float Dx = (SodHeight(X+0.28f,Z)-SodHeight(X-0.28f,Z))/0.56f;
+			const float Dz = (SodHeight(X,Z+0.28f)-SodHeight(X,Z-0.28f))/0.56f;
+			const FVector Up = FVector(Dz,-Dx,1.).GetSafeNormal();
+			if (Up.Z < 0.80) continue;
+			const float Spread = Patch.FRandRange(0.86f,1.14f);
+			const float Length = FMath::Min(Height*(0.6f+0.44f*Density)*Patch.FRandRange(0.86f,1.18f),
+				0.12f+0.52f*(Distance-0.92f));
+			const float Heading = Noise(X*0.18f,Z*0.18f)*1.95f + Patch.FRandRange(-0.42f,0.42f);
+			const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector,Up)*FQuat(FVector::UpVector,Heading);
+			const FTransform Transform(Rot,Hq::ToUnreal(X,Y-0.012f,Z),FVector(Spread,Spread,Length));
+			const FVector3f Tint = MeadowColour(DryFraction(X,Z),Fair);
+			const int32 Variant = Patch.RandRange(0,3);
+			auto& Plants = Variant==0 ? Where : Variant==1 ? WhereB : Variant==2 ? WhereC : WhereFar;
+			auto& Colours = Variant==0 ? Tints : Variant==1 ? TintsB : Variant==2 ? TintsC : TintsFar;
+			Plants.Add(Transform);
+			Colours.Append({Tint.X,Tint.Y,Tint.Z,1.f});
+		}
+	}
+	else if (Meadow)
 	{
 		FillRing(0.f, 9.f, 0.28f);
 		FillRing(9.f, 20.f, 0.61f);
@@ -10159,7 +10199,9 @@ namespace HqRough
 			// Uneven at two sizes: patches of about a metre, and tussocks a few hands wide inside them
 			const float Vigour = FMath::SmoothStep(0.28f, 0.72f, Noise(Px / 1.3f + 21.7f, Pz / 1.3f + 3.9f) * 0.55f + Noise(Px / 0.42f + 5.1f, Pz / 0.42f + 17.3f) * 0.45f);
 			const float Thin = Dist <= FullM ? 1.f : FMath::Pow(FullM / Dist, 2.4f);
-			const float Fade = 1.f - FMath::SmoothStep(ReachM * 0.70f, ReachM, Dist);
+			const float Fade = bMeadow && Hole.bSummerStudy
+				? 1.f - FMath::SmoothStep(1.0f, 2.8f, Dist)
+				: 1.f - FMath::SmoothStep(ReachM * 0.70f, ReachM, Dist);
 			// Concentrate geometry near the lie. Fall off continuously before the
 			// existing terrain-scale tuft layer takes over. Density is in stems/m².
 			const float Density = bMeadow
