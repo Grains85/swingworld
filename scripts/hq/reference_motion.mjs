@@ -14,7 +14,10 @@ const out = path.resolve(process.env.OUT);
 fs.mkdirSync(out);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let proc, active = "", done = false, win, events = [];
-const rows = {}, log = fs.createWriteStream(out + "/engine.log");
+// A GC or streaming hitch can straddle two named phases. Keep a second
+// uninterrupted view of play from the first tee sample through the putt.
+let measuring = false;
+const rows = { continuous: [] }, log = fs.createWriteStream(out + "/engine.log");
 function windowId() {
     const code = 'import CoreGraphics; let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String:Any]]; for w in info { let o = w["kCGWindowOwnerPID"] as? Int ?? 0; if o == ' + proc.pid + ' { let l = w["kCGWindowLayer"] as? Int ?? 0; if l == 0 { print(w["kCGWindowNumber"] ?? "") } } }';
     const out = execFileSync("swift", ["-e", code], { encoding: "utf8" });
@@ -39,6 +42,10 @@ const server = await createServer({
                 events.push(e);
                 console.log(e);
                 res.end('ok');
+                if (e === 'start-tee')
+                    measuring = true;
+                if (e === 'stop' && active === 'putt')
+                    measuring = false;
                 if (e.startsWith('start-')) {
                     active = e.slice(6);
                     rows[active] = [];
@@ -63,7 +70,7 @@ const server = await createServer({
 });
 await server.listen();
 try {
-    const args = [process.cwd() + "/unreal/SwingworldHQ.uproject", "-game", "-ForceRes", "-ResX=1920", "-ResY=1080", "-WINDOWED", "-HqFrameTimings", "-HqPort=8787", "-HqWebUrl=http://127.0.0.1:5393/?hqHost=1&dev=1&mode=autumn-ridge", "-nosplash", "-NoSound", "-Unattended", "-stdout", "-FullStdOutLogOutput", ...process.argv.slice(2)];
+    const args = [process.cwd() + "/unreal/SwingworldHQ.uproject", "-game", "-DisablePython", "-ForceRes", "-ResX=1920", "-ResY=1080", "-WINDOWED", "-HqFrameTimings", "-HqPort=8787", "-HqWebUrl=http://127.0.0.1:5393/?hqHost=1&dev=1&mode=autumn-ridge", "-nosplash", "-NoSound", "-Unattended", "-stdout", "-FullStdOutLogOutput", ...process.argv.slice(2)];
     proc = spawn(engine, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     proc.stderr.pipe(log, { end: false });
     let rest = "";
@@ -73,6 +80,8 @@ try {
         rest = lines.pop();
         for (const l of lines) {
             const t = l.match(/HQ_TIMING\] wall=([\d.]+) gpu=([\d.]+).*focus=(\d)/);
+            if (t && measuring)
+                rows.continuous.push(t.slice(1).map(Number));
             if (t && active)
                 rows[active].push(t.slice(1).map(Number));
         }
@@ -80,10 +89,12 @@ try {
     for (let i = 0; i < 400 && !done && proc.exitCode === null; i++)
         await sleep(500);
     const phases = ['tee', 'flight', 'shot', 'repeat', 'approach0', 'green', 'putt'];
+    const namedFrames = Object.entries(rows).reduce((n, [key, values]) =>
+        n + (key === 'continuous' ? 0 : values.length), 0);
     const drives = events.filter(e => e.startsWith('land ')).map(e => JSON.parse(e.substring(5)));
     const lies = drives.map(d => d.ball);
     const holed = events.some(e => e.startsWith('puttResult ') && JSON.parse(e.slice(11)).holed);
-    if (!events.includes('standard-ball') || drives.some(d => d.ballType !== null) || !holed || !events.includes('done') || phases.some(k => !rows[k]?.length) ||
+    if (rows.continuous.length < namedFrames || !events.includes('standard-ball') || drives.some(d => d.ballType !== null) || !holed || !events.includes('done') || phases.some(k => !rows[k]?.length) ||
         Object.values(rows).some(a => a.some(([w, , focus]) => focus !== 1 || !(w > 0))) ||
         lies.length !== 2 || Math.hypot(lies[0].x - lies[1].x, lies[0].z - lies[1].z) > 0.001 ||
         !['start', 'green', 'putt'].every(k => fs.existsSync(path.join(out, 'capture-' + k + '.png')))) {

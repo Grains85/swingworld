@@ -273,3 +273,67 @@ the experimental settings above, without a launch monitor or projector.
 
 Averages clear 60 but sustained 60 is unproven. The fixed green has
 essentially no margin. Validate on the target Windows PC before signoff.
+
+## Cut and parkland study, 30 December 2026
+
+The owner selected photographic realism for golf in Sommar and Höst.
+Only the Autumn Ridge 1 autumn pilot is active. Preserve the existing
+Tecknat and Block choices, all children's minigames and the shot model.
+The six new Pureplay reference images stay outside the repository.
+Compare using the same four game views as before. Use the first two
+references for material quality and the remaining views for composition.
+Keep short midday shadows and the original functional and visual gates.
+
+| Build | Comparison | Tee / fly / rough / green | Total vs control | Finding |
+|---|---|---|---|---|
+| C1 2f58a8f | S4, GSPro | 6.78 / 6.66 / 6.85 / 7.00 | 6.82 vs 6.72 | Better sand face and putting edge. Unfocused timing. |
+| C2 c22c833 | C1, GSPro | 6.6 / 6.6 / 6.4 / 6.3 | 6.47 vs 6.52 | Reject the heather borders. First spindle load timed out. Warm startup passed. |
+| C3 50e50ee | C2, Pureplay | 5.8 / 5.6 / 6.3 / 6.1 | 5.95 vs 5.75 | Improved rough, exposed horizon and hillside shadows regressed. |
+
+Do not compare totals across different benchmark sets. Independent
+reviews requested gpt-6.3-astra xhigh without fallback. Model identity
+was not returned. The review after C3 placed vegetation, outdoor light
+and ground transitions ahead of renderer changes. The close grass
+material now uses the colours of individual blades without a canopy
+pattern. Moving clumps follow the camera only within 40 m. A separate
+persistent layer is needed for fairway margins and the distant banks.
+
+### Reproduce contact and frame checks
+
+Run the following from the worktree on macOS.
+
+```sh
+clang++ -O2 -Wall -Werror -std=c++17 scripts/hq/test_ball_contact.cpp -o "$TMPDIR/sw-contact"
+"$TMPDIR/sw-contact"
+```
+
+The test covers 108,360 planes, an adjacent slope and a ridge. The
+maximum sampled error was 0.589 mm on those planes. It is not a bound
+for arbitrary terrain. Add bunkerball and sandtoe to the capture job
+for the two stationary lies. The actual engine offsets for a1a4d8b
+were +0.29 cm and -3.37 cm. Collision and score use the game packet.
+Contact correction only applies to the rendered resting ball on the
+reference bank, outside the tee, cup, green and water.
+
+C3 fixed means were 66.79, 61.98, 70.92 and 69.71 FPS respectively.
+A 365 ms rough hitch reduced its 1% low to 9.76. A focused four-stroke
+live test completed with identical drives and eight phase means of
+68.94–90.00 FPS. A 274 ms stall between phases was visible in the engine
+log. Its onset and the fixed view stalls each coincided with the 61.1 s
+engine purge interval. Include continuous play from tee through putt
+alongside the separate phases and retain every frame, including pauses.
+
+### C4 · permanent planting and continuous frame capture
+
+37b4329 placed 14 groups of rocks and understorey in course space.
+The stand audit found zero violations in 4,027 checks. In a paired
+Pureplay review both C3 and C4 received 6.20. Tee gained 0.1 and fly
+lost 0.1. The skyline looked less credible. Fixed fly and green averaged
+59.83 and 58.35 FPS. Do not promote C4.
+
+A game-thread sample during the minute hitch implicated the editor
+Python plugin. Disable it for game-only measurement launches, keeping
+Python available to content builders. On the focused C4 replay with
+default GC, the first frame after collection took 67.491 ms. The full
+run averaged 72.37 FPS but missed 16.67 ms on 150 of 6,079 frames.
+These are development measurements, not shipping performance.
