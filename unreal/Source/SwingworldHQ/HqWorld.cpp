@@ -1096,7 +1096,7 @@ void AHqWorld::BuildHole()
 		// Bright high midday sun (60 deg realistic / 55 deg block) across ALL courses & styles so shadows stay short and never darken tees or fairways!
 		const float ElevRadMid = FMath::DegreesToRadians(bBlockCourse ? 55.0f : 60.0f);
 		// Keep the midday elevation, but light the playing side of the tree belt.
-		const float AzMid = Hole.TeeHeading + (Hole.IsReferenceStand() ? UE_PI + 0.60f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
+		const float AzMid = Hole.TeeHeading + (Hole.IsReferenceStand() ? 1.37f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzMid) * FMath::Cos(ElevRadMid), FMath::Sin(ElevRadMid), -FMath::Cos(AzMid) * FMath::Cos(ElevRadMid))).GetSafeNormal();
 	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
@@ -1392,7 +1392,7 @@ void AHqWorld::BuildHole()
 	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.IsReferenceStand() ? 1.38f : 1.95f);
 	SunLight->Temperature = FMath::Max(SunBaseTemp, 5650.f);
 	SunLight->SetIntensity(SunBaseInt);
-	SunLight->LightSourceAngle = 1.6f; // Softer midday shadow penumbra
+	SunLight->LightSourceAngle = Hole.IsReferenceStand() ? 0.72f : 1.6f;
 	if (SkyLight)
 	{
 		SkyLight->SetIntensity(SkyBaseInt);
@@ -10027,9 +10027,12 @@ namespace HqRough
 			// Concentrate geometry near the lie. Fall off continuously before the
 			// existing terrain-scale tuft layer takes over. Density is in stems/m².
 			const float Density = bMeadow
-				? (160.f + 10200.f / FMath::Square(1.f + Dist * Dist * 1.15f)) * FMath::Lerp(1.18f, 0.86f, DryFraction(Px, Pz))
+				? (250.f + 13800.f / FMath::Square(1.f + Dist * Dist * 0.96f)) * FMath::Lerp(1.18f, 0.86f, DryFraction(Px, Pz))
 				: BladesPerM2;
-			const int32 Count = FMath::FloorToInt(Density * ClumpM * ClumpM * Cover * FMath::Lerp(0.35f, 1.5f, Vigour) * FMath::Lerp(0.5f, 1.4f, Lush) * Thin * Fade + Rest);
+			// Even basal cover under groups of longer, wind-combed leaves.
+			const float Stand = bMeadow ? FMath::Lerp(0.82f,1.22f,Vigour) * FMath::Lerp(0.85f,1.15f,Lush)
+				: FMath::Lerp(0.35f, 1.5f, Vigour) * FMath::Lerp(0.5f, 1.4f, Lush);
+			const int32 Count = FMath::FloorToInt(Density * ClumpM * ClumpM * Cover * Stand * Thin * Fade + Rest);
 			if (Count <= 0) continue;
 
 			// Low in the first cut and beside tee, green and sand, full height a few metres out
@@ -10073,9 +10076,20 @@ namespace HqRough
 				if (FromBallCm < 60.f)
 				{
 					const float Gap = FromBallCm - Field.BallCm;
-					if (Gap < 0.3f) continue;
-					High = FMath::Min(High, Field.BallCm * FMath::Lerp(0.5f, 0.8f, Tone) + Gap * FMath::Lerp(0.17f, 0.30f, Turn));
-					Lean += FromBall.GetSafeNormal() * (1.4f * (1.f - FromBallCm / 60.f));
+					if (bMeadow)
+					{
+						if (Gap < -0.16f) continue;
+						// Compress the basal mat under the ball. Leave individual
+						// leaf tips in front of its lower silhouette.
+						High = FMath::Min(High,Field.BallCm * FMath::Lerp(0.38f,0.83f,Tone) + Gap * FMath::Lerp(0.12f,0.22f,Turn));
+						Lean += FromBall.GetSafeNormal() * (0.36f * (1.f - FromBallCm / 60.f));
+					}
+					else
+					{
+						if (Gap < 0.3f) continue;
+						High = FMath::Min(High, Field.BallCm * FMath::Lerp(0.5f, 0.8f, Tone) + Gap * FMath::Lerp(0.17f, 0.30f, Turn));
+						Lean += FromBall.GetSafeNormal() * (1.4f * (1.f - FromBallCm / 60.f));
+					}
 				}
 				if (High < 0.8f) continue;
 
@@ -10085,10 +10099,10 @@ namespace HqRough
 				const FVector LeanU = FVector(-Lean.Y, Lean.X, 0.0).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
 				const float Twist = (Turn - 0.5f) * 1.2f;
 				const float Half = bMeadow
-					? FMath::Min(FMath::Lerp(0.085f, 0.18f, Girth) * (1.f + FMath::SmoothStep(0.8f, 4.f, Dist)), High * 0.13f)
+					? FMath::Min(FMath::Lerp(0.13f, 0.245f, Girth) * (1.f + FMath::SmoothStep(0.8f, 4.f, Dist)), High * 0.13f)
 					: FMath::Min(FMath::Lerp(0.29f, 0.49f, Girth) * Wide, High * 0.30f);
 				const FVector Side = (FVector(-LeanU.Y, LeanU.X, 0.0) * FMath::Cos(Twist) + LeanU * FMath::Sin(Twist)) * Half;
-				const float Over = High * (bMeadow ? FMath::Lerp(0.28f, 1.15f, Bend) : FMath::Lerp(0.20f, 0.75f, Bend));
+				const float Over = High * (bMeadow ? FMath::Lerp(0.43f, 1.42f, Bend) : FMath::Lerp(0.20f, 0.75f, Bend));
 				const FVector Tip = Root + LeanU * Over + FVector(0.0, 0.0, 1.0 + High * (1.f - 0.18f * Bend));
 				const FVector N = (GroundN * 0.8 + LeanU * 0.3).GetSafeNormal();
 
@@ -10096,7 +10110,12 @@ namespace HqRough
 				const FVector3f Undo(1.f / FMath::Lerp(0.46f, 1.24f, Lit), 1.f / FMath::Lerp(0.62f, 1.18f, Lit), 1.f / FMath::Lerp(0.72f, 0.92f, Lit));
 				FVector3f Body = Turf * FMath::Lerp(0.86f, 1.14f, Tone);
 				if (Straw < 0.09f) Body = Body * FVector3f(1.55f, 1.15f, 1.05f);
-				Body = Body * Undo * 255.f;
+				if (bMeadow)
+				{
+					const FVector3f Hue = FMath::Lerp(FVector3f(0.64f,1.04f,0.83f), FVector3f(1.34f,1.02f,0.86f), Lush);
+					Body = Body * Hue * 255.f;
+				}
+				else Body = Body * Undo * 255.f;
 				// (bytes are coarse this dark: rounded by chance, so that the mean is right)
 				auto Paint = [&Body, Contrast, Chance](float Gain)
 				{
@@ -10117,7 +10136,7 @@ namespace HqRough
 					const FVector BladeEdge = Side * 0.76 + LeanU * (Half * Twist * 0.50);
 					const FVector End = Side * 0.31 + LeanU * (Half * Twist * 0.66);
 					Out.Verts.Append({ Root - Side, Root + Side, Low - BladeEdge, Low + BladeEdge, Upper - End, Upper + End, Tip });
-					Out.Colours.Append({ Paint(0.19f), Paint(0.23f), Paint(0.58f), Paint(0.79f), Paint(1.02f), Paint(1.16f), Paint(1.44f) });
+					Out.Colours.Append({ Paint(0.36f), Paint(0.39f), Paint(0.68f), Paint(0.79f), Paint(1.08f), Paint(1.18f), Paint(1.52f) });
 					for (int32 I = V0; I < V0 + 5; I++)
 					{
 						Out.Tris.Append({ I, I + 1, I + 2, I, I + 2, I + 1 });
@@ -10150,6 +10169,7 @@ namespace HqRough
 /** (The meshes themselves are parts of the hole and go with it.) */
 void AHqWorld::ForgetRoughBlades()
 {
+	RoughBladeMat = nullptr;
 	RoughBlades.Reset();
 	RoughBladeTiles.Reset();
 	RoughBladeQueue.Reset();
@@ -10234,7 +10254,12 @@ void AHqWorld::UpdateRoughBlades()
 	}
 	if (RoughBladeQueue.Num() == 0) return;
 
-	if (!RoughBladeMat) RoughBladeMat = Asset<UMaterialInterface>(TEXT("/Game/SW/M_StylizedFoliage.M_StylizedFoliage")); // opaque, coloured by vertex
+	if (!RoughBladeMat)
+	{
+		RoughBladeMat = Asset<UMaterialInterface>(Hole.IsReferenceStand()
+			? TEXT("/Game/SW/M_MeadowBlade.M_MeadowBlade")
+			: TEXT("/Game/SW/M_StylizedFoliage.M_StylizedFoliage"));
+	}
 	if (!RoughBladeMat)
 	{
 		RoughBladeQueue.Reset();
@@ -10329,6 +10354,7 @@ void AHqWorld::UpdateRoughBlades()
 	RoughBladeWorstMs = FMath::Max(RoughBladeWorstMs, SpentMs);
 	if (RoughBladeQueue.Num() == 0)
 	{
+		if (Hole.IsReferenceStand()) UE_LOG(LogHq, Display, TEXT("[HQ_STAND] meadow=%s blades=%d worstMs=%.2f"), *RoughBladeMat->GetName(), RoughBladeCount, RoughBladeWorstMs);
 		int32 Used = 0;
 		for (const FIntPoint& T : RoughBladeTiles) Used += T != HqRough::NoTile ? 1 : 0;
 		UE_LOG(LogHq, Display, TEXT("[HQ_ROUGH_BLADES] blades=%d tiles=%d meshes=%d buildMs=%.1f worstFrameMs=%.1f pathCells=%d at=(%.2f,%.2f)"),

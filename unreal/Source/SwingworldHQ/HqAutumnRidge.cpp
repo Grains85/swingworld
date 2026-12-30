@@ -347,9 +347,12 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			const FBox Box = PeakMeshes[Idx]->GetBoundingBox();
 			const float MeshH = FMath::Max(10.f, (float)(Box.Max.Z - Box.Min.Z));
 			const float MeshW = FMath::Max(10.f, FMath::Max((float)(Box.Max.X - Box.Min.X), (float)(Box.Max.Y - Box.Min.Y)));
-			const float ScaleZ = (Spec.TargetHeightM * 100.f) / MeshH;
+			// Keep the distant alpine ridge below the tree line in most
+			// directions. Preserve its footprint and drop the scale vertically.
+			const float Relief = Hole.IsReferenceStand() ? 0.53f : 1.f;
+			const float ScaleZ = (Spec.TargetHeightM * Relief * 100.f) / MeshH;
 			const float MaxXY = (720.f * 100.f) / MeshW; // Broad natural mountain base, deeply seated far behind the hole
-			const float ScaleXY = FMath::Min(ScaleZ * Spec.WidthRatio, MaxXY);
+			const float ScaleXY = FMath::Min(ScaleZ * Spec.WidthRatio / Relief, MaxXY);
 			const FVector2D P = Tee2D + Fwd * Spec.FwdM + Right * Spec.RightM;
 			const FVector Loc = Hq::ToUnreal(P.X, ValleyFloor, P.Y) - FVector(0.f, 0.f, Box.Min.Z * ScaleZ);
 			PeakXforms[Idx].Add(FTransform(FRotator(0.f, YawDeg + Spec.YawOff, 0.f), Loc, FVector(ScaleXY, ScaleXY, ScaleZ)));

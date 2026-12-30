@@ -2315,6 +2315,15 @@ return lerp(shadowCol, sunlitCol, saturate(sunLift * 0.72 + dapple * 0.22 + fine
     number(sfol, 0.12, P.MP_SPECULAR, 220)
     done(sfol, *PLANT)
 
+    # Reference rough. Preserve the graded root and blade edge colours
+    # supplied by the mesh, without the painted canopy pattern.
+    meadow = material("M_MeadowBlade", tangent_space_normal=False)
+    blade = node(meadow, unreal.MaterialExpressionVertexColor)
+    plug(blade, P.MP_BASE_COLOR)
+    number(meadow, 0.63, P.MP_ROUGHNESS, 140)
+    number(meadow, 0.18, P.MP_SPECULAR, 220)
+    done(meadow)
+
 
 
 def main():
@@ -2335,6 +2344,13 @@ def main():
     magic_golf_materials()
     sky_dome()
     meshes(tex, parents)
+    # Prepare the newly used spindle scan at content-build time. Its
+    # initial derived mesh build can consume the whole hole-load budget.
+    spindle = "/Game/Megaplant_Library/Shrub_European_Spindle/Shrub_European_Spindle_01/Shrub_European_Spindle_01_A"
+    if assets.does_asset_exist(spindle):
+        shrub = unreal.load_asset(spindle)
+        if shrub:
+            say(f"Spindle bounds {shrub.get_bounds()}")
     ground(tex, parkland=True)
     ground(tex)  # last: its file is what says that all of this is in place
     say("DONE")
