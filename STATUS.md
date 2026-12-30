@@ -22,7 +22,11 @@ twice. Restored original trees. Optional crown light won both orders
 and 1% low 58.49 FPS. No default changes.
 Crown treatment blocked after six trials. Grove projection gained
 0.12 in the final pair but merged too much shadow. Retain the first
-opt-in treatment. Next investigate the actual spruce geometry.
+opt-in treatment. Spruce geometry blocked after six trials. Fir
+and mixed groves gained 0.1 but lost branch separation. Custom
+Nanite prototype lost 0.3 in flyover. Restored original trees.
+Curved rough under study. First pair +0.5 in rough, dark repeated
+bases remain. No rollout.
 No visual acceptance.
 See REFERENCE_HOLE.md for the evidence.
 

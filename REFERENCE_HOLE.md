@@ -1407,3 +1407,40 @@ a secondary check. Target 40% fewer 1–4 pixel holes (baseline 221
 tee, 2405 fly), at least 80% of original large voids still open,
 and envelope within 5%. The fly hull spans multiple visible trees.
 Verify attachment, motion, all normal game views and collision separately.
+
+Spruce trials, archived in reviews/spruce. First three are
+diagnostics and have no art score.
+
+1. Added 1,644 hanging sprays to the tee spruce and two flyover
+   spruces. Coverage 42.8/48.2/47.8%. Small gaps 228/2387.
+2. Rotated primary and secondary branches. 52.1/60.2/62.7%.
+   417/2488 small gaps. Only 50% of large tee openings retained.
+   Rotating the attachment points can also disconnect branches.
+3. Attached 1,049 fans to existing hanging nodes, concentrating
+   growth in the middle. 45.9/59.3/57.8%. Small gaps 312/2250.
+   Preserved 50% of tee and 70% of flyover large gaps. Rejected.
+   Switched to structural model replacements. Independent art
+   review stressed the inadequacy of isolated hole counts alone.
+   At 65/100/130% internal resolution original middle coverage was
+   47.8/47.5/47.5% and tee key pass 60.03/40.55/29.80 FPS.
+   Two-second samples at 100/130 for diagnosis only.
+4. Substituted the full Nordmann Fir A model with original root,
+   height and collision diameter. Tee 6.7 vs 6.4, flyover 6.2 vs
+   6.0, rough 6.2 tie, green 6.3 vs 6.1. Overall 6.3 vs 6.2.
+   Key coverage 75.5/82.5/85.9%. No large tee gaps survived.
+   Outline +17.7%. Only 89.47% lit sand retained vs tiles1.
+   Green 59.19 FPS, rough low 31.57. Rejected.
+5. Mixed spruce and fir by grove with clearance along the sun ray.
+   99.58% illuminated sand retained. Tee 6.5 vs 6.4, fly 6.2 vs
+   6.0, rough 6.1 tie, green 6.4 vs 6.3. Overall 6.3 vs 6.2.
+   Trees still merge in the flyover and the left conifer loses
+   definition. Green 59.10 FPS, rough low 24.84. Rejected.
+6. New curved trunk, 100 primary limbs and 498 secondary boughs
+   as a local static Nanite assembly. Replaced 13 visible instances
+   and measured their real roots without a duplicate shadow tree.
+   All 1532 matched. Tee 59.91 FPS, green 59.80. Tee 6.7 vs 6.8,
+   fly 6.4 vs 6.7, rough and green tied. Overall 6.5 vs 6.6.
+   The 498 fans left the trunk exposed and the vertical tiers
+   conspicuous. Blocked after six trials. Retain original trees.
+   Trials 4 and 5 shared the best paired overall gain (+0.1).
+   No binary assets in Git. The next focus is the ball lie.
