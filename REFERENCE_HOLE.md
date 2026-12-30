@@ -759,3 +759,43 @@ cost too much bunker contrast. Retain the control and the opt-in
 --trace-leaves diagnostic. Patches and review frames are in the local
 leaves/fa4e740-leaf1 through leaf6 archive. Next investigate the
 empty path slope and discrete yellow patch in the flyover.
+
+### Summer approach, grass coverage
+
+Two diagnostic flyovers isolated the yellow edge beside the approach.
+Removing the sedge layer left the patch in place. Omitting PlaceGrass
+removed it. The summer sod has a 34 m hard radius around the placement
+centre. In the fixed right crop (1370,695,487,174), 13.71% of control
+pixels met the rough colour diagnostic R>G-7, G>B+35, G>120. With no
+PlaceGrass that dropped to 7.89%.
+
+1. Taper from 13 to 32 m with world-space noise, full scale around
+   the lie. 8.11% yellow. Fly 6.1 vs 6.2, overall 6.40 vs 6.42.
+   The edge disappeared but the slope became bare.
+2. Same with 854 fixed sedge clumps. Fly 6.3 vs 6.4, overall 6.60 vs
+   6.625. Visible islands. Both trials archived under edge/5ee9a6b-edgeN
+   and rejected. Next address the substrate between plants as well
+   as clump coverage. Keep the path free.
+
+### First reactive grass landing
+
+The first landing with 37 reactive patches triggered four static mesh
+waits and a synchronous package flush. Create the four empty components
+and their shared material on the first grass pass instead. Their
+lifetime still ends on a hole change. Load cost shifts to startup.
+No changes to grass placement, physics, frame limits or material values.
+
+Run `node scripts/hq/landing_report.mjs <run-directory> ...` on focused
+reference_motion logs. Align the recorded continuous run to the engine
+timings before taking 30 frames on either side of the first nonzero lie.
+
+| Configuration | Max wall ms around landing | Max game ms | Mesh waits | Late / full run |
+| --- | ---: | ---: | ---: | ---: |
+| Standard, motionAir | 29.975 | 18.363 | 4 | 185 / 5910 |
+| Standard, motionPre2 | 17.690 | 4.213 | 0 | 173 / 5830 |
+| Edge 1, motionEdge1 | 79.903 | 63.687 | 4 | 192 / 5946 |
+| Edge 1, motionPre1 | 17.904 | 3.540 | 0 | 196 / 5904 |
+
+The standard preloaded run recorded 70.44 FPS, slow 1% 56.89,
+worst 26.453 ms. GPU time reached 16 ms on 165 of the 173 late frames.
+One run per configuration. No claim of stable frame pacing.

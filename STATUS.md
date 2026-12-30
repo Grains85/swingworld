@@ -178,3 +178,8 @@ The canopy material and assembly shadow study is blocked after six
 trials. Original shadows retained. The final tee scored 6.9, with
 58.89 FPS in the fixed view. See REFERENCE_HOLE.md. Focus now on
 the physical landscape of the same hole.
+
+Reactive grass now loads before play on the summer study. Two measured
+landings showed zero mesh waits after the change. Standard grass still
+missed 173/5830 frame deadlines. Two approach grass experiments were
+rejected. Keep working on this hole without rollout.

@@ -10311,12 +10311,14 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		for (int32 I = 0; I < Ids.Num(); I++) C->SetCustomData(Ids[I], MakeArrayView(Tn.GetData() + I * 4, 4), false);
 		C->MarkRenderStateDirty();
 	};
-	if (bSod && Meadow && LocalPatches[0].Num()+LocalPatches[1].Num()+LocalPatches[2].Num()+LocalPatches[3].Num()>0)
+	// Load all four reactive grass meshes with the first grass ring.
+	// Waiting until the first rough landing stalls the game thread there.
+	if (bSod && Meadow)
 	{
-		auto* Pressed = Asset<UMaterialInterface>(TEXT("/Game/SW/M_PressedSod.M_PressedSod"));
-		if (!LieMat) LieMat = UMaterialInstanceDynamic::Create(Pressed ? Pressed : Meadow,this);
 		if (LieGrass.IsEmpty())
 		{
+			auto* Pressed = Asset<UMaterialInterface>(TEXT("/Game/SW/M_PressedSod.M_PressedSod"));
+			LieMat = UMaterialInstanceDynamic::Create(Pressed ? Pressed : Meadow,this);
 			UStaticMesh* Fallback[] = {Clump,ClumpB,ClumpC,ClumpFar};
 			for (int32 K=0; K<4; ++K)
 			{
@@ -10325,13 +10327,13 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 				auto* Local = AddPlants(Mesh ? Mesh : Fallback[K],230.f,320.f);
 				Local->SetEvaluateWorldPositionOffset(true);
 				Local->SetCastShadow(true);
+				Local->SetMaterial(0,LieMat);
 				LieGrass.Add(Local);
 			}
 		}
 		int32 LocalCount = 0;
 		for (int32 K=0; K<4; ++K)
 		{
-			LieGrass[K]->SetMaterial(0,LieMat);
 			Put(LieGrass[K],LocalPatches[K],LocalColours[K]);
 			LocalCount += LocalPatches[K].Num();
 		}
