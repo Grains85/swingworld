@@ -715,3 +715,47 @@ over bright ground. Keep volumetric clouds. Neither the speed nor the
 visual gate passed. Patches and frames are in the local review archive
 under sky/fe3d282-sky1 and sky/fe3d282-sky2. Review totals are as
 reported by the independent reviewer and vary between pairs.
+
+### Summer canopy materials and assembly shadows
+
+All pair scores compare the candidate against the retained ray6
+render, reviewed together against the six references. Compare changes
+within a pair. The reviewer varies its baseline across sessions.
+
+| Trial | Candidate vs control | Tee FPS | Outcome |
+| --- | --- | ---: | --- |
+| 1 | 6.8 vs 7.0 | 58.45 | Lost depth after separate split colour controls |
+| 2 | 6.5 vs 6.6 | 58.34 | Lower transmission and neutral health offset retained bronze |
+| 3 | 6.35 vs 6.40 | 58.28 | Model-specific controls still regressed flyover and green |
+| 4 | 6.2 vs 6.0 | 57.90 | Assembly shadows improved depth but obscured the bank |
+| 5 | 6.5 vs 6.4 | 58.51 | Fewer triangles and more light, right bunker partly in shadow |
+
+The native UE material trace shows Tint BaseColor and Tint Translucency
+are static switches. Gameplay species do not identify their settings.
+Maple can select rowan, birch can select ginkgo and oak can select hornbeam.
+None of the first three material overrides were retained.
+
+After trial 3, switched to the imported Nanite assembly branch positions.
+The editor prototype reads local bounding-box centres for living parts,
+skips bone-relative transforms and reuses the original crown for missing
+data. It samples them to place shadow triangles, leaving visible meshes
+and collisions unchanged. This approximates the distribution of branches,
+not the area of every leaf. Trials 4 and 5 produced 500776 and 312766
+triangles across 1449 crowns, against 437827 in the control. Right bank
+pixels below luma 45 in the same 540 by 95 crop at (1300,360) changed
+from 29.2% to 66.4% and 51.9%. No visual acceptance.
+
+Trial 6 thinned the outer shadows. Paired 6.575 vs 6.475, tee 6.9,
+fly 6.5, rough 6.5, green 6.4. Fixed tee 58.89 FPS, green 58.81.
+The dark fraction fell to 45.3%. In a fixed right bunker crop
+(1315,548,200,33), 69.5% of the 2879 bright reference sand pixels
+remained bright. Trial 5 retained 70.6%, trial 4 only 57.5%.
+This is a local light diagnostic, not a visibility acceptance test.
+Trial 5 live measured 70.70 FPS with 172/5960 late frames, slowest
+1% 55.98 FPS. GPU time reached 16 ms in 165 of those late frames.
+
+Blocked after six. The best paired improvement (+0.2 in trial 4)
+cost too much bunker contrast. Retain the control and the opt-in
+--trace-leaves diagnostic. Patches and review frames are in the local
+leaves/fa4e740-leaf1 through leaf6 archive. Next investigate the
+empty path slope and discrete yellow patch in the flyover.

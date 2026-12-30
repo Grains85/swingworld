@@ -173,3 +173,8 @@ Two photographic summer sky trials rejected. Sky 2 had 8 late frames
 in 6187 and scored 6.1 against 6.2 in the same review. Volumetric
 clouds remain in place. Investigating the actual foliage material
 parameters on Autumn Ridge 1. No rollout.
+
+The canopy material and assembly shadow study is blocked after six
+trials. Original shadows retained. The final tee scored 6.9, with
+58.89 FPS in the fixed view. See REFERENCE_HOLE.md. Focus now on
+the physical landscape of the same hole.

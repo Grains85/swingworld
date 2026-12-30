@@ -2859,7 +2859,7 @@ namespace
 			const FString MatName = Mats[MIdx].MaterialInterface ? Mats[MIdx].MaterialInterface->GetName() : FString();
 			const FString SlotName = Mats[MIdx].MaterialSlotName.ToString();
 			const FString Combined = (MatName + TEXT(" ") + SlotName).ToLower();
-			if (bSummerCrown && VariantIdx == 0 && Mats[MIdx].MaterialInterface &&
+			if (bSummerCrown && Mats[MIdx].MaterialInterface &&
 				FParse::Param(FCommandLine::Get(),TEXT("HqTraceLeaves")))
 			{
 				UMaterialInterface* Material = Mats[MIdx].MaterialInterface;
@@ -3397,6 +3397,28 @@ void AHqWorld::BuildPlants()
 			{
 				USkeletalMesh* SM = LocalMegaplants[V % NumMeshes];
 				SkBoxes.Add(SM->GetImportedBounds().GetBox());
+#if WITH_EDITOR
+				if (V < NumMeshes && !bLow && Hole.bSummerStudy && Hole.IsReferenceStand() &&
+					FParse::Param(FCommandLine::Get(),TEXT("HqTraceLeaves")))
+				{
+					const auto& Assembly = SM->GetNaniteSettings().NaniteAssemblyData;
+					TArray<int32> Counts;
+					Counts.Init(0,Assembly.Parts.Num());
+					int32 Relative = 0;
+					FBox3f Points(ForceInit);
+					for (const auto& Node : Assembly.Nodes)
+					{
+						if (Counts.IsValidIndex(Node.PartIndex)) Counts[Node.PartIndex]++;
+						if (Node.TransformSpace == ENaniteAssemblyNodeTransformSpace::BoneRelative) ++Relative;
+						else Points += Node.Transform.GetTranslation();
+					}
+					UE_LOG(LogHq,Display,TEXT("[HQ_LEAF] assembly %s parts=%d nodes=%d relative=%d points=%s"),
+						*SM->GetName(),Counts.Num(),Assembly.Nodes.Num(),Relative,*Points.ToString());
+					for (int32 Part=0; Part<Counts.Num(); ++Part)
+						UE_LOG(LogHq,Display,TEXT("[HQ_LEAF] part %d x%d %s"),Part,Counts[Part],
+							*Assembly.Parts[Part].MeshObjectPath.ToString());
+				}
+#endif
 				UInstancedSkinnedMeshComponent* WNear = AddSkinnedPlants(SM, bLow ? 160.f : 0.f, bLow ? 220.f : 0.f);
 				WNear->SetCastShadow(!bLow);
 				const bool bCourseAutumn = Hole.bAutumn || (Hole.Course == TEXT("zombie-garden"));
