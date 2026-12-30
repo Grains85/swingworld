@@ -4,11 +4,11 @@
 
 ## Autumn Ridge 1 · summer realism study
 
-Summer grass, pond and tree experiments on codex/ridge-tee remain
-below acceptance. The tiled branch shadows in c217ec7 averaged 70.13
-FPS in live play, with 240 late frames out of 5909. Paired review
-6.04 vs 6.08. Repeat with denser shadow geometry and investigate GC.
-See REFERENCE_HOLE.md. No rollout or change to children's games.
+Six changes to grass around the ball fell short. Radial changes are
+blocked. Try camera-to-ball clearance using real triangles near the lie.
+No stable 60 FPS. Live shadow trial c217ec7 averaged 70.13 FPS with
+240 late frames out of 5909. See REFERENCE_HOLE.md for performance and
+paired scores. No rollout or change to children's games.
 
 ## Autumn Ridge 1 · light trials blocked, summer experiment isolated
 

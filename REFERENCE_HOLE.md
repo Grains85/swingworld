@@ -554,3 +554,16 @@ Static camera and live play differ. Neither passes stable 60.
   timing run for focus loss. Repeat focused means 58.47/59.43/65.44/58.50.
   The HQ test passed 252 holes, web return and link. 6a0326b exposed
   more bare ground, paired rough 5.7 vs 6.1. Reject that distribution.
+
+### Radial lie treatment · blocked after six
+
+The two populations had incompatible blade height, pigment and density.
+7783484 staggered a short layer between patches. Rough 5.5 tie, 415 bright
+pixels around the ball. A single population with radial displacement in
+c77f3fb removed the oval, but rough dropped from 5.5 to 4.5, 247 bright
+pixels. 031d303 limited bending to 33 patches, 350 pixels, rough 5.2 vs
+4.8, 54.62 FPS. 90a63bb split the static and reactive shaders, 352 pixels,
+rough 5.7 tie and 57.4 FPS. Bright pixels are a local diagnostic, not a
+visibility score. Keep de01680 as comparison for playability. No accepted
+version. Try clearance along the actual eye ray; 30 cm grass can mask the
+ball 1.4 metres away at 12 degrees. Validate in motion and while aiming.

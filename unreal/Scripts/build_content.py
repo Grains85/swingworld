@@ -1136,8 +1136,11 @@ def build_fescue_clump_mesh():
         if sm and mat:
             if sod:
                 ns = sm.get_editor_property("nanite_settings")
-                ns.set_editor_property("enabled", True)
-                ns.set_editor_property("shape_preservation", unreal.NaniteShapePreservation.VOXELIZE)
+                # Keep real triangles on the few local patches whose tips bend.
+                local = name.startswith("SM_PressedSod")
+                ns.set_editor_property("enabled", not local)
+                if not local:
+                    ns.set_editor_property("shape_preservation", unreal.NaniteShapePreservation.VOXELIZE)
                 sm.set_editor_property("nanite_settings", ns)
                 mat = unreal.EditorAssetLibrary.load_asset("/Game/SW/M_Sod")
             sm.set_material(0, mat)
@@ -1151,6 +1154,7 @@ def build_fescue_clump_mesh():
 
     for letter, seed in zip("ABCD", (2273, 9811, 3971, 5711)):
         build("SM_Sod" + letter, seed, 768, (0.4, 0.8), 47.0, sod=True)
+        build("SM_PressedSod" + letter, seed, 768, (0.4, 0.8), 47.0, sod=True)
 
     # Broad opaque ribbons represent groups of stems at 40–120 metres.
     build("SM_SedgeDrift", 7933, 112, (4.6, 9.5), 87.0, lod_far=True, drift=True)
@@ -1437,14 +1441,23 @@ return straw * lerp(float3(0.22,0.25,0.18),float3(1.95,1.66,1.14),smoothstep(0.0
             centre = node(sod, unreal.MaterialExpressionVectorParameter, -900, 520,
                           parameter_name="LieCentre", default_value=unreal.LinearColor(1e9,1e9,1e9,1.0))
             world = node(sod, unreal.MaterialExpressionWorldPosition, -900, 660)
+            eye = node(sod, unreal.MaterialExpressionVectorParameter, -900, 800,
+                       parameter_name="LieEye", default_value=unreal.LinearColor(0,0,0,1))
+            radius = node(sod, unreal.MaterialExpressionScalarParameter, -900, 940,
+                          parameter_name="LieRadius", default_value=2.135)
             plug(code(sod, """
-        float3 rel = Pos.xyz-Ball.xyz;
-        float gap = length(rel.xy);
-        float influence = 1.0-smoothstep(6.0,54.0,gap);
-        float limit = -1.2 + max(0.0,gap-2.2)*0.21;
-        float bend = min(48.0,max(0.0,rel.z-limit))*influence;
-        return float3(rel.xy*(0.15*bend/max(1.0,gap)), -bend);
-        """, {"Pos": (world, ""), "Ball": (centre, "")}, 3, 380), P.MP_WORLD_POSITION_OFFSET)
+float3 rel = Pos.xyz-Ball.xyz;
+float3 ray = Eye.xyz-Ball.xyz;
+float run = max(0.01,length(ray.xy));
+float2 axis = ray.xy/run;
+float along = dot(rel.xy,axis);
+float side = length(rel.xy-axis*along);
+float lid = along*ray.z/run - 0.35*Radius + 2.5*max(0.0,side-1.2*Radius)
+            + 8.0*max(0.0,-along-0.5*Radius);
+float over = clamp(rel.z-lid,-50.0,50.0);
+return float3(0,0,-0.5*(over+sqrt(over*over+4.0)));
+""", {"Pos": (world, ""), "Ball": (centre, ""), "Eye": (eye, ""), "Radius": (radius, "")},
+                 3, 380), P.MP_WORLD_POSITION_OFFSET)
         done(sod, *PLANT, unreal.MaterialUsage.MATUSAGE_VOXELS)
     build_fescue_clump_mesh()
     build_fescue_tuft_meshes()

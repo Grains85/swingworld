@@ -194,6 +194,7 @@ private:
 	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Grass3;
 	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> GrassFar;
 	UPROPERTY() TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> LieGrass;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> LieMat;
 	/** Short 3D blades in the rough near the player, a mesh for each square tile of ground (drawing only). */
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> RoughBlades;
 	UPROPERTY() TObjectPtr<UMaterialInterface> RoughBladeMat;

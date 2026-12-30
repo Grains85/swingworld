@@ -952,6 +952,7 @@ void AHqWorld::ClearHole()
 	Grass3 = nullptr;
 	GrassFar = nullptr;
 	LieGrass.Reset();
+	LieMat = nullptr;
 	ForgetRoughBlades();
 	TeeSignTex = nullptr;
 	TeeSignMat = nullptr;
@@ -1058,6 +1059,7 @@ void AHqWorld::BuildHole()
 	Grass3 = nullptr;
 	GrassFar = nullptr;
 	LieGrass.Reset();
+	LieMat = nullptr;
 	ForgetRoughBlades();
 	TeeSignTex = nullptr;
 	TeeSignMat = nullptr;
@@ -10172,7 +10174,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			auto& Colours = Variant==0 ? Tints : Variant==1 ? TintsB : Variant==2 ? TintsC : TintsFar;
 			// Only the patches whose leaves can intersect the ball need
 			// world-position offset. Keep distant shadow pages cacheable.
-			if (FMath::Square(X-BallX)+FMath::Square(Z-BallZ)<4.f)
+			if (FMath::Square(X-BallX)+FMath::Square(Z-BallZ)<2.6f*2.6f)
 			{
 				LocalPatches[Variant].Add(Transform);
 				LocalColours[Variant].Append({Tint.X,Tint.Y,Tint.Z,1.f});
@@ -10214,13 +10216,15 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	if (bSod && Meadow && LocalPatches[0].Num()+LocalPatches[1].Num()+LocalPatches[2].Num()+LocalPatches[3].Num()>0)
 	{
 		auto* Pressed = Asset<UMaterialInterface>(TEXT("/Game/SW/M_PressedSod.M_PressedSod"));
-		auto* Lie = UMaterialInstanceDynamic::Create(Pressed ? Pressed : Meadow,this);
-		Lie->SetVectorParameterValue(TEXT("LieCentre"),FLinearColor(GrassBall.X,GrassBall.Y,GrassBall.Z,1.f));
+		if (!LieMat) LieMat = UMaterialInstanceDynamic::Create(Pressed ? Pressed : Meadow,this);
 		if (LieGrass.IsEmpty())
 		{
-			for (auto* Mesh : {Clump,ClumpB,ClumpC,ClumpFar})
+			UStaticMesh* Fallback[] = {Clump,ClumpB,ClumpC,ClumpFar};
+			for (int32 K=0; K<4; ++K)
 			{
-				auto* Local = AddPlants(Mesh,230.f,320.f);
+				const FString Name = FString::Printf(TEXT("SM_PressedSod%c"),'A'+K);
+				auto* Mesh = LoadTuft(*Name,*Name);
+				auto* Local = AddPlants(Mesh ? Mesh : Fallback[K],230.f,320.f);
 				Local->SetEvaluateWorldPositionOffset(true);
 				Local->SetCastShadow(true);
 				LieGrass.Add(Local);
@@ -10229,11 +10233,11 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		int32 LocalCount = 0;
 		for (int32 K=0; K<4; ++K)
 		{
-			LieGrass[K]->SetMaterial(0,Lie);
+			LieGrass[K]->SetMaterial(0,LieMat);
 			Put(LieGrass[K],LocalPatches[K],LocalColours[K]);
 			LocalCount += LocalPatches[K].Num();
 		}
-		UE_LOG(LogHq,Display,TEXT("[HQ_STAND] bending patches=%d material=%s"),LocalCount,*Lie->GetName());
+		UE_LOG(LogHq,Display,TEXT("[HQ_STAND] bending patches=%d material=%s"),LocalCount,*LieMat->GetName());
 	}
 	Put(Grass, Where, Tints);
 	Put(Grass2, WhereB, TintsB);
@@ -11468,6 +11472,12 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 			&& FVector::DistSquaredXY(CamPos, BallAt) < FMath::Square(1800.0)
 			&& FVector::DistSquaredXY(GrassBall, BallAt) <= FMath::Square(30.0);
 		PlaceGrass(bNearLie ? GrassBall : CamPos + FlatFwd * 3800.f);
+		if (LieMat && !B.bFlying)
+		{
+			LieMat->SetVectorParameterValue(TEXT("LieCentre"),FLinearColor(DrawnBall.X,DrawnBall.Y,DrawnBall.Z,1.f));
+			LieMat->SetVectorParameterValue(TEXT("LieEye"),FLinearColor(CamPos.X,CamPos.Y,CamPos.Z,1.f));
+			LieMat->SetScalarParameterValue(TEXT("LieRadius"),B.BallR);
+		}
 	}
 	else if (!B.bFlying)
 	{
