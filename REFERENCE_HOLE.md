@@ -1158,3 +1158,17 @@ sand preservation. Camera changes invalidate the crops.
    This single run cannot establish a performance improvement.
    Archive transmittance/3b495f8-field1. Next use measured living
    branch locations and two kernel sizes at equivalent proxy area.
+2. Field2, 3b495f8. Real assembly centres with two kernel radii.
+   Fixed tee 59.97, fly 61.98, rough 64.82 and green 59.40 FPS.
+   6.25 vs 6.35, tee and fly each -0.2. Retained 92.57% of
+   lit bunker pixels. Right bank local RMS 54.21%, coarse 106.82%.
+   Live 72.23 FPS, slowest 1% 55.52, late 119/6083, worst 49.21 ms.
+   Archive transmittance/3b495f8-field2. Rejected.
+3. Field3, 2d7c1a1. Hybrid field with 157941 sharp shadow
+   triangles including trunks. 58.91 tee, 60.59 fly, 64.26 rough,
+   59.35 green. Paired 5.8 vs 6.0 with three view regressions.
+   Live 71.25 FPS, slowest 1% 53.47, 116/6005 late. Rejected.
+   See transmittance/2d7c1a1-field3. The review found weaker
+   ground contact and smeared shadows. Requested Claude diagnosis.
+   Retire the light function. Switch to visible crown volumes.
+   Also isolate the pond first-hit hypothesis on control lighting.
