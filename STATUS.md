@@ -2,12 +2,13 @@
 
 `main` is the game the owner plays. The five branches below are pushed and unmerged. **No major area has reached 9/10 in independent review.** Work on them stopped for the handover, not because they were finished.
 
-## Autumn Ridge 1 · summer trials blocked, grass geometry in progress
+## Autumn Ridge 1 · summer realism study
 
-Six summer studies remain below the gate. The last paired review tied
-5 and 6 at 6.30. The verified woodland mask in 1076463 is a technical
-baseline. No stable 60 FPS. Test slope-aligned grass patches separately
-on codex/ridge-sod. No rollout or change to children's games.
+Six summer studies, three sod trials and two pond trials are below
+the gate. The latest paired review on codex/ridge-pond gave b63d99d
+6.47 vs 6.45. No stable 60 FPS. Test clipped blades around the yellow
+tee and investigate crown shading. See REFERENCE_HOLE.md for evidence.
+No rollout or change to children's games.
 
 ## Autumn Ridge 1 · light trials blocked, summer experiment isolated
 

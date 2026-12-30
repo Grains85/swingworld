@@ -480,3 +480,18 @@ Repeat completed drives, approaches and putt. 5592 focused frames:
 59.534 ms coincided with collection and 48.853 ms with reachability
 analysis in the editor process. No changes to GC settings. Test the
 pond separately against the new concept using real in-engine reflections.
+
+### Pond capture · rejected
+
+The summer pilot uses an optional single HDR cube capture at the pond
+centre with -HqMirrorPond. For the capture batch add --mirror-pond.
+The first focused run (9f24fc2) scored 6.18 vs 6.14, tee 6.28 vs
+6.14. A second version (b63d99d) uses the depth channel to reproject
+reflections and places nine granite rocks. On a fresh paired review,
+6.47 vs 6.45, tee 6.64 vs 6.57. The AI concept scored 9 as direction
+only. Compare within each pair since the reviewer recalibrates.
+Focused 1920x1080 static means (65% internal resolution) were 58.04 tee,
+59.94 flyover, 60.00 rough, 57.60 green, 60.88 bank and 65.14 over water.
+Bank 1% low 33.27. Capture is static, so moving objects and changing
+lighting cannot update it. Side views are diagnostic only. Review still
+calls out missing foliage depth, turf detail and shoreline structure.
