@@ -1,3 +1,4 @@
+import { scanFamily } from "../nativeStand";
 import { courseBridgeSpan } from "../courseBridge";
 import { sculptEnabledForTheme } from "./groundSculpt";
 import { DataUtils } from "three";
@@ -321,6 +322,10 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
   // ---- what grows ----
   const plan = planTrees(field);
   const radiiByPosition = new Map<string, number>();
+  const fitted = new Map<string, TreeObstacleSpec>();
+  if (summerStudy && field.ridgeStudy) {
+    for (const tree of o.collisionTrees ?? []) if (!tree.trunkRadius) fitted.set(tree.x + "/" + tree.z, tree);
+  }
   if (measured) {
     for (const tree of o.collisionTrees ?? []) {
       if (!tree.trunkRadius) radiiByPosition.set(tree.x + "/" + tree.z, tree.crownRadius);
@@ -329,6 +334,12 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
   const collisionRadii: number[] = [];
   const plants: number[] = [];
   const add = (plant: (typeof HQ_PLANTS)[number], x: number, y: number, z: number, height: number, slim: number, rotY: number, lean: number, tint: Rgb, amount: number): void => {
+    const stem = fitted.get(x + "/" + z);
+    if (stem) {
+      plant = scanFamily(stem.crownRadius, stem.height, stem.conifer);
+      height = stem.height;
+      slim = stem.crownRadius / (height * CROWN_RATIO[plant]);
+    }
     if (measured) collisionRadii.push(radiiByPosition.get(x + "/" + z) ?? 0);
     plants.push(HQ_PLANTS.indexOf(plant), x, y, z, height, slim, rotY, lean, tint[0], tint[1], tint[2], amount);
   };

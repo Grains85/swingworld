@@ -1,3 +1,4 @@
+import { naturalStand } from "./nativeStand";
 import { describeLandform } from "./courseLandform";
 import { forgetTerrainClicks, prepareTerrainClicks, terrainClickHits } from "../../shared/clickSurface";
 import { smartAimHeading } from "./smartAim";
@@ -642,6 +643,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const terrain = buildCourseTerrain(this.field, this.gimmeDistanceM, style);
     this.scene.add(terrain.group);
     const foliage = buildCourseFoliage(this.field, style);
+    if (this.field.ridgeStudy && style === "realistic" && foliage.obstacles) {
+      foliage.obstacles = naturalStand(foliage.obstacles);
+    }
     this.scene.add(foliage.group);
     const look = { terrain, foliage };
     this.looks.set(style, look);

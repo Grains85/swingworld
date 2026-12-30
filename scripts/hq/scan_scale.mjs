@@ -20,7 +20,7 @@ const species = new Set();
 const failed = [];
 for (const [x, z, h, radius, contact] of obstacles) {
   const near = samples.filter(tree => Math.hypot(tree.x - x, tree.z - z) < 0.05);
-  const hit = near.find(t => t.aspect <= 1.0001);
+  const hit = near.find(t => t.aspect <= 1.0001 && Math.abs(t.height - h) < 0.01);
   if (!hit || !contact || !(radius > 0)) failed.push({ x, z, h, contact, near });
   else species.add(hit.name);
 }

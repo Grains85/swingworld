@@ -112,7 +112,7 @@ export class CourseField {
    */
   forwardTees: readonly ForwardTee[] = [];
 
-  private readonly ridgeStudy: boolean;
+  readonly ridgeStudy: boolean;
   private readonly studyTrap?: GolfHoleSpec["bunkers"][number];
 
   constructor(hole: GolfHoleSpec, theme: CourseThemeId, summerStudy = false) {

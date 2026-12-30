@@ -754,6 +754,59 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				}
 				UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] landscape tee=%d near=%d far=%d"),Totals[0],Totals[1],Totals[2]);
 			}
+			if (bInlets)
+			{
+				// The source meshes already carry their measured dimensions in cm.
+				// Vary the species, spacing and heading, never stretch a tuft.
+				auto Plant = [&](const TCHAR* Kind, int32 Variants, int32 Zone, int32 Budget)
+				{
+					FRandomStream Scatter(83910+Zone);
+					TArray<FTransform> Groups[8];
+					int32 Count = 0;
+					for (int32 Patch=0; Patch<4200 && Count<Budget; ++Patch)
+					{
+						const float CX = Scatter.FRandRange(-25.f,94.f);
+						const float CZ = Scatter.FRandRange(-196.f,-95.f);
+						const float Wind = FMath::PerlinNoise2D(FVector2D(CX,CZ)*.084);
+						if (Wind < -.18f || (Zone==2 && ((CX>23 && CX<35 && CZ<-159) ||
+							(CX>48 && CX<60 && CZ>-135)))) continue;
+						const int32 N = Scatter.RandRange(7,24);
+						for (int32 J=0; J<N && Count<Budget; ++J)
+						{
+							const float Along = Scatter.FRandRange(-1.85f,1.85f);
+							const float X = CX+Along;
+							const float Z = CZ+Wind*Along+Scatter.FRandRange(-.61f,.61f);
+							FHqHole::FSurfaceSample Soil;
+							if (!Hole.SampleSurface(X,Z,Soil) || Soil.Tee<2.f || Soil.Green<1.38f ||
+								Soil.Bunker<1.2f || Soil.Fairway<(Zone==0 ? .85f : 3.2f)) continue;
+							const float Y = HqCourseArch::DrawnGroundHeight(Hole,X,Z);
+							const float Rise = Y-Hole.WaterLevel;
+							if (Zone==2 ? (Rise<-.07f || Rise>.37f) :
+								(Rise<.33f || (Zone==0 ? Soil.Fairway>5.f : Soil.Fairway<4.2f))) continue;
+							const int32 Variant = Scatter.RandRange(0,Variants-1);
+							Groups[Variant].Emplace(FRotator(0,Scatter.FRandRange(-180.f,180.f),0),
+								Hq::ToUnreal(X,Y-.012f,Z),FVector::OneVector);
+							++Count;
+						}
+					}
+					int32 Ready=0, Planted=0;
+					for (int32 K=0; K<Variants; ++K)
+					{
+						const FString Name = FString::Printf(TEXT("SM_%s%c"),Kind,'A'+K);
+						UStaticMesh* Mesh = LoadSM(*FString::Printf(TEXT("/Game/Megascans/Hostsjon_R1/%s.%s"),*Name,*Name));
+						UMaterialInterface* Mat = Mesh ? Mesh->GetMaterial(0) : nullptr;
+						if (!Mat || Mat->GetBlendMode()!=BLEND_Masked ||
+							!Mat->CheckMaterialUsage_Concurrent(MATUSAGE_InstancedStaticMeshes)) continue;
+						++Ready;
+						MakeHISM(Owner,HoleParts,Mesh,185.f,true,Mat)->AddInstances(Groups[K],false,true,false);
+						Planted+=Groups[K].Num();
+					}
+					UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] meadow %s maskedHISM=%d/%d placed=%d"),Kind,Ready,Variants,Planted);
+				};
+				Plant(TEXT("Clump"),3,0,2500);
+				Plant(TEXT("Wild"),8,1,1250);
+				Plant(TEXT("Swamp"),8,2,520);
+			}
 			// Shrub colonies occupy dry ledges, never the mown surface.
 			// Check the full foliage footprint against both the pin and aim
 			// from every tee, separately from the standard tall-tree audit.
@@ -1109,19 +1162,40 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				const float Z = Cz + TS * Side;
 				const float Y = Hole.HeightAt(X, Z);
 				if (Y <= Hole.WaterLevel || FMath::Abs(Y - BaseY) > 0.85f) continue;
-				UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(Owner);
-				Comp->SetupAttachment(Owner->GetRootComponent());
-				Comp->SetMobility(EComponentMobility::Static);
-				Comp->SetStaticMesh(SphereM);
-				Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				const bool bStudy = Hole.IsReferenceStand() && Hole.bSummerStudy;
-				Comp->SetCastShadow(bStudy);
 				const float Surface = bStudy ? HqCourseArch::DrawnGroundHeight(Hole,X,Z) : Y;
-				Comp->SetWorldLocation(Hq::ToUnreal(X, Surface + (bStudy ? 0.079f : 0.085f), Z));
-				Comp->SetWorldScale3D(FVector(0.25f, 0.25f, 0.17f));
-				Comp->SetMaterial(0, Mid ? (UMaterialInterface*)Mid : BaseMarkerMat);
-				Comp->RegisterComponent();
-				HoleParts.Add(Comp);
+				auto Part = [&](UStaticMesh* Mesh, UMaterialInterface* Finish, float Lift, const FVector& Scale)
+				{
+					auto* Comp = NewObject<UStaticMeshComponent>(Owner);
+					Comp->SetupAttachment(Owner->GetRootComponent());
+					Comp->SetMobility(EComponentMobility::Static);
+					Comp->SetStaticMesh(Mesh);
+					Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					Comp->SetCastShadow(bStudy);
+					Comp->SetWorldLocation(Hq::ToUnreal(X,Surface+Lift,Z));
+					Comp->SetWorldScale3D(Scale);
+					Comp->SetMaterial(0,Finish);
+					Comp->RegisterComponent();
+					HoleParts.Add(Comp);
+				};
+				UMaterialInterface* Paint = Mid ? static_cast<UMaterialInterface*>(Mid) : BaseMarkerMat;
+				// Turned timber tee blocks with a narrow bronze rim and inset
+				// enamel disc. Keep their footprint inside the original marker.
+				if (bStudy)
+				{
+					auto* Drum = LoadSM(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+					auto* Oak = LoadMat(TEXT("M_DarkTimber"));
+					auto* Metal = LoadMat(TEXT("M_Bronze"));
+					if (Drum && Oak && Metal)
+					{
+						Part(Drum,Oak,.045f,FVector(.232,.232,.13));
+						Part(Drum,Metal,.115f,FVector(.236,.236,.012));
+						Part(Drum,Paint,.135f,FVector(.225,.225,.03));
+						Part(Drum,Metal,.151f,FVector(.047,.047,.004));
+						continue;
+					}
+				}
+				Part(SphereM,Paint,bStudy ? .079f : .085f,FVector(.25,.25,.17));
 			}
 		};
 		EmitColouredPair(Tee2D, Hole.TeeHeading, 0.f, FLinearColor(0.95f, 0.96f, 0.97f, 1.f));

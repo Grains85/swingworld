@@ -77,7 +77,9 @@ function makeViews(field, head) {
     return [p.x, y, p.z];
   };
   return [
-    { name: "tee",   cam: pt(-6.5, 0, 2.3),          look: clPt(Math.min(0.45, 95 / Math.max(100, hd)), 1.5), fov: 56 },
+    // Follow the selected forward tee used by this camera. The packet's
+    // nominal tee can be over 100 m behind it. Keep the physical radius.
+    { name: "tee", ball: yTee ? [tx, ty + 0.02135 + 0.004, tz] : head.tee, cam: pt(-6.5, 0, 2.3),          look: clPt(Math.min(0.45, 95 / Math.max(100, hd)), 1.5), fov: 56 },
     { name: "fly1",  cam: clPt(0.25, 16),            look: clPt(0.60, 2.0),       fov: 56 },
     { name: "fly2",  cam: clPt(0.52, 14),            look: clPt(0.86, 2.0),       fov: 56 },
     { name: "fly3",  cam: clPt(0.76, 12),            look: clPt(1.00, 1.5),       fov: 56 },
@@ -405,7 +407,7 @@ try {
           if (!focused) console.warn("Invalid performance run: focus lost", v.name);
           const stats = { focused, fps: fps(ms), low1: fps(ms.slice(0, Math.ceil(ms.length / 100))), frames: ms.length };
           console.log(v.name, stats);
-          writeFileSync(outFile + ".json", JSON.stringify({ ...stats, sampleMs, execCmds, key, source: gamePacket ? "game" : "field",
+          writeFileSync(outFile + ".json", JSON.stringify({ ...stats, camera: { cam: v.cam, look: v.look, fov: v.fov }, ball: v.ball ?? head.tee, sampleMs, execCmds, key, source: gamePacket ? "game" : "field",
             columns: ["wallMs", "gpuMs", "gameMs", "renderMs", "focus"], rows }));
         }
         console.log("Captured:", outFile, existsSync(outFile) ? statSync(outFile).size : "MISSING");

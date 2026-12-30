@@ -1412,7 +1412,7 @@ void AHqWorld::BuildHole()
 	}
 	const float SunBaseInt = bSoftDay ? 9.8f : Hole.bSummerStudy ? 15.4f : 11.4f;
 	// Preserve bright open turf but give the canopy a shaded interior.
-	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.bSummerStudy ? 0.78f : Hole.IsReferenceStand() ? 0.89f : 1.95f);
+	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.bSummerStudy ? (Hole.IsReferenceStand() ? 1.12f : 0.78f) : Hole.IsReferenceStand() ? 0.89f : 1.95f);
 	SunLight->Temperature = FMath::Max(SunBaseTemp, 5650.f);
 	SunLight->SetIntensity(SunBaseInt);
 	// The separate summer capture profile can enable volumetric shadow maps.
@@ -2145,7 +2145,7 @@ void AHqWorld::BuildGround()
 		}
 	}
 	else if (UMaterialInterface* M = Asset<UMaterialInterface>(Hole.bSummerStudy && Hole.IsReferenceStand() && FParse::Param(FCommandLine::Get(),TEXT("HqBank"))
-        ? TEXT("/Game/SW/M_RidgeLandscape01.M_RidgeLandscape01") : Hole.bSummerStudy ? TEXT("/Game/SW/M_SummerLinks.M_SummerLinks") : Hole.IsReferenceStand()
+        ? TEXT("/Game/Megascans/Hostsjon_R1/M_Meadow02.M_Meadow02") : Hole.bSummerStudy ? TEXT("/Game/SW/M_SummerLinks.M_SummerLinks") : Hole.IsReferenceStand()
 		? TEXT("/Game/SW/M_Parkland.M_Parkland") : TEXT("/Game/SW/M_Ground.M_Ground")))
 	{
 		Turf = UMaterialInstanceDynamic::Create(M, this);
@@ -3472,6 +3472,11 @@ void AHqWorld::BuildPlants()
 			{
 				USkeletalMesh* SM = LocalMegaplants[V % NumMeshes];
 				SkBoxes.Add(SM->GetImportedBounds().GetBox());
+				if (V < NumMeshes && !bLow && Hole.bSummerStudy && FParse::Param(FCommandLine::Get(),TEXT("HqTraceStems")))
+				{
+					const FVector Size = SkBoxes.Last().GetSize();
+					UE_LOG(LogHq,Display,TEXT("[HQ_STAND] native=%s,%.5f,%.5f,%.5f"),*SM->GetName(),Size.X,Size.Y,Size.Z);
+				}
 #if WITH_EDITOR
 				if (V < NumMeshes && !bLow && Hole.bSummerStudy && Hole.IsReferenceStand() &&
 					FParse::Param(FCommandLine::Get(),TEXT("HqTraceLeaves")))
@@ -3613,7 +3618,8 @@ void AHqWorld::BuildPlants()
 				if (!bLow && Hole.IsReferenceStand() && Hole.CollisionRadii.IsValidIndex(PlantIndex)
 					&& Hole.CollisionRadii[PlantIndex] > 0.f && RawRadM > 0.01)
 				{
-					const double DiameterScale = EffXY * Hole.CollisionRadii[PlantIndex] / RawRadM;
+					// Summer study collisions are fitted to the imported tree.
+					const double DiameterScale = Hole.bSummerStudy ? Scale : EffXY * Hole.CollisionRadii[PlantIndex] / RawRadM;
 					(bNear ? WhereNear[V] : WhereFar[V]).Emplace(FRotator(0,Turn.Yaw,0),At,FVector(DiameterScale,DiameterScale,Scale));
 					continue;
 				}

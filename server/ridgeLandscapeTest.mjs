@@ -43,3 +43,18 @@ for (let z = -610; z < 5; z++) {
 }
 assert.ok(counts.near && counts.far && counts.trap);
 console.log(counts);
+
+const { naturalStand, scanFamily } = await import(F + "nativeStand.ts");
+const input = [0.19, 0.23, 0.28, 0.34, 0.47].flatMap((ratio, x) =>
+  [false, true].map(conifer => ({ x, z: -129, conifer, height: 22, crownRadius: ratio * 22 })));
+const copy = structuredClone(input);
+const adjusted = naturalStand(input);
+assert.deepEqual(input, copy);
+assert.equal(adjusted.length, input.length);
+for (const [i, tree] of adjusted.entries()) {
+  assert.equal(tree.x, input[i].x);
+  assert.equal(tree.z, input[i].z);
+  assert.ok(tree.height > 0 && tree.height <= input[i].height);
+  assert.ok(tree.crownRadius > 0 && tree.crownRadius <= input[i].crownRadius + 1e-8);
+  assert.equal(scanFamily(tree.crownRadius, tree.height, tree.conifer) === "spruce", tree.conifer);
+}
