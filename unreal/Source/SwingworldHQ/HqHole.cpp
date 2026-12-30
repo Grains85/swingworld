@@ -153,6 +153,8 @@ bool FHqHole::Read(const TArray<uint8>& Bytes, FString& Error)
 	FringeNorm = (float)Surface->GetNumberField(TEXT("fringeNorm"));
 	const TSharedPtr<FJsonObject> Land = O->GetObjectField(TEXT("apron"));
 	ApronAround = (int32)Land->GetNumberField(TEXT("around"));
+	bMeasuredApron = false;
+	Land->TryGetBoolField(TEXT("measured"), bMeasuredApron);
 	ApronRings = (int32)Land->GetNumberField(TEXT("rings"));
 	PlantNames.Reset();
 	for (const TSharedPtr<FJsonValue>& Name : O->GetArrayField(TEXT("plants"))) PlantNames.Add(Name->AsString());

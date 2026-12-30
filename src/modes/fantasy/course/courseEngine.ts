@@ -4348,6 +4348,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       timeOfDay: getRoundSetup().timeOfDay,
       sun: this.realistic.sunDir,
       ground: getRealisticGroundData(this.field),
+      collisionTrees: this.builtFoliage?.obstacles,
       extraTees,
     });
   }

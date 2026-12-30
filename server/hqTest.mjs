@@ -40,6 +40,33 @@ for (const [file, name, id] of [
     const field = new CourseField(hole, id);
     const at = `${id} ${hole.holeNumber}`;
     const packet = buildHqHole(field, `${at}/å`, { autumn: true, timeOfDay: "day", sun, surfaceRes: 128 });
+    if (id === "autumn-ridge" && hole.holeNumber === 1) {
+      // The collision forest continues past the grid. An independent
+      // ornamental forest used to leave those trunks invisible.
+      const opts = { autumn: true, timeOfDay: "day", sun, surfaceRes: 128 };
+      const tree = { x: field.bounds.minX - 18, z: field.bounds.minZ + 11, height: 24, crownRadius: 4, conifer: true };
+      const collisionTrees = [tree];
+      const measured = buildHqHole(field, at, { ...opts, collisionTrees });
+      const length = new DataView(measured).getUint32(4, true);
+      const header = JSON.parse(Buffer.from(measured, 8, length).toString("utf8"));
+      assert.equal(header.apron.measured, true);
+      const spec = header.blobs.plants;
+      const data = new Float32Array(measured, 8 + length + spec.at, spec.count);
+      let matches = 0;
+      for (let k = 0; k < data.length; k += HQ_PLANT_FLOATS) {
+        if (Math.hypot(data[k + 1] - tree.x, data[k + 3] - tree.z) > 0.001) continue;
+        assert.equal(HQ_PLANTS[data[k]], "spruce");
+        assert.equal(data[k + 4], tree.height);
+        assert.ok(Math.abs(data[k + 2] - field.sampleHeight(tree.x, tree.z)) < 0.001);
+        matches++;
+      }
+      assert.equal(matches, 1);
+      for (const style of [{ cartoon: true }, { block: true }, { autumn: false }]) {
+        const base = { ...opts, ...style };
+        assert.ok(Buffer.from(buildHqHole(field, at, base)).equals(
+          Buffer.from(buildHqHole(field, at, { ...base, collisionTrees }))), "reference placement leaked into another style");
+      }
+    }
     const view = new DataView(packet);
     assert.equal(Buffer.from(packet, 0, 4).toString(), "SWHQ");
     const len = view.getUint32(4, true);

@@ -4,7 +4,8 @@ import { DataUtils } from "three";
 import type { CourseField } from "../courseTerrain";
 import type { GroundMetrics, RealisticGroundData } from "../realistic/groundData";
 import { inferHoleArchitecture, type HoleArchitectureSpec } from "../courseArchitecture";
-import { planTrees, type TreeKind } from "../treePlan";
+import type { TreeObstacleSpec } from "../treeObstacles";
+import { planTrees, type TreeKind, CROWN_RATIO } from "../treePlan";
 
 // ============================================================================
 // A hole as Swingworld HQ (the Unreal program) draws it: the ground the ball is
@@ -67,6 +68,8 @@ export type HqHoleOptions = {
   surfaceRes?: number;
   /** Additional active player tee markers (e.g. Orange junior tee on fairway). */
   extraTees?: HqTeeMarker[];
+  /** Active adult collision field, including the woodland beyond the terrain grid. */
+  collisionTrees?: readonly TreeObstacleSpec[];
 };
 
 export type HqHoleHead = {
@@ -83,7 +86,7 @@ export type HqHoleHead = {
   rect: { minX: number; minZ: number; width: number; depth: number };
   grid: { nx: number; nz: number };
   surface: { res: number; fringeNorm: number };
-  apron: { around: number; rings: number };
+  apron: { around: number; rings: number; measured?: boolean };
   waterLevel: number;
   tee: [number, number, number];
   teeHeading: number;
@@ -174,7 +177,7 @@ function surfaceMaps(field: CourseField, o: HqHoleOptions): { res: number; a: Ui
 }
 
 /** The land that carries on past the edge: rings of points, each ring once round the hole. */
-function apron(field: CourseField, heightAt: (x: number, z: number) => number): { around: number; points: Float32Array } {
+function apron(field: CourseField, heightAt: (x: number, z: number) => number, rings = APRON): { around: number; points: Float32Array } {
   const { minX, maxX, minZ, maxZ } = field.bounds;
   const STEP = 8;
   const edge: [number, number][] = [];
@@ -188,9 +191,9 @@ function apron(field: CourseField, heightAt: (x: number, z: number) => number): 
   side(minX, maxZ, minX, minZ);
   const [cx, cz] = [(minX + maxX) / 2, (minZ + maxZ) / 2];
   const [hw, hd] = [(maxX - minX) / 2, (maxZ - minZ) / 2];
-  const points = new Float32Array(edge.length * APRON.length * 3);
+  const points = new Float32Array(edge.length * rings.length * 3);
   let k = 0;
-  for (const d of APRON) {
+  for (const d of rings) {
     for (const [ex, ez] of edge) {
       const x = cx + ((ex - cx) * (hw + d)) / hw;
       const z = cz + ((ez - cz) * (hd + d)) / hd;
@@ -261,7 +264,10 @@ function apron(field: CourseField, heightAt: (x: number, z: number) => number): 
       }
       points[k++] = x;
       const blendDist = isCoastal ? (sea ? 18 : 130) : (isParkland || isHeath) ? 185 : 220;
-      points[k++] = d === 0 ? y0 : y0 + (far - y0) * smooth(0, blendDist, d);
+      const ridge = d === 0 ? y0 : y0 + (far - y0) * smooth(0, blendDist, d);
+      // The collision field extends up to 150 m past the grid. The distant
+      // ridge must not rise through near woodland and bury collidable trees.
+      points[k++] = rings === APRON || d >= 290 ? ridge : heightAt(x, z);
       points[k++] = z;
     }
   }
@@ -282,7 +288,12 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     for (let i = 0; i < nx; i++) heights[j * nx + i] = field.sampleHeight(bounds.minX + (i / (nx - 1)) * width, z);
   }
   const { res, a, b } = surfaceMaps(field, o);
-  const land = apron(field, (x, z) => field.sampleHeight(x, z));
+  const beyond = (x: number, z: number) => Math.max(bounds.minX - x, x - bounds.maxX, bounds.minZ - z, z - bounds.maxZ);
+  const outerTrees = theme === "autumn-ridge" && hole.holeNumber === 1 && o.autumn && !o.cartoon && !o.block
+    ? o.collisionTrees?.filter(t => !t.trunkRadius && beyond(t.x, t.z) > 0) : undefined;
+  const measured = !!outerTrees?.length;
+  const rings = measured ? [...Array.from({ length: 24 }, (_, i) => i * 8), 290, 460, 720, 1100] : APRON;
+  const land = apron(field, (x, z) => field.sampleHeight(x, z), rings);
 
   // ---- what grows ----
   const plan = planTrees(field);
@@ -447,8 +458,15 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     : theme === "candy-land" ? Math.round(2800 * outerScale)
     : (theme === "pirate-island" || theme === "horse-golf" || theme === "zombie-garden") ? Math.round(2200 * outerScale)
     : OUTER_PLANTS;
-  for (let i = 0; i < outerCount; i++) {
-    const ring = Math.min(APRON.length - 4, 1 + Math.floor(rnd() * rnd() * (APRON.length - 3)));
+  // Place physical obstacles first. Keep distant decoration behind their band.
+  for (const tree of outerTrees ?? []) {
+    const kind = tree.conifer ? "spruce" : tree.crownRadius / tree.height < 0.3 ? "birch" : "oak";
+    const [colour, amount] = leaves(kind, rnd(), rnd());
+    add(kind, tree.x, field.sampleHeight(tree.x, tree.z), tree.z, tree.height,
+      tree.crownRadius / (tree.height * CROWN_RATIO[kind]), rnd() * 6.283, 0, colour, amount);
+  }
+  for (let i = 0; i < (measured ? 420 : outerCount); i++) {
+    const ring = measured ? 23 + Math.floor(rnd() * 2) : Math.min(APRON.length - 4, 1 + Math.floor(rnd() * rnd() * (APRON.length - 3)));
     const at = Math.floor(rnd() * land.around);
     const [u, v] = [rnd(), rnd()];
     const p = (r: number, n: number, c: number): number => land.points[(r * land.around + (n % land.around)) * 3 + c];
@@ -464,7 +482,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     const spec = mix.find((k) => (left -= k.share) <= 0) ?? mix[0];
     const kind = spec.kind as "oak" | "maple" | "birch" | "spruce" | "palm";
     const [colour, amount] = leaves(kind, tint, dice);
-    const farBoost = (theme === "autumn-ridge" || theme === "old-heath" || theme === "dino-safari" || theme === "magic-golf") && ring >= 3 ? 1.28 + ring * 0.08 : 1.0;
+    const farBoost = measured ? 1.4 : (theme === "autumn-ridge" || theme === "old-heath" || theme === "dino-safari" || theme === "magic-golf") && ring >= 3 ? 1.28 + ring * 0.08 : 1.0;
     add(kind, x, y - 0.5, z, (spec.height[0] + (spec.height[1] - spec.height[0]) * r) * farBoost, 0.92 + rnd() * 0.22, rnd() * 6.283, 0, colour, amount);
   }
 
@@ -526,7 +544,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     rect: { minX: bounds.minX, minZ: bounds.minZ, width, depth },
     grid: { nx, nz },
     surface: { res, fringeNorm: 2.3 / hole.greenRadius },
-    apron: { around: land.around, rings: APRON.length },
+    apron: { around: land.around, rings: rings.length, ...(measured ? { measured: true } : {}) },
     waterLevel: field.waterLevel,
     tee: [tx, field.sampleHeight(tx, tz), tz],
     teeHeading: field.teeHeading,

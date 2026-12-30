@@ -2113,7 +2113,7 @@ void AHqWorld::BuildGround()
 		{
 			const float* A = Hole.Apron.GetData() + K * 3;
 			const int32 RingIdx = (Round > 0) ? (K / Round) : 0;
-			const float AY = bArchSculpt ? HqCourseArch::SculptApronHeight(Hole, A[0], A[2], A[1], RingIdx) : A[1];
+			const float AY = bArchSculpt && !(Hole.IsReferenceStand() && Hole.bMeasuredApron) ? HqCourseArch::SculptApronHeight(Hole, A[0], A[2], A[1], RingIdx) : A[1];
 			P.Add(Hq::ToUnreal(A[0], AY, A[2]));
 			N.Add(FVector::ZeroVector);
 			Uv.Add(bBlockGround ? FVector2D(A[0] / 32.0, A[2] / 32.0) : FVector2D(A[0], A[2]));
