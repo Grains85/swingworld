@@ -1584,6 +1584,48 @@ return saturate(surfRing * 1.15 + core * 0.72);
 """
 
 
+def mirror_pond():
+    # A local, once-per-hole HDR capture. Intersect the reflected ray with
+    # a bank proxy to reduce sliding when the player moves along the shore.
+    m = material("M_MirrorPond", shading_model=unreal.MaterialShadingModel.MSM_UNLIT)
+    wp = node(m, unreal.MaterialExpressionWorldPosition, -1300, 40)
+    eye = node(m, unreal.MaterialExpressionCameraVectorWS, -1300, 150)
+    clock = node(m, unreal.MaterialExpressionTime, -1300, 250)
+    surface = code(m, """
+float2 p = WorldPos.xy * 0.01;
+float2 slope = 0;
+float gust = 0.64+0.29*sin(dot(p,float2(0.43,-0.27))+Time*0.55);
+for (int i=0;i<7;++i) {
+    float a=0.36+0.89*sin(i*3.86);
+    float2 d=float2(cos(a),sin(a));
+    float k=3.31*pow(1.70,i);
+    float phi=k*dot(p,d)-sqrt(9.81*k)*Time+0.83*sin(p.y*0.36+p.x*0.53+i);
+    float aa=1.0-smoothstep(0.66,2.4,fwidth(phi));
+    slope+=d*cos(phi)*(0.012+0.008*gust)*aa;
+}
+float3 n=normalize(float3(slope,1.0));
+float3 r=reflect(-Eye,n);
+float3 q=float3(p-float2(144.0,36.0),-0.65);
+float3 o=q/float3(41,63,52);
+float3 v=r/float3(41,63,52);
+float b=dot(o,v);
+float t=(-b+sqrt(max(0.0,b*b-dot(v,v)*(dot(o,o)-1.0))))/max(1e-6,dot(v,v));
+float3 ray=lerp(r,normalize(q+r*max(0.1,t)),1.0-smoothstep(0.78,1.05,length(o)));
+float fresnel=0.021+0.979*pow(1.0-saturate(dot(Eye,n)),5);
+return float4(ray,fresnel);
+""", {"WorldPos": (wp,""), "Eye": (eye,""), "Time": (clock,"")}, 4, -280)
+    cube = node(m, unreal.MaterialExpressionTextureSampleParameterCube, -450, -400,
+                parameter_name="BankSky", texture=unreal.EditorAssetLibrary.load_asset("/Engine/EngineResources/DefaultTextureCube"))
+    ray = code(m,"return Ray.xyz;", {"Ray": (surface,"")},3,-510)
+    if not edit.connect_material_expressions(ray,"",cube,"UVs"):
+        raise RuntimeError("Missing pond reflection coordinate")
+    plug(code(m, """
+float3 bed = float3(0.013,0.038,0.022);
+return lerp(bed,clamp(Environment,0.0,8.0),saturate(Ray.w));
+""", {"Environment": (cube,"RGB"),"Ray": (surface,"")},3,120),P.MP_EMISSIVE_COLOR)
+    done(m)
+
+
 def water(tex):
     m = material("M_Water", tangent_space_normal=False)
     wp = node(m, unreal.MaterialExpressionWorldPosition, -1100, 120)
@@ -2526,6 +2568,7 @@ def main():
     course_details(tex)
     plain("M_Cup", (0.004, 0.004, 0.004), 0.95)
     water(tex)
+    mirror_pond()
     magic_golf_materials()
     sky_dome()
     meshes(tex, parents)

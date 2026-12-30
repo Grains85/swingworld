@@ -1,4 +1,6 @@
 #include "HqWorld.h"
+#include "Components/SceneCaptureComponentCube.h"
+#include "Engine/TextureRenderTargetCube.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "HqWorldFrame.h"
@@ -928,6 +930,7 @@ void AHqWorld::MountWebBrowser()
 
 void AHqWorld::ClearHole()
 {
+	if (Water && WaterMat) Water->SetMaterial(0, WaterMat);
 	VoxelEngine.Reset();
 	HqMiniGames::Clear();
 	DynamicSignTextures.Reset();
@@ -10789,6 +10792,30 @@ void AHqWorld::Tick(float DeltaSeconds)
 		if (SkyLight) SkyLight->RecaptureSky();
 		bSkyRecaptured = true;
 		SkySettledFrame = SettleFrames;
+		if (Hole.bSummerStudy && Water && FParse::Param(FCommandLine::Get(),TEXT("HqMirrorPond")))
+		{
+			if (auto* Base = Asset<UMaterialInterface>(TEXT("/Game/SW/M_MirrorPond.M_MirrorPond")))
+			{
+				auto* Cube = NewObject<UTextureRenderTargetCube>(this);
+				Cube->Init(512, PF_FloatRGBA);
+				Cube->UpdateResourceImmediate(true);
+				auto* Probe = NewObject<USceneCaptureComponentCube>(this);
+				Probe->SetupAttachment(RootComponent);
+				Probe->bCaptureEveryFrame = false;
+				Probe->bCaptureOnMovement = false;
+				Probe->CaptureSource = ESceneCaptureSource::SCS_SceneColorHDR;
+				Probe->TextureTarget = Cube;
+				Probe->SetWorldLocation(Hq::ToUnreal(36.f,Hole.WaterLevel+0.65f,-144.f));
+				Probe->HideComponent(Water);
+				Probe->RegisterComponent();
+				HoleParts.Add(Probe);
+				Probe->CaptureScene();
+				auto* Pond = UMaterialInstanceDynamic::Create(Base,this);
+				Pond->SetTextureParameterValue(TEXT("BankSky"),Cube);
+				Water->SetMaterial(0,Pond);
+				UE_LOG(LogHq,Display,TEXT("[HQ_STAND] pond capture=512 source=scene"));
+			}
+		}
 	}
 	if (bShown && Now >= FpsStart)
 	{

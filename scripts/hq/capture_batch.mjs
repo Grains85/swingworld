@@ -232,7 +232,7 @@ try {
 } catch {}
 
 const child = spawn(ueBin, [
-  uproj, "-game", "-DisablePython", ...(process.argv.includes("--trace-stems") ? ["-HqTraceStems"] : []), ...(sampleMs ? ["-ForceRes", "-HqFrameTimings"] : []), "-ResX=" + resW, "-ResY=" + resH, "-WINDOWED", "-WinX=40", "-WinY=40",
+  uproj, "-game", "-DisablePython", ...(process.argv.includes("--mirror-pond") ? ["-HqMirrorPond"] : []), ...(process.argv.includes("--trace-stems") ? ["-HqTraceStems"] : []), ...(sampleMs ? ["-ForceRes", "-HqFrameTimings"] : []), "-ResX=" + resW, "-ResY=" + resH, "-WINDOWED", "-WinX=40", "-WinY=40",
   `-HqPort=${PORT}`, ...(execCmds ? [`-ExecCmds=${execCmds}`] : []), ...(doProfile ? ["-HqProfile", "-HqShot=" + path.resolve(outDir, "profile.png")] : []), "-nosplash", "-Unattended", "-NoSound", "-stdout", "-FullStdOutLogOutput"
 ], { stdio: ["ignore", "pipe", "pipe"] });
 
@@ -330,6 +330,11 @@ try {
     if (job.views) {
       const allViews = makeViews(field, head);
       if (job.course === "autumn-ridge" && job.holeNum === 1 && Array.isArray(job.views)) {
+        // Independent views of the reflection from the bank and over the water.
+        allViews.push(
+          { name: "bank", cam: [14, 4.2, -124], look: [37, 0.3, -175], fov: 66 },
+          { name: "overpond", cam: [72, 18, -139], look: [0, -0.8, -153], fov: 66 }
+        );
         for (const [name, x, z] of [["roughball", -85.65, -428.50], ["bunkerball", 34.87, -449.55], ["sandtoe", -15.29727, -560.11814]]) {
           if (name === "sandtoe" && field.sampleSurface(x, z) !== "bunker")
             throw Error("Reference cut no longer sits inside sand");
