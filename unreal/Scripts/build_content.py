@@ -589,25 +589,35 @@ float3 grit = REL(Sand, turned / 0.47);
 float3 dune = REL(Sand, xz / 3.8);
 float stripe = smoothstep(-0.15,0.15,sin(cut.x * 0.78 + 0.04 * wander));
 float crossCut = sin(cut.y * 1.5 + cut.x * 0.28);
-float3 colour = float3(0.033,0.069,0.018) * (0.32 + 0.46 * wild + 0.22 * tufts);
-float dry = smoothstep(2.0,12.0,fairway) * saturate(0.52 + wander * 1.45 + (wear.g-1.0)*0.45);
-colour = lerp(colour,float3(0.068,0.070,0.021) * (0.41 + 0.59 * tufts),dry);
+float3 colour;
+// Keep broad wear away from saturated soil and limit the influence of a single texel.
+float3 mottling = REL(Fescue, turned / 8.2);
+float dry = smoothstep(2.0,11.0,fairway) * saturate(0.58 + 0.32 * wander + 0.22 * (mottling.g-1.0));
+float3 bed = float3(0.042,0.065,0.017) * (0.54 + 0.21 * wild + 0.25 * tufts);
+colour = lerp(bed,float3(0.071,0.069,0.023) * (0.63 + 0.37 * tufts),dry);
 colour = lerp(colour,float3(0.038,0.033,0.016) * wild, wWood);
 float3 shortGrass = clamp(0.45 * nap + 0.38 * blades + 0.17 * wear,0.48,1.58);
 colour = lerp(colour,float3(0.030,0.070,0.016) * (0.55*wild+0.45*nap),wSemi);
 colour = lerp(colour,float3(0.028,0.080,0.019) * shortGrass * (0.927+0.146*stripe+0.016*crossCut),wFair);
 colour = lerp(colour,float3(0.024,0.068,0.014) * nap,wFringe);
-colour = lerp(colour,float3(0.036,0.100,0.023) * shortGrass * (1.0+0.054*crossCut),wGreen);
+colour = lerp(colour,float3(0.045,0.117,0.025) * (0.55 + 0.45 * shortGrass) * (1.0+0.073*crossCut),wGreen);
 colour = lerp(colour,float3(0.034,0.093,0.019) * shortGrass * (1.0+0.05*sin(cut.x*1.5)),wTee);
 colour *= 1.0 + clamp(wander,-0.35,0.35) * 0.22;
 colour = lerp(colour,float3(0.069,0.048,0.022) * wild, wMud*0.78);
+// Recover the gradient in metres even on oblique views. The texture's
+// bunker channel is normalized by bunker size, so a fixed mask width is wrong.
+float2 dx = ddx(xz), dy = ddy(xz);
+float2 grad = ddx(bunker) * float2(dy.y,-dy.x) + ddy(bunker) * float2(-dx.y,dx.x);
+float magnitude = length(grad) / max(1e-8,abs(dx.x*dy.y-dx.y*dy.x));
+float distM = (bunker - 1.0) / clamp(magnitude,0.035,1.0);
 float footprint = clamp(fwidth(bunker),0.006,0.085);
 float sandMask = 1.0 - smoothstep(1.0-footprint,1.0+footprint,bunker);
 float side = smoothstep(0.86,1.0,bunker) * saturate((1.0-Up.z)*7.0+0.24);
-float face = 1.0-smoothstep(0.003,0.017+footprint,abs(1.0-bunker));
+float face = smoothstep(-0.15,-0.025,distM) * (1.0-smoothstep(0.0,0.046,distM));
+colour *= 0.83 + 0.17 * smoothstep(0.0,0.26,abs(distM));
 float rakePhase = 74.0*(xz.x+0.14*sin(xz.y*1.8));
 float rake = sin(rakePhase)*(1.0-smoothstep(0.75,2.8,fwidth(rakePhase)));
-float3 sand = float3(0.355,0.294,0.204) * (0.21+0.56*grit+0.23*dune) * (1.0+0.055*rake);
+float3 sand = float3(0.295,0.228,0.142) * (0.08+0.54*grit+0.38*dune) * (1.0+0.055*rake);
 colour = lerp(colour,sand * (1.0-0.36*side),sandMask);
 colour = lerp(colour,float3(0.058,0.038,0.017)*wild,face*0.62*saturate(0.014/footprint));
 #undef REL

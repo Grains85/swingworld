@@ -147,6 +147,30 @@ namespace
 		return true;
 	}
 
+	// The tee channel saturates at +12.7 m. Test the actual footprint
+	// when more clearance is needed, allowing for texel radius and rounding.
+	static bool ClearOfTeeFootprint(const FHqHole& Hole, const FVector2D& P, float Clearance)
+	{
+		const int32 N = Hole.SurfaceRes;
+		if (N <= 0 || Hole.SurfaceA.Num() != N * N * 4) return false;
+		const double Dx = Hole.Width / double(N), Dz = Hole.Depth / double(N);
+		const double Pad = 0.5 * FMath::Sqrt(Dx * Dx + Dz * Dz) + 0.051;
+		const double R = Clearance + Pad;
+		const double X = P.X - Hole.MinX, Z = P.Y - Hole.MinZ;
+		const int32 Left = FMath::FloorToInt((X - R) / Dx), Right = FMath::FloorToInt((X + R) / Dx);
+		const int32 Top = FMath::FloorToInt((Z - R) / Dz), Bottom = FMath::FloorToInt((Z + R) / Dz);
+		if (Left < 0 || Top < 0 || Right >= N || Bottom >= N) return false;
+		for (int32 J = Top; J <= Bottom; ++J)
+		for (int32 I = Left; I <= Right; ++I)
+		{
+			const int32 Encoded = Hole.SurfaceA[(J * N + I) * 4 + 3];
+			if ((Encoded - 128) * 0.1 > Pad) continue;
+			if (FMath::Square(X - (I + 0.5) * Dx) + FMath::Square(Z - (J + 0.5) * Dz) <= R * R)
+				return false;
+		}
+		return true;
+	}
+
 	void TintMegaplantAutumn(UInstancedSkinnedMeshComponent* Comp, USkeletalMesh* Mesh, bool bAutumn, FLinearColor SummerLeaf, FLinearColor AutumnLeaf, AActor* Owner)
 	{
 		if (!Comp || !Mesh) return;
@@ -434,13 +458,25 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				if (!Hole.IsClearOfPlayable(P.X, P.Y, 20.f) || Hole.IsInsideLandmarkExclusion(P.X, P.Y, 10.f)) continue;
 				float Fw, Gr, Bk, Te, Wa;
 				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
-				if (Fw < 11.5f || Te < 18.f || Bk < 1.30f || Wa < 1.18f || Gr < 1.40f) continue;
+				if (Fw < 11.5f || Bk < 1.30f || Wa < 1.18f || Gr < 1.40f) continue;
+				if (Hole.IsReferenceStand() ? !ClearOfTeeFootprint(Hole, P, 18.f) : Te < 18.f) continue;
 				const float Y = HqCourseArch::DrawnGroundHeight(Hole, P.X, P.Y);
 				if (Y < Hole.WaterLevel + 0.4f) continue;
-				const float H = Dice.FRandRange(Trees[TIdx].MinH, Trees[TIdx].MaxH);
+				// Do not consume the shared sequence for the newly active pilot trees.
+				FRandomStream TreeRng(3217 + TIdx * 71 + K);
+				FRandomStream& Crown = Hole.IsReferenceStand() ? TreeRng : Dice;
+				const float H = Crown.FRandRange(Trees[TIdx].MinH, Trees[TIdx].MaxH);
 				const float S = (H * 100.f) / MeshH;
-				Xfs.Add(FTransform(FRotator(0.f, Dice.FRandRange(0.f, 360.f), 0.f), Hq::ToUnreal(P.X, Y - 0.35f, P.Y), FVector(S, S, S)));
+				if (Hole.IsReferenceStand())
+				{
+					const FVector Extent = SK->GetBounds().BoxExtent * S;
+					const float Radius = float(FMath::Max(Extent.X, Extent.Y) / 100.0);
+					if (!Hole.IsClearOfPlayable(P.X, P.Y, Radius + 6.f)) continue;
+				}
+				Xfs.Add(FTransform(FRotator(0.f, Crown.FRandRange(0.f, 360.f), 0.f), Hq::ToUnreal(P.X, Y - 0.35f, P.Y), FVector(S, S, S)));
 			}
+			if (Hole.IsReferenceStand())
+				UE_LOG(LogTemp, Display, TEXT("[HQ_STAND] flank=%s count=%d"), *SK->GetName(), Xfs.Num());
 			if (Xfs.Num() > 0) { TArray<int32> Idx; Idx.Init(0, Xfs.Num()); Comp->AddInstances(Xfs, Idx, false); }
 		}
 

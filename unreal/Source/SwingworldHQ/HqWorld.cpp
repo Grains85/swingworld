@@ -1351,7 +1351,7 @@ void AHqWorld::BuildHole()
 		{
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Strength"), Hole.IsReferenceStand() ? 0.68f : 0.90f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Brightness"), 0.96f);
-			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Saturation"), Hole.IsReferenceStand() ? 0.96f : 1.15f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Saturation"), Hole.IsReferenceStand() ? 0.78f : 1.15f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Health"), 0.72f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Overall Color Variation"), 0.68f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Random Color Variation"), 0.78f);
@@ -1377,7 +1377,8 @@ void AHqWorld::BuildHole()
 		else if (bAutumnRidge) SunBaseTemp = Hole.bAutumn ? 4900.f : 5900.f;
 	}
 	const float SunBaseInt = bSoftDay ? 9.8f : 11.4f;
-	const float SkyBaseInt = bSoftDay ? 2.15f : 1.95f;
+	// Preserve bright open turf but give the canopy a shaded interior.
+	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.IsReferenceStand() ? 1.38f : 1.95f);
 	SunLight->Temperature = FMath::Max(SunBaseTemp, 5650.f);
 	SunLight->SetIntensity(SunBaseInt);
 	SunLight->LightSourceAngle = 1.6f; // Softer midday shadow penumbra
@@ -1391,7 +1392,7 @@ void AHqWorld::BuildHole()
 	}
 	if (PostProcess)
 	{
-		const float Sat = bRealBenchmark ? 1.12f : 1.18f;
+		const float Sat = Hole.IsReferenceStand() ? 1.f : (bRealBenchmark ? 1.12f : 1.18f);
 		PostProcess->Settings.AutoExposureBias = bSoftDay ? 0.16f : 0.08f;
 		PostProcess->Settings.ColorSaturation = FVector4(Sat, Sat, Sat, 1.f);
 		PostProcess->Settings.ColorContrast = FVector4(bRealBenchmark ? 1.08f : 1.10f, bRealBenchmark ? 1.08f : 1.10f, bRealBenchmark ? 1.08f : 1.10f, 1.f);
@@ -2543,6 +2544,13 @@ namespace
 		{
 			constexpr float Progress[] = {0.94f, 0.79f, 0.99f, 0.67f};
 			constexpr float Mixed[] = {0.33f, 0.77f, 0.96f, 0.48f, 0.66f};
+			if (bMixedStand)
+			{
+				// Less light from shaded leaves than translucent ones at the crown.
+				SeasonCol1 *= 0.77f;
+				SeasonCol2 *= 0.58f;
+				TransTint *= 0.75f;
+			}
 			SeasonStr *= bMixedStand ? Mixed[VariantIdx % 5] : Progress[VariantIdx % 4];
 			TransTint.R *= 0.82f;
 			TransTint.B += 0.035f;
@@ -6652,7 +6660,17 @@ void AHqWorld::BuildCourseProps()
 				const double Sc = TargetH * 100.0 / MeshH;
 				FVector Loc = Transforms[i].GetLocation();
 				Loc.Z += -Box.Min.Z * Sc;
-				BucketXforms[B].Add(FTransform(Transforms[i].GetRotation(), Loc, FVector(Sc * WideMult, Sc * WideMult, Sc)));
+				const FVector FinalScale(Sc * WideMult, Sc * WideMult, Sc);
+				if (Hole.IsReferenceStand() && (Species == TEXT("maple") || Species == TEXT("sapling") ||
+					Species == TEXT("rowan") || Species == TEXT("birch") || Species == TEXT("oak")))
+				{
+					// The grove anchor is safe, but an offset sapling or a wide
+					// mature crown can still encroach on the green's apron.
+					const FVector Extent = SM->GetBounds().BoxExtent * FinalScale.GetAbs();
+					const float Margin = FMath::Max(10.f, float(FMath::Max(Extent.X, Extent.Y) / 100.0) + 6.f);
+					if (!Hole.IsClearOfPlayable(Loc.Y / 100.0, -Loc.X / 100.0, Margin)) continue;
+				}
+				BucketXforms[B].Add(FTransform(Transforms[i].GetRotation(), Loc, FinalScale));
 			}
 			for (int32 B = 0; B < Buckets; B++)
 			{
@@ -6660,7 +6678,7 @@ void AHqWorld::BuildCourseProps()
 				USkeletalMesh* SM = Meshes[B % Meshes.Num()];
 				UInstancedSkinnedMeshComponent* C = AddSkinnedPlants(SM, 0.f, 950.f);
 				C->SetCastShadow(bShadow);
-				ApplyMegaplantSeasonTint(C, SM, Species, B, bUseAutumn);
+				ApplyMegaplantSeasonTint(C, SM, Species, B, bUseAutumn, Hole.IsReferenceStand());
 				TArray<int32> Anims;
 				Anims.Init(0, BucketXforms[B].Num());
 				C->AddInstances(BucketXforms[B], Anims, false, false);

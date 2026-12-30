@@ -1039,15 +1039,18 @@ namespace HqCourseArchDetail
 				for (const FSegment& Seg : Segments)
 				{
 					const float Len = (Seg.B - Seg.A).Size();
-					const int32 N = FMath::Max(1, FMath::RoundToInt(Len / 0.55f)); // sparse
+					const float Spacing = Hole.IsReferenceStand() ? 0.092f : 0.55f;
+					const int32 N = FMath::Max(1, FMath::RoundToInt(Len / Spacing));
 					for (int32 K = 0; K < N; ++K)
 					{
-						if (LRng.FRand() < 0.35f) continue;
+						const float Breaks = Hole.IsReferenceStand()
+							? FMath::Lerp(0.10f, 0.84f, FMath::SmoothStep(-0.15f, 0.28f, Noise(Seg.A.X, Seg.A.Y, 2.5f, 3.2f))) : 0.35f;
+						if (LRng.FRand() < Breaks) continue;
 						const float T = (K + LRng.FRand()) / float(N);
 						const FVector2f Out = FMath::Lerp(Seg.OutA, Seg.OutB, T).GetSafeNormal();
 						const FVector2f Q = FMath::Lerp(Seg.A, Seg.B, T) + Out * LRng.FRandRange(0.02f, 0.16f);
 						if (Hole.IsReferenceStand() && Sample(Hole, Q.X, Q.Y).Bunker < 1.01f) continue;
-						const float Hm = LRng.FRandRange(0.05f, 0.10f);
+						const float Hm = Hole.IsReferenceStand() ? LRng.FRandRange(0.055f, 0.16f) : LRng.FRandRange(0.05f, 0.10f);
 						const double Scale = Hm * 100.0 / MeshH;
 						const FVector Inward = Hq::Direction(FVector3f(-Out.X, 0.f, -Out.Y));
 						const FVector Up = FMath::Lerp(FVector::UpVector, Inward, 0.38f).GetSafeNormal();
