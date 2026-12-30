@@ -257,6 +257,9 @@ private:
 	FVector GrassAt = FVector(1e9, 1e9, 1e9);
 	/** The resting ball the rough is thinned round (drawing only), and the wait that tells it is at rest. */
 	FVector GrassBall = FVector(1e9, 1e9, 1e9);
+	FVector SandContactAt = FVector::ZeroVector;
+	double SandContactRadius = -1;
+	double SandContactHeight = 0;
 	FVector GrassBallSeen = FVector(1e9, 1e9, 1e9);
 	double GrassBallSince = 0.0;
 	/** The tile each of RoughBlades holds, the tiles still to be laid, and the clump cells under the gravel path. */

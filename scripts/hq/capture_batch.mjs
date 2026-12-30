@@ -17,7 +17,8 @@ const { buildHqHole } = await import("../../src/modes/fantasy/course/hq/hqHole.t
 const { CourseField } = await import("../../src/modes/fantasy/course/courseTerrain.ts");
 
 const PORT = 18789;
-const outDir = process.argv.find((a) => a.startsWith("--out="))?.split("=")[1] ?? "/tmp/swi163_shots";
+// The editor and Node resolve relative paths from different directories.
+const outDir = path.resolve(process.argv.find((a) => a.startsWith("--out="))?.slice(6) ?? "/tmp/swi163_shots");
 const preset = process.argv.find((a) => a.startsWith("--preset="))?.split("=")[1] ?? "ar1_host";
 const resW = process.argv.find((a) => a.startsWith("--width="))?.split("=")[1] ?? "1280";
 const resH = process.argv.find((a) => a.startsWith("--height="))?.split("=")[1] ?? "720";
@@ -329,7 +330,9 @@ try {
     if (job.views) {
       const allViews = makeViews(field, head);
       if (job.course === "autumn-ridge" && job.holeNum === 1 && Array.isArray(job.views)) {
-        for (const [name, x, z] of [["roughball", -85.65, -428.50], ["bunkerball", 34.87, -449.55]]) {
+        for (const [name, x, z] of [["roughball", -85.65, -428.50], ["bunkerball", 34.87, -449.55], ["sandtoe", -15.29727, -560.11814]]) {
+          if (name === "sandtoe" && field.sampleSurface(x, z) !== "bunker")
+            throw Error("Reference cut no longer sits inside sand");
           const y = field.sampleHeight(x, z);
           allViews.push({ name, ball: [x, y + 0.02135, z], cam: [x + 1.6, y + 0.55, z + 1.9], look: [x, y + 0.02, z], fov: 40 });
         }

@@ -18,6 +18,7 @@ static float GetHqMedianFrameMs()
 #include "HqMiniGames.h"
 #include "HqTeeSign.h"
 #include "HqCourseArch.h"
+#include "HqBallContact.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 
 #include "Camera/CameraActor.h"
@@ -947,6 +948,7 @@ void AHqWorld::ClearHole()
 	bSkyRecaptured = false;
 	SettleFrames = 0;
 	bShownSent = false;
+	SandContactRadius = -1;
 	GrassAt = GrassBall = GrassBallSeen = FVector(1e9, 1e9, 1e9);
 	if (Ball) Ball->SetWorldLocation(FVector(0, 0, -100000));
 	if (TeePeg) TeePeg->SetWorldLocation(FVector(0, 0, -100000));
@@ -1045,6 +1047,7 @@ void AHqWorld::BuildHole()
 	ResetTrail();
 	Frames.Reset();
 	bClockSet = false;
+	SandContactRadius = -1;
 	GrassAt = GrassBall = GrassBallSeen = FVector(1e9, 1e9, 1e9);
 
 	const bool bDino = (Hole.Course == TEXT("dino-safari"));
@@ -10880,6 +10883,24 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 			const float SlopeZ = (HqCourseArch::DrawnGroundHeight(Hole, Gx, Gz + 0.1f) - HqCourseArch::DrawnGroundHeight(Hole, Gx, Gz - 0.1f)) / 0.2f;
 			const double Lift = GroundM * 100.0 + B.BallR * FMath::Min(FMath::Sqrt(1.f + SlopeX * SlopeX + SlopeZ * SlopeZ), 1.8f) - BallAt.Z;
 			if (Lift > 0.0 && Lift < 35.0) DrawnBall.Z += Lift;
+			// A resting ball can also float over the recessed sand toe. Test
+			// the lower hemisphere once per lie, never alter the shot packet.
+			FHqHole::FSurfaceSample Bank;
+			if (!B.bFlying && Hole.IsReferenceStand() && Hole.SampleSurface(Gx, Gz, Bank)
+				&& Bank.Bunker < 1.32f && Bank.Green > 1.04f && Bank.Tee > 0.2f && Bank.Water > 1.f)
+			{
+				if (SandContactRadius != B.BallR || SandContactAt != BallAt)
+				{
+					SandContactAt = BallAt;
+					SandContactRadius = B.BallR;
+					SandContactHeight = HqBallContact::RestHeight(B.BallR, GroundM * 100., [&](double Dx, double Dz)
+					{
+						return 100. * HqCourseArch::DrawnGroundHeight(Hole, Gx + float(Dx * 0.01), Gz + float(Dz * 0.01));
+					});
+					UE_LOG(LogHq, Display, TEXT("[HQ_STAND] sand contact offset=%.2f cm"), SandContactHeight - BallAt.Z);
+				}
+				DrawnBall.Z = SandContactHeight;
+			}
 		}
 	}
 	Ball->SetWorldLocation(DrawnBall);
