@@ -2646,4 +2646,23 @@ def main():
     say("DONE")
 
 
-main()
+def preview_summer_ground():
+    """Rebuild only the study material against previously imported textures."""
+    if os.environ.get("HQ_REBUILD_ALL") == "1":
+        raise RuntimeError("Preview cannot be combined with a full content build")
+    names = ["T_surface_none", "T_CutNap", "T_Sward"]
+    names += ["T_" + family + "_" + suffix
+              for family in ("fairway", "rough", "forest", "fescue", "sand")
+              for suffix in ("albedo", "nr")]
+    tex = {name: unreal.load_asset(SW + "/Textures/" + name) for name in names}
+    missing = [name for name, value in tex.items() if not value]
+    if missing or not assets.does_asset_exist(SW + "/M_SummerLinks"):
+        raise RuntimeError("Run full HQ setup first. Missing study inputs: " + str(missing))
+    ground(tex, parkland=True, summer=True)
+    say("SUMMER PREVIEW COMPLETE")
+
+
+if "-HqPreviewSummerGround" in unreal.SystemLibrary.get_command_line().split():
+    preview_summer_ground()
+else:
+    main()

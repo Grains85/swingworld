@@ -1016,3 +1016,82 @@ and HQ bridge. Sward and alignment tests passed. Ball contact passed
 108360 planes, worst error 0.589 mm, ridge and seam checks included.
 The archived patch matched the working tree byte-for-byte before
 reverting the experiment. No fixed meadow changes went to main.
+
+### Green surround, summer study
+
+1. Convert normalized sand distance to metres with the screen
+   Jacobian. Replace the broad AO halo with a slope-sensitive
+   contact term. At the locked green camera the median longest
+   dark brown vertical run across 920 columns fell from 24 to 5
+   pixels. The camera and pixel test were unchanged. The paired
+   review identified a depth regression and exposed segmentation.
+   Green 6.3 vs 6.4, fly 6.4 vs 6.5, overall 6.45 vs 6.50.
+   Focused playthrough 70.25 FPS, slow 1% 52.80, 201/5920 late.
+   Rejected. Archive surround/9e39cdc-lip1.
+2. Cubic reconstruction using four bilinear texture reads near
+   sand, limited to 3.5 cm of visual displacement. Restore slope
+   shading. Median dark band 7 px. The 95th percentile of the
+   absolute second difference of the detected top edge at 6 px
+   spacing fell from 2 to 1 px. The contour still read as artificial.
+   Review green 6.8 vs 6.6, overall 6.45 vs 6.40. Tee 58.71, fly 60.02,
+   rough 65.34, green 58.38 FPS. Focused playthrough 70.37 FPS,
+   slow 1% 56.38, 234/5927 late. Rejected. Archive surround/9e39cdc-lip2.
+
+   The game packet has zero woodland-eligible cells in the 35–46 m
+   band beyond the pin within 26 m either side (2730 cells). Grass
+   residency ends 34 m from its current centre, logged 0.2 m from
+   the pin in the green view. This leaves an uncovered interval.
+   The woodland mask and gameplay margins must remain intact.
+3. Align green normals with surface colour. Add a perimeter pass
+   around the putting cut. Green 6.7 vs 6.5, overall 6.65 vs 6.60.
+   The brown edge stayed at 7 px. Tee 58.05, fly 59.82, rough 63.98,
+   green 58.00 FPS. Focused playthrough 70.14 FPS, slow 1% 53.76,
+   236/5904 late. Rejected. Archive surround/9e39cdc-lip3.
+   Requested independent technical diagnosis of the rear bank and
+   per-view Astra gap analysis. Switch from surface shading to
+   terrain-rooted vegetation on the rear slope.
+4. Rear slope, 5440 additional patches. Green 6.6 vs 6.5,
+   overall tied at 6.5. Hard border and yellow stippling.
+   Live 69.8 FPS with 209/5889 late. Rejected (surround/9e39cdc-lip4).
+5. Diffuse coverage behind pin, 5779 patches. Changed 14.74% of
+   slope pixels above the diagnostic threshold vs 25.15% in 4.
+   Green 6.4 vs 6.3, overall tied at 6.2. Green 57.29 FPS.
+   Live 69.96, low 53.32, 218/5883 late. Rejected (surround/9e39cdc-lip5).
+
+## Paired evidence and revised loop
+
+Run `python3 scripts/hq/paired_reviews.py ARCHIVE lip4 --through lip4`
+on the local experiment directory. Through lip4, 9 of 32 paired
+reviews improved, 2 tied and 21 declined. Median change was -0.10.
+Same control paths scored 6.0 to 7.0. Reports round differently.
+Matching prompt, image paths and requested model cannot establish
+identical bytes or served model. Never extrapolate points per hour.
+
+Leaf4 gained 0.20 overall but lost bunker light. Fixed6 gained
+0.70 in rough but lost 0.10 overhead. All six relief trials lost.
+Prioritize structural gaps across views. For each distinct gap,
+commission a separate read-only Claude proposal. Challenge it on
+projected appearance, engine path and units, motion and other views,
+frame budget, and recurrence of a specific past failure. Require a
+revision or rejection with evidence for each. These are five checks
+within a proposal. Independently inspect the code before implementing.
+Isolate each hypothesis and record a measurable rejection condition.
+Compare all four game cameras against a fixed control in one fresh
+Astra review without previous scores. Recheck promising results.
+Keep the original attempt limits, functional tests, full build,
+focused live timing and visual gates before any acceptance.
+
+For material-only iteration after full setup, with unchanged texture
+inputs, run from the worktree on Mac (replace UE with engine root).
+
+```sh
+tools/agents/unreal_lock.sh summer-preview "$UE/Engine/Binaries/Mac/UnrealEditor-Cmd" \
+  "$PWD/unreal/SwingworldHQ.uproject" -run=pythonscript -HqPreviewSummerGround \
+  "-script=$PWD/unreal/Scripts/build_content.py" -AllowCommandletRendering \
+  -unattended -nosplash -nopause -stdout -FullStdOutLogOutput
+```
+
+Check for SUMMER PREVIEW COMPLETE and shader errors. Preview changed
+only M_SummerLinks by size/time inventory of 190 SW assets in two
+tests (24 and 20 seconds). The full setup marker is left alone.
+Always rebuild normally for validation and after reverting.
