@@ -1753,7 +1753,7 @@ static void MakeCrownShadows(AActor* Owner, TArray<TObjectPtr<UActorComponent>>&
 		{
 			const int32 Start = Positions.Num();
 			Positions.Append({A,B,C});
-			Indices.Append({Start,Start+1,Start+2,Start+2,Start+1,Start});
+			Indices.Append({Start,Start+1,Start+2});
 		}
 	};
 	TMap<FIntPoint,FShadowTile> Tiles;
@@ -1794,10 +1794,11 @@ static void MakeCrownShadows(AActor* Owner, TArray<TObjectPtr<UActorComponent>>&
 				const FVector Point = Foot + FVector(0,0,H*(0.30+0.63*U)) + Radial*Radius*Dice.FRandRange(0.25f,0.87f);
 				const FVector Joint = Foot+FVector(0,0,H*(0.22+0.55*U));
 				Tile.Blade(Joint-Cross*H*0.007,Joint+Cross*H*0.007,Point);
-				for (int32 L=0; L<7; ++L)
+				const int32 Leaves = FMath::Clamp(int32(R*R/44000.),5,24);
+				for (int32 L=0; L<Leaves; ++L)
 				{
-					const FVector Centre = Point + Dice.VRand()*Radius*0.26;
-					const double Width = Radius*Dice.FRandRange(0.095f,0.31f);
+					const FVector Centre = Point + Dice.VRand()*Radius*Dice.FRandRange(0.05f,0.45f);
+					const double Width = FMath::Min(Radius*0.26,double(Dice.FRandRange(35.f,70.f)));
 					const FVector Along = Radial*Width;
 					const FVector Across = Cross*Width*0.79+FVector(0,0,Width*Dice.FRandRange(-0.4f,0.4f));
 					Tile.Blade(Centre-Along, Centre+Along+Across, Centre+Along-Across);
@@ -1820,6 +1821,9 @@ static void MakeCrownShadows(AActor* Owner, TArray<TObjectPtr<UActorComponent>>&
 		Proxy->SetHiddenInGame(true);
 		Proxy->SetCastShadow(true);
 		Proxy->SetCastHiddenShadow(true);
+		// The proxy never moves or deforms for the lifetime of the hole.
+		Proxy->bCastShadowAsTwoSided = true;
+		Proxy->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;
 		Proxy->SetWorldTransform(FTransform::Identity);
 		Proxy->CreateMeshSection(0,Pair.Value.Positions,Pair.Value.Indices,TArray<FVector>(),TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>(),false);
 		Proxy->RegisterComponent();
