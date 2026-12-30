@@ -698,6 +698,62 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 					else Pigment.Append({0.038f+0.099f*Straw,0.059f+0.058f*Straw,0.013f+0.016f*Straw,1.f});
 				}
 			}
+			if (bInlets)
+			{
+				// Interleave low fans at the tee, taller sedges rooted at the
+				// wet margin, and bleached hummocks up the opposite slope.
+				// These are ground cover only. Keep the shot line open.
+				FRandomStream Verge(310739);
+				int32 Totals[3] = {};
+				auto Fan = [&](float X, float Z, int32 Zone)
+				{
+					FHqHole::FSurfaceSample Soil;
+					if (!Hole.SampleSurface(X,Z,Soil) || Soil.Tee < 0.8f ||
+						Soil.Green < 1.25f || Soil.Bunker < 1.12f || Soil.Fairway < 0.42f) return;
+					const float Y = HqCourseArch::DrawnGroundHeight(Hole,X,Z);
+					const float Rise = Y-Hole.WaterLevel;
+					if (Rise < -0.035f || (Zone != 0 && Rise > 2.45f)) return;
+					const FVector2D Site(X,Z);
+					const float Broad = FMath::PerlinNoise2D(Site*0.135);
+					const float Fine = FMath::PerlinNoise2D(Site*0.63);
+					const float Vigor = FMath::SmoothStep(-0.26f,0.52f,Broad+0.38f*Fine);
+					if (Vigor < 0.14f || Verge.FRand() > .33f+.64f*Vigor) return;
+					const float Dry = FMath::Clamp(Rise*.42f+Fine*.24f,0.f,1.f);
+					const float Spread = Verge.FRandRange(.76f,1.43f);
+					const float Reach = (Zone==0 ? .43f : 1.18f)*(.34f+.85f*Vigor)*Verge.FRandRange(.71f,1.13f);
+					const float Turn = 17.f+Broad*79.f+Verge.FRandRange(-53.f,53.f);
+					GrassDrifts.Emplace(FRotator(0,Turn,0),Hq::ToUnreal(X,Y-.049f,Z),FVector(Spread,Spread,Reach));
+					const float Gold = Dry*(.35f+.65f*Vigor);
+					Pigment.Append({.021f+.087f*Gold,.049f+.071f*Gold,.009f+.012f*Gold,1.f});
+					++Totals[Zone];
+				};
+				// Work out from the actual tee markers. The mown centre
+				// and front window between the two wings are kept clear.
+				for (const FHqTeeMarker& T : Hole.Tees)
+				{
+					if (T.Pos.Z < -106.f || T.Pos.Z > -91.f) continue;
+					const FVector2D Ahead(FMath::Sin(T.Heading),-FMath::Cos(T.Heading));
+					const FVector2D Across(-Ahead.Y,Ahead.X);
+					for (int32 Side : {-1,1})
+					for (int32 I=0; I<1450; ++I)
+					{
+						const float Along = Verge.FRandRange(-2.f,12.f);
+						const float Lateral = Verge.FRandRange(4.5f,9.3f)+.14f*Along;
+						const FVector2D Spot = FVector2D(T.Pos.X,T.Pos.Z)+Along*Ahead+Side*Lateral*Across;
+						Fan(Spot.X,Spot.Y,0);
+					}
+				}
+				for (int32 J=0; J<258; ++J)
+				for (int32 I=0; I<314; ++I)
+				{
+					const float X = -25.f+.39f*I+Verge.FRandRange(-.16f,.16f);
+					const float Z = -192.f+.39f*J+Verge.FRandRange(-.16f,.16f);
+					// Long open inlets break up the reflection line.
+					if ((X>23 && X<35 && Z<-159) || (X>48 && X<60 && Z>-135)) continue;
+					Fan(X,Z,Z>-145 ? 1 : 2);
+				}
+				UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] landscape tee=%d near=%d far=%d"),Totals[0],Totals[1],Totals[2]);
+			}
 			// Shrub colonies occupy dry ledges, never the mown surface.
 			// Check the full foliage footprint against both the pin and aim
 			// from every tee, separately from the standard tall-tree audit.

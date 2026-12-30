@@ -816,8 +816,34 @@ return saturate(ao);
 """
 
 
-def ground(tex, parkland=False, summer=False):
-    m = material("M_SummerLinks" if summer else "M_Parkland" if parkland else "M_Ground", tangent_space_normal=False)
+def ridge_surface():
+    # Keep the optional landscape independent of stock summer and autumn assets.
+    material_code = SUMMER_COLOUR.replace("0.072*mowPass", "0.047*mowPass")
+    return material_code.replace("return lerp(colour,sand,sandMask);", """
+// Sod over the upper cut shades the steepest faces. The pale floor picks up
+// skylight. Use the same hazard field as the gameplay lie.
+float pitch = saturate((1.0-Up.z)*4.);
+float cutSide = smoothstep(.56,.94,bunker) * (1.-smoothstep(.97,1.14,bunker));
+float cavity = cutSide * (.23+.77*pitch);
+float3 bed = float3(.345,.296,.229)*clamp(grit/meanSand,.73,1.29);
+float ledge = smoothstep(.962,.992,bunker)*saturate(pitch+.18+.18*grain);
+sand = lerp(bed*lerp(float3(1.,1.,1.),float3(.56,.61,.66),cavity),
+            float3(.074,.049,.027)*grassTone,ledge);
+// Dry straw grades into dark, wet sedge beds. Decouple large areas of growth
+// from the reel pattern and leave the mown playing surfaces bright.
+float margin = (1.-max(max(wFair,wTee),max(wGreen,wPath)))*(1.-wWood);
+float wetEdge = 1.-smoothstep(1.01,1.16+.023*wander,water);
+float drift = smoothstep(-.35,.54,grain+.25*sin(.47*xz.x+.14*xz.y)+.24*sin(.23*xz.y-.31*xz.x));
+float3 meadow = lerp(float3(.025,.046,.008),float3(.099,.095,.028),drift);
+colour = lerp(colour,meadow*clamp(.92+grain,.51,1.38),margin*.46);
+colour = lerp(colour,float3(.029,.032,.011)*grassTone,wetEdge*margin*.72);
+colour *= 1.-.26*cavity-.26*wWood;
+return lerp(colour,sand,sandMask);
+""")
+
+
+def ground(tex, parkland=False, summer=False, ridge=False):
+    m = material("M_RidgeLandscape01" if ridge else "M_SummerLinks" if summer else "M_Parkland" if parkland else "M_Ground", tangent_space_normal=False)
     metres = node(m, unreal.MaterialExpressionTextureCoordinate, -900, -300, coordinate_index=0)
     where = node(m, unreal.MaterialExpressionTextureCoordinate, -900, -220, coordinate_index=1)
     linear = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
@@ -883,7 +909,7 @@ return (XZ - float2(MinX, MinZ)) * float2(InverseWidth, InverseDepth);
     if summer:
         colours["Eye"] = (node(m, unreal.MaterialExpressionCameraVectorWS, -900, -450), "")
         colours["Sward"] = (picture("T_Sward", 1130, linear), "")
-        turf_code = SUMMER_COLOUR
+        turf_code = ridge_surface() if ridge else SUMMER_COLOUR
     plug(code(m, turf_code, {**base, **colours, **up, "ReferenceTurf": (node(m, unreal.MaterialExpressionConstant, -900, 340, r=float(parkland)), "")}, 3, -200), P.MP_BASE_COLOR)
     frequency = node(m, unreal.MaterialExpressionConstant, -900, 620, r=0.78 if parkland else 0.58)
     normal_code = GROUND_NR
@@ -2646,7 +2672,7 @@ def main():
     say("DONE")
 
 
-def preview_summer_ground():
+def preview_summer_ground(ridge=False):
     """Rebuild only the study material against previously imported textures."""
     if os.environ.get("HQ_REBUILD_ALL") == "1":
         raise RuntimeError("Preview cannot be combined with a full content build")
@@ -2658,7 +2684,7 @@ def preview_summer_ground():
     missing = [name for name, value in tex.items() if not value]
     if missing or not assets.does_asset_exist(SW + "/M_SummerLinks"):
         raise RuntimeError("Run full HQ setup first. Missing study inputs: " + str(missing))
-    ground(tex, parkland=True, summer=True)
+    ground(tex, parkland=True, summer=True, ridge=ridge)
     say("SUMMER PREVIEW COMPLETE")
 
 
@@ -2727,6 +2753,10 @@ if "-HqPreviewNeedle" in unreal.SystemLibrary.get_command_line().split():
     preview_needle()
 elif "-HqPreviewSummerCrown" in unreal.SystemLibrary.get_command_line().split():
     preview_summer_crown()
+elif "-HqPreviewRidgeLandscape" in unreal.SystemLibrary.get_command_line().split():
+    if assets.does_asset_exist(SW + "/M_RidgeLandscape01"):
+        raise RuntimeError("Ridge material exists. Use a new revision.")
+    preview_summer_ground(ridge=True)
 elif "-HqPreviewSummerGround" in unreal.SystemLibrary.get_command_line().split():
     preview_summer_ground()
 else:

@@ -1117,9 +1117,9 @@ void AHqWorld::BuildHole()
 	}
 	{
 		// Bright high midday sun (60 deg realistic / 55 deg block) across ALL courses & styles so shadows stay short and never darken tees or fairways!
-		const float ElevRadMid = FMath::DegreesToRadians(bBlockCourse ? 55.0f : 60.0f);
+		const float ElevRadMid = FMath::DegreesToRadians(bBlockCourse ? 55.0f : Hole.bSummerStudy ? 48.f : 60.0f);
 		// Keep the midday elevation, but light the playing side of the tree belt.
-		const float AzMid = Hole.TeeHeading + (Hole.bSummerStudy ? 1.95f : Hole.IsReferenceStand() ? 2.18f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
+		const float AzMid = Hole.TeeHeading + (Hole.bSummerStudy ? 1.17f : Hole.IsReferenceStand() ? 2.18f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzMid) * FMath::Cos(ElevRadMid), FMath::Sin(ElevRadMid), -FMath::Cos(AzMid) * FMath::Cos(ElevRadMid))).GetSafeNormal();
 	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
@@ -1410,7 +1410,7 @@ void AHqWorld::BuildHole()
 		else if (bHeath)       SunBaseTemp = Hole.bAutumn ? 5000.f : 5600.f;
 		else if (bAutumnRidge) SunBaseTemp = Hole.bAutumn ? 4900.f : 5900.f;
 	}
-	const float SunBaseInt = bSoftDay ? 9.8f : Hole.bSummerStudy ? 13.2f : 11.4f;
+	const float SunBaseInt = bSoftDay ? 9.8f : Hole.bSummerStudy ? 15.4f : 11.4f;
 	// Preserve bright open turf but give the canopy a shaded interior.
 	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.bSummerStudy ? 0.78f : Hole.IsReferenceStand() ? 0.89f : 1.95f);
 	SunLight->Temperature = FMath::Max(SunBaseTemp, 5650.f);
@@ -1425,7 +1425,7 @@ void AHqWorld::BuildHole()
 	SunLight->CloudShadowRaySampleCountScale = bBrokenSky ? 0.6f : Defaults->CloudShadowRaySampleCountScale;
 	SunLight->CloudShadowOnSurfaceStrength = bBrokenSky ? 0.54f : Defaults->CloudShadowOnSurfaceStrength;
 	SunLight->CloudShadowOnAtmosphereStrength = bBrokenSky ? 0.24f : Defaults->CloudShadowOnAtmosphereStrength;
-	SunLight->LightSourceAngle = bBrokenSky ? 0.54f : Hole.IsReferenceStand() ? 1.1f : 1.6f;
+	SunLight->LightSourceAngle = bBrokenSky ? 0.83f : Hole.IsReferenceStand() ? 1.1f : 1.6f;
 	SunLight->MarkRenderStateDirty();
 	if (SkyLight)
 	{
@@ -2145,7 +2145,7 @@ void AHqWorld::BuildGround()
 		}
 	}
 	else if (UMaterialInterface* M = Asset<UMaterialInterface>(Hole.bSummerStudy && Hole.IsReferenceStand() && FParse::Param(FCommandLine::Get(),TEXT("HqBank"))
-        ? TEXT("/Game/SW/M_RidgeBank.M_RidgeBank") : Hole.bSummerStudy ? TEXT("/Game/SW/M_SummerLinks.M_SummerLinks") : Hole.IsReferenceStand()
+        ? TEXT("/Game/SW/M_RidgeLandscape01.M_RidgeLandscape01") : Hole.bSummerStudy ? TEXT("/Game/SW/M_SummerLinks.M_SummerLinks") : Hole.IsReferenceStand()
 		? TEXT("/Game/SW/M_Parkland.M_Parkland") : TEXT("/Game/SW/M_Ground.M_Ground")))
 	{
 		Turf = UMaterialInstanceDynamic::Create(M, this);
@@ -10168,6 +10168,9 @@ void AHqWorld::BuildCourseProps()
 
 						const FVector Imported = (TreeMesh ? TreeMesh->GetImportedBounds().BoxExtent : Box.GetExtent()) * Sc;
 						const FVector RootPos = Xf.GetLocation();
+						if (Hole.bSummerStudy)
+							UE_LOG(LogHq,Display,TEXT("[HQ_STAND] scan=%.4f,%.4f,%.5f,%.5f,%.5f,%.4f,%s"),
+								RootPos.Y*.01,-RootPos.X*.01,Sc.X,Sc.Y,Sc.Z,Imported.Z*.02,*Label);
 						UE_LOG(LogHq,Display,TEXT("[HQ_STAND] crown=%.4f,%.4f,%.4f"),
 							RootPos.Y*0.01,-RootPos.X*0.01,FMath::Max(Imported.X,Imported.Y)*0.01);
 					}
