@@ -5,6 +5,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { existsSync, readFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import path from "node:path";
+import { checkTargets, materialFailure } from "./capture_check.mjs";
 import { stopCapture } from "./stop_capture.mjs";
 
 registerHooks({
@@ -184,6 +185,8 @@ let viewSock = null;
 let waitShownResolve = null;
 let waitConnectResolve = null;
 
+if (sampleMs) checkTargets(jobs, outDir);
+let invalidMaterial;
 const server = createServer((req, res) => {
   if (req.url?.startsWith("/hq/hole") && currentPacket) {
     res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": currentPacket.length });
@@ -256,6 +259,7 @@ const makeReader = () => {
     const lines = (partial + s).split(/\r?\n/);
     partial = lines.pop();
     for (const line of lines) {
+      if (sampleMs && !invalidMaterial && materialFailure(line)) invalidMaterial = line.trim();
       if (samples && line.includes("[HQ_TIMING]")) {
         const match = line.match(/wall=([\d.]+) gpu=([\d.]+) game=([\d.]+) render=([\d.]+) focus=([01])/);
         if (match) samples.push(match.slice(1).map(Number));
@@ -375,6 +379,7 @@ try {
         await sleep(sampleMs ? 2500 : 600);
         let rows;
         if (sampleMs) {
+          if (invalidMaterial) throw new Error("Invalid benchmark material: " + invalidMaterial);
           if (existsSync(outFile)) throw new Error("Benchmark needs fresh output: " + outFile);
           samples = [];
           await sleep(sampleMs);
@@ -411,3 +416,4 @@ try {
   server.close();
   writeFileSync(path.join(outDir, "audits.jsonl"), audits.join("\n") + "\n");
 }
+if (invalidMaterial) throw new Error("Invalid benchmark material: " + invalidMaterial);
