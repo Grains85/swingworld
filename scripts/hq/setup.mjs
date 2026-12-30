@@ -114,6 +114,8 @@ async function build() {
   return made.ok || failed(made, "Bygget misslyckades.");
 }
 async function content() {
+  const { napTga } = await import("./bake_nap.mjs");
+  writeFileSync(path.join(logs, "T_CutNap.tga"), napTga());
   const script = path.join(root, "unreal/Scripts/build_content.py");
   const made = await run("Gör träd, gräs och material", cmd, [project, "-run=pythonscript", `-script=${script}`, "-AllowCommandletRendering", "-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput"], "content.log");
   if (!made.out.includes("[HQ] DONE")) return failed(made, "Innehållet blev inte klart.");
@@ -124,7 +126,7 @@ async function content() {
 /** The content is in place and newer than what it is made from (its ground material is made last). */
 function contentReady() {
   const last = path.join(root, "unreal/Content/SW/M_Ground.uasset");
-  return existsSync(last) && statSync(last).mtimeMs > changed("Scripts", "SourceAssets");
+  return existsSync(last) && statSync(last).mtimeMs > Math.max(changed("Scripts", "SourceAssets"), statSync(path.join(root, "scripts/hq/bake_nap.mjs")).mtimeMs);
 }
 
 let ok = (await build()) && (contentReady() || (await content()));

@@ -45,9 +45,10 @@ C = unreal.TextureCompressionSettings
 def pictures():
     made = {}
     rebuild_all = os.environ.get("HQ_REBUILD_ALL") == "1"
+    MANIFEST["textures"]["T_CutNap"] = {"kind": "packed", "file": "../Saved/Setup/T_CutNap.tga"}
     for name, t in MANIFEST["textures"].items():
         asset_path = "%s/Textures/%s" % (SW, name)
-        if not rebuild_all and assets.does_asset_exist(asset_path):
+        if not rebuild_all and name != "T_CutNap" and assets.does_asset_exist(asset_path):
             tex = unreal.load_asset(asset_path)
             if tex:
                 made[name] = tex
@@ -580,8 +581,12 @@ PARKLAND_COLOUR = GROUND + """
 float2 across = float2(cos(Heading), sin(Heading));
 float2 along = float2(-across.y, across.x);
 float2 cut = float2(dot(xz, across), dot(xz, along));
-float3 blades = REL(Fairway, cut / float2(0.42,0.63));
-float3 nap = REL(Fairway, turned / 2.7);
+// Bake normal and reflectance together so the lit ridge tracks the
+// blade. Mips converge to the measured mean, preserving distant tones.
+float3 clipped = Texture2DSample(CutNap,CutNapSampler,cut).rgb;
+float bladeTone = clipped.b * (255.0/152.27);
+float3 blades = bladeTone.xxx;
+float3 nap = 0.82 + 0.18 * REL(Fairway, turned / 2.7);
 float3 wear = REL(Rough, cut / float2(7.5,17.0));
 float3 wild = REL(Rough, xz / 1.8);
 float3 tufts = REL(Fescue, turned / 0.72);
@@ -595,18 +600,18 @@ float dry = smoothstep(2.0,8.0,fairway) * sb.a;
 float3 meadow = lerp(float3(0.037,0.068,0.017),float3(0.071,0.065,0.020),dry);
 colour = meadow * clamp(0.49 + 0.27 * wild + 0.24 * tufts,0.67,1.32);
 colour = lerp(colour,float3(0.038,0.033,0.016) * wild, wWood);
-float3 shortGrass = clamp(0.45 * nap + 0.38 * blades + 0.17 * wear,0.48,1.58);
+float3 shortGrass = clamp(0.28 * nap + 0.62 * blades + 0.10 * wear,0.48,1.58);
 colour = lerp(colour,float3(0.030,0.070,0.016) * (0.55*wild+0.45*nap),wSemi);
 colour = lerp(colour,float3(0.039,0.084,0.016) * shortGrass * (0.962+0.076*stripe+0.008*crossCut),wFair);
-colour = lerp(colour,float3(0.024,0.068,0.014) * nap,wFringe);
+colour = lerp(colour,float3(0.037,0.088,0.017) * (0.50*nap+0.50*blades),wFringe);
 float puttEdge = max(0.008, fwidth(green));
 float puttMask = 1.0-smoothstep(1.0-puttEdge,1.0+puttEdge,green);
-float3 putting = float3(0.061,0.125,0.023) * (0.79+0.21*blades) * (0.971+0.058*stripe+0.021*crossCut);
+float3 putting = float3(0.061,0.125,0.023) * (0.58+0.42*blades) * (0.971+0.058*stripe+0.021*crossCut);
 colour = lerp(colour,putting,puttMask);
 // Keep the tee cut distinct at foot distance. Sample the fine nap
 // in the direction of play and break up the repeating coarse albedo.
-float3 closeNap = REL(Fairway, float2(cut.y,-cut.x) / float2(0.19,0.27));
-float3 lie = clamp(0.10*nap+0.38*blades+0.52*closeNap,0.50,1.55);
+float3 closeNap = Texture2DSample(CutNap,CutNapSampler,float2(cut.y,-cut.x)*1.36).bbb*(255.0/152.27);
+float3 lie = clamp(0.05*nap+0.64*blades+0.31*closeNap,0.32,1.64);
 float mower = smoothstep(-0.2,0.2,sin(3.1*cut.y+0.05*wander));
 colour = lerp(colour,float3(0.043,0.086,0.015)*lie*(0.969+0.062*mower),wTee);
 colour *= 1.0 + clamp(wander,-0.35,0.35) * 0.22;
@@ -795,12 +800,25 @@ return (XZ - float2(MinX, MinZ)) * float2(InverseWidth, InverseDepth);
         "CourseBiome": (setting("CourseBiome", 0.0, 360), ""),
         "Forest": (picture("T_forest_albedo", 0), ""),
     }
+    if parkland:
+        base["CutNap"] = (picture("T_CutNap", 965, linear), "")
     colours = {n: (picture("T_%s_albedo" % n.lower(), 100 + 90 * i), "") for i, n in enumerate(["Fairway", "Rough", "Fescue", "Sand"])}
     bumps = {n + "N": (picture("T_%s_nr" % n.lower(), 500 + 90 * i, linear), "") for i, n in enumerate(["Fairway", "Rough", "Fescue", "Forest", "Sand"])}
     up = {"Up": (node(m, unreal.MaterialExpressionVertexNormalWS, -900, 320), "")}
     plug(code(m, PARKLAND_COLOUR if parkland else GROUND_COLOUR, {**base, **colours, **up, "ReferenceTurf": (node(m, unreal.MaterialExpressionConstant, -900, 340, r=float(parkland)), "")}, 3, -200), P.MP_BASE_COLOR)
     frequency = node(m, unreal.MaterialExpressionConstant, -900, 620, r=0.78 if parkland else 0.58)
-    nr = code(m, GROUND_NR, {**base, **bumps, **up, "StripeFrequency": (frequency, ""), "ReferenceTurf": (node(m, unreal.MaterialExpressionConstant, -900, 680, r=float(parkland)), "")}, 4, 140)
+    normal_code = GROUND_NR
+    if parkland:
+        normal_code = GROUND_NR.replace("return float4(nrm, baseR);", """
+float2 forward = float2(-across.y,across.x);
+float2 grainUv = float2(dot(xz,across),dot(xz,forward));
+float2 cutSlope = Texture2DSample(CutNap,CutNapSampler,grainUv).rg * 2.0 - float2(1.0,0.875);
+float2 cutWorld = across*cutSlope.x + forward*(cutSlope.y+0.055*(stripe*2.0-1.0));
+float3 cutNormal = normalize(Up+float3(-cutWorld.y,cutWorld.x,0.0)*lerp(0.82,0.38,wGreen));
+nrm = normalize(lerp(nrm,cutNormal,max(wTee,max(wFair,wGreen))*(1.0-wSand)));
+return float4(nrm,baseR);
+""")
+    nr = code(m, normal_code, {**base, **bumps, **up, "StripeFrequency": (frequency, ""), "ReferenceTurf": (node(m, unreal.MaterialExpressionConstant, -900, 680, r=float(parkland)), "")}, 4, 140)
     plug(code(m, "return NR.xyz;", {"NR": (nr, "")}, 3, 100), P.MP_NORMAL)
     plug(code(m, "return NR.w;", {"NR": (nr, "")}, 1, 260), P.MP_ROUGHNESS)
     ao_in = {"Map": base["Map"], "SurfaceA": base["SurfaceA"], "SurfaceB": base["SurfaceB"], "Metres": base["Metres"], "Autumn": base["Autumn"], "CanopyRelief": base["CanopyRelief"], "CanopyOn": base["CanopyOn"]}
