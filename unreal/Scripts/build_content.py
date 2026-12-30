@@ -590,11 +590,10 @@ float3 dune = REL(Sand, xz / 3.8);
 float stripe = smoothstep(-0.15,0.15,sin(cut.x * 0.78 + 0.04 * wander));
 float crossCut = sin(cut.y * 1.5 + cut.x * 0.28);
 float3 colour;
-// Keep broad wear away from saturated soil and limit the influence of a single texel.
-float3 mottling = REL(Fescue, turned / 8.2);
-float dry = smoothstep(2.0,11.0,fairway) * saturate(0.58 + 0.32 * wander + 0.22 * (mottling.g-1.0));
-float3 bed = float3(0.042,0.065,0.017) * (0.54 + 0.21 * wild + 0.25 * tufts);
-colour = lerp(bed,float3(0.071,0.069,0.023) * (0.63 + 0.37 * tufts),dry);
+// SurfaceB alpha stores the same dry fraction as the 3D grass (MeadowColour).
+float dry = smoothstep(2.0,8.0,fairway) * sb.a;
+float3 meadow = lerp(float3(0.037,0.068,0.017),float3(0.071,0.065,0.020),dry);
+colour = meadow * clamp(0.49 + 0.27 * wild + 0.24 * tufts,0.67,1.32);
 colour = lerp(colour,float3(0.038,0.033,0.016) * wild, wWood);
 float3 shortGrass = clamp(0.45 * nap + 0.38 * blades + 0.17 * wear,0.48,1.58);
 colour = lerp(colour,float3(0.030,0.070,0.016) * (0.55*wild+0.45*nap),wSemi);

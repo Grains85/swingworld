@@ -1620,6 +1620,24 @@ void AHqWorld::BuildMinimap()
 	MinimapTex->UpdateResource();
 }
 
+namespace
+{
+	// Broad dry patches are a property of the location. Use one field
+	// at all three distances: terrain, clumps and individual stems.
+	float DryFraction(float X, float Z)
+	{
+		const float Ridge = FMath::PerlinNoise2D(FVector2D((0.8f * X + 0.6f * Z) / 8.5f, (0.8f * Z - 0.6f * X) / 19.f));
+		const float Patch = FMath::PerlinNoise2D(FVector2D(X / 3.8f + 2.7f, Z / 3.8f + 4.1f));
+		return FMath::SmoothStep(-0.45f, 0.45f, 0.72f * Ridge + 0.28f * Patch);
+	}
+
+	FVector3f MeadowColour(float Dry, float Fairway)
+	{
+		return FMath::Lerp(FVector3f(0.037f, 0.068f, 0.017f), FVector3f(0.071f, 0.065f, 0.020f),
+			Dry * FMath::SmoothStep(2.f, 8.f, Fairway));
+	}
+}
+
 void AHqWorld::BuildGround()
 {
 	Ground = NewObject<UProceduralMeshComponent>(this);
@@ -1632,7 +1650,24 @@ void AHqWorld::BuildGround()
 	HoleParts.Add(Ground);
 
 	SurfaceA = SurfaceTexture(Hole.SurfaceA, Hole.SurfaceRes);
-	SurfaceB = SurfaceTexture(Hole.SurfaceB, Hole.SurfaceRes);
+	if (Hole.IsReferenceStand())
+	{
+		// Encode variation in the unused alpha of a render-only copy.
+		TArray<uint8> Visual = Hole.SurfaceB;
+		const int32 N = Hole.SurfaceRes;
+		for (int32 J = 0; J < N; ++J)
+		for (int32 I = 0; I < N; ++I)
+		{
+			const float X = Hole.MinX + (I + 0.5f) * Hole.Width / N;
+			const float Z = Hole.MinZ + (J + 0.5f) * Hole.Depth / N;
+			Visual[(J * N + I) * 4 + 3] = uint8(FMath::RoundToInt(255.f * DryFraction(X, Z)));
+		}
+		SurfaceB = SurfaceTexture(Visual, N);
+	}
+	else
+	{
+		SurfaceB = SurfaceTexture(Hole.SurfaceB, Hole.SurfaceRes);
+	}
 	const bool bBlockGround = Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley");
 	const bool bBlockValleyGround = (Hole.Course == TEXT("block-valley"));
 	UMaterialInstanceDynamic* Turf = nullptr;
@@ -9654,6 +9689,8 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			float Dens = 0.f, HScale = 1.f, Fairway = 0.f;
 			if (!EvalField(X, Z, Dens, HScale, Fairway)) continue;
 			// Thick groups with thinner, shorter grass between them, never an even carpet of equal clumps
+			const float Dryness = Meadow ? DryFraction(X, Z) : 0.f;
+			if (Meadow) Dens *= FMath::Lerp(1.25f, 0.85f, Dryness);
 			if (!bUnderlayer && Dice.FRand() > FMath::Lerp(0.30f, 1.f, FMath::Min(Dens, 1.f))) continue;
 			const float BallD = FMath::Sqrt((X - BallX) * (X - BallX) + (Z - BallZ) * (Z - BallZ));
 			if (BallD < (bUnderlayer ? 0.11f : 0.7f)) continue;
@@ -9678,6 +9715,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			if (Hole.bAutumn) Pal = FMath::Lerp(Pal, FVector3f(0.041f, 0.031f, 0.012f), SS(0.90f, 0.99f, P5Sel) * 0.6f);
 			const float P5CutN = (Noise(X / 4.0f + 6.0f, Z / 4.0f + 6.0f) - 0.5f) * 3.0f;
 			Pal = FMath::Lerp(Pal, Liv, (1.f - SS(2.0f, 4.5f, Fairway - 3.0f - P5CutN)) * 0.8f);
+			if (Meadow) Pal = MeadowColour(Dryness, Fairway);
 
 			float Keep = 1.f;
 			if (DistC > 60.f) Keep *= 1.f - FMath::SmoothStep(60.f, 80.f, DistC);
@@ -9937,7 +9975,7 @@ namespace HqRough
 			// Concentrate geometry near the lie. Fall off continuously before the
 			// existing terrain-scale tuft layer takes over. Density is in stems/m².
 			const float Density = bMeadow
-				? 160.f + 10200.f / FMath::Square(1.f + Dist * Dist * 1.15f)
+				? (160.f + 10200.f / FMath::Square(1.f + Dist * Dist * 1.15f)) * FMath::Lerp(1.18f, 0.86f, DryFraction(Px, Pz))
 				: BladesPerM2;
 			const int32 Count = FMath::FloorToInt(Density * ClumpM * ClumpM * Cover * FMath::Lerp(0.35f, 1.5f, Vigour) * FMath::Lerp(0.5f, 1.4f, Lush) * Thin * Fade + Rest);
 			if (Count <= 0) continue;
@@ -9952,7 +9990,8 @@ namespace HqRough
 			const float Contrast = 1.f - 0.55f * FMath::SmoothStep(5.f, ReachM, Dist);
 			const bool bSimple = Dist > 6.f;
 
-			const FVector3f Turf = TurfColour(Hole, Field.Biome, Px, Pz, FairwayRaw, Shade, WaterN);
+			const FVector3f Turf = bMeadow ? MeadowColour(DryFraction(Px, Pz), FairwayRaw)
+				: TurfColour(Hole, Field.Biome, Px, Pz, FairwayRaw, Shade, WaterN);
 			const FVector GroundN = SlopeNormal(Dx, Dz);
 			const float WindA = Noise(Px / 3.1f + 1.3f, Pz / 3.1f + 8.8f) * UE_TWO_PI * 1.5f;
 			const FVector2f Wind(FMath::Cos(WindA), FMath::Sin(WindA));
