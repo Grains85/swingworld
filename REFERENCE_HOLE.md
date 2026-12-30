@@ -882,3 +882,34 @@ under reviews/cloud/6eda31c-cloud1 and reviews/relief/6eda31c-reliefN.
   Live 69.04 FPS, slow 1% 51.90, 323/5825 late, 313 at GPU >=16 ms.
   Longest 67.366 ms, including 66.791 ms render time. No late
   collections or landing mesh waits. Archive relief/6eda31c-relief4.
+- Relief 5 tapered the 58741 remaining strips in groups. The fly view
+  improved over the straight strips but yellow marks remained. Astra
+  6.2 vs 6.3 (6.4 / 6.1 / 6.2 / 6.3). Live 68.87, slow 1% 53.11,
+  362/5805 late. Rejected.
+- Relief 6 joined 56126 terrain cells into a masked canopy. It cut
+  across the grass behind the ball despite 425 light pixels. Astra
+  5.6 vs 6.1 (6.2 / 5.9 / 4.5 / 6.0). Live 69.79, slow 1% 53.94,
+  253/5863 late. Rejected. Archive relief/6eda31c-relief5 and relief6.
+  All three runs with added masked geometry showed 67–73 ms wall
+  spikes within six seconds of the opening capture, with GPU time near
+  15 ms and no coincident GC. Cause unproven.
+
+Blocked after six trials. Retain the control. Trials 2, 3 and 5 lost
+0.1 within their respective pairs. No trial beat its control. Claude
+identified the missing blade normals and recommended fixed, curved
+Nanite meadow tiles with matching near-ball geometry. Keep this study
+isolated from ordinary play.
+
+### World-fixed meadow, summer pilot
+
+1. Eight two-metre blade meshes and eight reactive copies. Closed
+   thatch with a buried skirt. Tested 213890 sites, seven exclusions,
+   manifold bed edges and repeatable geometry. Each tile has 3072
+   curved blades. Measured 69102 beds, 48233 at half width instead
+   of the estimated 13000–15000 tiles. The half-width population
+   and visible planar beds produced a grid. The four-view review
+   rejected the pilot at 5.1 vs 6.3, rough 3.5. Fixed tee 55.95 FPS.
+   Focused playthrough 69.93 FPS, slow 1% 54.54, 171/5893 late,
+   first approach triggered three bending tiles. No mesh waits,
+   16.578 ms maximum in that landing window. Expand landing_report
+   to detect both new mesh families. Archive meadow/e7c8ecc-fixed1.

@@ -4,6 +4,10 @@
 
 ## Autumn Ridge 1 · summer realism study
 
+Summer rough relief blocked after six trials. Experimental fixed
+meadow trial 1 failed on visible seams. No visual acceptance.
+See REFERENCE_HOLE.md for the evidence.
+
 Summer bank planting blocked after six trials. Trial 6 improved flyover
 from 6.25 to 6.50 but obscured the rough ball (3.00). Keep the original
 bank. See REFERENCE_HOLE.md for the paired reviews and diagnostic.

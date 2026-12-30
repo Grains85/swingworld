@@ -36,7 +36,7 @@ function report(dir) {
         patches: +landing[1], windowFrames: window.length,
         maxWallMs: Math.max(...window.map(t => +t[1])),
         maxGameMs: Math.max(...window.map(t => +t[3])),
-        meshWaits: (span.match(/Waiting on static mesh .*SM_PressedSod/g) ?? []).length,
+        meshWaits: (span.match(/Waiting on static mesh .*SM_(?:PressedSod|BentMeadow|DeepMeadow)/g) ?? []).length,
         flushes: (span.match(/FlushAsyncLoading\(/g) ?? []).length,
     };
 }
