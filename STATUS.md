@@ -236,3 +236,7 @@ indirect lighting in the actual renderer next.
 Height-aware ambient occlusion tested on place5. Lost shadow detail,
 6.5 vs 6.5 as reported. No stable 60 FPS. Both scheduling variants
 rejected. render_report.mjs now includes consecutive misses and p99.
+
+2026-12-30 · Autumn Ridge 1 · Penumbra blocked after six trials.
+Last paired review 6.8 vs 6.7, green 59.53 FPS. No rollout.
+Next test changes crown structure on the right bank under fixed lighting.

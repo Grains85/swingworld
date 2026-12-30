@@ -1670,3 +1670,18 @@ This describes one frame, not a proven general cause. On Mac use
 UnrealInsights.app/Contents/MacOS/UnrealInsights via unreal_lock.sh
 to export timing events, since the sibling executable did not find
 the TCP plugin. Local records in reviews/skyvolume/4097c98-sky1.
+
+## 2026-12-30 — penumbra, blocked 6/6
+
+Paired against place5, not a series of absolute score gains. Filtered
+shadows alone gained 0.05. Activating real shadows on the whole stand
+lost 0.10, preserved only 69.78% of illuminated sand and missed 60.
+Half the tint buckets lost 0.10 and retained 96.08% of sand.
+Changed method to sky visibility by world position (tie), then directional
+canopy self-shadow on 24 bindings (+0.10, right crown P90–P10 from 36
+to 54). Extending to 27 bindings (+0.10, 6.8 vs 6.7) dropped the span
+to 51 and reduced separation behind the green. Green 59.53 FPS.
+Views 6.9/6.7/7.0/6.8. No acceptance. Keep p5 for comparison only.
+Astra identified repeated tapering shadows, exposed banks and disconnected
+plant layers. Test branch geometry separately with place5 as control.
+Evidence in reviews/penumbra/440cfe9-p6 and preceding attempts.
