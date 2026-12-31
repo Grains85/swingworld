@@ -1507,6 +1507,11 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		if (TargetHM >= ((Hole.Season.Active || Hole.IsStylizedGolf()) ? 2.5f : 3.0f) && !Hole.IsClearOfPlayable(XZ.X, XZ.Y, FMath::Clamp(TargetHM * 0.85f, 14.f, 22.f))) return;
 		const float BoxH = FMath::Max(20.f, (float)(P.Box.Max.Z - P.Box.Min.Z));
 		const float Sc = (TargetHM * 100.f) / BoxH;
+		if (Hole.IsStylizedGolf() && TargetHM >= 2.5f)
+		{
+			const float Radius = float(FMath::Max(P.Box.GetExtent().X, P.Box.GetExtent().Y)) * Sc / 100.f;
+			if (!Hole.IsClearOfPlayable(XZ.X, XZ.Y, Radius + 6.f)) return;
+		}
 		FVector Loc = Hq::ToUnreal(XZ.X, GroundY - SinkM, XZ.Y);
 		Loc.Z += -P.Box.Min.Z * Sc;
 		P.Xforms.Add(FTransform(FRotator(0.f, YawDeg, 0.f), Loc, FVector(Sc)));

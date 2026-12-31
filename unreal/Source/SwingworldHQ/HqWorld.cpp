@@ -8162,10 +8162,22 @@ void AHqWorld::BuildCourseProps()
 			const FVector2D EstateTarget = Tee2 + Fwd2 * 116.f + Right2 * (HeroSide * 30.f);
 			FVector2D EstateP = EstateTarget;
 			if (!FindSafeSpot(EstateTarget, HeroSide, 10.f, EstateP)) EstateP = Tee2 + Fwd2 * 108.f + Right2 * (HeroSide * 36.f);
+			// Move the entire farm including both wings. Its foundation extends
+			// almost 18 m from the origin, well beyond the previous point test.
+			bool bClearEstate = !Hole.IsStylizedGolf();
+			for (int32 Step = 0; !bClearEstate && Step < 16; ++Step)
+			{
+				const FVector2D Candidate = EstateTarget + Right2 * (HeroSide * Step * 6.f);
+				if (!IsSafeSpot(Candidate.X, Candidate.Y, 10.f) ||
+					!Hole.IsClearOfPlayable(Candidate.X, Candidate.Y, 25.f)) continue;
+				EstateP = Candidate;
+				bClearEstate = true;
+			}
+			if (bClearEstate)
 			{
 				BuildSwedishBarn(EstateP, CourseYaw + HeroSide * 16.f, 1.22f);
 				const FVector2D WingP = EstateP + Fwd2 * 16.f + Right2 * (HeroSide * 14.f);
-				if (Hole.IsClearOfPlayable(WingP.X, WingP.Y, 12.f)) BuildSwedishBarn(WingP, CourseYaw + 90.f, 0.58f);
+				if (Hole.IsClearOfPlayable(WingP.X, WingP.Y, Hole.IsStylizedGolf() ? 15.f : 12.f)) BuildSwedishBarn(WingP, CourseYaw + 90.f, 0.58f);
 				for (int32 h = 0; h < 6; ++h)
 				{
 					const FVector2D HP = EstateP - Right2 * (HeroSide * (14.f + (h % 3) * 5.5f)) + Fwd2 * (-12.f + (h / 3) * 14.f);
@@ -8289,7 +8301,9 @@ void AHqWorld::BuildCourseProps()
 			for (int32 ti = 0; ti < 105; ++ti)
 			{
 				const float Ang = ((float)ti / 104.f * 2.f - 1.f) * 1.15f;
-				const float Dist = HoleDistM + 60.f + (ti % 5) * 28.f;
+				// Allow for the green apron, deep crowns and the arc's shorter forward projection.
+				const float Setback = Hole.IsStylizedGolf() && ti % 5 == 4 ? 55.f : 0.f;
+				const float Dist = HoleDistM + 60.f + (ti % 5) * 28.f + Setback;
 				const FVector2D Dir = Fwd2 * FMath::Cos(Ang) + Right2 * FMath::Sin(Ang);
 				const FVector2D TP = Tee2 + Dir * Dist;
 				if (!Hole.IsClearOfPlayable(TP.X, TP.Y, 26.f)) continue;
@@ -11000,7 +11014,11 @@ void AHqWorld::BuildCourseProps()
 				if (FMath::Abs(Lat) < RadiusM + 60.0f)
 				{
 					if (NearestEdge < HoleDist) BackdropInFront++;
-					if (NearestEdge < MaxPlayAlong + 120.0f) BackdropWithin120++;
+					if (NearestEdge < MaxPlayAlong + 120.0f)
+					{
+						BackdropWithin120++;
+						UE_LOG(LogHq, Display, TEXT("[HQ_STAND] backdrop=%s along=%.1f radius=%.1f height=%.1f"), *CompLabel, Along, RadiusM, HeightM);
+					}
 				}
 			}
 			if (!bClear)

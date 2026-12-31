@@ -439,6 +439,9 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			const FBox Box = OutcropPool[Idx]->GetBoundingBox();
 			const float TargetH = Dice.FRandRange(1.25f, 3.10f);
 			const float S = (TargetH * 100.f) / FMath::Max(10.f, (float)(Box.Max.Z - Box.Min.Z));
+			// Tilted ledges can be much wider than their height suggests.
+			if (Hole.IsStylizedGolf() && !Hole.IsClearOfPlayable(X, Z,
+				FMath::Max(12.f, float(Box.GetExtent().Size()) * S * 0.01f + 6.f))) continue;
 			const FVector Loc = Hq::ToUnreal(X, Y - TargetH * 0.36f, Z) - FVector(0.f, 0.f, Box.Min.Z * S);
 			RockXforms[Idx].Add(FTransform(
 				FRotator(Dice.FRandRange(-7.f, 7.f), Dice.FRandRange(0.f, 360.f), Dice.FRandRange(-7.f, 7.f)),

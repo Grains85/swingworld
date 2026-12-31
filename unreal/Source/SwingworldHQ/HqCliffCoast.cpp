@@ -1005,6 +1005,12 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				const float LeanRoll = Dice.FRandRange(3.f, 8.5f);
 				const float LeanPitch = Dice.FRandRange(-3.f, 3.f);
 				const FRotator Rot(LeanPitch, Dice.FRandRange(0.f, 360.f), LeanRoll);
+				if (Hole.IsStylizedGolf())
+				{
+					const FVector Bounds = PineMeshes[Idx]->GetBounds().BoxExtent;
+					const float Margin = float(FMath::Max(Bounds.X, Bounds.Y)) * Scale / 100.f + 6.f;
+					if (!Hole.IsClearOfPlayable(X, Z, Margin)) return;
+				}
 				PineComps[Idx]->AddInstance(FTransform(Rot, Hq::ToUnreal(X, GroundY - 0.35f, Z), FVector(Scale)), 0, false);
 			};
 

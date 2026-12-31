@@ -93,3 +93,24 @@ For tee visibility diagnostics add `--game-ball` to fit the visible ball to
 the lens and place it on the packet tee. Use the same option on both sides
 of future comparisons. The earlier fixed-size capture remains the default.
 Never infer terrain height for a raised tee from a separate local field.
+
+## All-course Block and Tecknat
+
+Run `node scripts/hq/check_style_packets.mjs <packet-directory>` on 504
+fresh hqHole packets. Use `course-block.bin` and `course-cartoon.bin`
+for hole 1, then `course-h2-block.bin` through `course-h18-cartoon.bin`.
+Keep packets and all captures outside Git. Exercise the GPU budget with
+`clang++ -std=c++17 scripts/hq/test_style_budget.cpp -o /tmp/sw-style-budget && /tmp/sw-style-budget`.
+
+From an idle Mac, in small batches with a **new output directory** each time:
+
+```sh
+tools/agents/unreal_lock.sh styles node --experimental-strip-types scripts/hq/capture_batch.mjs \
+  --packet-dir="$PACKETS" --game-ball --out="$OUT" --width=1920 --height=1080 \
+  --sample-ms=5000 --jobs='cliff-coast:2:block:tee;cliff-coast:2:tecknat:tee'
+```
+
+Check audits.jsonl for corridor and both backdrop counts. Discard timing
+if focused is false. Report FPS and 1% low separately, including the
+render scale range from rows[][5]. A stationary tee sample cannot establish
+a minimum over a round. Check flight separately before claiming that.
