@@ -1,3 +1,4 @@
+import { ridgeCanopy } from "../ridgeStudio";
 import { scanFamily } from "../nativeStand";
 import { courseBridgeSpan } from "../courseBridge";
 import { sculptEnabledForTheme } from "./groundSculpt";
@@ -359,6 +360,13 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     if (!hqKind) continue;
     const [tint, amount] = leaves(hqKind, t.tint, t.dice);
     add(hqKind, t.x, t.y, t.z, t.height, t.slim, t.rotY, coastal ? Math.abs(t.lean) + 0.08 : t.lean, tint, amount);
+  }
+  if (summerStudy && field.ridgeStudy) {
+    for (const t of ridgeCanopy) {
+      const kind = t.crownRadius > 3 ? "oak" : "birch";
+      const [tint, amount] = leaves(kind, 0.48, 0.63);
+      add(kind, t.x, field.sampleHeight(t.x, t.z), t.z, t.height, 1, 0.31, 0, tint, amount);
+    }
   }
   for (const s of plan.shrubs) add(s.kind, s.x, s.y, s.z, s.height, 1, s.rotY, 0, shrubTint(s.tint), s.kind === "bush" ? 0.55 : 0.8);
 

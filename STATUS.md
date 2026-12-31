@@ -1,5 +1,13 @@
 # Status, 2026-12-31
 
+## Ridge Studio · yellow tee, summer only · experimental branch
+
+New shared contours, two playable traps, trees and terrain shadows.
+A scored 6.08 against 6.50 (bad mountain edge). B exposed faceted proxy
+shadows. C uses real nearby leaf shadows and scored 7.08 against 6.33,
+vegetation 6.0. Native 1080p C ran at 39.99 FPS over 200 focused frames.
+Neither visual nor runtime target met. No change to main or minigames.
+
 ## Overnight verification · 86a3eb3 · no new designs or ratings
 
 Four blocks (22:43, 01:10, 03:40 and 06:20 CET), rotating order BHCS,

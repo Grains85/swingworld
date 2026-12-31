@@ -1994,3 +1994,9 @@ The guard now rejects that case before counting visible ball pixels.
 python3 -B scripts/hq/lie_guard.py place5 sedgeTier SM_SodA \
   --material MID_M_StemMetal02 --family SM_HillSedge02 --family SM_PressedStem01
 ```
+
+## Ridge Studio, 2026-12-31
+The owner's new rebuild request permits a new hole surface and matching
+collision in the summer study on this branch. Retain the yellow tee, pin,
+shot rules and the 9/10, minimum 8 in each category, native 60 FPS gates.
+Use the same photograph, frozen baseline, camera and review prompt throughout.

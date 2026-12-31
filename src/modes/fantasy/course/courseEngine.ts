@@ -1,3 +1,4 @@
+import { ridgeCanopy } from "./ridgeStudio";
 import { naturalStand } from "./nativeStand";
 import { describeLandform } from "./courseLandform";
 import { forgetTerrainClicks, prepareTerrainClicks, terrainClickHits } from "../../shared/clickSurface";
@@ -644,7 +645,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.scene.add(terrain.group);
     const foliage = buildCourseFoliage(this.field, style);
     if (this.field.ridgeStudy && style === "realistic" && foliage.obstacles) {
-      foliage.obstacles = naturalStand(foliage.obstacles);
+      foliage.obstacles = naturalStand(foliage.obstacles).concat(ridgeCanopy);
     }
     this.scene.add(foliage.group);
     const look = { terrain, foliage };

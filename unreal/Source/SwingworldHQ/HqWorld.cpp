@@ -1121,7 +1121,7 @@ void AHqWorld::BuildHole()
 	}
 	{
 		// Bright high midday sun (60 deg realistic / 55 deg block) across ALL courses & styles so shadows stay short and never darken tees or fairways!
-		const float ElevRadMid = FMath::DegreesToRadians(bRidgeSide ? 23.f : bBlockCourse ? 55.0f : Hole.bSummerStudy ? 48.f : 60.0f);
+		const float ElevRadMid = FMath::DegreesToRadians(bRidgeSide ? 23.f : bBlockCourse ? 55.0f : Hole.bSummerStudy ? 37.f : 60.0f);
 		// Keep the midday elevation, but light the playing side of the tree belt.
 		const float AzMid = Hole.TeeHeading + (Hole.bSummerStudy ? 1.17f : Hole.IsReferenceStand() ? 2.18f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzMid) * FMath::Cos(ElevRadMid), FMath::Sin(ElevRadMid), -FMath::Cos(AzMid) * FMath::Cos(ElevRadMid))).GetSafeNormal();
@@ -1374,8 +1374,8 @@ void AHqWorld::BuildHole()
 		}
 		if (Hole.IsReferenceStand())
 		{
-			HeightFog->StartDistance = bRidgeLayers ? 9600.f : 13500.f;
-			HeightFog->FogDensity = bRidgeLayers ? .009f : 0.0026f;
+			HeightFog->StartDistance = (bRidgeLayers || Hole.bSummerStudy) ? 10600.f : 13500.f;
+			HeightFog->FogDensity = (bRidgeLayers || Hole.bSummerStudy) ? .007f : 0.0026f;
 			HeightFog->FogHeightFalloff = 0.046f;
 			HeightFog->FogMaxOpacity = 0.62f;
 			HeightFog->FogInscatteringLuminance = FLinearColor(0.46f,0.57f,0.70f,1.f);
@@ -1414,7 +1414,7 @@ void AHqWorld::BuildHole()
 		else if (bHeath)       SunBaseTemp = Hole.bAutumn ? 5000.f : 5600.f;
 		else if (bAutumnRidge) SunBaseTemp = Hole.bAutumn ? 4900.f : 5900.f;
 	}
-	const float SunBaseInt = bSoftDay ? 9.8f : Hole.bSummerStudy ? 15.4f : 11.4f;
+	const float SunBaseInt = bSoftDay ? 9.8f : Hole.bSummerStudy ? 19.2f : 11.4f;
 	// Preserve bright open turf but give the canopy a shaded interior.
 	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.bSummerStudy ? (Hole.IsReferenceStand() ? 1.12f : 0.78f) : Hole.IsReferenceStand() ? 0.89f : 1.95f);
 	SunLight->Temperature = FMath::Max(SunBaseTemp, 5650.f);
@@ -1874,8 +1874,7 @@ void AHqWorld::BuildGround()
 		Part->SetupAttachment(RootComponent);
 		Part->SetMobility(EComponentMobility::Static);
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Part->SetCastShadow(Hole.IsReferenceStand() && Hole.bSummerStudy &&
-			FParse::Param(FCommandLine::Get(),TEXT("RidgeDepth")));
+		Part->SetCastShadow(Hole.IsReferenceStand() && Hole.bSummerStudy);
 		Part->bUseAsyncCooking = true;
 		Part->RegisterComponent();
 		HoleParts.Add(Part);
@@ -3524,8 +3523,16 @@ void AHqWorld::BuildPlants()
 
 				UInstancedSkinnedMeshComponent* WFar = AddSkinnedPlants(SM, bLow ? 180.f : 0.f, bLow ? 240.f : 1100.f);
 				WFar->SetCastShadow(false);
-				ApplyMegaplantSeasonTint(WFar, SM, BiomeSpecies, V, bCourseAutumn, Hole.IsReferenceStand(),
+				if (Hole.IsReferenceStand() && Hole.bSummerStudy)
+				{
+					for (int32 Slot=0; Slot<WNear->GetNumMaterials(); ++Slot)
+						WFar->SetMaterial(Slot,WNear->GetMaterial(Slot));
+				}
+				else
+				{
+					ApplyMegaplantSeasonTint(WFar, SM, BiomeSpecies, V, bCourseAutumn, Hole.IsReferenceStand(),
 					!bLow && Hole.IsReferenceStand() && Hole.bSummerStudy, Hq::Direction(Hole.Sun).GetSafeNormal());
+				}
 				if (!bLow && Hole.IsReferenceStand())
 				{
 					WNear->ComponentTags.Add(TEXT("StandNear"));
@@ -3683,6 +3690,31 @@ void AHqWorld::BuildPlants()
 			}
 			for (int32 V = 0; V < Buckets; V++)
 			{
+				// Separate foreground canopies from the inexpensive distant crown
+				// proxies. Their shadows can cross a tee and need full leaf geometry.
+				if (!bLow && Hole.IsReferenceStand() && Hole.bSummerStudy)
+				{
+					TArray<FTransform> Foreground;
+					for (int32 I=WhereNear[V].Num()-1; I>=0; --I)
+					{
+						const FVector Root=WhereNear[V][I].GetLocation();
+						if (!Hole.Tees.ContainsByPredicate([&](const FHqTeeMarker& Marker)
+							{ return FVector::DistSquared2D(Root,Hq::ToUnreal(Marker.Pos)) < 3500.*3500.; })) continue;
+						Foreground.Add(WhereNear[V][I]);
+						WhereNear[V].RemoveAtSwap(I);
+					}
+					if (Foreground.Num())
+					{
+						auto* Mesh=Cast<USkeletalMesh>(SkNear[V]->GetSkinnedAsset());
+						auto* Canopy=AddSkinnedPlants(Mesh,0.f,0.f);
+						Canopy->SetCastShadow(true);
+						TArray<int32> Indices;
+						Indices.Init(0,Foreground.Num());
+						Canopy->AddInstances(Foreground,Indices,false,false);
+						Canopy->MarkRenderStateDirty();
+						UE_LOG(LogHq,Display,TEXT("[HQ_STAND] foreground trees=%d"),Foreground.Num());
+					}
+				}
 				if (WhereNear[V].Num() > 0)
 				{
 					TArray<int32> Anims; Anims.Init(0, WhereNear[V].Num());

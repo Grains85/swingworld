@@ -345,6 +345,34 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] layer=%s count=%d clearance=%.2f"),Variant,Instances.Num(),Clearance);
 			}
 		}
+		// Follow the new contour, leaving open stretches for sky reflections.
+		// Ground each irregular granite group at the actual mesh bounds centre.
+		FRandomStream Shore(33901);
+		const FVector2D Banks[] = {{-14,-174},{4,-181},{21,-174},{52,-174},{67,-177},{93,-157},{15,-126}};
+		for (const FVector2D& Bank : Banks)
+		{
+			for (int32 J=0; J<9 && !BoulderMeshes.IsEmpty(); ++J)
+			{
+				const float X = Bank.X + Shore.FRandRange(-4,4);
+				float Q = -Bank.Y;
+				float Best = 100.f;
+				for (int32 I=-64; I<=64; ++I)
+				{
+					const float S = -Bank.Y+.25f*I;
+					const float Error = FMath::Abs(HqCourseArch::DrawnGroundHeight(Hole,X,-S)-Hole.WaterLevel);
+					if (Error<Best) { Best=Error; Q=S; }
+				}
+				if (Best>.22f || WindowDistance(FVector2D(X,-Q))<9.) continue;
+				UStaticMesh* Rock=BoulderMeshes[Shore.RandRange(0,BoulderMeshes.Num()-1)];
+				const FBox Box=Rock->GetBoundingBox();
+				const double Span=FMath::Max(Box.GetSize().X,Box.GetSize().Y);
+				if (Span<1.) continue;
+				const double Scale=(J<2 ? Shore.FRandRange(190,340) : Shore.FRandRange(45,154))/Span;
+				const FRotator Turn(Shore.FRandRange(-14,14),Shore.FRandRange(0,360),Shore.FRandRange(-10,10));
+				const FVector Centre=Hq::ToUnreal(X,Hole.WaterLevel-.05f,-Q)-Turn.RotateVector(Box.GetCenter()*Scale);
+				PlaceScans(Owner,HoleParts,Rock,{FTransform(Turn,Centre,FVector(Scale))},320.f,true,true);
+			}
+		}
 		// Pebble fans on exposed mud, with open intervals for reflections.
 		UMaterialInterface* PebbleMat = LoadObject<UMaterialInterface>(nullptr,
 			TEXT("/Game/Megascans/Hostsjon_R2/M_Pebbles01.M_Pebbles01"));
@@ -397,11 +425,11 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		{
 			const FVector Size = Extent.GetSize();
 			const double Width = FMath::Max(Size.X,Size.Y);
-			const double Scale = 195000./Width;
+			const double Scale = 175000./Width;
 			const FRotator Facing(0,YawDeg+(Size.X>Size.Y ? 90. : 0.),0);
 			const FVector2D Back = Pin2D+Fwd*1330.;
 			const FVector Foot(Extent.GetCenter().X,Extent.GetCenter().Y,Extent.Min.Z);
-			const FVector Origin = Hq::ToUnreal(Back.X,Hole.WaterLevel-36.f,Back.Y)-Facing.RotateVector(Foot*Scale);
+			const FVector Origin = Hq::ToUnreal(Back.X,Hole.WaterLevel-27.f,Back.Y)-Facing.RotateVector(Foot*Scale);
 			const TArray<FTransform> Range = { FTransform(Facing,Origin,FVector(Scale)) };
 			for (UStaticMesh* Section : Sections)
 				PlaceScans(Owner,HoleParts,Section,Range,4200.f,false,true);
