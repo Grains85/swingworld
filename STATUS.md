@@ -590,3 +590,6 @@ interior shoots without moving any attachment points. Local packages only.
 J vs G was 6.83 vs 6.83 in a fresh paired tee review. No visual improvement.
 Native FPS tee/fly/green/rough 39.67/55.31/56.41/53.94, focused, no corridor
 violations. Keep G as control. Change method instead of increasing density.
+## Asset inventory in progress
+
+Run `node scripts/audit-assets.mjs` to check the file list against `docs/asset-register.json`. The initial scan found 745 public files, 37 Unreal content roots in string literals and the ProTee connector. A negative check with an extra WebP failed as expected. The `--release` check currently fails with 742 entries missing source, licence or evidence. The inventory includes metadata files. Unreal roots still need mapping to specific packs and account evidence. The SDK notice identifies the DLL source. Written redistribution permission, map rights review and visible elevation credit remain outstanding.

@@ -7,7 +7,7 @@ Banornas grundformer bygger på kartdata:
 - **Källa:** © OpenStreetMaps bidragsgivare, https://www.openstreetmap.org/copyright
 - **Licens:** Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/
 - **Vad som är gjort med dem:** hålen är omnumrerade, de flesta spegelvända, böjda och omskalade, med egna bunkrar, tees, namn och omgivningar. Ingen bana föreställer en namngiven klubb, och ingen klubb har godkänt eller samarbetat kring spelet.
-- **Den bearbetade databasen** (`src/modes/fantasy/course/realCourses/` och `src/modes/fantasy/course/maps/`) lämnas vidare under samma ODbL 1.0. Den som får spelet får också de filerna i läsbar form.
+- **Den bearbetade databasen** (`src/modes/fantasy/course/realCourses/` och `src/modes/fantasy/course/realCourses/maps/`) lämnas vidare under samma ODbL 1.0. Den som får spelet får också de filerna i läsbar form.
 - **Höjder:** Copernicus DEM GLO-90 via Open-Meteo (https://open-meteo.com, CC BY 4.0). Innehåller ändrad Copernicus-information; © DLR e.V. 2010–2014 och © Airbus Defence and Space GmbH 2014–2018, tillhandahållen inom Copernicus av Europeiska unionen och ESA.
 
 ## Andras varumärken
