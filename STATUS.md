@@ -1,10 +1,38 @@
 # Status, 2026-12-31
 
-## Integration and Autumn Ridge 1 pilot
+## Block and Tecknat rollout · 2026-12-31
+
+Enabled both styles on 14 courses × 18 holes. Course-specific foliage,
+terrain palettes and horizons use the existing course layouts and theme
+props. The pilot orchard and windmill remain local to Autumn Ridge.
+Validated 504 gameplay packets and 504 Unreal tee captures with no
+corridor, forward backdrop or 120 m setback violations after corrections
+to Block Kingdom, Horse Golf, Cliff Coast, Magic Golf and Old Heath.
+
+Focused 5-second yellow tee samples at 1920 × 1080 output, adaptive
+internal scale down to 60%, on the development Mac. Lost-focus runs
+were repeated. The first pass had 301 valid samples with 18 low-1%
+misses. Latest focused samples across the rollout:
+
+| Style | Mean FPS range | Lowest mean | 1% low below 60 |
+|---|---|---|---|
+| Block | 76.2–99.0 | Block Kingdom 5 | 10/252 |
+| Tecknat | 70.5–116.4 | Old Heath 13 | 9/252 |
+
+Every tee averaged above 60. A sustained minimum is unverified.
+The worst 1% low was 24.6 on Block Kingdom 18 in Tecknat.
+Prioritize frame-time tracing before further dynamic resolution cuts.
+Independent first-hole contact sheet review of 28 views (requested
+gpt-6.3-astra xhigh, serving model unconfirmed) scored Block 7.5 and
+Tecknat 7.4. No visual acceptance. Revisit recurring skyline shapes,
+ball contrast, dark tufts, bright geometric props and the mix of voxel
+and rounded features on the two Block-themed courses.
+
+## Earlier integration and Autumn Ridge 1 pilot
 
 Integrated the seasonal work, golf HUD through 7c36437, kids layouts,
-voxel worlds and Story. Keep the new Block and Cartoon treatment on
-Autumn Ridge hole 1 until owner review. The latest six before/after pairs from
+voxel worlds and Story. The owner authorized rollout after the
+Autumn Ridge hole 1 pilot. The pilot’s six before/after pairs from
 Unreal (tee, fairway and green, yellow tees) scored Block 7.5 → 8.3 and
 Cartoon 7.3 → 8.6. Codex requested gpt-6.3-astra with xhigh reasoning
 and no fallback. The response did not confirm the serving model.
