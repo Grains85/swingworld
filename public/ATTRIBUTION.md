@@ -61,3 +61,8 @@ Sol (models/sol.glb) bygger på Quaternius Horse ovan. Swingworlds egna ändring
 ## Bilderna på Kristallfronten, Ökenskytten, Trädgårdsförsvar 3D, Trädgårdskriget och Zombieträdgården
 
 Bilderna i `public/assets/menu/` för de spelen är skärmbilder ur Swingworld självt, med spelets egna figurer.
+
+## Barnlägenas bakgrunder
+
+- `kids/robot/stage.webp` och `kids/crystal/stage.webp` skapades för Swingworld med OpenAI ImageGen den 29 december 2026. Bilderna visar en leksaksäng respektive en kristalldal. Spelmotorn ritar figurer, boll, sikte och gränssnitt.
+- `kids/garden/stop-01.webp` är en WebP-version av Swingworlds Blender-rendering `r4e_dof3_preview.jpg` från SWI-167, skapad med `garden_plate_s1_r4e.py`.

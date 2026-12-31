@@ -5,6 +5,7 @@ import { pointerRay } from "../shared/clickPoint";
 import type { ShotEvent } from "../../core/events";
 import type { GameMode, ModeContext } from "../types";
 import { disposeObject3D } from "../shared/golfBallMesh";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 const total = 12;
 const gold = 0xffb52c;
@@ -224,6 +225,7 @@ export class DuckPondMode implements GameMode {
       ).rotation.z = -side * 0.58;
     oval(this.missile, gold, -0.51, 0, 0, 0.264, 0.084, 0.085, true);
     oval(this.missile, white, -0.438, 0, 0.05, 0.18, 0.061, 0.063, true);
+    this.hud.className = "duck-hud";
     this.hud.style.cssText =
       "position:fixed;top:3%;left:50%;transform:translateX(-50%);border-radius:24px;color:#fff;padding:10px 24px;pointer-events:none;background:linear-gradient(105deg,#071d2df2,#12354be8);box-shadow:0 6px 22px #05233533,inset 0 0 0 1px #ffffff42;white-space:pre;font:800 clamp(12px,1.45vw,22px) system-ui;letter-spacing:.04em;text-align:center";
   }
@@ -257,7 +259,7 @@ export class DuckPondMode implements GameMode {
   }
   private status() {
     this.hud.textContent =
-      L("ANDJAKTEN", "DUCK POND") + "    •    " +
+      L("🦆 Träffa en anka!", "🦆 Hit a duck!") + "  ·  " +
       this.score +
       " p    /    " +
       (total - this.shots) +
@@ -269,8 +271,8 @@ export class DuckPondMode implements GameMode {
         ? L("Slå eller klicka för ny runda", "Swing or click to play again")
         : this.message ||
             L(
-              "Slå eller klicka nära en and • Direktträff ger dubbelt",
-              "Swing or click near a duck • Direct hits score double",
+              "Träffa en anka!",
+              "Hit a duck!",
             ),
     );
   }
@@ -368,7 +370,9 @@ export class DuckPondMode implements GameMode {
       b.delay = 2.15;
       b.root.visible = false;
       this.target = null;
+      kidsResult("hit", kidsScreenOf(this.missile.position, this.camera));
     } else {
+      kidsResult("miss", kidsScreenOf(this.missile.position, this.camera));
       this.streak = 0;
       this.kidsMissStreak++;
       this.message = L(

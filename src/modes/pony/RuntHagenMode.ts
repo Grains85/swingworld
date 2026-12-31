@@ -1,3 +1,4 @@
+import { isKidsMode } from "../../core/playerProfile";
 import * as THREE from "three";
 import { L, t } from "../../i18n/index";
 import type { HorseAssets } from "../../core/assets";
@@ -38,6 +39,8 @@ import {
   START_POS,
   type RouteCheckpoint,
 } from "./runtHagen/route";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsTarget } from "../../ui/kidsResult";
 
 type Phase = "ready" | "flight" | "follow" | "milestone";
 
@@ -147,7 +150,7 @@ export class RuntHagenMode implements GameMode {
     const firstCp = this.activeCheckpoint();
     const stageMeta = STAGES[firstCp.stage];
     const lapPrefix = this.lap > 1 ? `Varv ${this.lap} · ` : "";
-    this.ctx.setHint(lapPrefix + stageMeta.introHint);
+    this.ctx.setHint(isKidsMode() ? L("🐴 Rid genom porten!", "🐴 Ride the gate!") : lapPrefix + stageMeta.introHint);
   }
 
   private attachSaddle(): void {
@@ -469,12 +472,14 @@ export class RuntHagenMode implements GameMode {
           this.pendingBanner = L("Guldäpple föll ner! Ponnyn springer dit och smaskar!", "A golden apple fell! The pony trots over to snack!");
         }
 
+        const kphBefore = this.waypointIndex;
         const lapFinished = this.advanceCheckpoints(
           this.shotStartPos.x,
           this.shotStartPos.z,
           this.ballPos.x,
           this.ballPos.z,
         );
+        kidsResult(this.waypointIndex > kphBefore || lapFinished ? "hit" : "miss", kidsScreenOf(this.horse ? this.horse.position : null, this.camera));
 
         const cp = this.activeCheckpoint();
         const stage = STAGES[cp.stage];
@@ -542,6 +547,7 @@ export class RuntHagenMode implements GameMode {
 
   render(renderer: THREE.WebGLRenderer): void {
     cosyRender(renderer, this.scene);
+    { const cp = this.activeCheckpoint(); kidsTarget(new THREE.Vector3(cp.x, groundHeightAt(cp.x, cp.z) + 1.4, cp.z), this.camera, undefined, renderer.domElement); }
     renderer.render(this.scene, this.camera);
   }
 

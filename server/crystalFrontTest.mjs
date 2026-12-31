@@ -17,6 +17,10 @@ const {
   LAKES,
 } = await import("../src/modes/scifi/crystalFront/mapLayout.ts");
 const { BUILD_COSTS } = await import("../src/modes/scifi/crystalFront/conquestSim.ts");
+const { setPlayerProfile } = await import("../src/core/playerProfile.ts");
+// Node starts in the kids profile, which deliberately spawns fewer crabs and keeps the aim on the crystal.
+// This suite checks the adult conquest map, so run it as adult.
+setPlayerProfile("adult");
 
 function makeStubAudio() {
   return new Proxy(

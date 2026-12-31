@@ -1,3 +1,4 @@
+import { isKidsMode } from "../../core/playerProfile";
 import { batch, Impacts, type Impact } from "./Impacts";
 import * as THREE from "three";
 import { BombBlast } from "../shared/bombBlast";
@@ -58,12 +59,14 @@ function robotGeometry() {
   return mergeGeometries(parts, false);
 }
 
+const KIDS_SCALE = 2.1;
+
 export class Swarm {
-  readonly bots = batch(
-    robotGeometry(),
-    new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.62, roughness: 0.34 }),
-    7600,
-  );
+  readonly bots = (() => {
+    const geometry = robotGeometry();
+    geometry.setAttribute("kidsSide", new THREE.InstancedBufferAttribute(new Float32Array(7600), 1));
+    return batch(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.62, roughness: 0.34 }), 7600);
+  })();
   readonly effects = new Impacts();
   readonly bomb = new BombBlast();
   private impact: Impact = "ice";
@@ -73,11 +76,80 @@ export class Swarm {
     life: 0,
     spin: 0,
     blown: false,
+    ks: 1,
+    shown: false,
   }));
   private size = 0;
   private readonly dummy = new THREE.Object3D();
   private readonly nearest = new THREE.Vector3();
   private readonly line = new THREE.Line3();
+
+  /** Robotfältet kids layout: a queue with one active robot in front and at most five visible. */
+  kidsLayout = false;
+  kidsSnap = true;
+  /** Kids: while the celebration plays, the queue holds still so the next robot does not step forward yet. */
+  kidsHold = false;
+  private kidsShotHit = false;
+  private kidsHeroInstance = -1;
+  private kidsFlyerInstance = -1;
+  private readonly kidsSlots = Array.from({ length: 5 }, () => ({ x: 0, z: 0, scale: 2 }));
+  private readonly kidsColor = new THREE.Color();
+
+  setKidsSlots(slots: readonly { x: number; z: number; scale: number }[]): void {
+    slots.forEach((s, i) => Object.assign(this.kidsSlots[i], s));
+  }
+
+  private kidsAlive() {
+    return this.actors.slice(0, this.size).filter((a) => a.life === 0);
+  }
+
+  private kidsVisible() {
+    return this.kidsAlive().filter((a) => a.shown);
+  }
+
+  kidsActive(): THREE.Vector3 | null {
+    return this.kidsLayout ? (this.kidsVisible()[0]?.pos ?? null) : null;
+  }
+  kidsActiveScale(): number {
+    return this.kidsLayout ? (this.kidsVisible()[0]?.ks ?? 1) : 1;
+  }
+  /** After a hit, the next robot only becomes the target once it has reached the middle. */
+  kidsShotPendingCentre(): boolean {
+    if (!this.kidsLayout || !this.kidsShotHit) return false;
+    const a = this.kidsVisible()[0];
+    const slot = this.kidsSlots[0];
+    if (!a) return true;
+    return Math.hypot(a.pos.x - slot.x, a.pos.z - slot.z) > 1.5;
+  }
+  /** Kids: the robot that was hit and is flying, if any. */
+  kidsFlyer(): { pos: THREE.Vector3; scale: number } | null {
+    if (!this.kidsLayout) return null;
+    for (let i = 0; i < this.size; i++) if (this.actors[i].life > 0) return { pos: this.actors[i].pos, scale: this.actors[i].ks };
+    return null;
+  }
+
+  /** Kids: replace the drawn instance by the separate rounded toy model; the logical robot stays where it is. */
+  hideKidsInstance(which: "hero" | "flyer", at?: THREE.Vector3): void {
+    if (!this.kidsLayout) return;
+    const n = which === "hero" ? this.kidsHeroInstance : this.kidsFlyerInstance;
+    if (n < 0 || n >= this.bots.count) return;
+    const m = new THREE.Matrix4();
+    if (which === "flyer" && at) {
+      // write the moved position to the drawn instance, then let the cheer model stand in for it
+      const f = this.kidsFlyer();
+      if (f) {
+        m.compose(at, new THREE.Quaternion(), new THREE.Vector3().setScalar(f.scale));
+        this.bots.setMatrixAt(n, m);
+      }
+    }
+    m.makeScale(0, 0, 0);
+    this.bots.setMatrixAt(n, m);
+    this.bots.instanceMatrix.needsUpdate = true;
+  }
+
+  kidsRobots(): { pos: THREE.Vector3; scale: number }[] {
+    return this.kidsVisible().map((a) => ({ pos: a.pos, scale: a.ks }));
+  }
 
   constructor() {
     // robots collide with the ball: they are game targets, not scenery without collision
@@ -86,9 +158,44 @@ export class Swarm {
 
   reset(z: number, impact: Impact) {
     this.size = 0;
+    if (!this.kidsLayout && this.bots.instanceColor) {
+      for (let i = 0; i < 32; i++) this.bots.setColorAt(i, this.kidsColor.setRGB(1, 1, 1));
+      this.bots.instanceColor.needsUpdate = true;
+    }
+    if (this.kidsLayout) {
+      this.kidsSnap = true;
+      this.kidsHold = false;
+      this.kidsShotHit = false;
+      for (let i = 0; i < 10; i++) {
+        const a = this.actors[this.size++];
+        const slot = this.kidsSlots[Math.min(i, 4)];
+        a.pos.set(slot.x, 0.86 * slot.scale, slot.z || z - 9);
+        a.ks = slot.scale;
+        a.shown = i < 5;
+        a.life = 0;
+        a.blown = false;
+        a.spin = 0;
+      }
+      this.update(0);
+      return;
+    }
     this.impact = impact;
     this.effects.reset(impact);
     this.bomb.clear();
+    // kids: 16 larger robots in four clear rows straight ahead, instead of thousands
+    if (isKidsMode()) {
+      for (let row = 0; row < 4; row++) {
+        for (let col = 0; col < 4; col++) {
+          const a = this.actors[this.size++];
+          a.pos.set((col - 1.5) * 3.4, 0.82 * KIDS_SCALE, z - 9 - row * 4.2);
+          a.life = 0;
+          a.blown = false;
+          a.spin = 0;
+        }
+      }
+      this.update(0);
+      return;
+    }
     // Arc-shaped ranks give straight and angled shots comparable density.
     for (let row = 0; row < 81; row++) {
       const depth = 4 + row * 1.2;
@@ -113,6 +220,20 @@ export class Swarm {
     const radius = 1.86;
     this.line.set(from, to);
     let hits = 0;
+    if (this.kidsLayout) {
+      // one shot takes one robot: once the active robot is struck, the rest of the shot hits nothing
+      if (this.kidsShotHit) return 0;
+      for (const a of this.kidsVisible()) {
+        const sx = to.x - from.x, sz = to.z - from.z;
+        const len = sx * sx + sz * sz;
+        const t = len > 0 ? THREE.MathUtils.clamp(((a.pos.x - from.x) * sx + (a.pos.z - from.z) * sz) / len, 0, 1) : 0;
+        if (Math.hypot(a.pos.x - (from.x + sx * t), a.pos.z - (from.z + sz * t)) > Math.max(1.2, a.ks * 0.72)) continue;
+        this.knockKids(a);
+        hits++;
+        break;
+      }
+      return hits;
+    }
     for (let i = 0; i < this.size; i++) {
       const a = this.actors[i];
       if (a.life !== 0) continue;
@@ -162,7 +283,28 @@ export class Swarm {
    * The ball blows up where it stopped: every robot near it is thrown outwards. Hands back how many.
    * `eye`: the camera, so that no robot is left standing or thrown right in front of it.
    */
+  private knockKids(a: (typeof this.actors)[number]): void {
+    a.blown = true;
+    a.life = 2.4;
+    // the struck robot is lifted straight up and held there, tilting about 18 degrees
+    a.spin = 0.35;
+    a.vel.set(0, 0, 0);
+    a.pos.y += 0.01;
+    this.kidsHold = true;
+    this.kidsShotHit = true;
+  }
+
   blast(at: THREE.Vector3, eye: THREE.Vector3, radius = 11) {
+    if (this.kidsLayout) {
+      // no ground shockwave rings and no fire in the kids field
+      // kids: a near landing only takes the closest robot, so the next one can step forward
+      const near = this.kidsVisible()
+        .filter((a) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z) < Math.max(1.8, a.ks * 0.9))
+        .sort((a, b) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z) - Math.hypot(b.pos.x - at.x, b.pos.z - at.z))[0];
+      if (this.kidsShotHit) return 0;
+      if (near) { this.knockKids(near); return 1; }
+      return 0;
+    }
     this.bomb.explode(new THREE.Vector3(at.x, Math.max(0.8, at.y), at.z), 1.15);
     this.effects.debris(at);
     let hits = 0;
@@ -188,11 +330,88 @@ export class Swarm {
     return hits;
   }
 
+  private updateKids(dt: number): void {
+    const d = this.dummy;
+    this.effects.shells.count = 0;
+    for (let i = 0; i < this.size; i++) {
+      const a = this.actors[i];
+      if (a.life > 0) {
+        a.pos.addScaledVector(a.vel, dt);
+        if (this.kidsLayout) {
+          // rise about 2.6 m over the first half second, then hover, tilted
+          const t = Math.min(1, (2.4 - a.life) / 0.45);
+          a.pos.y += (2 * 1.55 / 0.45) * (1 - t) * dt;
+        } else a.vel.y -= 24 * dt;
+        a.life -= dt;
+        if (a.life <= 0) a.life = -1;
+      }
+    }
+    const alive = this.kidsAlive();
+    let flying = 0;
+    for (let i = 0; i < this.size; i++) if (this.actors[i].life > 0) flying++;
+    let standing = alive.filter((a) => a.shown).length;
+    for (const a of alive) {
+      if (this.kidsHold) break;
+      if (standing + flying >= 5) break;
+      if (!a.shown) {
+        const slot = this.kidsSlots[Math.min(standing, 4)];
+        a.shown = true;
+        a.ks = slot.scale;
+        a.pos.set(slot.x, 0.86 * slot.scale, slot.z);
+        standing++;
+      }
+    }
+    const shown = alive.filter((a) => a.shown);
+    const ease = this.kidsHold ? 0 : this.kidsSnap ? 1 : dt > 0 ? 1 - Math.exp(-dt * 5.5) : 0;
+    this.kidsSnap = false;
+    let n = 0;
+    this.kidsHeroInstance = -1;
+    this.kidsFlyerInstance = -1;
+    const draw = (a: (typeof this.actors)[number], active: boolean) => {
+      if (a.life > 0) {
+        d.position.copy(a.pos);
+        d.rotation.set(0, 0, 0.31 * Math.min(1, (2.4 - a.life) * 3));
+      } else {
+        a.pos.y = 0.86 * a.ks;
+        d.position.copy(a.pos);
+        d.rotation.set(0, 0, 0);
+      }
+      d.scale.setScalar(a.ks);
+      d.updateMatrix();
+      this.bots.setMatrixAt(n, d.matrix);
+      if (a.life > 0) this.kidsColor.setRGB(1.25, 1.25, 1.25);
+      else if (active) this.kidsColor.setRGB(1.25, 1.25, 1.25);
+      else if (this.kidsHold) this.kidsColor.setRGB(0.55, 0.56, 0.53);
+      else this.kidsColor.setRGB(0.78, 0.8, 0.76);
+      this.bots.setColorAt(n, this.kidsColor);
+      const side = this.bots.geometry.getAttribute("kidsSide") as THREE.InstancedBufferAttribute;
+      side.setX(n, !active && a.life <= 0 ? 1 : 0);
+      if (active) this.kidsHeroInstance = n;
+      if (a.life > 0) this.kidsFlyerInstance = n;
+      n++;
+    };
+    shown.forEach((a, i) => {
+      const slot = this.kidsSlots[Math.min(i, 4)];
+      a.pos.x += (slot.x - a.pos.x) * ease;
+      a.pos.z += (slot.z - a.pos.z) * ease;
+      a.ks += (slot.scale - a.ks) * ease;
+      if (n < 5) draw(a, i === 0);
+    });
+    for (let i = 0; i < this.size && n < 5; i++) if (this.actors[i].life > 0) draw(this.actors[i], false);
+    this.bots.count = n;
+    this.bots.geometry.getAttribute("kidsSide").needsUpdate = true;
+    this.bots.instanceMatrix.needsUpdate = true;
+    if (this.bots.instanceColor) this.bots.instanceColor.needsUpdate = true;
+    this.effects.update(dt);
+    this.bomb.update(dt);
+  }
+
   update(dt: number) {
+    if (this.kidsLayout) { this.updateKids(dt); return; }
     const d = this.dummy;
     let n = 0;
     this.effects.shells.count = 0;
-    d.scale.setScalar(1);
+    d.scale.setScalar(isKidsMode() ? KIDS_SCALE : 1);
     for (let i = 0; i < this.size; i++) {
       const a = this.actors[i];
       if (a.life < 0) continue;

@@ -1,3 +1,4 @@
+import { isKidsMode } from "../../../core/playerProfile";
 import * as THREE from "three";
 import { clampToPlayableMap, CRYSTAL_FRONT_BASES, fromBase, getCrystalFrontMapHeight, RANGE_TEE_POS, type BaseId } from "./mapLayout";
 import { makeFigure, type EnemyStructureKind, type EnemyUnitKind, type FigureKind, type FriendlyUnitKind } from "./figures";
@@ -278,6 +279,8 @@ export class ConquestSim {
   }
 
   spawnPack(kind: EnemyUnitKind, cx: number, cz: number, count: number, spread: number): void {
+    // kids: few, big enemies instead of swarms
+    if (isKidsMode() && count > 1) count = Math.max(1, Math.round(count / 5));
     for (let i = 0; i < count; i++) {
       const a = (i / Math.max(1, count)) * Math.PI * 2 + (this.nextId % 7) * 0.3;
       const r = count === 1 ? 0 : (0.28 + ((i * 37) % 100) / 135) * spread;

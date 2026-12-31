@@ -136,6 +136,7 @@ function buildLandingSite(root: THREE.Group): { dish: THREE.Group; lamps: THREE.
   const k = new Kit();
   const g = new THREE.Group();
   const site = CRYSTAL_FRONT_BASES.south;
+  g.name = "cf-landing-site";
   g.position.set(site.x, BASE_ELEVATION, site.z);
   const white = k.mat(0xf4f6f8, 0.4);
   const orange = k.mat(0xff8a2a, 0.5);
@@ -185,6 +186,7 @@ function buildLandingSite(root: THREE.Group): { dish: THREE.Group; lamps: THREE.
 function buildGreatCrystal(root: THREE.Group): { crystal: THREE.Mesh; light: THREE.MeshStandardMaterial; ring: THREE.MeshBasicMaterial } {
   const k = new Kit();
   const g = new THREE.Group();
+  g.name = "cf-great-crystal";
   g.position.y = HEART_ELEVATION;
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2 + 0.2;

@@ -472,8 +472,16 @@ Left: roofs still render pink; the latest specular change needs `unreal/Scripts/
 Capture: `cd ~/swi166 && node capture_story17e_light.mjs` (takes the lock itself, so do not wrap it).
 
 ### swi-167-kids-layouts, ea3e425, `~/swi167/wt`
-Garden 8.1-8.6, Train 8.8, Boss Battle 8.3, Bullseye 7.8 before its new stage. Robot 7.3/7.1/7.9 and Crystal 7.4/7.0/8.0 (start/aim/hit). The latest round (r19) is unscored.
-Left: stronger yellow aim arrows, calmer reward rays, star placement, then review again. Garden background made in Blender: see `~/swingworld-handover/kids_plate/README.md`; its scene script has a hard-coded layout path that must point to the copy in that folder.
+Garden 8.1-8.6, Train 8.8, Boss Battle 8.3, Bullseye 7.8 before its new stage. Robot 7.3/7.1/7.9 and Crystal 7.4/7.0/8.0 (start/aim/hit). R19 integrated with 54164e8 in 933365c on codex/integrate-kids. Build, gardenAdventure, crystalFront, allGamesClick (one run) and kidsPlayable passed, including profile restoration. Independent start/aim/hit scores: Robot 7.5/7.7/8.1, Crystal 7.3/7.5/8.0, Garden 7.7/7.6/8.3. Merge blocked by weaker lighting and materials, plus terrain and vegetation in Garden and Crystal. Evidence: handover reviews/kids/933365c.
+B-01 blocked after six attempts. Best mean over nine frames was R3 (a1b865c).
+Robot 7.8/7.9/8.4, Crystal 7.5/7.6/8.2, Garden 7.8/7.5/8.3.
+After a separate Astra gap review and Claude diagnosis, R4–R6 switched to rendered
+backdrops. R6 (4842158) Robot 7.6/7.9/8.1, Crystal 7.2/7.5/7.8,
+Garden 7.2/7.5/8.0. Crystal lost foreground consistency and Garden lost lighting,
+surface and foliage quality. Build and kidsPlayable passed, including hits, misses,
+saved Garden round and profile restoration (zero static matrix differences).
+Evidence in the local handover attempts/kids.md and reviews/kids/ by commit.
+Do not merge. No visual acceptance.
 Capture, from `~/swi167/look` with that worktree's Vite on 5267: `MODE=robotfaltet PREFIX=name node r17cap.mjs`
 
 All branches are 51-104 commits behind `main`. Two git stashes exist: `cf-backdrop-wip` and `forceMap capture helper`. Keep them until someone has looked at them.

@@ -22,6 +22,7 @@ import {
 } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
 import { HorseActor } from "./HorseActor";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 type Phase = "ready" | "flight" | "pamper" | "milestone";
 
@@ -549,7 +550,7 @@ export class PonySpaMode implements GameMode {
     this.spawnHorse();
     this.setupReady();
     this.phase = "ready";
-    this.ctx.setHint(L("Ponnyspa! Sikta på Borsta, Bubbelbad, Fläta & Rosett eller Sockerbit & Gos!", "Pony Spa! Aim for Brush, Bubble Bath, Braid & Bow, or Sugar Cube & Cuddles!"));
+    this.ctx.setHint(L("💖 Pyssla om ponnyn!", "💖 Pamper the pony!"));
   }
 
   gates(): { ready: boolean; shot: boolean } {
@@ -600,6 +601,7 @@ export class PonySpaMode implements GameMode {
   }
 
   private activateStation(station: SpaStation): void {
+    kidsResult("hit", kidsScreenOf(station.pos ?? this.ball.position, this.camera));
     this.activeStation = station;
     this.lastStation = station.id;
     this.happiness += 1;

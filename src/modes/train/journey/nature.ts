@@ -106,6 +106,9 @@ export function buildGround(): THREE.Mesh {
   return mesh;
 }
 
+/** Kids mode in Garden Adventure: 1 turns the ground into sunny grass and a bright lane (set per frame). */
+export const kidsGardenUniform = { value: 0 };
+
 const LAYER = (name: TerrainLayerName) => TERRAIN_LAYERS.indexOf(name).toFixed(1);
 const MEAN = (name: TerrainLayerName) => `vec3(${TERRAIN_LAYER_MEAN[name].map((v) => v.toFixed(4)).join(", ")})`;
 
@@ -122,13 +125,14 @@ function dressGround(mat: THREE.MeshStandardMaterial): void {
   const tex = getTerrainLayerTextures();
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { tAlb: { value: tex.albedo }, tNr: { value: tex.nr }, tAoh: { value: tex.aoh } });
+    shader.uniforms.uKidsGarden = kidsGardenUniform;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec3 aTone; attribute vec3 aRoad; attribute vec4 aMix; attribute float aOff;\nvarying vec3 vTone; varying vec3 vRoad; varying vec4 vMix; varying float vOff; varying vec3 vAt;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTone = aTone; vRoad = aRoad; vMix = aMix; vOff = aOff; vAt = position;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
         precision highp sampler2DArray;
-        uniform sampler2DArray tAlb; uniform sampler2DArray tNr; uniform sampler2DArray tAoh;
+        uniform float uKidsGarden; uniform sampler2DArray tAlb; uniform sampler2DArray tNr; uniform sampler2DArray tAoh;
         varying vec3 vTone; varying vec3 vRoad; varying vec4 vMix; varying float vOff; varying vec3 vAt;
         ${NOISE_GLSL}
         vec4 gNr = vec4(0.5, 0.5, 0.9, 1.0);
@@ -170,6 +174,16 @@ function dressGround(mat: THREE.MeshStandardMaterial): void {
           vec3 tone = mix(vTone, vRoad, path);
           tone *= 0.82 + 0.36 * jFbm(vAt.xz * 0.045 + 3.0);
           diffuseColor.rgb = tone * alb * mix(0.45, 1.0, ao);
+          if (uKidsGarden > 0.5) {
+            // kids: sunny green grass and a bright lane, whatever the land or the hour
+            float lum = dot(alb, vec3(0.3, 0.59, 0.11));
+            vec3 grass = vec3(0.078, 0.342, 0.018) * (0.8 + 0.25 * clamp(lum, 0.0, 1.0));
+            vec3 lane = vec3(0.156, 0.479, 0.042) * (0.8 + 0.25 * clamp(lum, 0.0, 1.0));
+            // R15: two calm wide mowing bands across the lawn, #79BE48 and #94D458
+            float band = smoothstep(-0.06, 0.06, sin(vAt.z * 0.30 + 1.2));
+            vec3 calm = mix(vec3(0.1912, 0.5149, 0.0648), vec3(0.2961, 0.6584, 0.0976), band);
+            diffuseColor.rgb = calm;
+          }
           gNr = nr; gAo = ao;
         }`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(0.45 + gNr.z * 0.55, 0.55, 1.0);")
@@ -178,9 +192,10 @@ function dressGround(mat: THREE.MeshStandardMaterial): void {
           vec2 nb = (gNr.xy * 2.0 - 1.0) * 1.15 * (1.0 - 0.6 * smoothstep(20.0, 90.0, length(vViewPosition)));
           normal = normalize(normal + (viewMatrix * vec4(nb.x, 0.0, -nb.y, 0.0)).xyz);
         }`)
+      .replace("#include <opaque_fragment>", "if (uKidsGarden > 0.5) {\n  float kBand = smoothstep(-0.10, 0.10, sin((vAt.z + 0.045 * vAt.x * vAt.x + 0.10 * vAt.x) * 0.30 + 2.4));\n  outgoingLight = mix(vec3(0.1050, 0.4300, 0.0350), vec3(0.4700, 0.8200, 0.1200), kBand) * vec3(1.0, 0.99, 0.91);\n  outgoingLight *= 0.94 + 0.06 * clamp((vAt.y + 2.0) / 6.0, 0.0, 1.0);\n}\n#include <opaque_fragment>")
       .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(0.55, 1.0, gAo);\nreflectedLight.directSpecular *= 0.5;");
   };
-  mat.customProgramCacheKey = () => "journey-ground-1";
+  mat.customProgramCacheKey = () => "journey-ground-r15";
 }
 
 /**
@@ -445,6 +460,7 @@ const breeze = { value: 0 };
 function sway(mat: THREE.MeshStandardMaterial, much: number, key: string, glow = 0): THREE.MeshStandardMaterial {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uBreeze = breeze;
+    if (key === "grass") shader.uniforms.uKidsGarden = kidsGardenUniform;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nuniform float uBreeze; varying float vHigh;")
       .replace("#include <begin_vertex>", `#include <begin_vertex>
@@ -458,8 +474,9 @@ function sway(mat: THREE.MeshStandardMaterial, much: number, key: string, glow =
         }
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vHigh;")
+      .replace("#include <common>", "#include <common>\nvarying float vHigh;" + (key === "grass" ? "\nuniform float uKidsGarden;" : ""))
       .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.65));")
+      .replace("#include <color_fragment>", "#include <color_fragment>" + (key === "grass" ? "\n        if (uKidsGarden > 0.5) { float kl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = vec3(0.078, 0.342, 0.018) * (0.7 + 0.7 * clamp(kl, 0.0, 1.0)); }" : ""))
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0
           reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * (0.05 + 0.2 * pow(saturate(dot(-normalize(vViewPosition), directionalLights[0].direction)), 3.0)) * vHigh;

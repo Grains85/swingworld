@@ -22,6 +22,8 @@ import {
 } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
 import { HorseActor } from "./HorseActor";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsTarget } from "../../ui/kidsResult";
 
 type Phase = "ready" | "jump" | "land" | "milestone";
 
@@ -540,7 +542,7 @@ export class ShowJumpingMode implements GameMode {
     this.spawnHorse();
     this.positionForObstacle(0);
     this.phase = "ready";
-    this.ctx.setHint(L("Hopptävling! Hinder 1: Blomster-oxer · Slå bollen!", "Show Jumping! Fence 1: Flower Oxer · Hit the ball!"));
+    this.ctx.setHint(L("🐴 Hoppa över!", "🐴 Jump over!"));
   }
 
   gates(): { ready: boolean; shot: boolean } {
@@ -690,6 +692,7 @@ export class ShowJumpingMode implements GameMode {
       if (obs && !obs.cleared && t >= 0.52) {
         obs.cleared = true;
         obs.rosette.visible = false;
+        kidsResult("hit", kidsScreenOf(this.horse ? this.horse.position : null, this.camera));
         this.spawnSparkles(new THREE.Vector3(obs.x, obs.height + 1.1, obs.z), 28);
         this.horse?.celebrate(1.05);
         this.audio.cheer();
@@ -760,6 +763,7 @@ export class ShowJumpingMode implements GameMode {
 
   render(renderer: THREE.WebGLRenderer): void {
     cosyRender(renderer, this.scene);
+    { const o = this.obstacles[this.currentIndex % Math.max(1, this.obstacles.length)]; if (o) kidsTarget(o.group.position.clone().setY(o.group.position.y + 1.2), this.camera, undefined, renderer.domElement); }
     renderer.render(this.scene, this.camera);
   }
 

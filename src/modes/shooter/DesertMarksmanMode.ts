@@ -11,6 +11,7 @@ import { SpyglassRig } from "./spyglassRig";
 import { createHorizonCylinder } from "../arena/proArenaAssets";
 import { buildDesertMap, type DesertMap, type DesertPlace } from "./desertMap";
 import { TinFox } from "./tinFox";
+import { kidsResult } from "../../ui/kidsResult";
 
 export type DesertPhase = "aiming" | "place-clear" | "rail-moving";
 
@@ -286,7 +287,7 @@ export class DesertMarksmanMode implements GameMode {
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.ctx.setHint(L("Slå bollen mot rävarna. Klicka för att flytta siktet.", "Hit the ball at the foxes. Click to move the sight."));
+    this.ctx.setHint(L("🦊 Hitta räven!", "🦊 Hit the foxes!"));
   }
 
   /** Immediately snap camera & active targets to a sector (used on start, restart, and tests). */
@@ -510,6 +511,10 @@ export class DesertMarksmanMode implements GameMode {
     this.shake.kick(0.58);
     this.ctx.audio.explode();
     this.showMark(ndcX, ndcY, Boolean(hitFox));
+    {
+      const cv = this.ctx.renderer.domElement.getBoundingClientRect();
+      kidsResult(hitFox ? "hit" : "miss", { x: cv.left + (ndcX * 0.5 + 0.5) * cv.width, y: cv.top + (-ndcY * 0.5 + 0.5) * cv.height });
+    }
 
     let points = 0;
     let victimName: string | null = null;

@@ -14,6 +14,8 @@ export type AaaPostConfig = {
   saturation: number;
   warmHighlights: number;
   coolShadows: number;
+  kidsGardenColors?: boolean;
+  kidsToyColors?: boolean;
 };
 
 export const DEFAULT_POST_CONFIG: AaaPostConfig = {
@@ -36,6 +38,7 @@ const CinematicGradeShader = {
     uVignette: { value: DEFAULT_POST_CONFIG.vignetteStrength },
     uWarmHighlights: { value: DEFAULT_POST_CONFIG.warmHighlights },
     uCoolShadows: { value: DEFAULT_POST_CONFIG.coolShadows },
+    uMaxWhite: { value: 1 },
   },
   vertexShader: [
     "varying vec2 vUv;",
@@ -51,6 +54,7 @@ const CinematicGradeShader = {
     "uniform float uVignette;",
     "uniform float uWarmHighlights;",
     "uniform float uCoolShadows;",
+    "uniform float uMaxWhite;",
     "varying vec2 vUv;",
     "void main() {",
     "  vec4 texel = texture2D(tDiffuse, vUv);",
@@ -65,7 +69,7 @@ const CinematicGradeShader = {
     "  vec2 dist = (vUv - 0.5) * vec2(1.18, 1.0);",
     "  float vig = 1.0 - uVignette * smoothstep(0.36, 0.94, length(dist) * 1.25);",
     "  c *= vig;",
-    "  gl_FragColor = vec4(clamp(c, 0.0, 1.0), texel.a);",
+    "  gl_FragColor = vec4(clamp(c, 0.0, uMaxWhite), texel.a);",
     "}",
   ].join("\n"),
 };
@@ -139,7 +143,15 @@ export function createPostPipeline(renderer: THREE.WebGLRenderer): PostPipeline 
           lastConfig = cfg;
         }
 
-        composer.render();
+        gradePass.uniforms.uMaxWhite.value = cfg.kidsToyColors ? 240 / 255 : 1;
+        if (cfg.kidsGardenColors) {
+          const mapping = renderer.toneMapping;
+          renderer.toneMapping = THREE.NoToneMapping;
+          try { composer.render(); }
+          finally { renderer.toneMapping = mapping; }
+        } else {
+          composer.render();
+        }
       },
       resize(w: number, h: number) {
         const rw = Math.max(1, Math.floor(w));

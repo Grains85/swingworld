@@ -55,7 +55,7 @@ const windmill: Hole = {
   ...plain,
   id: "windmill",
   name: ["Väderkvarnen", "The Windmill"],
-  tip: ["Rulla genom porten när vingarna är ur vägen", "Roll through the arch while the sails are clear"],
+  tip: ["⛳ Rulla i hålet!", "⛳ Roll it in!"],
   par: 2,
   cup: [0, -12.4],
   outlines: [[[-1.35, 1.2], [1.35, 1.2], [1.35, -9.6], [2.2, -10.8], [2.2, -13.4], [1.4, -14.4], [-1.4, -14.4], [-2.2, -13.4], [-2.2, -10.8], [-1.35, -9.6]]],

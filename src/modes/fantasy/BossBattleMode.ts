@@ -42,6 +42,8 @@ import {
   type BossAiSnapshot,
   type BossAttackDef,
 } from "./bossAi";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsTarget } from "../../ui/kidsResult";
 
 export type BossId = "bell-titan" | "scrap-robot" | "mega-robot" | "fire-dragon" | "kraken-ship";
 
@@ -726,7 +728,8 @@ export class BossBattleMode implements GameMode, HqSource {
       "fire-dragon": "boss-dragon",
       "kraken-ship": "boss-kraken",
     };
-    this.atmosphere = createAtmosphere(this.scene, bossAtmoMap[def.id] ?? "boss-cathedral", {
+    // kids: bright midday blue sky instead of the dusk/storm boss skies
+    this.atmosphere = createAtmosphere(this.scene, isKidsMode() ? "sunny-countryside" : bossAtmoMap[def.id] ?? "boss-cathedral", {
       radius: 430,
       centerZ: -45,
     });
@@ -1081,6 +1084,7 @@ export class BossBattleMode implements GameMode, HqSource {
       '</div>',
 
       '<div class="bb-callout" data-bb-callout></div>',
+      '<button class="kids-balldata-toggle" data-bb-kids-bd type="button">↗ ' + L("Slagdata", "Ball Data") + ' ⌃</button>',
       '<div class="bb-telemetry" data-bb-telemetry></div>',
 
       '<div class="bb-victory" data-bb-victory>',
@@ -1130,6 +1134,11 @@ export class BossBattleMode implements GameMode, HqSource {
       root.querySelector(sel)?.addEventListener("pointerdown", (e) => e.stopPropagation());
     }
     bindClick("[data-bb-menu]", () => this.returnToMenu());
+    bindClick("[data-bb-kids-bd]", () => {
+      const open = this.telemetryEl?.classList.toggle("kids-open") ?? false;
+      const btn = root.querySelector("[data-bb-kids-bd]");
+      if (btn) btn.textContent = "↗ " + L("Slagdata", "Ball Data") + (open ? " ⌄" : " ⌃");
+    });
     bindClick("[data-bb-restart]", () => this.loadBoss(this.activeBossIdx));
     bindClick("[data-bb-vnext]", () => this.loadBoss(this.activeBossIdx + 1));
     bindClick("[data-bb-vreplay]", () => this.loadBoss(this.activeBossIdx));
@@ -1594,6 +1603,7 @@ export class BossBattleMode implements GameMode, HqSource {
   }
 
   private resolveImpact(hitType: "crit" | "zone" | "body" | "miss", impactPos: THREE.Vector3, zone?: ZoneRuntime): void {
+    kidsResult(hitType === "miss" ? "miss" : hitType === "crit" ? "super" : "hit", kidsScreenOf(impactPos, this.camera), hitType === "crit" ? "SUPERTRÄFF!" : undefined);
     const kids = isKidsMode();
     const en = getLocale() === "en";
     const def = this.bossDef;
@@ -1682,7 +1692,7 @@ export class BossBattleMode implements GameMode, HqSource {
       } else if (hitType === "crit") {
         this.ctx.audio.cheer();
         this.ctx.audio.sparkle();
-        this.showCallout(L(`💥 KRITISK TRÄFF! -${damage} HP`, `💥 CRITICAL HIT! -${damage} HP`), "crit", 2.8);
+        this.showCallout(L(`💥 ⭐ SUPERTRÄFF! -${damage} HP`, `💥 CRITICAL HIT! -${damage} HP`), "crit", 2.8);
       } else if (hitType === "zone") {
         this.ctx.audio.sparkle();
         this.showCallout(L(`🎯 ZONTRÄFF! -${damage} HP`, `🎯 ZONE HIT! -${damage} HP`), "normal", 2.3);
@@ -2356,6 +2366,19 @@ export class BossBattleMode implements GameMode, HqSource {
 
   render(renderer: THREE.WebGLRenderer): void {
     this.aaa.ensure(renderer);
+    if (isKidsMode()) {
+      // kids: no body-part labels, only the active weak point is shown, ring on the boss's chest (core)
+      for (const z of this.zones) {
+        z.badgeSprite.visible = false;
+        if (!z.isActiveWeakness) z.group.visible = false;
+      }
+      if (this.arenaFog) this.arenaFog.density = Math.min(this.arenaFog.density, 0.0006);
+      const core = this.zones.find((z) => z.def.key === "core") ?? this.zones[0];
+      if (core) kidsTarget(core.group.getWorldPosition(new THREE.Vector3()), this.camera, undefined, renderer.domElement);
+      else kidsTarget(this.bossRoot.position.clone().setY(this.bossRoot.position.y + 19), this.camera, undefined, renderer.domElement);
+    } else {
+      kidsTarget(this.bossRoot.position.clone().setY(this.bossRoot.position.y + 6.5), this.camera, undefined, renderer.domElement);
+    }
     renderer.render(this.scene, this.camera);
   }
 

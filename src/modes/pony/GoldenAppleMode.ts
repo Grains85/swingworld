@@ -22,6 +22,7 @@ import {
 } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
 import { HorseActor } from "./HorseActor";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 type Phase = "ready" | "flight" | "trotting" | "munch" | "return" | "milestone";
 
@@ -496,7 +497,7 @@ export class GoldenAppleMode implements GameMode {
     this.spawnHorses();
     this.setupReady();
     this.phase = "ready";
-    this.ctx.setHint(L("Guldäpplejakt! Sikta på äppelträd, höbalar eller guldringar!", "Golden Apple Hunt! Aim for apple trees, hay bales, or golden rings!"));
+    this.ctx.setHint(L("🍎 Samla äpplen!", "🍎 Collect apples!"));
   }
 
   gates(): { ready: boolean; shot: boolean } {
@@ -559,6 +560,7 @@ export class GoldenAppleMode implements GameMode {
   }
 
   private triggerTarget(target: OrchardTarget): void {
+    kidsResult("hit", kidsScreenOf(target.pos, this.camera), "ÄPPLE!");
     this.lastTarget = target.kind;
     target.shakeTimer = 0.75;
     this.horse?.celebrate(0.95);

@@ -14,6 +14,8 @@ import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import { BallTrail, createGolfBall, createGolfTee, createReadyRing, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
 import { HorseActor } from "./HorseActor";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsTarget } from "../../ui/kidsResult";
 
 type Phase = "ready" | "jump" | "land" | "victory";
 
@@ -335,7 +337,7 @@ export class KnattecupenMode implements GameMode {
   private fenceHint(): string {
     return (
       (this.round > 1 ? L("Runda ", "Round ") + this.round + " · " : "") +
-      L("Hinder ", "Fence ") + (this.currentIndex + 1) + " / " + this.totalObstacles + L(" · Slå bollen!", " · Hit the ball!")
+      L("🐴 Hoppa över!", "🐴 Jump over!")
     );
   }
 
@@ -479,6 +481,7 @@ export class KnattecupenMode implements GameMode {
         obs.cleared = true;
         obs.flagMat.color.setHex(0xffd23f);
         this.clearedCount += 1;
+        kidsResult("hit", kidsScreenOf(this.horse ? this.horse.position : null, this.camera));
         this.audio.cheer();
       }
 
@@ -554,6 +557,7 @@ export class KnattecupenMode implements GameMode {
 
   render(renderer: THREE.WebGLRenderer): void {
     cosyRender(renderer, this.scene);
+    { const o = this.obstacles[this.currentIndex % Math.max(1, this.obstacles.length)]; if (o) kidsTarget(new THREE.Vector3(o.x, o.height + 0.4, o.z), this.camera, undefined, renderer.domElement); }
     renderer.render(this.scene, this.camera);
   }
 

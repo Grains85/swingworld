@@ -64,7 +64,7 @@ const BASE_SHORT: Record<BaseId, [string, string]> = {
 };
 
 function el(css: string, parent?: HTMLElement): HTMLDivElement {
-  const d = document.createElement("div");
+  const d = document.createElement("div"); d.className = "cf-root";
   d.style.cssText = css;
   parent?.appendChild(d);
   return d;

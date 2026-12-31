@@ -211,6 +211,9 @@ export function resolveBackdropCategory(id: string): BackdropCategoryId {
 }
 
 export function getBackdropUrl(id: string, profile?: PlayerProfile): string {
+  if (id === "blocks" || id === "blockkaos-story" || id === "blockkaos-bomb" || id === "blockkaos-range") {
+    return getCardArtUrl("blocks", profile);
+  }
   return `${BACKDROP_BASE}/${resolveProfile(profile)}/${resolveBackdropCategory(id)}.webp`;
 }
 

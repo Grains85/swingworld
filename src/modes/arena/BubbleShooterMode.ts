@@ -48,6 +48,7 @@ import {
 } from "./bubbleBoard";
 import { GlassPanel, Shards } from "./bubbleFx";
 import { BUBBLE_Z, DECK_Y, LAKE_Y, TOP_Y, buildBubbleStage, type BubbleStage } from "./bubbleStage";
+import { kidsResult } from "../../ui/kidsResult";
 
 const FOV = 45;
 /** Shot direction (radians) that reaches the board's side wall. */
@@ -964,7 +965,7 @@ export class BubbleShooterMode implements GameMode {
     }
     this.ctx.setHint(
       this.kids()
-        ? L("Slå bollen mot bubblor i samma färg!", "Hit the ball at bubbles of the same colour!")
+        ? L("🫧 Matcha färger!", "🫧 Match colours!")
         : L("Sikta på bubblor i bollens färg · tre eller fler spricker", "Aim at bubbles of the ball's colour · three or more pop"),
     );
   }
@@ -1277,6 +1278,7 @@ export class BubbleShooterMode implements GameMode {
         o.vy += ((dy / (dist || 1)) * 0.55 + (dirY / dl) * 0.45) * k;
       }
       this.shake = Math.min(1, this.shake + 0.22);
+      kidsResult(landing.popped.length > 0 ? "hit" : "miss", this.project(ex, ey, BUBBLE_Z));
       if (landing.popped.length > 0) {
         this.streak++;
         const mult = Math.max(1, Math.min(5, this.streak));

@@ -56,7 +56,7 @@ export class TrainWorld {
   private readonly scenery: TrainSceneryHandle;
   private readonly fx = new AaaFxSystem(90);
   /** The robots the players have rescued, riding on the roof. */
-  private readonly crew = new RescuedCrew();
+  readonly crew = new RescuedCrew();
   private steamClock = 0;
   private readonly core = new THREE.Mesh(
     golfGeometry(),
@@ -154,6 +154,7 @@ export class TrainWorld {
         new THREE.MeshBasicMaterial({ color: 0x8befff }),
       );
       ripple.rotation.set(1.3, angle, 0);
+      ripple.name = "train-water-reticle";
       water.add(ripple);
     }
     // Reserve the near half of the depth buffer for the ball so debris
@@ -179,9 +180,10 @@ export class TrainWorld {
     this.steamClock += dt;
     if (this.steamClock >= 0.14) {
       this.steamClock = 0;
+      // kids Robotfältet: no steam clouds in front of the celebrating robot
       for (const sx of [-0.98, 0.98]) {
         const exhaustWorld = new THREE.Vector3(sx, 2.48, 0.9).applyMatrix4(this.train.matrixWorld);
-        this.fx.emitSteam(exhaustWorld, 0xdff0ff, 1);
+        if (!this.swarm.kidsLayout) this.fx.emitSteam(exhaustWorld, 0xdff0ff, 1);
       }
     }
     for (const form of this.forms)
@@ -357,6 +359,7 @@ export class TrainWorld {
       const beam = new THREE.Mesh(new THREE.ConeGeometry(1.4, 10.5, 16, 1, true), beamMat);
       beam.rotation.x = Math.PI / 2;
       beam.position.set(s * 0.68, 0.8, -8.5);
+      beam.name = "train-headlight-beam";
       this.train.add(housing, hl, beam);
       if (glowTex) {
         const halo = new THREE.Sprite(

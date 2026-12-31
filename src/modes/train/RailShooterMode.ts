@@ -21,6 +21,8 @@ import { BombBlast } from "../shared/bombBlast";
 import { AaaFxSystem, CameraShake } from "../shared/aaaVisuals";
 import { createGolfBall, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsTarget } from "../../ui/kidsResult";
 
 export type RailPhase = "rush" | "aim" | "shot" | "impact" | "kill" | "escape" | "tunnel" | "results";
 export type RailHit = "bullseye" | "inner" | "outer" | "armour" | "miss";
@@ -736,7 +738,7 @@ export class RailShooterMode implements GameMode {
     this.rushSpan = span;
     this.ball.visible = false;
     this.ballShadow.visible = false;
-    this.ctx.setHint(L("Full fart mot nästa station …", "Full speed to the next station …"));
+    this.ctx.setHint(L("🤖 Träffa roboten!", "🤖 Hit the robot!"));
   }
 
   private beginAim(): void {
@@ -747,10 +749,7 @@ export class RailShooterMode implements GameMode {
     this.ball.position.copy(BALL_HOME);
     this.ball.scale.setScalar(1);
     const n = this.boss.targets.length;
-    this.ctx.setHint(
-      L("SLOW MOTION — slå nu! ", "SLOW MOTION — swing now! ") +
-        (n === 1 ? L("Sikta mitt i tavlan", "Aim for the middle of the target") : n === 2 ? L("Sikta vänster eller höger", "Aim left or right") : L("Vänster, höger eller rakt fram", "Left, right or straight ahead")),
-    );
+    this.ctx.setHint(this.kids ? L("🤖 Slå nu!", "🤖 Swing now!") : L("SLOW MOTION — slå nu! ", "SLOW MOTION — swing now! ") + (n === 1 ? L("Sikta mitt i tavlan", "Aim for the middle of the target") : n === 2 ? L("Sikta vänster eller höger", "Aim left or right") : L("Vänster, höger eller rakt fram", "Left, right or straight ahead")));
     this.syncHud();
   }
 
@@ -850,6 +849,7 @@ export class RailShooterMode implements GameMode {
     this.phaseT = 0;
     this.ball.visible = false;
     // the ball is a bomb: wherever it ends up, it goes off
+    kidsResult(hit === "miss" ? "miss" : hit === "bullseye" ? "super" : "hit", kidsScreenOf(hit === "miss" ? this.ball.position : this.shotTo, this.camera));
     if (hit === "miss") {
       this.bomb(this.ball.position.clone(), 0.75);
       this.callOut(L("MISS", "MISS"), "dim");
@@ -1175,6 +1175,7 @@ export class RailShooterMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    kidsTarget(this.plate.position, this.camera, undefined, renderer.domElement);
     renderer.render(this.scene, this.camera);
   }
 

@@ -1,0 +1,1740 @@
+/* ==========================================================================
+   SWINGWORLD SUNSHINE — Unified Kids Layout System ("Barn", ages 4–9)
+   4 m projector-first: huge 44–56px Sunshine pills, 100% uncropped menus,
+   zero adult/dev/observer noise, 3x2 paginated Golf Selector, iconic progress.
+   ========================================================================== */
+
+:root {
+  --kids-font: "Fredoka", "Nunito", "Quicksand", "Avenir Next Rounded", "SF Pro Rounded", system-ui, sans-serif;
+  --kids-ink: #10213d;
+  --kids-blue: #0865ce;
+  --kids-blue-hi: #2185f5;
+  --kids-blue-deep: #064a99;
+  --kids-sun: #ffd83d;
+  --kids-sun-hi: #ffe675;
+  --kids-sun-deep: #d49600;
+  --kids-green: #22c55e;
+  --kids-green-deep: #15803d;
+  --kids-pink: #ff5ca8;
+  --kids-pink-deep: #c0266e;
+  --kids-shadow: 0 10px 26px rgba(10, 26, 56, 0.42);
+}
+
+/* ---------- 0. NEVER show technical/observer/adult noise in Kids mode ---------- */
+body[data-profile="kids"] .hw-ready-pill,
+body[data-profile="kids"] .ready-pill,
+body[data-profile="kids"] .hw-badge,
+body[data-profile="kids"] .hw-popover,
+body[data-profile="kids"] .gs-footer-hint,
+body[data-profile="kids"] .gs-top-tag,
+body[data-profile="kids"] .gs-hero-kicker,
+body[data-profile="kids"] .gs-hero-sub,
+body[data-profile="kids"] .gs-section-head,
+body[data-profile="kids"] .controls,
+body[data-profile="kids"] [data-swing-hint],
+body[data-profile="kids"] .hud-bottom-bar,
+body[data-profile="kids"] .bw-strike-btn,
+body[data-profile="kids"] .gs-goal-switcher,
+body[data-profile="kids"] .dt-top-left,
+body[data-profile="kids"] .dt-footer-hint,
+body[data-profile="kids"] .dt-stats,
+body[data-profile="kids"] .dt-checkout,
+body[data-profile="kids"] .dm-hud .dm-panel,
+body[data-profile="kids"] .bb-weak-row,
+body[data-profile="kids"] .bb-ai-banner,
+body[data-profile="kids"] .ja-talk,
+body[data-profile="kids"] .ja-milestones,
+body[data-profile="kids"] .rail2-stage {
+  display: none !important;
+}
+
+/* ---------- 1. MENUS (Root, Häst, Sport, Blockkaos, Robotar & Zombies) ---------- */
+body[data-profile="kids"] .world-menu,
+body[data-profile="kids"] .world-menu * {
+  font-family: var(--kids-font) !important;
+}
+
+body[data-profile="kids"] .gs-scene {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  overflow: hidden !important;
+  padding: 20px 44px 28px !important;
+  box-sizing: border-box !important;
+}
+
+body[data-profile="kids"] .gs-scrim {
+  background: radial-gradient(ellipse at 50% 30%, rgba(10, 26, 60, 0.28) 0%, rgba(10, 26, 60, 0.72) 100%) !important;
+}
+
+body[data-profile="kids"] .gs-topbar {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 0 !important;
+  margin-bottom: 6px !important;
+  flex: 0 0 auto !important;
+  min-height: 78px !important;
+  z-index: 20 !important;
+}
+
+body[data-profile="kids"] .gs-top-btn[data-back-sign] {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  height: 76px !important;
+  padding: 0 30px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--kids-blue-hi) 0%, var(--kids-blue) 100%) !important;
+  color: #fff !important;
+  border: 5px solid #fff !important;
+  box-shadow: 0 6px 0 var(--kids-blue-deep), var(--kids-shadow) !important;
+  font-size: 30px !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.02em !important;
+}
+body[data-profile="kids"] .gs-top-btn[data-back-sign].hidden { display: none !important; }
+
+body[data-profile="kids"] .gs-brand {
+  position: absolute !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 34px !important;
+  font-weight: 900 !important;
+  text-shadow: 0 4px 12px rgba(10, 26, 56, 0.55) !important;
+}
+body[data-profile="kids"] .gs-brand-pill {
+  background: linear-gradient(180deg, var(--kids-sun-hi) 0%, var(--kids-sun) 100%) !important;
+  color: var(--kids-ink) !important;
+  border: 3px solid #fff !important;
+  border-radius: 14px !important;
+  padding: 2px 12px !important;
+}
+
+body[data-profile="kids"] .gs-top-right {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+}
+body[data-profile="kids"] .gs-lang-switch {
+  background: rgba(16, 33, 61, 0.72) !important;
+  border: 3px solid rgba(255, 255, 255, 0.65) !important;
+  border-radius: 999px !important;
+  padding: 4px !important;
+}
+body[data-profile="kids"] .gs-lang-btn {
+  font-size: 18px !important;
+  font-weight: 900 !important;
+  padding: 8px 16px !important;
+  border-radius: 999px !important;
+  color: #fff !important;
+}
+body[data-profile="kids"] .gs-lang-btn.active {
+  background: var(--kids-sun) !important;
+  color: var(--kids-ink) !important;
+}
+body[data-profile="kids"] [data-menu-full] { display: none !important; }
+
+body[data-profile="kids"] .gs-hero {
+  flex: 0 0 auto !important;
+  text-align: center !important;
+  margin: 0 0 14px !important;
+  padding: 0 !important;
+}
+body[data-profile="kids"] .gs-hero-title {
+  margin: 0 !important;
+  font-size: clamp(44px, 4.2vw, 64px) !important;
+  font-weight: 900 !important;
+  color: #fff !important;
+  letter-spacing: 0.03em !important;
+  text-shadow: 0 5px 0 var(--kids-ink), 0 10px 24px rgba(10, 26, 56, 0.65) !important;
+  line-height: 1.05 !important;
+}
+
+body[data-profile="kids"] .gs-cards-wrap {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  max-width: 1820px !important;
+  margin: 0 auto !important;
+  display: flex !important;
+  align-items: stretch !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+body[data-profile="kids"] .gs-cards {
+  width: 100% !important;
+  height: 100% !important;
+  display: grid !important;
+  gap: 22px !important;
+  align-content: stretch !important;
+  justify-content: center !important;
+  padding: 4px !important;
+  box-sizing: border-box !important;
+}
+body[data-profile="kids"] .gs-cards[data-count="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+  padding: 44px 12px !important;
+}
+body[data-profile="kids"] .gs-cards.gs-cards-kids-root {
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  grid-template-rows: repeat(2, minmax(0, 1fr)) !important;
+  gap: 24px !important;
+  padding: 8px 28px !important;
+}
+body[data-profile="kids"] .gs-cards.gs-cards-kids-root > .gs-card:nth-child(1) { grid-column: 1 / 3 !important; }
+body[data-profile="kids"] .gs-cards.gs-cards-kids-root > .gs-card:nth-child(2) { grid-column: 3 / 5 !important; }
+body[data-profile="kids"] .gs-cards.gs-cards-kids-root > .gs-card:nth-child(3) { grid-column: 5 / 7 !important; }
+body[data-profile="kids"] .gs-cards.gs-cards-kids-root > .gs-card:nth-child(4) { grid-column: 2 / 4 !important; }
+body[data-profile="kids"] .gs-cards.gs-cards-kids-root > .gs-card:nth-child(5) { grid-column: 4 / 6 !important; }
+
+body[data-profile="kids"] .gs-cards[data-count="7"] {
+  grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+  grid-template-rows: repeat(2, minmax(0, 1fr)) !important;
+}
+body[data-profile="kids"] .gs-cards[data-count="7"] > .gs-card:nth-child(1) { grid-column: 1 / 3 !important; }
+body[data-profile="kids"] .gs-cards[data-count="7"] > .gs-card:nth-child(2) { grid-column: 3 / 5 !important; }
+body[data-profile="kids"] .gs-cards[data-count="7"] > .gs-card:nth-child(3) { grid-column: 5 / 7 !important; }
+body[data-profile="kids"] .gs-cards[data-count="7"] > .gs-card:nth-child(4) { grid-column: 7 / 9 !important; }
+body[data-profile="kids"] .gs-cards[data-count="7"] > .gs-card:nth-child(5) { grid-column: 2 / 4 !important; }
+body[data-profile="kids"] .gs-cards[data-count="7"] > .gs-card:nth-child(6) { grid-column: 4 / 6 !important; }
+body[data-profile="kids"] .gs-cards[data-count="7"] > .gs-card:nth-child(7) { grid-column: 6 / 8 !important; }
+
+body[data-profile="kids"] .gs-cards[data-count="8"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  grid-template-rows: repeat(2, minmax(0, 1fr)) !important;
+}
+body[data-profile="kids"] .gs-cards[data-count="9"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-template-rows: repeat(3, minmax(0, 1fr)) !important;
+  gap: 18px !important;
+}
+
+body[data-profile="kids"] .gs-card {
+  position: relative !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  aspect-ratio: auto !important;
+  border-radius: 30px !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 10px 0 rgba(16, 33, 61, 0.55), var(--kids-shadow) !important;
+  overflow: hidden !important;
+  background: #173056 !important;
+  padding: 0 !important;
+  transition: transform 0.16s ease, border-color 0.16s ease !important;
+}
+body[data-profile="kids"] .gs-card.focused,
+body[data-profile="kids"] .gs-card:hover {
+  border-color: var(--kids-sun) !important;
+  transform: translateY(-4px) scale(1.02) !important;
+  box-shadow: 0 0 0 6px var(--kids-ink), 0 14px 32px rgba(0, 0, 0, 0.5) !important;
+  z-index: 4 !important;
+}
+body[data-profile="kids"] .gs-card[data-choice-id="blockkaos-story"] { border-color: #45c968 !important; }
+body[data-profile="kids"] .gs-card[data-choice-id="blockkaos-bomb"]  { border-color: #ff892e !important; }
+body[data-profile="kids"] .gs-card[data-choice-id="blockkaos-range"] { border-color: #2589ff !important; }
+
+body[data-profile="kids"] .gs-card-art {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+}
+body[data-profile="kids"] .gs-card-vignette {
+  position: absolute !important;
+  inset: 0 !important;
+  background: linear-gradient(180deg, rgba(16, 33, 61, 0.04) 40%, rgba(16, 33, 61, 0.86) 100%) !important;
+}
+body[data-profile="kids"] .gs-card-ico {
+  position: absolute !important;
+  top: 14px !important;
+  left: 16px !important;
+  width: 74px !important;
+  height: 74px !important;
+  border-radius: 22px !important;
+  background: linear-gradient(180deg, var(--kids-sun-hi) 0%, var(--kids-sun) 100%) !important;
+  border: 4px solid #fff !important;
+  box-shadow: 0 5px 0 rgba(16, 33, 61, 0.45), 0 8px 18px rgba(0, 0, 0, 0.35) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 42px !important;
+  line-height: 1 !important;
+  z-index: 3 !important;
+}
+body[data-profile="kids"] .gs-cards[data-count="9"] .gs-card-ico {
+  width: 62px !important;
+  height: 62px !important;
+  font-size: 36px !important;
+  top: 10px !important;
+  left: 12px !important;
+}
+body[data-profile="kids"] .gs-card-footer {
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  padding: 14px 18px 16px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  z-index: 3 !important;
+}
+body[data-profile="kids"] .gs-card-title {
+  font-size: clamp(26px, 2.3vw, 38px) !important;
+  font-weight: 900 !important;
+  color: #fff !important;
+  letter-spacing: 0.02em !important;
+  text-shadow: 0 3px 0 var(--kids-ink), 0 6px 14px rgba(0, 0, 0, 0.75) !important;
+  line-height: 1.05 !important;
+}
+body[data-profile="kids"] .gs-cards[data-count="9"] .gs-card-title {
+  font-size: clamp(24px, 2vw, 32px) !important;
+}
+
+/* ---------- 2. GOLF COURSE SELECTOR (6 per page, 3x2 grid, big ◀/▶ + dots) ---------- */
+body[data-profile="kids"] .sw-selector,
+body[data-profile="kids"] .sw-selector * {
+  font-family: var(--kids-font) !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-search-wrap,
+body[data-profile="kids"] .sw-selector .gsp-top-right,
+body[data-profile="kids"] .sw-selector .gsp-sidebar,
+body[data-profile="kids"] .sw-selector .gsp-course-meta,
+body[data-profile="kids"] .sw-selector .gsp-course-sub,
+body[data-profile="kids"] .sw-selector .gsp-course-tags,
+body[data-profile="kids"] .sw-selector .gsp-course-len {
+  display: none !important;
+}
+body[data-profile="kids"] .sw-selector:not(.hidden) {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  overflow: hidden !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-topbar {
+  padding: 20px 44px 10px !important;
+  flex: 0 0 auto !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-back-btn {
+  height: 76px !important;
+  padding: 0 30px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--kids-blue-hi) 0%, var(--kids-blue) 100%) !important;
+  color: #fff !important;
+  border: 5px solid #fff !important;
+  box-shadow: 0 6px 0 var(--kids-blue-deep), var(--kids-shadow) !important;
+  font-size: 30px !important;
+  font-weight: 900 !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-title {
+  font-size: clamp(44px, 4.2vw, 62px) !important;
+  font-weight: 900 !important;
+  color: #fff !important;
+  text-shadow: 0 5px 0 var(--kids-ink), 0 10px 24px rgba(10, 26, 56, 0.65) !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 8px 44px 20px !important;
+  overflow: hidden !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-main {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  max-width: none !important;
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  overflow: hidden !important;
+  padding: 0 116px !important;
+  box-sizing: border-box !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-list {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-template-rows: repeat(2, minmax(0, 1fr)) !important;
+  gap: 24px !important;
+  overflow: hidden !important;
+  padding: 6px !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-card {
+  position: relative !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border-radius: 30px !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 10px 0 rgba(16, 33, 61, 0.55), var(--kids-shadow) !important;
+  overflow: hidden !important;
+  background: #173056 !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-card.selected,
+body[data-profile="kids"] .sw-selector .gsp-course-card:hover {
+  border-color: var(--kids-sun) !important;
+  box-shadow: 0 0 0 6px var(--kids-ink), 0 14px 32px rgba(0, 0, 0, 0.5) !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-thumb {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-thumb img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-info {
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  padding: 28px 18px 16px !important;
+  background: linear-gradient(180deg, rgba(16, 33, 61, 0) 0%, rgba(16, 33, 61, 0.88) 100%) !important;
+  text-align: center !important;
+  z-index: 3 !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-name {
+  font-size: clamp(26px, 2.2vw, 36px) !important;
+  font-weight: 900 !important;
+  color: #fff !important;
+  text-shadow: 0 3px 0 var(--kids-ink), 0 6px 14px rgba(0, 0, 0, 0.75) !important;
+}
+.gsp-kids-pager-arrow { display: none; }
+body[data-profile="kids"] .gsp-kids-pager-arrow {
+  position: absolute !important;
+  top: 46% !important;
+  transform: translateY(-50%) !important;
+  width: 92px !important;
+  height: 92px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--kids-blue-hi) 0%, var(--kids-blue) 100%) !important;
+  color: #fff !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 7px 0 var(--kids-blue-deep), var(--kids-shadow) !important;
+  font-size: 46px !important;
+  font-weight: 900 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  z-index: 12 !important;
+}
+body[data-profile="kids"] .gsp-kids-pager-arrow.prev { left: 8px !important; }
+body[data-profile="kids"] .gsp-kids-pager-arrow.next { right: 8px !important; }
+body[data-profile="kids"] .gsp-kids-pager-arrow:disabled { opacity: 0.35 !important; }
+
+.gsp-kids-dots { display: none; }
+body[data-profile="kids"] .gsp-kids-dots {
+  flex: 0 0 auto !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 18px !important;
+  padding: 14px 0 4px !important;
+}
+body[data-profile="kids"] .gsp-kids-dot {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.45) !important;
+  border: 4px solid #fff !important;
+  cursor: pointer !important;
+  padding: 0 !important;
+}
+body[data-profile="kids"] .gsp-kids-dot.active {
+  background: var(--kids-sun) !important;
+  transform: scale(1.25) !important;
+  box-shadow: 0 0 0 4px var(--kids-ink) !important;
+}
+
+/* ---------- 3. SHARED IN-GAME KIDS HUD (ALL MINI-GAMES) ---------- */
+body[data-profile="kids"][data-mode-kind="minigame"] .hud,
+body[data-profile="kids"][data-mode-kind="minigame"] .hud *,
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-hud,
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-hud *,
+body[data-profile="kids"][data-mode-kind="minigame"] .dr-hud,
+body[data-profile="kids"][data-mode-kind="minigame"] .dr-hud *,
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-hud,
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-hud *,
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-hud,
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-hud *,
+body[data-profile="kids"][data-mode-kind="minigame"] .duck-hud,
+body[data-profile="kids"][data-mode-kind="minigame"] .duck-hud *,
+body[data-profile="kids"][data-mode-kind="minigame"] .ja-hud,
+body[data-profile="kids"][data-mode-kind="minigame"] .ja-hud * {
+  font-family: var(--kids-font) !important;
+}
+
+body[data-profile="kids"][data-mode-kind="minigame"] .sw-menu-btn,
+body[data-profile="kids"][data-mode-kind="minigame"] [data-dr-menu],
+body[data-profile="kids"][data-mode-kind="minigame"] [data-bb-menu],
+body[data-profile="kids"][data-mode-kind="minigame"] .ja-back,
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-back,
+body[data-profile="kids"][data-mode-kind="minigame"] .menu-btn,
+body[data-profile="kids"][data-mode-kind="minigame"] button[data-action="menu"] {
+  position: fixed !important;
+  top: 28px !important;
+  left: 36px !important;
+  height: 82px !important;
+  min-width: 210px !important;
+  padding: 0 30px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--kids-blue-hi) 0%, var(--kids-blue) 100%) !important;
+  color: #fff !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 7px 0 var(--kids-blue-deep), var(--kids-shadow) !important;
+  font-size: 34px !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.02em !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 10px !important;
+  z-index: 60 !important;
+}
+
+body[data-profile="kids"][data-mode-kind="minigame"] .hint,
+body[data-profile="kids"][data-mode-kind="minigame"] .pony-play-hint,
+body[data-profile="kids"][data-mode-kind="minigame"] .dr-kids-goal,
+body[data-profile="kids"][data-mode-kind="minigame"] .duck-hud .duck-goal {
+  position: fixed !important;
+  top: 28px !important;
+  bottom: auto !important;
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  max-width: 58vw !important;
+  min-height: 88px !important;
+  padding: 14px 42px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--kids-sun-hi) 0%, var(--kids-sun) 100%) !important;
+  color: var(--kids-ink) !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 7px 0 var(--kids-sun-deep), var(--kids-shadow) !important;
+  font-size: clamp(36px, 2.6vw, 48px) !important;
+  font-weight: 900 !important;
+  line-height: 1.08 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 14px !important;
+  text-shadow: none !important;
+  z-index: 55 !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .hint:empty { display: none !important; }
+body[data-profile="kids"][data-mode-kind="minigame"] .hint ~ .hint { display: none !important; }
+
+body[data-profile="kids"][data-mode-kind="minigame"] .duck-hud {
+  position: fixed !important;
+  inset: 0 !important;
+  pointer-events: none !important;
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  z-index: 55 !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .duck-hud .duck-score-badge {
+  position: fixed !important;
+  top: 28px !important;
+  right: 36px !important;
+  height: 84px !important;
+  padding: 0 30px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #ffffff 0%, #eef6ff 100%) !important;
+  color: var(--kids-ink) !important;
+  border: 6px solid var(--kids-blue) !important;
+  box-shadow: 0 7px 0 var(--kids-blue-deep), var(--kids-shadow) !important;
+  font-size: 40px !important;
+  font-weight: 900 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+}
+
+body[data-profile="kids"][data-mode-kind="minigame"] .sw-card,
+body[data-profile="kids"][data-mode-kind="minigame"] .hud-card,
+body[data-profile="kids"][data-mode-kind="minigame"] .gf-players:not(.multi) {
+  display: none !important;
+}
+
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-board-card {
+  position: fixed !important;
+  top: 28px !important;
+  right: 36px !important;
+  width: auto !important;
+  min-width: 240px !important;
+  padding: 14px 26px !important;
+  border-radius: 30px !important;
+  background: linear-gradient(180deg, #ffffff 0%, #eef6ff 100%) !important;
+  color: var(--kids-ink) !important;
+  border: 6px solid var(--kids-blue) !important;
+  box-shadow: 0 7px 0 var(--kids-blue-deep), var(--kids-shadow) !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-card-head,
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-score-sub {
+  display: none !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-score-big {
+  font-size: 52px !important;
+  font-weight: 900 !important;
+  color: var(--kids-ink) !important;
+  line-height: 1 !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-visit-row {
+  gap: 10px !important;
+  margin-top: 8px !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-slot {
+  width: 54px !important;
+  height: 54px !important;
+  border-radius: 999px !important;
+  font-size: 24px !important;
+  font-weight: 900 !important;
+  background: var(--kids-sun) !important;
+  color: var(--kids-ink) !important;
+  border: 4px solid var(--kids-ink) !important;
+}
+
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-hud .mg-course-btn,
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-hud .mg-hole-nav,
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-hud .mg-par,
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-hud .mg-sub {
+  display: none !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-hud .mg-top-right,
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-hud .mg-badge {
+  position: fixed !important;
+  top: 28px !important;
+  right: 36px !important;
+  height: 84px !important;
+  padding: 0 30px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #ffffff 0%, #eef6ff 100%) !important;
+  color: var(--kids-ink) !important;
+  border: 6px solid var(--kids-green) !important;
+  box-shadow: 0 7px 0 var(--kids-green-deep), var(--kids-shadow) !important;
+  font-size: 38px !important;
+  font-weight: 900 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+}
+
+body[data-profile="kids"][data-mode-kind="minigame"] .ja-top {
+  position: fixed !important;
+  top: 28px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  height: 88px !important;
+  padding: 0 36px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--kids-sun-hi) 0%, var(--kids-sun) 100%) !important;
+  color: var(--kids-ink) !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 7px 0 var(--kids-sun-deep), var(--kids-shadow) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 18px !important;
+  font-size: 38px !important;
+  font-weight: 900 !important;
+  z-index: 55 !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .ja-top * {
+  color: var(--kids-ink) !important;
+  font-size: 38px !important;
+  font-weight: 900 !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .ja-horse-btn,
+body[data-profile="kids"][data-mode-kind="minigame"] .ja-pony-btn {
+  position: fixed !important;
+  top: 28px !important;
+  right: 36px !important;
+  height: 82px !important;
+  padding: 0 28px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #ff79b9 0%, var(--kids-pink) 100%) !important;
+  color: #fff !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 7px 0 var(--kids-pink-deep), var(--kids-shadow) !important;
+  font-size: 32px !important;
+  font-weight: 900 !important;
+  z-index: 60 !important;
+}
+
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-hud .bb-top {
+  position: fixed !important;
+  top: 28px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  min-width: 460px !important;
+  padding: 14px 36px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--kids-sun-hi) 0%, var(--kids-sun) 100%) !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 7px 0 var(--kids-sun-deep), var(--kids-shadow) !important;
+  color: var(--kids-ink) !important;
+  z-index: 55 !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-hud .bb-hp-text,
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-hud .bb-phase-badge {
+  display: none !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-hud .bb-name {
+  font-size: 36px !important;
+  font-weight: 900 !important;
+  color: var(--kids-ink) !important;
+}
+
+body[data-profile="kids"][data-mode="crystal-front"] .cf-hud,
+body[data-profile="kids"][data-mode="crystal-front"] .cf-panel,
+body[data-profile="kids"][data-mode="crystal-front"] .cf-stats,
+body[data-profile="kids"][data-mode="crystal-front"] .cf-radar,
+body[data-profile="kids"][data-mode="crystal-front"] .cf-labels {
+  display: none !important;
+}
+
+body[data-profile="kids"][data-mode-kind="minigame"] .stats,
+body[data-profile="kids"][data-mode-kind="minigame"] .dr-stats,
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-stats,
+body[data-profile="kids"][data-mode-kind="minigame"] .sw-shot-data {
+  display: none !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"].kids-balldata-open .stats,
+body[data-profile="kids"][data-mode-kind="minigame"].kids-balldata-open .dr-stats,
+body[data-profile="kids"][data-mode-kind="minigame"].kids-balldata-open .bb-stats {
+  display: flex !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .kids-balldata-toggle,
+body[data-profile="kids"][data-mode-kind="minigame"] .stats-toggle {
+  position: fixed !important;
+  right: 28px !important;
+  bottom: 24px !important;
+  height: 54px !important;
+  padding: 0 22px !important;
+  border-radius: 999px !important;
+  background: rgba(16, 33, 61, 0.82) !important;
+  color: #fff !important;
+  border: 3px solid rgba(255, 255, 255, 0.8) !important;
+  font-size: 20px !important;
+  font-weight: 800 !important;
+  z-index: 50 !important;
+}
+
+body[data-profile="kids"][data-mode-kind="minigame"] .sw-banner,
+body[data-profile="kids"][data-mode-kind="minigame"] .bb-banner,
+body[data-profile="kids"][data-mode-kind="minigame"] .mg-call.show,
+body[data-profile="kids"][data-mode-kind="minigame"] .dt-callout.show,
+body[data-profile="kids"][data-mode-kind="minigame"] .rail2-call.show,
+body[data-profile="kids"][data-mode-kind="minigame"] .dm-banner.show {
+  position: fixed !important;
+  top: 156px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  padding: 20px 56px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #ff7a18 0%, #f43f5e 100%) !important;
+  color: #fff !important;
+  border: 8px solid var(--kids-sun) !important;
+  box-shadow: 0 10px 0 var(--kids-ink), 0 18px 42px rgba(0, 0, 0, 0.55) !important;
+  font-size: clamp(48px, 4.2vw, 72px) !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.03em !important;
+  text-shadow: 0 4px 0 var(--kids-ink) !important;
+  z-index: 75 !important;
+  white-space: nowrap !important;
+  height: auto !important;
+  bottom: auto !important;
+  width: auto !important;
+  max-width: 82vw !important;
+}
+
+/* R4b fixes: Driving Range adult clutter, Golf Selector 3x2 height, Launch Monitor badge */
+body[data-profile="kids"] .dr-pill,
+body[data-profile="kids"] .dr-wind-pill,
+body[data-profile="kids"] .dr-right-panel,
+body[data-profile="kids"] .dr-bottom-bar,
+body[data-profile="kids"] .dr-bottom,
+body[data-profile="kids"] .dr-hud > footer,
+body[data-profile="kids"] .dr-hud [class*="bottom"],
+body[data-profile="kids"] .hw-pill,
+body[data-profile="kids"] .hw-dock,
+body[data-profile="kids"] .hw-status,
+body[data-profile="kids"] .lm-pill,
+body[data-profile="kids"] .lm-badge,
+body[data-profile="kids"] .status-pill,
+body[data-profile="kids"] [data-hw-badge] {
+  display: none !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-body {
+  height: calc(100vh - 110px) !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-main {
+  height: 100% !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-list {
+  height: calc(100% - 56px) !important;
+  min-height: 620px !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-card {
+  height: 100% !important;
+  min-height: 280px !important;
+}
+
+/* R4c: universal top-left Meny button, hide .sim-status / .gf-frame / .mg-plate / .bb-telemetry */
+body[data-profile="kids"] .sim-status,
+body[data-profile="kids"] .sim-popover,
+body[data-profile="kids"] .gf-frame,
+body[data-profile="kids"] .gf-turn,
+body[data-profile="kids"] .mg-plate,
+body[data-profile="kids"] .bb-boss-tabs,
+body[data-profile="kids"] .bb-player-bar,
+body[data-profile="kids"] .bb-top-right,
+body[data-profile="kids"] .bb-zone-card,
+body[data-profile="kids"] .bb-telemetry,
+body[data-profile="kids"] .dm-hud > div:first-child:not(.dm-banner) {
+  display: none !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .topbar {
+  position: fixed !important;
+  top: 0 !important; left: 0 !important; right: auto !important; bottom: auto !important;
+  background: none !important; border: none !important; box-shadow: none !important;
+  padding: 0 !important; margin: 0 !important; z-index: 65 !important;
+  display: block !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .topbar > *:not([data-back]) {
+  display: none !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .topbar > button[data-back] {
+  position: fixed !important;
+  top: 28px !important; left: 36px !important;
+  height: 82px !important; min-width: 210px !important; padding: 0 30px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--kids-blue-hi) 0%, var(--kids-blue) 100%) !important;
+  color: #fff !important; border: 6px solid #fff !important;
+  box-shadow: 0 7px 0 var(--kids-blue-deep), var(--kids-shadow) !important;
+  font-size: 34px !important; font-weight: 900 !important;
+  display: inline-flex !important; align-items: center !important; justify-content: center !important;
+}
+body[data-profile="kids"][data-mode-kind="minigame"] .topbar > button[data-back]::before {
+  content: "← ";
+}
+body[data-profile="kids"] .bb-boss-bar {
+  position: fixed !important;
+  top: 28px !important; left: 50% !important; transform: translateX(-50%) !important;
+  min-width: 480px !important; padding: 14px 36px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--kids-sun-hi) 0%, var(--kids-sun) 100%) !important;
+  border: 6px solid #fff !important;
+  box-shadow: 0 7px 0 var(--kids-sun-deep), var(--kids-shadow) !important;
+  color: var(--kids-ink) !important;
+}
+body[data-profile="kids"] .bb-boss-name {
+  font-size: 34px !important; font-weight: 900 !important; color: var(--kids-ink) !important;
+}
+body[data-profile="kids"] .bb-hp-num,
+body[data-profile="kids"] .bb-phase-badge {
+  display: none !important;
+}
+body[data-profile="kids"] .bb-callout.show {
+  position: fixed !important;
+  top: 156px !important; left: 50% !important; transform: translateX(-50%) !important;
+  padding: 20px 56px !important; border-radius: 999px !important;
+  background: linear-gradient(180deg, #ff7a18 0%, #f43f5e 100%) !important;
+  color: #fff !important; border: 8px solid var(--kids-sun) !important;
+  box-shadow: 0 10px 0 var(--kids-ink), 0 18px 42px rgba(0, 0, 0, 0.55) !important;
+  font-size: clamp(46px, 4vw, 68px) !important; font-weight: 900 !important;
+}
+/* R4d: explicit full-screen height for menu cards + full-bleed Golf Selector course cards */
+body[data-profile="kids"] .gs-cards-wrap {
+  height: calc(100vh - 200px) !important;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+}
+body[data-profile="kids"] .gs-cards {
+  height: 100% !important;
+  width: 100% !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-row-play,
+body[data-profile="kids"] .sw-selector .gsp-thumb-badge,
+body[data-profile="kids"] .sw-selector .gsp-thumb-todo,
+body[data-profile="kids"] .sw-selector .gsp-row-meta,
+body[data-profile="kids"] .sw-selector .gsp-row-sub {
+  display: none !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-row,
+body[data-profile="kids"] .sw-selector .gsp-course-card {
+  position: relative !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  border-radius: 30px !important;
+  border: 6px solid #fff !important;
+  overflow: hidden !important;
+  box-shadow: 0 10px 0 rgba(16, 33, 61, 0.55), var(--kids-shadow) !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-thumb-wrap {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-thumb {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-row-main,
+body[data-profile="kids"] .sw-selector .gsp-row-info {
+  position: absolute !important;
+  left: 0 !important; right: 0 !important; bottom: 0 !important;
+  padding: 36px 18px 18px !important;
+  background: linear-gradient(180deg, rgba(16, 33, 61, 0) 0%, rgba(16, 33, 61, 0.9) 100%) !important;
+  text-align: center !important;
+  z-index: 4 !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-row-name,
+body[data-profile="kids"] .sw-selector .gsp-row-title {
+  font-size: clamp(26px, 2.2vw, 36px) !important;
+  font-weight: 900 !important;
+  color: #fff !important;
+  text-shadow: 0 3px 0 var(--kids-ink), 0 6px 14px rgba(0, 0, 0, 0.8) !important;
+}
+
+/* R4e: landscape full-cell menu cards, clean non-overlapping hero, 6 distinct 3x2 Golf Selector cards */
+body[data-profile="kids"] .gs-hero {
+  position: relative !important;
+  top: auto !important; left: auto !important; right: auto !important; bottom: auto !important;
+  transform: none !important;
+  margin: 0 0 10px !important;
+  padding: 0 !important;
+  text-align: center !important;
+  z-index: 15 !important;
+}
+body[data-profile="kids"] .gs-cards-wrap {
+  position: relative !important;
+  top: auto !important; left: auto !important; right: auto !important; bottom: auto !important;
+  transform: none !important;
+  height: calc(100vh - 210px) !important;
+  width: 100% !important;
+  max-width: 1820px !important;
+  margin: 0 auto !important;
+}
+body[data-profile="kids"] .gs-card {
+  max-width: none !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  justify-self: stretch !important;
+  align-self: stretch !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-list > * {
+  position: relative !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 30px !important;
+  border: 6px solid #fff !important;
+  overflow: hidden !important;
+  box-shadow: 0 10px 0 rgba(16, 33, 61, 0.55), var(--kids-shadow) !important;
+  background: #173056 !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-list > * .gsp-thumb-wrap {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-list > * img {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-course-list > * .gsp-row-body,
+body[data-profile="kids"] .sw-selector .gsp-course-list > * .gsp-row-main,
+body[data-profile="kids"] .sw-selector .gsp-course-list > * .gsp-row-info {
+  position: absolute !important;
+  left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important;
+  padding: 36px 16px 16px !important;
+  background: linear-gradient(180deg, rgba(16, 33, 61, 0) 0%, rgba(16, 33, 61, 0.9) 100%) !important;
+  text-align: center !important;
+  z-index: 5 !important;
+}
+body[data-profile="kids"] .sw-selector .gsp-row-desc,
+body[data-profile="kids"] .sw-selector .gsp-row-tagline,
+body[data-profile="kids"] .sw-selector .gsp-row-stats,
+body[data-profile="kids"] .sw-selector .gsp-row-badges {
+  display: none !important;
+}
+
+/* R5: eliminate ALL remaining legacy HUD leakage for 9.0+ across all 40 screens */
+body[data-profile="kids"] .game-back,
+body[data-profile="kids"] .gs-game-back,
+body[data-profile="kids"] .cf-root,
+body[data-profile="kids"] .dr-telemetry-bar,
+body[data-profile="kids"] .gd-bar,
+body[data-profile="kids"] .ja-road,
+body[data-profile="kids"] .fw-road,
+body[data-profile="kids"] .ja-deed em,
+body[data-profile="kids"] .ja-deed span,
+body[data-profile="kids"] .sw-selector .gsp-course-pitch,
+body[data-profile="kids"] .sw-selector .gsp-course-desc,
+body[data-profile="kids"] .sw-selector .gsp-course-stars,
+body[data-profile="kids"] .dm-card .dm-place,
+body[data-profile="kids"] .dm-card .dm-note,
+body[data-profile="kids"] .dm-card .dm-numbers,
+body[data-profile="kids"] .dm-card .dm-help {
+  display: none !important;
+}
+body[data-profile="kids"].kids-balldata-open .dr-telemetry-bar { display: flex !important; }
+body[data-profile="kids"] .ja-deed { background: none !important; border: none !important; box-shadow: none !important; padding: 0 !important; margin: 0 !important; }
+body[data-profile="kids"] .ja-deed strong { color: var(--kids-ink) !important; font-size: clamp(36px, 2.6vw, 48px) !important; font-weight: 900 !important; background: none !important; }
+body[data-profile="kids"] .fw-coat-btn { position: fixed !important; top: 28px !important; right: 36px !important; left: auto !important; height: 82px !important; padding: 0 28px !important; border-radius: 999px !important; background: linear-gradient(180deg, #ff79b9 0%, var(--kids-pink) 100%) !important; color: #fff !important; border: 6px solid #fff !important; box-shadow: 0 7px 0 var(--kids-pink-deep), var(--kids-shadow) !important; font-size: 32px !important; font-weight: 900 !important; z-index: 60 !important; }
+body[data-profile="kids"] .dm-card { display: inline-flex !important; position: fixed !important; top: 28px !important; right: 36px !important; left: auto !important; height: 84px !important; padding: 0 28px !important; border-radius: 999px !important; background: linear-gradient(180deg, #ffffff 0%, #eef6ff 100%) !important; border: 6px solid var(--kids-blue) !important; box-shadow: 0 7px 0 var(--kids-blue-deep), var(--kids-shadow) !important; align-items: center !important; justify-content: center !important; z-index: 56 !important; }
+body[data-profile="kids"] .dm-foxes { display: flex !important; gap: 12px !important; font-size: 42px !important; margin: 0 !important; }
+body[data-profile="kids"] .sw-selector .gsp-course-name { font-size: clamp(34px, 2.5vw, 46px) !important; margin: 0 !important; }
+body[data-profile="kids"] .sw-selector .gsp-kids-pager-arrow { width: 104px !important; height: 104px !important; font-size: 52px !important; }
+body[data-profile="kids"] .sw-selector .gsp-kids-dot { width: 32px !important; height: 32px !important; }
+/* ==========================================================================
+   R6: ONE shared Kids play HUD (src/ui/kidsPlayHud.ts) for every mini-game:
+   goal pill with illustrated icon, picture progress top right, reward burst
+   flying from the impact into the progress, pulsing target ring, tiny Ball Data icon.
+   ========================================================================== */
+#kph { display: none; }
+#kph.on { display: block; position: fixed; inset: 0; pointer-events: none; z-index: 70; font-family: var(--kids-font); }
+#kph .kph-goal {
+  position: fixed; top: 26px; left: 50%; transform: translateX(-50%);
+  height: 104px; min-width: 560px; max-width: 62vw; padding: 0 44px 0 18px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 20px;
+  border-radius: 999px; background: linear-gradient(180deg, var(--kids-sun-hi) 0%, var(--kids-sun) 100%);
+  border: 7px solid #fff; box-shadow: 0 8px 0 var(--kids-sun-deep), var(--kids-shadow);
+  color: var(--kids-ink); font-weight: 900; white-space: nowrap;
+}
+#kph .kph-goal-ico { width: 76px; height: 76px; flex: 0 0 76px; display: inline-flex; filter: drop-shadow(0 3px 0 rgba(16,33,61,.25)); }
+#kph .kph-goal-txt { font-size: 48px; line-height: 1.25; padding: 4px 0; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; }
+#kph .kph-prog {
+  position: fixed; top: 26px; right: 32px; height: 104px; min-width: 300px; padding: 0 22px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  border-radius: 999px; background: linear-gradient(180deg, #1d3a6b 0%, #10213d 100%);
+  border: 7px solid #fff; box-shadow: 0 8px 0 #081226, var(--kids-shadow);
+}
+#kph .kph-slot { width: 62px; height: 62px; display: inline-flex; }
+#kph .kph-slot:not(.on) { opacity: 1; }
+#kph .kph-slot { min-width: 48px; min-height: 48px; }
+#kph .kph-slot.on { background: #B6F44C; border-radius: 50%; box-shadow: inset 0 0 0 3px #fff, 0 0 14px 3px rgba(182,244,76,.85); }
+#kph .kph-prog.pop { animation: kphPop .5s ease-out; }
+@keyframes kphPop { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
+
+#kph .kph-ring {
+  position: fixed; transform: translate(-50%, -50%); border-radius: 50%;
+  border: 10px solid #ffe14d; box-shadow: 0 0 0 6px rgba(16,33,61,.55), 0 0 36px 10px rgba(255,225,77,.75), inset 0 0 30px rgba(255,225,77,.45);
+  animation: kphPulse 1.4s ease-in-out infinite;
+}
+@keyframes kphPulse { 0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: .95; } 50% { transform: translate(-50%, -50%) scale(1.12); opacity: .7; } }
+
+#kph .kph-fx { position: fixed; inset: 0; pointer-events: none; }
+#kph .kph-burst { position: fixed; width: 0; height: 0; }
+#kph .kph-rays { position: absolute; left: 0; top: 0; width: 0; height: 0; animation: kphSpin 1.8s linear forwards; }
+#kph .kph-rays i { position: absolute; left: -9px; top: -190px; width: 18px; height: 120px; border-radius: 9px; background: linear-gradient(#fff7b0, #ffc928); transform-origin: 9px 190px; opacity: .9; }
+@keyframes kphSpin { from { transform: rotate(0) scale(.3); opacity: 0; } 15% { opacity: 1; } to { transform: rotate(60deg) scale(1.15); opacity: 0; } }
+#kph .kph-burst-ico { position: absolute; left: -70px; top: -150px; width: 140px; height: 140px; animation: kphBurstIco 1.8s ease-out forwards; filter: drop-shadow(0 6px 0 rgba(16,33,61,.35)); }
+@keyframes kphBurstIco { 0% { transform: scale(0); } 20% { transform: scale(1.25); } 35% { transform: scale(1); } 80% { transform: scale(1); opacity: 1; } 100% { transform: scale(.8) translateY(-40px); opacity: 0; } }
+#kph .kph-burst-word {
+  position: absolute; left: 0; top: 10px; transform: translateX(-50%); white-space: nowrap;
+  padding: 14px 48px; border-radius: 999px; font-size: 68px; font-weight: 900; color: #fff;
+  background: linear-gradient(180deg, #ff7a18 0%, #f43f5e 100%); border: 8px solid var(--kids-sun);
+  box-shadow: 0 10px 0 var(--kids-ink), 0 18px 42px rgba(0,0,0,.5); text-shadow: 0 4px 0 var(--kids-ink);
+  animation: kphWord 1.8s ease-out forwards;
+}
+#kph .kph-burst.near .kph-burst-word { background: linear-gradient(180deg, #2f7cf6, #1d4fb8); }
+@keyframes kphWord { 0% { transform: translateX(-50%) scale(.2); opacity: 0; } 18% { transform: translateX(-50%) scale(1.15); opacity: 1; } 30% { transform: translateX(-50%) scale(1); } 82% { opacity: 1; } 100% { transform: translateX(-50%) scale(.9); opacity: 0; } }
+#kph .kph-fly { position: fixed; width: 84px; height: 84px; filter: drop-shadow(0 4px 0 rgba(16,33,61,.35)); }
+
+#kph .kph-bd {
+  position: fixed; right: 22px; bottom: 20px; width: 58px; height: 58px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; pointer-events: auto; cursor: pointer;
+  background: rgba(16, 33, 61, 0.72); border: 4px solid rgba(255,255,255,.85); box-shadow: 0 4px 12px rgba(0,0,0,.35);
+}
+body.kids-balldata-open #kph .kph-bd { background: #0865ce; }
+
+#kph .kph-mg { position: fixed; left: 32px; bottom: 22px; display: none; gap: 14px; pointer-events: auto; }
+body[data-mode="mini-golf"] #kph.on .kph-mg { display: flex; }
+#kph .kph-mg button {
+  height: 92px; min-width: 150px; padding: 0 22px 0 12px; border-radius: 999px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 10px; font-family: var(--kids-font); font-size: 32px; font-weight: 900;
+  color: var(--kids-ink); background: linear-gradient(180deg, #fff, #e8f1ff); border: 6px solid #fff; box-shadow: 0 7px 0 #9fb6d6, var(--kids-shadow);
+}
+#kph .kph-mg button.now { background: linear-gradient(180deg, var(--kids-sun-hi), var(--kids-sun)); box-shadow: 0 7px 0 var(--kids-sun-deep), var(--kids-shadow); }
+#kph .kph-mg-ico { width: 60px; height: 60px; display: inline-flex; }
+
+/* Hide the per-game goal pills / counters that the shared HUD replaces */
+body.kph-on[data-profile="kids"][data-mode-kind="minigame"] :is(.hint, .pony-play-hint, .dr-kids-goal, .ja-top, .bb-boss-bar, .duck-hud, .dt-board-card, .train-panel, .dra-toggle, .bub-beam, .dm-card, .fw-coat-btn, .ja-horse-btn) {
+  visibility: hidden !important;
+}
+body.kph-on[data-profile="kids"] .kids-balldata-toggle { display: none !important; }
+/* Duplicate menu buttons of Boss Battle / Driving Range: keep only the shared top-left "← Meny" */
+body.kph-on[data-profile="kids"] :is(.bb-menu-btn, .dr-menu-btn) { display: none !important; }
+body[data-profile="kids"][data-mode-kind="minigame"] .topbar > button[data-back] { text-transform: none !important; }
+/* Horse Walk big location title covers the path: keep it only as a short intro */
+body.kph-on[data-mode="horse-walk"] .fw-hud .ja-call,
+body.kph-on[data-mode="garden-adventure"] .ja-hud .ja-call { display: none !important; }
+
+/* Ball Data panel reachable from the tiny icon, expanded only on demand */
+body.kph-on.kids-balldata-open .gf-frame { display: block !important; background: none !important; border: none !important; box-shadow: none !important; pointer-events: none; }
+body.kph-on.kids-balldata-open .gf-frame > *:not([data-shot-stats]) { display: none !important; }
+body.kph-on.kids-balldata-open .gf-frame .shot-stats { display: block !important; pointer-events: auto; position: fixed !important; right: 22px !important; bottom: 90px !important; }
+
+/* Mini-Golf kids score card: shown only when the child taps "Poäng" */
+body.kph-on[data-mode="mini-golf"] .mg-plate { display: none !important; }
+body.kph-on[data-mode="mini-golf"].kph-mg-score .mg-plate {
+  display: block !important; position: fixed !important; left: 32px !important; bottom: 130px !important; right: auto !important; top: auto !important;
+  transform: scale(1.25); transform-origin: left bottom; z-index: 72 !important;
+}
+
+/* Menus: keep Barn/Vuxen and SV/EN reachable, but discreet */
+body[data-profile="kids"] .world-menu .gs-lang-switch { transform: scale(.78); transform-origin: right center; opacity: .82; }
+
+/* R6b: Horse Walk location title stays ~1.5 s, then fades so the path is visible (world unchanged) */
+body[data-profile="kids"][data-mode="horse-walk"] .fw-hud .gd-call.show.level {
+  animation: kphTitleFade .6s ease 1.5s forwards !important;
+}
+@keyframes kphTitleFade { to { opacity: 0; visibility: hidden; transform: translateY(-20px) scale(.9); } }
+
+/* R6b: Boss Battle kids: one SUPERTRÄFF, no HP numbers */
+body.kph-on[data-mode="boss-battle"] :is(.bb-callout, .bb-dmg, .bb-damage, [class*="bb-float"], [class*="damage-num"]) { display: none !important; }
+
+/* R7: sticker/rank banners from the player HUD overlap the shared kids reward: the shared burst is the only celebration */
+body.kph-on[data-profile="kids"][data-mode-kind="minigame"] .sw-banner { display: none !important; }
+/* R7: per-game result callouts duplicate the shared burst */
+body.kph-on[data-profile="kids"][data-mode-kind="minigame"] :is(.mg-call, .dt-callout, .bub-call, .dm-banner, .gd-call.show.grand, .bub-pop) { display: none !important; }
+
+/* R9: Train kids: the game's own BULLSEYE/MISS callout duplicates the shared Swedish reward badge */
+body.kph-on[data-profile="kids"][data-mode-kind="minigame"] .rail2-call { display: none !important; }
+
+/* Garden Adventure kids: no yellow glow inside the target ring, so the big zombie's legs stay clear */
+body[data-mode="garden-adventure"] #kph .kph-ring {
+  box-shadow: 0 0 0 6px rgba(16,33,61,.55), 0 0 22px 6px rgba(255,225,77,.45);
+}
+
+/* Robotfältet kids: white target ring around the glowing chest */
+body[data-mode="robotfaltet"] #kph .kph-ring {
+  border: 7px solid #fff;
+  box-shadow: 0 0 0 5px rgba(16,33,61,.55), 0 0 18px 4px rgba(255,218,50,.45);
+}
+
+/* R11 Garden Adventure kids: thicker golden ring with a white inner edge */
+body[data-mode="garden-adventure"] #kph .kph-ring {
+  border: 14px solid #f2b632;
+  box-shadow: inset 0 0 0 4px #fff, 0 0 0 5px rgba(16,33,61,.45), 0 0 18px 4px rgba(255,205,70,.4);
+}
+/* R11: the bottom-right ball data button stays reachable, but quieter */
+#kph .kph-bd { opacity: .55; width: 48px; height: 48px; border-width: 3px; }
+#kph .kph-bd:hover { opacity: 1; }
+
+/* Garden hit: gold/turquoise homecoming portal, one big gold star and two smaller ones, TRÄFF! lower */
+.kph-portal { position: absolute; left: -150px; top: -150px; width: 300px; height: 300px; border-radius: 50%;
+  background: radial-gradient(circle, #fff6c8 0%, #ffd24a 38%, #2fd3c6 62%, rgba(47,211,198,0) 74%);
+  box-shadow: 0 0 0 12px #f2b632, 0 0 0 20px #2fd3c6, 0 0 60px 20px rgba(255,214,90,.55); opacity: .92; }
+.kph-burst.garden .kph-burst-ico { left: -110px; top: -190px; width: 220px; height: 220px; }
+.kph-burst.garden .kph-burst-ico > svg { position: relative; }
+.kph-mini { position: absolute; width: 84px; height: 84px; }
+.kph-mini.s1 { left: -70px; top: 40px; }
+.kph-mini.s2 { right: -70px; top: 40px; }
+.kph-burst.garden .kph-burst-word { top: 356px; }
+.kph-burst.garden .kph-rays i { background: linear-gradient(#fffbe0, #ffd24a); }
+
+/* Robot hit: gold/cream starburst and one robot medal */
+.kph-medal { width: 150px; height: 150px; border-radius: 50%; background: radial-gradient(circle, #fff4c2, #ffc928 70%);
+  border: 8px solid #fff6dc; box-shadow: 0 8px 0 #c98a12; display: flex; align-items: center; justify-content: center; }
+.kph-medal svg { width: 100px; height: 100px; }
+.kph-burst.robots .kph-burst-ico { left: -75px; top: -170px; width: 150px; height: 150px; }
+.kph-burst.robots .kph-rays i { background: linear-gradient(#fffbe6, #ffd75a); width: 26px; }
+
+/* R11 fixes: override the shared burst layout with equally specific selectors */
+#kph .kph-burst.clean.garden .kph-burst-ico { left: -110px; top: -110px; width: 220px; height: 220px; }
+#kph .kph-burst.clean.garden .kph-portal { left: -55px; top: -70px; width: 330px; height: 360px; box-sizing: border-box; border: 10px solid #f2b632; box-shadow: 0 0 0 8px #2fd3c6, 0 0 40px 10px rgba(255,214,90,.45); }
+#kph .kph-burst.clean.garden .kph-burst-ico > svg { position: relative; z-index: 1; width: 220px; height: 220px; }
+#kph .kph-burst.clean.garden .kph-mini { z-index: 1; }
+#kph .kph-burst.clean.garden .kph-mini.s1 { left: -95px; top: 85px; }
+#kph .kph-burst.clean.garden .kph-mini.s2 { left: 225px; top: 85px; }
+#kph .kph-burst.clean.garden .kph-burst-word { top: calc(33vh - 45px); font-size: 5.2vh; padding: 8px 36px; }
+#kph .kph-burst.clean.robots .kph-burst-ico { left: -7.5vh; top: -7.5vh; width: 15vh; height: 15vh; }
+#kph .kph-burst.clean.robots .kph-medal { width: 15vh; height: 15vh; box-sizing: border-box; border-width: .8vh; }
+#kph .kph-burst.clean.robots .kph-medal svg { width: 9.5vh; height: 9.5vh; }
+#kph .kph-burst.clean.robots .kph-burst-word { top: 9.3vh; font-size: 5.2vh; padding: 8px 36px; }
+#kph .kph-burst.clean.robots .kph-rays i {
+  width: 76px; height: 150px; left: -38px; top: -210px; border-radius: 0;
+  background: linear-gradient(180deg, #fff6d8, #ffd75a); clip-path: polygon(50% 0, 100% 35%, 50% 100%, 0 35%);
+  transform-origin: 38px 210px;
+}
+
+/* R12 Garden after hit: smaller dimensional star with sunburst, confetti, freestanding TRÄFF! */
+#kph .kph-burst.clean.garden .kph-portal, #kph .kph-burst.clean.garden .kph-mini { display: none; }
+#kph .kph-burst.clean.garden .kph-burst-ico { left: -8vh; top: -8vh; width: 16vh; height: 16vh; }
+.kph-sun { position: absolute; left: -14vh; top: -14vh; width: 44vh; height: 44vh; border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgba(255,214,70,.75) 0deg 9deg, rgba(255,240,170,0) 9deg 22deg);
+  -webkit-mask: radial-gradient(circle, #000 20%, rgba(0,0,0,.7) 45%, transparent 70%); mask: radial-gradient(circle, #000 20%, rgba(0,0,0,.7) 45%, transparent 70%); }
+.kph-star3d { position: absolute; inset: 0; filter: drop-shadow(0 .9vh 0 #e07b12) drop-shadow(0 1.4vh 1.2vh rgba(16,33,61,.35)); }
+.kph-star3d svg { width: 100%; height: 100%; }
+.kph-confetti { position: absolute; left: 8vh; top: 8vh; }
+.kph-confetti b { position: absolute; width: 1.4vh; height: 2.6vh; border-radius: .4vh; }
+#kph .kph-burst.clean.garden .kph-burst-word, #kph .kph-burst.clean.robots .kph-burst-word {
+  background: none; border: 0; box-shadow: none; padding: 0; color: #fff; font-size: 8vh;
+  -webkit-text-stroke: 1vh #17294b; paint-order: stroke fill; text-shadow: 0 1vh 0 #e07b12, 0 1.6vh 2vh rgba(16,33,61,.35);
+}
+#kph .kph-burst.clean.garden .kph-burst-word { top: calc(35vh - 4vh); }
+/* R12 Robot hit: larger burst behind the flying robot, medal a bit smaller */
+#kph .kph-burst.clean.robots .kph-rays { z-index: -1; }
+#kph .kph-burst.clean.robots .kph-rays i { width: 120px; height: 250px; left: -60px; top: -330px; transform-origin: 60px 330px; }
+#kph .kph-burst.clean.robots .kph-burst-word { top: 9vh; }
+
+/* R13: the collapsed Ball Data button moves into the top bar, just right of Meny */
+#kph .kph-bd { left: 272px; right: auto; top: 28px; bottom: auto; width: 82px; height: 82px; opacity: .8; border-width: 5px; }
+#kph .kph-bd:hover { opacity: 1; }
+
+/* R13 Robotfältet celebration: gold robot medal at (50, 56), 25% H, big 12-ray burst behind the robot */
+#kph .kph-burst.clean.robots { z-index: 0; }
+#kph .kph-burst.clean.robots .kph-burst-ico { left: -12.5vh; top: calc(-10vh - 12.5vh); width: 25vh; height: 25vh; }
+#kph .kph-burst.clean.robots .kph-medal { width: 25vh; height: 25vh; border-width: 1.2vh; background: radial-gradient(circle at 38% 32%, #fff8d6 0%, #ffd84a 38%, #f2a91c 78%, #d98a0c 100%); box-shadow: 0 1.2vh 0 #b8740a, 0 0 4vh rgba(255,210,80,.8); }
+#kph .kph-burst.clean.robots .kph-medal svg { width: 16vh; height: 16vh; }
+#kph .kph-burst.clean.robots .kph-burst-word { top: 6vh; }
+#kph .kph-burst.clean.robots .kph-rays { top: -18vh; }
+#kph .kph-burst.clean.robots .kph-rays i { width: 9vh; height: 25vh; left: -4.5vh; top: -27vh; transform-origin: 4.5vh 27vh; opacity: .95; }
+.kph-confetti.robots { left: 0; top: 0; }
+
+/* R13b Robotfaltet celebration: 25% H gold medal centred at 56% H, shifted left so the flying robot shows; 12 strong rays ~50% H behind the robot; dense confetti */
+#kph .kph-burst.clean.robots .kph-burst-ico { left: calc(-16vh - 12.5vh); top: -12.5vh; width: 25vh; height: 25vh; }
+#kph .kph-burst.clean.robots .kph-burst-word { top: 15vh; }
+#kph .kph-burst.clean.robots .kph-rays { top: -14vh; z-index: -1; }
+#kph .kph-burst.clean.robots .kph-rays i { width: 7vh; height: 24vh; left: -3.5vh; top: -25vh; transform-origin: 3.5vh 25vh; opacity: 1;
+  background: linear-gradient(180deg, rgba(255,196,40,0) 0%, #ffc21f 30%, #ffb300 100%); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.kph-confetti.robots { left: 0; top: -6vh; }
+.kph-confetti.robots b { width: 1.8vh; height: 3.2vh; border: .25vh solid rgba(23,41,75,.35); box-sizing: border-box; }
+/* R13c: rays solid and saturated, centred behind the flying robot */
+#kph .kph-burst.clean.robots .kph-rays { top: -17vh; left: 3vh; }
+#kph .kph-burst.clean.robots .kph-rays i { width: 8vh; height: 25vh; left: -4vh; top: -26vh; transform-origin: 4vh 26vh; opacity: 1;
+  background: linear-gradient(180deg, #ff9d00 0%, #ffb800 55%, #ffd23a 100%); clip-path: polygon(50% 0, 100% 100%, 0 100%); filter: drop-shadow(0 0 .4vh rgba(120,60,0,.35)); }
+/* R13d: medal centred horizontally at 56% H; one conic 12-wedge sunburst ~50% H behind the medal, spokes hidden */
+#kph .kph-burst.clean.robots .kph-burst-ico { left: -12.5vh; top: -12.5vh; width: 25vh; height: 25vh; }
+#kph .kph-burst.clean.robots .kph-rays { top: 0; left: 0; z-index: -1; }
+#kph .kph-burst.clean.robots .kph-rays i { display: none; }
+#kph .kph-burst.clean.robots .kph-rays::before { content: ""; position: absolute; left: -25vh; top: -25vh; width: 50vh; height: 50vh; border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, #FFC21A 0deg 15deg, rgba(255,194,26,0) 15deg 30deg);
+  -webkit-mask: radial-gradient(circle, #000 30%, rgba(0,0,0,.9) 55%, transparent 72%); mask: radial-gradient(circle, #000 30%, rgba(0,0,0,.9) 55%, transparent 72%); }
+/* R13d: kphSpin scales the rays from .3 up, which shrank the disc to the medal; keep full size, slow turn, behind the medal but above the scene */
+@keyframes kphSunTurn { from { transform: rotate(0deg); opacity: 1; } 80% { opacity: 1; } to { transform: rotate(24deg); opacity: 0; } }
+#kph .kph-burst.clean.robots .kph-rays { animation: kphSunTurn 1.9s linear forwards; z-index: 0; }
+#kph .kph-burst.clean.robots .kph-burst-ico, #kph .kph-burst.clean.robots .kph-burst-word { z-index: 1; }
+
+/* R14 Garden celebration: same component as Robotfältet, large smiling star, soft glow, centred confetti */
+#kph .kph-dim { position: fixed; inset: 0; background: rgba(0,0,0,.25); pointer-events: none; animation: kphDim 1s linear forwards; }
+@keyframes kphDim { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+#kph .kph-burst.clean.garden { isolation: isolate; }
+#kph .kph-burst.clean.garden .kph-rays { top: 0; left: 0; z-index: 0; animation: kphGardenGlow 1.9s linear forwards; }
+#kph .kph-burst.clean.garden .kph-rays i { display: none; }
+#kph .kph-burst.clean.garden .kph-rays::before { content: ""; position: absolute; left: -24vh; top: -24vh; width: 48vh; height: 48vh; border-radius: 50%;
+  background: radial-gradient(circle closest-side, rgba(255,244,161,.98) 0%, rgba(255,211,58,.85) 35%, rgba(255,194,40,.45) 65%, rgba(255,194,40,0) 100%); }
+@keyframes kphGardenGlow { 0% { opacity: 0; } 10%, 80% { opacity: 1; } 100% { opacity: 0; } }
+#kph .kph-burst.clean.garden .kph-burst-ico { left: -14.5vh; top: -14vh; width: 29vh; height: 28vh; z-index: 1; }
+#kph .kph-burst.clean.garden .kph-confetti.garden { left: 14.5vh; top: 14vh; z-index: 2; }
+#kph .kph-burst.clean.garden .kph-confetti.garden b { border: .2vh solid rgba(23,48,82,.35); box-sizing: border-box; border-radius: .35vh; }
+#kph .kph-burst.clean.garden .kph-star3d { z-index: 1; }
+#kph .kph-burst.clean.garden .kph-burst-word { top: 22vh; left: 0; z-index: 3; font-size: 8vh; line-height: 8vh; margin-top: -4vh; color: #fff; }
+body[data-mode="garden-adventure"] #kph .kph-ring { border-width: .9vh; }
+
+/* R15: instruction pill hidden during the ~2 s celebration (Meny and Ball Data stay) */
+body.kph-celebrating #kph .kph-goal { opacity: 0; transition: opacity .15s; }
+
+/* R15 celebrations: star and medal 32 % H, surroundings darker for ~2 s */
+#kph .kph-burst.clean.garden .kph-burst-ico { left: -16.6vh; top: -16vh; width: 33.1vh; height: 32vh; }
+#kph .kph-burst.clean.garden .kph-confetti.garden { left: 16.6vh; top: 16vh; }
+#kph .kph-burst.clean.garden .kph-burst-word { top: 23vh; }
+#kph .kph-dim { animation-duration: 2s; }
+#kph .kph-dim.robots { background: rgba(0,0,0,.28); }
+#kph .kph-burst.clean.robots .kph-burst-ico { left: -16vh; top: -16vh; width: 32vh; height: 32vh; }
+#kph .kph-burst.clean.robots .kph-medal { width: 32vh; height: 32vh; }
+#kph .kph-burst.clean.robots .kph-medal svg { width: 24vh; height: 24vh; }
+#kph .kph-burst.clean.robots .kph-burst-word { top: 18vh; }
+#kph .kph-burst.clean.robots .kph-rays::before { left: -27vh; top: -27vh; width: 54vh; height: 54vh; }
+
+/* R15 Robotfältet: the chest bullseye itself is the one clear target */
+body[data-mode="robotfaltet"] #kph .kph-ring { display: none !important; animation: none; }
+
+/* R15: dim only the surroundings; the celebrating figures stay bright */
+#kph .kph-dim.robots {
+  background: radial-gradient(ellipse at 50% 50%, rgba(0,0,0,.24) 45%, rgba(0,0,0,.30) 100%);
+  -webkit-mask-image: radial-gradient(ellipse 12vw 18vh at 50% 30%, transparent 72%, #000 100%);
+  -webkit-mask-image:
+    radial-gradient(ellipse 12vw 18vh at 50% 30%, transparent 72%, #000 100%),
+    radial-gradient(ellipse 24vh 24vh at 50% 62%, transparent 72%, #000 100%);
+  mask-image:
+    radial-gradient(ellipse 12vw 18vh at 50% 30%, transparent 72%, #000 100%),
+    radial-gradient(ellipse 24vh 24vh at 50% 62%, transparent 72%, #000 100%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+#kph .kph-dim.garden {
+  -webkit-mask-image:
+    radial-gradient(ellipse 12vw 21vh at 68% 31%, transparent 72%, #000 100%),
+    radial-gradient(ellipse 24vh 25vh at 50% 49%, transparent 72%, #000 100%);
+  mask-image:
+    radial-gradient(ellipse 12vw 21vh at 68% 31%, transparent 72%, #000 100%),
+    radial-gradient(ellipse 24vh 25vh at 50% 49%, transparent 72%, #000 100%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+/* R16: celebration dims the surroundings by at most 20 %, with a soft edge-free falloff and no oval cutout */
+#kph .kph-dim.garden, #kph .kph-dim.robots {
+  background: radial-gradient(ellipse 70% 70% at 50% 45%, rgba(0,0,0,.06) 0%, rgba(0,0,0,.14) 55%, rgba(0,0,0,.20) 100%);
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* R16 Garden: no target ring behind the zombie; the soft golden glow replaces it */
+body[data-mode="garden-adventure"] #kph .kph-ring { display: none !important; animation: none; }
+
+/* R16: Garden confetti uses screen positions; keep the central figures clear */
+#kph .kph-burst.clean.garden .kph-confetti.garden,
+#kph .kph-burst.garden .kph-confetti.garden { left: 0; top: 0; }
+
+/* R16f: reward on the left, celebrating zombie fully visible on the right */
+#kph .kph-burst.clean.garden .kph-burst-ico { left: -12vh; top: -18vh; width: 24vh; height: 24vh; }
+#kph .kph-burst.clean.garden .kph-burst-ico > svg { width: 24vh; height: 24vh; }
+#kph .kph-burst.clean.garden .kph-burst-word { top: 8vh; left: 0; font-size: 6.5vh; line-height: 7vh; padding: .6vh 2.4vh; }
+#kph .kph-burst.clean.garden .kph-rays::before { left: -18vh; top: -24vh; width: 36vh; height: 36vh; }
+
+/* R16g Garden: composed celebration, larger readable aim target, compact HUD */
+#kph .kph-dim.garden { display: none !important; }
+#kph .kph-burst.clean.garden { isolation: isolate; }
+#kph .kph-burst.clean.garden .kph-rays { display: none; }
+#kph .kph-burst.clean.garden .kph-burst-ico { left: -13.5vh; top: -13.5vh; width: 27vh; height: 27vh; z-index: 2; animation: kphG16 1.9s ease-out forwards; filter: none; }
+#kph .kph-burst.clean.garden .kph-burst-ico > svg { width: 27vh; height: 27vh; }
+#kph .kph-burst.clean.garden .kph-star3d { filter: drop-shadow(0 .5vh .6vh rgba(80,55,10,.22)); }
+#kph .kph-burst.clean.garden .kph-confetti.garden { position: absolute; left: 0 !important; top: 0 !important; z-index: 1; animation: kphG16 1.9s ease-out forwards; }
+#kph .kph-burst.clean.garden .kph-confetti.garden b { border: .22vh solid rgba(255,255,255,.85); box-shadow: 0 .25vh .3vh rgba(32,32,68,.18); box-sizing: border-box; border-radius: .55vh; }
+#kph .kph-burst.clean.garden .kph-burst-word {
+  left: 10vw; top: 29vh; width: auto; margin: 0; padding: 0; font-size: 8vh; line-height: 8vh;
+  color: #fff; background: none; border: 0; box-shadow: none; z-index: 3;
+  -webkit-text-stroke: 1.15vh #202044; paint-order: stroke fill; text-shadow: 0 .65vh 0 #202044;
+  transform: translate(-50%,-50%); animation: kphG16Word 1.9s ease-out forwards;
+}
+@keyframes kphG16 { 0% { opacity: 0; transform: scale(.65); } 12%, 86% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
+@keyframes kphG16Word { 0% { opacity: 0; transform: translate(-50%,-50%) scale(.65); } 12%, 86% { opacity: 1; transform: translate(-50%,-50%) scale(1); } 100% { opacity: 0; transform: translate(-50%,-50%) scale(1); } }
+#kph .kph-confetti.garden { transform-origin: 0 0; }
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-slot.on {
+  background: #FFD438; box-shadow: inset 0 0 0 .35vh #fff, 0 0 .8vh rgba(255,212,56,.65);
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-slot.earned {
+  position: relative; z-index: 5; animation: kphG16Earned 1.9s ease-out forwards;
+}
+@keyframes kphG16Earned {
+  0%, 12% { width: 7vh; height: 7vh; transform: scale(1); background: #FFD438; }
+  65% { width: 7vh; height: 7vh; transform: scale(1); background: #FFD438; }
+  100% { width: 62px; height: 62px; transform: scale(1); background: #FFD438; }
+}
+
+body[data-profile="kids"][data-mode-kind="minigame"][data-mode="garden-adventure"] .topbar > button[data-back] {
+  box-sizing: border-box !important; height: 6vh !important; min-width: 16vh !important;
+  padding: 0 2.3vh !important; border-width: .45vh !important; font-size: 2.8vh !important;
+  top: 3.2vh !important; box-shadow: 0 .5vh 0 var(--kids-blue-deep), var(--kids-shadow) !important;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal {
+  box-sizing: border-box; height: 7.5vh; min-width: 0; top: 2.4vh; padding: 0 2.8vh 0 1.4vh;
+  gap: 1.5vh; border-width: .55vh; box-shadow: 0 .55vh 0 var(--kids-sun-deep), var(--kids-shadow);
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal-ico {
+  width: 15.2vh; height: 5.8vh; flex: 0 0 15.2vh; align-items: center; justify-content: center; gap: .35vh;
+}
+#kph .kph-pic-part { display: inline-flex; width: 5.6vh; height: 5.6vh; flex: 0 0 5.6vh; }
+#kph .kph-pic-arrow { width: 3.2vh; height: 3.2vh; flex: 0 0 3.2vh; }
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal-txt { font-size: 3vh; line-height: 1; padding: 0; }
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-bd {
+  box-sizing: border-box; left: calc(36px + 17.3vh); top: 3.2vh; width: 6vh; height: 6vh; border-width: .35vh;
+}
+#kph .kph-connection {
+  position: fixed; left: calc(36px + 24.5vh); top: 3.2vh; box-sizing: border-box;
+  width: 5.5vh; height: 5.5vh; align-items: center; justify-content: center;
+  border-radius: 50%; background: #e5483f; border: .35vh solid #fff; box-shadow: 0 .3vh .6vh rgba(32,32,68,.25);
+}
+body[data-profile="kids"]:not([data-mode="garden-adventure"]) #kph .kph-connection { left: 380px; }
+body[data-profile="adult"] #kph .kph-connection { display: none !important; }
+
+
+/* R16h: larger Garden rewards and Ball Data inside the kids menu. */
+#kph .kph-burst.clean.garden .kph-burst-ico { left: -16.55vh; top: -16.55vh; width: 33.1vh; height: 33.1vh; z-index: 2; }
+#kph .kph-burst.clean.garden .kph-burst-ico > .kph-star3d,
+#kph .kph-burst.clean.garden .kph-star3d { width: 100%; height: 100%; }
+#kph .kph-burst.clean.garden .kph-star3d > svg { display: block; width: 100%; height: 100%; }
+body.kph-on[data-profile="kids"][data-mode-kind="minigame"] #kph .kph-bd { display: none !important; }
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-connection { left: calc(36px + 17.3vh); }
+#kph .kph-menu-backdrop {
+  position: fixed; inset: 0; z-index: 100; display: none; align-items: flex-start; justify-content: flex-start;
+  padding: 11vh 0 0 3vh; box-sizing: border-box; pointer-events: auto; background: rgba(16,33,61,.18);
+}
+#kph .kph-menu {
+  width: 43vh; max-width: calc(100vw - 6vh); box-sizing: border-box; padding: 2.5vh;
+  display: flex; flex-direction: column; gap: 1.6vh; border: .5vh solid #fff; border-radius: 3vh;
+  background: #fff; box-shadow: 0 .8vh 2.5vh rgba(16,33,61,.35); color: #10213d;
+}
+#kph .kph-menu-title { font-size: 4vh; font-weight: 900; text-align: center; }
+#kph .kph-menu button {
+  pointer-events: auto; cursor: pointer; min-height: 7vh; padding: 1vh 2vh; border: 0; border-radius: 2vh;
+  background: #1268d4; color: #fff; font: inherit; font-size: 3vh; font-weight: 800;
+  box-shadow: 0 .4vh 0 #10213d;
+}
+#kph .kph-menu button[data-kids-menu="data"] { background: #ffd438; color: #10213d; box-shadow: 0 .4vh 0 #8b6810; }
+#kph .kph-menu button:focus-visible { outline: .4vh solid #10213d; outline-offset: .2vh; }
+
+body.kph-on[data-profile="kids"].kids-balldata-open .gf-frame .shot-stats {
+  top: 15vh !important; left: auto !important; right: 3vh !important; bottom: auto !important;
+  width: auto !important; min-width: 30vh !important; max-width: calc(100vw - 6vh) !important;
+  height: auto !important; max-height: 75vh !important; overflow: auto !important;
+  box-sizing: border-box !important; padding: 1.6vh !important;
+  border-radius: 1.6vh !important; background: rgba(16,33,61,.92) !important;
+  z-index: 71 !important;
+}
+body.kph-on[data-profile="kids"].kids-balldata-open .gf-frame .shot-stats:empty::before {
+  content: "Ingen balldata ännu. Slå ett slag!";
+  display: block; color: #fff; font: 700 2.4vh/1.4 var(--kids-font, sans-serif);
+}
+
+
+/* R16i: picture-only instructions and separate progress faces in the kids Garden. */
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal {
+  top: 3.5vh; height: 7vh; width: auto; min-width: 0; max-width: none;
+  padding: 0; gap: 0; border: 0; background: none; box-shadow: none; border-radius: 0;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal-ico {
+  width: 27vh; height: 7vh; flex: 0 0 27vh; gap: 3vh; justify-content: center;
+  filter: drop-shadow(0 .3vh .35vh rgba(16,33,29,.35));
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-pic-part {
+  width: 7vh; height: 7vh; flex: 0 0 7vh;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-pic-arrow {
+  display: inline-flex; width: 7vh; height: 7vh; flex: 0 0 7vh;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal-txt { display: none; }
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog {
+  top: 4.25vh; right: 3vh; height: 5.5vh; min-width: 0; padding: 0; gap: 1.2vh;
+  background: none; border: 0; border-radius: 0; box-shadow: none;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog .kph-slot {
+  display: inline-flex; width: 5.5vh; height: 5.5vh; min-width: 0; min-height: 0;
+  flex: 0 0 5.5vh; background: none; box-shadow: none; border-radius: 0;
+  filter: drop-shadow(0 .25vh .3vh rgba(16,33,29,.3));
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog .kph-slot.on {
+  filter: drop-shadow(0 0 .5vh rgba(255,230,120,.65));
+}
+body.kph-celebrating[data-profile="kids"][data-mode-kind="minigame"][data-mode="garden-adventure"] .topbar > button[data-back] {
+  opacity: .65 !important; transition: opacity .15s;
+}
+
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog .kph-slot.on,
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog .kph-slot.earned {
+  background: none; box-shadow: none; animation: none;
+}
+
+
+/* R16i: larger golden reward; the zombie stays clear on the right. */
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-burst-ico {
+  left: -19.5vh; top: -19.5vh; width: 39vh; height: 39vh; z-index: 2;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-star3d {
+  filter: drop-shadow(0 .5vh .6vh rgba(80,55,10,.22));
+}
+#kph .kph-star-glow {
+  position: absolute; left: -5.5vh; top: -5.5vh; width: 50vh; height: 50vh; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,230,120,.55) 0%, rgba(255,220,90,.30) 43%, rgba(255,220,90,0) 70%);
+  pointer-events: none;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-star3d > svg { position: relative; }
+#kph .kph-reward-stars {
+  position: absolute; left: 50%; top: calc(100% + 1vh); transform: translateX(-50%);
+  display: flex; align-items: flex-end; justify-content: center; gap: 1.6vh; z-index: 3;
+}
+#kph .kph-reward-star { display: block; width: 8.5vh; height: 8.5vh; filter: drop-shadow(0 .45vh 0 #c77e08) drop-shadow(0 0 .7vh rgba(255,220,90,.5)); }
+#kph .kph-reward-star.b { width: 10.5vh; height: 10.5vh; }
+#kph .kph-reward-star.a { transform: rotate(-12deg); }
+#kph .kph-reward-star.c { transform: rotate(12deg); }
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-confetti.garden { z-index: 1; }
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-burst-word {
+  left: 0; top: 36vh; font-size: 4.6vh; line-height: 4.8vh; white-space: nowrap;
+  -webkit-text-stroke: .7vh #202044;
+}
+
+
+/* R16j: more legible HUD and a unified celebration beneath the star and the zombie. */
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal.kph-goal {
+  top: 2.8vh; height: 8.4vh;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal .kph-goal-ico {
+  width: 31.2vh; height: 8.4vh; flex: 0 0 31.2vh; gap: 3vh;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal .kph-pic-part,
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal .kph-pic-arrow {
+  width: 8.4vh; height: 8.4vh; flex: 0 0 8.4vh;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog.kph-prog {
+  top: 3.6vh; right: 2.5vh; height: 6vh; gap: 1.2vh;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog .kph-slot.kph-slot {
+  width: 6vh; height: 6vh; flex: 0 0 6vh; opacity: 1;
+  filter: drop-shadow(0 .3vh .35vh rgba(10,30,25,.65));
+}
+body.kph-celebrating[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-goal,
+body.kph-celebrating[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-prog {
+  visibility: hidden; opacity: 0; pointer-events: none;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden #kph-none,
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-reward-stars {
+  left: calc(50% + 12vw); top: calc(50% + 24vh); gap: 2.4vh; align-items: flex-start;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-reward-star {
+  width: 12vh; height: 12vh; margin-top: 1.5vh;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-reward-star.b {
+  width: 15vh; height: 15vh; margin-top: 0;
+}
+body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
+  left: 12vw; top: 47vh; font-size: 4.6vh; line-height: 4.8vh;
+}
+
+/* R17: the same picture HUD for Robotfältet and Crystal Front. */
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-slot.on {
+  background: #FFD438; box-shadow: inset 0 0 0 .35vh #fff, 0 0 .8vh rgba(255,212,56,.65);
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-slot.earned {
+  position: relative; z-index: 5; animation: kphG16Earned 1.9s ease-out forwards;
+}
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) .topbar > button[data-back] {
+  box-sizing: border-box !important; height: 6vh !important; min-width: 16vh !important;
+  padding: 0 2.3vh !important; border-width: .45vh !important; font-size: 2.8vh !important;
+  top: 3.2vh !important; box-shadow: 0 .5vh 0 var(--kids-blue-deep), var(--kids-shadow) !important;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal {
+  box-sizing: border-box; height: 7.5vh; min-width: 0; top: 2.4vh; padding: 0 2.8vh 0 1.4vh;
+  gap: 1.5vh; border-width: .55vh; box-shadow: 0 .55vh 0 var(--kids-sun-deep), var(--kids-shadow);
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal-ico {
+  width: 15.2vh; height: 5.8vh; flex: 0 0 15.2vh; align-items: center; justify-content: center; gap: .35vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal-txt { font-size: 3vh; line-height: 1; padding: 0; }
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-bd {
+  box-sizing: border-box; left: calc(36px + 17.3vh); top: 3.2vh; width: 6vh; height: 6vh; border-width: .35vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-connection { left: calc(36px + 17.3vh); }
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal {
+  top: 3.5vh; height: 7vh; width: auto; min-width: 0; max-width: none;
+  padding: 0; gap: 0; border: 0; background: none; box-shadow: none; border-radius: 0;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal-ico {
+  width: 27vh; height: 7vh; flex: 0 0 27vh; gap: 3vh; justify-content: center;
+  filter: drop-shadow(0 .3vh .35vh rgba(16,33,29,.35));
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-pic-part {
+  width: 7vh; height: 7vh; flex: 0 0 7vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-pic-arrow {
+  display: inline-flex; width: 7vh; height: 7vh; flex: 0 0 7vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal-txt { display: none; }
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-prog {
+  top: 4.25vh; right: 3vh; height: 5.5vh; min-width: 0; padding: 0; gap: 1.2vh;
+  background: none; border: 0; border-radius: 0; box-shadow: none;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-prog .kph-slot {
+  display: inline-flex; width: 5.5vh; height: 5.5vh; min-width: 0; min-height: 0;
+  flex: 0 0 5.5vh; background: none; box-shadow: none; border-radius: 0;
+  filter: drop-shadow(0 .25vh .3vh rgba(16,33,29,.3));
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-prog .kph-slot.on {
+  filter: drop-shadow(0 0 .5vh rgba(255,230,120,.65));
+}
+body.kph-celebrating[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) .topbar > button[data-back] {
+  opacity: .65 !important; transition: opacity .15s;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-prog .kph-slot.on,
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-prog .kph-slot.earned {
+  background: none; box-shadow: none; animation: none;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-ico {
+  left: -19.5vh; top: -19.5vh; width: 39vh; height: 39vh; z-index: 2;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-star3d {
+  filter: drop-shadow(0 .5vh .6vh rgba(80,55,10,.22));
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-star3d > svg { position: relative; }
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-confetti.garden { z-index: 1; }
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-word {
+  left: 0; top: 36vh; font-size: 4.6vh; line-height: 4.8vh; white-space: nowrap;
+  -webkit-text-stroke: .7vh #202044;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal.kph-goal {
+  top: 2.8vh; height: 8.4vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal .kph-goal-ico {
+  width: 31.2vh; height: 8.4vh; flex: 0 0 31.2vh; gap: 3vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal .kph-pic-part,
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal .kph-pic-arrow {
+  width: 8.4vh; height: 8.4vh; flex: 0 0 8.4vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-prog.kph-prog {
+  top: 3.6vh; right: 2.5vh; height: 6vh; gap: 1.2vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-prog .kph-slot.kph-slot {
+  width: 6vh; height: 6vh; flex: 0 0 6vh; opacity: 1;
+  filter: drop-shadow(0 .3vh .35vh rgba(10,30,25,.65));
+}
+body.kph-celebrating[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-goal,
+body.kph-celebrating[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-prog {
+  visibility: hidden; opacity: 0; pointer-events: none;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden #kph-none,
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-stars {
+  left: calc(50% + 12vw); top: calc(50% + 24vh); gap: 2.4vh; align-items: flex-start;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-star {
+  width: 12vh; height: 12vh; margin-top: 1.5vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-star.b {
+  width: 15vh; height: 15vh; margin-top: 0;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
+  left: 12vw; top: 47vh; font-size: 4.6vh; line-height: 4.8vh;
+}
+
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-stars.kph-reward-stars {
+  left: calc(50% + 20vw);
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
+  left: 20vw;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-star-glow {
+  opacity: .35;
+}
+
+/* R17b: shared reward composition for all three kids games. */
+body[data-profile="kids"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-ico.kph-burst-ico {
+  left: -18vh; top: -18vh; width: 36vh; height: 36vh;
+}
+body[data-profile="kids"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-stars.kph-reward-stars {
+  left: 50%; top: calc(50% + 25.5vh); width: 45vh; justify-content: center; align-items: center;
+}
+body[data-profile="kids"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-star { margin-top: 0; }
+body[data-profile="kids"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
+  left: 0; top: 47vh; font-size: 6vh; line-height: 6vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-ring {
+  display: none !important; animation: none;
+}
+
+/* R18: one navy capsule for the picture instructions and progress. */
+#kph .kph-capsule { display: contents; }
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-capsule.kph-capsule {
+  position: fixed; top: 1.8vh; left: 54%; transform: translateX(-50%);
+  display: inline-flex; align-items: center; justify-content: center; gap: 2.2vh;
+  box-sizing: border-box; height: 8.6vh; padding: 0 3vh;
+  background: rgba(25,57,88,.84); border: .25vh solid rgba(255,255,255,.65);
+  border-radius: 999px; box-shadow: 0 .4vh .8vh rgba(10,24,45,.28);
+}
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-capsule > .kph-goal.kph-goal {
+  position: relative; inset: auto; top: auto; left: auto; right: auto; bottom: auto;
+  transform: none; width: auto; height: 6.6vh; min-width: 0; max-width: none;
+  margin: 0; padding: 0; border: 0; background: none; box-shadow: none;
+  animation: none;
+}
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-capsule > .kph-goal .kph-goal-ico {
+  width: 23.2vh; height: 6.6vh; flex: 0 0 23.2vh; gap: 1.7vh; filter: none;
+}
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-capsule > .kph-goal .kph-pic-part,
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-capsule > .kph-goal .kph-pic-arrow {
+  width: 6.6vh; height: 6.6vh; flex: 0 0 6.6vh;
+}
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-capsule > .kph-prog.kph-prog {
+  position: relative; inset: auto; top: auto; left: auto; right: auto; bottom: auto;
+  transform: none; width: auto; height: 6vh; min-width: 0; max-width: none;
+  margin: 0; padding: 0 0 0 2.2vh; gap: 1.1vh;
+  border: 0; border-left: .2vh solid rgba(255,255,255,.4); border-radius: 0;
+  background: none; box-shadow: none; animation: none;
+}
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-capsule .kph-prog .kph-slot.kph-slot {
+  width: 6vh; height: 6vh; min-width: 0; min-height: 0; flex: 0 0 6vh; opacity: 1;
+}
+body.kph-celebrating[data-profile="kids"][data-mode-kind="minigame"] #kph .kph-capsule.kph-capsule {
+  visibility: hidden; opacity: 0; pointer-events: none;
+}
+
+/* R18: smaller supporting reward stars and a clearer result word. */
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-star { width: 9vh; height: 9vh; margin-top: 0; }
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-star.b { width: 11.25vh; height: 11.25vh; }
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-stars.kph-reward-stars { width: 34vh; }
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
+  left: 0; top: 46vh; font-size: 7vh; line-height: 7vh; white-space: nowrap;
+}
+@keyframes kphR18Confetti { 0%, 100% { opacity: 0; } 10%, 86% { opacity: 1; } }
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-confetti.garden { animation: kphR18Confetti 1.9s ease-out forwards; }
+
+/* R19: robot, crystal and bullseye kids. */
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-capsule.kph-capsule {
+  top: 2.5vh; left: 50%; height: 8vh;
+}
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-capsule .kph-prog .kph-slot.kph-slot {
+  width: 5.5vh; height: 5.5vh; flex: 0 0 5.5vh;
+}
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-ico.kph-burst-ico {
+  left: -20.5vh; top: -18.5vh; width: 41vh; height: 41vh;
+}
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-reward-stars {
+  display: none;
+}
+body[data-profile="kids"][data-mode-kind="minigame"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
+  font-size: 8vh; line-height: 8vh; top: 48vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"], [data-mode="bullseye"]) #kph .kph-burst.clean.garden .kph-star-glow {
+  opacity: .22;
+}

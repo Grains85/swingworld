@@ -22,6 +22,8 @@ import { arenaStrikeSpeed, strikeBlend } from "./strikeSpeed";
 import { BallTrail, createGolfTee, createReadyRing, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsTarget } from "../../ui/kidsResult";
 
 type Phase = "ready" | "flight" | "resolve" | "results";
 export type PenaltyOutcome = "goal" | "save" | "post" | "miss";
@@ -285,17 +287,18 @@ export class FootballMode implements GameMode {
     this.luckFlip = false;
     this.cup.newCup();
     this.scoreboard.show(this.cup);
+    this.scoreboard.group.visible = !isKidsMode(); // kids: no adult tournament scoreboard
     this.resetKick();
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.ctx.setHint(L("Fotbollscupen · ", "The Football Cup · ") + this.cup.line(getLocale() === "sv"));
+    this.ctx.setHint(isKidsMode() ? L(`⚽ Gör mål! ${this.cup.kickNumber}/5`, `⚽ Score! ${this.cup.kickNumber}/5`) : L("Fotbollscupen · ", "The Football Cup · ") + this.cup.line(getLocale() === "sv"));
   }
 
   private continueShooting(): void {
     this.ctx.setChoice(null);
     this.resetKick();
-    this.ctx.setHint(this.cup.line(getLocale() === "sv"));
+    this.ctx.setHint(isKidsMode() ? L(`⚽ Gör mål! ${this.cup.kickNumber}/5`, `⚽ Score! ${this.cup.kickNumber}/5`) : this.cup.line(getLocale() === "sv"));
   }
 
   private resetKick(): void {
@@ -519,6 +522,7 @@ export class FootballMode implements GameMode {
       else this.ctx.setHint(y > GOAL_H ? L("Över ribban! Lite lägre nästa gång!", "Over the bar! Keep it lower next time!") : L("Utanför stolpen! Sikta närmare mål!", "Wide of the post! Aim closer to goal!"));
     }
 
+    kidsResult(this.lastOutcome === "goal" ? "hit" : "miss", kidsScreenOf(this.ball.position, this.camera), this.lastOutcome === "goal" ? "MÅL!" : undefined);
     if (this.lastStats) {
       this.lastStats = { ...this.lastStats, scoreValue: this.goals + " / " + this.kicks };
       this.ctx.showStats(this.lastStats);
@@ -526,6 +530,7 @@ export class FootballMode implements GameMode {
     // The penalty counts in the cup, and the other team takes theirs; a match won pays coins, the cup more
     const cup = this.cup.kick(outcome === "goal", isKidsMode());
     this.scoreboard.show(this.cup);
+    this.scoreboard.group.visible = !isKidsMode();
     if (cup.kind === "match-won") this.ctx.reward?.({ coins: 3 });
     else if (cup.kind === "champion") {
       this.ctx.reward?.({ coins: 10 });
@@ -658,7 +663,7 @@ export class FootballMode implements GameMode {
             onStraightDouble: () => this.ctx.enterWorld(),
           });
         } else {
-          this.ctx.setHint(this.cup.line(getLocale() === "sv"));
+          this.ctx.setHint(isKidsMode() ? L(`⚽ Gör mål! ${this.cup.kickNumber}/5`, `⚽ Score! ${this.cup.kickNumber}/5`) : this.cup.line(getLocale() === "sv"));
         }
       }
     }
@@ -668,6 +673,7 @@ export class FootballMode implements GameMode {
     this.aaa.ensure(renderer);
     const off = this.shake.offset;
     this.camera.position.add(off);
+    kidsTarget(new THREE.Vector3(0, 1.25, GOAL_Z), this.camera, undefined, renderer.domElement);
     renderer.render(this.scene, this.camera);
     this.camera.position.sub(off);
   }

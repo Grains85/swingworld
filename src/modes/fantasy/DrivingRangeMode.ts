@@ -39,6 +39,7 @@ import { realisticView } from "./course/realistic/viewState";
 import { FantasyFxSystem } from "./fantasyFx";
 import type { AnalyticsShot } from "./golfAnalytics";
 import { RangeAnalysisPanel } from "./rangeAnalysisPanel";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 type ClubId = "Driver" | "3W" | "5i" | "7i" | "9i" | "PW" | "SW";
 
@@ -1210,6 +1211,8 @@ export class DrivingRangeMode implements GameMode, HqSource {
       '    <button class="dr-btn" data-dr-season="autumn" type="button">Höst</button>',
       '  </div>',
       '</div>',
+      '<div class="dr-kids-goal" data-dr-kids-goal>🏌️ ' + L("Slå långt!", "Hit it far!") + '</div>',
+      '<button class="kids-balldata-toggle" data-dr-kids-bd type="button">↗ ' + L("Slagdata", "Ball Data") + ' ⌃</button>',
       '<div class="dr-callout" data-dr-callout></div>',
       '<aside class="dr-right-panel">',
       '  <div class="dr-panel-head">',
@@ -1268,6 +1271,13 @@ export class DrivingRangeMode implements GameMode, HqSource {
       root.querySelector(sel)?.addEventListener("pointerdown", (e) => e.stopPropagation());
     }
     root.querySelector("[data-dr-menu]")?.addEventListener("click", () => this.ctx.enterWorld());
+    const drKidsBd = root.querySelector<HTMLButtonElement>("[data-dr-kids-bd]");
+    drKidsBd?.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      const bar = root.querySelector("[data-dr-telemetry]");
+      const open = bar?.classList.toggle("kids-open") ?? false;
+      drKidsBd.textContent = "↗ " + L("Slagdata", "Ball Data") + (open ? " ⌄" : " ⌃");
+    });
     root.querySelector("[data-dr-clear]")?.addEventListener("click", () => this.clearSession());
     root.querySelector("[data-dr-wind-cycle]")?.addEventListener("click", () => {
       const order: WindMode[] = ["calm", "breeze", "windy"];
@@ -2110,6 +2120,7 @@ export class DrivingRangeMode implements GameMode, HqSource {
       this.shotDescentDeg = (Math.atan2(Math.abs(prevVy), Math.max(0.5, prevHoriz)) * 180) / Math.PI;
       this.shotHangTimeS = this.flightTime;
       this.activeTracer?.setLandingMarker(this.shotCarryX, groundY, this.shotCarryZ, 1.35);
+      kidsResult("hit", kidsScreenOf(new THREE.Vector3(this.shotCarryX, groundY, this.shotCarryZ), this.camera), "BRA SLAG!");
       this.fx.confettiBurst(new THREE.Vector3(this.shotCarryX, groundY + 0.4, this.shotCarryZ), 14, 0.55);
     }
 

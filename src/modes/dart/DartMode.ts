@@ -32,6 +32,8 @@ import {
   type DartHit,
   type DartMatchState,
 } from "./dartScoring";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsTarget } from "../../ui/kidsResult";
 
 const TEE_Z = 10.6;
 const TEE_Y = 0.06;
@@ -496,11 +498,13 @@ export class DartMode implements GameMode, HqSource {
       }
     }
 
+    kidsResult(hit.ring === "miss" || res.busted ? "miss" : "hit", kidsScreenOf(worldImpact, this.camera, this.ctx.renderer.domElement));
     this.refreshHud();
   }
 
   render(renderer: THREE.WebGLRenderer): void {
     this.aaa.ensure(renderer);
+    kidsTarget(new THREE.Vector3(0, BOARD_CENTER_Y, BOARD_Z), this.camera, undefined, renderer.domElement);
     renderer.render(this.scene, this.camera);
   }
 

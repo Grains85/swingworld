@@ -68,7 +68,7 @@ export const parText = (n: number): string => (n === 0 ? "E" : n > 0 ? "+" + n :
 
 export function scoreName(strokes: number, par: number, holed: boolean): readonly [string, string] {
   if (!holed) return ["Vidare till nästa!", "On to the next!"];
-  if (strokes === 1) return ["HOLE IN ONE!", "HOLE IN ONE!"];
+  if (strokes === 1) return ["PÅ ETT SLAG!", "HOLE IN ONE!"];
   const d = strokes - par;
   if (d <= -2) return ["EAGLE!", "EAGLE!"];
   if (d === -1) return ["BIRDIE!", "BIRDIE!"];

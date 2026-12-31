@@ -38,6 +38,9 @@ import { realisticView } from "../fantasy/course/realistic/viewState";
 import { ShotTracer3D } from "../fantasy/course/shotTracer";
 import { BULLSEYE_THEME, buildBullseyeRange, bullseyeGround, bullseyeWater, type BullseyeRange } from "./bullseyeRange";
 import { BULLSEYE_BALLS, bullseyeBall, bullseyeScale, newBullseyePlayer, type BullseyePlayer } from "./targetGames";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsTarget, kidsTargetScreen, kidsClearTarget } from "../../ui/kidsResult";
+import { KidsToyStage } from "../shared/kidsToyStage";
 
 type Phase = "ready" | "flight" | "show";
 
@@ -88,6 +91,7 @@ function ballOn(x: number, z: number): number {
 
 export class TargetGameMode implements GameMode, HqSource {
   readonly id = "bullseye";
+  kidsStage: KidsToyStage | null = null;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(FOV_WIDE, 1, 0.25, 780);
 
@@ -131,7 +135,7 @@ export class TargetGameMode implements GameMode, HqSource {
   private readonly camLook = new THREE.Vector3(0, bullseyeGround(0, -150) - 3, -150);
   private readonly tmp = new THREE.Vector3();
 
-  private readonly players: BullseyePlayer[] = [0, 1, 2, 3].map(() => newBullseyePlayer());
+  private readonly players: BullseyePlayer[] = [0, 1, 2, 3].map(() => (() => { const pl = newBullseyePlayer(); if (isKidsMode()) pl.targetM = 60; return pl; })());
   private ringsAtM = 0;
   /** Seconds left of the look at the target from above, before the camera comes down behind the ball. */
   private overviewT = 0;
@@ -227,7 +231,7 @@ export class TargetGameMode implements GameMode, HqSource {
   }
 
   restart(): void {
-    for (let i = 0; i < 4; i++) this.players[i] = newBullseyePlayer();
+    for (let i = 0; i < 4; i++) this.players[i] = (() => { const pl = newBullseyePlayer(); if (isKidsMode()) pl.targetM = 60; return pl; })();
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
@@ -251,8 +255,8 @@ export class TargetGameMode implements GameMode, HqSource {
     const party = getParty();
     const who = party.count > 1 ? (party.players[party.active]?.name ?? "") + ": " : "";
     const p = this.players[party.active];
-    if (p.targetM === null) this.ctx.setHint(who + L("Slå ditt bästa slag! Där bollen stannar hamnar din måltavla.", "Hit your best shot! Your target goes where the ball stops."));
-    else this.ctx.setHint(who + L(`Träffa tavlan ${Math.round(p.targetM)} m bort · boll ${p.balls + 1} av ${BULLSEYE_BALLS}`, `Hit the target ${Math.round(p.targetM)} m out · ball ${p.balls + 1} of ${BULLSEYE_BALLS}`));
+    if (p.targetM === null) this.ctx.setHint(who + L("🎯 Slå ut tavlan!", "🎯 Hit the target!"));
+    else this.ctx.setHint(isKidsMode() ? L("🎯 Träffa tavlan!", "🎯 Hit the target!") : who + L("Träffa tavlan " + Math.round(p.targetM) + " m bort · boll " + (p.balls + 1) + " av " + BULLSEYE_BALLS, "Hit the target " + Math.round(p.targetM) + " m out · ball " + (p.balls + 1) + " of " + BULLSEYE_BALLS));
   }
 
   gates(): { ready: boolean; shot: boolean } {
@@ -270,6 +274,12 @@ export class TargetGameMode implements GameMode, HqSource {
   /** Shift + click: the ball is played to the spot under the mouse. */
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
+    if (isKidsMode() && this.kidsStage) {
+      const target = this.players[this.shooter]?.targetM ?? 60;
+      if (this.kidsStage.contains(event)) return { x: 0, y: ballOn(0, -target), z: -target };
+      const dx = (event.clientX / Math.max(1, window.innerWidth) - .5) * 2;
+      return { x: dx * 28, y: ballOn(dx * 28, -target), z: -target };
+    }
     // Pick the ground that is drawn, not a surface one ball radius above it.
     const spot = groundUnderPointer(event, this.camera, { x: 0, z: 0 }, { ground: bullseyeGround, reach: 280, scene: this.scene });
     return { x: spot.x, y: ballOn(spot.x, spot.z), z: spot.z };
@@ -446,6 +456,7 @@ export class TargetGameMode implements GameMode, HqSource {
       this.fx.spawnShockwave(at, 0xffffff, 2.2);
       this.ctx.setHint(L(`Utanför tavlan, ${res.missM.toFixed(1)} m från mitten.`, `Off the target, ${res.missM.toFixed(1)} m from the middle.`) + (res.roundOver ? L(" Ny tavla nästa gång!", " A new target next time!") : ""));
     }
+    if (res.kind !== "set") kidsResult(res.points > 0 ? "hit" : "miss", kidsScreenOf(at, this.camera), undefined);
     this.stats(Math.hypot(forwardM, sideM));
     this.phase = "show";
     this.showT = SHOW_S;
@@ -483,8 +494,23 @@ export class TargetGameMode implements GameMode, HqSource {
       want.x *= blend;
       want.y = 2.9 + (want.y - 2.9) * blend;
       want.z = 5.6 + (want.z - 5.6) * blend;
-      this.camPos.lerp(want, 1 - Math.exp(-(landed ? 2.6 : 5.5) * dt));
-      this.camLook.lerp(want.set(x, y, z), 1 - Math.exp(-13 * dt));
+      if (landed && isKidsMode() && this.ringsAtM > 0) {
+        // kids: once the ball lies still the camera goes back over the target from above and behind,
+        // so the rings and the spot where the ball landed are both in view (never a close-up of grass)
+        const at = this.ringsAtM;
+        const k = bullseyeScale(at);
+        const ground = bullseyeGround(0, -at);
+        const far = Math.max(0, Math.hypot(x, z + at) - 14 * k);
+        const camZ = -at + (40 + far * 0.9) * k;
+        want.set(x * 0.3, Math.max(ground + (20 + far * 0.6) * k, bullseyeGround(x * 0.3, camZ) + 6), camZ);
+        this.camPos.lerp(want, 1 - Math.exp(-2.4 * dt));
+        want.set(x * 0.3, ground + 0.5, -at + (z + at) * 0.3);
+        this.camLook.lerp(want, 1 - Math.exp(-3.2 * dt));
+        fov = FOV_WIDE;
+      } else {
+        this.camPos.lerp(want, 1 - Math.exp(-(landed ? 2.6 : 5.5) * dt));
+        this.camLook.lerp(want.set(x, y, z), 1 - Math.exp(-13 * dt));
+      }
     } else {
       const at = this.ringsAtM > 0 ? this.ringsAtM : 150;
       const ground = bullseyeGround(0, -at);
@@ -535,6 +561,8 @@ export class TargetGameMode implements GameMode, HqSource {
    * Whatever is drawn for the first time in the middle of play stops the picture while it is compiled.
    */
   warmUp(): boolean {
+    // Kids draw the toy stage, so the realistic range tour must not hold the loading page.
+    if (isKidsMode()) return false;
     if (!this.realistic || this.toured) return false;
     this.tour ??= { frame: 0, grownAt: 0 };
     this.touring = true;
@@ -578,6 +606,24 @@ export class TargetGameMode implements GameMode, HqSource {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    if (isKidsMode()) {
+      if (!this.kidsStage) this.kidsStage = new KidsToyStage("bullseye");
+      let flight: number | null = null;
+      let miss = 0;
+      if (this.phase === "flight" && this.state) {
+        const target = this.players[this.shooter]?.targetM ?? 60;
+        flight = THREE.MathUtils.clamp(this.flightT / 1.6, 0, 1);
+        miss = THREE.MathUtils.clamp(this.state.pos.x / 30, -.4, .4);
+        void target;
+      }
+      const ready = this.phase === "ready";
+      this.kidsStage.render(renderer, this.camera.aspect, { ready, flight, miss, hero: true });
+      if (ready) {
+        const aim = this.kidsStage.target();
+        kidsTargetScreen(aim, aim.r * 2.2);
+      } else kidsClearTarget();
+      return;
+    }
     const off = this.shake.offset;
     this.camera.position.add(off);
     // the drawn ball: a real one, or the least the camera can show, with its foot where the ball stands
@@ -589,6 +635,10 @@ export class TargetGameMode implements GameMode, HqSource {
     realisticView.windDir.set(0.9, -0.44);
     this.realistic?.setBall(this.ball.position, radius, this.phase !== "flight");
     this.realistic?.render(renderer);
+    {
+      const tp = this.players[this.shooter]?.targetM;
+      if (tp !== null && tp !== undefined) kidsTarget(new THREE.Vector3(this.range.flagTop.x, this.range.flagTop.y - 3.1, this.range.flagTop.z), this.camera, undefined, renderer.domElement);
+    }
     this.ball.position.copy(foot);
     this.camera.position.sub(off);
   }
@@ -604,6 +654,8 @@ export class TargetGameMode implements GameMode, HqSource {
   }
 
   dispose(): void {
+    this.kidsStage?.dispose();
+    this.kidsStage = null;
     if (this.sign) realisticOverlays.delete(this.sign);
     this.realistic?.dispose();
     this.fx.dispose();
