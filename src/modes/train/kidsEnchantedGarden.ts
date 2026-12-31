@@ -110,7 +110,7 @@ export class KidsEnchantedGarden {
   private readonly leafGeo = curvedLeaf();
   private readonly grassGeo = grassBlade();
   private readonly leafMats: THREE.MeshPhysicalMaterial[];
-  private readonly sphere = new THREE.SphereGeometry(1, 24, 16);
+  private readonly sphere: THREE.SphereGeometry;
   private postOriginal: unknown = null;
   private postKids: Record<string, unknown> | null = null;
   private envSaved: number | null = null;
@@ -118,7 +118,10 @@ export class KidsEnchantedGarden {
   /** Deterministic ready camera of the current stop, in world space. */
   readonly stageCamera = new THREE.PerspectiveCamera(52, 16 / 9, 0.1, 700);
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, lowResolution = false) {
+    // At low raster resolutions, hundreds of small rounded ornaments share
+    // this mesh. Keep their transforms and silhouettes, reduce tessellation.
+    this.sphere = lowResolution ? new THREE.SphereGeometry(1, 10, 7) : new THREE.SphereGeometry(1, 24, 16);
     this.scene = scene;
     this.group.name = "kids-enchanted-garden";
     this.group.visible = false;

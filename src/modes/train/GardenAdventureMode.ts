@@ -1983,7 +1983,7 @@ export class GardenAdventureMode implements GameMode {
     kidsCalmFoliage.value = kids ? 1 : 0;
     this.applyKidsStage();
     this.placeKidsDisc(kids);
-    if (kids && !this.kidsEnchanted) this.kidsEnchanted = new KidsEnchantedGarden(this.scene);
+    if (kids && !this.kidsEnchanted) this.kidsEnchanted = new KidsEnchantedGarden(this.scene, renderer.getPixelRatio() < 0.5);
     if (this.kidsEnchanted) this.kidsEnchanted.update(kids, this.camera, this.kidsLead ? this.kidsLead.group : null, this.phase !== "ready", kids ? this.kidsGardenStop() : undefined, this.phase === "travel", this.kidsAllowed());
     if (kids && this.kidsDisc) this.kidsDisc.visible = false;
     this.thinKidsLane(kids);

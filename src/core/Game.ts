@@ -1075,7 +1075,10 @@ export class Game {
     // Preserve the 50 ms simulation step limit on slow, CPU-rendered machines.
     // Bound catch-up after pauses and stop if a callback switches modes.
     const span = cpuArcade && !document.hidden ? Math.min(elapsed, 0.5) : dt;
-    const steps = Math.max(1, Math.ceil(span / 0.05));
+    // Crystal Front solves its trajectory at 60 Hz. Keep slow draws
+    // from advancing that flight further than its aiming probe per step.
+    const maxStep = cpuArcade && mode.id === "crystal-front" ? 1 / 60 : 0.05;
+    const steps = Math.max(1, Math.ceil(span / maxStep));
     for (let i = 0; i < steps; i++) {
       mode.update(span / steps);
       if (this.mode !== mode || this.building) return;

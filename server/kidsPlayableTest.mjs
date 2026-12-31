@@ -73,16 +73,30 @@ const install = `(()=>{
 
 async function load(mode, savedStop = null) {
   await rpc("Storage.clearDataForOrigin", { origin: BASE, storageTypes: "local_storage" });
-  if (savedStop !== null) {
-    // a child coming back to a saved round: seed the journey, then reload so the game reads it
+  // Seed storage before the game reads it, without rendering and discarding
+  // a complete first round. Require the exact new page, mode and saved stop.
+  const key = "swRun" + currentRun + "_" + Date.now();
+  const seed = JSON.stringify({stop:savedStop,lap:1,shots:0,zombies:0,friends:0});
+  const source = `if (location.origin === ${JSON.stringify(BASE)} && window === top) {
+    window.__kidsPage = ${JSON.stringify(key)};
+    ${savedStop === null ? "" : `localStorage.setItem("swingworld.gardenAdventure", ${JSON.stringify(seed)})`};
+  }`;
+  const { identifier } = await rpc("Page.addScriptToEvaluateOnNewDocument", { source });
+  try {
     await rpc("Page.navigate", { url: BASE + "/?profile=kids&lang=sv&graphics=web&dev=1&mode=" + mode });
-    await delay(6000);
-    await ev("localStorage.setItem('swingworld.gardenAdventure', JSON.stringify({stop:" + savedStop + ",lap:1,shots:0,zombies:0,friends:0})); 1");
+    for (let i = 0; i < 116; i++) {
+      const state = await ev("(()=>{const m=window.__swingworld?.getMode();return [window.__kidsPage,m?.id,m?.phase,m?.journey?.stop]})()");
+      if (state?.[0] === key && state[1] === mode && ["ready","wait"].includes(state[2])) {
+        if (savedStop !== null && state[3] !== savedStop) throw new Error("Wrong saved stop " + state[3]);
+        if (await ev(install) !== "ok") throw new Error("Cannot install result listener");
+        return;
+      }
+      await delay(250);
+    }
+    throw new Error("Mode did not become ready: " + mode);
+  } finally {
+    await rpc("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   }
-  await rpc("Page.navigate", { url: BASE + "/?profile=kids&lang=sv&graphics=web&dev=1&mode=" + mode });
-  await delay(9000);
-  for (let i = 0; i < 40; i++) { const ph = await ev("window.__swingworld?.getMode()?.phase"); if (ph === "ready" || ph === "wait") break; await delay(500); }
-  await ev(install);
 }
 async function waitReady() {
   let stable = 0, last = "";
@@ -139,10 +153,20 @@ for (const mode of ["garden-adventure", "robotfaltet", "crystal-front"]) {
 }
 
 // Garden grass restore
+async function waitForLane(kids) {
+  // A slow software frame can take longer than the old fixed sleep.
+  for (let i = 0; i < 80; i++) {
+    const n = await ev("window.__swingworld.getMode().kidsThinned?.size");
+    if (typeof n === "number" && (kids ? n > 0 : n === 0)) return;
+    await delay(250);
+  }
+  throw new Error("Lane did not switch profile");
+}
 await load("garden-adventure");
+await waitForLane(true);
 await delay(1500);
 const snap = "(()=>{const m=window.__swingworld.getMode();const out=[];m.scene.traverse(o=>{if(o.isInstancedMesh){let s=0;const a=o.instanceMatrix.array;for(let i=0;i<a.length;i++)s=(s*31+Math.round(a[i]*1e5))%4294967291;out.push(o.count+':'+s);}});return out;})()";
-const setP = async (p) => { await ev("(()=>{const b=document.querySelector('[data-overlay-profile=\"" + p + "\"]'); if(b) b.click(); return !!b;})()"); await delay(1500); };
+const setP = async (p) => { await ev("(()=>{const b=document.querySelector('[data-overlay-profile=\"" + p + "\"]'); if(b) b.click(); return !!b;})()"); await waitForLane(p === "kids"); await delay(1500); };
 const k1 = await ev(snap);
 await delay(3000);
 const k1b = await ev(snap);
