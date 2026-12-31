@@ -2845,7 +2845,7 @@ c = lerp(c,float3(.054,.198,.061),1.-smoothstep(1.055,1.073,green));
 float3 putting = lerp(float3(.158,.384,.095),float3(.176,.412,.101),bands);
 c = lerp(c,putting,1.-smoothstep(.989,1.005,green));
 c = lerp(c,float3(.042,.151,.041),1.-smoothstep(1.01,1.066,sand));
-c = lerp(c,lerp(float3(.81,.645,.357),float3(.55,.36,.175),smoothstep(.80,.98,sand)),1.-smoothstep(.966,.99,sand));
+c = lerp(c,lerp(float3(.81,.645,.357),float3(.55,.36,.175),smoothstep(.90,.975,sand)),1.-smoothstep(.983,1.0,sand));
 c = lerp(c,float3(.42,.32,.227),smoothstep(.2,.52,b.b)*smoothstep(.6,1.8,fair)*step(1.1,green)*step(1.1,sand)*step(.5,tee));
 return c*(1.+brush*.029);
 """, {
@@ -2863,10 +2863,11 @@ return c*(1.+brush*.029);
 float2 p = Pos.xy*.01;
 float v = saturate(abs(ViewWS.z));
 float ripple = sin(p.x*.64 + sin(p.y*.84 + T*.7)*1.3 + T*.53);
-float crest = sin(p.x*3.1 + sin(p.y*1.35 + T*.65) + T*1.3 + ripple*1.15);
+float crossWave = sin(dot(p,float2(1.69,1.18))-T*.83+sin(p.y*.77));
+float crest = sin(p.x*2.06 + sin(p.y*.9 + T*.65) + T*.91 + ripple*1.15 + crossWave);
 float glint = smoothstep(.91,.995,crest)*smoothstep(.34,.79,ripple)*smoothstep(.26,.9,sin(p.y*2.7+T));
 float3 lagoon = lerp(float3(.012,.175,.366),float3(.024,.432,.421),saturate(v*2.+.13*ripple));
-return lagoon + glint*float3(.24,.32,.29) + .018*crest;
+return lagoon + glint*float3(.24,.32,.29) + .009*(crest+crossWave);
 """, {"Pos": (node(pond, unreal.MaterialExpressionWorldPosition, -900, -150), ""),
       "T": (node(pond, unreal.MaterialExpressionTime, -900, 0), ""),
       "ViewWS": (node(pond, unreal.MaterialExpressionCameraVectorWS, -900, 150), "")}, 3, -150)

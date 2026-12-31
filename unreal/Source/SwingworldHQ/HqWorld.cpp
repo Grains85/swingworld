@@ -1696,7 +1696,7 @@ void AHqWorld::BuildHole()
 	SunLight->MarkRenderStateDirty();
 	if (SkyLight)
 	{
-		SkyLight->SetIntensity(SeasonalDay ? .91f : SkyBaseInt * (Hole.IsStylePilot() && Hole.bCartoon ? 1.30f : (Hole.IsStylePilot() ? 1.34f : 1.f)));
+		SkyLight->SetIntensity(SeasonalDay ? .91f : SkyBaseInt * (Hole.IsStylePilot() && Hole.bCartoon ? 1.30f : (Hole.IsStylePilot() ? 1.54f : 1.f)));
 		SkyLight->IndirectLightingIntensity = Hole.IsReferenceStand() ? 0.96f : 1.28f;
 		SkyLight->LowerHemisphereColor = Hole.bAutumn
 			? FLinearColor(0.18f, 0.15f, 0.10f, 1.f)
@@ -2237,7 +2237,10 @@ void AHqWorld::BuildGround()
 	{
 		// Crisp TF_Nearest pixel-tiled voxel turf (smooth golf physics preserved, zero photographic noise or neon green!)
 		constexpr int32 VoxTexRes = 1024;
-		BlockGroundTex = UTexture2D::CreateTransient(VoxTexRes, VoxTexRes, PF_B8G8R8A8);
+		// Keep the full-size turf checks, but resolve the sand lip in ~20 cm steps.
+		const int32 SubX = Hole.IsStylePilot() ? FMath::Clamp(FMath::RoundToInt(Hole.Width / (VoxTexRes*.20f)),1,4) : 1;
+		const int32 SubZ = Hole.IsStylePilot() ? FMath::Clamp(FMath::RoundToInt(Hole.Depth / (VoxTexRes*.20f)),1,4) : 1;
+		BlockGroundTex = UTexture2D::CreateTransient(VoxTexRes*SubX, VoxTexRes*SubZ, PF_B8G8R8A8);
 		if (BlockGroundTex)
 		{
 			BlockGroundTex->SRGB = true;
@@ -2418,11 +2421,28 @@ void AHqWorld::BuildGround()
 						}
 					}
 
-					const int32 O = (V * VoxTexRes + U) * 4;
-					Px[O + 0] = (uint8)FMath::Clamp(B, 0, 255);
-					Px[O + 1] = (uint8)FMath::Clamp(G, 0, 255);
-					Px[O + 2] = (uint8)FMath::Clamp(R, 0, 255);
-					Px[O + 3] = 255;
+					for (int32 Dz=0; Dz<SubZ; ++Dz)
+					for (int32 Dx=0; Dx<SubX; ++Dx)
+					{
+						const int32 O = ((V*SubZ+Dz)*VoxTexRes*SubX + U*SubX+Dx)*4;
+						FColor Pixel(FMath::Clamp(R,0,255), FMath::Clamp(G,0,255), FMath::Clamp(B,0,255));
+						if (bRidgeMask && FMath::Abs(Bk)<4.f)
+						{
+							const float GridX = (U+(Dx+.5f)/SubX)*SRes/VoxTexRes-.5f;
+							const float GridZ = (V+(Dz+.5f)/SubZ)*SRes/VoxTexRes-.5f;
+							const int32 IX=FMath::FloorToInt(GridX), IZ=FMath::FloorToInt(GridZ);
+							auto SampleSand = [&](int32 X, int32 Z)
+							{
+								return float(Hole.SurfaceA[(FMath::Clamp(Z,0,SRes-1)*SRes+FMath::Clamp(X,0,SRes-1))*4+2]);
+							};
+							const float Radius = FMath::BiLerp(SampleSand(IX,IZ),SampleSand(IX+1,IZ),
+								SampleSand(IX,IZ+1),SampleSand(IX+1,IZ+1),GridX-IX,GridZ-IZ);
+							if (Radius<95.f) Pixel=FColor(211+Var,193+Var,143+Var);
+							else if (Radius<100.f) Pixel=FColor(180+Var,153+Var,104+Var);
+							else if (Radius<107.f || Bk<0.f) Pixel=FColor(63+Clust,94+Clust,45+Clust);
+						}
+						Px[O]=Pixel.B; Px[O+1]=Pixel.G; Px[O+2]=Pixel.R; Px[O+3]=255;
+					}
 				}
 			}
 			Mip.BulkData.Unlock();
@@ -3536,7 +3556,7 @@ void AHqWorld::BuildPlants()
 						const int32 PalIdx = bOrchard ? (Grove % 5 == 0 ? 3 + Grove % 3 : (Grove + Hsh % 2) % 3) : (Hsh % 10 < 8) ? (Hsh % 3) : (3 + (Hsh % 3));
 						const float CR = TH * 0.48f;
 						const FVector CBase = Hq::ToUnreal(T[1], GroundY + TrunkH + CR * 0.36f, T[3]);
-						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase, bOrchard ? FVector(CR * (1.16f + .09f * (Hsh % 4)), CR * (1.17f + .09f * (Grove % 4)), CR * (1.01f + .17f * (Hsh % 5))) : FVector(CR * 1.25f, CR * 1.25f, CR * 0.98f)));
+						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase, bOrchard ? FVector(CR * (1.04f + .16f * (Hsh % 4)), CR * (1.08f + .15f * (Grove % 4)), CR * (0.94f + .21f * (Hsh % 5))) : FVector(CR * 1.25f, CR * 1.25f, CR * 0.98f)));
 						const float Ang1 = (Hsh % 360) * 0.017453f;
 						for (int32 lobe = 0; lobe < (bOrchard ? (Hsh % 3 == 0 ? 2 : 0) : 4); ++lobe)
 						{
@@ -8673,6 +8693,8 @@ void AHqWorld::BuildCourseProps()
 				const FVector Base = Hq::ToUnreal(P.X,Hole.HeightAt(P.X,P.Y),P.Y);
 				auto Part = [&](const TCHAR* Shape, UMaterialInterface* Mat, FVector Offset, FVector Size, float Roll = 0.f)
 				{
+					Offset.Z *= 1.17;
+					Size.Z *= 1.17;
 					AddMatShape(Shape, Mat, Base + Yaw.RotateVector(Offset * 100.), Size, FRotator(0,Yaw.Yaw,Roll));
 				};
 				Part(Drum,Cream,{0,0,4},{8,8,14});
@@ -9532,7 +9554,7 @@ void AHqWorld::BuildCourseProps()
 				const FVector2D P = Tee2D + Dir * Dist;
 				const float SkylineMod = 0.72f + 0.48f * FMath::Abs(FMath::Sin(pi * 1.17f + Hole.Number * 0.7f));
 				// Open a low saddle in the direction of play and break the repeated alpine silhouette.
-				const float RidgeScale = Hole.IsStylePilot() ? (0.72f + 0.32f * FMath::SmoothStep(0.03f, 0.31f, FMath::Abs(Ang + 0.08f))) : 1.f;
+				const float RidgeScale = Hole.IsStylePilot() ? (0.88f + 0.24f * FMath::SmoothStep(0.03f, 0.31f, FMath::Abs(Ang + 0.08f))) : 1.f;
 				const float PeakH = RidgeScale * (bBackRidge ? 195.f : 132.f) * SkylineMod * MDice.FRandRange(0.85f, 1.20f);
 				const float BaseW = MDice.FRandRange(98.f, 152.f);
 				const float BaseD = MDice.FRandRange(88.f, 136.f);
@@ -11936,7 +11958,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 	{
 		const double Range = FVector::Distance(Camera->GetActorLocation(), PilotFlag->GetComponentLocation());
 		const double TanHalf = FMath::Tan(FMath::DegreesToRadians(Camera->GetCameraComponent()->FieldOfView * 0.5));
-		const double Scale = FMath::Clamp(Range * TanHalf * 2. * 13. / (1920. * 134.), 1., 3.0);
+		const double Scale = FMath::Clamp(Range * TanHalf * 2. * 17. / (1920. * 134.), 1., 3.1);
 		PilotFlag->SetRelativeScale3D(FVector(1.,Scale,Scale));
 	}
 	// SWI-163: lock exposure on golf courses so material tweaks never move the whole picture.

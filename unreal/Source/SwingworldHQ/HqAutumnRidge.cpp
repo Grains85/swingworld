@@ -1415,6 +1415,16 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 						continue;
 					}
 				}
+				if (Hole.IsStylePilot())
+				{
+					auto* Marker = Hole.bBlock ? LoadSM(TEXT("/Engine/BasicShapes/Cube.Cube")) : SphereM;
+					auto* Enamel = Col.R > .9f && Col.G > .7f && Col.B < .2f ? LoadMat(TEXT("M_YellowPaint")) : Paint;
+					if (Marker && Enamel)
+					{
+						Part(Marker,Enamel,.115f,FVector(.27,.27,.22));
+						continue;
+					}
+				}
 				Part(SphereM,Paint,bStudy ? .079f : .085f,FVector(.25,.25,.17));
 			}
 		};
