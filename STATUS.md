@@ -1,4 +1,34 @@
-# Status, 2026-12-30
+# Status, 2026-12-31
+
+## Overnight verification · 86a3eb3 · no new designs or ratings
+
+Four blocks (22:43, 01:10, 03:40 and 06:20 CET), rotating order BHCS,
+HCSB, CSBH, SBHC. Every launch used the same game packet, camera and ball,
+18 seconds of warmup, five focused seconds, 1920×1080 at 100%. All sixteen
+audits had zero corridor violations. Medians over four runs per row.
+
+| Case | FPS | 1% low FPS | GPU ms | Landing luma |
+| --- | ---: | ---: | ---: | ---: |
+| B original | 36.19 | 34.45 | 27.46 | 140.55 |
+| H high | 27.77 | 26.34 | 35.47 | 146.48 |
+| C high without new trees/fog | 27.80 | 26.53 | 35.70 | 139.62 |
+| S side | 27.73 | 26.34 | 35.89 | 87.61 |
+
+Display luma is median Rec.709-weighted sRGB codes, x680–1100 y350–490,
+endpoints excluded on the right and bottom. S retains only 60% of H there.
+GPU column is median of per-run median GPU timings. Most of the 23.3%
+FPS loss is present before adding foliage and fog. These runs cannot split
+Lumen cost from the native shadow cost. Do that before optimizing vegetation.
+
+Run scripts/hq/ridge_lab/relief.py on the frozen packet. In a narrower
+central region (740–980, 344–442), 0/2640 projected terrain samples are
+occluded by terrain within 80 m at either angle. At 48° the middle 80%
+of N dot L spans only 0.675–0.767. The long grade lacks overlapping forms.
+Proposed separate future test: two offset shoulders 0.6–1.2 m tall and
+15–25 m wide, fixed light, camera and trees, verify ground contact. No
+additional overnight design attempt. No production changes. Physics, HQ
+(252 holes), editor and web builds passed. Non-reference capture rejected.
+
 
 ## Final game experiment · branch only, 22:43 CET
 
