@@ -1,4 +1,5 @@
 #include "HqWorld.h"
+#include "HqStoneMaterials.h"
 #include "Async/ParallelFor.h"
 #include "Components/SceneCaptureComponentCube.h"
 #include "Engine/TextureRenderTargetCube.h"
@@ -2377,6 +2378,7 @@ UHierarchicalInstancedStaticMeshComponent* AHqWorld::AddPlants(UStaticMesh* Mesh
 	C->SetupAttachment(RootComponent);
 	C->SetMobility(EComponentMobility::Static);
 	C->SetStaticMesh(Mesh);
+	if (Hole.Season.Active) ApplyScannedMaterials(C);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->NumCustomDataFloats = 4;
 	C->WorldPositionOffsetDisableDistance = 3000;
@@ -6306,6 +6308,10 @@ void AHqWorld::BuildCourseProps()
 						FVector At = Hq::ToUnreal(PX.X, PY - RootSink, PX.Y);
 						At.Z += -B.Min.Z * Sc;
 						const FRotator Rot(PalmDice.FRandRange(-8.f, 8.f), PalmDice.FRandRange(0.f, 360.f), PalmDice.FRandRange(-6.f, 6.f));
+						// Account for the final palm canopy after random scaling. Consume
+						// the rotation first so one rejection cannot move the next grove.
+						const float CrownM = float(FMath::Max(B.GetSize().X, B.GetSize().Y) * Sc / 200.);
+						if (Hole.Season.Active && !Hole.IsClearOfPlayable(PX.X, PX.Y, CrownM + 6.f)) continue;
 						HX[V].Add(FTransform(Rot, At, FVector(Sc, Sc, Sc)));
 					}
 				}
@@ -6715,14 +6721,18 @@ void AHqWorld::BuildCourseProps()
 			return true;
 		};
 
-		auto FindSafeSpot = [&](const FVector2D& Raw, float SideSign, float MarginM, FVector2D& Out) -> bool
+		auto FindSafeSpot = [&](const FVector2D& Raw, float SideSign, float MarginM, FVector2D& Out, bool bTall = false) -> bool
 		{
-			if (IsSafeSpot(Raw.X, Raw.Y, MarginM)) { Out = Raw; return true; }
+			auto Suitable = [&](const FVector2D& P)
+			{
+				return IsSafeSpot(P.X, P.Y, MarginM) && (!bTall || !Hole.Season.Active || Hole.IsClearOfPlayable(P.X, P.Y, 12.f));
+			};
+			if (Suitable(Raw)) { Out = Raw; return true; }
 			const FVector2D PushDir = Right2 * (SideSign >= 0.f ? 1.f : -1.f);
 			for (float Step = 6.f; Step <= 66.f; Step += 6.f)
 			{
 				const FVector2D Cand = Raw + PushDir * Step;
-				if (IsSafeSpot(Cand.X, Cand.Y, MarginM)) { Out = Cand; return true; }
+				if (Suitable(Cand)) { Out = Cand; return true; }
 			}
 			return false;
 		};
@@ -7346,12 +7356,13 @@ void AHqWorld::BuildCourseProps()
 				FVector Loc = Transforms[i].GetLocation();
 				Loc.Z += -Box.Min.Z * Sc;
 				const FVector FinalScale(Sc * WideMult, Sc * WideMult, Sc);
-				if (Hole.IsReferenceStand() && (Species == TEXT("maple") || Species == TEXT("sapling") ||
-					Species == TEXT("rowan") || Species == TEXT("birch") || Species == TEXT("oak")))
+				// Imported size and live bounds can differ substantially on wind-enabled plants.
+				const FVector Extent = SM->GetBounds().BoxExtent * FinalScale.GetAbs();
+				if ((Hole.Season.Active && Extent.Z >= 125.) || (Hole.IsReferenceStand() && (Species == TEXT("maple") || Species == TEXT("sapling") ||
+					Species == TEXT("rowan") || Species == TEXT("birch") || Species == TEXT("oak"))))
 				{
 					// The grove anchor is safe, but an offset sapling or a wide
 					// mature crown can still encroach on the green's apron.
-					const FVector Extent = SM->GetBounds().BoxExtent * FinalScale.GetAbs();
 					const float Margin = FMath::Max(10.f, float(FMath::Max(Extent.X, Extent.Y) / 100.0) + 6.f);
 					if (!Hole.IsClearOfPlayable(Loc.Y / 100.0, -Loc.X / 100.0, Margin)) continue;
 				}
@@ -7809,7 +7820,7 @@ void AHqWorld::BuildCourseProps()
 					const float FwdM = 14.f + seg * 11.5f;
 					if (FwdM > HoleDistM + 15.f) break;
 					FVector2D FP;
-					if (!FindSafeSpot(Tee2 + Fwd2 * FwdM + Right2 * (Side * 24.f), Side, 8.f, FP)) { bHasPrev = false; continue; }
+					if (!FindSafeSpot(Tee2 + Fwd2 * FwdM + Right2 * (Side * 24.f), Side, 8.f, FP, true)) { bHasPrev = false; continue; }
 					const float GY = Hole.HeightAt(FP.X, FP.Y);
 					if (GY < Hole.WaterLevel + 0.25f) { bHasPrev = false; continue; }
 					AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(FP.X, GY + 0.35f, FP.Y), FVector(0.26f, 0.26f, 3.2f), FRotator(0.f, CourseYaw, 0.f));
@@ -7963,7 +7974,7 @@ void AHqWorld::BuildCourseProps()
 				{
 					const float Side = (li % 2 == 0) ? -1.f : 1.f;
 					FVector2D LP;
-					if (!FindSafeSpot(Tee2 + Fwd2 * (18.f + li * 12.f) + Right2 * (Side * 19.f), Side, 6.f, LP)) continue;
+					if (!FindSafeSpot(Tee2 + Fwd2 * (18.f + li * 12.f) + Right2 * (Side * 19.f), Side, 6.f, LP, true)) continue;
 					const float LY = Hole.HeightAt(LP.X, LP.Y);
 					if (LY < Hole.WaterLevel + 0.3f) continue;
 					AddMatShape(TEXT("Cylinder"), PostWood,    Hq::ToUnreal(LP.X, LY + 1.5f, LP.Y), FVector(0.28f, 0.28f, 3.6f));
@@ -8043,7 +8054,26 @@ void AHqWorld::BuildCourseProps()
 			{
 				const float Side = (p % 2 == 0) ? -1.f : 1.f;
 				FVector2D PP;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.28f + p * 0.32f)) + Right2 * (Side * 34.f), Side, 11.f, PP)) continue;
+				const FVector2D Site = Tee2 + Fwd2 * (HoleDistM * (0.28f + p * 0.32f)) + Right2 * (Side * 34.f);
+				// Check the full plinth, glass facade and offset columns together.
+				auto FitsVilla = [&](const FVector2D& P)
+				{
+					if (!IsSafeSpot(P.X, P.Y, 11.f)) return false;
+					if (!Hole.Season.Active) return true;
+					for (float Margin : {12.f, 12.75f, 15.f})
+						if (!Hole.IsClearOfPlayable(P.X, P.Y, Margin)) return false;
+					for (float Dx : {-5.46f, 5.46f})
+						for (float Dz : {-3.5f, 3.5f})
+							if (!Hole.IsClearOfPlayable(P.X + Dx, P.Y + Dz, 12.f)) return false;
+					return true;
+				};
+				bool bFits = false;
+				for (int Step = 0; Step <= 11; ++Step)
+				{
+					PP = Site + Right2 * (Side * Step * 6.f);
+					if (FitsVilla(PP)) { bFits = true; break; }
+				}
+				if (!bFits) continue;
 				const float GY = MinGround9(PP.X, PP.Y, 9.f);
 				if (GY < Hole.WaterLevel + 0.5f) continue;
 				const FRotator Rot(0.f, CourseYaw + Side * 22.f, 0.f);
@@ -8261,7 +8291,7 @@ void AHqWorld::BuildCourseProps()
 				const float GY = Hole.HeightAt(LP.X, LP.Y);
 				if (GY < Hole.WaterLevel + 0.25f) continue;
 				RuinFerns.Add(FTransform(FRotator(0.f, (float)(i * 53), 0.f), Hq::ToUnreal(LP.X, GY - 0.15f, LP.Y), FVector(1.4, 1.4, 1.9f + (i % 3) * 0.5f)));
-				if (i % 2 == 0)
+				if (i % 2 == 0 && (!Hole.Season.Active || Hole.IsClearOfPlayable(LP.X, LP.Y, 12.f)))
 				{
 					AddMatShape(TEXT("Cylinder"), StonePost, Hq::ToUnreal(LP.X, GY + 1.0f, LP.Y), FVector(0.45f, 0.45f, 2.6f));
 					AddMatShape(TEXT("Sphere"),   AmberGlow, Hq::ToUnreal(LP.X, GY + 2.45f, LP.Y), FVector(0.68f), FRotator::ZeroRotator, false);
@@ -9851,12 +9881,12 @@ void AHqWorld::BuildCourseProps()
 		const float SideSign = (Hole.Number % 2 == 0) ? -1.f : 1.f;
 		float BestX = 0.f, BestZ = 0.f;
 		bool bFoundSpot = false;
-		for (float SideMag = 17.f; SideMag <= 34.f; SideMag += 2.5f)
+		for (float SideMag = 17.f; SideMag <= (Hole.Season.Active ? 70.f : 34.f); SideMag += 2.5f)
 		{
 			const float X = Hole.Tee.X + C * (SideSign * SideMag) + S * TargetF;
 			const float Z = Hole.Tee.Z + S * (SideSign * SideMag) - C * TargetF;
 			float Fw, Gr, Bk, Te, Wa;
-			if (SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa) && Fw >= 4.0f && Wa > 1.25f && Bk > 1.25f && Gr > 1.35f)
+			if ((!Hole.Season.Active || Hole.IsClearOfPlayable(X, Z, 12.f)) && SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa) && Fw >= 4.0f && Wa > 1.25f && Bk > 1.25f && Gr > 1.35f)
 			{
 				BestX = X; BestZ = Z; bFoundSpot = true; break;
 			}

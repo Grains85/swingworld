@@ -1,4 +1,5 @@
 #include "HqThemedWorlds.h"
+#include "HqStoneMaterials.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -241,6 +242,7 @@ namespace
 		HISM->SetupAttachment(Owner->GetRootComponent());
 		HISM->SetMobility(EComponentMobility::Static);
 		HISM->SetStaticMesh(Mesh);
+		if (!Mat) ApplyScannedMaterials(HISM);
 		if (Mat) HISM->SetMaterial(0, Mat);
 		HISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		HISM->SetCastShadow(bShadow);
@@ -1002,8 +1004,8 @@ namespace
 		// ---------------------------------------------------------------------
 		else if (Hole.Course == TEXT("zombie-garden"))
 		{
-			UStaticMesh* Ruin1     = LoadSM(TEXT("/Game/Maridalen/Meshes/Ruins/SM_ChuchModule_01.SM_ChuchModule_01"));
-			UStaticMesh* Ruin2     = LoadSM(TEXT("/Game/Maridalen/Meshes/Ruins/SM_ChurchModule_02.SM_ChurchModule_02"));
+			UStaticMesh* Ruin1     = Hole.Season.Active ? LoadSM(TEXT("/Game/Fab/Castles/Medieval_Gatehouse/SM_F16_Gatehouse_Block/StaticMeshes/SM_F16_Gatehouse_Block.SM_F16_Gatehouse_Block")) : LoadSM(TEXT("/Game/Maridalen/Meshes/Ruins/SM_ChuchModule_01.SM_ChuchModule_01"));
+			UStaticMesh* Ruin2     = Hole.Season.Active ? LoadSM(TEXT("/Game/Fab/Castles/Medieval_Wall_10m/SM_F16_Curtain_Wall_10m/StaticMeshes/SM_F16_Curtain_Wall_10m.SM_F16_Curtain_Wall_10m")) : LoadSM(TEXT("/Game/Maridalen/Meshes/Ruins/SM_ChurchModule_02.SM_ChurchModule_02"));
 			UStaticMesh* RuinSlabs = LoadSM(TEXT("/Game/Maridalen/Meshes/Ruins/SM_MargaretakirkenSlabs.SM_MargaretakirkenSlabs"));
 			UStaticMesh* StoneArch = LoadSM(TEXT("/Game/Fab/Ruins/Stone_Archway/medieval_village_stone_archway/StaticMeshes/Model_material0_0.Model_material0_0"));
 			UStaticMesh* DruidBase = LoadSM(TEXT("/Game/DRUID_THRONE/MESHES/SM_Druidic_Throne_Base.SM_Druidic_Throne_Base"));

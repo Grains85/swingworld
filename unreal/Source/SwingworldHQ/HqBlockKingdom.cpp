@@ -1,4 +1,5 @@
 #include "HqBlockKingdom.h"
+#include "HqStoneMaterials.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -1378,6 +1379,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		C->SetupAttachment(Owner->GetRootComponent());
 		C->SetMobility(EComponentMobility::Static);
 		C->SetStaticMesh(M);
+		if (Hole.Season.Active) ApplyScannedMaterials(C);
 		C->SetWorldLocationAndRotation(Loc, FRotator(0.f, YawDeg, 0.f));
 		C->SetWorldScale3D(FVector(Sc));
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -1487,6 +1489,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		H->SetupAttachment(Owner->GetRootComponent());
 		H->SetMobility(EComponentMobility::Static);
 		H->SetStaticMesh(P.Mesh);
+		if (Hole.Season.Active) ApplyScannedMaterials(H);
 		H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		H->SetCastShadow(bShadow);
 		H->bReceivesDecals = false;
@@ -1501,7 +1504,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	auto PushToPool = [&Hole](FHismPool& P, const FVector2D& XZ, float GroundY, float TargetHM, float YawDeg, float SinkM)
 	{
 		if (!P.Comp) return;
-		if (TargetHM >= 3.0f && !Hole.IsClearOfPlayable(XZ.X, XZ.Y, FMath::Clamp(TargetHM * 0.85f, 14.f, 22.f))) return;
+		if (TargetHM >= (Hole.Season.Active ? 2.5f : 3.0f) && !Hole.IsClearOfPlayable(XZ.X, XZ.Y, FMath::Clamp(TargetHM * 0.85f, 14.f, 22.f))) return;
 		const float BoxH = FMath::Max(20.f, (float)(P.Box.Max.Z - P.Box.Min.Z));
 		const float Sc = (TargetHM * 100.f) / BoxH;
 		FVector Loc = Hq::ToUnreal(XZ.X, GroundY - SinkM, XZ.Y);

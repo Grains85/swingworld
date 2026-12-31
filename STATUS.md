@@ -9,8 +9,13 @@ holes in summer and autumn. Block and cartoon have a separate later pass.
 
 Seasonal branch `codex/seasonal-courses-252` passes the game build, physics,
 HQ, fantasy golf, Ridge landscape and studio tests and all 504 seasonal
-packet checks. First native paired capture confirmed the new turf on Ridge.
-The full set of native views is under inspection. No visual pass or merge.
+packet checks. The 28 native 1080p tee views of hole 1 on all 14 courses have
+matching seasonal cameras, zero reported corridor or backdrop infringements
+and no capture material failures after fixes. 26 focused 1.3-second samples
+span 26.0–54.3 FPS, median 36.3. The final Robot Golf pair lacked focus.
+Ridge measured 31.6/32.1 FPS in this batch. The older 40.87 sample below
+is from the earlier R study. No 60 FPS claim, visual acceptance or merge.
+The 504 data checks do not imply that 504 scenes have been rendered.
 Local generated material M_SeasonalTurf01 is required for scanned turf.
 Existing course defaults stay in place. Season selection now also works on
 Giant Garden and the two block courses. Course maintenance fixes cover

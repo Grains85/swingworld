@@ -67,3 +67,14 @@ and seasonal parameters. It does not measure Unreal frame rate or realism.
 The Candy Land opening pond crosses the centre line by design. Check dry
 fairway on both banks and a submerged midpoint. All width, grade and
 bridge thresholds remain in force.
+
+For the native seasonal render use the existing local scan library. Run
+`unreal/Scripts/build_seasonal_turf.py` once after Studio03 and
+`unreal/Scripts/build_instanced_stone.py` for the installed rock, mountain
+and voxel materials. Run each as an Unreal Python commandlet under the
+single Unreal lock. The derivatives stay under local /Game/SW and never
+belong in Git. For paired first-hole tests pass `--packet-dir` to
+`scripts/hq/capture_batch.mjs` with <course>-summer.bin and
+<course>-autumn.bin captured from the running game. Cold compilation may
+take many minutes. Reject material errors. Treat unfocused samples as
+image evidence only. A 1300 ms diagnostic does not establish sustained FPS.

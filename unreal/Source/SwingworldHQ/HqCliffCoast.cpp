@@ -1,6 +1,7 @@
 #include "HqCliffCoast.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "HqStoneMaterials.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -185,6 +186,7 @@ namespace
 		H->SetupAttachment(Owner->GetRootComponent());
 		H->SetMobility(EComponentMobility::Static);
 		H->SetStaticMesh(Mesh);
+		ApplyScannedMaterials(H);
 		H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		H->SetCastShadow(bShadow);
 		H->SetCullDistances(FMath::RoundToInt(CullStartM * 100.f), FMath::RoundToInt(CullEndM * 100.f));
@@ -361,6 +363,17 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		const int32 Idx = ((MIdx % CliffMeshes.Num()) + CliffMeshes.Num()) % CliffMeshes.Num();
 		const FBox& B = CliffBoxes[Idx];
 		const double MaxXY = FMath::Max(120.0, FMath::Max(B.GetSize().X, B.GetSize().Y));
+		// Avoid blocking a dogleg with a cliff whose centre is on the coast.
+		// Keep the coastline itself intact. Only omit protruding set dressing.
+		if (Hole.Season.Active)
+		{
+			const float R = TargetWidthM * 0.5f;
+			if (!Hole.IsClearOfPlayable(X, Z, R + 6.f)) return;
+			const float Height = B.GetSize().Z / MaxXY * TargetWidthM * ZBoost;
+			if ((R >= 40.f || Height >= 35.f) &&
+				FMath::Abs(FVector2D::DotProduct(FVector2D(X, Z) - Tee2, Right)) < R + 60.f &&
+				FVector2D::DotProduct(FVector2D(X, Z) - Tee2, Fwd) < HoleDist + R + 150.f) return;
+		}
 		const double S = (TargetWidthM * 100.0) / MaxXY;
 		const double SZ = S * (double)ZBoost;
 		const FVector Pos = Hq::ToUnreal(X, TopY, Z) - FVector(0, 0, B.Max.Z * SZ);
