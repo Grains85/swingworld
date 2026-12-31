@@ -5,15 +5,6 @@ import { getBackdropUrl, getCardArtUrl, getFallbackArtUrl, getThemeMeta } from "
 import { MenuBallFlight, type MenuFlightSide, type MenuShotInput } from "./menuBallFlight";
 import { GolfCourseSelector } from "./golfCourseSelector";
 
-const KIDS_CARD_ICONS: Record<string, string> = {
-  "fantasy-golf": "⛳", "pony-world": "🐴", "sports": "⚽", "blocks": "🧱", "robot-zombie": "🤖",
-  "horse-walk": "🌲", "pony": "🐴", "runt-hagen": "🚧", "knattecupen": "🏆", "hopptavling": "🏇",
-  "galopplopp": "⚡", "guldapplejakt": "🍎", "ponnyspa": "💖",
-  "goal-shots": "⚽", "bowling": "🎳", "dart": "🎯", "bullseye": "⭕", "duck-pond": "🦆", "bubble-shooter": "🫧", "mini-golf": "⛳",
-  "blockkaos-story": "🏰", "blockkaos-bomb": "💣", "blockkaos-range": "🎯",
-  "boss-battle": "👾", "train": "🚂", "robotfaltet": "🤖", "zombietaget": "🧟", "tradgardskriget": "🌻",
-  "garden-3d": "🛡️", "garden-adventure": "🏡", "crystal-front": "💎", "desert-marksman": "🦊",
-};
 const KIDS_SHORT_LABELS_SV: Record<string, string> = {
   "fantasy-golf": "Golf", "pony-world": "Häst", "sports": "Sport", "blocks": "Blockkaos", "robot-zombie": "Robotar",
   "horse-walk": "Skogsritt", "bullseye": "Pricka mitten", "bubble-shooter": "Bubblor",
@@ -455,12 +446,11 @@ export class WorldMenu {
     const artUrl = getCardArtUrl(choice.id, profile);
     const fallbackUrl = getFallbackArtUrl(choice.id);
     const displayName = (profile === "kids" && getLocale() === "sv" && KIDS_SHORT_LABELS_SV[choice.id]) ? KIDS_SHORT_LABELS_SV[choice.id] : choice.name;
-    const kidsIco = profile === "kids" && KIDS_CARD_ICONS[choice.id] ? '<span class="gs-card-ico" aria-hidden="true">' + KIDS_CARD_ICONS[choice.id] + '</span>' : "";
 
     if (featured) {
       btn.innerHTML = [
         `<img class="gs-card-art" src="${artUrl}" alt="" draggable="false" onerror="this.onerror=null;this.src='${fallbackUrl}'" />`,
-        '<div class="gs-card-vignette gs-card-vignette-featured"></div>', kidsIco,
+        '<div class="gs-card-vignette gs-card-vignette-featured"></div>',
         '<div class="gs-card-footer gs-card-footer-featured">',
         `  <span class="gs-card-title${displayName.length > 15 ? " long" : ""}">${displayName.toUpperCase()}</span>`,
         '</div>',
@@ -468,7 +458,7 @@ export class WorldMenu {
     } else {
       btn.innerHTML = [
         `<img class="gs-card-art" src="${artUrl}" alt="" draggable="false" onerror="this.onerror=null;this.src='${fallbackUrl}'" />`,
-        '<div class="gs-card-vignette"></div>', kidsIco,
+        '<div class="gs-card-vignette"></div>',
         '<div class="gs-card-footer">',
         `  <span class="gs-card-title${displayName.length > 15 ? " long" : ""}">${displayName.toUpperCase()}</span>`,
         '</div>',
