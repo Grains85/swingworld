@@ -1985,8 +1985,10 @@ export class GardenAdventureMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
-    this.aaa.ensure(renderer);
     const kids = isKidsMode();
+    // The kids stage covers the journey sky. On software WebGL avoid
+    // convolving a second stadium panorama behind it.
+    if (!kids || renderer.getPixelRatio() >= 0.5) this.aaa.ensure(renderer);
     kidsGardenUniform.value = kids ? 1 : 0;
     kidsCalmFoliage.value = kids ? 1 : 0;
     if (!isKidsMode()) this.drawnTarget = null;
