@@ -1,5 +1,28 @@
 # Status, 2026-12-31
 
+## Course signatures, Block tee and junior assistance · 2026-12-31
+
+Independent visual review of 28 first-hole tee views, before the flight
+effects, gave Block 7.8 and Tecknat 7.5. Autumn Ridge 1 scored 8 in both.
+Not visually approved. Improve landing-area contrast and cartoon ball
+legibility next. New side landmarks are conditional on safe clearance.
+All 28 tee compositions and 19 prior slow cases passed placement checks.
+
+The older full sweep below describes the previous revision. In the new
+28-view sweep 19 were focused, with 12 consecutive misses at 32–53 FPS
+despite 60% internal scale. Render and GPU times spiked. Only four views
+retained focus on the reverse-order run, averaging at least 79 FPS, one
+with 1% low below 60. One of 19 slow-case rechecks retained focus. No
+stable 60 FPS claim. Repeat on AC power with uninterrupted focus and
+profile sustained GPU cost before extending the scene budget.
+
+Block assembles the actual fairway once per round, with immediate exit
+on a flight packet. Pooled debris and the wider chase camera are cosmetic.
+Tree collision rules still apply. Junior assistance limits approach pace
+and protects putts on the green. The HUD shows signed launch speed change,
+not distance. Five simulated junior putts stayed on green, an adult control
+left it. Short approaches can still miss or land in hazards.
+
 ## Block and Tecknat rollout · 2026-12-31
 
 Enabled both styles on 14 courses × 18 holes. Course-specific foliage,

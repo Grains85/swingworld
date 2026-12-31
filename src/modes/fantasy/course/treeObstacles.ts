@@ -167,6 +167,19 @@ export class TreeField {
     this.count = count;
   }
 
+  /** Ghost and junior swings still cross visible trees. Never change their trajectory. */
+  visualContact(pos: V3): TreeHit | null {
+    const trees = this.cells.get(cellKey(Math.floor(pos.x / CELL_M), Math.floor(pos.z / CELL_M)));
+    if (!trees) return null;
+    for (const tree of trees) {
+      if (pos.y > tree.top || pos.y < tree.base - .5) continue;
+      const dx = pos.x - tree.x, dz = pos.z - tree.z;
+      if (pos.y <= tree.trunkTop && dx * dx + dz * dz <= (tree.trunkRadius + BALL_RADIUS) ** 2) return "trunk";
+      if (insideCrown(tree, dx, pos.y, dz)) return "branch";
+    }
+    return null;
+  }
+
   /**
    * One step of a shot: `pos` is where the ball is now, having moved `vel * h` to get there. A ball
    * that met a trunk or a branch on the way has its `pos`, `vel` and `spin` changed.

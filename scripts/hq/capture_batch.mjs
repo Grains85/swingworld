@@ -317,7 +317,7 @@ const makeReader = () => {
       }
       if (line.includes("[HQ_MAT_PARAMS]")) { console.log(line.slice(line.indexOf("[HQ_MAT_PARAMS]"))); }
       if (doProfile && (line.includes("ms ") || line.includes("ProfileGPU") || line.includes("Total Time"))) console.log("[GPU] " + line.trim());
-      if (line.includes("[SEASON]") || line.includes("[RidgeCrown]") || line.includes("[HQ_LEAF]") || settings.some(name => line.includes(name)) || line.includes("[HQ_TURF]") || line.includes("[HQ_BLOCK_ARRIVAL]") || line.includes("[HQ_COLLECTION]") || line.includes("[HQ_STAND]") ||
+      if (line.includes("[SEASON]") || line.includes("[RidgeCrown]") || line.includes("[HQ_LEAF]") || settings.some(name => line.includes(name)) || line.includes("[HQ_TURF]") || line.includes("[HQ_BLOCK_BURST]") || line.includes("[HQ_BLOCK_ARRIVAL]") || line.includes("[HQ_COLLECTION]") || line.includes("[HQ_STAND]") ||
           line.includes("missing usage flag") || line.includes("Failed to compile Material") || line.includes("Command not recognized")) {
         console.log(line.trim());
       }
@@ -448,6 +448,26 @@ try {
           toPin: Math.hypot(head.pin[0] - (v.ball ?? head.tee)[0], head.pin[2] - (v.ball ?? head.tee)[2]),
         };
         viewSock.send(JSON.stringify(frame));
+        if (process.argv.includes("--impact-test") && v.name === "tee") {
+          // A repeatable synthetic contact, with duplicate delivery as on the live socket.
+          const aim = new THREE.Vector3().fromArray(v.look).sub(new THREE.Vector3().fromArray(v.cam));
+          aim.y = 0;
+          aim.normalize();
+          const eye = new THREE.Vector3().fromArray(ball).addScaledVector(aim, -17);
+          eye.y += 8.5;
+          const test = { ...frame, flying: true, cam: eye.toArray(), look: ball };
+          viewSock.send(JSON.stringify({ ...test, t: ++t }));
+          await sleep(1800);
+          const blockBurst = { id: 1, at: ball, speed: 40, kind: "turf" };
+          for (let i=0; i<3; i++) {
+            viewSock.send(JSON.stringify({ ...test, blockBurst, t: ++t }));
+            await sleep(35);
+          }
+          await sleep(240);
+          viewSock.send(JSON.stringify({ type: "screenshot", file: outFile.replace(/\.png$/, "_impact.png") }));
+          await sleep(1500);
+          viewSock.send(JSON.stringify({ ...frame, t: ++t }));
+        }
         if (arrival) {
           // Take intro evidence separately. Screenshot readback must never
           // fall inside the steady-state timing interval.

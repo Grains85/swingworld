@@ -274,6 +274,17 @@ export class FantasyCourseMode implements GameMode, HqSource {
   /** The trees of the look being shown, as a ball meets them; null where the look's trees are not measured. */
   private treeField: TreeField | null = null;
   /** What the ball in flight has met among the trees; null for a player on the family rules (their ball flies through). */
+  private burstId = 0;
+  private burstAt = -Infinity;
+  private blockBurst?: { id: number; kind: string; at: number[]; speed: number };
+  private inBlockTree = false;
+  private burst(kind: string): void {
+    if (this.visualStyle !== "block" || this.elapsed - this.burstAt < .14 ||
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    this.burstAt = this.elapsed;
+    this.blockBurst = { id: ++this.burstId, kind, at: this.ballPos.toArray(), speed: this.ballVel.length() };
+  }
+
   private shotTrees: TreeShot | null = null;
   /** The special ball in flight (core/specialBalls.ts), and whether a Sticky one has landed. */
   private shotBall: SpecialBall | null = null;
@@ -2540,6 +2551,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.tracerFadeTimer = 0;
 
     this.follow.reset();
+    this.blockBurst = undefined;
+    this.inBlockTree = false;
+    this.burstAt = -Infinity;
     // (the thump of a full shot; a putt is watched from three metres, where it was a jolt)
     if (!prep.putt) this.shake.kick(0.18);
     this.updateTelemetry();
@@ -2951,11 +2965,21 @@ export class FantasyCourseMode implements GameMode, HqSource {
       const dirX = Math.sin(this.aimHeading);
       const dirZ = -Math.cos(this.aimHeading);
       // (the camera follows the ball as it is drawn: see drawnBall)
+      const wide = this.visualStyle === "block" && !this.putting;
+      const back = wide ? 17 : 10.5;
       const chasePos = this.camChase.set(
-        ball.x - dirX * 10.5,
-        Math.max(ball.y + 4.4, this.field.sampleHeight(ball.x, ball.z) + 3.8),
-        ball.z - dirZ * 10.5,
+        ball.x - dirX * back,
+        Math.max(ball.y + (wide ? 8.5 : 4.4), this.field.sampleHeight(ball.x - dirX * (wide ? back : 0), ball.z - dirZ * (wide ? back : 0)) + 3.8),
+        ball.z - dirZ * back,
       );
+      // A downhill landing can be behind a ridge even if the camera itself clears it.
+      if (wide && blend > 0) {
+        for (let i = 2; i < 10; ++i) {
+          const t = i / 10;
+          const ridge = this.field.sampleHeight(ball.x - dirX * back * t, ball.z - dirZ * back * t);
+          chasePos.y = Math.max(chasePos.y, ball.y + Math.min(20, (ridge + .45 - ball.y) / t));
+        }
+      }
       const desired = this.camDesired.copy(this.camTargetPos).lerp(chasePos, blend);
       this.camera.position.lerp(desired, 1 - Math.exp(-5.5 * clampedDt));
       this.camCurrentLook.lerp(ball, 1 - Math.exp(-7.5 * clampedDt));
@@ -3084,15 +3108,25 @@ export class FantasyCourseMode implements GameMode, HqSource {
       // Trees: a trunk turns the ball, a branch drops it
       if (this.shotTrees && this.treeField) {
         const met = this.treeField.step(this.ballPos, this.ballVel, this.ballSpin, this.shotTrees, h);
-        if (met) this.onTreeHit(met);
+        if (met) {
+          this.burst(met);
+          this.onTreeHit(met);
+        }
+      } else if (this.visualStyle === "block" && this.treeField) {
+        const contact = this.treeField.visualContact(this.ballPos);
+        if (contact && !this.inBlockTree) this.burst(contact);
+        this.inBlockTree = !!contact;
       }
 
       // Check interactive fantasy course features
+      const vx = this.ballVel.x, vy = this.ballVel.y, vz = this.ballVel.z;
       this.checkFeatureCollisions(h);
+      if (this.visualStyle === "block" && (vx !== this.ballVel.x || vy !== this.ballVel.y || vz !== this.ballVel.z)) this.burst("feature");
 
       // Check water surface
       const surf = this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
       if (surf === "water" && this.ballPos.y <= this.field.waterLevel + 0.16) {
+        this.burst("water");
         const horizSpeed = Math.hypot(this.ballVel.x, this.ballVel.z);
         if ((this.cfg.waterSkipEnabled || this.shotBall?.waterSkips) && horizSpeed > 10.5 && this.waterSkips < (this.shotBall?.waterSkips ?? 3) && this.ballVel.y < 0) {
           // Exciting Pirate Cannonball water skip!
@@ -3136,6 +3170,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
         this.ballPos.y = groundY;
 
         if (!this.shotCarryRecorded && this.flightTime > 0.12) {
+          if (!this.putting && this.ballVel.y < -3) this.burst(surf === "bunker" ? "sand" : "turf");
           this.shotCarryRecorded = true;
           this.shotCarryM = Math.hypot(this.ballPos.x - this.shotStartPos.x, this.ballPos.z - this.shotStartPos.z);
           // landing angle from the velocity just before the turf takes the ball
@@ -4510,6 +4545,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       look: [l.x, l.y, l.z],
       fov: this.camera.fov,
       flyover: !!this.flyover,
+      blockBurst: this.visualStyle === "block" && this.elapsed - this.burstAt < .24 ? this.blockBurst : undefined,
       blockArrival: this.visualStyle === "block" && strokes === 0 && !this.inFlight && !this.flyover &&
         !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
       ballOffsetCm: ballOffsetCmOnDefaultScreen(),

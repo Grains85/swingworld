@@ -35,6 +35,16 @@ function fly(field, start, vel0, seed, far = 120) {
   return { pos, vel, spin, hits, shot };
 }
 
+// Visual contacts on junior and ghost shots leave the ball untouched.
+{
+  const field = new TreeField([oak], flat);
+  const ball = Object.freeze({x: 0, y: 1, z: -50});
+  assert.equal(field.visualContact(ball), "trunk");
+  assert.equal(field.visualContact({x: 2, y: 12, z: -50}), "branch");
+  assert.equal(field.visualContact({x: 0, y: 20, z: -50}), null);
+  assert.equal(field.visualContact({x: 40, y: 1, z: -50}), null);
+}
+
 // 1. The trunk is solid: a ball along the ground straight at it comes back off the bark
 {
   const field = new TreeField([oak], flat);

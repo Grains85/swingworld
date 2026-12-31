@@ -1,5 +1,11 @@
 # Testing
 
+## Block entrance and junior golf
+
+Use the locked capture_batch.mjs with --arrival and a Block tee job. Repeat in a fresh process with --arrival --interrupt-arrival to simulate a shot after 900 ms. Check HQ_BLOCK_ARRIVAL start/restoration, the restored terrain, and absence of repeats at subsequent tees in the same round. Screenshot readback can delay frames. These timed stills do not measure animation FPS. Test reduced motion and immediate input separately in the host.
+
+Run npm run test:physics for junior pace and exit tests. In a mixed group check the signed speed adjustment clears on player change. Check severe misses, edge putts, a well struck approach and an adult control.
+
 ## Integration checks on 2026-12-31
 
 Local passes include production build, HQ, physics, all 16 flow paths, kids aim and deliberate misses, block world, realistic detail (198 holes, 921 bunkers), and focused Story/Bomb/Range clicks. Run GPU benchmarks separately from browser tests. Capture tee, fly2, green and flight with focus, and report both average and 1% lows. Flight is a synthetic rendering path.

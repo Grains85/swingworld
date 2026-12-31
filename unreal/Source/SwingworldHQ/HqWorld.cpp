@@ -704,6 +704,10 @@ void AHqWorld::Hear(const FString& Text)
 			bool bEnter = false;
 			if (O->TryGetBoolField(TEXT("blockArrival"),bEnter) && bEnter) BeginArrival(F);
 		}
+		const TSharedPtr<FJsonObject>* Impact = nullptr;
+		if (Hole.bBlock && Hole.IsStylizedGolf() && O->TryGetObjectField(TEXT("blockBurst"),Impact))
+			Burst((*Impact)->GetIntegerField(TEXT("id")),ReadVector(*Impact,TEXT("at")),
+				(*Impact)->GetStringField(TEXT("kind")),(*Impact)->GetNumberField(TEXT("speed")));
 		if (Frames.Num() == 0 || F.At > Frames.Last().At) Frames.Add(F);
 		if (Frames.Num() > 30) Frames.RemoveAt(0, Frames.Num() - 30);
 		const TSharedPtr<FJsonObject>* VoxelObj = nullptr;
@@ -1065,6 +1069,7 @@ void AHqWorld::MountWebBrowser()
 
 void AHqWorld::ClearHole()
 {
+	for (auto& Cloud : Chips) Cloud = FChipCloud{};
 	EndArrival();
 	bArrivalPlayed = false;
 	PilotFlag = nullptr;
@@ -1315,6 +1320,8 @@ void AHqWorld::SetCourseBudget(bool Active)
 
 void AHqWorld::BuildHole()
 {
+	LastBurst=0;
+	for (auto& Cloud : Chips) Cloud = FChipCloud{};
 	// An in-round hole switch replaces Ground without calling ClearHole.
 	// Retire any falling sections first. Only a new round replays the intro.
 	EndArrival();
@@ -8724,6 +8731,7 @@ void AHqWorld::BuildCourseProps()
 			const bool Blocks = Hole.bBlock;
 			const TCHAR* Round = Blocks ? TEXT("Cube") : TEXT("Sphere");
 			const TCHAR* Drum = Blocks ? TEXT("Cube") : TEXT("Cylinder");
+			if (Hole.bBlock && Hole.IsStylizedGolf()) InitChips();
 			auto Paint = [&](uint32 RGB) { return MakeColorMat(FLinearColor::FromSRGBColor(FColor::FromHex(FString::Printf(TEXT("%06X"), RGB)))); };
 			auto Wood = Paint(0x653947), Cream = Paint(0xFFE7AC), Roof = Paint(0xCB3F33), Gold = Paint(0xFFB32A);
 			auto Leaf = Paint(0x207B60), Lime = Paint(0x91BE38), Rock = Paint(0x64647D);
@@ -12200,6 +12208,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 	TraceGcMs = 0.;
 	LastFrameWallTime = TickTime;
 	if (!ArrivalTiles.IsEmpty()) UpdateArrival(TickTime);
+	if (Hole.bBlock) UpdateChips(TickTime);
 	if (!bFlyoverActive && Frames.Num() > 0)
 	{
 		static int32 StillN = 0;

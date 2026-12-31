@@ -194,6 +194,19 @@ private:
 	TArray<int32> ArrivalSections;
 	bool bArrivalPlayed = false;
 	double ArrivalStarted = 0;
+	struct FChipCloud
+	{
+		TWeakObjectPtr<UInstancedStaticMeshComponent> Mesh;
+		FVector Origin;
+		double Start = -1.;
+		double Power = 1.;
+		double Floor = 0.;
+	};
+	FChipCloud Chips[4];
+	int32 LastBurst = 0;
+	void InitChips();
+	void Burst(int32 Id, const FVector& At, const FString& Kind, float Speed);
+	void UpdateChips(double Now);
 	void BeginArrival(const FHqFrame& First);
 	void EndArrival();
 	void UpdateArrival(double Now);
