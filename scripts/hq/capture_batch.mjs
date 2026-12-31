@@ -18,6 +18,9 @@ const { acceptHqSocket } = await import("../../server/hqSocket.ts");
 const { buildHqHole } = await import("../../src/modes/fantasy/course/hq/hqHole.ts");
 const { CourseField } = await import("../../src/modes/fantasy/course/courseTerrain.ts");
 
+const useGameBall = process.argv.includes("--game-ball");
+const { fitGolfBallToView } = await import("../../src/modes/shared/golfBallMesh.ts");
+const THREE = await import("three");
 const PORT = 18789;
 // The editor and Node resolve relative paths from different directories.
 const outDir = path.resolve(process.argv.find((a) => a.startsWith("--out="))?.slice(6) ?? "/tmp/swi163_shots");
@@ -410,11 +413,22 @@ try {
       let t = 1.0;
       for (const v of views) {
         const outFile = path.join(outDir, `${job.course}_h${job.holeNum}_${job.style}_${v.name}.png`);
+        const ball = [...(v.ball ?? head.tee)];
+        let ballR = 0.02135;
+        if (useGameBall && v.name === "tee") {
+          const eye = new THREE.PerspectiveCamera(v.fov, resW / resH);
+          eye.position.fromArray(v.cam);
+          // The live packet includes elevated decks and the selected tee.
+          // A standalone field may be tens of metres below the real surface.
+          const ground = (head.tees ?? []).find(t => t.id === "yellow")?.y ?? head.tee[1];
+          const at = new THREE.Vector3(ball[0], ground + 0.15, ball[2]);
+          ballR = fitGolfBallToView(new THREE.Mesh(), eye, at, Number(resH));
+          ball[1] = ground + ballR + 0.004;
+        }
         viewSock.send(JSON.stringify({
           type: "frame",
           t: (t += 1.0),
-          ball: v.ball ?? head.tee,
-          ballR: 0.02135,
+          ball, ballR,
           flying: false,
           cam: v.cam,
           look: v.look,
@@ -452,7 +466,7 @@ try {
           if (!focused) console.warn("Invalid performance run: focus lost", v.name);
           const stats = { focused, fps: fps(ms), low1: fps(ms.slice(0, Math.ceil(ms.length / 100))), frames: ms.length };
           console.log(v.name, stats);
-          writeFileSync(outFile + ".json", JSON.stringify({ ...stats, camera: { cam: v.cam, look: v.look, fov: v.fov }, ball: v.ball ?? head.tee, sampleMs, execCmds, key, source: packetPath ? "game" : "field",
+          writeFileSync(outFile + ".json", JSON.stringify({ ...stats, camera: { cam: v.cam, look: v.look, fov: v.fov }, ball, ballR, sampleMs, execCmds, key, source: packetPath ? "game" : "field",
             columns: ["wallMs", "gpuMs", "gameMs", "renderMs", "focus"], rows }));
         }
         console.log("Captured:", outFile, existsSync(outFile) ? statSync(outFile).size : "MISSING");

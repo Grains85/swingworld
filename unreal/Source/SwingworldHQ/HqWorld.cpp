@@ -4191,7 +4191,12 @@ void AHqWorld::BuildMarkers()
 		}
 	}
 
-	if (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath") || HqMiniGames::IsMiniGame(Hole.Course)) return; // World-specific tee markers & real sculpted boulders built in dedicated world module
+	// Coastal and castle scenery owns the back markers only. Keep the
+	// forward pairs at the actual tee selected by the player.
+	const bool bBackMarkersOnly = Hole.Season.Active &&
+		(Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("cliff-coast"));
+	if (!bBackMarkersOnly && (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("cliff-coast") ||
+		Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath") || HqMiniGames::IsMiniGame(Hole.Course))) return;
 
 	// Handcrafted rustic Nordic timber & granite tee markers (weathered timber block + colored tournament cap)
 	const float C = FMath::Cos(Hole.TeeHeading);
@@ -4223,6 +4228,7 @@ void AHqWorld::BuildMarkers()
 			HoleParts.Add(Stud);
 		}
 	};
+	if (!bBackMarkersOnly)
 	for (const float Side : { -2.10f, 2.10f })
 	{
 		const float X = Hole.Tee.X + C * Side + S * 3.55f;
@@ -4252,6 +4258,8 @@ void AHqWorld::BuildMarkers()
 			PlaceRusticTeeBlock(X, Y, Z, Tee.Heading, CapMat);
 		}
 	}
+
+	if (bBackMarkersOnly) return;
 
 	// Craggy, multi-faceted Nordic granite rock formations (flat fracture planes + sharp ridges + faceted normals)
 	UProceduralMeshComponent* Rocks = NewObject<UProceduralMeshComponent>(this);

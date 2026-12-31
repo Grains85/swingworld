@@ -78,3 +78,8 @@ belong in Git. For paired first-hole tests pass `--packet-dir` to
 <course>-autumn.bin captured from the running game. Cold compilation may
 take many minutes. Reject material errors. Treat unfocused samples as
 image evidence only. A 1300 ms diagnostic does not establish sustained FPS.
+
+For tee visibility diagnostics add `--game-ball` to fit the visible ball to
+the lens and place it on the packet tee. Use the same option on both sides
+of future comparisons. The earlier fixed-size capture remains the default.
+Never infer terrain height for a raised tee from a separate local field.

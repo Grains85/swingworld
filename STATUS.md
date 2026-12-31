@@ -16,6 +16,14 @@ span 26.0–54.3 FPS, median 36.3. The final Robot Golf pair lacked focus.
 Ridge measured 31.6/32.1 FPS in this batch. The older 40.87 sample below
 is from the earlier R study. No 60 FPS claim, visual acceptance or merge.
 The 504 data checks do not imply that 504 scenes have been rendered.
+After the first review, forward tee markers were restored for Cliff Coast
+and Block Kingdom and three rough tones changed. The new capture option
+uses the actual tee height and visual ball sizing. All 28 retested views
+had matching cameras and no flagged play corridor or backdrop incursions.
+Two reviews of the same Ridge pair gave 9.2 and 8.8. Corrected Block Valley
+and Block Kingdom seasonal frames scored 8.3 and 8.4. Space Hop (7.0) needs
+better fairway contrast. These are first-hole stills only. No approval for
+the separate Block or Cartoon style rollout.
 Local generated material M_SeasonalTurf01 is required for scanned turf.
 Existing course defaults stay in place. Season selection now also works on
 Giant Garden and the two block courses. Course maintenance fixes cover
