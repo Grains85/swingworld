@@ -77,7 +77,11 @@ const { WORLD_CATALOG } = await import("../src/catalog/world.ts");
 const noop = () => {};
 const stub = new Proxy({}, {get: (obj, key) => obj[key] ?? noop});
 const timers = [];
+const windowEvents = new EventTarget();
 globalThis.window = {
+  addEventListener: windowEvents.addEventListener.bind(windowEvents),
+  removeEventListener: windowEvents.removeEventListener.bind(windowEvents),
+  dispatchEvent: windowEvents.dispatchEvent.bind(windowEvents),
   innerWidth: 1920,
   innerHeight: 1080,
   setTimeout: (fn) => {
@@ -88,7 +92,8 @@ globalThis.window = {
     if (id) timers[id - 1] = null;
   },
 };
-globalThis.document = {createElement: () => ({getContext: () => stub})};
+const canvasStub = new Proxy({createRadialGradient: () => ({addColorStop: noop}), createLinearGradient: () => ({addColorStop: noop})}, {get: (obj, key) => obj[key] ?? noop});
+globalThis.document = {createElement: () => ({getContext: () => canvasStub})};
 
 function flushTimers() {
   const queued = timers.splice(0);
