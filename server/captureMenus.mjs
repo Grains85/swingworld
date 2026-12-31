@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { launchTestChrome } from "./testChrome.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -7,13 +7,12 @@ const port = 9337;
 const outDir = process.argv[2] ?? "design/implementation";
 const base = process.argv[3] ?? "http://127.0.0.1:5173/";
 
-const chrome = spawn(chromePath, [
+const chrome = launchTestChrome(chromePath, [
   `--remote-debugging-port=${port}`,
   "--window-size=1920,1080",
   "--hide-scrollbars",
   "--no-first-run",
   "--disable-search-engine-choice-screen",
-  "--user-data-dir=/tmp/swing-chrome-capture",
   "about:blank",
 ], { stdio: "ignore" });
 
