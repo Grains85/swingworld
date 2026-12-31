@@ -1,6 +1,17 @@
 # Status, 2026-12-31
 
-Summer and autumn are first. Block and Cartoon each need the same attention on one shared pilot hole after the originals. Iterate for several hours and show both to the owner. Broad rollout requires explicit approval.
+## Integration and Autumn Ridge 1 pilot
+
+Integrated the seasonal work, golf HUD through 7c36437, kids layouts,
+voxel worlds and Story. Keep the new Block and Cartoon treatment on
+Autumn Ridge hole 1 until owner review. The previous comparison against
+the pre-pilot tee, approach and green scored 8.4 Block and 8.6 Cartoon
+(requested gpt-6.3-astra via Codex, returned model unverified).
+Neither is visually accepted. Flag visibility and green separation remain.
+Focused 1080p output with temporal upscaling measured 81.8–90.1 and
+71.3–79.8 FPS respectively in four short samples including simulated flight.
+Lowest 1% readings were 42.4 and 59.2 FPS. These are pilot measurements,
+not guarantees across rounds, machines or the seasonal courses.
 
 ## Seasonal rollout · 2026-12-31
 
@@ -14,7 +25,7 @@ matching seasonal cameras, zero reported corridor or backdrop infringements
 and no capture material failures after fixes. 26 focused 1.3-second samples
 span 26.0–54.3 FPS, median 36.3. The final Robot Golf pair lacked focus.
 Ridge measured 31.6/32.1 FPS in this batch. The older 40.87 sample below
-is from the earlier R study. No 60 FPS claim, visual acceptance or merge.
+is from the earlier R study. Those historical samples predate integration and the resolution changes.
 The 504 data checks do not imply that 504 scenes have been rendered.
 After the first review, forward tee markers were restored for Cliff Coast
 and Block Kingdom and three rough tones changed. The new capture option

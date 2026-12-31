@@ -1257,7 +1257,7 @@ void AHqWorld::SetCourseBudget(bool Active)
 {
 	for (const auto& Entry : CourseCVarSaved)
 		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(*Entry.Key))
-			Var->Set(*Entry.Value, ECVF_SetByCode);
+			Var->SetWithCurrentPriority(*Entry.Value);
 	CourseCVarSaved.Reset();
 	if (!Active || FParse::Param(FCommandLine::Get(),TEXT("HqNativeBudget"))) return;
 	if (!Hole.IsStylePilot() && !Hole.Season.Active) return;
@@ -1266,18 +1266,22 @@ void AHqWorld::SetCourseBudget(bool Active)
 		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Name))
 		{
 			CourseCVarSaved.Emplace(FString(Name), Var->GetString());
-			Var->Set(Value, ECVF_SetByCode);
+			Var->SetWithCurrentPriority(Value);
 		}
 	};
-	Set(TEXT("r.ScreenPercentage"), Hole.IsStylePilot() ? (Hole.bBlock ? 85.f : 78.f) : 60.f);
+	Set(TEXT("r.ScreenPercentage"), Hole.IsStylePilot() ? (Hole.bBlock ? 85.f : 78.f) : (Hole.IsReferenceStand() ? 55.f : 60.f));
 	Set(TEXT("r.TSR.History.ScreenPercentage"), 100.f);
-	Set(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), 1.f);
+	Set(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), Hole.IsReferenceStand() ? 1.5f : 1.f);
 	Set(TEXT("r.SSR.Quality"), 0.f);
 	if (Hole.IsStylePilot()) Set(TEXT("r.VolumetricCloud"), 0.f);
 	else
 	{
 		Set(TEXT("r.VolumetricCloud"), 0.f);
 		Set(TEXT("r.TSR.ShadingRejection.Flickering"), 0.f);
+		if (Hole.IsReferenceStand())
+		{
+			Set(TEXT("r.Nanite.MaxPixelsPerEdge"), 2.5f);
+		}
 		Set(TEXT("r.TSR.RejectionAntiAliasingQuality"), 1.f);
 		Set(TEXT("r.AmbientOcclusionLevels"), 1.f);
 		Set(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"), 0.f);
@@ -1691,7 +1695,7 @@ void AHqWorld::BuildHole()
 	SunLight->MarkRenderStateDirty();
 	if (SkyLight)
 	{
-		SkyLight->SetIntensity(SeasonalDay ? .91f : SkyBaseInt * (Hole.IsStylePilot() && Hole.bCartoon ? 1.24f : 1.f));
+		SkyLight->SetIntensity(SeasonalDay ? .91f : SkyBaseInt * (Hole.IsStylePilot() && Hole.bCartoon ? 1.30f : (Hole.IsStylePilot() ? 1.13f : 1.f)));
 		SkyLight->IndirectLightingIntensity = Hole.IsReferenceStand() ? 0.96f : 1.28f;
 		SkyLight->LowerHemisphereColor = Hole.bAutumn
 			? FLinearColor(0.18f, 0.15f, 0.10f, 1.f)
@@ -3448,7 +3452,7 @@ void AHqWorld::BuildPlants()
 					C->SetupAttachment(RootComponent);
 					C->SetMobility(EComponentMobility::Static);
 					C->SetStaticMesh(SphM);
-					const FColor Orchard[] = { FColor(29,133,109), FColor(139,192,60), FColor(47,165,89),
+					const FColor Orchard[] = { FColor(60,151,78), FColor(139,192,60), FColor(65,164,77),
 						FColor(255,176,43), FColor(248,100,115), FColor(244,111,42) };
 					C->SetMaterial(0, MakeCartMat(Hole.IsStylePilot() ? Orchard[ci] : CrownCols[ci]));
 					if (Hole.IsStylePilot()) C->ComponentTags.Add(TEXT("RidgeCanopy"));
@@ -3524,7 +3528,9 @@ void AHqWorld::BuildPlants()
 							const float LA = Ang1 + lobe * 1.5708f;
 							const float ZOff = (lobe % 2 == 0) ? (-CR * 16.f) : (CR * 22.f);
 							const float LR = CR * ((lobe % 2 == 0) ? 0.92f : 0.80f);
-							CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase + FVector(FMath::Cos(LA) * CR * 54.f, FMath::Sin(LA) * CR * 54.f, ZOff), FVector(LR, LR, LR * 0.86f)));
+							const FVector LobeAt = CBase + FVector(FMath::Cos(LA) * CR * 54.f, FMath::Sin(LA) * CR * 54.f, ZOff);
+							if (bOrchard && !Hole.IsClearOfPlayable(LobeAt.Y*0.01,-LobeAt.X*0.01, LR*0.5f+6.f)) continue;
+							CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, LobeAt, FVector(LR, LR, LR * 0.86f)));
 						}
 					}
 				}
@@ -7185,7 +7191,9 @@ void AHqWorld::BuildCourseProps()
 					const float FwdM = CloudDice.FRandRange(40.f, HoleDistM + 480.f);
 					const float LatM = CloudDice.FRandRange(-380.f, 380.f);
 					const float AltM = FMath::Max(Hole.Tee.Y, Hole.Pin.Y) + CloudDice.FRandRange(92.f, 158.f);
-					const FVector2D CP = Tee2 + Fwd2 * FwdM + Right2 * LatM;
+					// Keep the low pixel clouds over the distant hills.
+					const float CloudAlong = Hole.IsStylePilot() ? FMath::Max(HoleDistM + 175.f, FwdM) : FwdM;
+					const FVector2D CP = Tee2 + Fwd2 * CloudAlong + Right2 * LatM;
 					const float CW = CloudDice.FRandRange(22.f, 44.f);
 					const float CD = CloudDice.FRandRange(14.f, 28.f);
 					const float CH = CloudDice.FRandRange(4.0f, 7.0f);
@@ -8630,8 +8638,16 @@ void AHqWorld::BuildCourseProps()
 			{
 				FVector2D P;
 				const FVector2D Candidate = BankOrigin + Axis * Along + Across * (Along * 0.305f);
-				if (!Hole.FindClearLandmarkSpot(Candidate, Across, 8.f, P, 22.f)) continue;
+				if (!Hole.FindClearLandmarkSpot(Candidate, Across, 24.f, P, 40.f)) continue;
 				if (!IsSafeSpot(P.X,P.Y,5.f) || !Hole.IsClearOfPlayable(P.X,P.Y,8.f)) continue;
+				// Check the full swept area as well as the tower foundation.
+				bool Clear = true;
+				for (int32 Lateral=-10; Lateral<=10; ++Lateral)
+				{
+					const FVector2D Q = P - Axis*5.f + Across*Lateral;
+					if (!Hole.IsClearOfPlayable(Q.X,Q.Y,12.f)) { Clear=false; break; }
+				}
+				if (!Clear) continue;
 				UE_LOG(LogHq, Display, TEXT("[HQ_MILL] x=%.2f z=%.2f"), P.X, P.Y);
 				const FVector Base = Hq::ToUnreal(P.X,Hole.HeightAt(P.X,P.Y),P.Y);
 				auto Part = [&](const TCHAR* Shape, UMaterialInterface* Mat, FVector Offset, FVector Size, float Roll = 0.f)
@@ -8664,12 +8680,68 @@ void AHqWorld::BuildCourseProps()
 				Part(TEXT("Cube"),Wood,{-4,0,1.6},{0.4,2.1,4.4});
 				break;
 			}
+			// Trace the contour of the actual sand mask. A narrow sod ribbon
+			// follows the rendered triangles and leaves the collision grid intact.
+			const int32 N = Hole.SurfaceRes;
+			if (!Blocks && N > 1 && Hole.SurfaceA.Num() >= 4*N*N)
+			{
+				TArray<FVector> V, Normals;
+				TArray<int32> Faces;
+				auto Sample = [&](int32 X, int32 Z)
+				{
+					return int32(Hole.SurfaceA[4*(X + Z*N) + 2]) - 100;
+				};
+				for (int32 J=0; J<N-1; ++J)
+				for (int32 I=0; I<N-1; ++I)
+				{
+					const int32 H[4] = {Sample(I,J),Sample(I+1,J),Sample(I+1,J+1),Sample(I,J+1)};
+					if ((H[0]<0)==(H[1]<0) && (H[0]<0)==(H[2]<0) && (H[0]<0)==(H[3]<0)) continue;
+					const FVector2D Corners[4] = {{0,0},{1,0},{1,1},{0,1}};
+					FVector2D Cut[4];
+					int32 Count=0;
+					for (int32 E=0; E<4; ++E)
+					{
+						const int32 Next=(E+1)%4;
+						if ((H[E]<0)==(H[Next]<0)) continue;
+						const double Fraction=double(H[E])/(H[E]-H[Next]);
+						const FVector2D UV = (FVector2D(I+0.5,J+0.5)+FMath::Lerp(Corners[E],Corners[Next],Fraction))/N;
+						Cut[Count++] = FVector2D(Hole.MinX+UV.X*Hole.Width,Hole.MinZ+UV.Y*Hole.Depth);
+					}
+					for (int32 K=0; K+1<Count; K+=2)
+					{
+						const FVector2D D = (Cut[K+1]-Cut[K]).GetSafeNormal();
+						if (D.IsNearlyZero()) continue;
+						const FVector2D Offset(-D.Y*0.058,D.X*0.058);
+						const int32 Start=V.Num();
+						for (int32 End=0; End<2; ++End)
+						for (int32 SideSign : {-1,1})
+						{
+							const FVector2D P = Cut[K+End]+Offset*SideSign;
+							V.Add(Hq::ToUnreal(P.X,HqCourseArch::DrawnGroundHeight(Hole,P.X,P.Y)+0.041,P.Y));
+							Normals.Add(FVector::UpVector);
+						}
+						Faces.Append({Start,Start+1,Start+2, Start+2,Start+1,Start+3});
+					}
+				}
+				if (!V.IsEmpty())
+				{
+					auto* Edge=NewObject<UProceduralMeshComponent>(this);
+					Edge->SetupAttachment(RootComponent);
+					Edge->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					Edge->SetCastShadow(false);
+					Edge->RegisterComponent();
+					HoleParts.Add(Edge);
+					Edge->CreateMeshSection_LinearColor(0,V,Faces,Normals,{},{},{},{},{},{},false);
+					Edge->SetMaterial(0,Paint(0x779341));
+				}
+			}
 			// Trace the actual wet/dry transition rather than laying a straight hedge.
 			FRandomStream Bank(913);
 			for (int32 I=-108; I<=108; ++I)
 			{
 				const float Offset = I*0.52f;
-				if (FMath::Abs(Offset)<8.f || FMath::Sin(Offset*0.83f)<-0.42f) continue;
+				const float Group = FMath::Sin(Offset*0.83f) + 0.4f*FMath::Cos(Offset*1.41f);
+				if (FMath::Abs(Offset)<8.f || Group < (Blocks ? 0.34f : -0.25f)) continue;
 				bool Wet = false;
 				for (float A=4.f; A<104.f; A+=0.65f)
 				{
@@ -8684,8 +8756,8 @@ void AHqWorld::BuildCourseProps()
 						{
 							for (int32 Row=0; Row<3; ++Row)
 							{
-								const float R = Bank.FRandRange(0.9f,2.4f);
-								const FVector RockAt = B + Yaw.RotateVector(FVector(65.*Row, 0., 52.*Row));
+								const float R = Bank.FRandRange(0.55f,1.35f);
+								const FVector RockAt = B + Yaw.RotateVector(FVector(55.*Row, 0., 27.*Row));
 								AddMatShape(TEXT("Cube"),Row==2 ? Leaf : Rock,RockAt,FVector(1.1,0.8,0.85)*R,Yaw);
 							}
 						}
@@ -9489,7 +9561,7 @@ void AHqWorld::BuildCourseProps()
 				const float Frac = ((float)pi / 27.f) * 2.f - 1.f;
 				const float Ang = Frac * 1.65f + MDice.FRandRange(-0.04f, 0.04f);
 				const bool bBackRidge = (pi % 2 == 0);
-				const float Dist = (bBackRidge ? FMath::Max(HoleDist + 235.f, 380.f) : FMath::Max(HoleDist + 145.f, 270.f)) + MDice.FRandRange(-20.f, 55.f);
+				const float Dist = (Hole.IsStylePilot() ? (bBackRidge ? 44.f : 92.f) : 0.f) + (bBackRidge ? FMath::Max(HoleDist + 235.f, 380.f) : FMath::Max(HoleDist + 145.f, 270.f)) + MDice.FRandRange(-20.f, 55.f);
 				const FVector2D Dir = FwdMtn * FMath::Cos(Ang) + RightMtn * FMath::Sin(Ang);
 				const FVector2D P = Tee2D + Dir * Dist;
 				const float SkylineMod = 0.72f + 0.48f * FMath::Abs(FMath::Sin(pi * 1.17f + Hole.Number * 0.7f));
@@ -12626,7 +12698,7 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 	}
 	// Enlarge only the display mesh. Its bottom stays on the original contact point.
 	const double VisualRadius = Hole.IsStylePilot() && !B.bFlying
-		? B.BallR * FMath::Lerp(1.0, 1.65, FMath::SmoothStep(160.0, 620.0, FVector::Dist(Cam,BallAt))) : B.BallR;
+		? B.BallR * FMath::Lerp(1.0, 1.95, FMath::SmoothStep(160.0, 620.0, FVector::Dist(Cam,BallAt))) : B.BallR;
 	DrawnBall.Z += VisualRadius - B.BallR;
 	Ball->SetWorldLocation(DrawnBall);
 	Ball->SetWorldScale3D(FVector(VisualRadius / 50.0));
@@ -12819,7 +12891,7 @@ void AHqWorld::SetFlyoverPerf(bool bOn)
 	struct FFlyPerfValue { const TCHAR* Name; float Flight; };
 	auto SetCVar = [this](const TCHAR* Name, float Value)
 	{
-		if (GEngine) GEngine->Exec(GetWorld(), *FString::Printf(TEXT("%s %g"), Name, Value));
+		if (auto* CVar = IConsoleManager::Get().FindConsoleVariable(Name)) CVar->SetWithCurrentPriority(Value);
 	};
 	auto ReadCVar = [](const TCHAR* Name) -> float
 	{
@@ -12857,7 +12929,7 @@ void AHqWorld::SetFlyoverPerf(bool bOn)
 		{
 			if (IConsoleVariable* CVar = IConsoleManager::Get().FindConsoleVariable(*Saved.Key))
 			{
-				if (GEngine) GEngine->Exec(GetWorld(), *FString::Printf(TEXT("%s %s"), *Saved.Key, *Saved.Value));
+				CVar->SetWithCurrentPriority(*Saved.Value);
 				const FString Now = CVar->GetString();
 				Before += FString::Printf(TEXT(" %s=%s"), *Saved.Key, *Saved.Value);
 				After += FString::Printf(TEXT(" %s=%s"), *Saved.Key, *Now);
