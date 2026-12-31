@@ -2040,14 +2040,7 @@ return lerp(c, float3(0.110, 0.105, 0.036), f * 0.25);
     number(plaque, 0.34, P.MP_SPECULAR, 100)
     done(plaque)
 
-    # Matte voxel turf ground material (zero glossy white glare on Block Kingdom / Block Valley hills!)
-    bg = material("M_BlockGround")
-    bg_tex = node(bg, unreal.MaterialExpressionTextureSampleParameter2D, -600, -120, parameter_name="SignTex", texture=tex["T_oak_2_A"])
-    bg_tex.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
-    plug(bg_tex, P.MP_BASE_COLOR, "RGB")
-    number(bg, 0.90, P.MP_ROUGHNESS, 40)
-    number(bg, 0.10, P.MP_SPECULAR, 100)
-    done(bg)
+    block_turf(tex)
 
     # Commercial-grade PBR micro-textured voxel block shader (supports BOTH VertexColor ProceduralMesh AND ISM Tint+MatChannel!)
     vb = material("M_VoxelBlock", tangent_space_normal=False)
@@ -2815,6 +2808,31 @@ float facing = saturate(abs(dot(normalize(N), normalize(V))));
 
 
 
+def ball_contact(m, colour, pin=""):
+    # Centre XY and radius in Unreal centimetres. Radius zero disables the shadow.
+    return code(m, """
+float2 delta = (WorldCm.xy - ContactBall.xy) / max(.001, ContactBall.z);
+float ao = 1.0 - smoothstep(.3, 1.65, length(delta));
+return AlbedoIn.rgb * (1.0 - .78*ao*step(.01,ContactBall.z));
+""", {
+        "WorldCm": (node(m, unreal.MaterialExpressionWorldPosition, -600, 540), ""),
+        "ContactBall": (node(m, unreal.MaterialExpressionVectorParameter, -600, 640,
+            parameter_name="ContactBall", default_value=unreal.LinearColor(0,0,0,0)), ""),
+        "AlbedoIn": (colour, pin)
+    }, 3, 410)
+
+
+def block_turf(tex):
+    # Matte voxel turf ground material (zero glossy white glare on Block Kingdom / Block Valley hills!)
+    bg = material("M_BlockGround")
+    bg_tex = node(bg, unreal.MaterialExpressionTextureSampleParameter2D, -600, -120, parameter_name="SignTex", texture=tex["T_oak_2_A"])
+    bg_tex.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    plug(ball_contact(bg, bg_tex, "RGB"), P.MP_BASE_COLOR)
+    number(bg, 0.90, P.MP_ROUGHNESS, 40)
+    number(bg, 0.10, P.MP_SPECULAR, 100)
+    done(bg)
+
+
 def ridge_storybook(tex):
     """Two lightweight materials for the Autumn Ridge cartoon pilot only."""
     m = material("M_RidgeStoryTurf", tangent_space_normal=False)
@@ -2835,12 +2853,12 @@ float blade = dot(p,float2(cos(Heading),sin(Heading)));
 float bands = smoothstep(-.13,.13,sin(blade*.56));
 float brush = sin(p.x*.31+p.y*.23) * cos(p.y*.54-p.x*.18);
 float wash = .5+.5*sin(p.x*.105+p.y*.074+brush*.5);
-float3 rough = lerp(float3(.050,.252,.071),float3(.136,.432,.089),wash);
+float3 rough = lerp(float3(.034,.151,.064),float3(.092,.251,.092),wash);
 float3 cut = lerp(float3(.056,.204,.062),float3(.122,.325,.073),bands);
 float3 c = lerp(rough,cut*.72,1.-smoothstep(1.3,1.52,fair));
 c = lerp(c,cut,1.-smoothstep(-.16,.16,fair));
 c = lerp(c,float3(.051,.196,.059),1.-smoothstep(.38,.47,tee));
-c = lerp(c,float3(.136,.36,.081)*(.95+.05*bands),1.-smoothstep(-.07,.08,tee));
+c = lerp(c,float3(.085,.245,.068)*(.95+.05*bands),1.-smoothstep(-.07,.08,tee));
 c = lerp(c,float3(.054,.198,.061),1.-smoothstep(1.055,1.073,green));
 float3 putting = lerp(float3(.158,.384,.095),float3(.176,.412,.101),bands);
 c = lerp(c,putting,1.-smoothstep(.989,1.005,green));
@@ -2858,7 +2876,7 @@ return c*(1.+brush*.029)*(1.-.52*contact);
         "PinZ": (node(m, unreal.MaterialExpressionScalarParameter, -900, 300, parameter_name="PinZ", default_value=0.), ""),
         "SurfaceA": (field("SurfaceA", 0), ""), "SurfaceB": (field("SurfaceB", 100), "")
     }, 3, -120)
-    plug(colour, P.MP_BASE_COLOR)
+    plug(ball_contact(m, colour), P.MP_BASE_COLOR)
     number(m, .88, P.MP_ROUGHNESS, 150)
     number(m, .14, P.MP_SPECULAR, 220)
     done(m)
@@ -3007,6 +3025,7 @@ def preview_needle():
 
 
 if "-HqRidgeStory" in unreal.SystemLibrary.get_command_line().split():
+    block_turf({"T_oak_2_A": unreal.load_asset(SW + "/Textures/T_oak_2_A")})
     ridge_storybook({"T_surface_none": unreal.load_asset(SW + "/Textures/T_surface_none")})
     say("RIDGE STORY COMPLETE")
 elif "-HqPreviewNeedle" in unreal.SystemLibrary.get_command_line().split():

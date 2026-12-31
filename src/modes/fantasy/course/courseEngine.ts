@@ -4510,6 +4510,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
       look: [l.x, l.y, l.z],
       fov: this.camera.fov,
       flyover: !!this.flyover,
+      blockArrival: this.visualStyle === "block" && strokes === 0 && !this.inFlight && !this.flyover &&
+        !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
       ballOffsetCm: ballOffsetCmOnDefaultScreen(),
       wind: [this.wind.dirRad, this.wind.speedMs],
       title: `${L("HÅL", "HOLE")} ${hole.holeNumber}  ·  PAR ${hole.par}`,

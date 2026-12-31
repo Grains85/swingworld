@@ -388,10 +388,10 @@ namespace
 			}
 		}
 
-		// 3) Theme hero landmark tower / pavilion on elevated scenic ridge beyond the green
+		// The legacy central pedestal occludes play. Stylized golf uses the flank landmark instead.
 		const FVector2D HeroP = Tee2 + Fwd2 * (DistM * 0.72f) + Right2 * ((Hole.Number % 2 == 0 ? -1.f : 1.f) * 44.f);
 		const float HeroGY = GroundMin(Hole, HeroP, 8.f);
-		for (int32 ix = -2; ix <= 2; ++ix)
+		for (int32 ix = -2; !Hole.IsStylizedGolf() && ix <= 2; ++ix)
 		{
 			for (int32 iy = -2; iy <= 2; ++iy)
 			{

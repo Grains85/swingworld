@@ -581,7 +581,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			{
 				if (UStaticMesh* GM = LoadObject<UStaticMesh>(nullptr, GP, nullptr, LOAD_NoWarn | LOAD_Quiet)) CoastGrass.Add(GM);
 			}
-			if (CoastGrass.Num() > 0)
+			if (!Hole.bCartoon && CoastGrass.Num() > 0)
 			{
 				TArray<UHierarchicalInstancedStaticMeshComponent*> CGComps;
 				TArray<TArray<FTransform>> CGXfs;

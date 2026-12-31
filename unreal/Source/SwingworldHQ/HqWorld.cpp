@@ -1,4 +1,5 @@
 #include "HqWorld.h"
+#include "HqCourseLandmark.h"
 #include "HqStoneMaterials.h"
 #include "Async/ParallelFor.h"
 #include "Components/SceneCaptureComponentCube.h"
@@ -693,6 +694,16 @@ void AHqWorld::Hear(const FString& Text)
 			Frames.Reset();
 		}
 		else ClockOffset += (Offset - ClockOffset) * 0.04;
+		if (F.bFlying || bFlyoverActive)
+		{
+			if (F.bFlying && Hole.bBlock && Hole.IsStylizedGolf()) bArrivalPlayed = true;
+			if (!ArrivalTiles.IsEmpty()) EndArrival();
+		}
+		else if (!bArrivalPlayed && Hole.bBlock && Hole.IsStylizedGolf())
+		{
+			bool bEnter = false;
+			if (O->TryGetBoolField(TEXT("blockArrival"),bEnter) && bEnter) BeginArrival(F);
+		}
 		if (Frames.Num() == 0 || F.At > Frames.Last().At) Frames.Add(F);
 		if (Frames.Num() > 30) Frames.RemoveAt(0, Frames.Num() - 30);
 		const TSharedPtr<FJsonObject>* VoxelObj = nullptr;
@@ -1054,6 +1065,8 @@ void AHqWorld::MountWebBrowser()
 
 void AHqWorld::ClearHole()
 {
+	EndArrival();
+	bArrivalPlayed = false;
 	PilotFlag = nullptr;
 	if (Water && WaterMat) Water->SetMaterial(0, WaterMat);
 	RestoreFlyoverViewFade();
@@ -1076,6 +1089,7 @@ void AHqWorld::ClearHole()
 	HoleParts.Reset();
 	Ground = nullptr;
 	GroundTurf = nullptr;
+	LastBallContact = FLinearColor::Transparent;
 	Grass = nullptr;
 	Grass2 = nullptr;
 	Grass3 = nullptr;
@@ -1276,7 +1290,15 @@ void AHqWorld::SetCourseBudget(bool Active)
 	Set(TEXT("r.TSR.History.ScreenPercentage"), 100.f);
 	Set(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), (Hole.IsReferenceStand() || Hole.IsStylizedGolf()) ? 1.5f : 1.f);
 	Set(TEXT("r.SSR.Quality"), 0.f);
-	if (Hole.IsStylizedGolf()) Set(TEXT("r.VolumetricCloud"), 0.f);
+	if (Hole.IsStylizedGolf())
+	{
+		Set(TEXT("r.VolumetricCloud"), 0.f);
+		// Avoid saturating the render queue on light views. Preserve headroom
+		// for traversal and the HUD without changing simulation time.
+		Set(TEXT("t.MaxFPS"), 80.f);
+		Set(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"), 2.f);
+		Set(TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayDirectional"), 2.f);
+	}
 	else
 	{
 		Set(TEXT("r.VolumetricCloud"), 0.f);
@@ -1293,6 +1315,10 @@ void AHqWorld::SetCourseBudget(bool Active)
 
 void AHqWorld::BuildHole()
 {
+	// An in-round hole switch replaces Ground without calling ClearHole.
+	// Retire any falling sections first. Only a new round replays the intro.
+	EndArrival();
+	LastBallContact = FLinearColor::Transparent;
 	SetCourseBudget(true);
 	VoxelEngine.Reset();
 	BlockKingdomViews = FHqBlockKingdomViews{};
@@ -2339,7 +2365,7 @@ void AHqWorld::BuildGround()
 					{
 						// Defined manicured voxel tee box with crisp brighter cut
 						R = (bChecker ? 96 : 88) + Var / 3;
-						G = (bChecker ? 148 : 138) + Var / 3;
+						G = (bGolfMask ? (bChecker ? 132 : 126) : (bChecker ? 148 : 138)) + Var / 3;
 						B = (bChecker ? 64 : 58) + Var / 3;
 					}
 					else if (Te < 0.95f)
@@ -2424,7 +2450,7 @@ void AHqWorld::BuildGround()
 							G = FMath::RoundToInt(FMath::Lerp(bDeepRough ? 104.f : 114.f, bDeepRough ? 126.f : 136.f, PatchB)) + Clust + Var / 3;
 							B = FMath::RoundToInt(FMath::Lerp(40.f, 54.f, PatchA)) + Var / 3;
 							if (bSpeck) { R += 10; G += 14; B += 4; }
-							R += Tint.X; G += Tint.Y; B += Tint.Z;
+							R += Tint.X; G += Tint.Y - (bGolfMask ? 19 : 0); B += Tint.Z;
 						}
 					}
 
@@ -3571,10 +3597,12 @@ void AHqWorld::BuildPlants()
 						TrunkXfs.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(T[1], GroundY + TrunkH * 0.5f - 0.35f, T[3]), FVector(TrunkR, TrunkR, TrunkH)));
 						// Dense overlapping 5-lobe Pixar/Kids-card stylised canopy (80% lush greens, 20% cheerful blossom/gold!)
 						const int32 Grove = FMath::Abs(FMath::FloorToInt(T[1]/29.f)*17 + FMath::FloorToInt(T[3]/22.f)*31);
-						const int32 PalIdx = bStyledGrove ? (Grove % 5 == 0 ? 3 + Grove % 3 : (Grove + Hsh % 2) % 3) : (Hsh % 10 < 8) ? (Hsh % 3) : (3 + (Hsh % 3));
+						const int32 PalIdx = bStyledGrove && Hole.Course == TEXT("autumn-ridge") && Grove%3 != 0 ? 3+Hsh%3 : bStyledGrove ? (Grove % 5 == 0 ? 3 + Grove % 3 : (Grove + Hsh % 2) % 3) : (Hsh % 10 < 8) ? (Hsh % 3) : (3 + (Hsh % 3));
 						const float CR = TH * 0.48f;
+						const bool bSpire = bStyledGrove && (Hole.Course==TEXT("magic-golf") || Hole.Course==TEXT("block-kingdom") || Hole.Course==TEXT("old-heath"));
+						const bool bUmbrella = bStyledGrove && (Hole.Course==TEXT("dino-safari") || Hole.Course==TEXT("horse-golf") || Hole.Course==TEXT("cliff-coast"));
 						const FVector CBase = Hq::ToUnreal(T[1], GroundY + TrunkH + CR * 0.36f, T[3]);
-						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase, bStyledGrove ? FVector(CR * (1.04f + .16f * (Hsh % 4)), CR * (1.08f + .15f * (Grove % 4)), CR * (0.94f + .21f * (Hsh % 5))) : FVector(CR * 1.25f, CR * 1.25f, CR * 0.98f)));
+						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase, bSpire ? FVector(CR*.85,CR*.85,CR*(1.55+.18*(Hsh%4))) : bUmbrella ? FVector(CR*1.52,CR*1.52,CR*(.68+.12*(Hsh%3))) : bStyledGrove ? FVector(CR * (1.04f + .16f * (Hsh % 4)), CR * (1.08f + .15f * (Grove % 4)), CR * (0.94f + .21f * (Hsh % 5))) : FVector(CR * 1.25f, CR * 1.25f, CR * 0.98f)));
 						const float Ang1 = (Hsh % 360) * 0.017453f;
 						// Distinct layered, forked and spreading crowns within each grove.
 						if (bStyledGrove && Hsh%5 == 1)
@@ -7024,7 +7052,7 @@ void AHqWorld::BuildCourseProps()
 	//      (block-kingdom, block-valley, candy-land, giant-garden,
 	//       horse-golf, robot-golf, space-hop, zombie-garden)
 	// =========================================================================
-	if (Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley") ||
+	if (Hole.IsStylizedGolf() || Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley") ||
 	    Hole.Course == TEXT("candy-land") || Hole.Course == TEXT("giant-garden") ||
 	    Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("horse-golf") || Hole.Course == TEXT("magic-golf") || Hole.Course == TEXT("robot-golf") ||
 	    Hole.Course == TEXT("space-hop") || Hole.Course == TEXT("zombie-garden"))
@@ -7128,11 +7156,11 @@ void AHqWorld::BuildCourseProps()
 		//    - Block Kingdom: Monumental multi-tower medieval voxel castle + living village
 		//    - Block Valley:  Towering stepped canyon cliffs + monumental stone arch + crystal cave + cascading voxel waterfalls
 		// ---------------------------------------------------------------------
-		if (Hole.Course == TEXT("block-kingdom"))
+		if (Hole.Course == TEXT("block-kingdom") && !Hole.bCartoon)
 		{
 			HqBlockKingdom::Build(this, Hole, HoleParts, BlockKingdomViews);
 		}
-		else if (Hole.Course == TEXT("block-valley"))
+		else if (Hole.Course == TEXT("block-valley") && !Hole.bCartoon)
 		{
 			HqBlockValley::Build(this, Hole, HoleParts, BlockValleyViews);
 		}
@@ -7140,7 +7168,7 @@ void AHqWorld::BuildCourseProps()
 		{
 			const bool bValley = (Hole.Course == TEXT("block-valley"));
 			const bool bKingdom = (Hole.Course == TEXT("block-kingdom"));
-			const bool bAutumnVox = Hole.bAutumn;
+			const bool bAutumnVox = Hole.bAutumn || (Hole.IsStylizedGolf() && Hole.Course == TEXT("autumn-ridge"));
 
 			// Curated PBR voxel block materials (zero neon green, zero cheap flat plastic!)
 			UMaterialInterface* GrassVox  = bAutumnVox
@@ -7661,7 +7689,7 @@ void AHqWorld::BuildCourseProps()
 			// =================================================================
 			// 4C) ALL OTHER COURSES PLAYED IN BLOCK STYLE (Hole.bBlock)
 			// =================================================================
-			else
+			else if (!Hole.IsStylizedGolf())
 			{
 				FVector2D BP0, BP1;
 				if (FindSafeSpot(Tee2 + Fwd2 * 64.f + Right2 * -32.f, -1.f, 10.f, BP0))
@@ -8713,6 +8741,7 @@ void AHqWorld::BuildCourseProps()
 			const FVector2D Axis(FMath::Sin(Heading), -FMath::Cos(Heading));
 			const FVector2D Across(-Axis.Y, Axis.X);
 			const FRotator Yaw(0, FMath::RadiansToDegrees(FMath::Atan2(Axis.X, -Axis.Y)), 0);
+			HqLandmark::Build(Hole, BankOrigin, Axis, Paint, AddMatShape);
 			if (Hole.Course == TEXT("autumn-ridge") && Hole.Number == 1)
 			for (float Along : {124.f, 131.f, 138.f, 145.f, 152.f, 159.f})
 			{
@@ -9536,7 +9565,7 @@ void AHqWorld::BuildCourseProps()
 	// 16. HORIZON MOUNTAIN BACKDROP (TRUE 3D STEPPED VOXEL MOUNTAINS IN BLOCK WORLDS!)
 	// =========================================================================
 	const bool bBlockMtnWorld = (Hole.bBlock && Hole.Course != TEXT("block-kingdom") && Hole.Course != TEXT("block-valley"));
-	if (Hole.Course == TEXT("block-kingdom")) { /* Fine-scale voxel alpine mountains built in HqBlockKingdom::Build */ }
+	if (Hole.Course == TEXT("block-kingdom") && !Hole.bCartoon) { /* Fine-scale voxel alpine mountains built in HqBlockKingdom::Build */ }
 	else if (bBlockMtnWorld)
 	{
 		// ZERO smooth Snow_Mountain_Peak or smooth MtnRidge in Block worlds!
@@ -9680,7 +9709,7 @@ void AHqWorld::BuildCourseProps()
 		}
 	}
 	else if (Hole.bCartoon && !Hole.bBlock && !HqMiniGames::IsMiniGame(Hole.Course)
-		&& (Hole.Arch.HasFeature(TEXT("forested-autumn-mountain")) || Hole.Course == TEXT("old-heath") || Hole.Course == TEXT("magic-golf") || Hole.Course == TEXT("candy-land") || Hole.Course == TEXT("horse-golf") || Hole.Course == TEXT("robot-golf") || Hole.Course == TEXT("space-hop") || Hole.Course == TEXT("zombie-garden")))
+		&& (Hole.Course == TEXT("block-valley") || Hole.Course == TEXT("block-kingdom") || Hole.Arch.HasFeature(TEXT("forested-autumn-mountain")) || Hole.Course == TEXT("old-heath") || Hole.Course == TEXT("magic-golf") || Hole.Course == TEXT("candy-land") || Hole.Course == TEXT("horse-golf") || Hole.Course == TEXT("robot-golf") || Hole.Course == TEXT("space-hop") || Hole.Course == TEXT("zombie-garden")))
 	{
 		// Cartoon only: opaque, bright procedural mountains with pale caps; no photogrammetry.
 		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_DistantMountain.M_DistantMountain"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -9693,7 +9722,7 @@ void AHqWorld::BuildCourseProps()
 				TArray<FVector2D> UV;
 			};
 			FSection Sections[6];
-			const FLinearColor Colors[6] = {
+			FLinearColor Colors[6] = {
 				FLinearColor::FromSRGBColor(FColor(103, 181, 91)),
 				FLinearColor::FromSRGBColor(FColor(166, 128, 220)),
 				FLinearColor::FromSRGBColor(FColor(190, 151, 232)),
@@ -9701,6 +9730,16 @@ void AHqWorld::BuildCourseProps()
 				FLinearColor::FromSRGBColor(FColor(92, 197, 190)),
 				FLinearColor::FromSRGBColor(FColor(250, 246, 255))
 			};
+			if (Hole.IsStylizedGolf() && Hole.Course != TEXT("candy-land"))
+			{
+				const auto& Frame = GetHqWorldFrame(Hole.Course);
+				for (int K=0; K<5; ++K)
+				{
+					const uint32 RGB = Frame.Grove[K];
+					const FLinearColor Tint = FLinearColor::FromSRGBColor(FColor(RGB>>16, (RGB>>8)&255, RGB&255));
+					Colors[K] = FMath::Lerp(Tint,Frame.SkyFogTint,.21f);
+				}
+			}
 			const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
 			const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
 			const FVector2D Fwd = (Pin2D - Tee2D).GetSafeNormal();
@@ -9790,7 +9829,7 @@ void AHqWorld::BuildCourseProps()
 					const float Ca = FMath::Cos(A), Sa = FMath::Sin(A);
 					const float Lobe = 1.f + 0.06f * FMath::Sin(3.f * A + Phase) + 0.03f * FMath::Cos(5.f * A - Phase);
 					const float Angular = R < 0.30f ? 1.f - 1.35f * R : 0.595f * (1.f - R) / 0.70f;
-					const float Profile = bMagicLow
+					const float Profile = bMagicLow || (Hole.IsStylizedGolf() && Hole.Course == TEXT("autumn-ridge"))
 						? FMath::Max(0.f, Angular + 0.06f * FMath::Sin(3.f * A + Phase) * FMath::Sin(PI * R))
 						: FMath::Pow(FMath::Max(0.f, 0.5f + 0.5f * FMath::Cos(PI * R)), 1.35f);
 					const float Ridge = (bMagicLow ? 0.f : 0.035f) * FMath::Sin(4.f * A + Phase + R * 5.f) * FMath::Sin(PI * R);
@@ -12160,6 +12199,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 	}
 	TraceGcMs = 0.;
 	LastFrameWallTime = TickTime;
+	if (!ArrivalTiles.IsEmpty()) UpdateArrival(TickTime);
 	if (!bFlyoverActive && Frames.Num() > 0)
 	{
 		static int32 StillN = 0;
@@ -12768,10 +12808,20 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 	}
 	// Enlarge only the display mesh. Its bottom stays on the original contact point.
 	const double VisualRadius = Hole.IsStylizedGolf() && !B.bFlying
-		? B.BallR * FMath::Lerp(1.0, 1.95, FMath::SmoothStep(160.0, 620.0, FVector::Dist(Cam,BallAt))) : B.BallR;
+		? B.BallR * FMath::Lerp(1.0, 2.12, FMath::SmoothStep(160.0, 620.0, FVector::Dist(Cam,BallAt))) : B.BallR;
 	DrawnBall.Z += VisualRadius - B.BallR;
 	Ball->SetWorldLocation(DrawnBall);
 	Ball->SetWorldScale3D(FVector(VisualRadius / 50.0));
+	if (Hole.IsStylizedGolf() && GroundTurf)
+	{
+		const FLinearColor Contact = B.bFlying ? FLinearColor::Transparent :
+			FLinearColor(DrawnBall.X,DrawnBall.Y,VisualRadius,1);
+		if (Contact != LastBallContact)
+		{
+			GroundTurf->SetVectorParameterValue(TEXT("ContactBall"),Contact);
+			LastBallContact=Contact;
+		}
+	}
 	// A ball that has come to rest in or by the rough: lay the grass anew with room round it.
 	if (!B.bFlying)
 	{

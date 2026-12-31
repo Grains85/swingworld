@@ -317,7 +317,7 @@ const makeReader = () => {
       }
       if (line.includes("[HQ_MAT_PARAMS]")) { console.log(line.slice(line.indexOf("[HQ_MAT_PARAMS]"))); }
       if (doProfile && (line.includes("ms ") || line.includes("ProfileGPU") || line.includes("Total Time"))) console.log("[GPU] " + line.trim());
-      if (line.includes("[SEASON]") || line.includes("[RidgeCrown]") || line.includes("[HQ_LEAF]") || settings.some(name => line.includes(name)) || line.includes("[HQ_TURF]") || line.includes("[HQ_COLLECTION]") || line.includes("[HQ_STAND]") ||
+      if (line.includes("[SEASON]") || line.includes("[RidgeCrown]") || line.includes("[HQ_LEAF]") || settings.some(name => line.includes(name)) || line.includes("[HQ_TURF]") || line.includes("[HQ_BLOCK_ARRIVAL]") || line.includes("[HQ_COLLECTION]") || line.includes("[HQ_STAND]") ||
           line.includes("missing usage flag") || line.includes("Failed to compile Material") || line.includes("Command not recognized")) {
         console.log(line.trim());
       }
@@ -431,7 +431,9 @@ try {
           ballR = fitGolfBallToView(new THREE.Mesh(), eye, at, Number(resH));
           ball[1] = ground + ballR + 0.004;
         }
-        viewSock.send(JSON.stringify({
+        const arrival = process.argv.includes("--arrival") && head.block && v.name === "tee";
+        const frame = {
+          blockArrival: arrival,
           type: "frame",
           t: (t += 1.0),
           ball, ballR,
@@ -444,7 +446,24 @@ try {
           shot: "",
           callout: "",
           toPin: Math.hypot(head.pin[0] - (v.ball ?? head.tee)[0], head.pin[2] - (v.ball ?? head.tee)[2]),
-        }));
+        };
+        viewSock.send(JSON.stringify(frame));
+        if (arrival) {
+          // Take intro evidence separately. Screenshot readback must never
+          // fall inside the steady-state timing interval.
+          const entry = performance.now();
+          const interrupt = process.argv.includes("--interrupt-arrival");
+          for (const ms of [500, 1120, 1700, 2250, 2850]) {
+            if (interrupt && ms === 1120) {
+              await sleep(Math.max(0, entry + 900 - performance.now()));
+              viewSock.send(JSON.stringify({ ...frame, flying: true, blockArrival: false, t: ++t }));
+            }
+            await sleep(Math.max(0, entry + ms - performance.now()));
+            const file = outFile.replace(/\.png$/, "_arrival_" + ms + ".png");
+            viewSock.send(JSON.stringify({ type: "screenshot", file }));
+          }
+          await sleep(600);
+        }
         await sleep(sampleMs ? 2500 : 600);
         let rows;
         if (sampleMs) {

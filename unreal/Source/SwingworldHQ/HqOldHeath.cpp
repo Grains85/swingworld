@@ -469,7 +469,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		{
 			if (UStaticMesh* GM = LoadSM(GP)) GrassTufts.Add(GM);
 		}
-		if (GrassTufts.Num() > 0)
+		if (!Hole.bCartoon && GrassTufts.Num() > 0)
 		{
 			TArray<UHierarchicalInstancedStaticMeshComponent*> GComps;
 			TArray<TArray<FTransform>> GXfs;

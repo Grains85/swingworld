@@ -2673,7 +2673,7 @@ export class FantasyHud {
 
   sync(session: FantasySession): void {
     this.lastSession = session;
-    if (this.activePlayerIndex !== session.activePlayerIndex) this.lastShot = null;
+    if (this.activePlayerIndex !== session.activePlayerIndex && this.lastShot?.juniorChange !== undefined) this.lastShot = null;
     this.activePlayerIndex = session.activePlayerIndex;
     this.renderTelemetryColumns(this.lastShot);
     const hole = this.holes[session.currentHole];

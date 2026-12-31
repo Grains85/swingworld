@@ -213,6 +213,7 @@ export class HqLink {
       });
     }
     const frame = source.hqFrame();
+    if (this.curtainUp && frame.blockArrival) frame.blockArrival = false;
     if (frame.over) {
       this.giveUp(null);
       this.roundEnded = true;

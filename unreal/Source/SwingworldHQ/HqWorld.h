@@ -184,7 +184,21 @@ private:
 
 	UPROPERTY() TObjectPtr<ACameraActor> Camera;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Ground;
+	struct FArrivalTile
+	{
+		TWeakObjectPtr<UProceduralMeshComponent> Mesh;
+		double Delay;
+		double Height;
+	};
+	TArray<FArrivalTile> ArrivalTiles;
+	TArray<int32> ArrivalSections;
+	bool bArrivalPlayed = false;
+	double ArrivalStarted = 0;
+	void BeginArrival(const FHqFrame& First);
+	void EndArrival();
+	void UpdateArrival(double Now);
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> PilotFlag;
+	FLinearColor LastBallContact = FLinearColor::Transparent;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GroundTurf;
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> SunLight;
 	UPROPERTY() TObjectPtr<USkyAtmosphereComponent> SkyAtmo;
