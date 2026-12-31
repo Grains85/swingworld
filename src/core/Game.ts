@@ -1074,7 +1074,7 @@ export class Game {
       (mode.id === "garden-adventure" || mode.id === "robotfaltet" || mode.id === "crystal-front");
     // Preserve the 50 ms simulation step limit on slow, CPU-rendered machines.
     // Bound catch-up after pauses and stop if a callback switches modes.
-    const span = cpuArcade && !document.hidden ? Math.min(elapsed, 0.5) : dt;
+    const span = cpuArcade && !document.hidden ? Math.min(elapsed, mode.id === "garden-adventure" ? 1 : 0.5) : dt;
     // Crystal Front solves its trajectory at 60 Hz. Keep slow draws
     // from advancing that flight further than its aiming probe per step.
     const maxStep = cpuArcade && mode.id === "crystal-front" ? 1 / 60 : 0.05;

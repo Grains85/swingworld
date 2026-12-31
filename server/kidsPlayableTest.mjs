@@ -63,7 +63,14 @@ const withLimit = (label, p) => { const ms = label.startsWith("crystal-front") ?
 const ev = async (x) => { const r = await rpc("Runtime.evaluate", { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) return "ERR " + JSON.stringify(r.exceptionDetails).slice(0, 300); return r.result?.value; };
 await rpc("Runtime.enable"); await rpc("Page.enable");
 await rpc("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
-const click = async (x, y) => { const modifiers = 8; await rpc("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, modifiers }); await rpc("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", modifiers, clickCount: 1 }); await delay(50); await rpc("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", modifiers, clickCount: 1 }); };
+// Queue in wire order without waiting for a full software draw per acknowledgement.
+const click = async (x, y) => {
+  const send = (type) => rpc("Input.dispatchMouseEvent", {
+    type, x, y, modifiers: 8, ...(type === "mouseMoved" ? {} : { button: "left", clickCount: 1 }),
+  });
+  const move = send("mouseMoved"), down = send("mousePressed");
+  await Promise.all([move, down, delay(50).then(() => send("mouseReleased"))]);
+};
 
 const install = `(()=>{
  const m=window.__swingworld.getMode();
@@ -135,8 +142,13 @@ async function run(mode, bad, savedStop = null) {
     if (!at) break;
     if (generation !== currentRun) break;
     await click(at[0], at[1]);
-    let res = [];
-    for (let t = 0; t < 50; t++) { await delay(300); res = await ev("window.__res"); if (Array.isArray(res) && res.length) break; }
+    const res = await ev(`(async () => {
+      for (let t = 0; t < 50; t++) {
+        if (window.__res?.length) break;
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+      return window.__res;
+    })()`);
     outcomes.push(Array.isArray(res) && res.length ? res[res.length - 1] : "none");
     if (mode !== "garden-adventure") await delay(400);
   }
