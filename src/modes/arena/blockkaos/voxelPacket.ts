@@ -13,15 +13,21 @@
 // ============================================================================
 
 import { VOXEL_PALETTE, type VoxelSceneSpec } from "./palette";
+import { QUAD_STRIDE_BYTES } from "./voxelChunkMesher";
 
 export function encodeVoxelPacket(key: string, spec: VoxelSceneSpec): ArrayBuffer {
+  const chunks = spec.terrainChunks && spec.terrainChunks.length > 0 ? spec.terrainChunks : null;
+  const version = chunks ? 2 : 1;
+
   const meta = {
-    v: 1,
+    v: version,
     key,
     mode: spec.mode,
     stageId: spec.stageId,
     title: spec.titleEn,
     mechanic: spec.mechanic,
+    worldBuilt: !!spec.worldBuilt,
+    biome: spec.biome ?? "",
     sun: spec.sunDir,
     skyTop: spec.skyTopHex,
     skyHorizon: spec.skyHorizonHex,
@@ -46,7 +52,12 @@ export function encodeVoxelPacket(key: string, spec: VoxelSceneSpec): ArrayBuffe
 
   const voxelCount = spec.voxels.length;
   const mobCount = spec.mobs.length;
-  const totalBytes = 12 + jsonPadded + 4 + voxelCount * 28 + 4 + mobCount * 28;
+  let chunkBytes = 0;
+  if (chunks) {
+    chunkBytes = 4;
+    for (const c of chunks) chunkBytes += 4 + c.quadCount * QUAD_STRIDE_BYTES;
+  }
+  const totalBytes = 12 + jsonPadded + 4 + voxelCount * 28 + 4 + mobCount * 28 + chunkBytes;
 
   const buf = new ArrayBuffer(totalBytes);
   const u8 = new Uint8Array(buf);
@@ -57,7 +68,7 @@ export function encodeVoxelPacket(key: string, spec: VoxelSceneSpec): ArrayBuffe
   u8[1] = 0x4b; // K
   u8[2] = 0x56; // V
   u8[3] = 0x58; // X
-  dv.setUint32(4, 1, true);
+  dv.setUint32(4, version, true);
   dv.setUint32(8, jsonBytes.byteLength, true);
   u8.set(jsonBytes, 12);
 
@@ -91,6 +102,18 @@ export function encodeVoxelPacket(key: string, spec: VoxelSceneSpec): ArrayBuffe
     dv.setFloat32(off + 20, m.scale, true);
     dv.setUint32(off + 24, m.kind, true);
     off += 28;
+  }
+
+  if (chunks) {
+    dv.setUint32(off, chunks.length, true);
+    off += 4;
+    for (const c of chunks) {
+      dv.setUint32(off, c.quadCount, true);
+      off += 4;
+      const bytes = new Uint8Array(c.quads, 0, c.quadCount * QUAD_STRIDE_BYTES);
+      u8.set(bytes, off);
+      off += bytes.byteLength;
+    }
   }
 
   return buf;

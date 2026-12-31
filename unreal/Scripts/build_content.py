@@ -2056,7 +2056,7 @@ return lerp(c, float3(0.110, 0.105, 0.036), f * 0.25);
     vb_wn = node(vb, unreal.MaterialExpressionVertexNormalWS, -1100, 40)
     vb_tint = node(vb, unreal.MaterialExpressionVectorParameter, -1100, 180, parameter_name="Tint", default_value=unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
     vb_mch  = node(vb, unreal.MaterialExpressionScalarParameter, -1100, 320, parameter_name="MatChannel", default_value=-1.0)
-    vb_col = code(vb, "// matId bands: stone < 0.18, grass < 0.42, timber < 0.65, terracotta < 0.88, snow >= 0.88\n// Assumes albedo = vertex colour * Tint\nfloat matId = (MatCh >= 0.0) ? MatCh : VcA;\nfloat3 N = normalize(Wn);\nfloat3 P = Wp - N * 1.3;\nfloat px = max(length(ddx(Wp)), length(ddy(Wp)));\n\nfloat3 an = abs(N);\nfloat3 dom = (an.z * 1.002 >= an.x && an.z * 1.002 >= an.y) ? float3(0,0,1) : ((an.x * 1.001 >= an.y) ? float3(1,0,0) : float3(0,1,0));\nfloat3 tang = 1.0 - dom;\n\nfloat3 d50 = abs(frac(Wp / 50.0 + 0.5) - 0.5) * 50.0 + dom * 100000.0;\nfloat3 d100 = abs(frac(Wp / 100.0 + 0.5) - 0.5) * 100.0 + dom * 100000.0;\nfloat e50 = min(d50.x, min(d50.y, d50.z));\nfloat e100 = min(d100.x, min(d100.y, d100.z));\nfloat bw = max(2.4, px * 1.25);\nfloat bfade = saturate(3.6 / bw);\nfloat seam50 = (1.0 - smoothstep(0.0, bw, e50)) * bfade;\nfloat seam100 = (1.0 - smoothstep(0.0, bw * 1.4, e100)) * bfade;\nfloat rim = smoothstep(bw * 0.8, bw * 1.5, e50) * (1.0 - smoothstep(bw * 1.5, bw * 2.8, e50)) * bfade;\nfloat contact = 1.0 - smoothstep(0.0, 11.0, e100);\n\nfloat3 c16 = floor(P / 16.0);\nfloat3 q = frac(c16 * 0.1031);\nq += dot(q, q.yzx + 33.33);\nfloat h16 = frac((q.x + q.y) * q.z);\nq = frac(floor(P / 100.0) * 0.1137 + 0.19);\nq += dot(q, q.yzx + 33.33);\nfloat h100 = frac((q.x + q.y) * q.z);\nq = frac(floor(P / 8.0) * 0.0973 + 0.41);\nq += dot(q, q.yzx + 33.33);\nfloat h8 = frac((q.x + q.y) * q.z);\nfloat fade16 = saturate(14.0 / max(px, 0.001));\nfloat fade8 = saturate(7.0 / max(px, 0.001));\nfloat g16 = (h16 - 0.5) * fade16;\nfloat g8 = (h8 - 0.5) * fade8;\n\nfloat3 col = Vc * Tint;\nfloat seamStr = 0.22;\nfloat rimStr = 0.07;\n\nif (matId < 0.18)\n{\n    float warp = sin(Wp.x * 0.021 + Wp.y * 0.013) * 13.0 + sin(Wp.y * 0.037 - Wp.x * 0.009) * 7.0;\n    float strata = sin((Wp.z + warp) * 0.085) * 0.65 + sin((Wp.z - warp * 0.6) * 0.031) * 0.35;\n    col *= lerp(float3(0.86, 0.91, 1.02), float3(1.12, 1.03, 0.89), saturate(strata * 0.8 + 0.5));\n    col *= 1.0 + (h100 - 0.5) * 0.22 + g16 * 0.24 + g8 * 0.16;\n    col *= 1.0 - step(0.91, h16) * 0.18 * fade16;\n    seamStr = 0.38;\n    rimStr = 0.18;\n}\nelse if (matId < 0.42)\n{\n    float meadow = sin(dot(Wp.xy, float2(0.00913, 0.00524)) + 1.7 * sin(dot(Wp.xy, float2(-0.0041, 0.0083))));\n    float patchv = sin(dot(Wp.xy, float2(-0.0177, 0.0231)) + 2.0 * sin(dot(Wp.xy, float2(0.0199, 0.0071))));\n    col *= lerp(float3(0.84, 0.93, 0.92), float3(1.13, 1.08, 0.82), meadow * 0.5 + 0.5);\n    col *= lerp(float3(0.91, 0.96, 1.04), float3(1.08, 1.04, 0.91), h100);\n    col *= 1.0 + patchv * 0.055 + g16 * 0.24 + g8 * 0.10;\n    col = lerp(col, col * float3(1.30, 1.20, 0.68), step(0.90, h16) * 0.55 * fade16);\n    col = lerp(col, col * float3(0.68, 0.80, 0.72), step(h16, 0.11) * 0.60 * fade16);\n    float side = 1.0 - saturate(N.z);\n    col *= 1.0 - side * (0.10 + 0.08 * h8 * fade8);\n    seamStr = 0.16;\n    rimStr = 0.07;\n}\nelse if (matId < 0.65)\n{\n    float across = (dom.z > 0.5) ? Wp.y : Wp.z;\n    float along = (dom.z > 0.5) ? Wp.x : ((dom.x > 0.5) ? Wp.y : Wp.x);\n    float plank = floor(across / 25.0);\n    float ph = frac(sin(plank * 12.9898) * 43758.5453);\n    float grain = sin(across * 0.9 + sin(along * 0.035 + ph * 6.28) * 2.8 + ph * 17.0);\n    float gfade = saturate(2.5 / max(px, 0.001));\n    float gapD = abs(frac(across / 25.0 + 0.5) - 0.5) * 25.0;\n    float gap = (1.0 - smoothstep(0.0, max(1.1, px), gapD)) * saturate(2.5 / max(px, 0.001));\n    col *= lerp(float3(0.82, 0.80, 0.78), float3(1.16, 1.09, 0.96), ph);\n    col *= 1.0 + grain * 0.13 * gfade + g8 * 0.10;\n    col *= 1.0 - gap * 0.34;\n    seamStr = 0.30;\n    rimStr = 0.10;\n}\nelse if (matId < 0.88)\n{\n    float v = (an.z > 0.95) ? Wp.y : Wp.z;\n    float u = (dom.x > 0.5) ? Wp.y : Wp.x;\n    float row = floor(v / 25.0);\n    float uu = u / 25.0 + frac(row * 0.5);\n    float th = frac(sin(dot(float2(floor(uu), row), float2(12.9898, 78.233))) * 43758.5453);\n    float tfade = saturate(5.0 / max(px, 0.001));\n    float fv = frac(v / 25.0);\n    float fu = abs(frac(uu) - 0.5) * 2.0;\n    col *= lerp(float3(0.82, 0.76, 0.76), float3(1.20, 1.09, 0.90), lerp(0.5, th, tfade));\n    col *= 1.0 + ((fv - 0.5) * 0.22 - smoothstep(0.86, 1.0, fu) * 0.22) * tfade + g8 * 0.10;\n    seamStr = 0.24;\n    rimStr = 0.11;\n}\nelse\n{\n    float drift = sin(dot(Wp.xy, float2(0.011, 0.007)) + sin(Wp.y * 0.009) * 1.6);\n    col *= lerp(float3(0.90, 0.95, 1.05), float3(1.03, 1.01, 0.98), drift * 0.5 + 0.5);\n    col *= 1.0 + g16 * 0.07 + (h100 - 0.5) * 0.05;\n    q = frac(floor(P / 4.0) * 0.1031 + 0.73);\n    q += dot(q, q.yzx + 33.33);\n    float hs = frac((q.x + q.y) * q.z);\n    col += step(0.975, hs) * saturate(4.0 / max(px, 0.001)) * 0.28;\n    seamStr = 0.11;\n    rimStr = 0.04;\n}\n\ncol *= 1.0 - seam50 * seamStr - seam100 * seamStr * 0.55;\ncol *= 1.0 - contact * seamStr * 0.22;\ncol *= 1.0 + rim * rimStr;\nreturn saturate(col);", {"Vc": (vb_vc, ""), "VcA": (vb_vc, "A"), "Wp": (vb_wp, ""), "Wn": (vb_wn, ""), "Tint": (vb_tint, ""), "MatCh": (vb_mch, "")}, 3, -200)
+    vb_col = code(vb, "// matId bands: stone < 0.18, grass < 0.42, timber < 0.65, terracotta < 0.88, snow >= 0.88\n// Assumes albedo = vertex colour * Tint\nfloat matId = (MatCh >= 0.0) ? MatCh : VcA;\nfloat3 N = normalize(Wn);\nfloat3 P = Wp - N * 1.3;\nfloat px = max(length(ddx(Wp)), length(ddy(Wp)));\n\nfloat3 an = abs(N);\nfloat3 dom = (an.z * 1.002 >= an.x && an.z * 1.002 >= an.y) ? float3(0,0,1) : ((an.x * 1.001 >= an.y) ? float3(1,0,0) : float3(0,1,0));\nfloat3 tang = 1.0 - dom;\n\nfloat3 d50 = abs(frac(Wp / 50.0 + 0.5) - 0.5) * 50.0 + dom * 100000.0;\nfloat3 d100 = abs(frac(Wp / 100.0 + 0.5) - 0.5) * 100.0 + dom * 100000.0;\nfloat e50 = min(d50.x, min(d50.y, d50.z));\nfloat e100 = min(d100.x, min(d100.y, d100.z));\nfloat bw = max(2.4, px * 1.25);\nfloat bfade = saturate(3.6 / bw);\nfloat seam50 = (1.0 - smoothstep(0.0, bw, e50)) * bfade;\nfloat seam100 = (1.0 - smoothstep(0.0, bw * 1.4, e100)) * bfade;\nfloat rim = smoothstep(bw * 0.8, bw * 1.5, e50) * (1.0 - smoothstep(bw * 1.5, bw * 2.8, e50)) * bfade;\nfloat contact = 1.0 - smoothstep(0.0, 11.0, e100);\n\nfloat3 c16 = floor(P / 16.0);\nfloat3 q = frac(c16 * 0.1031);\nq += dot(q, q.yzx + 33.33);\nfloat h16 = frac((q.x + q.y) * q.z);\nq = frac(floor(P / 100.0) * 0.1137 + 0.19);\nq += dot(q, q.yzx + 33.33);\nfloat h100 = frac((q.x + q.y) * q.z);\nq = frac(floor(P / 8.0) * 0.0973 + 0.41);\nq += dot(q, q.yzx + 33.33);\nfloat h8 = frac((q.x + q.y) * q.z);\nfloat fade16 = saturate(14.0 / max(px, 0.001));\nfloat fade8 = saturate(7.0 / max(px, 0.001));\nfloat g16 = (h16 - 0.5) * fade16;\nfloat g8 = (h8 - 0.5) * fade8;\n\nfloat3 col = Vc * Tint;\nfloat seamStr = 0.110;\nfloat rimStr = 0.07;\n\nif (matId < 0.18)\n{\n    float warp = sin(Wp.x * 0.021 + Wp.y * 0.013) * 13.0 + sin(Wp.y * 0.037 - Wp.x * 0.009) * 7.0;\n    float strata = sin((Wp.z + warp) * 0.085) * 0.65 + sin((Wp.z - warp * 0.6) * 0.031) * 0.35;\n    col *= lerp(float3(0.86, 0.91, 1.02), float3(1.12, 1.03, 0.89), saturate(strata * 0.8 + 0.5));\n    col *= 1.0 + (h100 - 0.5) * 0.22 + g16 * 0.24 + g8 * 0.16;\n    col *= 1.0 - step(0.91, h16) * 0.18 * fade16;\n    seamStr = 0.190;\n    rimStr = 0.18;\n}\nelse if (matId < 0.42)\n{\n    float meadow = sin(dot(Wp.xy, float2(0.00913, 0.00524)) + 1.7 * sin(dot(Wp.xy, float2(-0.0041, 0.0083))));\n    float patchv = sin(dot(Wp.xy, float2(-0.0177, 0.0231)) + 2.0 * sin(dot(Wp.xy, float2(0.0199, 0.0071))));\n    col *= lerp(float3(0.84, 0.93, 0.92), float3(1.13, 1.08, 0.82), meadow * 0.5 + 0.5);\n    col *= lerp(float3(0.91, 0.96, 1.04), float3(1.08, 1.04, 0.91), h100);\n    col *= 1.0 + patchv * 0.055 + g16 * 0.24 + g8 * 0.10;\n    col = lerp(col, col * float3(1.30, 1.20, 0.68), step(0.90, h16) * 0.55 * fade16);\n    col = lerp(col, col * float3(0.68, 0.80, 0.72), step(h16, 0.11) * 0.60 * fade16);\n    float side = 1.0 - saturate(N.z);\n    col *= 1.0 - side * (0.10 + 0.08 * h8 * fade8);\n    seamStr = 0.080;\n    rimStr = 0.07;\n}\nelse if (matId < 0.65)\n{\n    float across = (dom.z > 0.5) ? Wp.y : Wp.z;\n    float along = (dom.z > 0.5) ? Wp.x : ((dom.x > 0.5) ? Wp.y : Wp.x);\n    float plank = floor(across / 25.0);\n    float ph = frac(sin(plank * 12.9898) * 43758.5453);\n    float grain = sin(across * 0.9 + sin(along * 0.035 + ph * 6.28) * 2.8 + ph * 17.0);\n    float gfade = saturate(2.5 / max(px, 0.001));\n    float gapD = abs(frac(across / 25.0 + 0.5) - 0.5) * 25.0;\n    float gap = (1.0 - smoothstep(0.0, max(1.1, px), gapD)) * saturate(2.5 / max(px, 0.001));\n    col *= lerp(float3(0.82, 0.80, 0.78), float3(1.16, 1.09, 0.96), ph);\n    col *= 1.0 + grain * 0.13 * gfade + g8 * 0.10;\n    col *= 1.0 - gap * 0.34;\n    seamStr = 0.150;\n    rimStr = 0.10;\n}\nelse if (matId < 0.88)\n{\n    float v = (an.z > 0.95) ? Wp.y : Wp.z;\n    float u = (dom.x > 0.5) ? Wp.y : Wp.x;\n    float row = floor(v / 25.0);\n    float uu = u / 25.0 + frac(row * 0.5);\n    float th = frac(sin(dot(float2(floor(uu), row), float2(12.9898, 78.233))) * 43758.5453);\n    float tfade = saturate(5.0 / max(px, 0.001));\n    float fv = frac(v / 25.0);\n    float fu = abs(frac(uu) - 0.5) * 2.0;\n    col *= lerp(float3(0.82, 0.76, 0.76), float3(1.20, 1.09, 0.90), lerp(0.5, th, tfade));\n    col *= 1.0 + ((fv - 0.5) * 0.22 - smoothstep(0.86, 1.0, fu) * 0.22) * tfade + g8 * 0.10;\n    seamStr = 0.120;\n    rimStr = 0.11;\n}\nelse\n{\n    float drift = sin(dot(Wp.xy, float2(0.011, 0.007)) + sin(Wp.y * 0.009) * 1.6);\n    col *= lerp(float3(0.90, 0.95, 1.05), float3(1.03, 1.01, 0.98), drift * 0.5 + 0.5);\n    col *= 1.0 + g16 * 0.07 + (h100 - 0.5) * 0.05;\n    q = frac(floor(P / 4.0) * 0.1031 + 0.73);\n    q += dot(q, q.yzx + 33.33);\n    float hs = frac((q.x + q.y) * q.z);\n    col += step(0.975, hs) * saturate(4.0 / max(px, 0.001)) * 0.28;\n    seamStr = 0.055;\n    rimStr = 0.04;\n}\n\ncol *= 1.0 - seam50 * seamStr * 0.5 - seam100 * seamStr * 0.28;\ncol *= 1.0 - contact * seamStr * 0.22;\ncol *= 1.0 + rim * rimStr;\nreturn saturate(col);", {"Vc": (vb_vc, ""), "VcA": (vb_vc, "A"), "Wp": (vb_wp, ""), "Wn": (vb_wn, ""), "Tint": (vb_tint, ""), "MatCh": (vb_mch, "")}, 3, -200)
     vb_n = code(vb, "// Returns a WORLD-SPACE normal: the material must have tangent_space_normal = False\nfloat matId = (MatCh >= 0.0) ? MatCh : VcA;\nfloat3 N = normalize(Wn);\nfloat3 P = Wp - N * 1.3;\nfloat px = max(length(ddx(Wp)), length(ddy(Wp)));\n\nfloat3 an = abs(N);\nfloat3 dom = (an.z * 1.002 >= an.x && an.z * 1.002 >= an.y) ? float3(0,0,1) : ((an.x * 1.001 >= an.y) ? float3(1,0,0) : float3(0,1,0));\nfloat3 tang = 1.0 - dom;\n\nfloat3 s50 = (frac(Wp / 50.0 + 0.5) - 0.5) * 50.0;\nfloat3 s100 = (frac(Wp / 100.0 + 0.5) - 0.5) * 100.0;\nfloat bw = max(3.2, px * 1.5);\nfloat bfade = saturate(4.8 / bw);\nfloat3 t50 = saturate(1.0 - abs(s50) / bw);\nfloat3 t100 = saturate(1.0 - abs(s100) / (bw * 1.4));\nfloat3 bend = -(sign(s50) * t50 * 0.65 + sign(s100) * t100 * 0.30) * tang * bfade;\n\nfloat grainAmp = 0.06;\nif (matId < 0.18) grainAmp = 0.26;\nelse if (matId < 0.42) grainAmp = 0.16;\nelse if (matId < 0.65) grainAmp = 0.07;\nelse if (matId < 0.88) grainAmp = 0.08;\n\nfloat3 q = frac(floor(P / 8.0) * 0.1031);\nq += dot(q, q.yzx + 33.33);\nfloat3 jitter = frac((q.xxy + q.yzz) * q.zyx) - 0.5;\nbend += jitter * grainAmp * 2.0 * saturate(6.0 / max(px, 0.001));\n\nif (matId >= 0.65 && matId < 0.88)\n{\n    float v = (an.z > 0.95) ? Wp.y : Wp.z;\n    float3 axisV = (an.z > 0.95) ? float3(0,1,0) : float3(0,0,1);\n    bend += axisV * (0.5 - frac(v / 25.0)) * 0.42 * saturate(5.0 / max(px, 0.001));\n}\n\nbend -= N * dot(bend, N);\nreturn normalize(N + bend);", {"Wp": (vb_wp, ""), "Wn": (vb_wn, ""), "VcA": (vb_vc, "A"), "MatCh": (vb_mch, "")}, 3, 20)
     vb_r = code(vb, "float matId = (MatCh >= 0.0) ? MatCh : VcA;\nfloat px = max(length(ddx(Wp)), length(ddy(Wp)));\n\nfloat3 q = frac(floor((Wp + 0.37) / 8.0) * 0.1031);\nq += dot(q, q.yzx + 33.33);\nfloat h8 = frac((q.x + q.y) * q.z);\nfloat g = (h8 - 0.5) * saturate(7.0 / max(px, 0.001));\n\nfloat r = 0.8;\nif (matId < 0.18)\n{\n    r = 0.80 + g * 0.22;\n}\nelse if (matId < 0.42)\n{\n    r = 0.90 + g * 0.12;\n}\nelse if (matId < 0.65)\n{\n    r = 0.68 + g * 0.16;\n}\nelse if (matId < 0.88)\n{\n    r = 0.52 + g * 0.18;\n}\nelse\n{\n    q = frac(floor((Wp + 0.37) / 4.0) * 0.1031 + 0.73);\n    q += dot(q, q.yzx + 33.33);\n    float hs = frac((q.x + q.y) * q.z);\n    r = lerp(0.56 + g * 0.10, 0.18, step(0.975, hs) * saturate(4.0 / max(px, 0.001)));\n}\n\nr += saturate(px / 100.0) * 0.08;\nreturn clamp(r, 0.15, 1.0);", {"Wp": (vb_wp, ""), "VcA": (vb_vc, "A"), "MatCh": (vb_mch, "")}, 1, 140)
     plug(vb_col, P.MP_BASE_COLOR)
@@ -2640,7 +2640,193 @@ return lerp(shadowCol, sunlitCol, saturate(sunLift * 0.72 + dapple * 0.22 + fine
 
 
 
+
+
+def voxel_ground_and_sky_materials():
+    """Additive Blockkaos Unreal HQ ground & sky materials (M_VoxelGrass, M_VoxelPath, M_VoxelSky).
+    Zero bathroom-tile grout lines on top faces; 3-scale world-space organic detail + +-6% per-block variation."""
+
+    # 1) M_VoxelGrass — saturated emerald/spring meadow green, 3 noise scales, +-6% per-block tone, ZERO top-face grid lines!
+    vg = material("M_VoxelGrass", tangent_space_normal=False)
+    vg_vc = node(vg, unreal.MaterialExpressionVertexColor, -1100, -240)
+    vg_wp = node(vg, unreal.MaterialExpressionWorldPosition, -1100, -100)
+    vg_wn = node(vg, unreal.MaterialExpressionVertexNormalWS, -1100, 40)
+    vg_col = code(vg, """
+#define VGN(P) (lerp(lerp(frac(sin(dot(floor(P), float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(floor(P) + float2(1.0, 0.0), float2(127.1, 311.7))) * 43758.5453), frac(P).x * frac(P).x * (3.0 - 2.0 * frac(P).x)), lerp(frac(sin(dot(floor(P) + float2(0.0, 1.0), float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(floor(P) + float2(1.0, 1.0), float2(127.1, 311.7))) * 43758.5453), frac(P).x * frac(P).x * (3.0 - 2.0 * frac(P).x)), frac(P).y * frac(P).y * (3.0 - 2.0 * frac(P).y)))
+float3 N = normalize(Wn);
+float px = max(length(ddx(Wp)), length(ddy(Wp)));
+float2 uv = Wp.xy * 0.01;
+
+// Macro rolling meadow tone (6m) + quantized 50cm voxel block steps (+-9%, NO grout lines!) + crisp 16.6cm voxel texels!
+float nMacro = VGN(uv * 0.15 + float2(3.1, 7.4)) * 0.65 + VGN(uv * 0.31 + float2(11.2, 2.7)) * 0.35;
+float2 b50 = floor(Wp.xy / 50.0);
+float h50  = frac(sin(dot(b50, float2(12.9898, 78.233))) * 43758.5453);
+float blkTone = 1.0 + (h50 - 0.5) * 0.18; // crisp +-9% per-voxel block step!
+
+float2 t16 = floor(Wp.xy / 16.67);
+float h16  = frac(sin(dot(t16, float2(93.9898, 67.345))) * 24634.6345);
+float fade16 = saturate(16.0 / max(px, 0.001));
+float pixGrain = lerp(1.0, lerp(0.86, 1.14, h16), fade16 * 0.72);
+
+// Rich saturated spring/emerald meadow (target sunlit RGB ~95-115, 172-186, 54-68)
+float3 deepEmerald  = float3(0.072, 0.305, 0.018);
+float3 springGreen  = float3(0.148, 0.435, 0.030);
+float3 sunlitMeadow = float3(0.228, 0.498, 0.038);
+float3 baseGrass = lerp(deepEmerald, springGreen, smoothstep(0.18, 0.70, nMacro));
+baseGrass = lerp(baseGrass, sunlitMeadow, smoothstep(0.54, 0.92, nMacro * 0.72 + h50 * 0.28));
+
+float vcLum = dot(Vc, float3(0.299, 0.587, 0.114));
+float ao = saturate(vcLum * 2.15);
+float3 col = baseGrass * blkTone * pixGrain * lerp(0.40, 1.06, ao);
+
+// Slight edge darkening ONLY at real vertical height steps
+float isStep = 1.0 - smoothstep(0.45, 0.85, N.z);
+col *= (1.0 - isStep * 0.18);
+return saturate(col);
+""", {"Vc": (vg_vc, ""), "Wp": (vg_wp, ""), "Wn": (vg_wn, "")}, 3, -180)
+    vg_rgh = code(vg, """
+float2 p = floor(Wp.xy / 28.0);
+float h = frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
+return lerp(0.80, 0.93, h);
+""", {"Wp": (vg_wp, "")}, 1, 20)
+    vg_nrm = code(vg, """
+float3 N = normalize(Wn);
+float px = max(length(ddx(Wp)), length(ddy(Wp)));
+float fade = saturate(10.0 / max(px, 0.001));
+float2 u = Wp.xy * 0.065;
+float gx = sin(u.x * 2.3 + sin(u.y * 1.9)) * 0.055 * fade;
+float gy = cos(u.y * 2.5 - sin(u.x * 2.1)) * 0.055 * fade;
+return normalize(N + float3(gx, gy, 0.0) * saturate(N.z));
+""", {"Wp": (vg_wp, ""), "Wn": (vg_wn, "")}, 3, 180)
+    plug(vg_col, P.MP_BASE_COLOR)
+    plug(vg_rgh, P.MP_ROUGHNESS)
+    plug(vg_nrm, P.MP_NORMAL)
+    done(vg)
+
+    # 2) M_VoxelPath — warm packed earth & organic cobble/gravel stones (ZERO bathroom-tile square grid!)
+    vp = material("M_VoxelPath", tangent_space_normal=False)
+    vp_vc = node(vp, unreal.MaterialExpressionVertexColor, -1100, -240)
+    vp_wp = node(vp, unreal.MaterialExpressionWorldPosition, -1100, -100)
+    vp_wn = node(vp, unreal.MaterialExpressionVertexNormalWS, -1100, 40)
+    vp_col = code(vp, """
+float3 N = normalize(Wn);
+float px = max(length(ddx(Wp)), length(ddy(Wp)));
+float fadePix = saturate(16.0 / max(px, 0.001));
+
+// Quantized 50cm base earth blocks + staggered 25cm pixel-crisp voxel cobbles + 12.5cm pebble texels!
+float2 b50 = floor(Wp.xy / 50.0);
+float h50  = frac(sin(dot(b50, float2(12.9898, 78.233))) * 43758.5453);
+
+float row = floor(Wp.x / 25.0);
+float2 cobCell = floor(float2(Wp.x / 25.0, (Wp.y + frac(row * 0.5) * 25.0) / 25.0));
+float hCob = frac(sin(dot(cobCell, float2(39.346, 11.135))) * 43758.5453);
+float2 cobF = frac(float2(Wp.x / 25.0, (Wp.y + frac(row * 0.5) * 25.0) / 25.0));
+float cobEdge = min(min(cobF.x, 1.0 - cobF.x), min(cobF.y, 1.0 - cobF.y));
+
+float2 t12 = floor(Wp.xy / 12.5);
+float h12  = frac(sin(dot(t12, float2(127.1, 311.7))) * 43758.5453);
+
+// Warm sunlit packed earth + distinct pixel-crisp sandstone/ochre cobbles (no blurry blotches, no bathroom tiles!)
+float3 packedEarth = float3(0.32, 0.22, 0.12) * lerp(0.92, 1.08, h50);
+float3 cobLight    = float3(0.56, 0.45, 0.30);
+float3 cobWarm     = float3(0.45, 0.32, 0.19);
+float3 cobCol      = lerp(cobWarm, cobLight, hCob);
+
+// Only ~58% of cells have raised cobbles (irregular rustic village path, NOT a uniform tile grid!)
+float hasCobble = step(0.42, hCob) * step(0.11, cobEdge);
+float3 col = lerp(packedEarth, cobCol, hasCobble * fadePix);
+col *= lerp(1.0, lerp(0.88, 1.12, h12), fadePix * 0.65);
+
+float vcLum = dot(Vc, float3(0.299, 0.587, 0.114));
+float ao = saturate(vcLum * 1.65);
+col *= lerp(0.46, 1.05, ao);
+float isStep = 1.0 - smoothstep(0.45, 0.85, N.z);
+col *= (1.0 - isStep * 0.18);
+return saturate(col);
+""", {"Vc": (vp_vc, ""), "Wp": (vp_wp, ""), "Wn": (vp_wn, "")}, 3, -180)
+    vp_rgh = code(vp, """
+float2 p = floor(Wp.xy / 22.0);
+float h = frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
+return lerp(0.84, 0.96, h);
+""", {"Wp": (vp_wp, "")}, 1, 20)
+    plug(vp_col, P.MP_BASE_COLOR)
+    plug(vp_rgh, P.MP_ROUGHNESS)
+    done(vp)
+
+    # 3) M_VoxelSky — crisp luminous cerulean-to-pale-horizon unlit gradient dome (calibrated for ACES tonemapper!)
+    # Target rendered pixels: Zenith ~RGB(60, 150, 235), Horizon ~RGB(175, 215, 245)
+    vs = material("M_VoxelSky", shading_model=unreal.MaterialShadingModel.MSM_UNLIT, two_sided=True)
+    try:
+        vs.set_editor_property("bApplyCloudFogging", False)
+    except Exception:
+        pass
+    try:
+        vs.set_editor_property("bUseTranslucencyVertexFog", False)
+    except Exception:
+        pass
+    vs_wp = node(vs, unreal.MaterialExpressionWorldPosition, -900, -100)
+    vs_cp = node(vs, unreal.MaterialExpressionCameraPositionWS, -900, 60)
+    vs_col = code(vs, """
+float3 dir = normalize(Wp - Cp);
+float h = saturate(dir.z);
+
+// ACES-calibrated HDR gradient targeting rendered Zenith ~RGB(60,150,235) and Horizon ~RGB(175,215,245)
+float3 horizonCol = float3(3.40, 4.65, 6.20);
+float3 midSkyCol  = float3(0.42, 1.68, 4.65);
+float3 zenithCol  = float3(0.20, 1.12, 4.10);
+
+float t1 = smoothstep(0.05, 0.38, h);
+float t2 = smoothstep(0.24, 0.50, h);
+float3 sky = lerp(horizonCol, midSkyCol, t1);
+sky = lerp(sky, zenithCol, t2);
+
+float3 sunDir = normalize(float3(-0.37, -0.38, 0.85));
+float sunDot = saturate(dot(dir, sunDir));
+sky += float3(0.70, 0.56, 0.32) * pow(sunDot, 7.0) * 0.40;
+return sky;
+""", {"Wp": (vs_wp, ""), "Cp": (vs_cp, "")}, 3, 0)
+    plug(vs_col, P.MP_EMISSIVE_COLOR)
+    done(vs)
+    say("Built M_VoxelGrass, M_VoxelPath, M_VoxelSky")
+
+
+def blast_soft_material():
+    m = material("M_BlastSoft", blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, two_sided=False)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    n = node(m, unreal.MaterialExpressionVertexNormalWS, -900, -160)
+    v = node(m, unreal.MaterialExpressionCameraVectorWS, -900, 0)
+    w = node(m, unreal.MaterialExpressionWorldPosition, -900, 160)
+    t = node(m, unreal.MaterialExpressionVectorParameter, -900, 320, parameter_name="Tint", default_value=unreal.LinearColor(1.0, 0.7, 0.2, 1.0))
+    o = node(m, unreal.MaterialExpressionScalarParameter, -900, 480, parameter_name="Opacity", default_value=0.5)
+    g = node(m, unreal.MaterialExpressionScalarParameter, -900, 640, parameter_name="Glow", default_value=1.0)
+    noise = """float3 q = Wp / 170.0;
+float n1 = sin(q.x * 1.7 + sin(q.y * 1.3) * 1.4) * sin(q.y * 2.1 + q.z * 1.1) ;
+float n2 = sin(q.z * 3.1 + q.x * 2.7 + sin(q.y * 2.9)) ;
+float noise = saturate(0.72 + 0.18 * n1 + 0.10 * n2);
+float facing = saturate(abs(dot(normalize(N), normalize(V))));
+"""
+    op = code(m, noise + "return saturate(Opacity * pow(facing, 1.45) * noise);",
+              {"N": (n, ""), "V": (v, ""), "Wp": (w, ""), "Opacity": (o, "")}, 1, 200)
+    plug(op, P.MP_OPACITY)
+    em = code(m, "float facing = saturate(abs(dot(normalize(N), normalize(V)))); return Tint.rgb * Glow * lerp(0.78, 1.0, facing);",
+              {"N": (n, ""), "V": (v, ""), "Tint": (t, ""), "Glow": (g, "")}, 3, -100)
+    plug(em, P.MP_EMISSIVE_COLOR)
+    done(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+
+
 def main():
+    if os.environ.get("HQ_BLAST_MAT_ONLY") == "1":
+        blast_soft_material()
+        say("DONE_BLAST_MAT")
+        return
+    if os.environ.get("HQ_VOXEL_MATS_ONLY") == "1":
+        for name in ("M_VoxelGrass", "M_VoxelPath", "M_VoxelSky", "M_VoxelBlock"):
+            if assets.does_asset_exist("%s/%s" % (SW, name)):
+                assets.delete_asset("%s/%s" % (SW, name))
+        course_details(pictures())
+        voxel_ground_and_sky_materials()
+        say("DONE_VOXEL_MATS")
+        return
     if os.environ.get("HQ_REBUILD_ALL") == "1":
         for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_TeeMarker", "M_Pole", "M_Bronze", "M_Timber", "M_DarkTimber", "M_Plaque", "M_RedPaint", "M_YellowPaint", "M_SlateRoof", "M_Reed", "M_Cattail", "M_FallingLeaf", "M_GolfBall", "M_SkyDome", "M_Waterfall", "M_MagicCrystal", "M_AlpinePeak"):
             if assets.does_asset_exist("%s/%s" % (SW, name)):
@@ -2656,8 +2842,10 @@ def main():
     plain("M_Cup", (0.004, 0.004, 0.004), 0.95)
     water(tex)
     mirror_pond()
+    blast_soft_material()
     magic_golf_materials()
     sky_dome()
+    voxel_ground_and_sky_materials()
     meshes(tex, parents)
     # Prepare the newly used spindle scan at content-build time. Its
     # initial derived mesh build can consume the whole hole-load budget.

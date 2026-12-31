@@ -22,13 +22,14 @@ import type { GameMode, ModeContext, ModeId, ShotStatsView } from "../../types";
 import {
   VOXEL_FLAG_DESTRUCTIBLE,
   VOXEL_FLAG_TNT,
-  VOXEL_PALETTE,
+  VOXEL_PALETTE, VoxelMat,
   type TrilogyModeId,
   type VoxelExplosionEvent,
   type VoxelMob,
   type VoxelSceneSpec,
 } from "./palette";
 import { encodeVoxelPacket } from "./voxelPacket";
+import { buildThreeChunkMeshes } from "./voxelChunkMesher";
 import { STORY_STAGES, buildStoryStage } from "./storyStages";
 import { BOMB_LEVELS, buildBombLevel } from "./bombLevels";
 import { applyBombTargetScale, assistKidsBombBall, bombTargetScale } from "./bombTargetScale";
@@ -120,6 +121,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private readonly worldGroup = new THREE.Group();
   private readonly mobGroup = new THREE.Group();
   private readonly fxGroup = new THREE.Group();
+  private skyDome: THREE.Mesh | null = null;
+  private sunLight: THREE.DirectionalLight | null = null;
+  private voxelTex: THREE.CanvasTexture | null = null;
   private instancedByMat = new Map<number, { mesh: THREE.InstancedMesh; voxelToInst: Map<number, number> }>();
   private mobBodyMesh: THREE.InstancedMesh | null = null;
   private mobHeadMesh: THREE.InstancedMesh | null = null;
@@ -149,15 +153,60 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.trilogyMode = initialMode;
     this.id = modeId ?? (("blockkaos-" + initialMode) as ModeId);
 
-    // Bright midday sun + vivid saturated sky for Web fallback
+    // Bright golden midday sun + cool sky fill + crisp directional shadows for Web fallback
+    this.camera.far = 900;
+    this.camera.updateProjectionMatrix();
     this.scene.background = new THREE.Color(0x52b4ff);
-    this.scene.fog = new THREE.Fog(0x9cd8ff, 140, 420);
+    this.scene.fog = new THREE.Fog(0xaadcf8, 155, 520);
 
-    const hemi = new THREE.HemisphereLight(0xfff9ea, 0x4b8a42, 1.35);
+    const rdr = this.ctx.renderer as { shadowMap?: { enabled: boolean; type: THREE.ShadowMapType } } | undefined;
+    if (rdr?.shadowMap) {
+      rdr.shadowMap.enabled = true;
+      rdr.shadowMap.type = THREE.PCFSoftShadowMap;
+      (rdr.shadowMap as { autoUpdate?: boolean; needsUpdate?: boolean }).autoUpdate = false;
+    }
+
+    const hemi = new THREE.HemisphereLight(0x7cc8ff, 0x568c4a, 1.32);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff5dc, 2.1);
-    sun.position.set(42, 92, 48);
+    const sun = new THREE.DirectionalLight(0xffe6ad, 2.55);
+    sun.position.set(-82, 62, 74);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.near = 10;
+    sun.shadow.camera.far = 260;
+    sun.shadow.camera.left = -72;
+    sun.shadow.camera.right = 72;
+    sun.shadow.camera.top = 72;
+    sun.shadow.camera.bottom = -72;
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.04;
+    const glShadow = this.ctx.renderer as THREE.WebGLRenderer | undefined;
+    if (glShadow && glShadow.shadowMap) {
+      glShadow.shadowMap.enabled = true;
+      glShadow.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
+    sun.target.position.set(0, 6, -56);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.near = 15;
+    sun.shadow.camera.far = 260;
+    sun.shadow.camera.left = -78;
+    sun.shadow.camera.right = 78;
+    sun.shadow.camera.top = 68;
+    sun.shadow.camera.bottom = -58;
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.06;
+    this.sunLight = sun;
     this.scene.add(sun);
+    this.scene.add(sun.target);
+    const fill = new THREE.DirectionalLight(0x88ccff, 0.48);
+    fill.position.set(72, 48, 56);
+    this.scene.add(fill);
+    const bounce = new THREE.DirectionalLight(0x9be068, 0.16);
+    bounce.position.set(0, -45, 25);
+    this.scene.add(bounce);
+    const glRdr = this.ctx.renderer as { toneMappingExposure?: number } | undefined;
+    if (glRdr && typeof glRdr.toneMappingExposure === "number") glRdr.toneMappingExposure = 1.00;
 
     this.scene.add(this.worldGroup, this.mobGroup, this.fxGroup);
 
@@ -227,11 +276,20 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.spec.voxels.reduce((acc, v) => acc + ((v.flags & VOXEL_FLAG_DESTRUCTIBLE) ? 1 : 0), 0),
     );
 
-    // Apply vivid sky & fog for this stage
-    this.scene.background = new THREE.Color(this.spec.skyTopHex).lerp(new THREE.Color(this.spec.skyHorizonHex), 0.45);
-    this.scene.fog = new THREE.Fog(this.spec.fogHex, 150, 440);
+    // Apply vivid gradient sky & atmospheric depth fog for this stage (zero terrestrial fog in Space, rich blue depth in Sky Islands)
+    const isSpaceStage = this.spec.stageId === "bomb-18-500-tnt-globe";
+    const isSkyStage = this.spec.stageId === "bomb-09-sky-islands";
+    this.scene.background = new THREE.Color(this.spec.skyTopHex).lerp(new THREE.Color(this.spec.skyHorizonHex), isSpaceStage ? 0.15 : 0.35);
+    this.scene.fog = isSpaceStage
+      ? new THREE.Fog(0x030619, 420, 1150)
+      : isSkyStage
+        ? new THREE.Fog(0x2878c8, 195, 620)
+        : new THREE.Fog(this.spec.fogHex, this.spec.stageId === "bomb-01-cabin" ? 105 : this.spec.worldBuilt ? 185 : 165, this.spec.stageId === "bomb-01-cabin" ? 360 : this.spec.worldBuilt ? 560 : 480);
+    this.updateSkyDome(this.spec.skyTopHex, this.spec.skyHorizonHex);
 
     this.rebuildWebMeshes();
+    const sm = (this.ctx.renderer as { shadowMap?: { needsUpdate?: boolean } } | undefined)?.shadowMap;
+    if (sm) sm.needsUpdate = true;
     this.resetBallToTee();
     this.aimAtTarget();
     this.ctx.setHint(L(this.spec.objectiveSv, this.spec.objectiveEn));
@@ -620,10 +678,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     for (let i = 0; i < this.spec.voxels.length; i++) {
       const v = this.spec.voxels[i];
       if (!v.alive || !(v.flags & VOXEL_FLAG_DESTRUCTIBLE)) continue;
+      // L01 barrel is drawn at 65 %: keep its hit volume at least the old size (kids: at least the old radius).
+      const tntPad = this.spec.stageId === "bomb-01-cabin" && (v.tag === "lodge-tnt" || v.tag === "lodge-tnt-pad") ? (isKidsMode() ? 1.35 : 0.9) : 0;
       if (
-        Math.abs(bx - v.x) <= v.sx * 0.5 + ballR &&
-        Math.abs(by - v.y) <= v.sy * 0.5 + ballR &&
-        Math.abs(bz - v.z) <= v.sz * 0.5 + ballR
+        Math.abs(bx - v.x) <= v.sx * 0.5 + ballR + tntPad &&
+        Math.abs(by - v.y) <= v.sy * 0.5 + ballR + tntPad &&
+        Math.abs(bz - v.z) <= v.sz * 0.5 + ballR + tntPad
       ) {
         this.lastShotHitSomething = true;
         if (this.spec.mechanic === "tnt-globe-500") {
@@ -636,7 +696,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         }
         if (this.spec.mechanic === "wrecking-ball") {
           // Wrecking-ball rips straight through layers keeping 94% momentum!
-          this.detonateAt(v.x, v.y, v.z, 4.2 * (this.spec.targetScale ?? 1), 22, "wreck");
+          this.detonateAt(v.x, v.y, v.z, (isKidsMode() ? 9.5 : 8.2) * (this.spec.targetScale ?? 1), 24, "wreck");
           this.ballState.vx *= 0.94;
           this.ballState.vz *= 0.94;
           this.ballState.vy *= 0.95;
@@ -644,8 +704,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         }
         // Standard impact or TNT hit
         const isTnt = (v.flags & VOXEL_FLAG_TNT) !== 0;
-        const kidsBoost = isKidsMode() && this.missStreak >= 2 ? 1.55 : 1.0;
-        const radius = (isTnt ? 7.8 : this.spec.mechanic === "range-aerial" ? 4.4 : 4.8) * kidsBoost * (this.spec.targetScale ?? 1);
+        const kidsBoost = isKidsMode() ? (this.missStreak >= 1 ? 3.1 : 2.75) : 1.0;
+        const adultBombScale = !isKidsMode() && this.spec.mode === "bomb" ? 2.15 : 1.0;
+        const radius = (isTnt ? 8.6 : this.spec.mechanic === "range-aerial" ? 4.4 : 5.2) * kidsBoost * adultBombScale * (this.spec.targetScale ?? 1);
         this.detonateAt(v.x, v.y, v.z, radius, isTnt ? 28 : 16, isTnt ? "tnt" : this.spec.mechanic === "range-aerial" ? "shatter" : "bomb");
         if (this.spec.mechanic === "range-aerial") {
           this.combo++;
@@ -740,7 +801,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
     this.mobsBlasted += count;
     this.score += count * 25;
-    this.hqExplosionQueue.push({ x: cx, y: cy + 1.0, z: cz, radius: 42, power: 40, kind: "mob", colorHex: 0xffc828 });
+    this.hqExplosionQueue.unshift({ x: cx, y: cy + 1.0, z: cz, radius: 42, power: 40, kind: "mob", colorHex: 0xffc828 });
     this.spawnWebDebris(cx, cy + 2, cz, 120, 0xffc828, 28);
     this.showCallout(L("BOOM! " + count + " MOBS I LUFTEN!", "BOOM! " + count + " MOBS LAUNCHED!"), 3.2);
     this.hudDirty = true;
@@ -1042,12 +1103,21 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       targetLook.set(this.ballState.x, Math.max(2.0, this.ballState.y * 0.7), this.ballState.z - 28);
     } else {
       // Crisp elevated tee camera framing the voxel stage
+      const isMobsView = this.spec.mechanic === "mobs-blast-500";
+      const isPyrView = this.spec.stageId === "bomb-05-tnt-pyramid";
       const lookX = Math.sin(this.aimYaw) * 60;
       const lookZ = -Math.cos(this.aimYaw) * 60;
-      const teeCamY = this.spec.mechanic === "tnt-globe-500" ? 10.5 : 6.2;
-      const teeCamZ = this.spec.mechanic === "tnt-globe-500" ? 16.5 : 12.5;
-      targetPos.set(this.spec.teePos[0] - Math.sin(this.aimYaw) * 4.5, teeCamY, this.spec.teePos[2] + teeCamZ);
-      targetLook.set(lookX, this.spec.mechanic === "tnt-globe-500" ? 20 : 6.5, lookZ);
+      const teeCamY = this.spec.mechanic === "tnt-globe-500" ? 10.5 : isMobsView ? 14.5 : isPyrView ? 7.6 : this.spec.stageId === "bomb-01-cabin" ? 6.1 : 6.2;
+      const teeCamZ = this.spec.mechanic === "tnt-globe-500" ? 16.5 : isMobsView ? 16.0 : isPyrView ? 16.5 : this.spec.stageId === "bomb-01-cabin" ? 15.8 : 12.5;
+      const heroCamX = this.spec.stageId === "bomb-01-cabin" ? -7.8 : 0;
+      const heroCamZOff = this.spec.stageId === "bomb-01-cabin" ? -5.8 : 0;
+      if (this.spec.stageId === "bomb-01-cabin") {
+        // Closer hero framing: lodge ~50-55 % of frame width, less sky and foreground lawn.
+        targetPos.set(-2.6 - Math.sin(this.aimYaw) * 4.5, 3.9, -30.6);
+      } else {
+        targetPos.set(this.spec.teePos[0] + heroCamX - Math.sin(this.aimYaw) * 4.5, teeCamY, this.spec.teePos[2] + teeCamZ + heroCamZOff);
+      }
+      targetLook.set(lookX + (this.spec.stageId === "bomb-01-cabin" ? 0.8 : 0), this.spec.mechanic === "tnt-globe-500" ? 20 : isPyrView ? 11.0 : isMobsView ? 4.8 : this.spec.stageId === "bomb-01-cabin" ? 8.6 : 6.5, lookZ);
     }
 
     const lerpRate = Math.min(1, dt * (this.epicCamActive ? 2.5 : 5.5));
@@ -1150,6 +1220,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           ? {
               removed,
               explosions,
+              kids: isKidsMode(),
               mobs,
               charge:
                 this.phase === "charging"
@@ -1164,6 +1235,197 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   // Three.js Web Fallback Instanced Voxel Renderer
   // --------------------------------------------------------------------------
 
+  private matTexCache = new Map<string, THREE.CanvasTexture>();
+
+  private getMaterialVoxelTexture(matId: number): THREE.CanvasTexture | null {
+    let kind = "bevel";
+    if (matId === VoxelMat.TNT || matId === VoxelMat.TNT_CORE) kind = "tnt";
+    else if (matId === VoxelMat.SHINGLE_RED || matId === VoxelMat.SHINGLE_DARK || matId === VoxelMat.BRICK_RED) kind = "shingle";
+    else if (matId === VoxelMat.WOOD || matId === VoxelMat.PLANKS || matId === VoxelMat.TIMBER_WARM || matId === VoxelMat.TIMBER_DARK) kind = "wood";
+    else if (matId === VoxelMat.STONE || matId === VoxelMat.STONE_DARK || matId === VoxelMat.COBBLE || matId === VoxelMat.GRANITE_LIGHT || matId === VoxelMat.GRASS_MOSS) kind = "stone";
+    else if (matId === VoxelMat.WINDOW_GLOW) kind = "window";
+    else if (matId === VoxelMat.SANDSTONE_WARM || matId === VoxelMat.SANDSTONE) kind = "plaster";
+
+    const cached = this.matTexCache.get(kind);
+    if (cached) return cached;
+    if (typeof document === "undefined") return this.getVoxelBevelTexture();
+
+    const c = document.createElement("canvas");
+    c.width = 64;
+    c.height = 64;
+    const g = c.getContext("2d");
+    if (!g) return this.getVoxelBevelTexture();
+
+    g.fillStyle = "#ffffff";
+    g.fillRect(0, 0, 64, 64);
+
+    if (kind === "stone") {
+      // Dressed ashlar masonry stone blocks with recessed mortar joints & mineral grain!
+      g.fillStyle = "#f2f2f2";
+      g.fillRect(0, 0, 64, 64);
+      g.fillStyle = "rgba(30,36,44,0.22)";
+      for (const y of [0, 21, 42, 62]) g.fillRect(0, y, 64, 2);
+      g.fillRect(30, 0, 2, 21);
+      g.fillRect(14, 21, 2, 21);
+      g.fillRect(46, 21, 2, 21);
+      g.fillRect(28, 42, 2, 22);
+      g.fillStyle = "rgba(255,255,255,0.24)";
+      for (const y of [2, 23, 44]) g.fillRect(0, y, 64, 2);
+      for (let i = 0; i < 90; i++) {
+        const px = (i * 37) % 64, py = (i * 53) % 64;
+        g.fillStyle = i % 2 === 0 ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.10)";
+        g.fillRect(px, py, 2, 2);
+      }
+    } else if (kind === "wood") {
+      // Warm horizontal plank seams & subtle longitudinal timber grain!
+      g.fillStyle = "#f6f3ee";
+      g.fillRect(0, 0, 64, 64);
+      for (let y = 0; y < 64; y += 2) {
+        g.fillStyle = (y % 4 === 0) ? "rgba(40,22,8,0.07)" : "rgba(255,248,235,0.07)";
+        g.fillRect(0, y, 64, 2);
+      }
+      g.fillStyle = "rgba(25,12,4,0.24)";
+      for (const y of [0, 16, 32, 48]) g.fillRect(0, y, 64, 2);
+      g.fillStyle = "rgba(255,255,255,0.16)";
+      for (const y of [2, 18, 34, 50]) g.fillRect(0, y, 64, 1);
+    } else if (kind === "shingle") {
+      // Layered clay roof-tile courses with crisp overlap shadow lips!
+      g.fillStyle = "#f8f4f0";
+      g.fillRect(0, 0, 64, 64);
+      for (let row = 0; row < 4; row++) {
+        const ry = row * 16;
+        const off = (row % 2) * 8;
+        g.fillStyle = row % 2 === 0 ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.06)";
+        g.fillRect(0, ry, 64, 14);
+        g.fillStyle = "rgba(20,8,6,0.30)";
+        g.fillRect(0, ry + 13, 64, 3);
+        for (let x = off; x < 64; x += 16) {
+          g.fillStyle = "rgba(20,8,6,0.20)";
+          g.fillRect(x, ry, 2, 14);
+        }
+      }
+    } else if (kind === "tnt") {
+      // Iconic crimson-stave powder keg with forged iron bands & bold high-contrast TNT label!
+      g.fillStyle = "#f4ece4";
+      g.fillRect(0, 0, 64, 64);
+      for (let x = 0; x < 64; x += 8) {
+        g.fillStyle = "rgba(0,0,0,0.18)";
+        g.fillRect(x, 0, 2, 64);
+      }
+      // Dark forged-iron barrel hoops
+      g.fillStyle = "#2b2f38";
+      g.fillRect(0, 6, 64, 6);
+      g.fillRect(0, 52, 64, 6);
+      // High-contrast cream warning band + bold TNT letters!
+      g.fillStyle = "#fff8e0";
+      g.fillRect(0, 20, 64, 24);
+      g.fillStyle = "#18181c";
+      g.font = "900 20px sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText("TNT", 32, 33);
+    } else if (kind === "window") {
+      // Warm glowing leaded cottage window with golden interior gradient & dark iron mullions!
+      const grd = g.createRadialGradient(32, 32, 4, 32, 32, 36);
+      grd.addColorStop(0, "#ffffff");
+      grd.addColorStop(0.6, "#ffea98");
+      grd.addColorStop(1, "#e8a842");
+      g.fillStyle = grd;
+      g.fillRect(0, 0, 64, 64);
+      g.strokeStyle = "#3a281c";
+      g.lineWidth = 4;
+      g.strokeRect(2, 2, 60, 60);
+      g.fillStyle = "#3a281c";
+      g.fillRect(30, 0, 4, 64);
+      g.fillRect(0, 30, 64, 4);
+    } else if (kind === "plaster") {
+      // Hand-troweled warm cottage plaster with crisp timber-frame border!
+      g.fillStyle = "#fbf7ef";
+      g.fillRect(0, 0, 64, 64);
+      for (let i = 0; i < 80; i++) {
+        g.fillStyle = i % 2 === 0 ? "rgba(120,90,50,0.06)" : "rgba(255,255,255,0.12)";
+        g.fillRect((i * 29) % 64, (i * 43) % 64, 3, 2);
+      }
+      g.strokeStyle = "rgba(80,55,30,0.16)";
+      g.lineWidth = 3;
+      g.strokeRect(1.5, 1.5, 61, 61);
+    } else {
+      return this.getVoxelBevelTexture();
+    }
+
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.needsUpdate = true;
+    this.matTexCache.set(kind, t);
+    return t;
+  }
+
+  private getVoxelBevelTexture(): THREE.CanvasTexture | null {
+    if (this.voxelTex) return this.voxelTex;
+    if (typeof document === "undefined") return null;
+    const c = document.createElement("canvas");
+    c.width = 64;
+    c.height = 64;
+    const g = c.getContext("2d");
+    if (!g || typeof g.strokeRect !== "function") return null;
+    g.fillStyle = "#f4f4f4";
+    g.fillRect(0, 0, 64, 64);
+    for (let y = 0; y < 64; y += 4) {
+      for (let x = 0; x < 64; x += 4) {
+        const n = ((Math.sin(x * 12.7 + y * 31.3) * 43758.5) % 1 + 1) % 1;
+        const v = Math.round(234 + n * 18);
+        g.fillStyle = "rgb(" + v + "," + v + "," + v + ")";
+        g.fillRect(x, y, 4, 4);
+      }
+    }
+    g.strokeStyle = "rgba(255,252,240,0.14)";
+    g.lineWidth = 2;
+    g.strokeRect(1.5, 1.5, 61, 61);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this.voxelTex = tex;
+    return tex;
+  }
+
+  private updateSkyDome(topHex: number, horizonHex: number): void {
+    if (typeof document === "undefined") return;
+    if (this.skyDome) {
+      this.scene.remove(this.skyDome);
+      this.skyDome.geometry.dispose();
+      const m = this.skyDome.material as THREE.MeshBasicMaterial;
+      m.map?.dispose();
+      m.dispose();
+      this.skyDome = null;
+    }
+    const c = document.createElement("canvas");
+    c.width = 16;
+    c.height = 256;
+    const g = c.getContext("2d");
+    if (!g) return;
+    const top = new THREE.Color(topHex);
+    const hor = new THREE.Color(horizonHex);
+    const mid = top.clone().lerp(hor, 0.45);
+    const abyss = hor.clone().lerp(top, 0.55);
+    const grad = typeof g.createLinearGradient === "function" ? g.createLinearGradient(0, 0, 0, 256) : null;
+    if (!grad || typeof grad.addColorStop !== "function") return;
+    grad.addColorStop(0.0, "#" + top.getHexString());
+    grad.addColorStop(0.34, "#" + mid.getHexString());
+    grad.addColorStop(0.50, "#" + hor.getHexString());
+    grad.addColorStop(0.68, "#" + abyss.getHexString());
+    grad.addColorStop(1.0, "#" + top.getHexString());
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 16, 256);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const geo = new THREE.SphereGeometry(720, 24, 16);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false });
+    this.skyDome = new THREE.Mesh(geo, mat);
+    this.skyDome.position.set(0, 0, -60);
+    this.scene.add(this.skyDome);
+  }
+
   private rebuildWebMeshes(): void {
     disposeObject3D(this.worldGroup);
     this.worldGroup.clear();
@@ -1172,6 +1434,16 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.instancedByMat.clear();
     this.mobBodyMesh = null;
     this.mobHeadMesh = null;
+
+    if (this.spec.stageId === "bomb-01-cabin") {
+      const heroAccentLight = new THREE.PointLight(0xffb84d, 22, 24, 1.5);
+      heroAccentLight.position.set(0, 5.2, -45.5);
+      this.worldGroup.add(heroAccentLight);
+    }
+    if (this.spec.terrainChunks && this.spec.terrainChunks.length > 0) {
+      const { group } = buildThreeChunkMeshes(this.spec.terrainChunks);
+      this.worldGroup.add(group);
+    }
 
     // Group voxels by material ID for minimal draw calls
     const byMat = new Map<number, number[]>();
@@ -1185,18 +1457,23 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       list.push(i);
     }
 
+    // material-specific PBR textures loaded per bucket
     const cubeGeo = new THREE.BoxGeometry(1, 1, 1);
+    const tmpCol = new THREE.Color();
     for (const [matId, indices] of byMat) {
       const p = VOXEL_PALETTE[matId] ?? VOXEL_PALETTE[0];
       const mat = new THREE.MeshStandardMaterial({
-        color: p.hex,
+        color: 0xffffff,
+        map: this.getMaterialVoxelTexture(matId),
         roughness: p.rough,
         metalness: p.metal,
         emissive: p.emissive > 0 ? p.hex : 0x000000,
-        emissiveIntensity: p.emissive * 0.6,
+        emissiveIntensity: p.emissive * 0.65,
       });
       const mesh = new THREE.InstancedMesh(cubeGeo, mat, indices.length);
       const map = new Map<number, number>();
+      const baseCol = new THREE.Color(p.hex);
+      const useJitter = !!this.spec.worldBuilt && p.emissive < 0.4;
       for (let k = 0; k < indices.length; k++) {
         const vIdx = indices[k];
         const v = this.spec.voxels[vIdx];
@@ -1205,12 +1482,27 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         DUMMY.scale.set(v.sx, v.sy, v.sz);
         DUMMY.updateMatrix();
         mesh.setMatrixAt(k, DUMMY.matrix);
+        if (useJitter) {
+          const h = Math.sin(v.x * 12.9898 + v.y * 78.233 + v.z * 37.719) * 43758.5453;
+          const j = (h - Math.floor(h) - 0.5) * 0.10;
+          tmpCol.copy(baseCol).offsetHSL(j * 0.08, j * 0.15, j * 0.55);
+          mesh.setColorAt(k, tmpCol);
+        } else {
+          mesh.setColorAt(k, baseCol);
+        }
         map.set(vIdx, k);
       }
       mesh.instanceMatrix.needsUpdate = true;
-      this.worldGroup.add(mesh);
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      const isCloudOrGlow = p.emissive >= 0.4 || matId === 75 || matId === 76 || matId === 77;
+      mesh.castShadow = !!this.spec.worldBuilt && !isCloudOrGlow;
+      mesh.receiveShadow = !!this.spec.worldBuilt && !isCloudOrGlow;
+      mesh.castShadow = true; mesh.receiveShadow = true; this.worldGroup.add(mesh);
       this.instancedByMat.set(matId, { mesh, voxelToInst: map });
     }
+    const rdrShadow = (this.ctx.renderer as { shadowMap?: { needsUpdate?: boolean } } | undefined)?.shadowMap;
+    if (rdrShadow) rdrShadow.needsUpdate = true;
+    if (this.sunLight) this.sunLight.shadow.needsUpdate = true;
 
     // Build instanced voxel mobs (500 mobs in just 2 draw calls!)
     if (this.spec.mobs.length > 0) {
@@ -1376,83 +1668,95 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.hudEl = null;
   }
 
+  private menuOpen = false;
+
   private renderHud(): void {
     if (!this.hudEl || !this.spec) return;
+    const isDebug = typeof location !== "undefined" && new URLSearchParams(location.search).get("debug") === "1";
+    const kids = isKidsMode();
     const modePills: Array<{ id: TrilogyModeId; label: string }> = [
       { id: "story", label: "STORY (15)" },
       { id: "bomb", label: "BOMB (20)" },
       { id: "range", label: "RANGE (5)" },
     ];
 
-    let subBar = "";
-    if (this.trilogyMode === "range") {
-      subBar = RANGE_MODES.map(
-        (r, i) =>
-          "<button data-bk-stage='" + i + "' style='" +
-          "padding:5px 11px;border-radius:8px;border:1px solid rgba(255,255,255,0.28);cursor:pointer;font-weight:700;font-size:13px;" +
-          (i === this.stageIndex
-            ? "background:#ffcf24;color:#111827;"
-            : "background:rgba(12,22,38,0.82);color:#eef6ff;") +
-          "'>" + L(r.shortSv, r.shortEn) + "</button>",
-      ).join("");
-    } else {
-      const quickBtns =
-        this.trilogyMode === "bomb"
-          ? "<button data-bk-stage='1' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#ffd84d;font-weight:700;font-size:12px;cursor:pointer;'>Wrecking</button>" +
-            "<button data-bk-stage='18' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#6dff8b;font-weight:700;font-size:12px;cursor:pointer;'>500 Mobs</button>" +
-            "<button data-bk-stage='19' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(140,24,24,0.92);color:#fff;font-weight:800;font-size:12px;cursor:pointer;'>500 TNT Globe</button>"
-          : "";
-      subBar =
-        "<button data-bk-prev style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>◀</button>" +
-        "<span style='padding:4px 12px;border-radius:7px;background:rgba(12,22,38,0.86);color:#fff;font-weight:700;font-size:13px;'>" +
-        (this.stageIndex + 1) + "/" + this.spec.stageCount + " · " + L(this.spec.titleSv, this.spec.titleEn) +
-        "</span>" +
-        "<button data-bk-next style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>▶</button>" +
-        quickBtns;
-    }
-
-    const modeBar = modePills
-      .map(
-        (m) =>
-          "<button data-bk-mode='" + m.id + "' style='" +
-          "padding:5px 12px;border-radius:999px;border:1px solid rgba(255,255,255,0.28);cursor:pointer;font-weight:800;font-size:12px;letter-spacing:0.04em;" +
-          (m.id === this.trilogyMode
-            ? "background:#38bdf8;color:#081222;"
-            : "background:rgba(10,18,32,0.82);color:#dbeafe;") +
-          "'>" + m.label + "</button>",
-      )
-      .join("");
-
-    const progress =
-      this.trilogyMode === "range"
-        ? L("Poäng", "Score") + ": " + this.score + (this.spec.mechanic === "range-zombie" ? " · " + L("Våg", "Wave") + " " + this.zombieWave : "")
-        : this.destructionPct + "% / " + (this.spec.targetDestructionPct ?? 40) + "% · " + L("Poäng", "Score") + ": " + this.score;
+    const targetPct = Math.max(1, this.spec.targetDestructionPct ?? 40);
+    const starsEarned = this.destructionPct >= targetPct ? 3 : this.destructionPct >= targetPct * 0.55 ? 2 : this.destructionPct >= targetPct * 0.2 ? 1 : 0;
+    const starsHtml = [0, 1, 2].map((i) => "<span style='font-size:32px;line-height:1;filter:" + (i < starsEarned ? "drop-shadow(0 0 6px #ffd84d)" : "grayscale(1) opacity(0.38)") + ";'>⭐</span>").join("");
 
     const clearBanner =
       this.phase === "stageClear" && this.calloutText
-        ? "<div data-bk-clear style='padding:8px 18px;border-radius:10px;background:rgba(16,24,40,0.92);border:2px solid #ffd84d;color:#ffe066;font-weight:900;font-size:22px;text-shadow:0 2px 4px rgba(0,0,0,0.8);'>" + this.calloutText + "</div>"
+        ? "<div data-bk-clear style='padding:10px 22px;border-radius:14px;background:rgba(16,24,40,0.92);border:2px solid #ffd84d;color:#ffe066;font-weight:900;font-size:24px;text-shadow:0 2px 4px rgba(0,0,0,0.8);'>" + this.calloutText + "</div>"
         : "";
 
-    this.hudEl.innerHTML =
-      "<div style='display:flex;align-items:center;gap:6px;pointer-events:auto;background:rgba(22,34,46,0.88);padding:5px 8px;border-radius:2px;border:1px solid rgba(255,255,255,0.16);box-shadow:0 4px 16px rgba(0,0,0,0.38);'>" +
-      modeBar +
-      "<span style='color:#ffd84d;font-weight:800;font-size:13px;padding:0 8px;letter-spacing:0.02em;'>" + progress + "</span>" +
-      (this.trilogyMode === "bomb" ? this.profileToggleHtml() : "") +
-      "<button data-bk-rebuild style='padding:4px 10px;border-radius:2px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;font-size:12px;cursor:pointer;'>↻ " + L("Bygg om", "Reset") + "</button>" +
-      "</div>" +
-      "<div style='display:flex;align-items:center;gap:5px;pointer-events:auto;flex-wrap:wrap;justify-content:center;'>" +
-      subBar +
-      "</div>" +
-      clearBanner;
+    const menuBtn = "<button data-bk-menu style='padding:5px 9px;border-radius:999px;border:1px solid rgba(255,255,255,0.24);background:rgba(255,255,255,0.08);color:#fff;font-weight:800;font-size:13px;cursor:pointer;'>" + (this.menuOpen ? "✕" : "⚙") + "</button>";
 
+    // Compact primary bar: Kids = one picture goal + stars (NO percentages, NO adult toolbar); Adult = sleek level pill + 1 menu button!
+    let topStrip = "";
+    if (kids) {
+      const shortGoal = this.trilogyMode === "bomb"
+        ? "💥 " + L("Träffa " + this.spec.titleSv + "!", "Hit " + this.spec.titleEn + "!")
+        : "🎯 " + L(this.spec.titleSv, this.spec.titleEn);
+      topStrip =
+        "<div style='display:flex;align-items:center;gap:12px;pointer-events:auto;background:rgba(14,26,46,0.86);padding:10px 22px;border-radius:999px;border:3px solid #ffd84d;box-shadow:0 4px 18px rgba(0,0,0,0.38);'>" +
+        "<span style='color:#fff;font-weight:900;font-size:24px;letter-spacing:0.01em;text-shadow:0 2px 4px rgba(0,0,0,0.6);'>" + shortGoal + "</span>" +
+        "<span style='display:inline-flex;gap:3px;'>" + starsHtml + "</span>" +
+        menuBtn +
+        "</div>";
+    } else {
+      topStrip =
+        "<div style='display:flex;align-items:center;gap:8px;pointer-events:auto;background:rgba(14,24,38,0.84);padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);box-shadow:0 4px 16px rgba(0,0,0,0.34);'>" +
+        "<button data-bk-prev style='padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;cursor:pointer;'>◀</button>" +
+        "<span style='color:#fff;font-weight:800;font-size:13px;padding:0 4px;'>" + (this.stageIndex + 1) + "/" + this.spec.stageCount + " · " + L(this.spec.titleSv, this.spec.titleEn) + "</span>" +
+        "<button data-bk-next style='padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;cursor:pointer;'>▶</button>" +
+        "<span style='color:#ffd84d;font-weight:800;font-size:12px;padding:0 4px;'>" + this.destructionPct + "%</span>" +
+        menuBtn +
+        "</div>";
+    }
+
+    // Drawer hidden behind the single menu button during play; dev/test shortcuts ONLY when ?debug=1!
+    let drawerHtml = "";
+    if (this.menuOpen || isDebug) {
+      const modeBar = modePills
+        .map(
+          (m) =>
+            "<button data-bk-mode='" + m.id + "' style='padding:5px 11px;border-radius:999px;border:1px solid rgba(255,255,255,0.28);cursor:pointer;font-weight:800;font-size:12px;" +
+            (m.id === this.trilogyMode ? "background:#38bdf8;color:#081222;" : "background:rgba(10,18,32,0.82);color:#dbeafe;") +
+            "'>" + m.label + "</button>",
+        )
+        .join("");
+      const devBtns = isDebug && this.trilogyMode === "bomb"
+        ? "<button data-bk-stage='1' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#ffd84d;font-weight:700;font-size:12px;cursor:pointer;'>Wrecking</button>" +
+          "<button data-bk-stage='18' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#6dff8b;font-weight:700;font-size:12px;cursor:pointer;'>500 Mobs</button>" +
+          "<button data-bk-stage='19' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(140,24,24,0.92);color:#fff;font-weight:800;font-size:12px;cursor:pointer;'>500 TNT Globe</button>"
+        : "";
+      const kidsNav = kids
+        ? "<button data-bk-prev style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>◀</button>" +
+          "<span style='color:#fff;font-weight:700;font-size:12px;'>" + (this.stageIndex + 1) + "/" + this.spec.stageCount + "</span>" +
+          "<button data-bk-next style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>▶</button>"
+        : "";
+      drawerHtml =
+        "<div style='display:flex;align-items:center;gap:6px;pointer-events:auto;flex-wrap:wrap;justify-content:center;background:rgba(14,24,38,0.92);padding:6px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);'>" +
+        modeBar +
+        (this.trilogyMode === "bomb" ? this.profileToggleHtml() : "") +
+        kidsNav +
+        "<button data-bk-rebuild style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.1);color:#fff;font-weight:700;font-size:12px;cursor:pointer;'>↻ " + L("Börja om", "Restart") + "</button>" +
+        devBtns +
+        "</div>";
+    }
+
+    this.hudEl.innerHTML = topStrip + drawerHtml + clearBanner;
+
+    const menuToggle = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-menu]");
+    if (menuToggle) menuToggle.onclick = () => { this.menuOpen = !this.menuOpen; this.renderHud(); };
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-mode]").forEach((btn) => {
       btn.onclick = () => this.setTrilogyMode(btn.dataset.bkMode as TrilogyModeId, 0);
     });
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-stage]").forEach((btn) => {
       btn.onclick = () => this.loadStage(Number(btn.dataset.bkStage));
     });
-    // (innerHTML above drops the docked mission banner: put it back under the picker)
-    if (this.hudEl.isConnected) this.dockHint();
+    // Hide bulky docked text banner in Kids mode so the one-picture goal pill stands alone!
+    if (this.hudEl.isConnected && !kids) this.dockHint();
     const prev = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-prev]");
     if (prev) prev.onclick = () => this.prevStage();
     const next = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-next]");

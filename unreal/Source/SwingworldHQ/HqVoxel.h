@@ -1,7 +1,9 @@
 #pragma once
+#include "Components/PointLightComponent.h"
 
 #include "CoreMinimal.h"
 #include "HqHole.h"
+#include "HqVoxelCollapse.h"
 
 class AHqWorld;
 class UInstancedStaticMeshComponent;
@@ -34,6 +36,18 @@ struct FHqVoxelMobInit
 	uint32 Kind = 0;
 };
 
+struct FHqVoxelQuad
+{
+	float X = 0.f, Y = 0.f, Z = 0.f;
+	float Su = 1.f, Sv = 1.f;
+	uint8 R = 255, G = 255, B = 255, DirFlags = 2;
+	uint8 Ao0 = 255, Ao1 = 255, Ao2 = 255, Ao3 = 255;
+};
+
+struct FHqVoxelChunk
+{
+	TArray<FHqVoxelQuad> Quads;
+};
 struct FHqVoxelPacket
 {
 	FString Key;
@@ -50,6 +64,7 @@ struct FHqVoxelPacket
 	TArray<FHqVoxelPal> Palette;
 	TArray<FHqVoxelItem> Voxels;
 	TArray<FHqVoxelMobInit> Mobs;
+	TArray<FHqVoxelChunk> Chunks;
 
 	static bool IsVoxelPacket(const TArray<uint8>& Bytes);
 	bool Read(const TArray<uint8>& Bytes, FString& Error);
@@ -64,6 +79,34 @@ struct FHqVoxelDebris
 	float Scale = 0.6f;
 	float Life = 0.f;
 	float MaxLife = 1.8f;
+	int32 MatId = -1;
+	FVector Scale3 = FVector(0.6f);
+	float Grav = 2200.f;
+	bool bSettled = false;
+	int32 Bounces = 0;
+	bool bBarrel = false;
+	int32 TrackId = -1;   // stable id for logging one fixed piece
+	int32 Region = 0;     // 0 front/low, 1 roof, 2 turret/chimney
+	float Birth = 0.f;    // blast clock when launched
+	int32 ClusterId = -1; // rigid cluster this piece moves with, -1 = free
+	FVector LocalOff = FVector::ZeroVector;
+	bool bHeap = false;
+	float FinalZ = 0.f;
+};
+
+struct FHqCluster
+{
+	TArray<int32> Voxels;
+	float Release = 0.f;
+	int32 Group = 0;      // 0 front panels, 1 balcony/beams, 2 roof slabs, 3 turret, 4 chimney, 5 rest
+	FVector Pivot = FVector::ZeroVector;
+	FQuat Rot = FQuat::Identity;
+	FVector Axis = FVector::RightVector;
+	float AngSpeed = 0.f; // deg/s
+	FVector Vel = FVector::ZeroVector;
+	bool bReleased = false;
+	bool bBroken = false;
+	float Age = 0.f;
 };
 
 struct FHqVoxelShockwave
@@ -112,6 +155,21 @@ public:
 	void ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj);
 	void Tick(float DeltaSeconds);
 	bool IsActive() const { return bActive; }
+	float GetCameraKick() const
+	{
+		if (!bActive || !bColumnFall || Column.Cubes.Num() == 0 || StageId != TEXT("bomb-01-cabin")) return 0.f;
+		const float T = BlastClock;
+		if (T <= 0.f || T >= 0.4f) return 0.f;
+		const float Attack = FMath::Clamp(T / 0.025f, 0.f, 1.f);
+		const float Decay = 1.f - T / 0.4f;
+		return (bKidsBlast ? 0.3f : 0.8f) * Attack * Decay * Decay;
+	}
+	void SetBlastCamera(const FVector& PosU, const FVector& LookU)
+	{
+		// Unreal cm -> game metres
+		Column.SetCamera(FVector(PosU.Y / 100.f, PosU.Z / 100.f, -PosU.X / 100.f),
+			FVector(LookU.Y / 100.f, LookU.Z / 100.f, -LookU.X / 100.f));
+	}
 	FVector GetDefaultCamPos() const { return DefaultCamPos; }
 	FVector GetDefaultCamLook() const { return DefaultCamLook; }
 
@@ -120,6 +178,55 @@ private:
 	void SpawnExplosion(const FVector& PosU, float RadiusM, float Power, const FString& Kind);
 	void SyncMobsISM();
 	void SyncDebrisAndShockwavesISM();
+	void LaunchBlock(int32 VIdx, const FVector& CenterU, bool bCollapse);
+	void ClassifyLodge();
+	void CollapseUnsupported();
+	void DropWave(TArray<int32>& Wave, int32 Budget);
+	void ReleaseCluster(int32 Ci);
+	void UpdateClusters(float Dt);
+	TArray<FHqCluster> Clusters;
+	TArray<FHqVoxelDebris> Heap;
+	bool bHeapBuilt = false;
+	void BuildAuthoredHeap();
+	FHqVoxelCollapse Column;
+	bool bColumnFall = false;
+	FString StageId;
+	FString MechanicName;
+	void StartColumnFall();
+	TWeakObjectPtr<AActor> FlashOwner;
+	TWeakObjectPtr<UPointLightComponent> FlashLight;
+	FVector FlashPosU = FVector::ZeroVector;
+	int32 BuildingCluster = -1;
+	TArray<int32> PendingLodge;
+	FVector BuildingPivot = FVector::ZeroVector;
+	bool IsLodgeVoxel(int32 I) const;
+	TArray<int32> Wave1;
+	TArray<int32> Wave2;
+	TArray<int32> Wave3;
+	float BlastClock = -1.f;
+	int32 WaveBudget = 220;
+	int32 WaveLaunched = 0;
+	TArray<uint8> LodgeMask;
+	float PlinthTopY = 1.2f;
+	int32 BarrelDebrisSpawned = 0;
+	int32 LodgeDebrisSpawned = 0;
+	TArray<FHqVoxelItem> BuiltVoxels;
+	TMap<int32, UInstancedStaticMeshComponent*> DebrisMatISMs;
+	TObjectPtr<UStaticMesh> DebrisCubeMesh = nullptr;
+	AHqWorld* OwnerWorld = nullptr;
+	int32 LaunchedBlocks = 0;
+	FVector3f BlastTarget = FVector3f(0.f, 3.2f, -46.2f);
+	bool bCollapseDone = false;
+	int32 NextTrackId = 0;
+	int32 TrackIds[3] = { -1, -1, -1 };
+	FVector LodgeCenterU = FVector::ZeroVector;
+	bool bLodgeFxSpawned = false;
+	// Lodge blast effects: flash, fireball, sparks, smoke, dust, crater (voxel cubes)
+	UInstancedStaticMeshComponent* FxISM[6] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+	UInstancedStaticMeshComponent* FlameISM[4] = { nullptr, nullptr, nullptr, nullptr };
+	UInstancedStaticMeshComponent* SoftISM[7] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+	bool bKidsBlast = false;
+	TArray<FHqVoxelDebris> Fx; // Region: 0 flash, 1 fire, 2 spark, 3 smoke, 4 dust, 5 crater
 
 	bool bActive = false;
 	FVector DefaultCamPos = FVector(-1250.0, 0.0, 620.0);
