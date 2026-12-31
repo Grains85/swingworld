@@ -230,6 +230,7 @@ export class CourseField {
               return m;
             },
             pointAt: (t) => samples[Math.max(0, Math.min(samples.length - 1, Math.round(t * (samples.length - 1))))],
+            sculpt: (x, z, h, cl) => this.sculptBlock(x, z, h, cl),
           })
         : null;
     this.fitFairway();
@@ -396,21 +397,31 @@ export class CourseField {
     // roll from tee to green was a third of a kilometre from crest to crest — the fairway read as a
     // flat ribbon.) How strongly it rolls follows the hole's own relief.
     const rollAmp = Math.min(1.9, Math.max(0.65, this.hole.hillAmplitude / 8.5));
-    // Away from the line of play the land follows the hole's shape only broadly: where along the hole
-    // a far-off point "is" jumps about (inside a dogleg, beyond the green), and the ground must not.
-    const lf = this.landform;
-    const tl = this.landT(cl);
-    const hw = this.hole.fairwayWidth * 0.5;
-    const base = lf
-      ? lerp(lerp(lf.profile(tl), lf.broad(tl), smoothstep(hw + 8, hw + 60, cl.dist)), lf.mean, smoothstep(hw + 50, hw + 110, cl.dist))
-      : this.baseElevation(cl.t);
-    return (
-      base +
+    const h =
+      this.landLevel(cl) +
       Math.sin(cl.t * Math.PI * 2.5 + this.seed * 0.4) * 0.85 * Math.sin(cl.t * Math.PI) +
       fbm2(x * 0.045, z * 0.045, this.seed + 7.7) * 1.55 * rollAmp +
       fbm2(x * 0.115, z * 0.115, this.seed + 3.1) * 0.75 * rollAmp +
-      fbm2(x * 0.55, z * 0.55, this.seed) * 0.22
-    );
+      fbm2(x * 0.55, z * 0.55, this.seed) * 0.22;
+    const tower = this.hole.blockTower ?? 0;
+    if (this.landform || tower <= 0) return h;
+    // A Block World tee stands on a tower: on a hole that climbs, the ground does not rise up round
+    // the tower's foot and bury it, and beyond the foot it comes up no faster than one walks a hill.
+    const teeD = Math.hypot(x - this.hole.teePos[0], z - this.hole.teePos[1]);
+    return Math.min(h, this.hole.teeElevation - tower * 0.7 + Math.max(0, teeD - (33 + tower * 0.5)) * 0.2);
+  }
+
+  /**
+   * The level the land beside a point of the line of play stands at, before its roll. Away from the
+   * line the land follows the hole's shape only broadly: where along the hole a far-off point "is"
+   * jumps about (inside a dogleg, beyond the green), and the ground must not.
+   */
+  private landLevel(cl: { t: number; dist: number }): number {
+    const lf = this.landform;
+    if (!lf) return this.baseElevation(cl.t);
+    const tl = this.landT(cl);
+    const hw = this.hole.fairwayWidth * 0.5;
+    return lerp(lerp(lf.profile(tl), lf.broad(tl), smoothstep(hw + 8, hw + 60, cl.dist)), lf.mean, smoothstep(hw + 50, hw + 110, cl.dist));
   }
 
   /** Closest point on the fairway centerline spline. */
@@ -593,7 +604,7 @@ export class CourseField {
     if (this.block && this.block.blend(x, z, cl) > 0.5) {
       // lava, the void under an island in the sky, and anything under the sea all cost a stroke
       const c = this.block.at(x, z);
-      if (c.type === BlockType.Lava || c.type === BlockType.Void || c.h < this.waterLevel + 0.2) return "water";
+      if (c.type === BlockType.Lava || c.type === BlockType.Void || c.land < this.waterLevel + 0.2) return "water";
     }
 
     // Architectural coastal / island / chasm outer drop-offs
@@ -874,60 +885,13 @@ export class CourseField {
     if (this.block) {
       // Block World: outside the corridor the ground is columns of whole blocks
       const k = this.block.blend(x, z, cl);
-      if (k > 0) h = lerp(h, this.block.at(x, z).h, k);
-      // Block Kingdom Hole 1: carve an open scenic river gorge on the right flank (Fwd 68..268m, Lat 24..64m)
-      // so the sparkling turquoise river, arched stone bridge, village & waterfall plunge pool are never buried!
-      // Block Valley Hole 1: carve an open scenic canyon river channel on the left flank (Fwd 48..295m, Lat -68..-18m)
-      // so the sparkling turquoise canyon river & multi-channel waterfall plunge pool sit cleanly below the tee & fairway!
-      if (this.theme === "block-valley" && this.hole.holeNumber === 1) {
-        const gx = this.hole.greenPos[0] - this.hole.teePos[0];
-        const gz = this.hole.greenPos[1] - this.hole.teePos[1];
-        const glen = Math.hypot(gx, gz) || 1;
-        const fwdX = gx / glen;
-        const fwdZ = gz / glen;
-        const rightX = -fwdZ;
-        const rightZ = fwdX;
-        const dxT = x - this.hole.teePos[0];
-        const dzT = z - this.hole.teePos[1];
-        const fwdM = dxT * fwdX + dzT * fwdZ;
-        const latM = dxT * rightX + dzT * rightZ;
-        if (fwdM > 42 && fwdM < 295 && latM < -14 && latM > -82) {
-          const rCenter = -42 + Math.sin((fwdM - 55) / 28 * 0.65) * 9.0;
-          const distR = Math.abs(latM - rCenter);
-          const channelW = 1 - smoothstep(10, 26, distR);
-          const endFade = smoothstep(42, 68, fwdM) * (1 - smoothstep(260, 295, fwdM));
-          const cut = channelW * endFade;
-          if (cut > 0.01) {
-            const bedTarget = Math.min(this.waterLevel - 1.6, h - 4.5);
-            h = lerp(h, bedTarget, cut * 0.92);
-          }
-        }
+      if (k > 0) {
+        const column = this.block.at(x, z);
+        // (inside a column that is drawn the ground is its top, and nothing below shapes it again)
+        if (column.solid) return column.h;
+        h = lerp(h, column.land, k);
       }
-      if (this.theme === "block-kingdom" && this.hole.holeNumber === 1) {
-        const gx = this.hole.greenPos[0] - this.hole.teePos[0];
-        const gz = this.hole.greenPos[1] - this.hole.teePos[1];
-        const glen = Math.hypot(gx, gz) || 1;
-        const fwdX = gx / glen;
-        const fwdZ = gz / glen;
-        // Matches HqBlockKingdom.cpp Right2(-Fwd2.Y, Fwd2.X) exactly!
-        const rightX = -fwdZ;
-        const rightZ = fwdX;
-        const dxT = x - this.hole.teePos[0];
-        const dzT = z - this.hole.teePos[1];
-        const fwdM = dxT * fwdX + dzT * fwdZ;
-        const latM = dxT * rightX + dzT * rightZ;
-        if (fwdM > 50 && fwdM < 268 && latM > 10 && latM < 82) {
-          const rCenter = 44 + Math.sin((fwdM - 68) / 21 * 0.55) * 8.0;
-          const distR = Math.abs(latM - rCenter);
-          const fwdEnv = smoothstep(50, 76, fwdM) * (1 - smoothstep(235, 268, fwdM));
-          const latEnv = 1 - smoothstep(18, 36, distR);
-          const gorgeMask = fwdEnv * latEnv;
-          if (gorgeMask > 0) {
-            const gorgeY = this.hole.greenElevation - 1.4 + Math.min(3.0, Math.max(0, distR - 12) * 0.20);
-            h = lerp(h, Math.min(h, gorgeY), gorgeMask);
-          }
-        }
-      }
+      h = this.sculptBlock(x, z, h, cl);
     } else if (tl === "open-links") {
       // Authentic wide-open Scottish links: low rolling coastal dunes, zero corridor walls
       const duneWave = 0.5 + 0.5 * fbm2(x * 0.28, z * 0.28, this.seed + 4.3);
@@ -1051,37 +1015,11 @@ export class CourseField {
       // (a tee on top of something tall stands over this ground: the shoulder is at the land's level)
       h = lerp(h, Math.max(h, this.hole.teeElevation - this.teeRise - 1.2 - teeD * 0.1), hold);
     }
-    if (teeD < 120) {
-      // A tee has a view of its hole: the ground in front of it, out to where the fairway begins,
-      // does not stand up in the line of sight (a hummock or raised tee lip a few paces ahead hid
-      // the landing area). On downhill holes, slope the front bank cleanly downward toward the valley.
-      const ahead = teeDx * Math.sin(this.teeHeading) - teeDz * Math.cos(this.teeHeading);
-      if (ahead > 0) {
-        const aside = Math.abs(teeDx * Math.cos(this.teeHeading) + teeDz * Math.sin(this.teeHeading));
-        const dropSlope = Math.min(0, (this.hole.greenElevation - this.hole.teeElevation) / Math.max(90, this.hole.distanceM));
-        const slopeTerm = dropSlope < -0.025 ? Math.max(-0.34, dropSlope * 2.4) : 0.03;
-        const cap = this.hole.teeElevation - 0.35 + ahead * slopeTerm;
-        const startFade = this.teeRise > 0 ? smoothstep(9.5, 15.0, ahead) : smoothstep(2.2, 6.5, ahead);
-        if (h > cap) h = lerp(h, cap, startFade * (1 - smoothstep(14 + ahead * 0.12, 30 + ahead * 0.2, aside)) * (1 - smoothstep(70, 120, ahead)));
-      }
-    }
+    // (a Block World has had its view opened with the rest of its shaping: sculptBlock)
+    if (!this.block) h = this.openTeeView(x, z, h);
     // (the top of a tall tee is a broader floor, with room for what stands round a tee, and its
     //  sides fall straight: the thing it stands on is drawn round them, setPieceMeshes.ts)
     const isAutumnRidge = this.theme === "autumn-ridge";
-    const isBlockKingdom = this.theme === "block-kingdom";
-    // Natural rolling fairway undulations & terraced voxel shoulders on Block Kingdom (zero impact on putting green/tee deck)
-    if (isBlockKingdom && this.greenNormDist(x, z) > 1.35 && teeD > 10) {
-      const greenFade = smoothstep(1.35, 2.25, this.greenNormDist(x, z));
-      const teeFade = smoothstep(10, 26, teeD);
-      const fwRoll =
-        2.35 * Math.sin(x * 0.034 + z * 0.027 + this.seed * 1.3) * Math.cos(x * 0.024 - z * 0.032) +
-        1.15 * Math.sin(x * 0.070 - z * 0.060 + this.seed * 2.7);
-      // Terraced voxel embankments rising beside the fairway corridor so the hole is carved INTO the valley
-      const shoulderMask = smoothstep(halfFw * 0.92, halfFw + 16, cl.dist) * (1 - smoothstep(halfFw + 34, halfFw + 64, cl.dist));
-      const rawShoulder = (2.8 + 2.6 * (0.5 + 0.5 * Math.sin(x * 0.048 + z * 0.042 + this.seed * 1.9))) * shoulderMask;
-      const terracedShoulder = lerp(rawShoulder, Math.round(rawShoulder / 1.2) * 1.2, 0.55);
-      h += (fwRoll + terracedShoulder) * greenFade * teeFade;
-    }
     // Natural rolling fairway undulations & soft flanking containment mounds on Höstparken (zero impact on green)
     if (isAutumnRidge && this.greenNormDist(x, z) > 1.40 && teeD > 12) {
       // Sculpted GSPro-grade rolling fairway waves, swales & flanking containment mounds (fades cleanly before putting green)
@@ -1152,6 +1090,93 @@ export class CourseField {
       h = lerp(h, greenH, gBlend);
     }
 
+    return h;
+  }
+
+  /**
+   * A tee has a view of its hole: the ground in front of it, out to where the fairway begins, does
+   * not stand up in the line of sight (a hummock or raised tee lip a few paces ahead hid the landing
+   * area). On downhill holes, slope the front bank cleanly downward toward the valley.
+   */
+  private openTeeView(x: number, z: number, h: number): number {
+    const teeDx = x - this.hole.teePos[0];
+    const teeDz = z - this.hole.teePos[1];
+    if (Math.hypot(teeDx, teeDz) >= 120) return h;
+    const ahead = teeDx * Math.sin(this.teeHeading) - teeDz * Math.cos(this.teeHeading);
+    if (ahead <= 0) return h;
+    const aside = Math.abs(teeDx * Math.cos(this.teeHeading) + teeDz * Math.sin(this.teeHeading));
+    const dropSlope = Math.min(0, (this.hole.greenElevation - this.hole.teeElevation) / Math.max(90, this.hole.distanceM));
+    const slopeTerm = dropSlope < -0.025 ? Math.max(-0.34, dropSlope * 2.4) : 0.03;
+    const cap = this.hole.teeElevation - 0.35 + ahead * slopeTerm;
+    if (h <= cap) return h;
+    const startFade = this.teeRise > 0 ? smoothstep(9.5, 15.0, ahead) : smoothstep(2.2, 6.5, ahead);
+    return lerp(h, cap, startFade * (1 - smoothstep(14 + ahead * 0.12, 30 + ahead * 0.2, aside)) * (1 - smoothstep(70, 120, ahead)));
+  }
+
+  /**
+   * What a Block World hole cuts into and lays over its land. The columns are built from this too
+   * (BlockEnv.sculpt): shaped only here, the ground the ball hit parted from the blocks in the picture.
+   */
+  private sculptBlock(x: number, z: number, land: number, cl: BlockClosest): number {
+    let h = land;
+    const halfFw = this.hole.fairwayWidth * 0.5;
+    const dxT = x - this.hole.teePos[0];
+    const dzT = z - this.hole.teePos[1];
+    // Block Kingdom Hole 1: carve an open scenic river gorge on the right flank (Fwd 68..268m, Lat 24..64m)
+    // so the sparkling turquoise river, arched stone bridge, village & waterfall plunge pool are never buried!
+    // Block Valley Hole 1: carve an open scenic canyon river channel on the left flank (Fwd 48..295m, Lat -68..-18m)
+    // so the sparkling turquoise canyon river & multi-channel waterfall plunge pool sit cleanly below the tee & fairway!
+    if (this.hole.holeNumber === 1) {
+      const gx = this.hole.greenPos[0] - this.hole.teePos[0];
+      const gz = this.hole.greenPos[1] - this.hole.teePos[1];
+      const glen = Math.hypot(gx, gz) || 1;
+      const fwdX = gx / glen;
+      const fwdZ = gz / glen;
+      // Matches HqBlockKingdom.cpp Right2(-Fwd2.Y, Fwd2.X) exactly!
+      const rightX = -fwdZ;
+      const rightZ = fwdX;
+      const fwdM = dxT * fwdX + dzT * fwdZ;
+      const latM = dxT * rightX + dzT * rightZ;
+      if (this.theme === "block-valley" && fwdM > 42 && fwdM < 295 && latM < -14 && latM > -82) {
+        const rCenter = -42 + Math.sin((fwdM - 55) / 28 * 0.65) * 9.0;
+        const distR = Math.abs(latM - rCenter);
+        const channelW = 1 - smoothstep(10, 26, distR);
+        const endFade = smoothstep(42, 68, fwdM) * (1 - smoothstep(260, 295, fwdM));
+        const cut = channelW * endFade;
+        if (cut > 0.01) {
+          const bedTarget = Math.min(this.waterLevel - 1.6, h - 4.5);
+          h = lerp(h, bedTarget, cut * 0.92);
+        }
+      }
+      if (this.theme === "block-kingdom" && fwdM > 50 && fwdM < 268 && latM > 10 && latM < 82) {
+        const rCenter = 44 + Math.sin((fwdM - 68) / 21 * 0.55) * 8.0;
+        const distR = Math.abs(latM - rCenter);
+        const fwdEnv = smoothstep(50, 76, fwdM) * (1 - smoothstep(235, 268, fwdM));
+        const latEnv = 1 - smoothstep(18, 36, distR);
+        const gorgeMask = fwdEnv * latEnv;
+        if (gorgeMask > 0) {
+          const gorgeY = this.hole.greenElevation - 1.4 + Math.min(3.0, Math.max(0, distR - 12) * 0.20);
+          h = lerp(h, Math.min(h, gorgeY), gorgeMask);
+        }
+      }
+    }
+
+    h = this.openTeeView(x, z, h);
+
+    // Natural rolling fairway undulations & terraced voxel shoulders on Block Kingdom (zero impact on putting green/tee deck)
+    const teeD = Math.hypot(dxT, dzT);
+    if (this.theme === "block-kingdom" && this.greenNormDist(x, z) > 1.35 && teeD > 10) {
+      const greenFade = smoothstep(1.35, 2.25, this.greenNormDist(x, z));
+      const teeFade = smoothstep(10, 26, teeD);
+      const fwRoll =
+        2.35 * Math.sin(x * 0.034 + z * 0.027 + this.seed * 1.3) * Math.cos(x * 0.024 - z * 0.032) +
+        1.15 * Math.sin(x * 0.070 - z * 0.060 + this.seed * 2.7);
+      // Terraced voxel embankments rising beside the fairway corridor so the hole is carved INTO the valley
+      const shoulderMask = smoothstep(halfFw * 0.92, halfFw + 16, cl.dist) * (1 - smoothstep(halfFw + 34, halfFw + 64, cl.dist));
+      const rawShoulder = (2.8 + 2.6 * (0.5 + 0.5 * Math.sin(x * 0.048 + z * 0.042 + this.seed * 1.9))) * shoulderMask;
+      const terracedShoulder = lerp(rawShoulder, Math.round(rawShoulder / 1.2) * 1.2, 0.55);
+      h += (fwRoll + terracedShoulder) * greenFade * teeFade;
+    }
     return h;
   }
 

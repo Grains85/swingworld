@@ -11,9 +11,17 @@ import { buildCourseLivingWorld } from "./courseLivingWorld";
 import { buildGiantGardenFeature, buildGiantGardenFlora, buildGiantGardenLife, isGiantGardenFeature } from "./giantGarden";
 
 /** Props a course falls back on when a hole has none of its own (same kinds its sister course uses, never another theme's props). */
+// Optional character mode uses local wildlife and mushrooms on parkland holes.
+const WILDLIFE: CourseFeatureSpec[] = [
+  { kind: "hedgehog", x: 0, z: 0, radius: 1.2 },
+  { kind: "mushroom", x: 0, z: 0, radius: 1.1, color: "#b06a43" },
+  { kind: "garden-ladybug", x: 0, z: 0, radius: 1.0 },
+  { kind: "garden-snail", x: 0, z: 0, radius: 1.1 },
+];
 const FALLBACK_CAST: Partial<Record<CourseThemeId, CourseFeatureSpec[]>> = {
-  // Autumn Ridge is a parkland course: no horse props (jumps, horses, golden apples) borrowed from Horse Golf.
-  // Cliff Coast and Old Heath are realistic courses: no pirate or magic props borrowed from other themes.
+  "autumn-ridge": WILDLIFE,
+  "cliff-coast": WILDLIFE,
+  "old-heath": WILDLIFE,
   "block-kingdom": [
     { kind: "voxel-mob", x: 0, z: 0, radius: 2.2, color: "#4ade80" },
     { kind: "slime-pad", x: 0, z: 0, radius: 2.5 },
