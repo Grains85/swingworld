@@ -4,14 +4,28 @@
 
 Integrated the seasonal work, golf HUD through 7c36437, kids layouts,
 voxel worlds and Story. Keep the new Block and Cartoon treatment on
-Autumn Ridge hole 1 until owner review. The previous comparison against
-the pre-pilot tee, approach and green scored 8.4 Block and 8.6 Cartoon
-(requested gpt-6.3-astra via Codex, returned model unverified).
-Neither is visually accepted. Flag visibility and green separation remain.
-Focused 1080p output with temporal upscaling measured 81.8–90.1 and
-71.3–79.8 FPS respectively in four short samples including simulated flight.
-Lowest 1% readings were 42.4 and 59.2 FPS. These are pilot measurements,
-not guarantees across rounds, machines or the seasonal courses.
+Autumn Ridge hole 1 until owner review. The latest six before/after pairs from
+Unreal (tee, fairway and green, yellow tees) scored Block 7.5 → 8.3 and
+Cartoon 7.3 → 8.6. Codex requested gpt-6.3-astra with xhigh reasoning
+and no fallback. The response did not confirm the serving model.
+Neither style is visually approved. Block lighting and finish scored
+7.5, especially the bunker edge. Cartoon needs more separation in the
+tree shadows and a clearer landmark silhouette.
+
+At 1920 × 1080 output with temporal upscaling (85% Block, 78% Cartoon),
+four 12-second focused samples per style on the development Mac measured
+the following. Each cell gives mean FPS / slowest 1% FPS.
+
+| Pilot | Tee | Fairway | Green | Synthetic drive |
+|---|---|---|---|---|
+| Block | 86.6 / 66.4 | 82.8 / 72.4 | 89.2 / 77.8 | 81.2 / 62.9 |
+| Cartoon | 82.4 / 74.3 | 92.9 / 81.5 | 98.7 / 70.6 | 87.4 / 74.5 |
+
+Six of 8,419 frames exceeded 16.67 ms. No corridor or backdrop
+violations were reported. Short rendering samples cannot establish
+full-round performance, launch monitor latency or seasonal performance.
+The pilot uses M_RidgeStoryTurf and M_RidgeStoryPond generated locally
+by build_content.py. No Unreal packages are tracked.
 
 ## Seasonal rollout · 2026-12-31
 

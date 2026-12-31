@@ -55,7 +55,8 @@ const rpc = (method, params = {}) => new Promise((res, rej) => {
   ws.addEventListener("message", on);
   ws.send(JSON.stringify({ id, method, params }));
 });
-ws.addEventListener("close", () => { console.error("kidsPlayableTest: the Chrome connection closed"); process.exit(1); });
+let shuttingDown = false;
+ws.addEventListener("close", () => { if (shuttingDown) return; console.error("kidsPlayableTest: the Chrome connection closed"); process.exit(1); });
 // each game run gets at most 60 s (Crystal Front 180 s)
 // Crystal Front is slow in headless Chrome (its runs take more than 60 s) but does finish, so it gets 180 s
 const withLimit = (label, p) => { const ms = label.startsWith("crystal-front") ? 180000 : 60000; return Promise.race([p, delay(ms).then(() => { throw new Error("TIMEOUT " + label + " did not finish within " + ms / 1000 + " s"); })]); };
@@ -185,4 +186,10 @@ if (!Array.isArray(k1) || !Array.isArray(k2) || !Array.isArray(adult)) {
 }
 
 console.log(failures ? "kidsPlayableTest FAILED: " + failures : "kidsPlayableTest OK");
+// Wait for Chrome to close its profile before the process exit hook
+// removes it. Otherwise a final profile write can race directory cleanup.
+shuttingDown = true;
+const closed = new Promise(resolve => chrome.once("close", resolve));
+ws.send(JSON.stringify({ id: seq++, method: "Browser.close" }));
+await Promise.race([closed, delay(5000)]);
 process.exit(failures ? 1 : 0);

@@ -658,7 +658,10 @@ export class GardenAdventureMode implements GameMode {
           if (p) ringRadius = Math.max(ringRadius, Math.hypot(p.x - c.x, p.y - c.y) * 1.03);
         }
       }
-      const inRing = !!c && Math.hypot(event.clientX - c.x, event.clientY - c.y) <= ringRadius;
+      // Render places the lead in the composed lane. A simulation tick
+      // between the draw and pointerdown may have moved its model home.
+      const centre = this.drawnTarget?.stop === this.stop.n ? this.drawnTarget : c;
+      const inRing = !!centre && Math.hypot(event.clientX - centre.x, event.clientY - centre.y) <= ringRadius;
       const inBody = !!g && !!c && !!top && !!feet && event.clientY >= top.y && event.clientY <= feet.y && Math.abs(event.clientX - c.x) <= Math.abs(feet.y - top.y) * 0.2;
       if (inRing || inBody) {
         const t = this.goal(d);
@@ -757,7 +760,11 @@ export class GardenAdventureMode implements GameMode {
   private launchNear(at: THREE.Vector3, reach: number): void {
     for (let i = this.sleepers.length - 1; i >= 0; i--) {
       const s = this.sleepers[i];
-      if (Math.hypot(s.group.position.x - at.x, s.group.position.z - at.z) <= reach) this.launch(i, at);
+      // The visible children's target represents the current stop. Its
+      // staged pose is camera-relative and must not drive a world-space hit.
+      const lane = isKidsMode() && s.stop === this.stop.n && s === this.kidsLead;
+      const centre = lane ? this.deeds.get(s.stop)?.at ?? s.group.position : s.group.position;
+      if (Math.hypot(centre.x - at.x, centre.z - at.z) <= reach) this.launch(i, at);
     }
   }
 
@@ -1388,6 +1395,7 @@ export class GardenAdventureMode implements GameMode {
   private kidsShadow: THREE.Mesh | null = null;
   private kidsEnchanted: KidsEnchantedGarden | null = null;
   private kidsLead: Sleeper | null = null;
+  private drawnTarget: { stop: number; x: number; y: number } | null = null;
   private readonly kidsLightSaved = new Map<THREE.Light, { color: THREE.Color; ground: THREE.Color | null; intensity: number }>();
   private kidsPostSaved: { post: { bloomStrength: number }; bloom: number } | null = null;
 
@@ -1981,6 +1989,7 @@ export class GardenAdventureMode implements GameMode {
     const kids = isKidsMode();
     kidsGardenUniform.value = kids ? 1 : 0;
     kidsCalmFoliage.value = kids ? 1 : 0;
+    if (!isKidsMode()) this.drawnTarget = null;
     this.applyKidsStage();
     this.placeKidsDisc(kids);
     if (kids && !this.kidsEnchanted) this.kidsEnchanted = new KidsEnchantedGarden(this.scene, renderer.getPixelRatio() < 0.5);
@@ -2128,8 +2137,14 @@ export class GardenAdventureMode implements GameMode {
       const d = this.deeds.get(this.stop.n);
       if (d) {
         const over = this.phase === "blast" || this.phase === "sparks" || this.phase === "travel" || this.phase === "finale" || this.phase === "away";
+        this.drawnTarget = null;
         if (over) kidsClearTarget();
-        else kidsTarget(this.kidsChest() ?? d.at.clone().setY(d.at.y + 1.6), this.camera, undefined, renderer.domElement);
+        else {
+          const aim = this.kidsChest() ?? d.at.clone().setY(d.at.y + 1.6);
+          const centre = kidsScreenOf(aim, this.camera, renderer.domElement);
+          if (centre && this.phase === "ready") this.drawnTarget = { stop: this.stop.n, ...centre };
+          kidsTarget(aim, this.camera, undefined, renderer.domElement);
+        }
       }
     }
     this.world.beforeRender(renderer, this.camera);
