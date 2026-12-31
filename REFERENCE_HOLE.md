@@ -2000,3 +2000,9 @@ The owner's new rebuild request permits a new hole surface and matching
 collision in the summer study on this branch. Retain the yellow tee, pin,
 shot rules and the 9/10, minimum 8 in each category, native 60 FPS gates.
 Use the same photograph, frozen baseline, camera and review prompt throughout.
+
+Studio D · Use unreal/Scripts/build_ridge_studio.py once locally with the
+Woodland02 graph installed. For capture add --studio to --bank --bank-beds
+--mirror-pond --terrain-chunks --crown-light. Without that optional material
+the bank path retains Woodland02. Tee 7.32 vs 6.65, 39.99 FPS. Disabling
+sync gave 40.00 FPS, GPU 23.74 ms. Visual and performance goals still open.

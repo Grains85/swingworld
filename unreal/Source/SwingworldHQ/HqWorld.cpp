@@ -2163,6 +2163,11 @@ void AHqWorld::BuildGround()
         ? TEXT("/Game/Megascans/Hostsjon_R2/M_Woodland02.M_Woodland02") : Hole.bSummerStudy ? TEXT("/Game/SW/M_SummerLinks.M_SummerLinks") : Hole.IsReferenceStand()
 		? TEXT("/Game/SW/M_Parkland.M_Parkland") : TEXT("/Game/SW/M_Ground.M_Ground")))
 	{
+		if (Hole.bSummerStudy && Hole.IsReferenceStand() && FParse::Param(FCommandLine::Get(), TEXT("HqStudio")))
+		{
+			if (auto* Studio = Asset<UMaterialInterface>(TEXT("/Game/RidgeNight/M_Studio01.M_Studio01")))
+				M = Studio;
+		}
 		Turf = UMaterialInstanceDynamic::Create(M, this);
 		Turf->SetTextureParameterValue(TEXT("SurfaceA"), SurfaceA);
 		Turf->SetTextureParameterValue(TEXT("SurfaceB"), SurfaceB);

@@ -507,7 +507,7 @@ export class CourseField {
     let lz = dx * s + dz * c;
     // Bend the sand outline and the physical bowl in the same local coordinates.
     if (b === ridgeTraps[0]) {
-      lz -= b.rz * (0.72 * Math.exp(-(((lx - 2) / 4.7) ** 2)) - 0.26);
+      lz -= b.rz * (0.49 * Math.exp(-(((lx - 3) / 5.9) ** 2)) - 0.18);
     }
     const ang = Math.atan2(lz, lx);
     const wobble = bunkerReach(ang, b);
@@ -737,7 +737,7 @@ export class CourseField {
           const bench = this.bunkerLevels[i] - 0.35 + face * 1.65;
           h = lerp(h, bench, 1 - smoothstep(0.74, 1.8, bn));
           h -= (b.depth ?? 0.7) * (1 - smoothstep(0.47, 1.04, bn));
-          h += 0.46 * smoothstep(-0.25, 0.77, face) * (1 - smoothstep(0, 0.32, Math.abs(bn - 1.08)));
+          h += 0.24 * smoothstep(-0.25, 0.77, face) * (1 - smoothstep(0, 0.51, Math.abs(bn - 1.08)));
         }
         continue;
       }

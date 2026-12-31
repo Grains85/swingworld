@@ -25,7 +25,10 @@ export function sculptRidge(x: number, q: number, y: number, water: number) {
     + 2.8*hill(78,225,14,13) + 1.9*hill(37,232,18,10)
     - 2.05*hill(25,252,18,20) + 2.45*hill(59,266,16,17)
     - 4.8*hill(37,310,40,47) + 2.9*hill(-23,246,19,25)
-    + 2.2*hill(100,196,16,14) + 1.32*hill(-30,192,12,22);
+    + 2.2*hill(100,196,16,14) + 1.32*hill(-30,192,12,22)
+    + .92*hill(23,188,12,6) - .81*hill(42,205,10,7)
+    + 1.16*hill(47,217,11,7) - .66*hill(30,226,11,6)
+    + .84*hill(18,245,14,9);
   return y + edge*(shore*shelves + ramp(height/2.1)*land);
 }
 
