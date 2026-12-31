@@ -1435,6 +1435,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           targetPos.set(r1Place.teeCamPos[0] - Math.sin(this.aimYaw) * 2.2, r1Place.teeCamPos[1], r1Place.teeCamPos[2]);
           targetLook.set(r1Place.teeCamLook[0] + Math.sin(this.aimYaw) * 14, r1Place.teeCamLook[1], r1Place.teeCamLook[2]);
         } else {
+          const isMobsView = this.spec.mechanic === "mobs-blast-500";
+          const isPyrView = this.spec.stageId === "bomb-05-tnt-pyramid";
           const teeCamY = this.spec.mechanic === "tnt-globe-500" ? 10.5 : isMobsView ? 14.5 : isPyrView ? 7.6 : this.spec.stageId === "bomb-01-cabin" ? 6.1 : 6.2;
           const teeCamZ = this.spec.mechanic === "tnt-globe-500" ? 16.5 : isMobsView ? 16.0 : isPyrView ? 16.5 : this.spec.stageId === "bomb-01-cabin" ? 15.8 : 12.5;
           const heroCamX = this.spec.stageId === "bomb-01-cabin" ? -7.8 : 0;
