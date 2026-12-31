@@ -323,7 +323,8 @@ private:
 	int32 FlyDirtyLast = 0;
 	int32 FlyScaledLast = 0;
 	bool bFlyPerfOn = false;
-	TArray<TPair<FString, FString>> FlyCVarSaved;
+	TArray<TPair<FString, FString>> FlyCVarSaved, CourseCVarSaved;
+	void SetCourseBudget(bool Active);
 	TArray<TPair<TWeakObjectPtr<UInstancedStaticMeshComponent>, int32>> FlyWpoSaved;
 	void SetFlyoverPerf(bool bOn);
 	int32 FlyFadeFrames = 0;

@@ -1057,6 +1057,7 @@ void AHqWorld::ClearHole()
 	if (Water && WaterMat) Water->SetMaterial(0, WaterMat);
 	RestoreFlyoverViewFade();
 	SetFlyoverPerf(false);
+	SetCourseBudget(false);
 	bFlyoverActive = false;
 	VoxelEngine.Reset();
 	HqMiniGames::Clear();
@@ -1250,8 +1251,42 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	if (FParse::Value(FCommandLine::Get(), TEXT("HqShot="), ShotFile)) { ShotDue = Now + 3.5; ShotFrames = 0; }
 	UE_LOG(LogHq, Display, TEXT("Built Blockkaos HQ Voxel scene: %s (%d voxels, %d mobs)"), *Packet.Key, Packet.Voxels.Num(), Packet.Mobs.Num());
 }
+// Scope the GPU budget to the loaded course. Restore after flyover overrides
+// so a style switch cannot leak settings into training or other golf holes.
+void AHqWorld::SetCourseBudget(bool Active)
+{
+	for (const auto& Entry : CourseCVarSaved)
+		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(*Entry.Key))
+			Var->Set(*Entry.Value, ECVF_SetByCode);
+	CourseCVarSaved.Reset();
+	if (!Active || FParse::Param(FCommandLine::Get(),TEXT("HqNativeBudget"))) return;
+	if (!Hole.IsStylePilot() && !Hole.Season.Active) return;
+	auto Set = [this](const TCHAR* Name, float Value)
+	{
+		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Name))
+		{
+			CourseCVarSaved.Emplace(FString(Name), Var->GetString());
+			Var->Set(Value, ECVF_SetByCode);
+		}
+	};
+	Set(TEXT("r.ScreenPercentage"), Hole.IsStylePilot() ? (Hole.bBlock ? 85.f : 78.f) : 60.f);
+	Set(TEXT("r.TSR.History.ScreenPercentage"), 100.f);
+	Set(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), 1.f);
+	Set(TEXT("r.SSR.Quality"), 0.f);
+	if (Hole.IsStylePilot()) Set(TEXT("r.VolumetricCloud"), 0.f);
+	else
+	{
+		Set(TEXT("r.VolumetricCloud"), 0.f);
+		Set(TEXT("r.TSR.ShadingRejection.Flickering"), 0.f);
+		Set(TEXT("r.TSR.RejectionAntiAliasingQuality"), 1.f);
+		Set(TEXT("r.AmbientOcclusionLevels"), 1.f);
+		Set(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"), 0.f);
+	}
+}
+
 void AHqWorld::BuildHole()
 {
+	SetCourseBudget(true);
 	VoxelEngine.Reset();
 	BlockKingdomViews = FHqBlockKingdomViews{};
 	BlockValleyViews = FHqBlockValleyViews{};
@@ -1656,7 +1691,7 @@ void AHqWorld::BuildHole()
 	SunLight->MarkRenderStateDirty();
 	if (SkyLight)
 	{
-		SkyLight->SetIntensity(SeasonalDay ? .91f : SkyBaseInt);
+		SkyLight->SetIntensity(SeasonalDay ? .91f : SkyBaseInt * (Hole.IsStylePilot() && Hole.bCartoon ? 1.24f : 1.f));
 		SkyLight->IndirectLightingIntensity = Hole.IsReferenceStand() ? 0.96f : 1.28f;
 		SkyLight->LowerHemisphereColor = Hole.bAutumn
 			? FLinearColor(0.18f, 0.15f, 0.10f, 1.f)
@@ -1764,7 +1799,7 @@ void AHqWorld::BuildHole()
 		SunLight->ContactShadowLengthInWS = bSoftCartoon;
 		SunLight->ContactShadowCastingIntensity = bSoftCartoon ? 0.35f : 1.f;
 		SunLight->ContactShadowNonCastingIntensity = 0.f;
-		SunLight->SetShadowAmount(bSoftCartoon ? (Hole.IsStylePilot() ? 0.62f : 0.35f) : 1.f);
+		SunLight->SetShadowAmount(bSoftCartoon ? (Hole.IsStylePilot() ? 0.48f : 0.35f) : 1.f);
 		SunLight->MarkRenderStateDirty();
 	}
 	bShown = true;
@@ -2668,7 +2703,9 @@ namespace
 			{
 				if (UStaticMesh* M = Ptr.Get()) Out.Add(M);
 			}
-			return Out;
+			// A previous hole may have released some or all of these meshes.
+			// Reload the original variant set instead of returning a partial cache hit.
+			if (Out.Num() == Found->Num()) return Out;
 		}
 
 		TArray<FString> Keywords;
@@ -2749,7 +2786,9 @@ namespace
 			{
 				if (USkeletalMesh* M = Ptr.Get()) Out.Add(M);
 			}
-			return Out;
+			// A previous hole may have released some or all of these meshes.
+			// Reload the original variant set instead of returning a partial cache hit.
+			if (Out.Num() == Found->Num()) return Out;
 		}
 
 		// Curated multi-variant Nanite Foliage Assemblies (strictly selected species -> ~6-7 GB RAM on 24 GB Mac, zero clone repetition!)
@@ -4304,10 +4343,10 @@ void AHqWorld::BuildMarkers()
 {
 	const FVector Pin = Hq::ToUnreal(Hole.Pin);
 	// High-readability segmented white/black championship flagstick + gold finial (visible from 150m+ on projector)
-	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 140), FVector(0.048, 0.048, 2.80)));
+	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 140), Hole.IsStylePilot() ? FVector(0.088,0.088,2.8) : FVector(0.048, 0.048, 2.80)));
 	for (int32 Seg = 0; Seg < 3; ++Seg)
 	{
-		HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_DarkTimber"), Pin + FVector(0, 0, 52.f + Seg * 86.f), FVector(0.052, 0.052, 0.42)));
+		HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_DarkTimber"), Pin + FVector(0, 0, 52.f + Seg * 86.f), Hole.IsStylePilot() ? FVector(0.092,0.092,0.42) : FVector(0.052, 0.052, 0.42)));
 	}
 	HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_TeeMarker"), Pin + FVector(0, 0, 282), FVector(0.072)));
 	// Numbered championship flag: two back-to-back cloth faces with clean UVs, so the hole number
@@ -4330,9 +4369,9 @@ void AHqWorld::BuildMarkers()
 		HoleParts.Add(Flag);
 
 		const float PoleY = 1.6f;   // cloth starts just beside the stick (+38% larger for projector readability)
-		const float FlyY = 82.0f;
+		const float FlyY = Hole.IsStylePilot() ? 136.f : 82.f;
 		const float TopZ = 278.0f;
-		const float BotZ = 224.0f;
+		const float BotZ = Hole.IsStylePilot() ? 190.f : 224.f;
 		const float Sep = 0.25f;
 		TArray<FVector> Verts, Norms;
 		TArray<FVector2D> Uv0, Uv1;
@@ -8563,6 +8602,107 @@ void AHqWorld::BuildCourseProps()
 		}
 		// Flush all batched themed biome shapes as InstancedStaticMeshComponents (minimal draw calls & fast hole switches!)
 		UMaterialInterface* DefaultWhiteMat = Asset<UMaterialInterface>(TEXT("/Game/SW/M_White.M_White"));
+		// The orchard mill shares the same position in both looks. Shapes are batched
+		// with course props, have no collision and stay outside the shot corridor.
+		if (Hole.IsStylePilot())
+		{
+			const bool Blocks = Hole.bBlock;
+			const TCHAR* Round = Blocks ? TEXT("Cube") : TEXT("Sphere");
+			const TCHAR* Drum = Blocks ? TEXT("Cube") : TEXT("Cylinder");
+			auto Paint = [&](uint32 RGB) { return MakeColorMat(FLinearColor::FromSRGBColor(FColor::FromHex(FString::Printf(TEXT("%06X"), RGB)))); };
+			auto Wood = Paint(0x653947), Cream = Paint(0xFFE7AC), Roof = Paint(0xCB3F33), Gold = Paint(0xFFB32A);
+			auto Leaf = Paint(0x207B60), Lime = Paint(0x91BE38), Rock = Paint(0x64647D);
+			// The packet's tee is the rear deck. Anchor permanent scenery to
+			// the yellow marker, independent of the current player's camera.
+			FVector2D BankOrigin = Tee2;
+			float Heading = Hole.TeeHeading;
+			for (const FHqTeeMarker& Marker : Hole.Tees)
+				if (Marker.Id == TEXT("yellow"))
+				{
+					BankOrigin = FVector2D(Marker.Pos.X, Marker.Pos.Z);
+					Heading = Marker.Heading;
+					break;
+				}
+			const FVector2D Axis(FMath::Sin(Heading), -FMath::Cos(Heading));
+			const FVector2D Across(-Axis.Y, Axis.X);
+			const FRotator Yaw(0, FMath::RadiansToDegrees(FMath::Atan2(Axis.X, -Axis.Y)), 0);
+			for (float Along : {124.f, 131.f, 138.f, 145.f, 152.f, 159.f})
+			{
+				FVector2D P;
+				const FVector2D Candidate = BankOrigin + Axis * Along + Across * (Along * 0.305f);
+				if (!Hole.FindClearLandmarkSpot(Candidate, Across, 8.f, P, 22.f)) continue;
+				if (!IsSafeSpot(P.X,P.Y,5.f) || !Hole.IsClearOfPlayable(P.X,P.Y,8.f)) continue;
+				UE_LOG(LogHq, Display, TEXT("[HQ_MILL] x=%.2f z=%.2f"), P.X, P.Y);
+				const FVector Base = Hq::ToUnreal(P.X,Hole.HeightAt(P.X,P.Y),P.Y);
+				auto Part = [&](const TCHAR* Shape, UMaterialInterface* Mat, FVector Offset, FVector Size, float Roll = 0.f)
+				{
+					AddMatShape(Shape, Mat, Base + Yaw.RotateVector(Offset * 100.), Size, FRotator(0,Yaw.Yaw,Roll));
+				};
+				Part(Drum,Cream,{0,0,4},{8,8,14});
+				Part(Drum,Wood,{0,0,10.8},{9,9,0.65});
+				Part(Drum,Cream,{0,0,13},{7,7,4.2});
+				if (Blocks)
+				{
+					for (int32 J=0; J<5; ++J)
+						Part(Drum,Roof,{0,0,15.2+J},{9.-J*1.6,9.-J*1.6,1.05});
+				}
+				else Part(TEXT("Cone"),Roof,{0,0,17.1},{10,10,5.2});
+				Part(Round,Gold,{0,0,20},{1.4,1.4,1.4});
+				for (int32 I=0; I<4; ++I)
+				{
+					const float A = I*90.f + 31.f;
+					auto Wing = [&](UMaterialInterface* Mat, FVector Loc, FVector Dims)
+					{
+						Part(TEXT("Cube"),Mat,FVector(-5,0,13) + FRotator(0,0,A).RotateVector(Loc),Dims,A);
+					};
+					Wing(Wood,{0,0,4.6},{0.42,0.4,9.2});
+					Wing(Cream,{0,1.05,6.1},{0.28,1.85,6.2});
+					Wing(Roof,{0,1.05,8.9},{0.32,1.94,0.75});
+					for (int32 J=0; J<3; ++J) Wing(Wood,{-0.18,1.05,3.2+J*2.},{0.14,2.,0.15});
+				}
+				Part(Round,Gold,{-5.3,0,13},{1.7,1.7,1.7});
+				Part(TEXT("Cube"),Wood,{-4,0,1.6},{0.4,2.1,4.4});
+				break;
+			}
+			// Trace the actual wet/dry transition rather than laying a straight hedge.
+			FRandomStream Bank(913);
+			for (int32 I=-108; I<=108; ++I)
+			{
+				const float Offset = I*0.52f;
+				if (FMath::Abs(Offset)<8.f || FMath::Sin(Offset*0.83f)<-0.42f) continue;
+				bool Wet = false;
+				for (float A=4.f; A<104.f; A+=0.65f)
+				{
+					const FVector2D P = BankOrigin + Axis*A + Across*Offset;
+					const float H = Hole.HeightAt(P.X,P.Y);
+					const bool InWater = H < Hole.WaterLevel;
+					if (InWater != Wet && A>5 && FMath::Abs(H-Hole.WaterLevel)<1.5f)
+					{
+						const FVector B = Hq::ToUnreal(P.X,FMath::Max(H,Hole.WaterLevel),P.Y);
+						const float ClusterScale = Bank.FRandRange(0.55f,1.55f);
+						if (Blocks && Offset > 19.f)
+						{
+							for (int32 Row=0; Row<3; ++Row)
+							{
+								const float R = Bank.FRandRange(0.9f,2.4f);
+								const FVector RockAt = B + Yaw.RotateVector(FVector(65.*Row, 0., 52.*Row));
+								AddMatShape(TEXT("Cube"),Row==2 ? Leaf : Rock,RockAt,FVector(1.1,0.8,0.85)*R,Yaw);
+							}
+						}
+						AddMatShape(Round,I%4 ? Leaf : Rock,B,FVector(1.3,1.7,1.1)*ClusterScale,Yaw,false);
+						for (int32 J=0; J<3; ++J)
+						{
+							const float L = Bank.FRandRange(0.52f,1.25f)*ClusterScale;
+							const FVector Stem = B + FVector(Bank.FRandRange(-40,40),Bank.FRandRange(-47,47),L*40.);
+							AddMatShape(Round,J ? Lime : Leaf,Stem,{0.22,0.24,L},Yaw,false);
+							if (J==0) AddMatShape(Round,I%3 ? Gold : Cream,Stem+FVector(0,0,L*53.),{0.33,0.33,0.42},Yaw,false);
+						}
+					}
+					Wet = InWater;
+				}
+			}
+		}
+
 		for (auto& Pair : ShapeBatches)
 		{
 			FShapeBatch& B = Pair.Value;
@@ -9354,7 +9494,7 @@ void AHqWorld::BuildCourseProps()
 				const FVector2D P = Tee2D + Dir * Dist;
 				const float SkylineMod = 0.72f + 0.48f * FMath::Abs(FMath::Sin(pi * 1.17f + Hole.Number * 0.7f));
 				// Open a low saddle in the direction of play and break the repeated alpine silhouette.
-				const float RidgeScale = Hole.IsStylePilot() ? (0.32f + 0.55f * FMath::SmoothStep(0.04f, 0.49f, FMath::Abs(Ang + 0.08f))) : 1.f;
+				const float RidgeScale = Hole.IsStylePilot() ? (0.59f + 0.42f * FMath::SmoothStep(0.03f, 0.31f, FMath::Abs(Ang + 0.08f))) : 1.f;
 				const float PeakH = RidgeScale * (bBackRidge ? 195.f : 132.f) * SkylineMod * MDice.FRandRange(0.85f, 1.20f);
 				const float BaseW = MDice.FRandRange(98.f, 152.f);
 				const float BaseD = MDice.FRandRange(88.f, 136.f);
@@ -9510,6 +9650,7 @@ void AHqWorld::BuildCourseProps()
 				PeakBaseY = FMath::Max(PeakBaseY, Hole.WaterLevel);
 				const float DistanceScale = FMath::Clamp((float)FVector2D::Distance(Tee2D, CenterG) / FMath::Max(Along, 1.f), 1.f, 1.65f);
 				float H = ((bBack ? 330.f : 235.f) + Hash * 95.f) * FMath::Sqrt(DistanceScale);
+				if (Hole.IsStylePilot()) H *= 0.26f + 0.27f * FMath::SmoothStep(0.f, 780.f, FMath::Abs(U));
 				if (bMagicLow)
 				{
 					// Keep the peaks within about 12% of the frame height, even from the green.
@@ -12483,8 +12624,12 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 			}
 		}
 	}
+	// Enlarge only the display mesh. Its bottom stays on the original contact point.
+	const double VisualRadius = Hole.IsStylePilot() && !B.bFlying
+		? B.BallR * FMath::Lerp(1.0, 1.65, FMath::SmoothStep(160.0, 620.0, FVector::Dist(Cam,BallAt))) : B.BallR;
+	DrawnBall.Z += VisualRadius - B.BallR;
 	Ball->SetWorldLocation(DrawnBall);
-	Ball->SetWorldScale3D(FVector(B.BallR / 50.0));
+	Ball->SetWorldScale3D(FVector(VisualRadius / 50.0));
 	// A ball that has come to rest in or by the rough: lay the grass anew with room round it.
 	if (!B.bFlying)
 	{
@@ -12682,7 +12827,7 @@ void AHqWorld::SetFlyoverPerf(bool bOn)
 		return -1.f;
 	};
 	const FFlyPerfValue Values[] = {
-		{ TEXT("r.ScreenPercentage"), 85.f },
+		{ TEXT("r.ScreenPercentage"), FMath::Min(85.f, ReadCVar(TEXT("r.ScreenPercentage"))) },
 		{ TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), 1.5f },
 		{ TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"), 1.f },
 		{ TEXT("r.BloomQuality"), 1.f },

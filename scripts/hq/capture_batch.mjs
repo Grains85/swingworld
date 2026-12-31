@@ -218,8 +218,8 @@ if (ridgeDepth && (!gamePacket || jobs.length !== 1 || jobs[0].course !== "autum
 }
 
 if (packetDir && (gamePacket || jobs.some(j => !Object.hasOwn(COURSE_MAP,j.course) ||
-    !["sommar","host"].includes(j.style) || j.holeNum !== 1))) {
-  throw new Error("Seasonal packet directories require first-hole summer or autumn jobs");
+    !(["sommar","host"].includes(j.style) || (j.course === "autumn-ridge" && ["block","tecknat"].includes(j.style))) || j.holeNum !== 1))) {
+  throw new Error("Packet directories support first-hole seasons and Autumn Ridge 1 style pilots");
 }
 const server = createServer((req, res) => {
   if (req.url?.startsWith("/hq/hole") && currentPacket) {
@@ -348,8 +348,9 @@ try {
     const [file, expName] = COURSE_MAP[job.course];
     const holes = (await import(`../../src/modes/fantasy/course/${file}.ts`))[expName];
     const hole = holes.find((h) => h.holeNumber === job.holeNum);
-    const packetPath = packetDir ? path.join(packetDir, job.course + (job.style === "host" ? "-autumn.bin" : "-summer.bin")) : gamePacket;
-    const field = new CourseField(hole, job.course, packetDir ? "studio" : false);
+    const variant = {host:"autumn", sommar:"summer", tecknat:"cartoon", block:"block"}[job.style];
+    const packetPath = packetDir ? path.join(packetDir, job.course + "-" + variant + ".bin") : gamePacket;
+    const field = new CourseField(hole, job.course, packetDir && ["host","sommar"].includes(job.style) ? "studio" : false);
     let key = `${job.course}/${job.holeNum}/${job.style}`;
     const pkt = packetPath ? readFileSync(packetPath) : buildHqHole(field, key, {
       autumn: job.style === "host",
@@ -406,6 +407,11 @@ try {
           allViews.push({ name, ball: [x, y + 0.02135, z], cam: [x + 1.6, y + 0.55, z + 1.9], look: [x, y + 0.02, z], fov: 40 });
         }
       }
+      // A repeatable moving-camera load test, separate from the scored fixed views.
+      if (sampleMs && job.views?.includes("flight")) {
+        const tee = allViews.find(v => v.name === "tee");
+        allViews.push({...tee, name:"flight"});
+      }
       if (sampleMs && Array.isArray(job.views) && job.views.some(name => !allViews.some(v => v.name === name))) {
         throw new Error("Unknown benchmark view for " + key);
       }
@@ -445,7 +451,27 @@ try {
           if (invalidMaterial) throw new Error("Invalid benchmark material: " + invalidMaterial);
           if (existsSync(outFile)) throw new Error("Benchmark needs fresh output: " + outFile);
           samples = [];
-          await sleep(sampleMs);
+          if (v.name === "flight") {
+            // Fly a synthetic drive from the selected deck. Real game packet,
+            // camera updates and renderer, independent of launch-monitor input.
+            const origin = [...ball];
+            const end = allViews.find(v => v.name === "fly2").cam;
+            const start = performance.now();
+            let elapsed;
+            do {
+              elapsed = Math.min(sampleMs, performance.now() - start);
+              const f = elapsed / sampleMs;
+              const p = origin.map((x,i) => x + (end[i] - x) * f);
+              p[1] += 28 * 4 * f * (1 - f);
+              const cam = p.map((x,i) => x + v.cam[i] - origin[i]);
+              const look = p.map((x,i) => x + (end[i] - origin[i]) * 0.045);
+              viewSock.send(JSON.stringify({type:"frame",t:t + elapsed / 1000,ball:p,ballR,
+                flying:true,cam,look,fov:v.fov,title:"",info:"",shot:"",callout:"",toPin:Math.hypot(head.pin[0]-p[0],head.pin[2]-p[2])}));
+              Object.assign(v,{lastCam:cam,lastLook:look,lastBall:p});
+              await sleep(16);
+            } while (elapsed < sampleMs);
+            t += sampleMs / 1000;
+          } else await sleep(sampleMs);
           rows = samples;
           samples = null;
         }
@@ -466,7 +492,7 @@ try {
           if (!focused) console.warn("Invalid performance run: focus lost", v.name);
           const stats = { focused, fps: fps(ms), low1: fps(ms.slice(0, Math.ceil(ms.length / 100))), frames: ms.length };
           console.log(v.name, stats);
-          writeFileSync(outFile + ".json", JSON.stringify({ ...stats, camera: { cam: v.cam, look: v.look, fov: v.fov }, ball, ballR, sampleMs, execCmds, key, source: packetPath ? "game" : "field",
+          writeFileSync(outFile + ".json", JSON.stringify({ ...stats, camera: { cam: v.lastCam ?? v.cam, look: v.lastLook ?? v.look, fov: v.fov }, ball: v.lastBall ?? ball, ballR, sampleMs, execCmds, key, source: packetPath ? "game" : "field",
             columns: ["wallMs", "gpuMs", "gameMs", "renderMs", "focus"], rows }));
         }
         console.log("Captured:", outFile, existsSync(outFile) ? statSync(outFile).size : "MISSING");
