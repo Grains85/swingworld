@@ -308,6 +308,8 @@ export class HqLink {
       if (was && !this.connected) this.giveUp(L("HQ stängdes. Du spelar i Default.", "HQ was closed. You are playing in Default."));
     } else if (m.type === "exit") {
       this.giveUp(L("HQ stängdes. Du spelar i Default.", "HQ was closed. You are playing in Default."));
+    } else if ((m.type === "built" || m.type === "lit") && m.key === this.sentKey && m.key === this.curtainKey) {
+      this.loadStage(m.type === "built" ? 4 : 5);
     } else if (m.type === "shown" && m.key === this.sentKey) {
       this.shownKey = this.sentKey;
       this.phase = "showing";
@@ -362,10 +364,23 @@ export class HqLink {
       this.curtain = el;
     }
     paintHqCurtain(this.curtain, key);
+    this.loadStage(3);
     if (!this.curtainUp) this.curtainSince = performance.now();
     this.curtain.classList.remove("leaving");
     this.curtain.style.display = "block";
     this.curtainUp = true;
+  }
+
+  private loadStage(stage: 3 | 4 | 5 | 6): void {
+    const bar = this.curtain?.querySelector<HTMLElement>(".hq-load-bar i");
+    const step = this.curtain?.querySelector<HTMLElement>(".hq-load-step");
+    if (bar) bar.style.width = (stage - 1) * 20 + "%";
+    if (step) step.textContent = [
+      L("Steg 3 av 5 · Bygger hålet", "Step 3 of 5 · Building hole"),
+      L("Steg 4 av 5 · Beräknar ljus", "Step 4 of 5 · Computing lighting"),
+      L("Steg 5 av 5 · Stabiliserar bilden", "Step 5 of 5 · Settling image"),
+      L("5 av 5 klara", "5 of 5 complete"),
+    ][stage - 3];
   }
 
   /** Fade the curtain away once the settled hole, the overlay and the HUD have all had a layout pass. */
@@ -388,6 +403,7 @@ export class HqLink {
           if (token !== this.revealToken) return;
           this.revealQueued = false;
           if (!ready() || !this.curtain) return;
+          this.loadStage(6);
           this.curtainUp = false;
           this.curtain.classList.add("leaving");
           const el = this.curtain;

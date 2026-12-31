@@ -1,6 +1,6 @@
 import type { HqFrame, HqMgProp } from "../fantasy/course/hq/hqHole";
 import * as THREE from "three";
-import { getLocale, L, t } from "../../i18n/index";
+import { getLocale, L } from "../../i18n/index";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { AaaFxSystem, buildStadiumEnclosure, CameraShake, createAaaSceneHandle, GoalNetRig, type StadiumHandle } from "../shared/aaaVisuals";
 import { getStadiumTurfTextures } from "../shared/proceduralTextures";
@@ -25,10 +25,10 @@ import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 import { kidsTarget } from "../../ui/kidsResult";
 
-type Phase = "ready" | "flight" | "resolve" | "results";
+type Phase = "ready" | "flight" | "resolve";
 export type PenaltyOutcome = "goal" | "save" | "post" | "miss";
 
-const CHECKIN_EVERY = 10; // endless: only a soft optional check-in every 10 kicks
+const CHEER_EVERY = 10;
 const GOAL_Z = -14;
 const GOAL_HALF_W = 3.75; // slightly forgiving width
 const GOAL_H = 2.55;
@@ -295,12 +295,6 @@ export class FootballMode implements GameMode {
     this.ctx.setHint(isKidsMode() ? L(`⚽ Gör mål! ${this.cup.kickNumber}/5`, `⚽ Score! ${this.cup.kickNumber}/5`) : L("Fotbollscupen · ", "The Football Cup · ") + this.cup.line(getLocale() === "sv"));
   }
 
-  private continueShooting(): void {
-    this.ctx.setChoice(null);
-    this.resetKick();
-    this.ctx.setHint(isKidsMode() ? L(`⚽ Gör mål! ${this.cup.kickNumber}/5`, `⚽ Score! ${this.cup.kickNumber}/5`) : this.cup.line(getLocale() === "sv"));
-  }
-
   private resetKick(): void {
     this.ballState = null;
     this.shotResolved = false;
@@ -331,7 +325,7 @@ export class FootballMode implements GameMode {
   }
 
   gates(): { ready: boolean; shot: boolean } {
-    const open = this.phase === "ready" || this.phase === "results";
+    const open = this.phase === "ready";
     return { ready: open, shot: open };
   }
 
@@ -650,21 +644,8 @@ export class FootballMode implements GameMode {
       this.timer += dt;
       if (this.timer >= 1.1) {
         this.resetKick();
-        if (this.kicks % CHECKIN_EVERY === 0) {
-          // Soft optional check-in: primary choice keeps the penalties rolling
-          this.phase = "results";
-          this.audio.cheer();
-          this.ctx.setChoice({
-            left: L("Fortsätt skjuta", "Keep shooting"),
-            right: t("common.menu"),
-            prompt: this.goals + L(" mål på ", " goals from ") + this.kicks + L(" straffar! Vänster = fortsätt · Höger = meny", " penalties! Left = continue · Right = menu"),
-            onLeft: () => this.continueShooting(),
-            onRight: () => this.ctx.enterWorld(),
-            onStraightDouble: () => this.ctx.enterWorld(),
-          });
-        } else {
-          this.ctx.setHint(isKidsMode() ? L(`⚽ Gör mål! ${this.cup.kickNumber}/5`, `⚽ Score! ${this.cup.kickNumber}/5`) : this.cup.line(getLocale() === "sv"));
-        }
+        if (this.kicks % CHEER_EVERY === 0) this.audio.cheer();
+        this.ctx.setHint(isKidsMode() ? L(`⚽ Gör mål! ${this.cup.kickNumber}/5`, `⚽ Score! ${this.cup.kickNumber}/5`) : this.cup.line(getLocale() === "sv"));
       }
     }
   }

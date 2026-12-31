@@ -25,6 +25,7 @@ class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UPostProcessComponent;
 class UProceduralMeshComponent;
+struct FHqTreeVolume;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
 class UVolumetricCloudComponent;
@@ -209,6 +210,7 @@ private:
 		FBox Bounds;
 		FTransform Original;
 		TWeakObjectPtr<UProceduralMeshComponent> Cut;
+		TSharedPtr<FHqTreeVolume> Volume = nullptr;
 	};
 	TArray<FBreakableTree> BreakableTrees;
 	void TrackTrees(UHierarchicalInstancedStaticMeshComponent* Forest, const TArray<FTransform>& Instances);

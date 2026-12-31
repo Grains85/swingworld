@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { L, t } from "../../i18n/index";
+import { L } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
 import { buildCosyLandscape, applyCosyAtmosphere, buildCosyFraming, buildCosyFence, buildCosyGround, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
 import { getRusticWoodTextures, getSoftGlowTexture, getStoneCourtyardTextures } from "../shared/proceduralTextures";
@@ -24,7 +24,7 @@ import type { GameMode, ModeContext } from "../types";
 import { HorseActor } from "./HorseActor";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
-type Phase = "ready" | "flight" | "pamper" | "milestone";
+type Phase = "ready" | "flight" | "pamper";
 
 type StationId = "brush" | "bubbles" | "braid" | "sugar";
 
@@ -554,7 +554,7 @@ export class PonySpaMode implements GameMode {
   }
 
   gates(): { ready: boolean; shot: boolean } {
-    const open = this.phase === "ready" || this.phase === "milestone";
+    const open = this.phase === "ready";
     return { ready: open, shot: open };
   }
 
@@ -720,28 +720,9 @@ export class PonySpaMode implements GameMode {
       this.camera.lookAt(this.camLook);
 
       if (this.pamperTimer >= 1.55) {
-        if (this.shots > 0 && this.shots % 10 === 0) {
-          this.phase = "milestone";
-          this.horse.play("Idle");
-          this.ctx.setHint("Snö " + L("har ", "has ") + this.happiness + L(" lyckohjärtan! Pyssla mer?", " happy hearts! Pamper more?"));
-          this.ctx.setChoice({
-            left: L("Fortsätt pyssla", "Keep pampering"),
-            right: t("common.menu"),
-            prompt: L("Vänster: Fortsätt pyssla · Höger eller 2×rakt: Meny", "Left: Keep pampering · Right or 2×straight: Menu"),
-            onLeft: () => {
-              this.setupReady();
-              this.phase = "ready";
-              this.ctx.setChoice(null);
-              this.ctx.setHint(L("Ponnyspa · Välj en station med golfbollen!", "Pony Spa · Pick a station with the golf ball!"));
-            },
-            onRight: () => this.ctx.enterWorld(),
-            onStraightDouble: () => this.ctx.enterWorld(),
-          });
-        } else {
-          this.setupReady();
-          this.phase = "ready";
-          this.ctx.setHint(L("Ponnyspa · ❤️ ", "Pony Spa · ❤️ ") + this.happiness + L(" · Slå mot nästa station!", " · Aim for the next station!"));
-        }
+        this.setupReady();
+        this.phase = "ready";
+        this.ctx.setHint(L("Ponnyspa · ❤️ ", "Pony Spa · ❤️ ") + this.happiness + L(" · Slå mot nästa station!", " · Aim for the next station!"));
       }
     } else if (this.phase === "ready") {
       this.readyRing.scale.setScalar(0.92 + Math.sin(this.clock * 4) * 0.1);

@@ -49,7 +49,7 @@ import { GROUND_Y, buildPark, type Park } from "./minigolf/park";
 const CAM_CLEAR = 1.2;
 import { buildHoleStage, type HoleStage } from "./minigolf/stage";
 import { MiniGolfHud, type HudPlayer } from "./minigolf/hud";
-import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsRoundStarted, kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 import { kidsTarget } from "../../ui/kidsResult";
 
 type Phase = "intro" | "aim" | "roll" | "after" | "over";
@@ -227,6 +227,7 @@ export class MiniGolfMode implements GameMode, HqSource {
   }
 
   restart(): void {
+    kidsRoundStarted();
     this.missStreak = [0, 0, 0, 0];
     this.trailPts = [];
     this.trail.count = 0;
@@ -599,7 +600,7 @@ export class MiniGolfMode implements GameMode, HqSource {
     const who = this.names();
     const best = leaders(this.round.card);
     const title = this.players === 1 ? L("Banan är klar!", "Course complete!") : best.length === 1 ? who[best[0]].name + L(" vinner!", " wins!") : L("Delad seger!", "It is a tie!");
-    const foot = L("Slå eller klicka för en ny runda", "Swing or click for a new round");
+    const foot = L("Nästa omgång startar automatiskt", "Next round starts automatically");
     this.hud.showResult(title, this.round, who, foot);
     this.ctx.setHint(foot);
     this.ctx.audio.podiumFanfare();
@@ -613,6 +614,7 @@ export class MiniGolfMode implements GameMode, HqSource {
     const dt = Math.min(0.05, Math.max(0, rawDt));
     this.time += dt;
     this.phaseT += dt;
+    if (this.phase === "over" && this.phaseT >= 5) { this.restart(); return; }
     // (someone was added or left: a new round)
     if (getParty().count !== this.players) this.restart();
 

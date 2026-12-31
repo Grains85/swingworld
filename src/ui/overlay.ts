@@ -14,7 +14,7 @@ import {
 import { getParty, partyScore, partyShot, partyShotDelivered, resetParty, setPartyCount } from "../core/party";
 import { playerAssistLevel, setRoundPlayer } from "../modes/fantasy/course/roundSetup";
 import type { AssistLevel } from "../modes/fantasy/course/ballDynamics";
-import { getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
+import { L, getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
 import { getPlayerProfile, onPlayerProfileChange, setPlayerProfile, type PlayerProfile } from "../core/playerProfile";
 import { TrainPanel } from "./trainPanel";
 import type { MenuView, PlayableModeId } from "../catalog/types";
@@ -613,9 +613,9 @@ export class Overlay {
     }
   }
 
-  hideCourseLoading(): void {
+  hideCourseLoading(complete = true): void {
     if (this.loaderEl.classList.contains("hidden")) return;
-    this.setCourseLoading(1);
+    if (complete) this.setCourseLoading(1, L("3 av 3 klara", "3 of 3 complete"));
     this.loaderEl.classList.add("leaving");
     window.setTimeout(() => this.loaderEl.classList.add("hidden"), 280);
   }

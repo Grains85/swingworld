@@ -1,7 +1,7 @@
 import type { HqFrame, HqMgProp, HqSource } from "../fantasy/course/hq/hqHole";
 import { buildMiniGameHqHole } from "../shared/hqMiniGame";
 import * as THREE from "three";
-import { L, onLocaleChange, t } from "../../i18n/index";
+import { L, onLocaleChange } from "../../i18n/index";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { buildFindBoard, type FindBoard } from "../shared/findBoard";
@@ -25,13 +25,13 @@ import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 import { kidsTarget } from "../../ui/kidsResult";
 
-type Phase = "ready" | "roll" | "resolve" | "results";
+type Phase = "ready" | "roll" | "resolve";
 export type BowlingOutcome = "strike" | "pins";
 /** 0 = no help at all (real gutters, no bumpers), 50 / 100 = share of off-line balls that get hooked into the pocket. */
 export type StrikeRateMode = 0 | 50 | 100;
 
 const STORAGE_KEY = "swingworld.bowling.strikeRate";
-const CHECKIN_EVERY = 10;
+const CHEER_EVERY = 10;
 
 const LANE_HALF_W = 2.65;
 const BALL_RADIUS = 0.28;
@@ -1564,37 +1564,15 @@ export class BowlingMode implements GameMode, HqSource {
       const waitDuration = this.lastOutcome === "strike" ? 1.55 : 1.15;
       if (this.timer >= waitDuration) {
         this.resetRoll();
-        if (this.shots % CHECKIN_EVERY === 0) {
-          this.phase = "results";
-          this.audio.cheer();
-          this.ctx.setChoice({
-            left: L("Fortsätt bowla", "Keep bowling"),
-            right: t("common.menu"),
-            prompt:
-              this.strikes +
-              L(" strikes på ", " strikes in ") +
-              this.shots +
-              L(" klot! Vänster = fortsätt · Höger = meny", " balls! Left = continue · Right = menu"),
-            onLeft: () => {
-              this.ctx.setChoice(null);
-              this.resetRoll();
-              this.ctx.setHint(
-                L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + L(" · Strike-hjälp: ", " · Strike help: ") + this.modeShort(),
-              );
-            },
-            onRight: () => this.ctx.enterWorld(),
-            onStraightDouble: () => this.ctx.enterWorld(),
-          });
-        } else {
-          this.drawBanner(
-            this.modeTitle(),
-            L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + " · " + this.modeShort(),
-            false,
-          );
-          this.ctx.setHint(
-            L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + L(" · Strike-hjälp: ", " · Strike help: ") + this.modeShort(),
-          );
-        }
+        if (this.shots % CHEER_EVERY === 0) this.audio.cheer();
+        this.drawBanner(
+          this.modeTitle(),
+          L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + " · " + this.modeShort(),
+          false,
+        );
+        this.ctx.setHint(
+          L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + L(" · Strike-hjälp: ", " · Strike help: ") + this.modeShort(),
+        );
       }
     }
   }

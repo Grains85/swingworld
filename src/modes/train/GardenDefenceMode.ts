@@ -35,7 +35,7 @@ import {
 import { Fireworks, GardenSky } from "./garden/sky";
 import { buildCartoonZombie as buildZombie } from "./garden/cartoonZombie";
 import { modelZombies, shamble, zombieLimbs, type ZombieLimbs } from "./garden/zombie";
-import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsRoundStarted, kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 import { kidsTarget } from "../../ui/kidsResult";
 
 type Phase = "ready" | "shot" | "resolve" | "finale";
@@ -853,8 +853,10 @@ export class GardenDefenceMode implements GameMode {
     if (passed(FINALE_HOLD)) {
       this.ballGroup.visible = true;
       this.ballGroup.position.copy(TEE_POS);
-      this.readyRing.visible = true;
-      this.hud.again(true);
+      this.readyRing.visible = false;
+      this.skyShot = { time: 0, side: 0, burst: false };
+      this.audio.whoosh(1);
+      this.audio.spaceLaunch();
     }
 
     const s = this.skyShot;
@@ -883,6 +885,7 @@ export class GardenDefenceMode implements GameMode {
 
   /** From the last firework straight into level 1. */
   private beginAgain(): void {
+    kidsRoundStarted();
     this.skyShot = null;
     this.hud.endFinale();
     this.progress = freshProgress();
@@ -1241,14 +1244,6 @@ export class GardenDefenceMode implements GameMode {
   }
 
   onShot(event: ShotEvent): void {
-    if (this.phase === "finale" && this.finaleOpen()) {
-      this.skyShot = { time: 0, side: clamp(launchFromShot(event).direction * 1.6, -1, 1), burst: false };
-      this.readyRing.visible = false;
-      this.audio.hit(1);
-      this.audio.whoosh(1);
-      this.audio.spaceLaunch();
-      return;
-    }
     if (this.phase !== "ready") return;
 
     const launch = launchFromShot(event);
@@ -1292,11 +1287,6 @@ export class GardenDefenceMode implements GameMode {
     this.cheerPlants(0.8);
     this.ctx.setHint(L("SUPERBOLL PÅ VÄG! 🌟", "SUPER BALL ON ITS WAY! 🌟"));
     this.hintTimer = 0;
-  }
-
-  /** The finale has been seen for a while: the next ball starts the game again. */
-  private finaleOpen(): boolean {
-    return this.finaleTime >= FINALE_HOLD && this.skyShot === null;
   }
 
   update(dt: number): void {
@@ -1591,7 +1581,7 @@ export class GardenDefenceMode implements GameMode {
   }
 
   gates(): { ready: boolean; shot: boolean } {
-    const open = this.phase === "ready" || (this.phase === "finale" && this.finaleOpen());
+    const open = this.phase === "ready";
     return { ready: open, shot: open };
   }
 

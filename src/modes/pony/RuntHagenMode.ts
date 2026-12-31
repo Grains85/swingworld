@@ -1,6 +1,6 @@
 import { isKidsMode } from "../../core/playerProfile";
 import * as THREE from "three";
-import { L, t } from "../../i18n/index";
+import { L } from "../../i18n/index";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -39,7 +39,7 @@ import {
   START_POS,
   type RouteCheckpoint,
 } from "./runtHagen/route";
-import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsRoundStarted, kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 import { kidsTarget } from "../../ui/kidsResult";
 
 type Phase = "ready" | "flight" | "follow" | "milestone";
@@ -111,6 +111,7 @@ export class RuntHagenMode implements GameMode {
   }
 
   private startLap(resetSaddle: boolean): void {
+    kidsRoundStarted();
     this.lapShots = 0;
     this.waypointIndex = 0;
     this.pendingBanner = null;
@@ -218,7 +219,7 @@ export class RuntHagenMode implements GameMode {
   }
 
   gates(): { ready: boolean; shot: boolean } {
-    const open = this.phase === "ready" || this.phase === "milestone";
+    const open = this.phase === "ready";
     return { ready: open, shot: open };
   }
 
@@ -380,20 +381,16 @@ export class RuntHagenMode implements GameMode {
     const summary = `${L("Varv", "Lap")} ${this.lap} ${L("klart på", "finished in")} ${this.lapShots} ${L("slag", "shots")} · ${this.apples} ${L("äpplen", "apples")}!`;
     this.ctx.showResults(true, summary);
     this.ctx.setHint(`${L("Fantastisk runda!", "Fantastic round!")} ${summary}`);
-    this.ctx.setChoice({
-      left: L("Fortsätt ett varv till", "One more lap"),
-      right: t("common.menu"),
-      prompt: L("Vänster för Varv ", "Left for Lap ") + (this.lap + 1) + L(" · Höger för meny", " · Right for menu"),
-      onLeft: () => {
-        this.lap += 1;
-        this.startLap(false);
-      },
-      onRight: () => this.ctx.enterWorld(),
-      onStraightDouble: () => this.ctx.enterWorld(),
-    });
+    this.nextLapIn = 2.5;
   }
 
+  private nextLapIn = 0;
+
   update(dt: number): void {
+    if (this.phase === "milestone" && (this.nextLapIn -= dt) <= 0) {
+      this.lap++;
+      this.startLap(false);
+    }
     const safeDt = Math.min(dt, 0.05);
     this.elapsed += safeDt;
     this.world.update(safeDt, this.elapsed);

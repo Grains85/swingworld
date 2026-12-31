@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { L, t } from "../../i18n/index";
+import { L } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
 import { buildCosyLandscape, applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
 import { buildFlowerPlanterBox, buildWildflowerMeadow } from "./ponyScenery";
@@ -24,7 +24,7 @@ import type { PonyChoice } from "./herd";
 import { HorseActor } from "./HorseActor";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
-type Phase = "ready" | "gallop" | "finish" | "milestone";
+type Phase = "ready" | "gallop" | "finish";
 
 type Racer = {
   actor: HorseActor;
@@ -371,7 +371,7 @@ export class GallopRaceMode implements GameMode {
   }
 
   gates(): { ready: boolean; shot: boolean } {
-    const open = this.phase === "ready" || this.phase === "milestone";
+    const open = this.phase === "ready";
     return { ready: open, shot: open };
   }
 
@@ -543,27 +543,9 @@ export class GallopRaceMode implements GameMode {
   }
 
   private afterMoveCheck(): void {
-    if (this.shots > 0 && this.shots % 10 === 0) {
-      this.phase = "milestone";
-      this.ctx.setHint(this.racesWon + L(" målgångar på ", " finishes in ") + this.shots + L(" slag! Springa mer?", " shots! Race again?"));
-      this.ctx.setChoice({
-        left: L("Fortsätt springa", "Keep racing"),
-        right: t("common.menu"),
-        prompt: L("Vänster: Fortsätt springa · Höger eller 2×rakt: Meny", "Left: Keep racing · Right or 2×straight: Menu"),
-        onLeft: () => {
-          this.setupTeeAtPlayer();
-          this.phase = "ready";
-          this.ctx.setChoice(null);
-          this.ctx.setHint(L("Galopplopp ", "Gallop Race ") + this.raceNumber + L("! Slå bollen!", "! Hit the ball!"));
-        },
-        onRight: () => this.ctx.enterWorld(),
-        onStraightDouble: () => this.ctx.enterWorld(),
-      });
-    } else {
-      this.setupTeeAtPlayer();
-      this.phase = "ready";
-      this.ctx.setHint(L("Galopplopp ", "Gallop Race ") + this.raceNumber + L(" · Slå bollen för mer fart!", " · Hit the ball for more speed!"));
-    }
+    this.setupTeeAtPlayer();
+    this.phase = "ready";
+    this.ctx.setHint(L("Galopplopp ", "Gallop Race ") + this.raceNumber + L(" · Slå bollen för mer fart!", " · Hit the ball for more speed!"));
   }
 
   render(renderer: THREE.WebGLRenderer): void {

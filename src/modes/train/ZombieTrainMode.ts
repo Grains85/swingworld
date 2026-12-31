@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { buildCartoonZombie as buildZombie } from "./garden/cartoonZombie";
 import { shamble, zombieLimbs, type ZombieLimbs } from "./garden/zombie";
-import { L, t } from "../../i18n/index";
+import { L } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
@@ -17,7 +17,7 @@ import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVis
 import { getSoftGlowTexture } from "../shared/proceduralTextures";
 import { createHorizonCylinder, loadArenaTexture } from "../arena/proArenaAssets";
 import { buildNordicSpruce, buildOrganicDeciduousTree } from "../pony/ponyScenery";
-import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsRoundStarted, kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 type Phase = "ready" | "shot" | "resolve" | "results";
 
@@ -385,6 +385,7 @@ export class ZombieTrainMode implements GameMode {
   }
 
   restart(): void {
+    kidsRoundStarted();
     this.shots = 0;
     this.dancingTotal = 0;
     this.bestCombo = 0;
@@ -411,7 +412,7 @@ export class ZombieTrainMode implements GameMode {
   }
 
   gates(): { ready: boolean; shot: boolean } {
-    const open = this.phase === "ready" || this.phase === "results";
+    const open = this.phase === "ready";
     return { ready: open, shot: open };
   }
 
@@ -459,6 +460,7 @@ export class ZombieTrainMode implements GameMode {
   }
 
   update(dt: number): void {
+    if (this.phase === "results" && (this.timer += dt) >= 2.5) { this.restart(); return; }
     this.fx.update(dt);
     this.atmosphere?.update(dt);
     this.shake.update(dt);
@@ -544,14 +546,7 @@ export class ZombieTrainMode implements GameMode {
           this.phase = "results";
           this.audio.cheer();
           this.ctx.showResults(true, L("Zombiefältet: ", "Zombie Field: ") + this.dancingTotal + L(" dansande vänner · Bästa kombo ×", " dancing friends · Best combo ×") + this.bestCombo + " · " + this.score + L(" p", " pts"));
-          this.ctx.setChoice({
-            left: t("common.playAgain"),
-            right: t("common.menu"),
-            prompt: L("Vänster för att spela igen · Höger för meny", "Left to play again · Right for menu"),
-            onLeft: () => this.restart(),
-            onRight: () => this.ctx.enterWorld(),
-            onStraightDouble: () => this.ctx.enterWorld(),
-          });
+          this.timer = 0;
         } else {
           this.resetBall();
           this.phase = "ready";

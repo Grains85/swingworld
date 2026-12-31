@@ -294,7 +294,13 @@ export class Game {
   async boot(): Promise<void> {
     this.overlay.setLoading(true);
     try {
-      this.assets = await loadHorseAssets();
+      this.assets = await loadHorseAssets(({ loaded, total }) => {
+        if (!total) return;
+        const percent = Math.floor(100 * loaded / total);
+        this.overlay.setLoading(true, loaded >= total
+          ? L("Steg 2 av 2 · Förbereder modeller", "Step 2 of 2 · Preparing models")
+          : L(`Steg 1 av 2 · Hämtar modeller ${percent} %`, `Step 1 of 2 · Downloading models ${percent}%`));
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : L("Kunde inte ladda hästarna", "Could not load the horses");
       this.overlay.setLoading(true, message);
@@ -465,7 +471,7 @@ export class Game {
       this.warm = null;
       this.hqLoaderHold = null;
       this.building = false;
-      if (this.overlay.courseLoadingShown === true) this.overlay.hideCourseLoading();
+      if (this.overlay.courseLoadingShown === true) this.overlay.hideCourseLoading(false);
       this.overlay.hidePonyStage?.();
       this.mode = new MenuMode();
       this.overlay.setTheme("menu", "menu");
@@ -574,44 +580,7 @@ export class Game {
 
   private onTrainResults(show: boolean, text = ""): void {
     this.overlay.showResults(show, text);
-    if (!show) {
-      this.clearChoice();
-      return;
-    }
-    this.setChoice({
-      left: t("common.playAgain"),
-      right: L("Meny & fler spel", "Menu & more games"),
-      prompt: L(
-        "Vänster: Spela igen · Höger: Robottåget, Zombiefältet eller Meny",
-        "Left: Play again · Right: Robot Train, Zombie Field or Menu",
-      ),
-      onLeft: () => this.restartMode(),
-      onRight: () => this.openRobotSubmenu(),
-      onStraightDouble: () => this.enterWorld(),
-    });
-  }
-
-  private openRobotSubmenu(): void {
-    this.setChoice({
-      left: L("Fler robotspel", "More robot games"),
-      right: t("common.menu"),
-      prompt: L(
-        "Vänster: Robottåget & Zombiefältet · Höger: Meny",
-        "Left: Robot Train & Zombie Field · Right: Menu",
-      ),
-      onLeft: () => {
-        this.setChoice({
-          left: L("Robottåget", "Robot Train"),
-          right: L("Zombiefältet", "Zombie Field"),
-          prompt: L("Vänster: Robottåget · Höger: Zombiefältet", "Left: Robot Train · Right: Zombie Field"),
-          onLeft: () => this.enter("train"),
-          onRight: () => this.enter("zombietaget"),
-          onStraightDouble: () => this.enterWorld(),
-        });
-      },
-      onRight: () => this.enterWorld(),
-      onStraightDouble: () => this.enterWorld(),
-    });
+    this.clearChoice();
   }
 
   private openPonySubmenu(): void {
@@ -897,16 +866,16 @@ export class Game {
    * loaded), and only then is it taken away — so the course is the next thing seen, and complete.
    */
   private loadCourse(mode: ModeId, name: string, id: string): void {
-    dressCourseLoader(isHqHost() && hqDraws(id));
+    const native = isHqHost() && hqDraws(id);
+    const count = native ? 5 : 3;
+    dressCourseLoader(native);
     this.overlay.showCourseLoading({
       title: name,
       art: getLoadingArtUrl(id),
       fallbackArt: getCardArtUrl(id),
       kicker: courseLoadingKicker(id),
-      step: isHqHost() && hqDraws(id)
-        ? L("Förbereder bana och ljus…", "Preparing course & lighting…")
-        : L("Bygger banan …", "Building the course …"),
-      progress: 0.08,
+      step: L(`Steg 1 av ${count} · Förbereder spelet`, `Step 1 of ${count} · Preparing game`),
+      progress: 0,
     });
     const token = ++this.loadToken;
     this.warm = null;
@@ -917,10 +886,8 @@ export class Game {
       this.building = true;
       this.enter(mode, false);
       this.overlay.setCourseLoading(
-        0.34,
-        isHqHost() && hqDraws(id)
-          ? L("Förbereder bana och ljus…", "Preparing course & lighting…")
-          : id === "bullseye" ? L("Målar tavlan …", "Painting the target …") : L("Lägger ut första hålet …", "Laying out the first hole …"),
+        1 / count,
+        L(`Steg 2 av ${count} · Startar spelvärlden`, `Step 2 of ${count} · Starting world`),
       );
       window.setTimeout(() => {
         if (token !== this.loadToken) return;
@@ -931,9 +898,10 @@ export class Game {
           // Keep the loading page up: it goes only once the HQ curtain covers the window (or HQ is
           // not going to draw this hole), so the Three.js course never flashes before Unreal is ready.
           this.warm = null;
+          this.overlay.setCourseLoading(2 / 5, L("Steg 3 av 5 · Bygger hålet", "Step 3 of 5 · Building hole"));
           this.hqLoaderHold = performance.now();
         } else {
-          this.overlay.setCourseLoading(0.6, L("Värmer upp grafiken …", "Warming up the graphics …"));
+          this.overlay.setCourseLoading(2 / 3, L("Steg 3 av 3 · Värmer upp grafiken", "Step 3 of 3 · Warming graphics"));
           this.warm = { frames: 0, calm: 0, since: performance.now() };
         }
       }, 40);
@@ -947,12 +915,17 @@ export class Game {
     w.frames += 1;
     w.calm = frameMs < 45 ? w.calm + 1 : 0;
     const waited = performance.now() - w.since;
-    this.overlay.setCourseLoading(0.6 + 0.4 * Math.min(1, Math.max(this.mode?.warmUp ? 0 : w.frames / 12, waited / 5000)));
+    const pending = terrainLayersPending();
+    const detail = pending ? L(`${pending} terränglager kvar`, `${pending} terrain layers left`)
+      : this.assetsLoading ? L("Hämtar filer", "Loading files")
+      : more ? L("Värmer upp grafiken", "Warming graphics")
+      : L(`${Math.min(5,w.calm)}/5 stabila bildrutor`, `${Math.min(5,w.calm)}/5 stable frames`);
+    this.overlay.setCourseLoading(2 / 3, L("Steg 3 av 3 · ", "Step 3 of 3 · ") + detail);
     const settled = w.frames >= 8 && w.calm >= 5 && !this.assetsLoading && terrainLayersPending() === 0 && !more;
     // (a game that warms itself up is given the time it takes, within reason)
     if (settled || waited > (this.mode?.warmUp ? 20000 : 5000)) {
       this.warm = null;
-      this.overlay.hideCourseLoading();
+      this.overlay.hideCourseLoading(settled);
     }
   }
 
@@ -1093,7 +1066,7 @@ export class Game {
       const covered = this.hq.curtainCovering || (this.hq.showing && document.documentElement.classList.contains("hq-overlay-active"));
       if (!wantsHq || covered || performance.now() - this.hqLoaderHold > 15000) {
         this.hqLoaderHold = null;
-        if (this.overlay.courseLoadingShown === true) this.overlay.hideCourseLoading();
+        if (this.overlay.courseLoadingShown === true) this.overlay.hideCourseLoading(false);
       }
     }
     // While Unreal HQ draws the course behind the HUD, Three.js does not draw at all.

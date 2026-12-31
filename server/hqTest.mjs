@@ -198,6 +198,10 @@ const hole = Buffer.alloc(3_000_000, 7);
 await get("/hq/hole?key=a%2F1", { method: "POST", body: hole });
 assert.deepEqual(await view.next(), { type: "hole", key: "a/1" });
 assert.ok((await get("/hq/hole"))[1].equals(hole), "the hole comes out as it went in");
+for (const type of ["built", "lit"]) {
+  view.say({ type, key: "a/1" });
+  assert.deepEqual(await game.next(), {type, key: "a/1"});
+}
 view.say({ type: "shown", key: "a/1" });
 assert.deepEqual(await game.next(), { type: "shown", key: "a/1" });
 for (const n of [1, 125, 126, 127, 4000, 65535, 70000]) {

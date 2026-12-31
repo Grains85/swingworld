@@ -3464,7 +3464,7 @@ body[data-profile="adult"] .gsp-detail-hero img {
   overflow: hidden;
 }
 .course-loader-bar i { width: 0%; transition: width 260ms ease; }
-.hq-load-bar i { width: 100%; }
+.hq-load-bar i { width: 0%; transition: width 180ms ease; }
 .hq-load-bar i::after,
 .course-loader-bar i::after {
   content: ""; position: absolute; inset: 0;

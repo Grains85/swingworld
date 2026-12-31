@@ -25,7 +25,7 @@ import {
   type Owner,
 } from "./crystalFront/mapLayout";
 import { buildCrystalFrontWorld, type CrystalFrontWorldHandle } from "./crystalFront/mapVisuals";
-import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsRoundStarted, kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 import { kidsClearTarget, kidsTarget, kidsTargetScreen } from "../../ui/kidsResult";
 
 type NearClick = {
@@ -405,7 +405,6 @@ export class CrystalFrontMode implements GameMode {
         this.audio.ui();
       },
       onRepositionBase: (baseId) => this.repositionToBase(baseId),
-      onRestart: () => this.restart(),
     });
   }
 
@@ -519,6 +518,7 @@ export class CrystalFrontMode implements GameMode {
   }
 
   private resetModeState(): void {
+    kidsRoundStarted();
     this.nearClick = null;
     this.nearClickFlight = null;
     this.phase = "ready";
@@ -1311,7 +1311,10 @@ export class CrystalFrontMode implements GameMode {
     this.shockwaves.length = 0;
   }
 
+  private victoryTime = 0;
   update(dt: number): void {
+    this.victoryTime = this.phase === "victory" ? this.victoryTime + dt : 0;
+    if (this.victoryTime >= 3) { this.restart(); return; }
     const safeDt = Math.min(dt, 0.05);
     this.elapsed += safeDt;
     this.recoil = Math.max(0, this.recoil - safeDt * 3.5);

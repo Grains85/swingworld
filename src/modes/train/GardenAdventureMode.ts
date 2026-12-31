@@ -24,7 +24,7 @@ import { AHEAD, deedZ, groundY, JourneyWorld, roadX, roadY, stopZ } from "./jour
 import { RoadLife } from "./journey/life";
 import { kidsGardenUniform, weather as wear } from "./journey/nature";
 import { BOSS_HEARTS, CHATTER, freshJourney, GATHERINGS, LANDS, loadJourney, saveJourney, STOPS, type Gathering, type Journey, type Stop } from "./journey/story";
-import { kidsClearTarget, kidsResult, kidsScreenOf, kidsTarget } from "../../ui/kidsResult";
+import { kidsRoundStarted, kidsClearTarget, kidsResult, kidsScreenOf, kidsTarget } from "../../ui/kidsResult";
 import { isKidsMode } from "../../core/playerProfile";
 import { buildKidsFriendlyZombie, type KidsFriendlyZombie } from "./kidsFriendlyZombie";
 import { KidsBall } from "./kidsBall";
@@ -38,7 +38,7 @@ const CROWD_GRAIN = 1.5;
 /** Reach of the bang where the ball comes down, and of the one that does the deed. */
 const BANG = 9.5;
 /** The clock has been ringing this long before a ball begins the next journey. */
-const FINALE_HOLD = 6;
+const FINALE_HOLD = 12;
 const BALL_UP = 0.2;
 /** How far the drawbridge leans back while it is up (radians; it used to stand straight up like a door). */
 const BRIDGE_UP = -1.12;
@@ -609,7 +609,7 @@ export class GardenAdventureMode implements GameMode {
   }
 
   gates(): { ready: boolean; shot: boolean } {
-    const open = this.phase === "ready" || (this.phase === "finale" && this.finaleTime >= FINALE_HOLD);
+    const open = this.phase === "ready";
     return { ready: open, shot: open };
   }
 
@@ -672,10 +672,6 @@ export class GardenAdventureMode implements GameMode {
   }
 
   onShot(event: ShotEvent): void {
-    if (this.phase === "finale" && this.finaleTime >= FINALE_HOLD) {
-      this.nextJourney();
-      return;
-    }
     if (this.phase !== "ready") return;
     const deed = this.deeds.get(this.stop.n)!;
     const launch = launchFromShot(event);
@@ -1056,13 +1052,14 @@ export class GardenAdventureMode implements GameMode {
     if (at(7.2)) this.hud.call(this.journey.friends + L(" vänner räddade", " friends set free"), L("Tack för hjälpen!", "Thank you for your help!"), "grand");
     if (at(10.4)) this.hud.call(L("Vilken resa!", "What a journey!"), LANDS.length + L(" länder, ", " lands, ") + this.journey.shots + L(" slag och massor av skratt", " swings and lots of laughter"), "grand");
     if (before < FINALE_HOLD && t >= FINALE_HOLD) {
-      this.hud.invite(true);
+      this.nextJourney();
       this.ball.visible = this.ring.visible = this.tee.visible = true;
       this.ball.position.set(this.from.x, this.from.y + BALL_UP, this.from.z);
     }
   }
 
   private nextJourney(): void {
+    kidsRoundStarted();
     this.phase = "away";
     this.timer = 0;
     this.hud.invite(false);

@@ -10,6 +10,19 @@ int main()
     };
     frames(400, 18);
     assert(b.Percentage == 0);
+    b.Reset(85);
+    frames(11, 22);
+    assert(b.Percentage == 85);
+    frames(1, 21);
+    assert(b.Percentage == 80);
+    frames(40, 13.6f);
+    assert(b.Percentage == 75);
+    frames(400, 11.7f);
+    assert(b.Percentage == 75);
+    frames(11, 19);
+    frames(1, 12, false);
+    frames(1, 19);
+    assert(b.Percentage == 75);
     for (int cap : {85, 78}) {
         b.Reset(cap);
         frames(40, 19, false);

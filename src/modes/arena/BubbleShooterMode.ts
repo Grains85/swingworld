@@ -48,7 +48,7 @@ import {
 } from "./bubbleBoard";
 import { GlassPanel, Shards } from "./bubbleFx";
 import { BUBBLE_Z, DECK_Y, LAKE_Y, TOP_Y, buildBubbleStage, type BubbleStage } from "./bubbleStage";
-import { kidsResult } from "../../ui/kidsResult";
+import { kidsRoundStarted, kidsResult } from "../../ui/kidsResult";
 
 const FOV = 45;
 /** Shot direction (radians) that reaches the board's side wall. */
@@ -892,6 +892,7 @@ export class BubbleShooterMode implements GameMode {
   }
 
   restart(): void {
+    kidsRoundStarted();
     this.score = 0;
     this.shownScore = 0;
     this.streak = 0;
@@ -1533,12 +1534,12 @@ export class BubbleShooterMode implements GameMode {
     this.refreshHud(true);
     this.ctx.audio.retry();
     if (stars > 0) this.ctx.reward?.({ coins: 1 });
-    this.ctx.setHint(L("Slå eller klicka för en ny omgång", "Swing or click for a new game"));
+    this.ctx.setHint(L("Nästa omgång startar automatiskt", "Next round starts automatically"));
     this.showCard(
       `<h2>${L("SLUT PÅ BOLLAR", "OUT OF BALLS")}</h2>` +
         `<p class="bub-final">${this.fmt(this.score)}</p>` +
         `<p class="bub-sub">${record ? L("Nytt rekord! · ", "New record! · ") : ""}${L("Hål ", "Hole ")}${this.level} · ${left} ${L("bubblor kvar", "bubbles left")}</p>` +
-        `<p class="bub-again">${L("Slå eller klicka för en ny omgång", "Swing or click for a new game")}</p>`,
+        `<p class="bub-again">${L("Nästa omgång startar automatiskt", "Next round starts automatically")}</p>`,
       "over",
     );
   }
@@ -1557,6 +1558,7 @@ export class BubbleShooterMode implements GameMode {
     this.clock += real;
     this.time += dt;
     this.phaseT += dt;
+    if (this.phase === "over" && this.phaseT >= 3) { this.restart(); return; }
     this.stage.update(real, this.clock);
     this.bubbleMat.uniforms.uTime.value = this.clock;
 

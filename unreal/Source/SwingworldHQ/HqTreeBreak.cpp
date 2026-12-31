@@ -4,40 +4,51 @@
 #include "Engine/StaticMesh.h"
 #include "StaticMeshResources.h"
 
-namespace
-{
 // Rasterize horizontal faces into columns on first contact. The palette
 // comes from the actual tree, including its material section and atlas UV.
-struct FLayer
+struct FHqColumnLayer
 {
 	double Z;
 	int Sample;
 	bool Top;
 };
-struct FSwatch
+struct FHqTreeSwatch
 {
 	FProcMeshVertex Vertex;
 	int Section;
 };
 
-bool Bore(const TArray<FProcMeshSection>& Src,TArray<FProcMeshSection>& Out,
-	const FVector& Centre,const FVector& Axis,double Unit,int Grain)
+// Keep the original lattice and section mapping after damage. Re-sampling
+// a cut mesh would turn its cut faces into bark and could fill old holes.
+struct FHqTreeVolume
+{
+	TArray<int> Cells, Skin;
+	TArray<FHqTreeSwatch> Palette;
+	TBitArray<> Removed;
+	FVector Origin;
+	int W=0,H=0,D=0;
+	double Step=0;
+
+	bool Init(const TArray<FProcMeshSection>& Src,double Unit);
+	bool Bore(TArray<FProcMeshSection>& Out,const FVector& Centre,const FVector& Axis,
+		double Unit,int Grain,bool Wood);
+};
+
+bool FHqTreeVolume::Init(const TArray<FProcMeshSection>& Src,double Unit)
 {
 	FBox Bounds(ForceInit);
 	for (const auto& S:Src) for (const auto& V:S.ProcVertexBuffer) Bounds+=V.Position;
 	if (!Bounds.IsValid) return false;
-	const double Step=FMath::Max(32.*Unit,Bounds.GetSize().GetMax()/48.);
-	const FVector Origin=Bounds.Min+FVector(Step*.5);
+	Step=FMath::Max(22.*Unit,Bounds.GetSize().GetMax()/68.);
+	Origin=Bounds.Min+FVector(Step*.5);
 	const auto Size=Bounds.GetSize()/Step;
-	const int W=FMath::CeilToInt(Size.X), H=FMath::CeilToInt(Size.Y), D=FMath::CeilToInt(Size.Z);
+	W=FMath::CeilToInt(Size.X); H=FMath::CeilToInt(Size.Y); D=FMath::CeilToInt(Size.Z);
 	if (W<1 || H<1 || D<1) return false;
 	const int Plane=W*H;
-	TArray<TArray<FLayer>> Columns;
+	TArray<TArray<FHqColumnLayer>> Columns;
 	Columns.SetNum(Plane);
-	TArray<FSwatch> Palette;
 	// Remember exposed side colours separately. A birch trunk may sit
 	// underneath leaves in the same column and must retain its white bark.
-	TArray<int> Skin;
 	Skin.Init(-1,Plane*D);
 	for (int S=0;S<Src.Num();S++)
 	{
@@ -87,12 +98,11 @@ bool Bore(const TArray<FProcMeshSection>& Src,TArray<FProcMeshSection>& Out,
 				}
 		}
 	}
-	TArray<int> Cells;
 	Cells.Init(-1,Plane*D);
 	for (int Q=0;Q<Plane;++Q)
 	{
 		auto& Layers=Columns[Q];
-		Layers.Sort([](const FLayer& A,const FLayer& B){return A.Z<B.Z;});
+		Layers.Sort([](const FHqColumnLayer& A,const FHqColumnLayer& B){return A.Z<B.Z;});
 		int Base=-1;
 		for (const auto& F:Layers)
 		{
@@ -104,8 +114,27 @@ bool Bore(const TArray<FProcMeshSection>& Src,TArray<FProcMeshSection>& Out,
 			Base=-1;
 		}
 	}
-	auto Pos=[&](int Q){return Origin+FVector(Q%W,Q/W%H,Q/Plane)*Step;};
 	for (int Q=0;Q<Cells.Num();Q++) if (Skin[Q]>=0) Cells[Q]=Skin[Q];
+	// Keep only swatches referenced by this tree after rasterization.
+	TArray<int> Map;
+	Map.Init(-1,Palette.Num());
+	TArray<FHqTreeSwatch> Used;
+	for (auto* Grid : {&Cells,&Skin})
+		for (int& Id : *Grid) if (Id>=0)
+		{
+			if (Map[Id]<0) Map[Id]=Used.Add(Palette[Id]);
+			Id=Map[Id];
+		}
+	Palette=MoveTemp(Used);
+	Removed.Init(false,Plane*D);
+	return !Palette.IsEmpty();
+}
+
+bool FHqTreeVolume::Bore(TArray<FProcMeshSection>& Out,const FVector& Centre,const FVector& Axis,
+	double Unit,int Grain,bool Wood)
+{
+	const int Plane=W*H;
+	auto Pos=[&](int Q){return Origin+FVector(Q%W,Q/W%H,Q/Plane)*Step;};
 	const int Offset[]={1,-1,W,-W,Plane,-Plane};
 	auto Neighbor=[&](int Q,int Face)
 	{
@@ -114,15 +143,17 @@ bool Bore(const TArray<FProcMeshSection>& Src,TArray<FProcMeshSection>& Out,
 		const int R=Q+Offset[Face];
 		return Cells.IsValidIndex(R) ? R : -1;
 	};
-	TBitArray<> Removed(false,Cells.Num());
 	bool HadVolume=false;
 	for (int Q=0;Q<Cells.Num();Q++) if (Cells[Q]>=0)
 	{
 		HadVolume=true;
 		const auto R=Pos(Q)-Centre;
 		const FVector Across=R-Axis*R.Dot(Axis);
-		const double Notch=Across.Z>0 && Across.X<0 ? 32. : Across.Y>0 && Across.Z<0 ? 19. : 0.;
-		const double Radius=Unit*(104.+Notch+(GetTypeHash(Q*193u)%48));
+		// Connected two-cell steps rather than isolated one-cell spikes.
+		const int X=Q%W,Y=Q/W%H,Z=Q/Plane;
+		const double Shoulder=Across.Z>0 ? (Across.X<0 ? 34. : 0.) : (Across.Y>0 ? 23. : 0.);
+		const double Fracture=((X/2+2*(Y/2)+5*(Z/3))%3)*9.;
+		const double Radius=Unit*((Wood ? 75. : 125.)+Shoulder*.65+Fracture);
 		if (Across.SizeSquared()<Radius*Radius) { Removed[Q]=true; Cells[Q]=-1; }
 	}
 	// Strip disconnected crumbs, preserving both the stump and canopy.
@@ -138,7 +169,7 @@ bool Bore(const TArray<FProcMeshSection>& Src,TArray<FProcMeshSection>& Out,
 		}
 		if (Island.Num()<5) for (int R:Island) Cells[R]=-1;
 	}
-	Out.SetNum(FMath::Max(Src.Num(),Grain+1));
+
 	const FVector Directions[]={FVector::ForwardVector,FVector::RightVector,FVector::UpVector};
 
 	for (int Q=0;Q<Cells.Num();Q++) if (Cells[Q]>=0)
@@ -162,8 +193,44 @@ bool Bore(const TArray<FProcMeshSection>& Src,TArray<FProcMeshSection>& Out,
 			const FVector U=Directions[(F/2+1)%3];
 			const FVector R=N.Cross(U);
 			const FVector Mid=Pos(Q)+N*(Step*.5);
-			// Only new cut faces expose pale heartwood. Keep bark on the sides.
-			const bool End=Grain>=0 && Other>=0 && Removed[Other] && F>=4;
+			// A chipped band on vertical bark keeps the break visible at eye level.
+			if (F<4 && Grain>=0 && Q/Plane<D*.43 && Skin[Q]>=0)
+			{
+				const int Above=Neighbor(Q,4), Below=Neighbor(Q,5);
+				const bool Up=Above>=0 && Removed[Above];
+				if (Up || (Below>=0 && Removed[Below]))
+				{
+					const FVector Vertical=FVector::UpVector*(Up ? 1. : -1.);
+					const FVector Along=N.Cross(Vertical);
+					const double Split=.25+.07*((Q%W+Q/W%H)%4);
+					for (int Band=0; Band<3; ++Band)
+					{
+						auto& Part=Out[Band==0 ? Swatch.Section : Grain];
+						const uint32 First=Part.ProcVertexBuffer.Num();
+						for (int J=0; J<4; ++J)
+						{
+							const bool Right=J==1 || J==2;
+							const double Line=Split+(Right ? .11 : 0.);
+							const double Stops[]={0.,Line,Line+.1,1.};
+							auto V=Swatch.Vertex;
+							V.Position=Mid+(Vertical*(Stops[Band+(J>=2)]-.5)+Along*(Right ? .5 : -.5))*Step;
+							V.Normal=N;
+							V.Tangent=FProcMeshTangent(Vertical,false);
+							if (Band==1) V.Color=FColor(113,54,18,138);
+							if (Band==2) V.Color=FColor(242,115+Q%28,38,138);
+							Part.ProcVertexBuffer.Add(V);
+							Part.SectionLocalBox+=V.Position;
+						}
+						Part.ProcIndexBuffer.Append({First,First+1,First+2,First,First+2,First+3});
+					}
+					continue;
+				}
+			}
+			const bool Inside=Grain>=0 && Other>=0 && Removed[Other];
+			// A crown cut exposes only the central branch, not scattered
+			// bright wood in every leaf cluster. Shade recessed leaf faces.
+			const bool Branch=F>=4 && FMath::Abs(Q%W-W/2)<=2 && FMath::Abs(Q/W%H-H/2)<=2;
+			const bool End=Inside && (Q/Plane < D*.43 || Branch);
 			const bool Rim=End && Skin[Q]>=0;
 			auto& S=Out[End ? Grain : Swatch.Section];
 			const uint32 Start=S.ProcVertexBuffer.Num();
@@ -174,7 +241,12 @@ bool Bore(const TArray<FProcMeshSection>& Src,TArray<FProcMeshSection>& Out,
 				if (End)
 				{
 					const bool Edge=Rim && (J==0 || J==3);
-					V.Color=Edge ? FColor(95,40,13,138) : FColor(231,154+Q%25,74,138);
+					V.Color=Edge ? FColor(135,63,22,138) : FColor(250,159+Q%28,72,138);
+				}
+				else if (Inside)
+				{
+					const double Shade=F>=4 ? .62 : .78;
+					V.Color=FColor(V.Color.R*Shade,V.Color.G*Shade,V.Color.B*Shade,V.Color.A);
 				}
 				V.Normal=N;
 				V.Tangent=FProcMeshTangent(U,false);
@@ -188,6 +260,8 @@ bool Bore(const TArray<FProcMeshSection>& Src,TArray<FProcMeshSection>& Out,
 	return HadVolume;
 }
 
+namespace
+{
 // Use a resident CPU-readable LOD. The local editor retains source buffers.
 // Never dereference stripped buffers in a cooked build.
 const FStaticMeshLODResources* ReadableLOD(const UStaticMesh* Mesh)
@@ -322,18 +396,31 @@ void AHqWorld::CutTrees(const FVector& From,const FVector& To,bool Motion)
 		}
 		const int Count=Fresh ? L->Sections.Num() : Cut->GetNumSections();
 		const bool Wood=Hit.Z<Tree.Bounds.Min.Z+Tree.Bounds.GetSize().Z*.42;
-		const bool HasGrain=Cut->ComponentHasTag(TEXT("CutWood"));
-		const int Grain=Wood && CutWoodMaterial ? (HasGrain ? Count-1 : Count) : INDEX_NONE;
-		TArray<FProcMeshSection> Raw,Out;
-		Raw.SetNum(Count);
-		for (int S=0;S<Count;++S)
+		const bool FirstVolume=!Tree.Volume;
+		const int Grain=CutWoodMaterial ? (FirstVolume ? Count : Count-1) : INDEX_NONE;
+		if (FirstVolume)
 		{
-			if (Fresh) CopySection(*L,S,FTransform::Identity,Raw[S]);
-			else Raw[S]=*Cut->GetProcMeshSection(S);
+			TArray<FProcMeshSection> Raw;
+			Raw.SetNum(Count);
+			for (int S=0;S<Count;++S)
+			{
+				if (Fresh) CopySection(*L,S,FTransform::Identity,Raw[S]);
+				else Raw[S]=*Cut->GetProcMeshSection(S);
+			}
+			Tree.Volume=MakeShared<FHqTreeVolume>();
+			if (!Tree.Volume->Init(Raw,1./Tree.Original.GetScale3D().GetMax()))
+			{
+				Tree.Volume.Reset();
+				if (Fresh) Cut->DestroyComponent();
+				continue;
+			}
 		}
-		if (!Bore(Raw,Out,Tree.Original.InverseTransformPosition(Hit),Tree.Original.InverseTransformVectorNoScale(Axis),
-			1./Tree.Original.GetScale3D().GetMax(),Grain))
+		TArray<FProcMeshSection> Out;
+		Out.SetNum(FMath::Max(Count,Grain+1));
+		if (!Tree.Volume->Bore(Out,Tree.Original.InverseTransformPosition(Hit),Tree.Original.InverseTransformVectorNoScale(Axis),
+			1./Tree.Original.GetScale3D().GetMax(),Grain,Wood))
 		{
+			if (FirstVolume) Tree.Volume.Reset();
 			if (Fresh) Cut->DestroyComponent();
 			continue;
 		}
@@ -346,7 +433,6 @@ void AHqWorld::CutTrees(const FVector& From,const FVector& To,bool Motion)
 		{
 			Cut->SetProcMeshSection(Grain,Out[Grain]);
 			Cut->SetMaterial(Grain,CutWoodMaterial);
-			Cut->ComponentTags.Add(TEXT("CutWood"));
 		}
 		if (Fresh)
 		{
@@ -354,7 +440,7 @@ void AHqWorld::CutTrees(const FVector& From,const FVector& To,bool Motion)
 			Hidden.SetScale3D(FVector::ZeroVector);
 			if (auto* Batch=Cast<UInstancedStaticMeshComponent>(Forest))
 			{
-				if (!Batch->UpdateInstanceTransform(Tree.Index,Hidden,true,true,true)) { Cut->DestroyComponent(); continue; }
+				if (!Batch->UpdateInstanceTransform(Tree.Index,Hidden,true,true,true)) { Tree.Volume.Reset(); Cut->DestroyComponent(); continue; }
 			}
 			else Forest->SetVisibility(false);
 			Cut->SetWorldTransform(Tree.Original);

@@ -1,5 +1,30 @@
 # Status, 2026-12-31
 
+## Continuous minigames, Robotfältet and frame pacing · 2026-12-31
+
+Sports and pony activities now continue past the old ten-shot stops.
+Finite rounds replay after the result, including the robot and zombie
+games, Garden finales, Duck Pond, Bubble Shooter, Mini Golf and Crystal
+Front conquest. Manual menu exit remains available. Golf is unchanged.
+The kids Robotfältet browser test played five shots and returned to wait
+with zero shots and zero filled HUD slots. Normal shots have no blast.
+Bomb (20%) affects a local group, TNT (5%) pulls back for 0.8 s and
+launches the field. The kids layout requires a hit and uses the five
+robots on stage. Latest independent image assessment 8.5/10, pending
+better TNT composition. Loading now counts completed stages, including
+Unreal build and sky notifications. The counts do not estimate seconds.
+
+Focused 1920×1080 tee probes of Old Heath 1 Cartoon and Horse Golf 10
+Block each measured 80 FPS over 20 s, 1% lows 78.9 and 78.5. Zero of
+3200 frames exceeded 16.67 ms. The GPU controller uses earlier pressure
+detection at the existing scale limits. Unfocused samples still show
+hitches. These measurements do not certify every shot or device.
+Block trees retain the original voxel grid across hits. The repeated
+trunk pass after a crown shot stayed clear on Autumn Ridge, Block Valley
+and Block Kingdom. Latest Astra still scores 8.3 intact, 7.0 trunk,
+7.6 crown. Background trunk alignment still obscures the opening.
+Neither visual feature is accepted at 9/10.
+
 ## Destructible trees in Block golf · 2026-12-31
 
 Block now lets every ball pass through trees in the actual shot and in

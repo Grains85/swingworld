@@ -13,6 +13,9 @@ registerHooks({resolve(id, context, next) {
 const { getPlayerProfile, setPlayerProfile } = await import("../src/core/playerProfile.ts");
 assert.equal(getPlayerProfile(), "kids", "Global default player profile must be kids");
 setPlayerProfile("adult");
+const { robotEffect } = await import("../src/modes/train/robotEffect.ts");
+assert.deepEqual([0,.04999,.05,.24999,.25,.99999].map(robotEffect),
+  ["tnt","tnt","bomb","bomb","normal","normal"]);
 const { trajectory } = await import("../src/modes/train/trajectory.ts");
 const { Vector3 } = await import("three");
 const testLaunch={ballSpeedMs:42,launchAngle:.25,backspinRpm:3200,sidespinRpm:800,direction:0};
@@ -407,8 +410,8 @@ assert.equal(rail.gates().shot, false, "Inget slag i full fart");
   assert(rail.kills >= 2 && rail.kills <= 3, "Maskiner nedkämpade: " + rail.kills);
   assert(Number.isFinite(rail.score) && rail.score > 2000);
 }
-until(() => game.choice?.left === "Spela igen");
-await shot("left"); // Spela igen
+assert.equal(game.choice,null);
+until(() => rail.phase === "rush");
 assert.equal(rail.phase, "rush");
 assert.equal(rail.stage, 0);
 assert.equal(rail.score, 0);
@@ -421,6 +424,7 @@ game.enter("robotfaltet");
 assert.equal(game.mode.id, "robotfaltet");
 await shot("straight");
 const train=game.mode;
+train.effect="bomb"; // Only the bomb now has the original local blast.
 assert.equal(train.phase,"shot");
 until(()=>train.phase==="resolve");
 assert.equal(lastStats.gameDistance,55);
@@ -429,10 +433,22 @@ assert(train.hits>train.swept+30); // ... and blows up where it stops, with the 
 for(const side of ["left","right","left","right"]) {
   await shot(side);
   assert.equal(Math.sign(train.path.at(-1).x),side==="left" ? -1 : 1);
+  train.effect=side==="left" ? "normal" : "tnt";
+  until(()=>train.phase==="resolve");
+  assert.equal(train.hits,train.swept);
+  if (train.effect==="tnt") {
+    assert(train.fuse>0);
+    until(()=>train.fuse===0);
+    assert.equal(train.hits,train.world.swarm.size);
+  } else {
+    assert.equal(train.fuse,0);
+    assert.equal(train.blastAge,-1);
+  }
 }
-until(()=>game.choice?.left==="Spela igen");
+until(()=>train.phase==="results");
+assert.equal(game.choice,null);
 assert.equal(train.shots, 5);
-await shot("left"); // Spela igen
+until(()=>train.shots===0);
 assert.equal(train.shots, 0);
 game.enterWorld();
 
@@ -447,7 +463,10 @@ for (let i = 0; i < 5; i++) {
 assert.equal(zt.phase, "results");
 assert(zt.dancingTotal > 0, "Zombietåget ska förvandla zombier till dansande vänner");
 assert(zt.bestCombo >= 1);
-await shot("right"); // Meny
+until(()=>zt.phase==="ready");
+assert.equal(zt.shots,0);
+assert.equal(game.choice,null);
+game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
 // 7. BLOCKKAOS TRILOGY: Home -> Blockkaos group -> Story
@@ -557,14 +576,14 @@ until(() => fb.phase === "ready");
 assert.equal(fb.lastOutcome, "miss", "Varannan sned boll ska gå utanför naturligt");
 assert(fbWideMiss.last.x > 4.0, "Naturligt snett slag ska gå utanför stolpen");
 
-// 8e. Endless flow past 5 kicks + soft check-in at 10 -> continue to 11 -> exit
+// 8e. Endless flow past 5 kicks + no interruption at 10 -> continue to 11 -> exit
 assert.equal(fb.kicks, 8, "Fotboll ska redan ha passerat 5 straffar utan vägg");
 assert.equal(fb.phase, "ready");
 await simShot({ speed: 0.72, direction: 0.45, loft: 0.14 }); // 9th
 until(() => fb.phase === "ready");
-await simShot({ speed: 0.72, direction: 0.45, loft: 0.14 }); // 10th -> soft check-in
-until(() => fb.phase === "results");
-await shot("left"); // Fortsätt skjuta
+await simShot({ speed: 0.72, direction: 0.45, loft: 0.14 }); // 10th, still no prompt
+until(() => fb.phase === "ready");
+assert.equal(game.choice,null);
 assert.equal(game.mode.id, "goal-shots");
 assert.equal(game.mode.activeSport, "football");
 assert.equal(fb.phase, "ready");
@@ -620,13 +639,14 @@ assert(bdCurve.peakAbsX > Math.abs(bdCurve.last.x) + 0.4, "Bandy snett slag ska 
 
 for (let i = 4; i <= 10; i++) {
   await simShot({ speed: 0.6, direction: i % 3 === 0 ? 0.65 : 0, loft: 0.04 });
-  until(() => bd.phase === "ready" || bd.phase === "results");
+  until(() => bd.phase === "ready");
   if (i < 10) assert.equal(bd.phase, "ready", "Bandy: ingen 5-skottsvägg (skott " + i + ")");
 }
 assert.equal(bd.shots, 10);
 assert(bd.goals <= bd.shots && bd.goals >= 5, "Bandy förlåtande: minst hälften mål, max ett per skott");
-assert.equal(bd.phase, "results", "Mjuk avstämning efter 10 skott");
-await shot("right"); // Meny
+assert.equal(bd.phase,"ready");
+assert.equal(game.choice,null);
+game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
 // 10. MÅLSKOTT -> HOCKEY: instant in-game sport switch + board bounce + physical bounce/curve forgiveness + endless
@@ -665,14 +685,15 @@ assert(hkCurve.peakAbsX > Math.abs(hkCurve.last.x) + 0.25, "Hockey snett skott s
 
 for (let i = 4; i <= 10; i++) {
   await simShot({ speed: 0.7, direction: i % 2 === 0 ? -0.92 : 0.08, loft: 0.02 });
-  until(() => hk.phase === "ready" || hk.phase === "results");
+  until(() => hk.phase === "ready");
   if (i < 10) assert.equal(hk.phase, "ready", "Hockey: ingen 5-skottsvägg (skott " + i + ")");
 }
 assert.equal(hk.shots, 10);
 assert(hk.bankGoals >= 1, "Sargstudsmål ska fortfarande fungera");
 assert(hk.goals <= hk.shots && hk.goals >= 5, "Hockey förlåtande: minst hälften mål, max ett per skott");
-assert.equal(hk.phase, "results", "Mjuk avstämning efter 10 skott");
-await shot("right"); // Meny
+assert.equal(hk.phase,"ready");
+assert.equal(game.choice,null);
+game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
 // 11. BOWLING: glowing side bumpers bounce + 50% default / 100% strike toggle + endless
@@ -711,13 +732,13 @@ assert.equal(bw.strikeRate, 100);
 const strikesBefore100 = bw.strikes;
 for (let i = 0; i < 5; i++) {
   await simShot({ speed: 0.55, direction: i % 2 === 0 ? 0.64 : -0.64, loft: 0.08 });
-  until(() => bw.phase === "ready" || bw.phase === "results");
+  until(() => bw.phase === "ready");
   assert.equal(bw.lastOutcome, "strike", "100%-läge ska alltid ge strike (slag " + (i + 1) + ")");
 }
 assert.equal(bw.strikes - strikesBefore100, 5, "Alla 5 slag i 100%-läge ska bli strikes");
 assert.equal(bw.shots, 10);
-assert.equal(bw.phase, "results", "Mjuk avstämning efter 10 klot i Bowling");
-await shot("left"); // Fortsätt bowla
+assert.equal(bw.phase,"ready");
+assert.equal(game.choice,null);
 
 // 11d. A helped ball is never given a strike from the edge: it hooks in and meets the head pin in the pocket
 await simShot({ speed: 0.6, direction: 0.5, loft: 0.03 });
@@ -729,25 +750,25 @@ for (let i = 0; i < 900 && bw.phase === "roll"; i++) {
 assert.equal(bw.lastOutcome, "strike");
 assert(bw.hookTargetX !== null, "Hjälpt klot ska skruva mot mitten");
 assert(Math.abs(bwImpactX) < 0.7, "Strike ska bara ges när klotet träffar i mitten (x=" + bwImpactX + ")");
-until(() => bw.phase === "ready" || bw.phase === "results");
+until(() => bw.phase === "ready");
 
 // 11e. No help (0): gutters instead of bumpers, an angled ball takes no pins and a ball down the middle strikes
 bw.setStrikeRate(0);
 assert.equal(bw.strikeRate, 0);
 const pinsBeforeGutter = bw.totalPins;
 await simShot({ speed: 0.6, direction: 0.5, loft: 0.03 });
-until(() => bw.phase === "ready" || bw.phase === "results");
+until(() => bw.phase === "ready");
 assert.equal(bw.inGutter || bw.totalPins === pinsBeforeGutter, true);
 assert.equal(bw.totalPins, pinsBeforeGutter, "Utan hjälp ska ett snett klot gå i rännan (0 käglor)");
 assert.equal(bw.bumperBounces, 0, "Inga sidkanter utan hjälp");
 const strikesBeforeStraight = bw.strikes;
 await simShot({ speed: 0.6, direction: 0, loft: 0.03 });
-until(() => bw.phase === "ready" || bw.phase === "results");
+until(() => bw.phase === "ready");
 assert.equal(bw.strikes, strikesBeforeStraight + 1, "Rakt klot i mitten ska ge strike även utan hjälp");
 // A ball that reaches the pins well off the middle leaves pins standing
 const pinsBeforeOff = bw.totalPins;
 await simShot({ speed: 0.6, direction: 0.075, loft: 0.03 });
-until(() => bw.phase === "ready" || bw.phase === "results");
+until(() => bw.phase === "ready");
 const offPins = bw.totalPins - pinsBeforeOff;
 assert(offPins >= 1 && offPins <= 9, "Klot vid sidan av mitten ska ge 1-9 käglor, inte strike (fick " + offPins + ")");
 bw.setStrikeRate(50);
@@ -769,13 +790,14 @@ assert.equal(game.mode.id, "hopptavling");
 const sj = game.mode;
 for (let i = 0; i < 10; i++) {
   await simShot({ speed: i % 3 === 0 ? 0.18 : 0.65, direction: i % 2 === 0 ? -0.08 : 0.08, loft: 0.22 });
-  until(() => sj.phase === "ready" || sj.phase === "milestone");
+  until(() => sj.phase === "ready");
   if (i < 9) assert.equal(sj.phase, "ready", "Hopptävling rullar på utan 5-skottsvägg");
 }
 assert.equal(sj.shots, 10);
 assert(sj.rosettes >= 8, "Hopptävling ska vara förlåtande med rosetter (fick " + sj.rosettes + ")");
-assert.equal(sj.phase, "milestone", "Mjuk avstämning efter 10 hopp");
-await shot("right"); // Meny
+assert.equal(sj.phase,"ready");
+assert.equal(game.choice,null);
+game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
 // 13. GALOPPLOPP: 4-pony meadow race with rubber-band rivals & rolling finish
@@ -785,7 +807,7 @@ assert.equal(game.mode.id, "galopplopp");
 const gr = game.mode;
 for (let i = 0; i < 4; i++) {
   await simShot({ speed: 0.72, direction: 0, loft: 0.18 });
-  until(() => gr.phase === "ready" || gr.phase === "milestone");
+  until(() => gr.phase === "ready");
 }
 assert(gr.racesWon >= 1, "Galopplopp ska gå i mål efter några slag (fick " + gr.racesWon + ")");
 game.enterWorld();

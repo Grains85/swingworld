@@ -469,7 +469,7 @@ try {
           };
           send(8,.22,false);
           await snap("before");
-          for (const height of [.22,.22,.71]) {
+          for (const [pass,height] of [.22,.22,.71,.22].entries()) {
             send(8,height,false);
             await sleep(100);
             const prior = cuts;
@@ -484,7 +484,7 @@ try {
               console.log("IMPACT_TIMING",job.course,height,prior,times.length,times.every(r=>r[4]===1),Math.max(...times.map(r=>r[0])));
               writeFileSync(outFile.replace(/\.png$/, "_"+height+"_"+prior+".timing"), JSON.stringify(times));
             }
-            await snap(prior===0?"trunk":height===.22?"repeat":"crown");
+            await snap(["trunk","repeat","crown","verify"][pass]);
             if (prior===0 && cuts===0) throw new Error("No tree cut");
             if (height===.71 && cuts===prior) throw new Error("Missing crown cut");
             if (height===.22 && prior && cuts!==prior) throw new Error("Empty tunnel triggered another impact");

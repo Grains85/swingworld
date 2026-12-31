@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { L, t } from "../../i18n/index";
+import { L } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
 import { mulberry32, buildCosyBush, applyCosyAtmosphere, buildCosyFraming, buildCosyLandscape, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
 import { getFaluRedPlankTextures, getRusticWoodTextures } from "../shared/proceduralTextures";
@@ -25,7 +25,7 @@ import { HorseActor } from "./HorseActor";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 import { kidsTarget } from "../../ui/kidsResult";
 
-type Phase = "ready" | "jump" | "land" | "milestone";
+type Phase = "ready" | "jump" | "land";
 
 type ObstacleKind = "oxer" | "water" | "rainbow" | "rose";
 
@@ -546,7 +546,7 @@ export class ShowJumpingMode implements GameMode {
   }
 
   gates(): { ready: boolean; shot: boolean } {
-    const open = this.phase === "ready" || this.phase === "milestone";
+    const open = this.phase === "ready";
     return { ready: open, shot: open };
   }
 
@@ -731,29 +731,10 @@ export class ShowJumpingMode implements GameMode {
             o.rosette.visible = true;
           }
         }
-        if (this.shots > 0 && this.shots % 10 === 0) {
-          this.phase = "milestone";
-          this.ctx.setHint(this.rosettes + L(" rosetter efter ", " rosettes in ") + this.shots + L(" hopp! Fortsätt?", " jumps! Continue?"));
-          this.ctx.setChoice({
-            left: L("Fortsätt hoppa", "Keep jumping"),
-            right: t("common.menu"),
-            prompt: L("Vänster: Fortsätt hoppa · Höger eller 2×rakt: Meny", "Left: Keep jumping · Right or 2×straight: Menu"),
-            onLeft: () => {
-              this.positionForObstacle(this.currentIndex);
-              this.phase = "ready";
-              this.ctx.setChoice(null);
-              const next = this.obstacles[this.currentIndex];
-              this.ctx.setHint(L("Hopp ", "Jump ") + (this.shots + 1) + ": " + next.label + L(" · Slå bollen!", " · Hit the ball!"));
-            },
-            onRight: () => this.ctx.enterWorld(),
-            onStraightDouble: () => this.ctx.enterWorld(),
-          });
-        } else {
-          this.positionForObstacle(this.currentIndex);
-          this.phase = "ready";
-          const next = this.obstacles[this.currentIndex];
-          this.ctx.setHint(L("Hopp ", "Jump ") + (this.shots + 1) + ": " + next.label + L(" · Slå bollen!", " · Hit the ball!"));
-        }
+        this.positionForObstacle(this.currentIndex);
+        this.phase = "ready";
+        const next = this.obstacles[this.currentIndex];
+        this.ctx.setHint(L("Hopp ", "Jump ") + (this.shots + 1) + ": " + next.label + L(" · Slå bollen!", " · Hit the ball!"));
       }
     } else if (this.phase === "ready") {
       const pulse = 0.92 + Math.sin(this.clock * 4) * 0.1;

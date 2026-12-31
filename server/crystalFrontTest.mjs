@@ -205,12 +205,18 @@ for (const base of [CRYSTAL_FRONT_BASES.east, CRYSTAL_FRONT_BASES.north]) {
       const aimB = mode.aimAtWorldPoint(base.x, base.z);
       mode.fireDebugShotToDistance(aimB.distanceM);
     }
-    stepMode(mode, 8.5);
+    // Observe the victory before the automatic replay resets the bases.
+    for (let frame=0; frame<510 && mode.getStateSnapshot().phase!=="victory"; frame++)
+      mode.update(1/60);
   }
 }
 const sVictory = mode.getStateSnapshot();
 assert.equal(sVictory.nestsLeft, 0, "All 3 nests should be destroyed");
 assert.equal(sVictory.phase, "victory", "Destroying all 3 nests triggers Conquest Victory");
+
+stepMode(mode, 3.2);
+assert.equal(mode.getStateSnapshot().phase, "ready");
+assert.equal(mode.getStateSnapshot().nestsLeft, 3);
 
 // 6. Survival: the rover stands still behind its bunkers and the crabs come to it
 mode.setPlayMode("survival");

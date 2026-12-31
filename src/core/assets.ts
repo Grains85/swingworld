@@ -6,9 +6,9 @@ export type HorseAssets = {
   sol: GLTF;
 };
 
-export async function loadHorseAssets(): Promise<HorseAssets> {
+export async function loadHorseAssets(progress?: (event: ProgressEvent) => void): Promise<HorseAssets> {
   const loader = new GLTFLoader();
-  const sol=await loader.loadAsync("/models/sol.glb");
+  const sol=await loader.loadAsync("/models/sol.glb", progress);
   prepareHorse(sol.scene);
   return {sol};
 }

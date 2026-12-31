@@ -294,18 +294,26 @@ export class Swarm {
     this.kidsShotHit = true;
   }
 
-  blast(at: THREE.Vector3, eye: THREE.Vector3, radius = 11) {
-    if (this.kidsLayout) {
-      // no ground shockwave rings and no fire in the kids field
-      // kids: a near landing only takes the closest robot, so the next one can step forward
+  landKids(at: THREE.Vector3) {
       const near = this.kidsVisible()
         .filter((a) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z) < Math.max(1.8, a.ks * 0.9))
         .sort((a, b) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z) - Math.hypot(b.pos.x - at.x, b.pos.z - at.z))[0];
       if (this.kidsShotHit) return 0;
       if (near) { this.knockKids(near); return 1; }
       return 0;
+  }
+
+  blast(at: THREE.Vector3, eye: THREE.Vector3, radius = 11) {
+    if (this.kidsLayout) {
+      // Child formations are screen-spaced, so take the nearest two
+      // neighbours for a local blast and the whole visible rank for TNT.
+      const distance = (a: (typeof this.actors)[number]) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z);
+      const targets = this.kidsVisible().sort((a,b) => distance(a) - distance(b))
+        .slice(0, Number.isFinite(radius) ? 2 : 5);
+      for (const a of targets) this.knockKids(a);
+      return targets.length;
     }
-    this.bomb.explode(new THREE.Vector3(at.x, Math.max(0.8, at.y), at.z), 1.15);
+    this.bomb.explode(new THREE.Vector3(at.x, Math.max(0.8, at.y), at.z), Number.isFinite(radius) ? 1.15 : 4);
     this.effects.debris(at);
     let hits = 0;
     for (let i = 0; i < this.size; i++) {
@@ -323,7 +331,7 @@ export class Swarm {
       const near = 1 - d / radius;
       const out = 9 + near * 13 + Math.random() * 5;
       a.blown = true;
-      a.life = inTheWay ? -1 : 0.9 + Math.random() * 0.6;
+      a.life = inTheWay && Number.isFinite(radius) ? -1 : 0.9 + Math.random() * 0.6;
       a.spin = (Math.random() > 0.5 ? 1 : -1) * (5 + Math.random() * 8);
       a.vel.set((dx / (d || 1)) * out, 9 + near * 13 + Math.random() * 5, (dz / (d || 1)) * out * (dz > 0 ? 0.25 : 1));
     }

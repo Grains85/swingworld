@@ -5,7 +5,7 @@ import { pointerRay } from "../shared/clickPoint";
 import type { ShotEvent } from "../../core/events";
 import type { GameMode, ModeContext } from "../types";
 import { disposeObject3D } from "../shared/golfBallMesh";
-import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsRoundStarted, kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 const total = 12;
 const gold = 0xffb52c;
@@ -234,6 +234,7 @@ export class DuckPondMode implements GameMode {
     this.restart();
   }
   restart() {
+    kidsRoundStarted();
     this.time =
       this.score =
       this.shots =
@@ -268,7 +269,7 @@ export class DuckPondMode implements GameMode {
       this.streak;
     this.ctx.setHint(
       this.done
-        ? L("Slå eller klicka för ny runda", "Swing or click to play again")
+        ? L("Nästa omgång startar automatiskt", "Next round starts automatically")
         : this.message ||
             L(
               "Träffa en anka!",
@@ -384,6 +385,7 @@ export class DuckPondMode implements GameMode {
     }
     if (this.shots === total) {
       this.done = true;
+      this.replayIn = 3;
       this.ctx.showResults(
         true,
         this.hits +
@@ -396,7 +398,9 @@ export class DuckPondMode implements GameMode {
     }
     this.status();
   }
+  private replayIn = 0;
   update(dt: number) {
+    if (this.done && (this.replayIn -= dt) <= 0) { this.restart(); return; }
     this.time += dt;
     for (const b of this.birds) {
       const { root, id, dir } = b;

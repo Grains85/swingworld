@@ -2,7 +2,7 @@
 // pill top right, a reward burst that flies from the impact point into the progress, a pulsing
 // target ring, and a tiny collapsed Ball Data icon. Only active for profile=kids on mini-games.
 import { isKidsMode } from "../core/playerProfile";
-import { KIDS_RESULT_EVENT, kidsRewardFor, kidsTargetNow, type KidsResultDetail } from "./kidsResult";
+import { KIDS_ROUND_EVENT, KIDS_RESULT_EVENT, kidsRewardFor, kidsTargetNow, type KidsResultDetail } from "./kidsResult";
 
 type IconName =
   | "star" | "ball" | "flag" | "football" | "pin" | "dart" | "target" | "duck" | "bubble"
@@ -255,6 +255,10 @@ class KidsPlayHud {
     }, true);
 
     // Rewards come only from the game's real result event (see kidsResult.ts).
+    window.addEventListener(KIDS_ROUND_EVENT, () => {
+      this.filled = 0;
+      if (this.mode) this.renderProgress();
+    });
     window.addEventListener(KIDS_RESULT_EVENT, (e) => this.onResult((e as CustomEvent<KidsResultDetail>).detail));
     (window as unknown as { __kph?: unknown }).__kph = {
       filled: () => this.filled,

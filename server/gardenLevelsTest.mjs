@@ -121,10 +121,9 @@ assert.ok(Math.min(...swings) >= 7, `no level is over in a few swings (${Math.mi
 
 // ---- the finale, and the ball that starts it all again
 assert.ok(!mode.gates().shot, "the finale is not skipped by a ball already on its way");
-for (let t = 0; t < 40; t += DT) mode.update(DT);
-assert.equal(mode.phase, "finale", "the fireworks go on until somebody hits a ball");
-assert.ok(mode.gates().shot && mode.gates().ready);
-mode.onShot({ at: 0, speed: 0.6, direction: 0.1, loft: 0.28, source: "test", ballSpeedMs: 30, launchAngle: 0.2 });
+for (let t = 0; t < 6; t += DT) mode.update(DT);
+assert.equal(mode.phase,"finale");
+assert.ok(!mode.gates().shot, "no restart swing needed");
 let restartTook = 0;
 while (mode.phase === "finale" && restartTook < 20) {
   mode.update(DT);

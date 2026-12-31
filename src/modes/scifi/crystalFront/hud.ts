@@ -39,7 +39,6 @@ export type CrystalFrontHudCallbacks = {
   onBuild: (option: BuildOptionId) => void;
   onMinimapAim: (wx: number, wz: number) => void;
   onRepositionBase: (baseId: BaseId) => void;
-  onRestart: () => void;
 };
 
 const INK = "#24313c";
@@ -222,12 +221,6 @@ export class CrystalFrontHud {
         this.banner.innerHTML =
           '<div style="font-size:30px;font-weight:900;color:' + ORANGE + '">' + L("Kratern är er!", "The crater is yours!") + '</div><div style="font-size:16px">' +
           L("Slag", "Shots") + " <b>" + state.totalShots + "</b> · " + L("Skingrade krabbor", "Crabs scattered") + " <b>" + state.kills + "</b></div>";
-        const again = document.createElement("button");
-        again.type = "button";
-        again.textContent = L("Spela igen", "Play again");
-        again.style.cssText = "padding:12px 26px;border-radius:999px;border:none;background:" + ORANGE + ";color:#fff;font-size:16px;font-weight:800;cursor:pointer;";
-        again.onclick = () => this.callbacks.onRestart();
-        this.banner.appendChild(again);
       }
       this.banner.style.display = show ? "flex" : "none";
     }

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { L, t } from "../../i18n/index";
+import { L } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
 import { buildCosyLandscape, applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
 import { getRusticWoodTextures } from "../shared/proceduralTextures";
@@ -24,7 +24,7 @@ import type { GameMode, ModeContext } from "../types";
 import { HorseActor } from "./HorseActor";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
-type Phase = "ready" | "flight" | "trotting" | "munch" | "return" | "milestone";
+type Phase = "ready" | "flight" | "trotting" | "munch" | "return";
 
 type TargetKind = "tree" | "hay" | "ring";
 
@@ -501,7 +501,7 @@ export class GoldenAppleMode implements GameMode {
   }
 
   gates(): { ready: boolean; shot: boolean } {
-    const open = this.phase === "ready" || this.phase === "milestone";
+    const open = this.phase === "ready";
     return { ready: open, shot: open };
   }
 
@@ -698,28 +698,9 @@ export class GoldenAppleMode implements GameMode {
       this.camLook.lerp(new THREE.Vector3(0, 1.6, -12), 1 - Math.exp(-4.5 * dt));
       this.camera.lookAt(this.camLook);
       if (rem <= 0.3) {
-        if (this.shots > 0 && this.shots % 10 === 0) {
-          this.phase = "milestone";
-          this.horse.play("Idle");
-          this.ctx.setHint(this.treasures + L(" skatter samlade på ", " treasures collected in ") + this.shots + L(" slag! Fortsätt?", " shots! Continue?"));
-          this.ctx.setChoice({
-            left: L("Fortsätt samla", "Keep collecting"),
-            right: t("common.menu"),
-            prompt: L("Vänster: Fortsätt samla · Höger eller 2×rakt: Meny", "Left: Keep collecting · Right or 2×straight: Menu"),
-            onLeft: () => {
-              this.setupReady();
-              this.phase = "ready";
-              this.ctx.setChoice(null);
-              this.ctx.setHint(L("Guldäpplejakt · Slag ", "Golden Apple Hunt · Shot ") + (this.shots + 1) + L(" · Slå bollen!", " · Hit the ball!"));
-            },
-            onRight: () => this.ctx.enterWorld(),
-            onStraightDouble: () => this.ctx.enterWorld(),
-          });
-        } else {
-          this.setupReady();
-          this.phase = "ready";
-          this.ctx.setHint(L("Guldäpplejakt · ", "Golden Apple Hunt · ") + this.treasures + L(" skatter · Slå bollen!", " treasures · Hit the ball!"));
-        }
+        this.setupReady();
+        this.phase = "ready";
+        this.ctx.setHint(L("Guldäpplejakt · ", "Golden Apple Hunt · ") + this.treasures + L(" skatter · Slå bollen!", " treasures · Hit the ball!"));
       }
     } else if (this.phase === "ready") {
       this.readyRing.scale.setScalar(0.92 + Math.sin(this.clock * 4) * 0.1);

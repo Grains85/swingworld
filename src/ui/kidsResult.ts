@@ -10,6 +10,13 @@ export interface KidsResultDetail {
   word?: string;
 }
 
+export const KIDS_ROUND_EVENT = "swingworld:kids-round";
+
+export function kidsRoundStarted(): void {
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function")
+    window.dispatchEvent(new Event(KIDS_ROUND_EVENT));
+}
+
 export const KIDS_RESULT_EVENT = "swingworld:kids-result";
 
 /** Pure rule: only a real hit (or super hit) fills progress and flies rewards. */

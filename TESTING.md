@@ -1,11 +1,23 @@
 # Testing
 
+## Continuous play
+
+Run npm run test:flow, npm run test:garden, npm run test:bubbles,
+npm run test:minigolf and node --experimental-strip-types server/crystalFrontTest.mjs.
+The old prompt assertions described superseded behaviour. Check that
+shot eleven is playable without a decision, the round resets only after
+the result and a manual exit never causes a later automatic restart.
+For Robotfältet verify normal, bomb and TNT separately, including the
+pre-blast delay and the kids HUD resetting after five shots.
+Run npm run test:hq to check delivery of built, lit and shown for the
+same hole. Inspect progress with the host connected and on web.
+
 ## Destructible Block trees
 
 Run scripts/hq/capture_batch.mjs through tools/agents/unreal_lock.sh with
 --tree-test --game-ball --sample-ms=6000 and a Block tee job. The probe
 chooses a standing tree, sweeps a simulated ball through its lower trunk
-twice and then through its crown, and records the three states. A second
+twice, through its crown, then through the first opening again. A second
 burst through the same empty opening fails the test. Repeat in a fresh
 output folder with --tree-timing to avoid screenshot stalls during contact.
 The .timing rows contain wall, GPU, game, render, focus and screen scale.

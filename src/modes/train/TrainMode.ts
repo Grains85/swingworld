@@ -12,10 +12,12 @@ import type { GameMode } from "../types";
 import { createAaaSceneHandle } from "../shared/aaaVisuals";
 import { TrainWorld, elements } from "./TrainWorld";
 import { ShotCamera } from "./shotCamera";
-import { kidsClearTarget, kidsResult, kidsScreenOf, kidsTargetScreen } from "../../ui/kidsResult";
+import { kidsRoundStarted, kidsClearTarget, kidsResult, kidsScreenOf, kidsTargetScreen } from "../../ui/kidsResult";
 import { KidsRobotField } from "./KidsRobotField";
 import { KidsToyStage } from "../shared/kidsToyStage";
 import { isKidsMode } from "../../core/playerProfile";
+
+import { robotEffect, type RobotEffect } from "./robotEffect";
 
 type Phase = "travel" | "wait" | "ready" | "shot" | "resolve" | "results";
 
@@ -62,6 +64,11 @@ export class TrainMode implements GameMode {
   private hits = 0;
   /** What the ball itself ran over, before it blew up: that is what the praise is for. */
   private swept = 0;
+  private effect: RobotEffect = "normal";
+  private fuse = 0;
+  private blastAge = -1;
+  private readonly pullFrom = new THREE.Vector3();
+  private readonly lookFrom = new THREE.Vector3();
   private element = 0;
   private timer = 0;
   private soundCooldown = 0;
@@ -99,17 +106,15 @@ export class TrainMode implements GameMode {
     return {
       ready:
         this.phase === "wait" ||
-        this.phase === "ready" ||
-        this.phase === "results",
+        this.phase === "ready",
       shot:
         this.phase === "wait" ||
-        this.phase === "ready" ||
-        this.phase === "results",
+        this.phase === "ready",
     };
   }
 
   onImpact(): void {
-    if (this.phase === "ready" || this.phase === "results") this.audio.hit();
+    if (this.phase === "ready") this.audio.hit();
   }
 
   onBallReady(_event: BallReadyEvent): void {
@@ -119,7 +124,9 @@ export class TrainMode implements GameMode {
   }
 
   private prompt() {
-    this.hud.setHint(L("🤖 Träffa robotarna!", "🤖 Hit the robots!"));
+    this.hud.setHint(this.effect === "tnt" ? L("TNT · Hela fältet!", "TNT · Entire field!")
+      : this.effect === "bomb" ? L("Bomb · Träffa en grupp!", "Bomb · Hit a group!")
+      : L("Träffa robotarna!", "Hit the robots!"));
   }
 
   /** Shift + click: the ball is played to the spot under the mouse. */
@@ -184,7 +191,9 @@ export class TrainMode implements GameMode {
   update(dt: number): void {
     const w = this.world;
     w.animate(dt, ["travel", "ready", "wait"].includes(this.phase));
-    if (this.phase === "travel") {
+    if (this.phase === "results") {
+      if ((this.timer -= dt) <= 0) this.restart();
+    } else if (this.phase === "travel") {
       this.timer = Math.max(0, this.timer - dt);
       w.train.position.z =
         -this.shots * 100 + this.timer * this.timer * (this.shots ? 25 : 18);
@@ -196,13 +205,24 @@ export class TrainMode implements GameMode {
     } else if (this.phase === "shot") {
       this.advance(dt);
     } else if (this.phase === "resolve") {
-      this.timer -= dt;
+      if (this.blastAge >= 0) {
+        const previous = this.blastAge;
+        this.blastAge += dt;
+        // Let the robots clear the middle before the full-screen reward.
+        if (w.swarm.kidsLayout && previous < .8 && this.blastAge >= .8)
+          kidsResult("hit", kidsScreenOf(w.energy.position, this.camera));
+      }
+      if (this.fuse > 0) {
+        this.fuse = Math.max(0, this.fuse - dt);
+        if (!this.fuse) this.finishShot();
+      } else this.timer -= dt;
       // kids: the next robot steps forward only once the celebration has played
       if (this.world.swarm.kidsLayout && this.timer < 0.9) this.world.swarm.kidsHold = false;
       if (this.timer <= 0) {
         if (this.shots === 5) {
           this.phase = "results";
-          this.hud.setHint(L("Slå åt vänster eller höger", "Hit left or right"));
+          this.timer = 2.5;
+          this.hud.setHint("");
           this.hud.showResults(
             true,
             L("Du slog ut ", "You knocked out ") + this.knockedTotal + L(" robotar på 5 slag", " robots in 5 shots"),
@@ -245,6 +265,9 @@ export class TrainMode implements GameMode {
       }
       this.kidsStage.render(this.rendererRef, this.camera.aspect, {
         ready,
+        effect: this.effect,
+        fuse: this.fuse,
+        blastAge: this.blastAge,
         flight: this.phase === "shot" ? this.timer / Math.max(.001, this.duration) : null,
         miss,
         hero: !!active && !this.world.swarm.kidsHold && !this.world.swarm.kidsShotPendingCentre(),
@@ -278,6 +301,7 @@ export class TrainMode implements GameMode {
   }
 
   restart(): void {
+    kidsRoundStarted();
     this.shots = this.knockedTotal = 0;
     this.hud.showResults(false);
     this.nextStation();
@@ -299,11 +323,14 @@ export class TrainMode implements GameMode {
     this.phase = "travel";
     this.timer = this.shots ? 2 : 1;
     this.hits = 0;
+    this.fuse = 0;
+    this.blastAge = -1;
+    this.effect = this.id === "robotfaltet" ? robotEffect(Math.random()) : "bomb";
     this.element = Math.floor(Math.random() * elements.length);
     this.hud.station(
       this.shots + 1,
-      elements[this.element].name,
-      elements[this.element].color,
+      this.effect === "normal" ? elements[this.element].name : this.effect === "bomb" ? "Bomb" : "TNT",
+      this.effect === "normal" ? elements[this.element].color : this.effect === "bomb" ? 0xffb52c : 0xff3838,
     );
     this.world.prepare(this.element, -this.shots * 100 - 8);
     this.hud.setHint(L("Tåget rullar vidare", "The train rolls on"));
@@ -342,20 +369,15 @@ export class TrainMode implements GameMode {
       : start.distanceTo(ball);
     w.roll(spinDistance, this.heading);
     if (this.cursor === this.path.length) {
-      // the ball has stopped: it blows up, and takes the robots round it along
-      this.phase = "resolve";
-      this.timer = 1.65;
       this.swept = this.hits + hits;
-      hits += w.swarm.blast(ball, this.camera.position);
-      kidsResult(this.swept > 0 ? "hit" : "miss", kidsScreenOf(ball, this.camera));
-      if (this.id === "robotfaltet" && isKidsMode() && this.timer >= 0) {
-      // leave time for the next robot to step forward after the hit
-      this.timer = 2.6;
-    }
-    w.energy.visible = false;
-      this.audio.explode();
-      this.audio.tnt();
-      this.shotCam.triggerImpact(0.62, 0.7);
+      this.phase = "resolve";
+      this.timer = w.swarm.kidsLayout ? 2.6 : 1.65;
+      if (this.effect === "tnt") {
+        this.fuse = .8;
+        this.pullFrom.copy(this.camera.position);
+        this.camera.getWorldDirection(this.lookFrom).multiplyScalar(15).add(this.pullFrom);
+        this.hud.setHint("TNT!");
+      }
     } else if (hits && this.soundCooldown <= 0) {
       this.audio.robotImpact(type.impact);
       this.soundCooldown = 0.24;
@@ -365,11 +387,33 @@ export class TrainMode implements GameMode {
       this.knockedTotal += hits;
     }
     this.hud.score(this.hits, this.knockedTotal, this.cursor - 1);
-    if (this.phase === "resolve")
-      this.hud.setHint(
-        this.swept >= 150
+    if (this.phase === "resolve" && !this.fuse) this.finishShot();
+  }
+
+  private finishShot() {
+    const w = this.world;
+    const ball = w.energy.position;
+    const tnt = this.effect === "tnt";
+    const kids = w.swarm.kidsLayout;
+    // Keep the child aiming tolerance independent of the special effect.
+    const landed = kids ? w.swarm.landKids(ball) : 0;
+    const detonate = this.effect !== "normal" && (!kids || this.swept + landed > 0);
+    const extra = detonate ? w.swarm.blast(ball, this.camera.position, tnt ? Infinity : 11) : 0;
+    this.hits += extra + landed;
+    this.knockedTotal += extra + landed;
+    this.hud.score(this.hits, this.knockedTotal, this.cursor - 1);
+    if (!kids || !detonate) kidsResult(this.hits > 0 ? "hit" : "miss", kidsScreenOf(ball, this.camera));
+    w.energy.visible = false;
+    if (detonate) {
+      this.blastAge = 0;
+      if (tnt) this.audio.tnt();
+      else this.audio.explode();
+      this.shotCam.triggerImpact(tnt ? .85 : .45, .7);
+    }
+    this.hud.setHint(
+        this.hits >= 150
           ? L("Fantastiskt slag!", "Fantastic shot!")
-          : this.swept
+          : this.hits
             ? L("Bra slag!", "Good shot!")
             : L("Prova lite längre!", "Try a little longer!"),
       );
@@ -381,6 +425,12 @@ export class TrainMode implements GameMode {
     if (this.id === "robotfaltet" && isKidsMode() && (this.phase === "shot" || this.phase === "resolve" || this.phase === "results")) {
       // kids keep the whole formation in view, so the next robot can be seen stepping forward
       this.shotCam.updateTee(this.camera, new THREE.Vector3(0, 0.84, - (this.shots - 1) * 100 - 8), dt, false);
+    } else if (this.phase === "resolve" && this.effect === "tnt") {
+      const t = THREE.MathUtils.smoothstep(1 - this.fuse / .8, 0, 1);
+      const z = -(this.shots - 1) * 100 - 8;
+      const distance = 115 / (Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.min(this.camera.aspect, 1.8));
+      this.camera.position.lerpVectors(this.pullFrom, new THREE.Vector3(0, distance * .8, z - 50 + distance * .75), t);
+      this.camera.lookAt(new THREE.Vector3(0, 0, z - 50).lerp(this.lookFrom, 1 - t));
     } else if (this.phase === "shot") {
       const progress = this.duration > 0 ? this.timer / this.duration : 1;
       this.shotCam.updateFlight(

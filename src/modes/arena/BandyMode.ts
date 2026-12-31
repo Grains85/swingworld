@@ -1,6 +1,6 @@
 import type { HqFrame, HqMgProp } from "../fantasy/course/hq/hqHole";
 import * as THREE from "three";
-import { L, t } from "../../i18n/index";
+import { L } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
@@ -21,7 +21,7 @@ import { BallTrail, createGolfBall, createGolfTee, createReadyRing, createTeeMat
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
 
-type Phase = "ready" | "glide" | "resolve" | "results";
+type Phase = "ready" | "glide" | "resolve";
 
 type IceGate = {
   x: number;
@@ -32,7 +32,7 @@ type IceGate = {
   rightMat: THREE.MeshStandardMaterial;
 };
 
-const CHECKIN_EVERY = 10; // endless: only a soft optional check-in every 10 shots
+const CHEER_EVERY = 10;
 const GOAL_Z = -16; // closer shot so the big bandy goal fills the screen
 const GOAL_HALF_W = 3.7; // big, wide, inviting bandy cage
 const GOAL_H = 2.3;
@@ -383,7 +383,7 @@ export class BandyMode implements GameMode {
   }
 
   gates(): { ready: boolean; shot: boolean } {
-    const open = this.phase === "ready" || this.phase === "results";
+    const open = this.phase === "ready";
     return { ready: open, shot: open };
   }
 
@@ -640,25 +640,8 @@ export class BandyMode implements GameMode {
       this.timer += dt;
       if (this.timer >= 0.95) {
         this.resetShot();
-        if (this.shots % CHECKIN_EVERY === 0) {
-          // Soft optional check-in: primary choice keeps shooting
-          this.phase = "results";
-          this.audio.cheer();
-          this.ctx.setChoice({
-            left: L("Fortsätt skjuta", "Keep shooting"),
-            right: t("common.menu"),
-            prompt: this.goals + L(" mål på ", " goals in ") + this.shots + L(" skott! Vänster = fortsätt · Höger = meny", " shots! Left = continue · Right = menu"),
-            onLeft: () => {
-              this.ctx.setChoice(null);
-              this.resetShot();
-              this.ctx.setHint(L("Kör på! Mål: ", "Keep going! Goals: ") + this.goals);
-            },
-            onRight: () => this.ctx.enterWorld(),
-            onStraightDouble: () => this.ctx.enterWorld(),
-          });
-        } else {
-          this.ctx.setHint(L("Skott ", "Shot ") + (this.shots + 1) + L(" · Mål: ", " · Goals: ") + this.goals + L(" · Portar: ", " · Gates: ") + this.gatesPassedTotal);
-        }
+        if (this.shots % CHEER_EVERY === 0) this.audio.cheer();
+        this.ctx.setHint(L("Skott ", "Shot ") + (this.shots + 1) + L(" · Mål: ", " · Goals: ") + this.goals + L(" · Portar: ", " · Gates: ") + this.gatesPassedTotal);
       }
     }
   }

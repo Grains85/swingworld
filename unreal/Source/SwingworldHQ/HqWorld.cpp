@@ -12368,7 +12368,8 @@ void AHqWorld::Tick(float DeltaSeconds)
 			GEngine->Exec(GetWorld(), TEXT("ProfileGPU"));
 		}
 	}
-	if (bShown && !bShownSent) SettleFrames++;
+	if (bShown && !bShownSent && ++SettleFrames == 1)
+		Send(FString::Printf(TEXT("{\"type\":\"built\",\"key\":\"%s\"}"), *Hole.Key));
 	if (SkyRecaptureAt < 0.0 && SettleFrames >= 1)
 	{
 		// First capture with the new hole on screen; a second one a little later catches late sky/streaming changes.
@@ -12386,6 +12387,8 @@ void AHqWorld::Tick(float DeltaSeconds)
 		if (SkyLight) SkyLight->RecaptureSky();
 		bSkyRecaptured = true;
 		SkySettledFrame = SettleFrames;
+		if (bShown && !bShownSent)
+			Send(FString::Printf(TEXT("{\"type\":\"lit\",\"key\":\"%s\"}"), *Hole.Key));
 		if (Hole.bSummerStudy && Water && (Hole.Season.Active || FParse::Param(FCommandLine::Get(),TEXT("HqMirrorPond"))))
 		{
 			if (auto* Base = Asset<UMaterialInterface>(TEXT("/Game/SW/M_MirrorPond.M_MirrorPond")))

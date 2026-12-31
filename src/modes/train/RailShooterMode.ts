@@ -10,7 +10,7 @@
 // ball painted out), shown through a shader that gives them speed, weight and damage; the ball,
 // its trail, the sparks, the rain and the read-outs are drawn live in front of them.
 import * as THREE from "three";
-import { L, t } from "../../i18n/index";
+import { L } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { getPlayerProfile } from "../../core/playerProfile";
@@ -21,7 +21,7 @@ import { BombBlast } from "../shared/bombBlast";
 import { AaaFxSystem, CameraShake } from "../shared/aaaVisuals";
 import { createGolfBall, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
-import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsRoundStarted, kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 import { kidsTarget } from "../../ui/kidsResult";
 
 export type RailPhase = "rush" | "aim" | "shot" | "impact" | "kill" | "escape" | "tunnel" | "results";
@@ -687,6 +687,7 @@ export class RailShooterMode implements GameMode {
   }
 
   restart(): void {
+    kidsRoundStarted();
     this.kids = getPlayerProfile() === "kids";
     this.score = 0;
     this.kills = 0;
@@ -920,14 +921,7 @@ export class RailShooterMode implements GameMode {
       true,
       L("Robottåget: ", "Robot Train: ") + this.kills + "/" + RAIL_STAGES.length + L(" maskiner nedkämpade · ", " machines brought down · ") + this.score + L(" poäng", " points"),
     );
-    this.ctx.setChoice({
-      left: t("common.playAgain"),
-      right: t("common.menu"),
-      prompt: L("Vänster: Spela igen · Höger: Meny", "Left: Play again · Right: Menu"),
-      onLeft: () => this.restart(),
-      onRight: () => this.ctx.enterWorld(),
-      onStraightDouble: () => this.ctx.enterWorld(),
-    });
+
   }
 
   /** Where the ball is, k of the way from the roof to the point it was sent at. */
@@ -941,6 +935,7 @@ export class RailShooterMode implements GameMode {
     const real = Math.min(dt, 0.05);
     this.clock += real;
     this.phaseT += real;
+    if (this.phase === "results" && this.phaseT >= 2.5) { this.restart(); return; }
     const st = this.boss;
     const u = this.plateMat.uniforms;
 

@@ -8,23 +8,33 @@ struct FHqStyleBudget
 	int Percentage = 0;
 	int Frames = 0;
 	int Over = 0;
+	int Pressure = 0;
 	int CoolFrames = 0;
 
 	void Reset(int Maximum)
 	{
 		Ceiling = Percentage = Maximum;
-		Frames = Over = CoolFrames = 0;
+		Frames = Over = Pressure = CoolFrames = 0;
 	}
 
 	bool Sample(float GpuMs, bool Active)
 	{
 		if (!Ceiling || !Active || !(GpuMs > 0.f && GpuMs < 100.f))
 		{
-			Frames = Over = CoolFrames = 0;
+			Frames = Over = Pressure = CoolFrames = 0;
 			return false;
 		}
-		if (GpuMs > 14.2f) ++Over;
-		CoolFrames = GpuMs > 11.5f ? 0 : CoolFrames + 1;
+		// Reserve about 3.5 ms for variation in GPU cost. A sustained
+		// overload should settle early, but a single hitch cannot drop scale.
+		if (GpuMs > 13.1f) ++Over;
+		Pressure = GpuMs > 16.67f ? Pressure + 1 : 0;
+		if (Pressure >= 12 && Percentage > 60)
+		{
+			Frames = Over = Pressure = CoolFrames = 0;
+			Percentage = Percentage > 64 ? Percentage - 5 : 60;
+			return true;
+		}
+		CoolFrames = GpuMs > 10.8f ? 0 : CoolFrames + 1;
 		if (CoolFrames >= 240)
 		{
 			CoolFrames = 0;

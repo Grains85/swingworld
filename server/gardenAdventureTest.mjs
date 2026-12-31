@@ -76,7 +76,7 @@ for (let n = 0; n < STOPS.length; n++) {
   mode.onShot({ source: "test", at: 0, ...swings[n % swings.length] });
   assert.equal(mode.gates().shot, false, "one ball at a time");
   let wait = 0;
-  while (!mode.gates().shot && wait < 20) {
+  while (!mode.gates().shot && mode.phase !== "finale" && wait < 20) {
     mode.update(1 / 30);
     wait += 1 / 30;
   }
@@ -93,8 +93,11 @@ assert.equal(met.size, 11);
   assert(STOPS.some((s) => s.kind === "lantern") && STOPS.some((s) => s.kind === "chest"), "the new lantern and treasure stops are on the trail");
   assert(STOPS.length >= 96, `the journey is longer than before (${STOPS.length} balls)`);
 
-// the ball after the last begins the next journey
-mode.onShot({ source: "test", at: 0, ...swings[0] });
+// Let the finale play. No shot or menu input should be required.
+for (let i=0; i<360; ++i) {
+  assert.equal(mode.gates().shot, false);
+  mode.update(1 / 30);
+}
 for (let i = 0; i < 80; i++) mode.update(1 / 30);
 assert.equal(mode.phase, "ready");
 assert.deepEqual([mode.journey.stop, mode.journey.lap], [0, 2]);
