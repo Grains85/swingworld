@@ -100,17 +100,25 @@ async function load(mode, savedStop = null) {
   }
 }
 async function waitReady(mode) {
-  let stable = 0, last = "";
-  for (let i = 0; i < 150; i++) {
-    const st = await ev("(()=>{const m=window.__swingworld.getMode();const t=window.__kidsTarget;return {phase:m.phase,t:t?[Math.round(t.x),Math.round(t.y)]:null}})()");
-    if (st.phase === "results") return st;
-    const key = JSON.stringify([st.phase, st.t]);
-    if ((st.phase === "ready" || st.phase === "wait") && st.t) { if (key === last) stable++; else stable = 0; if (stable >= 4) return st; }
-    last = key;
-    // Robot targets move into place after the phase first returns to ready.
-    await delay(mode === "garden-adventure" ? 100 : 300);
-  }
-  return { timeout: true };
+  // Observe the target in the page. Five round trips through a busy
+  // software renderer can miss the whole stationary part of a turn.
+  return ev(`(async () => {
+    let stable = 0, last = "";
+    for (let i = 0; i < 150; i++) {
+      const phase = window.__swingworld.getMode().phase;
+      const t = window.__kidsTarget;
+      if (phase === "results") return { phase };
+      const key = t ? [phase, Math.round(t.x), Math.round(t.y)].join("/") : "";
+      stable = key && key === last ? stable + 1 : 0;
+      if ((phase === "ready" || phase === "wait") && t && stable >= 4) {
+        window.__res = [];
+        return { phase, target: [t.x, t.y] };
+      }
+      last = key;
+      await new Promise(resolve => setTimeout(resolve, ${mode === "garden-adventure" ? 100 : 300}));
+    }
+    return { timeout: true };
+  })()`);
 }
 const finalState = "(()=>{const m=window.__swingworld.getMode();return {phase:m.phase,shots:m.shots,filled:window.__kph&&window.__kph.filled()};})()";
 
@@ -122,7 +130,7 @@ async function run(mode, bad, savedStop = null) {
   for (let i = 0; i < n; i++) {
     const r = await waitReady(mode);
     if (generation !== currentRun || r.timeout || r.phase === "results") break;
-    const target = await ev("(()=>{window.__res=[];const t=window.__kidsTarget;return t?[t.x,t.y]:null})()");
+    const target = r.target;
     const at = (bad && i === 1) ? [250, 700] : target;
     if (!at) break;
     if (generation !== currentRun) break;
