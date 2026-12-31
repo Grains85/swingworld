@@ -7,6 +7,7 @@
 #include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "HqWorld.h"
+#include "GameFramework/PlayerController.h"
 
 namespace
 {
@@ -281,12 +282,13 @@ void AHqHud::DrawBottomBar(float W, float H, float U)
 	const FString Hints = bEn
 		? TEXT("Left/Right Aim  ·  Space Hit  ·  Tab Scorecard  ·  G Grid  ·  Esc Menu")
 		: TEXT("Vänster/Höger Sikta  ·  Mellanslag Slå  ·  Tab Scorekort  ·  G Rutnät  ·  Esc Meny");
-	Letter(Hints, BarX + 14.f * U, BarY + 45.f * U, 14.f * U, FLinearColor(0.72f, 0.82f, 0.94f, 0.88f));
+	if (!World->IsFlyoverActive()) Letter(Hints, BarX + 14.f * U, BarY + 45.f * U, 14.f * U, FLinearColor(0.72f, 0.82f, 0.94f, 0.88f));
 }
 
 void AHqHud::DrawTelemetry(float W, float H, float U)
 {
-	if (!World->Telemetry.bValid) return;
+	// Ball Data stays up before, during and after every shot and during the flyover
+	if (!World) return;
 	const bool bEn = World->bEnglish;
 	const FHqTelemetry& T = World->Telemetry;
 
@@ -319,7 +321,7 @@ void AHqHud::DrawTelemetry(float W, float H, float U)
 		const float Cx = CardX + ColW * (I + 0.5f);
 		if (I > 0) DrawLine(CardX + ColW * I, CardY + 14.f * U, CardX + ColW * I, CardY + CardH - 12.f * U, FLinearColor(1.f, 1.f, 1.f, 0.12f), 1.f);
 		Letter(Cols[I].Lbl, Cx, CardY + 14.f * U, 13.f * U, FLinearColor(0.70f, 0.80f, 0.92f, 0.90f), true);
-		Letter(Cols[I].Val, Cx, CardY + 40.f * U, 22.f * U, Cols[I].Col, true);
+		Letter(World->Telemetry.bValid ? Cols[I].Val : FString(TEXT("-")), Cx, CardY + 40.f * U, 22.f * U, Cols[I].Col, true);
 	}
 }
 
@@ -804,7 +806,7 @@ float AHqHud::EnsurePinCard(int32 CardW, int32 CardH, float Radius, float Border
 	return (float)IPad;
 }
 
-void AHqHud::DrawPinCard(float CardLeft, float CardTop, float CardW, float CardH, float S, bool bPointer, bool bPointerUp, float Alpha)
+void AHqHud::DrawPinCard(float CardLeft, float CardTop, float CardW, float CardH, float S, bool bPointer, bool bPointerUp, float Alpha, float DrawScale)
 {
 	const float Radius = FMath::Min(9.f * S, CardH * 0.22f);
 	const float Border = FMath::Max(2.f, 3.f * S);
@@ -815,9 +817,9 @@ void AHqHud::DrawPinCard(float CardLeft, float CardTop, float CardW, float CardH
 	const float IPad = EnsurePinCard(IW, IH, Radius, Border, PtrH, PtrHalfW, Pad, bPointer);
 	UTexture2D* Tex = bPointer ? PinCardTex.Get() : AimCardTex.Get();
 	if (!Tex) return;
-	const float DrawW = (float)Tex->GetSizeX(), DrawH = (float)Tex->GetSizeY();
-	const float X = FMath::RoundToFloat(CardLeft) - IPad;
-	const float PtrSpan = bPointer ? FMath::CeilToFloat(PtrH) : 0.f;
+	const float DrawW = (float)Tex->GetSizeX() * DrawScale, DrawH = (float)Tex->GetSizeY() * DrawScale;
+	const float X = FMath::RoundToFloat(CardLeft) - IPad * DrawScale;
+	const float PtrSpan = (bPointer ? FMath::CeilToFloat(PtrH) : 0.f) * DrawScale;
 	const FLinearColor Tint(1.f, 1.f, 1.f, Alpha);
 	if (bPointer && bPointerUp)
 	{
@@ -881,7 +883,7 @@ void AHqHud::DrawWorldMarkers(float W, float H, float U)
 {
 	if (!World || !Canvas) return;
 	// CSS pixels of the web UI are points; the canvas is in backing pixels.
-	const float S = U;
+	float S = U;
 
 	// ---- click-to-aim landing point (premium golf: warm-white dot, thin champagne ring, soft ripple) ----
 	if (World->bAimMark)
@@ -982,81 +984,257 @@ void AHqHud::DrawWorldMarkers(float W, float H, float U)
 	}
 
 	// ---- pin distance card over the flagstick ----
+	// Same rules as src/modes/fantasy/course/pinMarker.ts: over the flag, under it when there is no
+	// room above, otherwise at the screen edge with an arrow toward the flag; always clear of HUD panels.
 	if (World->bPinMark)
 	{
-		const FVector Top = Project(World->PinMarkAt, false);
-		if (Top.Z > 0.f)
+		const bool bElev = !World->PinMarkElev.IsEmpty();
+		float PinRefS = S, PinDrawScale = 1.f;
+		if (World->IsFlyoverActive())
 		{
-			const float Px = Top.X;
-			float Py = Top.Y;
-			if (Px >= -60.f * S && Px <= W + 60.f * S)
+			float PinDist = 1000.f;
+			if (PlayerOwner)
 			{
-				bool bPointerUp = false;
-				const float MinTopY = FMath::Max(132.f * S, H * 0.16f);
-				bool bShow = true;
-				if (Py < MinTopY)
+				FVector ViewAt; FRotator ViewRot;
+				PlayerOwner->GetPlayerViewPoint(ViewAt, ViewRot);
+				PinDist = (float)FVector::DistXY(ViewAt, World->PinMarkBase) / 100.f;
+			}
+			// Whole marker, including its pointer: 6 % of the frame, shrinking to 4 % by 50 m.
+			// Only the size changes; the marker stays fully opaque.
+			const float Near = 1.f - FMath::SmoothStep(0.f, 1.f, FMath::Clamp((PinDist - 50.f) / 100.f, 0.f, 1.f));
+			const float Fraction = FMath::Lerp(0.06f, 0.04f, Near);
+			const float Units = (bElev ? 7.f + 25.f + 4.f + 1.f + 4.f + 15.f + 6.f : 7.f + 25.f + 6.f) + 6.f + 30.f;
+			PinRefS = H * 0.06f / Units;
+			S = H * Fraction / Units;
+			PinDrawScale = S / FMath::Max(0.001f, PinRefS);
+		}
+		UFont* Font = GEngine ? GEngine->GetLargeFont() : nullptr;
+		float Dw = 0.f, Dh = 1.f, Ew = 0.f, Eh = 1.f;
+		GetTextSize(World->PinMarkDist, Dw, Dh, Font, 1.f);
+		const float DistH = 23.f * S, ElevH = 13.f * S;
+		const float DistW = Dh > 0.f ? Dw * DistH / Dh : 50.f * S;
+		const float TriS = 11.f * S, TriGap = 5.f * S;
+		float ElevNumW = 0.f, ElevW = 0.f;
+		if (bElev)
+		{
+			GetTextSize(World->PinMarkElev, Ew, Eh, Font, 1.f);
+			ElevNumW = Eh > 0.f ? Ew * ElevH / Eh : 24.f * S;
+			ElevW = ElevNumW + (World->PinMarkElevDir != 0 ? TriS + TriGap : 0.f);
+		}
+		const float Border = World->IsFlyoverActive() ? 3.f * S : FMath::Max(2.f, 3.f * S);
+		const float CardW = FMath::RoundToFloat(FMath::Max(80.f * S, FMath::Max(DistW, ElevW) + 2.f * Border + 24.f * S));
+		const float CardH = FMath::RoundToFloat((bElev ? 7.f + 25.f + 4.f + 1.f + 4.f + 15.f + 6.f : 7.f + 25.f + 6.f) * S + 2.f * Border);
+		const float PtrH = 30.f * S;
+
+		TArray<FBox2D> Panels;
+		auto AddPanel = [&Panels](float L, float T, float R, float B) { Panels.Add(FBox2D(FVector2D(L, T), FVector2D(R, B))); };
+		if (World->IsWebUiActive() && World->bHasHudPanels)
+		{
+			for (const FVector4& P : World->HudPanels) AddPanel(P.X * W, P.Y * H, P.Z * W, P.W * H);
+		}
+		else if (World->IsWebUiActive())
+		{
+			// before the web UI has sent its layout
+			const float C = FMath::Max(1.f, H / 900.f);
+			AddPanel(0.f, 0.f, W, 112.f * C);
+			AddPanel(W - 260.f * C, 0.f, W, H);
+			AddPanel(0.f, H - 130.f * C, W, H);
+		}
+		else
+		{
+			AddPanel(24.f * U, 22.f * U, 700.f * U, 106.f * U);
+			AddPanel(W - 208.f * U - 122.f * U, 22.f * U, W - 24.f * U, 282.f * U);
+			AddPanel(24.f * U, H - 88.f * U, 814.f * U, H - 22.f * U);
+			AddPanel(W - 626.f * U, H - 108.f * U, W - 24.f * U, H - 22.f * U);
+			if (!World->Callout.IsEmpty()) AddPanel(W * 0.25f, H * 0.16f, W * 0.75f, H * 0.26f);
+		}
+
+		const FVector Top = Project(World->PinMarkAt, false);
+		const FVector Base = Project(World->PinMarkBase, false);
+		const bool bBehind = Top.Z <= 0.f;
+		const bool bBaseBehind = Base.Z <= 0.f;
+		float X = (float)Top.X, Y = (float)Top.Y;
+		if (!FMath::IsFinite(X) || !FMath::IsFinite(Y)) { X = W * 0.5f; Y = H * 0.5f; }
+		if (bBehind)
+		{
+			// behind the camera: mirror the projected point, then clamp to the edge
+			X = W - X;
+			Y = H - Y;
+			if (PlayerOwner)
+			{
+				FVector ViewAt;
+				FRotator ViewRot;
+				PlayerOwner->GetPlayerViewPoint(ViewAt, ViewRot);
+				const FRotationMatrix M(ViewRot);
+				const FVector Rel = World->PinMarkAt - ViewAt;
+				float Dx = (float)FVector::DotProduct(Rel, M.GetUnitAxis(EAxis::Y));
+				float Dy = -(float)FVector::DotProduct(Rel, M.GetUnitAxis(EAxis::Z));
+				float Len = FMath::Sqrt(Dx * Dx + Dy * Dy);
+				if (Len < 1.e-3f) { Dx = 0.f; Dy = 1.f; Len = 1.f; }
+				// apply the same lens and lateral direction as the projected picture
+				const float Depth = FMath::Max(1.f, FMath::Abs((float)FVector::DotProduct(Rel, M.GetUnitAxis(EAxis::X))));
+				Dx /= Depth;
+				Dy /= Depth;
+				X = W * 0.5f + Dx / FMath::Max(0.01f, FMath::Abs(Dx) + FMath::Abs(Dy)) * W * 4.f;
+				Y = H * 0.5f + Dy / FMath::Max(0.01f, FMath::Abs(Dx) + FMath::Abs(Dy)) * W * 4.f;
+			}
+		}
+		const float BaseX = (float)Base.X, BaseY = (float)Base.Y;
+		auto Inside = [W, H](float Px, float Py) { return Px >= 0.f && Px <= W && Py >= 0.f && Py <= H; };
+		const bool bTopIn = !bBehind && Inside(X, Y);
+		const bool bBaseIn = !bBaseBehind && Inside(BaseX, BaseY);
+
+		const float Margin = 8.f * S, Gap = 5.f * S;
+		auto Free = [&](float L, float T, float Bw, float Bh) -> bool
+		{
+			if (L < Margin - 0.01f || T < Margin - 0.01f || L + Bw > W - Margin + 0.01f || T + Bh > H - Margin + 0.01f) return false;
+			for (const FBox2D& O : Panels)
+			{
+				if (L < O.Max.X + Gap && L + Bw > O.Min.X - Gap && T < O.Max.Y + Gap && T + Bh > O.Min.Y - Gap) return false;
+			}
+			return true;
+		};
+
+		bool bPlaced = false, bPointerUp = false, bArrow = false;
+		float CardLeft = 0.f, CardTop = 0.f;
+		auto Below = [&](float Ax, float Ay) -> bool
+		{
+			const float L = Ax - CardW * 0.5f;
+			if (!Free(L, Ay, CardW, CardH + PtrH)) return false;
+			CardLeft = L; CardTop = Ay + PtrH; bPointerUp = true;
+			return true;
+		};
+		auto Above = [&](float Ax, float Ay) -> bool
+		{
+			const float L = Ax - CardW * 0.5f, T = Ay - CardH - PtrH;
+			if (!Free(L, T, CardW, CardH + PtrH)) return false;
+			CardLeft = L; CardTop = T; bPointerUp = false;
+			return true;
+		};
+		if (bTopIn) bPlaced = Above(X, Y);
+		if (!bPlaced && (bTopIn || bBaseIn) && !bBaseBehind && BaseY <= H && BaseY >= 0.f && (Y < 0.f || Y < CardH + PtrH + Margin + 60.f * S))
+			bPlaced = Below(BaseX, BaseY + 6.f * S);
+		if (!bPlaced && bBaseIn && !bTopIn)
+		{
+			const float Ay = FMath::Min(BaseY, FMath::Max(Y, Margin + CardH + PtrH));
+			const float F = FMath::Abs(BaseY - Y) > 1.e-6f ? (Ay - Y) / (BaseY - Y) : 0.f;
+			bPlaced = Above(X + (BaseX - X) * F, Ay);
+		}
+
+		float ArrowX = 0.f, ArrowY = 0.f, DirX = 0.f, DirY = 1.f;
+		if (!bPlaced)
+		{
+			bArrow = true;
+			const float Pad = 22.f * S;
+			const float Bw = CardW + 2.f * Pad, Bh = CardH + 2.f * Pad;
+			const float MinX = Margin + Bw * 0.5f, MaxX = FMath::Max(MinX, W - Margin - Bw * 0.5f);
+			const float MinY = Margin + Bh * 0.5f, MaxY = FMath::Max(MinY, H - Margin - Bh * 0.5f);
+			auto CxClamp = [MinX, MaxX](float V) { return FMath::Clamp(V, MinX, MaxX); };
+			auto CyClamp = [MinY, MaxY](float V) { return FMath::Clamp(V, MinY, MaxY); };
+			const float Tx = (!bTopIn && bBaseIn) ? BaseX : X;
+			const float Ty = (!bTopIn && bBaseIn) ? BaseY : Y;
+			const bool bEdge = !bTopIn && !bBaseIn;
+			float Cx = 0.f, Cy = 0.f;
+			if (bEdge)
+			{
+				float Dx = Tx - W * 0.5f, Dy = Ty - H * 0.5f;
+				if (FMath::Abs(Dx) < 1.e-6f && FMath::Abs(Dy) < 1.e-6f) Dy = 1.f;
+				const float Hx = FMath::Max(0.f, (MaxX - MinX) * 0.5f), Hy = FMath::Max(0.f, (MaxY - MinY) * 0.5f);
+				const float Kx = FMath::Abs(Dx) > 1.e-9f ? Hx / FMath::Abs(Dx) : TNumericLimits<float>::Max();
+				const float Ky = FMath::Abs(Dy) > 1.e-9f ? Hy / FMath::Abs(Dy) : TNumericLimits<float>::Max();
+				const float K = FMath::Min(Kx, Ky);
+				Cx = CxClamp((MinX + MaxX) * 0.5f + Dx * K);
+				Cy = CyClamp((MinY + MaxY) * 0.5f + Dy * K);
+			}
+			else
+			{
+				Cx = CxClamp(Tx);
+				Cy = CyClamp(Ty - Bh * 0.5f);
+			}
+			if (!Free(Cx - Bw * 0.5f, Cy - Bh * 0.5f, Bw, Bh))
+			{
+				float Best = TNumericLimits<float>::Max(), Bx = Cx, By = Cy;
+				bool bFound = false;
+				auto Consider = [&](float Ax, float Ay)
 				{
-					const FVector Base = Project(World->PinMarkBase, false);
-					if (Base.Z > 0.f && Base.Y < MinTopY)
-					{
-						bPointerUp = true;
-						Py = FMath::Max(66.f * S, Base.Y + 6.f * S);
-					}
-					else
-					{
-						Py = MinTopY;
-					}
-				}
-				(void)bShow;
-				const bool bElev = !World->PinMarkElev.IsEmpty();
-				UFont* Font = GEngine ? GEngine->GetLargeFont() : nullptr;
-				float Dw = 0.f, Dh = 1.f, Ew = 0.f, Eh = 1.f;
-				GetTextSize(World->PinMarkDist, Dw, Dh, Font, 1.f);
-				const float DistH = 23.f * S, ElevH = 13.f * S;
-				const float DistW = Dh > 0.f ? Dw * DistH / Dh : 50.f * S;
-				const float TriS = 11.f * S, TriGap = 5.f * S;
-				float ElevNumW = 0.f, ElevW = 0.f;
-				if (bElev)
+					const float Qx = CxClamp(Ax), Qy = CyClamp(Ay);
+					if (!Free(Qx - Bw * 0.5f, Qy - Bh * 0.5f, Bw, Bh)) return;
+					float Cost = FMath::Sqrt(FMath::Square(Qx - Cx) + FMath::Square(Qy - Cy));
+					if (bEdge) Cost += 2.f * FMath::Min(FMath::Min(Qx - MinX, MaxX - Qx), FMath::Min(Qy - MinY, MaxY - Qy));
+					if (!bFound || Cost < Best) { bFound = true; Best = Cost; Bx = Qx; By = Qy; }
+				};
+				TArray<float> Xs = { Cx, MinX, MaxX };
+				TArray<float> Ys = { Cy, MinY, MaxY };
+				for (const FBox2D& O : Panels)
 				{
-					GetTextSize(World->PinMarkElev, Ew, Eh, Font, 1.f);
-					ElevNumW = Eh > 0.f ? Ew * ElevH / Eh : 24.f * S;
-					ElevW = ElevNumW + (World->PinMarkElevDir != 0 ? TriS + TriGap : 0.f);
+					Xs.Add((float)O.Min.X - Gap - Bw * 0.5f - 0.1f);
+					Xs.Add((float)O.Max.X + Gap + Bw * 0.5f + 0.1f);
+					Ys.Add((float)O.Min.Y - Gap - Bh * 0.5f - 0.1f);
+					Ys.Add((float)O.Max.Y + Gap + Bh * 0.5f + 0.1f);
 				}
-				const float Border = FMath::Max(2.f, 3.f * S);
-				const float CardW = FMath::RoundToFloat(FMath::Max(80.f * S, FMath::Max(DistW, ElevW) + 2.f * Border + 24.f * S));
-				// layout inside the frame: pad, distance, gap, hairline, gap, elevation, pad
-				const float CardH = FMath::RoundToFloat((bElev ? 7.f + 25.f + 4.f + 1.f + 4.f + 15.f + 6.f : 7.f + 25.f + 6.f) * S + 2.f * Border);
-				const float PtrH = 30.f * S;
-				// anchor (Px, Py): tip of the pointer needle. Pointer up: card hangs below the tip.
-				const float CardTop = FMath::RoundToFloat(bPointerUp ? Py + PtrH : Py - PtrH - CardH);
-				const float CardLeft = FMath::RoundToFloat(Px - CardW * 0.5f);
-				const float Cx = CardLeft + CardW * 0.5f;
-				// GSPro-grade card: opaque obsidian fill, crisp anti-aliased pure-white frame, soft shadow, tapered white needle
-				DrawPinCard(CardLeft, CardTop, CardW, CardH, S, true, bPointerUp, 1.f);
-				const float DistTop = CardTop + Border + 6.f * S;
-				Letter(World->PinMarkDist, Cx, DistTop, DistH, FLinearColor::White, true);
-				// faux-bold: a second pass a fraction of a pixel to the right
-				if (Font) DrawText(World->PinMarkDist, FLinearColor::White, Cx - DistW * 0.5f + FMath::Max(0.6f, 0.7f * S), DistTop, Font, DistH / FMath::Max(Dh, 1.f));
-				if (bElev)
+				for (const float Ax : Xs)
 				{
-					const float LineY = FMath::RoundToFloat(CardTop + Border + (7.f + 25.f + 4.f) * S);
-					const float Inset = Border + 9.f * S;
-					DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.20f), CardLeft + Inset, LineY, CardW - 2.f * Inset, FMath::Max(1.f, 1.f * S));
-					// uphill: warm coral-amber triangle; downhill: vivid emerald triangle; the figure itself pure white
-					const FLinearColor Tc = World->PinMarkElevDir > 0 ? FLinearColor(FColor(0xff, 0x7a, 0x45)) : FLinearColor(FColor(0x22, 0xd3, 0x6b));
-					const float Ey = LineY + FMath::Max(1.f, 1.f * S) + 4.f * S;
-					const float Left = Cx - ElevW * 0.5f;
-					if (World->PinMarkElevDir != 0)
-					{
-						DrawPinTriangle(Left + TriS * 0.5f, Ey + ElevH * 0.58f, TriS, World->PinMarkElevDir > 0, Tc);
-						Letter(World->PinMarkElev, Left + TriS + TriGap, Ey, ElevH, FLinearColor::White, false);
-						if (Font) DrawText(World->PinMarkElev, FLinearColor::White, Left + TriS + TriGap + FMath::Max(0.5f, 0.55f * S), Ey, Font, ElevH / FMath::Max(Eh, 1.f));
-					}
-					else
-					{
-						Letter(World->PinMarkElev, Cx, Ey, ElevH, FLinearColor::White, true);
-					}
+					Consider(Ax, Cy);
+					if (bEdge) { Consider(Ax, MinY); Consider(Ax, MaxY); }
 				}
+				for (const float Ay : Ys)
+				{
+					Consider(Cx, Ay);
+					if (bEdge) { Consider(MinX, Ay); Consider(MaxX, Ay); }
+				}
+				if (!bFound) for (const float Ax : Xs) for (const float Ay : Ys) Consider(Ax, Ay);
+				if (!bFound)
+					for (int32 J = 0; J <= 12; ++J)
+						for (int32 I = 0; I <= 16; ++I)
+							Consider(MinX + (MaxX - MinX) * I / 16.f, MinY + (MaxY - MinY) * J / 12.f);
+				Cx = Bx; Cy = By;
+			}
+			CardLeft = Cx - CardW * 0.5f;
+			CardTop = Cy - CardH * 0.5f;
+			DirX = Tx - Cx; DirY = Ty - Cy;
+			const float Len = FMath::Sqrt(DirX * DirX + DirY * DirY);
+			if (Len < 1.e-6f) { DirX = 0.f; DirY = -1.f; } else { DirX /= Len; DirY /= Len; }
+			const float Rx = FMath::Abs(DirX) > 1.e-9f ? CardW * 0.5f / FMath::Abs(DirX) : TNumericLimits<float>::Max();
+			const float Ry = FMath::Abs(DirY) > 1.e-9f ? CardH * 0.5f / FMath::Abs(DirY) : TNumericLimits<float>::Max();
+			const float Reach = FMath::Min(Rx, Ry) + 10.f * S;
+			ArrowX = Cx + DirX * Reach;
+			ArrowY = Cy + DirY * Reach;
+		}
+
+		CardTop = FMath::RoundToFloat(CardTop);
+		CardLeft = FMath::RoundToFloat(CardLeft);
+		const float Cx = CardLeft + CardW * 0.5f;
+		// Cache the large flight marker and scale its texture, so shrinking does not rebuild textures.
+		const float InvPinScale = 1.f / FMath::Max(0.001f, PinDrawScale);
+		DrawPinCard(CardLeft, CardTop, CardW * InvPinScale, CardH * InvPinScale, PinRefS, !bArrow, bPointerUp, 1.f, PinDrawScale);
+		if (bArrow)
+		{
+			const float A = 10.f * S, B = 8.f * S;
+			FillTriangle(ArrowX + DirX * A, ArrowY + DirY * A,
+				ArrowX - DirX * A * 0.7f - DirY * B, ArrowY - DirY * A * 0.7f + DirX * B,
+				ArrowX - DirX * A * 0.7f + DirY * B, ArrowY - DirY * A * 0.7f - DirX * B,
+				FLinearColor::White);
+		}
+		const float DistTop = CardTop + Border + 6.f * S;
+		Letter(World->PinMarkDist, Cx, DistTop, DistH, FLinearColor::White, true);
+		if (Font) DrawText(World->PinMarkDist, FLinearColor::White, Cx - DistW * 0.5f + FMath::Max(0.6f, 0.7f * S), DistTop, Font, DistH / FMath::Max(Dh, 1.f));
+		if (bElev)
+		{
+			const float LineY = FMath::RoundToFloat(CardTop + Border + (7.f + 25.f + 4.f) * S);
+			const float Inset = Border + 9.f * S;
+			DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.20f), CardLeft + Inset, LineY, CardW - 2.f * Inset, FMath::Max(1.f, 1.f * S));
+			const FLinearColor Tc = World->PinMarkElevDir > 0 ? FLinearColor(FColor(0xff, 0x7a, 0x45)) : FLinearColor(FColor(0x22, 0xd3, 0x6b));
+			const float Ey = LineY + FMath::Max(1.f, 1.f * S) + 4.f * S;
+			const float Left = Cx - ElevW * 0.5f;
+			if (World->PinMarkElevDir != 0)
+			{
+				DrawPinTriangle(Left + TriS * 0.5f, Ey + ElevH * 0.58f, TriS, World->PinMarkElevDir > 0, Tc);
+				Letter(World->PinMarkElev, Left + TriS + TriGap, Ey, ElevH, FLinearColor::White, false);
+				if (Font) DrawText(World->PinMarkElev, FLinearColor::White, Left + TriS + TriGap + FMath::Max(0.5f, 0.55f * S), Ey, Font, ElevH / FMath::Max(Eh, 1.f));
+			}
+			else
+			{
+				Letter(World->PinMarkElev, Left, Ey, ElevH, FLinearColor::White, false);
 			}
 		}
 	}
@@ -1093,20 +1271,23 @@ void AHqHud::DrawHUD()
 	// World-locked markers are drawn here, on the frame Unreal renders, even with the web UI active:
 	// the embedded browser composites its HTML overlay asynchronously, so HTML copies slid over the
 	// 3D flagstick and turf while the camera turned.
+	const float Fade = FMath::IsFinite(World->FlyoverFade) ? FMath::Clamp(World->FlyoverFade, 0.f, 1.f) : 0.f;
 	if (World->IsWebUiActive())
 	{
 		DrawWorldMarkers(W, H, U);
+	if (World->IsFlyoverActive())
+	{
+		Panel(W * 0.5f - 150.f * U, H - 48.f * U, 300.f * U, 28.f * U, FLinearColor(0.04f, 0.08f, 0.14f, 0.65f), FLinearColor(0.f, 0.f, 0.f, 0.f));
+		Letter(World->bEnglish ? TEXT("O / Esc / click: Skip") : TEXT("O / Esc / klick: Hoppa över"), W * 0.5f, H - 44.f * U, 16.f * U, FLinearColor::White, true);
+	}
+
+		// short soft fade through black over the 3D picture; the embedded HUD stays readable
+		if (Fade > 0.f) DrawRect(FLinearColor(0.f, 0.f, 0.f, Fade), 0.f, 0.f, W, H);
 		return;
 	}
 
-	const FVector Pin = Project(World->PinTop, false);
-	if (Pin.Z > 0.f && World->ToPin > 12.f)
-	{
-		const FString DistLbl = FString::Printf(TEXT("%d m"), FMath::RoundToInt(World->ToPin));
-		const float Pw = 72.f * U, Ph = 28.f * U;
-		DrawRect(FLinearColor(0.04f, 0.08f, 0.14f, 0.72f), Pin.X - Pw * 0.5f, Pin.Y - 40.f * U, Pw, Ph);
-		Letter(DistLbl, Pin.X, Pin.Y - 36.f * U, 20.f * U, FLinearColor::White, true);
-	}
+	if (World->bPinMark) DrawWorldMarkers(W, H, U);
+	if (Fade > 0.f) DrawRect(FLinearColor(0.f, 0.f, 0.f, Fade), 0.f, 0.f, W, H);
 
 	// 2. Main HUD panels (fallback -HqNoWeb mode only)
 	DrawHeader(W, H, U);
@@ -1116,9 +1297,15 @@ void AHqHud::DrawHUD()
 	DrawTelemetry(W, H, U);
 
 	// 3. Center callout (BIRDIE!, PAR, etc.)
-	if (!World->Callout.IsEmpty())
+	if (!World->Callout.IsEmpty() && !World->IsFlyoverActive())
 	{
 		Letter(World->Callout, W * 0.5f, H * 0.18f, 54.f * U, FLinearColor(1.f, 0.90f, 0.40f, 1.f), true);
+	}
+
+	if (World->IsFlyoverActive())
+	{
+		Panel(W * 0.5f - 150.f * U, H - 48.f * U, 300.f * U, 28.f * U, FLinearColor(0.04f, 0.08f, 0.14f, 0.65f), FLinearColor(0.f, 0.f, 0.f, 0.f));
+		Letter(World->bEnglish ? TEXT("O / Esc / click: Skip") : TEXT("O / Esc / klick: Hoppa över"), W * 0.5f, H - 44.f * U, 16.f * U, FLinearColor::White, true);
 	}
 
 	// 4. Scorecard modal overlay (on top of everything when toggled with Tab / S)

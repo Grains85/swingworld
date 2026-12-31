@@ -434,7 +434,7 @@ export class RoundSettingsScreen {
       return `<button type="button" class="rs-switch" data-rs="switch-web" title="${esc(L("Swingworld-appen avslutas och spelet öppnas i webbläsaren", "The Swingworld app closes and the game opens in the web browser"))}">⧉ ${L("VÄXLA TILL WEBBLÄSARE", "SWITCH TO BROWSER")}</button>`;
     }
     if (hqInstalled() !== true) return "";
-    return `<button type="button" class="rs-switch" data-rs="switch-hq" title="${esc(L("Öppnar Swingworld HQ-appen med Unreal-grafik", "Opens the Swingworld HQ app with Unreal graphics"))}">▣ ${L("VÄXLA TILL HQ-APPEN", "SWITCH TO HQ APP")}</button>`;
+    return `<button type="button" class="rs-switch" data-rs="switch-hq" title="${esc(L("Öppnar Swingworld-appen med Unreal-grafik", "Opens the Swingworld app with Unreal graphics"))}">▣ ${L("VÄXLA TILL SWINGWORLD-APPEN", "SWITCH TO SWINGWORLD APP")}</button>`;
   }
 
   private async switchToBrowser(): Promise<void> {
@@ -462,7 +462,7 @@ export class RoundSettingsScreen {
   private async switchToHqApp(): Promise<void> {
     if (this.switching) return;
     const yes = await askConfirm({
-      title: L("Öppna Swingworld HQ-appen?", "Open the Swingworld HQ app?"),
+      title: L("Öppna Swingworld-appen?", "Open the Swingworld app?"),
       text: L(
         "Skrivbordsappen startas med Unreal-grafik. Du kan sedan stänga den här webbläsarfliken.",
         "The desktop app starts with Unreal graphics. You can then close this browser tab.",
@@ -476,7 +476,7 @@ export class RoundSettingsScreen {
     const ok = await launchHqWindow();
     this.switching = false;
     this.switchNote = ok
-      ? L("Swingworld HQ-appen startar. Du kan stänga den här fliken.", "The Swingworld HQ app is starting. You can close this tab.")
+      ? L("Swingworld-appen startar. Du kan stänga den här fliken.", "The Swingworld app is starting. You can close this tab.")
       : L("Kunde inte starta HQ-appen. Kontrollera att den är installerad.", "Could not start the HQ app. Check that it is installed.");
     if (this.open_) this.render();
   }

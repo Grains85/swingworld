@@ -82,6 +82,7 @@ struct FHqHole
 	TArray<FHqTeeMarker> Tees;
 	FHqBridge Bridge;
 	TArray<FHqStrategicTree> StrategicTrees;
+	TArray<FVector3f> SetPieces;
 	TArray<FString> PlantNames;
 	int32 PlantFloats = 12;
 

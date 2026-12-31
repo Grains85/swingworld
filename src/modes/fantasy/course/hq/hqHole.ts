@@ -1,6 +1,7 @@
 import { seasonDesign } from "./seasonDesign";
 import { ridgeCanopy } from "../ridgeStudio";
 import { scanFamily } from "../nativeStand";
+import { placeSetPieces } from "../holeSetPieces";
 import { courseBridgeSpan } from "../courseBridge";
 import { sculptEnabledForTheme } from "./groundSculpt";
 import { DataUtils } from "three";
@@ -9,6 +10,7 @@ import type { GroundMetrics, RealisticGroundData } from "../realistic/groundData
 import { inferHoleArchitecture, type HoleArchitectureSpec } from "../courseArchitecture";
 import type { TreeObstacleSpec } from "../treeObstacles";
 import { planTrees, type TreeKind, CROWN_RATIO } from "../treePlan";
+import { placeStrategicTrees } from "../strategicTrees";
 
 // ============================================================================
 // A hole as Swingworld HQ (the Unreal program) draws it: the ground the ball is
@@ -98,6 +100,7 @@ export type HqHoleHead = {
   pin: [number, number, number];
   tees?: HqTeeMarker[];
   bridge?: { ax: number; az: number; ay: number; bx: number; bz: number; by: number; jetty: boolean };
+  setPieces?: { x: number; z: number; r: number }[];
   strategicTrees?: { x: number; y: number; z: number; height: number; kind: string }[];
   plants: readonly string[];
   plantFloats: number;
@@ -604,15 +607,10 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     }
   }
   const bridgeSpan = courseBridgeSpan(field);
-  const strategicTrees = (hole.strategicTrees ?? [])
-    .filter((st) => Math.hypot(st.x - tx, st.z - tz) >= 40 && field.sampleHeight(st.x, st.z) > field.waterLevel + 0.2)
-    .map((st) => ({
-      x: st.x,
-      y: field.sampleHeight(st.x, st.z),
-      z: st.z,
-      height: Math.max(9, Math.min(28, st.height)),
-      kind: st.kind ?? "oak",
-    }));
+  const strategicTrees = placeStrategicTrees(field)
+    .filter((st) => st !== null)
+    .map((st) => ({ x: st.x, y: st.y, z: st.z, height: st.height, kind: st.sentKind }));
+  const setPieceSpots = placeSetPieces(field).pillars.map((p) => ({ x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, r: Math.round(p.radius * 10) / 10 }));
   const head: HqHoleHead = {
     v: HQ_VERSION,
     key,
@@ -637,6 +635,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     tees,
     ...(bridgeSpan ? { bridge: bridgeSpan } : {}),
     ...(strategicTrees.length ? { strategicTrees } : {}),
+    ...(setPieceSpots.length ? { setPieces: setPieceSpots } : {}),
     plants: HQ_PLANTS,
     // Heights (and plant/tee/pin y) already include the Unreal terrain sculpt; Unreal must not sculpt again.
     ...(sculptEnabledForTheme(theme) && !o.block ? { heightsSculpted: true } : {}),
@@ -672,6 +671,8 @@ export type HqFrame = {
   look: [number, number, number];
   /** the camera's opening from top to bottom (degrees) */
   fov: number;
+  /** true while the hole flyover runs, so Unreal can hide trees that block the view */
+  flyover?: boolean;
   /** lateral ball / hitting-position offset in cm (+ right, - left) */
   ballOffsetCm?: number;
   /** the wind: where it blows (radians, 0 = away along -z) and how hard (m/s) */
@@ -725,6 +726,7 @@ export type HqFrame = {
     totalStrokes: number;
     toPar: number;
   };
+  fade?: number;
   /** World-locked markers Unreal HQ draws on its own rendered frame (game axes, metres). */
   markers?: {
     pin?: { x: number; y: number; z: number; baseY: number; distText: string; elevText: string; elevDir: number };

@@ -1,6 +1,9 @@
 import { ridgeCanopy } from "./ridgeStudio";
 import { naturalStand } from "./nativeStand";
 import { describeLandform } from "./courseLandform";
+import { pinMarkerVisible } from "./pinMarker";
+import { FlyoverNearHide } from "./flyoverNearHide";
+import { buildFlyover, startFlyoverState, skipFlyover, advanceFlyover, flyoverPose, flyoverFade, type FlyoverState } from "./flyoverPath";
 import { forgetTerrainClicks, prepareTerrainClicks, terrainClickHits } from "../../shared/clickSurface";
 import { smartAimHeading } from "./smartAim";
 import { contactTurf, spinFromLaunch, stepVelocity, touchesGround } from "../../../physics/flight";
@@ -173,7 +176,18 @@ export class FantasyCourseMode implements GameMode, HqSource {
   /** Forgiveness the shot in flight was struck with (levels can differ between players). */
   private shotAssist: AssistProfile = assistProfile(1);
   /** Running hole flyover (key O): seconds elapsed, length, and how long the last frame has been held. */
-  private flyover: { t: number; duration: number; hold: number } | null = null;
+  private flyover: FlyoverState | null = null;
+  private flyoverReturn: { pos: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
+  /** Vegetation close to the flyover camera, hidden while it runs and put back afterwards. */
+  private flyoverHide = new FlyoverNearHide();
+  private flySight = new THREE.Vector3();
+  private fadeRelease = 0;
+  private fadeShown = 0;
+
+  /** Current fade 0..1; a shot that interrupts a fade lets the rest of it clear softly. */
+  private currentFade(): number {
+    return this.flyover ? flyoverFade(this.flyover) : this.fadeRelease;
+  }
   /** Zoom & scouting camera (+ / -): steps, eased factor. */
   private readonly zoomCam = new ZoomCamera();
   private zoomHud: ZoomCameraHud | null = null;
@@ -1584,7 +1598,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
     const elevDelta = pinY - (this.ballPos.y - 0.14);
     // (the board over the pin says what the putting read-out says: from the ground the ball lies on)
-    this.builtTerrain?.updateBeacon(dist, this.inFlight ? elevDelta : pinY - this.field.sampleHeight(this.ballPos.x, this.ballPos.z));
+    this.builtTerrain?.useScreenBeacon();
     this.syncAimChevrons();
 
     const lie = this.getActiveLie();
@@ -1656,6 +1670,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
       lieCarryPct,
       slopeUpDeg,
       slopeRightDeg,
+      teeX: this.teeOf(this.session.activePlayerIndex).spot.x,
+      teeZ: this.teeOf(this.session.activePlayerIndex).spot.z,
+      teeCss: TEE_INFO[this.teeOf(this.session.activePlayerIndex).id].css,
     });
   }
 
@@ -2550,7 +2567,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
   onCanvasPointer(event: PointerEvent): boolean {
     if (this.flyover) {
-      this.stopFlyover();
+      this.skipFlyoverBack();
       return true;
     }
     if (this.inFlight || !this.builtTerrain) return true;
@@ -2809,7 +2826,18 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   update(dt: number): void {
+    this.updateCourse(dt);
+    this.hud.layoutGolfHud();
+    const a = this.currentFade();
+    if (a !== this.fadeShown || a > 0) {
+      this.fadeShown = a;
+      this.hud.setFlyoverFade(this.hqDrawsMarkers() ? 0 : a);
+    }
+  }
+
+  private updateCourse(dt: number): void {
     const clampedDt = Math.min(dt, 0.05);
+    if (this.fadeRelease > 0) this.fadeRelease = Math.max(0, this.fadeRelease - clampedDt / 0.3);
     if (this.pendingClickShot) this.advanceClickShot(FantasyCourseMode.CLICK_SLICE_MS);
     this.elapsed += clampedDt;
 
@@ -2910,14 +2938,30 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.hqTracer.update(clampedDt, this.ballPos, this.inFlight, this.camera, this.field ? this.field.sampleHeight(this.ballPos.x, this.ballPos.z) : this.ballPos.y, !!this.flyover || this.session.roundFinished);
   }
 
-  /** Projects the pin yardage & elevation card onto the HTML HUD while Unreal HQ draws 3D. */
+  private pinMarkerShown(): boolean {
+    if (!this.field || this.session.roundFinished) return false;
+    const [pinX, pinZ] = this.field.pinPos;
+    const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
+    const onGreen = this.field.sampleSurface(this.ballPos.x, this.ballPos.z) === "green";
+    return pinMarkerVisible(dist, onGreen, !!this.flyover);
+  }
+
+  private readonly pinClip = new THREE.Vector4();
+  private readonly pinViewProjection = new THREE.Matrix4();
+
+  private projectPin(x: number, y: number, z: number, vw: number, vh: number): { x: number; y: number; behind: boolean } {
+    const v = this.pinClip.set(x, y, z, 1).applyMatrix4(this.pinViewProjection);
+    // Near the camera plane keep the direction finite; the placement mirrors it when behind.
+    const w = Math.abs(v.w) < 1e-4 ? (v.w < 0 ? -1e-4 : 1e-4) : v.w;
+    return { x: (v.x / w) * 0.5 * vw + vw / 2, y: (-v.y / w) * 0.5 * vh + vh / 2, behind: v.w <= 0 };
+  }
+
+  /** Web view: one screen-space flag marker, clamped to the edge and clear of the HUD.
+   *  Unreal draws the same marker on its own rendered frame (hqMarkers), so it stays glued to the flag. */
   private updatePinBeaconOverlay(): void {
-    // The pin card is drawn by Unreal HQ itself, projected on the exact frame it renders, so it
-    // stays glued to the flagstick while the camera turns (the HTML overlay in the embedded
-    // browser is composited asynchronously and slid against the 3D picture).
-    const hqActive = false; // (HTML pin card retired in HQ: Unreal draws it, see hqMarkers)
-    if (!hqActive || !this.field || this.flyover || this.session.roundFinished) {
-      this.hud.setPinBeacon(null);
+    this.builtTerrain?.useScreenBeacon();
+    if (!this.field || typeof document === "undefined" || this.hqDrawsMarkers() || !this.pinMarkerShown()) {
+      this.hud.setPinMarker(null);
       return;
     }
     const vw = Math.max(1, window.innerWidth);
@@ -2926,51 +2970,33 @@ export class FantasyCourseMode implements GameMode, HqSource {
     applyBallOffsetToCamera(this.camera);
     this.camera.updateProjectionMatrix();
     this.camera.updateWorldMatrix(true, false);
+    this.pinViewProjection.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     const [pinX, pinZ] = this.field.pinPos;
     const pinY = this.field.sampleHeight(pinX, pinZ);
     const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
-    if (dist < 0.8) {
-      this.hud.setPinBeacon(null);
-      return;
-    }
     const elevDelta = this.inFlight
       ? pinY - (this.ballPos.y - 0.14)
       : pinY - this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
-    // Unreal flagstick is 2.38 m tall; anchor pointer tip right above finial (2.65 m).
-    const topNdc = new THREE.Vector3(pinX, pinY + 2.65, pinZ).project(this.camera);
-    if (topNdc.z < -1 || topNdc.z > 1) {
-      this.hud.setPinBeacon(null);
-      return;
-    }
-    const px = (topNdc.x * 0.5 + 0.5) * vw;
-    let py = (-topNdc.y * 0.5 + 0.5) * vh;
-    if (px < -60 || px > vw + 60) {
-      this.hud.setPinBeacon(null);
-      return;
-    }
-    let pointerUp = false;
-    // Keep clear of the top toolbar; if the pin is near the top edge, hang the card below the cup.
-    const minTopY = Math.max(132, vh * 0.16);
-    if (py < minTopY) {
-      const baseNdc = new THREE.Vector3(pinX, pinY, pinZ).project(this.camera);
-      const baseY = (-baseNdc.y * 0.5 + 0.5) * vh;
-      if (baseNdc.z >= -1 && baseNdc.z <= 1 && baseY < minTopY) {
-        pointerUp = true;
-        py = Math.max(66, baseY + 6);
-      } else {
-        py = minTopY;
-      }
-    }
+    const top = this.projectPin(pinX, pinY + 5.0, pinZ, vw, vh);
+    const base = this.projectPin(pinX, pinY, pinZ, vw, vh);
     const fmt = formatPinBeacon(dist, elevDelta, getLocale() !== "en");
-    this.hud.setPinBeacon({
-      x: px,
-      y: py,
-      distText: fmt.distText,
-      elevDir: fmt.elevDir,
-      elevText: fmt.elevText,
-      accentHex: "#ff6b2b",
-      pointerUp,
+    this.hud.setPinMarker({
+      W: vw, H: vh,
+      x: top.x, y: top.y, behind: top.behind,
+      baseX: base.x, baseY: base.y, baseBehind: base.behind,
+      distText: fmt.distText, elevDir: fmt.elevDir, elevText: fmt.elevText,
+      flyCameraToPinM: this.flyover ? Math.hypot(pinX - this.camera.position.x, pinZ - this.camera.position.z) : undefined,
     });
+  }
+
+  /** HUD panels for Unreal to keep its flag marker clear of (normalised 0..1). */
+  hqHudPanels(): number[][] {
+    if (typeof window === "undefined") return [];
+    const W = Math.max(1, window.innerWidth), H = Math.max(1, window.innerHeight);
+    return this.hud.hudPanelRects().map((p) => [
+      Math.round(p.l / W * 10000) / 10000, Math.round(p.t / H * 10000) / 10000,
+      Math.round(p.r / W * 10000) / 10000, Math.round(p.b / H * 10000) / 10000,
+    ]);
   }
 
   private stepFlight(dt: number): void {
@@ -4094,29 +4120,66 @@ export class FantasyCourseMode implements GameMode, HqSource {
   // ---------------------------------------------------------------------------
 
   private toggleFlyover(): void {
-    if (this.flyover) this.stopFlyover();
+    if (this.flyover) this.skipFlyoverBack();
     else this.startFlyover();
+  }
+
+  /** O, Esc or a click during the flyover: glide back to the view it started from. */
+  private skipFlyoverBack(): void {
+    if (this.flyover) skipFlyover(this.flyover);
   }
 
   private startFlyover(): void {
     if (this.inFlight || !this.field || this.session.roundFinished) return;
+    this.fadeRelease = 0;
     this.closeZoomCamera();
-    this.flyover = { t: 0, duration: Math.min(14, Math.max(7.5, 5.5 + this.field.hole.distanceM / 42)), hold: 0 };
+    // the view as it is on screen now: the flyover leaves from here and comes back exactly here
+    const c = this.camera.position;
+    const l = this.camCurrentLook;
+    const plan = buildFlyover(
+      { px: c.x, py: c.y, pz: c.z, lx: l.x, ly: l.y, lz: l.z, fov: this.camera.fov },
+      this.field,
+      { x: this.ballPos.x, z: this.ballPos.z },
+      this.field.hole.distanceM,
+      this.camera.aspect,
+    );
+    this.flyover = startFlyoverState(plan);
+    this.flyoverReturn = {
+      pos: c.clone(),
+      look: l.clone(),
+      fov: this.camera.fov,
+    };
     this.aimLine.visible = false;
     this.aimChevronMesh.visible = false;
     this.hud.setFlyoverActive(true);
-    this.hud.showCallout("Överflygning — tryck O, Esc eller klicka för tee-vyn", "Flyover — press O, Esc or click for tee view");
+    this.hud.showCallout("Överflygning", "Flyover");
   }
 
-  /** Straight back to the view over the ball. */
-  private stopFlyover(): void {
+  /**
+   * End the flyover. `snap` is for a shot or a ball action, which takes the camera at once;
+   * otherwise the camera is already back on the starting view.
+   */
+  private stopFlyover(snap = true): void {
     if (!this.flyover) return;
+    this.fadeRelease = snap ? flyoverFade(this.flyover) : 0;
     this.flyover = null;
+    this.flyoverHide.restore();
     this.hud.setFlyoverActive(false);
-    this.syncCameraToAim();
-    this.camera.position.copy(this.camTargetPos);
-    this.camCurrentLook.copy(this.camLookAt);
-    this.camera.lookAt(this.camCurrentLook);
+    if (!snap && this.flyoverReturn) {
+      this.camera.position.copy(this.flyoverReturn.pos);
+      this.camCurrentLook.copy(this.flyoverReturn.look);
+      if (Math.abs(this.camera.fov - this.flyoverReturn.fov) > 1e-6) {
+        this.camera.fov = this.flyoverReturn.fov;
+        this.camera.updateProjectionMatrix();
+      }
+      this.camera.lookAt(this.camCurrentLook);
+    } else {
+      this.syncCameraToAim();
+      this.camera.position.copy(this.camTargetPos);
+      this.camCurrentLook.copy(this.camLookAt);
+      this.camera.lookAt(this.camCurrentLook);
+    }
+    this.flyoverReturn = null;
     this.aimChevronMesh.visible = true;
     this.updateAimLine();
   }
@@ -4130,45 +4193,32 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private stepFlyover(dt: number): void {
     const fo = this.flyover;
     if (!fo) return;
-    const first = fo.t === 0;
-    fo.t += dt;
-    const u = Math.min(1, fo.t / fo.duration);
-    const e = u * u * u * (u * (u * 6 - 15) + 10);
-    const S = this.field.samples;
-    const n = S.length - 1;
-    const at = (s: number): { x: number; z: number; tx: number; tz: number } => {
-      const f = Math.min(1, Math.max(0, s)) * n;
-      const i = Math.min(n - 1, Math.floor(f));
-      const k = f - i;
-      return { x: S[i].x + (S[i + 1].x - S[i].x) * k, z: S[i].z + (S[i + 1].z - S[i].z) * k, tx: S[i].tx, tz: S[i].tz };
-    };
-    const sm = (a: number, b: number, x: number): number => {
-      const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-      return t * t * (3 - 2 * t);
-    };
-    const p = at(e * 0.84);
-    const back = 15 * (1 - sm(0, 0.3, u));
-    const drift = Math.sin(u * Math.PI * 2) * Math.min(9, this.field.hole.fairwayWidth * 0.3);
-    const cx = p.x - p.tx * back - p.tz * drift;
-    const cz = p.z - p.tz * back + p.tx * drift;
-    // high over the middle of the hole, low at both ends; always clear of the ground ahead
-    const lift = 7 + 15 * Math.sin(Math.PI * u) * Math.min(1, this.field.hole.distanceM / 180 + 0.35);
-    const ground = Math.max(this.field.sampleHeight(cx, cz), this.field.sampleHeight(cx + p.tx * 12, cz + p.tz * 12));
-    const ahead = at(Math.min(1, e * 0.84 + 0.27));
-    const [pinX, pinZ] = this.field.pinPos;
-    const toPin = sm(0.5, 0.95, u);
-    const lx = ahead.x + (pinX - ahead.x) * toPin;
-    const lz = ahead.z + (pinZ - ahead.z) * toPin;
-    const k = first ? 1 : 1 - Math.exp(-5 * dt);
-    this.camTargetPos.set(cx, ground + lift, cz);
-    this.camLookAt.set(lx, this.field.sampleHeight(lx, lz) + 1.2, lz);
-    this.camera.position.lerp(this.camTargetPos, k);
-    this.camCurrentLook.lerp(this.camLookAt, k);
+    advanceFlyover(fo, dt);
+    // Show the green and flag unobstructed during the final hold.
+    this.hud.setFlyoverEnding(fo.plan.holdS > 0 && fo.t >= fo.plan.legS - 0.4 && !fo.fadeCut);
+    const pose = flyoverPose(fo);
+    this.camera.position.set(pose.px, pose.py, pose.pz);
+    this.camCurrentLook.set(pose.lx, pose.ly, pose.lz);
+    this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this.camCurrentLook);
-    if (u >= 1) {
-      fo.hold += dt;
-      if (fo.hold > 1.6) this.stopFlyover();
+    if (Math.abs(this.camera.fov - pose.fov) > 1e-4) {
+      this.camera.fov = pose.fov;
+      this.camera.updateProjectionMatrix();
     }
+    if (fo.done) this.stopFlyover(false);
+    else if (this.flyover) {
+      const hole = this.field.hole;
+      const gx = hole.greenPos[0], gz = hole.greenPos[1];
+      const dx = gx - hole.teePos[0], dz = gz - hole.teePos[1];
+      const dl = Math.hypot(dx, dz) || 1;
+      // landmark buildings beyond the green stay visible
+      // only the landmark building, when it stands beyond the green, is kept
+      this.flyoverHide.setKeepTest((x, z) => ((x - gx) * dx + (z - gz) * dz) / dl > 0);
+      const [px, pz] = this.field.pinPos;
+      this.flySight.set(px, this.field.sampleHeight(px, pz) + 1.5, pz);
+      this.flyoverHide.update(this.builtFoliage?.group ?? null, this.camera, dt, 16 / 9, this.flySight, (x, z) => ((x - gx) * dx + (z - gz) * dz) / dl > 0);
+    }
+    this.updatePinBeaconOverlay();
   }
 
   // ---------------------------------------------------------------------------
@@ -4408,6 +4458,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       cam: [c.x, c.y, c.z],
       look: [l.x, l.y, l.z],
       fov: this.camera.fov,
+      flyover: !!this.flyover,
       ballOffsetCm: ballOffsetCmOnDefaultScreen(),
       wind: [this.wind.dirRad, this.wind.speedMs],
       title: `${L("HÅL", "HOLE")} ${hole.holeNumber}  ·  PAR ${hole.par}`,
@@ -4442,6 +4493,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
         toPar,
       },
       markers: this.hqMarkers(),
+      fade: Math.round(this.currentFade() * 1000) / 1000,
     };
   }
 
@@ -4453,11 +4505,12 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private hqMarkers(): NonNullable<HqFrame["markers"]> {
     const out: NonNullable<HqFrame["markers"]> = {};
     if (!this.field) return out;
-    const idle = !this.flyover && !this.session.roundFinished;
+    // the flag marker stays up through the flyover (its distance is from the ball, not the camera)
+    const idle = !this.session.roundFinished;
     const [pinX, pinZ] = this.field.pinPos;
     const pinY = this.field.sampleHeight(pinX, pinZ);
     const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
-    if (idle && dist >= 0.8) {
+    if (idle && this.pinMarkerShown()) {
       const elevDelta = this.inFlight
         ? pinY - (this.ballPos.y - 0.14)
         : pinY - this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
@@ -4476,6 +4529,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    this.hud.setFlyoverFade(this.hqDrawsMarkers() ? 0 : this.currentFade());
+    this.updatePinBeaconOverlay();
     this.horizonPanorama.position.copy(this.camera.position);
     this.horizonPanorama.position.y += 96 * this.horizonPanorama.scale.y;
     const ballRadius = this.placeBallMesh(renderer.domElement?.height);

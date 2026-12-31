@@ -158,6 +158,19 @@ bool FHqHole::Read(const TArray<uint8>& Bytes, FString& Error)
 			StrategicTrees.Add(ST);
 		}
 	}
+	SetPieces.Reset();
+	{
+		const TArray<TSharedPtr<FJsonValue>>* SpArr = nullptr;
+		if (O->TryGetArrayField(TEXT("setPieces"), SpArr) && SpArr)
+		{
+			for (const TSharedPtr<FJsonValue>& V : *SpArr)
+			{
+				const TSharedPtr<FJsonObject>* SO = nullptr;
+				if (!V.IsValid() || !V->TryGetObject(SO) || !SO || !(*SO).IsValid()) continue;
+				SetPieces.Add(FVector3f((float)(*SO)->GetNumberField(TEXT("x")), (float)(*SO)->GetNumberField(TEXT("z")), (float)(*SO)->GetNumberField(TEXT("r"))));
+			}
+		}
+	}
 	WaterLevel = (float)O->GetNumberField(TEXT("waterLevel"));
 	TeeHeading = (float)O->GetNumberField(TEXT("teeHeading"));
 	PlantFloats = (int32)O->GetNumberField(TEXT("plantFloats"));

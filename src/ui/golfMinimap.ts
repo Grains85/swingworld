@@ -6,6 +6,10 @@ import type { CourseSurface } from "../modes/fantasy/course/courseTypes";
 export type MinimapAimCallback = (worldX: number, worldZ: number) => void;
 
 export type MinimapState = {
+  /** The tee the active player plays this hole from (defaults to the back tee). */
+  teeX?: number;
+  teeZ?: number;
+  teeCss?: string;
   ballX: number;
   ballZ: number;
   aimHeading: number;
@@ -482,9 +486,14 @@ export class GolfMinimap {
     ctx.stroke();
 
     // Tee box
-    const tp = this.worldToCanvas(hole.teePos[0], hole.teePos[1]);
-    ctx.fillStyle = "#94a3b8";
+    const tp = this.state?.teeX !== undefined && this.state?.teeZ !== undefined
+      ? this.worldToCanvas(this.state.teeX, this.state.teeZ)
+      : this.worldToCanvas(hole.teePos[0], hole.teePos[1]);
+    ctx.fillStyle = this.state?.teeCss ?? "#94a3b8";
     ctx.fillRect(tp.px - 8, tp.py - 5, 16, 10);
+    ctx.strokeStyle = "rgba(15,23,42,0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(tp.px - 8, tp.py - 5, 16, 10);
 
     // Subtle distance dots along fairway (midpoint marker on Par 4 / Par 5)
     if (this.state && this.field.samples.length >= 4 && hole.distanceM >= 260) {

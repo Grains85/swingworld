@@ -46,6 +46,7 @@ struct FHqFrame
 	FVector Cam = FVector::ZeroVector;
 	FVector Look = FVector::ForwardVector;
 	float Fov = 50.f;
+	float Fade = 0.f;
 };
 
 /** Launch-monitor / shot telemetry shown during flight and after landing. */
@@ -85,6 +86,7 @@ public:
 	/** For the picture's HUD (HqGame.cpp). */
 	FString Title, Info, Shot, Callout, Status;
 	float ToPin = 0.f;
+	float FlyoverFade = 0.f;
 	bool bShown = false;
 	TArray<FVector> Trail;
 	/** Where the ball is drawn now: the trail's tip always reaches it, so the line never jumps from point to point. */
@@ -114,6 +116,9 @@ public:
 	 * distance card and the click-to-aim landing point. The HTML copies in the embedded browser are
 	 * composited asynchronously and slid over the 3D picture while the camera turned.
 	 */
+	/** HUD panels of the embedded web UI, normalised 0..1 (left, top, right, bottom). */
+	TArray<FVector4> HudPanels;
+	bool bHasHudPanels = false;
 	bool bPinMark = false;
 	FVector PinMarkAt = FVector::ZeroVector;
 	FVector PinMarkBase = FVector::ZeroVector;
@@ -137,6 +142,7 @@ public:
 	const FHqHole& GetHole() const { return Hole; }
 	void RequestMenu();
 	bool IsWebUiActive() const { return bWebUiActive; }
+	bool IsFlyoverActive() const { return bFlyoverActive; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -286,6 +292,46 @@ private:
 	/** Ball-trail bookkeeping (ShowFrame). */
 	void ResetTrail();
 	void UpdateTrail(const FHqFrame& A, const FHqFrame& B, const FVector& BallAt, float DeltaSeconds);
+
+	/** Flyover view fade: hide instances that block the flight, restore them afterwards. */
+	struct FHqFlyFadeRec
+	{
+		TWeakObjectPtr<class UInstancedStaticMeshComponent> Ism;
+		TWeakObjectPtr<class UInstancedSkinnedMeshComponent> Skm;
+		int32 Index = 0;
+		FTransform Orig = FTransform::Identity;
+		FVector Center = FVector::ZeroVector;
+		float Radius = 0.f;
+		float HalfH = 0.f;
+		float GameX = 0.f;
+		float GameZ = 0.f;
+		bool bSetPiece = false;
+		bool bKeep = false;
+		float F = 1.f;
+		float Applied = 1.f;
+	};
+	TArray<FHqFlyFadeRec> FlyFade;
+	bool bFlyoverActive = false;
+	bool bFlyFadeCollected = false;
+	bool bFlyFadeOff = false;
+	float FlyFadeLongestMs = 0.f;
+	TArray<float> FlyFrameMs;
+	TArray<double> FlyFrameAt;
+	double FlyStatAt = 0.0;
+	bool bFlyProfiled = false;
+	bool bFlyDumped = false;
+	int32 FlyDirtyLast = 0;
+	int32 FlyScaledLast = 0;
+	bool bFlyPerfOn = false;
+	TArray<TPair<FString, FString>> FlyCVarSaved;
+	TArray<TPair<TWeakObjectPtr<UInstancedStaticMeshComponent>, int32>> FlyWpoSaved;
+	void SetFlyoverPerf(bool bOn);
+	int32 FlyFadeFrames = 0;
+	void ApplyFlyFade(FHqFlyFadeRec& R, float F);
+	bool IsFlySetPiece(float X, float Z) const;
+	void CollectFlyoverViewFade();
+	void RestoreFlyoverViewFade();
+	void UpdateFlyoverViewFade(float DeltaSeconds);
 	bool bTrailShot = false;
 	bool bTrailSettled = false;
 	FVector TrailPrevBall = FVector::ZeroVector;

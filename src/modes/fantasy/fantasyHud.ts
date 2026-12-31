@@ -1,4 +1,4 @@
-import { L, onLocaleChange, getLocale } from "../../i18n/index";
+import { L, onLocaleChange, getLocale, setLocale } from "../../i18n/index";
 import {
   BALL_DATA_SETTINGS_CSS,
   ballDataSettingsHtml,
@@ -9,7 +9,9 @@ import {
   refreshBallDataSettings,
   wireBallDataSettings,
 } from "../../ui/ballDataPrefs";
-import { isKidsMode, onPlayerProfileChange } from "../../core/playerProfile";
+import { isKidsMode, onPlayerProfileChange, setPlayerProfile, getPlayerProfile } from "../../core/playerProfile";
+import { GOLF_HUD_POLISH_CSS } from "./golfHudPolish";
+import { placePinMarker, flyoverMarkerFraction, type HudRect, type PinMarkerInput } from "./course/pinMarker";
 import {
   formatToPar,
   type HoleOutBannerModel,
@@ -223,6 +225,13 @@ const BASE_CSS = [
   ".fg-pin-beacon-elev.down .fg-pin-beacon-arrow{color:#22d36b;}",
   ".fg-pin-beacon-ptr{width:13px;height:30px;margin-top:-3px;background:#ffffff;clip-path:polygon(0 0,100% 0,50% 100%);filter:drop-shadow(0 2px 3px rgba(0,0,0,0.5));}",
   ".fg-pin-beacon.under .fg-pin-beacon-ptr{order:-1;margin-top:0;margin-bottom:-3px;clip-path:polygon(50% 0,100% 100%,0 100%);}",
+
+  ".fg-pin-beacon.placed{display:block;transform:none;left:0;top:0;z-index:19;}",
+  ".fg-pin-beacon.placed .fg-pin-beacon-card{position:absolute;width:100%;min-width:0;}",
+  ".fg-pin-beacon.placed .fg-pin-beacon-ptr{position:absolute;left:50%;height:25px;margin:0;transform:translateX(-50%);}",
+  ".fg-pin-beacon.placed .fg-pin-dir{display:none;position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8));}",
+  ".fg-pin-beacon.placed.arrow .fg-pin-dir{display:block;}",
+  ".fg-pin-beacon.placed.arrow .fg-pin-beacon-ptr{display:none;}",
 
   // ── TOP-LEFT: Horizontal 6-Icon Toolbar ──
   ".fg-renderer-badge{position:static;align-self:center;margin:0 7px 0 2px;display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 8px;border-radius:999px;font:800 10.5px/1 'Segoe UI',system-ui,sans-serif;letter-spacing:0.08em;pointer-events:none;white-space:nowrap;}",
@@ -487,12 +496,12 @@ function ensureStyle(): void {
   if (typeof document === "undefined") return;
   const existing = document.getElementById(STYLE_ID);
   if (existing) {
-    existing.textContent = BASE_CSS;
+    existing.textContent = BASE_CSS + "\n" + GOLF_HUD_POLISH_CSS;
     return;
   }
   const style = document.createElement("style");
   style.id = STYLE_ID;
-  style.textContent = BASE_CSS;
+  style.textContent = BASE_CSS + "\n" + GOLF_HUD_POLISH_CSS;
   document.head.appendChild(style);
 }
 
@@ -530,6 +539,333 @@ export class FantasyHud {
   private pinBeaconDistEl: HTMLDivElement | null = null;
   private pinBeaconElevEl: HTMLDivElement | null = null;
   private pinBeaconKey = "";
+  private layoutAt = -Infinity;
+  private layoutSaved = new Map<HTMLElement, Map<string, [string, string]>>();
+
+  private layoutStyle(el: HTMLElement | null, prop: string, value: string): void {
+    if (!el) return;
+    let saved = this.layoutSaved.get(el);
+    if (!saved) { saved = new Map(); this.layoutSaved.set(el, saved); }
+    if (!saved.has(prop)) saved.set(prop, [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)]);
+    if (el.style.getPropertyValue(prop) !== value) el.style.setProperty(prop, value, "important");
+  }
+
+  /** Keep Ball Data between the hole header and the minimap, and the bottom bars clear of each other. */
+  layoutGolfHud(force = false): void {
+    if (typeof document === "undefined" || !this.root || !this.root.isConnected) return;
+    const now = performance.now();
+    if (!force && now - this.layoutAt < 150) return;
+    this.layoutAt = now;
+    const W = window.innerWidth, H = window.innerHeight;
+    this.updateGolfPresentation();
+    const visible = (el: HTMLElement | null): el is HTMLElement => {
+      if (!el || !el.isConnected) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) {
+        // fixed elements can still be hidden by display:none; try children below
+      }
+      for (let e: HTMLElement | null = el; e; e = e.parentElement) {
+        const st = getComputedStyle(e);
+        if (st.display === "none" || st.visibility === "hidden") return false;
+      }
+      return r.width > 0 && r.height > 0;
+    };
+    const px = (n: number) => Math.round(n) + "px";
+    const set = (el: HTMLElement | null, prop: string, value: string) => this.layoutStyle(el, prop, value);
+
+    const dock = this.rightColEl;
+    const map = document.querySelector<HTMLElement>(".gmm-card");
+    const header = this.root.querySelector<HTMLElement>(".fg-top-right");
+    if (dock) {
+      set(dock, "display", "flex");
+      set(dock, "visibility", "visible");
+      if (!isKidsMode() && !this.ballDataExpanded) {
+        this.ballDataExpanded = true;
+        this.renderTelemetryColumns(this.lastShot);
+      }
+      let top = visible(header) ? Math.ceil(header.getBoundingClientRect().bottom + 6) : 64;
+      if (isKidsMode()) {
+        // Kids: Ball Data sits in the top bar just right of Meny (same place as the train games), collapsed or open.
+        const menu = document.querySelector<HTMLElement>(".fg-menu-btn");
+        const mr = menu && visible(menu) ? menu.getBoundingClientRect() : null;
+        set(dock, "left", px(mr ? mr.right + 14 : 190));
+        set(dock, "right", "auto");
+        set(dock, "bottom", "auto");
+        top = mr ? Math.round(this.ballDataExpanded ? mr.bottom + 12 : mr.top + (mr.height - (dock.getBoundingClientRect().height || 64)) / 2) : 18;
+      } else {
+        // back from Kids: drop the inline left placement so the adult panel sits at the right edge again
+        set(dock, "left", "auto");
+        set(dock, "right", "");
+      }
+      dock.classList.toggle("fg-bd-open", isKidsMode() && this.ballDataExpanded);
+      set(dock, "top", px(top));
+
+      if (this.dockGridEl && !isKidsMode()) {
+        // Primary values span the whole grid. Secondary and putting rows
+        // use different heights and spans. Measure the actual row bottoms.
+        const grid = this.dockGridEl;
+        const start = grid.getBoundingClientRect().top;
+        const ends = [...grid.querySelectorAll<HTMLElement>(".fg-vtile")].map((tile) =>
+          Math.ceil(tile.getBoundingClientRect().bottom - start + grid.scrollTop));
+        const needed = Math.max(0, ...ends) + 2;
+        const wrap = map?.querySelector<HTMLElement>(".gmm-canvas-wrap");
+        if (wrap && visible(map) && wrap.offsetHeight > 0) {
+          const chrome = map.offsetHeight - wrap.offsetHeight;
+          const available = H - start - needed - chrome - 32;
+          // Leave a useful map below the data even on short screens.
+          const ideal = Math.min(H * 0.44, wrap.offsetWidth * 1.25);
+          set(wrap, "max-height", px(Math.max(120, Math.min(ideal, available))));
+        }
+        const bottom = visible(map) ? map.getBoundingClientRect().top - 12 : H - 12;
+        const available = Math.floor(bottom - start);
+        const complete = ends.filter((end) => end + 2 <= available);
+        const limit = needed <= available ? needed : Math.max(40, ...complete) + 2;
+        set(grid, "max-height", px(limit));
+        set(grid, "overflow-y", "auto");
+      }
+      if (this.dockSettingsEl) {
+        const d = dock.getBoundingClientRect();
+        // settings open beside Ball Data, to its left, so they never cover the minimap
+        set(this.dockSettingsEl, "top", "0px");
+        set(this.dockSettingsEl, "right", px(d.width + 8));
+        set(this.dockSettingsEl, "width", px(Math.min(300, Math.max(160, d.left - 20))));
+        set(this.dockSettingsEl, "max-height", px(Math.max(120, H - top - 12)));
+      }
+      dock.classList.toggle("collapsed", !this.ballDataExpanded);
+      if (isKidsMode() && this.ballDataExpanded) {
+        // Opened kids Ball Data: from under its button down to the aim arrows, never into them.
+        const arrows = [...document.querySelectorAll<HTMLElement>(".fg-aim-btn")].filter((a) => visible(a));
+        const arrowTop = arrows.length ? Math.min(...arrows.map((a) => a.getBoundingClientRect().top)) : H - 12;
+        const dTop = dock.getBoundingClientRect().top;
+        const room = Math.max(120, arrowTop - 12 - dTop);
+        set(dock, "max-height", px(room));
+        if (this.dockGridEl) {
+          const head = dock.querySelector<HTMLElement>(".fg-dock-bar");
+          set(this.dockGridEl, "max-height", px(Math.max(60, room - (head ? head.getBoundingClientRect().height : 44) - 4)));
+          set(this.dockGridEl, "overflow-y", "auto");
+        }
+      } else {
+        set(dock, "max-height", "");
+      }
+      // Reserved zones: the kids instruction banner and the call-out move right of an open Ball Data panel.
+      const zoneRight = isKidsMode() && this.ballDataExpanded ? dock.getBoundingClientRect().right + 12 : 0;
+      // Adult: the call-out stays between the player strip and the hole card.
+      const callout = this.root.querySelector<HTMLElement>(".fg-callout");
+      if (!isKidsMode() && callout) {
+        set(callout, "left", "");
+        const chip = this.root.querySelector<HTMLElement>(".fg-player-strip");
+        const card = this.root.querySelector<HTMLElement>(".fg-hole-card");
+        const lo = chip && visible(chip) ? chip.getBoundingClientRect().right + 10 : 12;
+        const hi = card && visible(card) ? card.getBoundingClientRect().left - 10 : W - 12;
+        const cw = callout.getBoundingClientRect().width;
+        if (hi - lo >= cw) {
+          const cx = Math.min(Math.max(W / 2, lo + cw / 2), hi - cw / 2);
+          if (Math.abs(cx - W / 2) > 0.5) set(callout, "left", px(cx));
+        }
+      }
+      for (const el of [this.kidsGuideEl, callout]) {
+        if (!isKidsMode()) continue;
+        if (!el) continue;
+        if (zoneRight > 0) {
+          set(el, "left", px(Math.max(W / 2, zoneRight + (el.getBoundingClientRect().width || 0) / 2)));
+        } else {
+          set(el, "left", "");
+        }
+      }
+    }
+
+    // Bottom: club/hand on the left, minimap on the right; global bars in between.
+    const club = this.root.querySelector<HTMLElement>(".fg-bottom-left");
+    const left = visible(club) ? Math.ceil(club.getBoundingClientRect().right + 10) : 12;
+    const right = visible(map) ? Math.floor(map.getBoundingClientRect().left - 10) : W - 12;
+    const avail = Math.max(120, right - left);
+    const controls = document.querySelector<HTMLElement>("#ui .controls");
+    const topbar = document.querySelector<HTMLElement>("#ui .topbar");
+    const sim = document.querySelector<HTMLElement>(".sim-status");
+
+    let bottom = 10;
+    if (visible(controls)) {
+      set(controls, "left", px(left));
+      set(controls, "right", px(W - right));
+      set(controls, "transform", "none");
+      set(controls, "width", "auto");
+      set(controls, "max-width", px(avail));
+      set(controls, "flex-wrap", "wrap");
+      set(controls, "justify-content", "center");
+      set(controls, "box-sizing", "border-box");
+      set(controls, "bottom", px(bottom));
+      bottom += Math.ceil(controls.getBoundingClientRect().height) + 6;
+    }
+    const simOn = visible(sim);
+    const barOn = visible(topbar);
+    if (barOn) {
+      set(topbar, "left", px(left));
+      set(topbar, "right", "auto");
+      set(topbar, "max-width", px(avail));
+      set(topbar, "flex-wrap", "wrap");
+      set(topbar, "box-sizing", "border-box");
+      set(topbar, "bottom", px(bottom));
+    }
+    if (simOn) {
+      set(sim, "right", "auto");
+      set(sim, "top", "auto");
+      set(sim, "max-width", px(avail));
+      set(sim, "box-sizing", "border-box");
+    }
+    if (barOn && simOn) {
+      const bw = topbar.getBoundingClientRect().width;
+      const sw = sim.getBoundingClientRect().width;
+      if (bw + sw + 8 <= avail) {
+        set(sim, "left", px(Math.ceil(left + bw + 8)));
+        set(sim, "bottom", px(bottom));
+        bottom += Math.ceil(Math.max(topbar.getBoundingClientRect().height, sim.getBoundingClientRect().height)) + 6;
+      } else {
+        bottom += Math.ceil(topbar.getBoundingClientRect().height) + 6;
+        set(sim, "left", px(left));
+        set(sim, "bottom", px(bottom));
+        bottom += Math.ceil(sim.getBoundingClientRect().height) + 6;
+      }
+    } else if (barOn) {
+      bottom += Math.ceil(topbar.getBoundingClientRect().height) + 6;
+    } else if (simOn) {
+      set(sim, "left", px(left));
+      set(sim, "bottom", px(bottom));
+      bottom += Math.ceil(sim.getBoundingClientRect().height) + 6;
+    }
+
+    const putt = this.root.querySelector<HTMLElement>(".fg-putt");
+    if (putt) {
+      set(putt, "bottom", px(bottom));
+      if (isKidsMode()) {
+        set(putt, "left", px(W / 2));
+        set(putt, "transform", "translateX(-50%)");
+        set(putt, "bottom", px(140));
+      } else set(putt, "left", px(left));
+      set(putt, "max-width", px(avail));
+      set(putt, "flex-wrap", "wrap");
+    }
+    const aim = this.root.querySelector<HTMLElement>(".fg-aim-arrows");
+    if (aim) {
+      const half = aim.offsetWidth / 2 + 8;
+      const centre = right - left >= 2 * half ? Math.max(left + half, Math.min(W / 2, right - half)) : (left + right) / 2;
+      set(aim, "left", px(centre));
+      set(aim, "bottom", px(Math.max(18, bottom + 4)));
+      // Keep the aiming arrows clear of the putting panel, which widens in Kids mode.
+      if (visible(putt) && visible(aim)) {
+        const a = aim.getBoundingClientRect(), p = putt.getBoundingClientRect();
+        if (a.left < p.right + 8 && a.right > p.left - 8 && a.top < p.bottom + 8 && a.bottom > p.top - 8) {
+          set(aim, "bottom", px(Math.ceil(H - p.top + 8)));
+        }
+      }
+    }
+    const pill = this.root.querySelector<HTMLElement>(".fg-shotopt-pill");
+    if (pill) {
+      // Sit above the club box and, on the green, above the putting panel.
+      let pillBottom = bottom + 6;
+      if (visible(putt)) pillBottom = Math.max(pillBottom, H - putt.getBoundingClientRect().top + 6);
+      set(pill, "left", px(left));
+      set(pill, "bottom", px(pillBottom));
+    }
+    const comment = this.root.querySelector<HTMLElement>(".fg-comment");
+    if (comment) {
+      const aimTop = visible(aim) ? H - aim.getBoundingClientRect().top : bottom;
+      // Keep the message pill above the aim arrows (and their decorative chevrons).
+      set(comment, "bottom", px(Math.ceil(Math.max(H * 0.15, aimTop + 44))));
+    }
+    const opts = this.root.querySelector<HTMLElement>(".fg-shotopt");
+    if (opts) set(opts, "bottom", px(Math.max(168, bottom + 48)));
+
+    this.panelCache = null;
+  }
+
+  /** Keep cinematic flyover and Kids styling limited to this golf course. */
+  private updateGolfPresentation(): void {
+    const root = this.root;
+    if (!root) return;
+    const kids = isKidsMode();
+    const b = document.body.classList;
+    if (!b.contains("fg-golf")) b.add("fg-golf");
+    const debug = new URLSearchParams(location.search).get("debug") === "1";
+    if (b.contains("fg-golf-debug") !== debug) b.toggle("fg-golf-debug", debug);
+    if (b.contains("fg-golf-kids") !== kids) b.toggle("fg-golf-kids", kids);
+    if (b.contains("fg-golf-fly") !== this.flyoverActive) b.toggle("fg-golf-fly", this.flyoverActive);
+    const ending = this.flyoverActive && this.flyoverEnding;
+    if (b.contains("fg-golf-fly-end") !== ending) b.toggle("fg-golf-fly-end", ending);
+    if (this.hudKidsStyle !== kids) {
+      this.hudKidsStyle = kids;
+      this.pinBeaconKey = "";
+    }
+    if (!this.flySkipEl) {
+      const skip = document.createElement("button");
+      skip.type = "button";
+      skip.className = "fg-fly-skip";
+      for (const ev of ["pointerdown", "mousedown", "touchstart"]) skip.addEventListener(ev, (e) => e.stopPropagation());
+      skip.addEventListener("click", (e) => {
+        e.stopPropagation();
+        skip.blur();
+        if (this.flyoverActive) this.callbacks.onFlyover?.();
+      });
+      root.appendChild(skip);
+      this.flySkipEl = skip;
+    }
+    const skipText = kids ? L("⛳ Till bollen igen", "⛳ Back to my ball") : L("Tillbaka till bollen (O / Esc)", "Back to ball (O / Esc)");
+    if (this.flySkipEl.textContent !== skipText) this.flySkipEl.textContent = skipText;
+
+    if (!this.kidsGuideEl) {
+      const guide = document.createElement("div");
+      guide.className = "fg-kids-guide";
+      root.appendChild(guide);
+      this.kidsGuideEl = guide;
+    }
+    if (kids) {
+      let icon = "⛳", title = L("Sikta på flaggan!", "Aim for the flag!"), detail = L("Använd pilarna för att sikta.", "Use the arrows to aim.");
+      const player = root.querySelector<HTMLElement>(".fg-player-chip.active");
+      const holing = player?.querySelector(".fg-p-dist")?.textContent;
+      if (this.flyoverActive) {
+        icon = ending ? "⛳" : "🌳";
+        title = ending ? L("Där är flaggan!", "There is the flag!") : L("Titta på hela hålet!", "Look at the whole hole!");
+        detail = ending ? L("Snart är det din tur att slå.", "Soon it is your turn to play.") : L("Se var vattnet och bunkrarna finns.", "See where the water and bunkers are.");
+      } else if (holing === L("I HÅL", "HOLED")) {
+        icon = "⭐"; title = L("I hål! Bra jobbat!", "In the hole! Well done!");
+        detail = L("Nu väntar nästa hål.", "The next hole is waiting.");
+      } else if (this.lastPutt) {
+        icon = "🎯"; title = L("Dags att putta!", "Time to putt!");
+        detail = L("Rulla bollen försiktigt mot hålet.", "Roll the ball gently towards the hole.");
+      }
+      const html = '<span class="fg-kids-guide-icon" aria-hidden="true">' + icon + '</span><div><strong>' + title + '</strong><span>' + detail + '</span></div>';
+      if (this.kidsGuideEl.innerHTML !== html) this.kidsGuideEl.innerHTML = html;
+      // Kids goal pill: centred at the top, like the goal pill in the other kids games.
+      this.kidsGuideEl.style.position = "fixed";
+      this.kidsGuideEl.style.left = "50%";
+      this.kidsGuideEl.style.right = "auto";
+      this.kidsGuideEl.style.transform = "translateX(-50%)";
+      if (this.kidsGuideEl.style.top !== "18px") this.kidsGuideEl.style.top = "18px";
+    }
+  }
+
+  setFlyoverEnding(ending: boolean): void {
+    if (this.flyoverEnding === ending) return;
+    this.flyoverEnding = ending;
+    this.layoutGolfHud(true);
+  }
+
+  private restoreGolfLayout(): void {
+    for (const [el, props] of this.layoutSaved) {
+      for (const [prop, [value, priority]] of props) {
+        if (value) el.style.setProperty(prop, value, priority);
+        else el.style.removeProperty(prop);
+      }
+    }
+    this.layoutSaved.clear();
+  }
+
+  private pinCardW = 80;
+  private fadeEl: HTMLDivElement | null = null;
+  private pinCardH = 62;
+  private panelCache: HudRect[] | null = null;
+  private panelCacheAt = 0;
+  private panelCacheW = 0;
+  private panelCacheH = 0;
   private commentTimer: number | null = null;
   private styleSplashEl: HTMLDivElement | null = null;
   private rendererBadgeWatch: MutationObserver | null = null;
@@ -538,6 +874,10 @@ export class FantasyHud {
   private extraMenuEl: HTMLDivElement | null = null;
   private dynamics: BallDynamics = { gravity: "normal", assist: 1, boostPct: 100 };
   private flyoverActive = false;
+  private flyoverEnding = false;
+  private flySkipEl: HTMLButtonElement | null = null;
+  private kidsGuideEl: HTMLDivElement | null = null;
+  private hudKidsStyle: boolean | null = null;
   private lastFlyoverKeyAt = -Infinity;
   private flyoverKeyHeld = false;
   private canMulligan = false;
@@ -595,6 +935,8 @@ export class FantasyHud {
   private lastSession: FantasySession | null = null;
   private lastTelemetry: CourseTelemetry | null = null;
   private lastShot: ShotTelemetryData | null = null;
+  /** A shot has landed on this hole: Ball Data stays full size and keeps the last values while aiming. */
+  private shotSeen = false;
   private lastWind: { wind: GolfWindState; aimHeading: number } | null = null;
   private lastPutt: PuttInfo | null = null;
   private puttEl: HTMLDivElement | null = null;
@@ -603,8 +945,12 @@ export class FantasyHud {
   private calloutTimer: number | null = null;
   private unsubLocale: () => void = () => {};
   private unsubProfile: () => void = () => {};
-  private ballDataExpanded = !isKidsMode();
+  private showShotDetails = false;
+  private ballDataExpanded = !isKidsMode() || FantasyHud.savedKidsBallDataOpen();
   private dockHeadEl: HTMLButtonElement | null = null;
+  private static savedKidsBallDataOpen(): boolean {
+    try { return localStorage.getItem("swingworld.ballData.kidsOpen") === "1"; } catch { return false; }
+  }
   private dockGridEl: HTMLElement | null = null;
   private dockGearEl: HTMLButtonElement | null = null;
   private dockSettingsEl: HTMLElement | null = null;
@@ -633,9 +979,10 @@ export class FantasyHud {
       if (this.prevResModel) this.renderPreviousHoleResults();
     });
     this.unsubProfile = onPlayerProfileChange((profile) => {
-      this.ballDataExpanded = profile !== "kids";
+      this.ballDataExpanded = profile !== "kids" || FantasyHud.savedKidsBallDataOpen();
       this.setDockSettingsOpen(false);
       this.renderTelemetryColumns(this.lastShot);
+      this.syncMenuPrefs();
     });
   }
 
@@ -805,9 +1152,10 @@ export class FantasyHud {
       const unreal = document.documentElement.classList.contains("hq-overlay-active");
       badge.classList.toggle("unreal", unreal);
       badge.classList.toggle("web", !unreal);
-      badgeText.textContent = unreal ? "UNREAL HQ" : "WEB 3D";
+      badgeText.textContent = unreal ? "" : "WEB 3D";
+      badge.style.display = unreal ? "none" : "";
       badge.title = unreal
-        ? L("Banan ritas av Unreal HQ", "The course is drawn by Unreal HQ")
+        ? L("Banan ritas av Swingworld", "The course is drawn by Swingworld")
         : L("Banan ritas av webbens 3D", "The course is drawn by the web 3D");
     };
     syncBadge();
@@ -829,7 +1177,12 @@ export class FantasyHud {
     const pinPtr = document.createElement("div");
     pinPtr.className = "fg-pin-beacon-ptr";
     pinCard.append(pinDist, pinElev);
-    pinBeacon.append(pinCard, pinPtr);
+    const pinDir = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    pinDir.setAttribute("class", "fg-pin-dir");
+    pinDir.setAttribute("viewBox", "0 0 18 18");
+    pinDir.setAttribute("aria-hidden", "true");
+    pinDir.innerHTML = '<path d="M17 9 2 1.5 5.5 9 2 16.5Z" fill="#ffffff" stroke="#0b0f14" stroke-width="1.2" stroke-linejoin="round"/>';
+    pinBeacon.append(pinCard, pinPtr, pinDir as unknown as Node);
     root.appendChild(pinBeacon);
     this.pinBeaconEl = pinBeacon;
     this.pinBeaconDistEl = pinDist;
@@ -893,6 +1246,7 @@ export class FantasyHud {
     holeParEl.textContent = "PAR 4";
     const holeDistEl = document.createElement("span");
     holeDistEl.textContent = "0 M";
+    holeDistEl.className = "fg-hole-dist";
     holeSub.append(holeParEl, holeDistEl);
 
     holeMeta.append(holeCourseEl, holeSub);
@@ -902,7 +1256,7 @@ export class FantasyHud {
     menuBtn.type = "button";
     menuBtn.className = "fg-menu-btn";
     menuBtn.dataset.fgMenu = "1";
-    menuBtn.innerHTML = ICO_GRID_MENU;
+    menuBtn.innerHTML = ICO_GRID_MENU + '<span class="fg-menu-btn-lbl">' + L("Meny", "Menu") + "</span>";
     menuBtn.title = L("Meny", "Menu");
     menuBtn.setAttribute("aria-label", L("Meny", "Menu"));
     menuBtn.setAttribute("aria-expanded", "false");
@@ -1297,6 +1651,52 @@ export class FantasyHud {
     this.backBtn = backBtn;
     menuPanel.appendChild(backBtn);
 
+    // Production golf view: the bottom bar (menu, restart, fullscreen, profile, language) lives here,
+    // behind the one menu button. The bottom bar and the test-shot hints only show with ?debug=1.
+    const prefs = document.createElement("div");
+    this.menuPrefsEl = prefs;
+    prefs.className = "fg-menu-prefs";
+    const prefRow = (label: string, options: [string, boolean, () => void][]): void => {
+      const row = document.createElement("div");
+      row.className = "fg-seg-row fg-menu-prefrow";
+      const lbl = document.createElement("span");
+      lbl.className = "fg-menu-preflbl";
+      lbl.dataset.prefLbl = label === L("Språk", "Language") ? "lang" : "prof";
+      lbl.textContent = label;
+      row.appendChild(lbl);
+      for (const [text, active, fn] of options) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "fg-btn" + (active ? " active" : "");
+        b.textContent = text;
+        b.dataset.pref = text;
+        b.onclick = (e) => { e.stopPropagation(); fn(); };
+        row.appendChild(b);
+      }
+      prefs.appendChild(row);
+    };
+    const prof = getPlayerProfile();
+    const loc = getLocale();
+    prefRow(L("Spelare", "Player"), [
+      [L("Barn", "Kids"), prof === "kids", () => setPlayerProfile("kids")],
+      [L("Vuxen", "Adult"), prof === "adult", () => setPlayerProfile("adult")],
+    ]);
+    prefRow(L("Språk", "Language"), [
+      ["SV", loc === "sv", () => setLocale("sv")],
+      ["EN", loc === "en", () => setLocale("en")],
+    ]);
+    const full = document.createElement("button");
+    full.type = "button";
+    full.className = "fg-btn fg-menu-full";
+    full.textContent = L("Helskärm", "Fullscreen");
+    full.onclick = (e) => {
+      e.stopPropagation();
+      if (document.fullscreenElement) void document.exitFullscreen?.();
+      else void document.documentElement.requestFullscreen?.();
+    };
+    prefs.appendChild(full);
+    menuPanel.appendChild(prefs);
+
     // ── 4. 18-HOLE PICKER PANEL ──
     const holePanel = document.createElement("div");
     holePanel.className = "fg-hole-panel";
@@ -1346,8 +1746,15 @@ export class FantasyHud {
     dockHead.dataset.fgBallToggle = "1";
     dockHead.onclick = (e) => {
       e.stopPropagation();
+      // The adult header toggles additional measurements, never the main panel.
+      if (!isKidsMode()) {
+        this.showShotDetails = !this.showShotDetails;
+        this.renderTelemetryColumns(this.lastShot);
+        return;
+      }
       this.ballDataExpanded = !this.ballDataExpanded;
       if (!this.ballDataExpanded) this.setDockSettingsOpen(false);
+      if (isKidsMode()) { try { localStorage.setItem("swingworld.ballData.kidsOpen", this.ballDataExpanded ? "1" : "0"); } catch { /* ignore */ } }
       this.renderTelemetryColumns(this.lastShot);
     };
     // Settings gear sits beside the chevron; it never toggles the collapse.
@@ -1545,29 +1952,15 @@ export class FantasyHud {
   }
 
   private renderTelemetryColumns(data: ShotTelemetryData | null): void {
-    // The dock stays on screen on every golf course (before the first shot it shows dashes);
-    // only Kids mode starts it collapsed.
+    // The dock stays on screen and open on every golf course;
+    // only Kids mode starts it collapsed, and only Kids mode can fold it with its toggle.
+    if (!isKidsMode()) this.ballDataExpanded = true;
     if (this.rightColEl) {
       this.rightColEl.style.display = "";
       this.rightColEl.classList.toggle("collapsed", !this.ballDataExpanded);
     }
     type Tile = [label: string, val: string, muted: boolean, live: boolean];
     const vtile = (label: string, val: string, muted = false, live = false): Tile => [label, val, muted, live];
-    const paint = (col: HTMLElement, tiles: Tile[]): void => {
-      if (col.children.length !== tiles.length) {
-        col.innerHTML = tiles.map(() => '<div class="fg-vtile"><div class="fg-vtile-lbl"></div><div class="fg-vtile-val"></div></div>').join("");
-      }
-      tiles.forEach(([label, val, muted, isLive], k) => {
-        const tile = col.children[k] as HTMLElement;
-        const lbl = tile.children[0] as HTMLElement;
-        const v = tile.children[1] as HTMLElement;
-        if (lbl.textContent !== label) lbl.textContent = label;
-        if (v.textContent !== val) v.textContent = val;
-        tile.classList.toggle("live", isLive);
-        tile.classList.toggle("fg-vtile-odd", tiles.length % 2 === 1);
-        v.classList.toggle("muted", muted);
-      });
-    };
     const sv = getLocale() === "sv";
     const prefs = getBallDataPrefs();
     const live = data?.live;
@@ -1589,12 +1982,15 @@ export class FantasyHud {
     if (this.dockHeadEl) {
       const title = L("BOLLDATA", "BALL DATA");
       const summary = this.ballDataExpanded || !data ? "" : carryGame + " m";
-      const chev = this.ballDataExpanded ? "▴" : "▾";
+      const open = isKidsMode() ? this.ballDataExpanded : this.showShotDetails;
+      const chev = open ? "▴" : "▾";
+      this.dockHeadEl.title = isKidsMode() ? title : open
+        ? L("Visa huvudvärden", "Show main metrics") : L("Visa alla valda värden", "Show all selected metrics");
       const want = '<span class="fg-dock-head-lbl">📊 ' + title + '</span>' +
         '<span class="fg-dock-head-sum">' + summary + '</span>' +
         '<span class="fg-dock-head-chev">' + chev + '</span>';
       if (this.dockHeadEl.innerHTML !== want) this.dockHeadEl.innerHTML = want;
-      this.dockHeadEl.setAttribute("aria-expanded", String(this.ballDataExpanded));
+      this.dockHeadEl.setAttribute("aria-expanded", String(open));
     }
     if (this.dockGearEl) {
       const t = L("Inställningar för bolldata", "Ball Data settings");
@@ -1604,7 +2000,10 @@ export class FantasyHud {
       }
     }
 
+    this.rightColEl?.classList.toggle("awaiting", !data);
+    // Before the first shot the panel shows the chosen metric names with a dash, not a message.
     if (this.dockGridEl && this.ballDataExpanded) {
+      if (this.dockGridEl.querySelector(".fg-ball-ready")) this.dockGridEl.replaceChildren();
       const all: [id: keyof typeof prefs.enabled, tile: Tile][] = [
         ["carry", vtile("CARRY", data ? carryGame + " m" : DASH, !data, live?.carry)],
         ["total", vtile("TOTAL", data ? totalLen + " m" : DASH, !data, live?.total)],
@@ -1627,9 +2026,84 @@ export class FantasyHud {
         ["attack", vtile(sv ? "ATTACKVINKEL" : "ATTACK", data?.attackAngleDeg !== undefined ? side(data.attackAngleDeg, sv ? "upp" : "up", sv ? "ner" : "down") : DASH, data?.attackAngleDeg === undefined)],
         ["dynamicLoft", vtile(sv ? "DYN. LOFT" : "DYN. LOFT", data?.dynamicLoftDeg !== undefined ? data.dynamicLoftDeg.toFixed(1) + "°" : DASH, data?.dynamicLoftDeg === undefined)],
       ];
-      let tiles = all.filter(([id]) => prefs.enabled[id]).map(([, t]) => t);
-      if (!tiles.length) tiles = [vtile(sv ? "INGA VÄRDEN VALDA" : "NO METRICS SELECTED", "⚙", true)];
-      paint(this.dockGridEl, tiles);
+      type Id = keyof typeof prefs.enabled;
+      // Club metrics the monitor did not send (dash) are left out, unless the user switched them on himself.
+      const clubOptional = new Set<string>(["path", "face", "faceToPath", "attack", "dynamicLoft"]);
+      const valOf = new Map(all.map(([id, t]) => [id as string, t[1]]));
+      const missing = (id: string) => { const v = valOf.get(id); return v === undefined || v === DASH || v === "–"; };
+      const chosen = all.filter(([id]) => prefs.enabled[id] && !(clubOptional.has(id) && missing(id) && !prefs.chosen?.[id]));
+      const putting = this.lastPutt !== null;
+      // Three tiers: primary (large), second tier, and a quiet grouped grid (Ball / Club / Flight).
+      const primary: Id[] = putting ? ["carry", "total", "offline"] : ["carry", "total", "ballSpeed"];
+      const second: Id[] = putting
+        ? ["ballSpeed", "launch", "backspin", "peak"]
+        : ["clubSpeed", "smash", "launch", "offline", "peak", "backspin"];
+      const groupOf = (id: Id): "ball" | "club" | "flight" =>
+        (["path", "face", "faceToPath", "attack", "dynamicLoft", "clubSpeed", "smash"] as Id[]).includes(id) ? "club"
+        : (["peak", "descent", "launch", "offline"] as Id[]).includes(id) ? "flight" : "ball";
+      const tierOf = (id: Id): "p" | "s" | "q" => primary.includes(id) ? "p" : second.includes(id) ? "s" : "q";
+      const order = { p: 0, s: 1, q: 2 } as const;
+      const gOrder = { ball: 0, flight: 1, club: 2 } as const;
+      const sorted = chosen.slice().sort((x, y) => {
+        const tx = tierOf(x[0]), ty = tierOf(y[0]);
+        if (tx !== ty) return order[tx] - order[ty];
+        if (tx === "p") return primary.indexOf(x[0]) - primary.indexOf(y[0]);
+        if (tx === "s") return second.indexOf(x[0]) - second.indexOf(y[0]);
+        return gOrder[groupOf(x[0])] - gOrder[groupOf(y[0])];
+      });
+      type Item = { tile: Tile; tier: string; group?: string; head?: boolean };
+      const items: Item[] = [];
+      if (putting && this.lastPutt) {
+        const pi = this.lastPutt;
+        const cm = Math.round(pi.elevM * 100);
+        items.push({ tile: vtile(sv ? "PUTT" : "PUTT", metres(pi.distanceM) + " m", false), tier: "putt" });
+        items.push({ tile: vtile(sv ? "SPELAS SOM" : "PLAYS LIKE", metres(pi.playsLikeM) + " m", false), tier: "putt" });
+        items.push({ tile: vtile(cm > 0 ? (sv ? "UPPFÖR" : "UPHILL") : cm < 0 ? (sv ? "NEDFÖR" : "DOWNHILL") : (sv ? "PLANT" : "LEVEL"), Math.abs(cm) + " cm", false), tier: "putt" });
+      }
+      // Preserve explicitly selected readings and always show a value if
+      // the player enabled only secondary measurements.
+      const summary = sorted.filter(([id]) => tierOf(id) === "p" || prefs.chosen?.[id]);
+      const readings = isKidsMode() || this.showShotDetails || !summary.length ? sorted : summary;
+      let lastGroup = "";
+      for (const [id, t] of readings) {
+        const tier = tierOf(id);
+        const g = tier === "q" ? groupOf(id) : "";
+        if (g && g !== lastGroup) {
+          const name = g === "ball" ? (sv ? "BOLL" : "BALL") : g === "club" ? (sv ? "KLUBBA" : "CLUB") : (sv ? "FLYKT" : "FLIGHT");
+          items.push({ tile: vtile(name, "", true), tier: "head", group: g, head: true });
+          lastGroup = g;
+        }
+        items.push({ tile: t, tier, group: g || undefined });
+      }
+      const compact = !data && !this.shotSeen && !putting;
+      if (compact) {
+        // Keep Ball Data available without a row of empty numbers.
+        if (!isKidsMode() && !this.showShotDetails) items.length = 0;
+        else if (isKidsMode()) {
+          for (let k = items.length - 1; k >= 0; k--) if (items[k].tier !== "p") items.splice(k, 1);
+        }
+        items.push({ tile: vtile(sv ? "Slå första slaget" : "Hit your first shot", "", true), tier: "note" });
+      }
+      if (!chosen.length) items.push({ tile: vtile(sv ? "INGA VÄRDEN VALDA" : "NO METRICS SELECTED", "⚙", true), tier: "s" });
+      const grid = this.dockGridEl;
+      this.rightColEl?.classList.toggle("fg-bd-compact", compact);
+      const sig = items.map((it) => it.tier + (it.group ?? "")).join(",");
+      if (grid.dataset.sig !== sig) {
+        grid.dataset.sig = sig;
+        grid.innerHTML = items.map((it) => '<div class="fg-vtile" data-tier="' + it.tier + '"' + (it.group ? ' data-group="' + it.group + '"' : "") + '><div class="fg-vtile-lbl"></div><div class="fg-vtile-val"></div></div>').join("");
+      }
+      items.forEach((it, k) => {
+        const [label, val, muted, isLive] = it.tile;
+        const tile = grid.children[k] as HTMLElement;
+        const lbl = tile.children[0] as HTMLElement;
+        const v = tile.children[1] as HTMLElement;
+        if (lbl.textContent !== label) lbl.textContent = label;
+        const shown = muted && val === DASH ? "–" : val;
+        if (v.textContent !== shown) v.textContent = shown;
+        tile.classList.toggle("live", isLive);
+        v.classList.toggle("muted", muted);
+      });
+      grid.classList.toggle("fg-putting", putting);
     }
   }
 
@@ -1640,6 +2114,31 @@ export class FantasyHud {
       return;
     }
     this.pgaScorecard.open(L(this.theme.titleSv, this.theme.titleEn), this.holes, this.lastSession);
+  }
+
+  private menuPrefsEl: HTMLElement | null = null;
+
+  /** Keep Barn/Vuxen and SV/EN in the golf menu in step with the current profile and language. */
+  private syncMenuPrefs(): void {
+    const prefs = this.menuPrefsEl;
+    if (!prefs) return;
+    const prof = getPlayerProfile();
+    const loc = getLocale();
+    for (const lbl of prefs.querySelectorAll<HTMLElement>("[data-pref-lbl]")) {
+      lbl.textContent = lbl.dataset.prefLbl === "lang" ? L("Språk", "Language") : L("Spelare", "Player");
+    }
+    const btns = [...prefs.querySelectorAll<HTMLButtonElement>("button[data-pref]")];
+    const profBtns = btns.filter((b) => b.dataset.pref !== "SV" && b.dataset.pref !== "EN");
+    if (profBtns[0]) profBtns[0].textContent = L("Barn", "Kids");
+    if (profBtns[1]) profBtns[1].textContent = L("Vuxen", "Adult");
+    profBtns[0]?.classList.toggle("active", prof === "kids");
+    profBtns[1]?.classList.toggle("active", prof === "adult");
+    for (const b of btns) {
+      if (b.dataset.pref === "SV") b.classList.toggle("active", loc === "sv");
+      if (b.dataset.pref === "EN") b.classList.toggle("active", loc === "en");
+    }
+    const full = prefs.querySelector<HTMLElement>(".fg-menu-full");
+    if (full) full.textContent = L("Helskärm", "Fullscreen");
   }
 
   private syncMenuLabels(): void {
@@ -1655,6 +2154,9 @@ export class FantasyHud {
     setLbl(this.restartBtn, L("Börja om runda", "Restart Round"));
     setLbl(this.rangeModeBtn, L("Range-läge", "Driving Range"));
     setLbl(this.backBtn, L("Avsluta till meny", "Exit to Menu"));
+    const ml = this.root?.querySelector(".fg-menu-btn-lbl");
+    if (ml) ml.textContent = L("Meny", "Menu");
+    this.syncMenuPrefs();
     if (this.tbQuickStyleBtn) {
       this.tbQuickStyleBtn.innerHTML = L("BYT<br>STIL", "QUICK<br>STYLE");
     }
@@ -1842,6 +2344,9 @@ export class FantasyHud {
 
   setFlyoverActive(active: boolean): void {
     this.flyoverActive = active;
+    if (!active) this.flyoverEnding = false;
+    this.renderTelemetryColumns(this.lastShot);
+    this.layoutGolfHud(true);
     this.tbFlyoverBtn?.classList.toggle("active", active);
     this.renderExtraMenu();
   }
@@ -1893,7 +2398,9 @@ export class FantasyHud {
    * and (for a player who is given a read) where to aim. Null hides it.
    */
   setPutting(info: PuttInfo | null): void {
+    const changed = (info === null) !== (this.lastPutt === null) || (info !== null && this.lastPutt !== null && info.distanceM !== this.lastPutt.distanceM);
     this.lastPutt = info;
+    if (changed) this.renderTelemetryColumns(this.lastShot);
     const el = this.puttEl;
     if (!el) return;
     el.classList.toggle("show", info !== null);
@@ -2248,7 +2755,16 @@ export class FantasyHud {
   private renderHand(): void {
     const hand = this.handedness;
     if (this.handValEl) {
-      this.handValEl.textContent = this.handCarryPct < 100 ? `${hand} · ${this.handCarryPct}%` : hand;
+      this.handValEl.textContent = hand;
+      let pct = this.handValEl.parentElement?.querySelector<HTMLElement>(".fg-bl-pct") ?? null;
+      if (this.handCarryPct < 100) {
+        if (!pct && this.handValEl.parentElement) {
+          pct = document.createElement("div");
+          pct.className = "fg-bl-pct";
+          this.handValEl.parentElement.appendChild(pct);
+        }
+        if (pct) pct.textContent = this.handCarryPct + "%";
+      } else pct?.remove();
     }
     if (this.handTileEl) {
       this.handTileEl.classList.toggle("lh", hand === "LH");
@@ -2293,7 +2809,7 @@ export class FantasyHud {
       }
       const sub = document.createElement("span");
       sub.className = "fg-p-sub";
-      sub.textContent = `${L("Slag", "Shot")} ${stroke} · ${toParTxt}`;
+      sub.textContent = isKidsMode() ? L("Slag " + stroke, "Shot " + stroke) : (`${L("Slag", "Shot")} ${stroke} · ${toParTxt}`);
       main.append(name, sub);
       const distEl = document.createElement("span");
       distEl.className = "fg-p-dist";
@@ -2301,6 +2817,7 @@ export class FantasyHud {
         if (row.holed) distEl.textContent = L("I HÅL", "HOLED");
         else distEl.innerHTML = playerDistHtml(row.distanceToPinM);
       }
+      if (isKidsMode()) distEl.style.display = "none";
       chip.append(main, distEl);
       chip.onclick = (e) => {
         e.stopPropagation();
@@ -2356,11 +2873,13 @@ export class FantasyHud {
 
   showShotTelemetry(data: ShotTelemetryData): void {
     this.lastShot = data;
+    this.shotSeen = true;
     this.renderTelemetryColumns(data);
   }
 
   hideShotTelemetry(): void {
     this.lastShot = null;
+    this.shotSeen = false;
     this.renderTelemetryColumns(null);
   }
 
@@ -2388,47 +2907,157 @@ export class FantasyHud {
     }, duration);
   }
 
-  /** Position & update the floating pin yardage/elevation beacon (used when Unreal HQ draws 3D). */
-  setPinBeacon(
-    beacon: {
-      x: number;
-      y: number;
+  /** Visible panels the flag marker must keep clear of, including the minimap and the global control bars. */
+  hudPanelRects(): HudRect[] {
+    if (typeof document === "undefined" || !this.root) return [];
+    const now = performance.now();
+    const W = window.innerWidth, H = window.innerHeight;
+    if (this.panelCache && now - this.panelCacheAt < 100 && this.panelCacheW === W && this.panelCacheH === H) return this.panelCache;
+    const els: Element[] = [];
+    for (const child of Array.from(this.root.children)) {
+      if (child === this.pinBeaconEl || child.classList.contains("fg-pin-beacon")) continue;
+      if (child.classList.contains("fg-aim-arrows")) els.push(...Array.from(child.children));
+      else els.push(child);
+    }
+    els.push(...Array.from(document.querySelectorAll(".gmm-card, .sim-status, #ui .topbar, #ui .controls, #ui .hint, .sim-popover, .bd-settings")));
+    const out: HudRect[] = [];
+    for (const e of new Set(els)) {
+      if (this.pinBeaconEl?.contains(e)) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2 || r.right <= 0 || r.bottom <= 0 || r.left >= W || r.top >= H) continue;
+      if (r.width >= W * 0.95 && r.height >= H * 0.9) continue;
+      const st = getComputedStyle(e);
+      if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) < 0.05) continue;
+      const parent = e.parentElement;
+      if (parent && parent !== this.root && parent !== document.body) {
+        const ps = getComputedStyle(parent);
+        if (ps.display === "none" || ps.visibility === "hidden" || Number(ps.opacity) < 0.05) continue;
+      }
+      out.push({ l: Math.max(0, r.left), t: Math.max(0, r.top), r: Math.min(W, r.right), b: Math.min(H, r.bottom) });
+    }
+    this.panelCache = out;
+    this.panelCacheAt = now;
+    this.panelCacheW = W;
+    this.panelCacheH = H;
+    return out;
+  }
+
+  /** Soft black fade over the 3D picture, under the HUD. */
+  setFlyoverFade(value: number): void {
+    if (typeof document === "undefined") return;
+    const a = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+    if (!this.fadeEl) {
+      if (a <= 0) return;
+      const el = document.createElement("div");
+      el.className = "fg-flyover-fade";
+      el.setAttribute("aria-hidden", "true");
+      el.style.cssText = "position:fixed;inset:0;background:#000;pointer-events:none;z-index:auto;display:none;opacity:0;";
+      const view = document.getElementById("view");
+      if (view && view.parentElement) view.parentElement.insertBefore(el, view.nextSibling);
+      else document.body.prepend(el);
+      this.fadeEl = el;
+    }
+    const el = this.fadeEl;
+    el.style.opacity = a.toFixed(3);
+    const display = a > 0 ? "block" : "none";
+    if (el.style.display !== display) el.style.display = display;
+  }
+
+  /** Screen-space flag marker: over the flag, or at the screen edge with an arrow toward it. */
+  setPinMarker(
+    marker: (Omit<PinMarkerInput, "cardW" | "cardH" | "panels"> & {
       distText: string;
       elevDir: -1 | 0 | 1;
       elevText: string;
-      accentHex?: string;
-      pointerUp?: boolean;
-    } | null,
+      flyCameraToPinM?: number;
+    }) | null,
   ): void {
     const el = this.pinBeaconEl;
     if (!el) return;
-    if (!beacon) {
+    if (!marker) {
       if (el.style.display !== "none") el.style.display = "none";
       return;
     }
-    if (el.style.display !== "flex") el.style.display = "flex";
-    el.style.left = beacon.x.toFixed(1) + "px";
-    el.style.top = beacon.y.toFixed(1) + "px";
-    el.classList.toggle("under", Boolean(beacon.pointerUp));
-    if (beacon.accentHex) el.style.setProperty("--fg-beacon-accent", beacon.accentHex);
-    const key = beacon.distText + "|" + beacon.elevDir + "|" + beacon.elevText;
-    if (key !== this.pinBeaconKey) {
+    const card = el.querySelector<HTMLElement>(".fg-pin-beacon-card")!;
+    const ptr = el.querySelector<HTMLElement>(".fg-pin-beacon-ptr")!;
+    const dir = el.querySelector<SVGElement>(".fg-pin-dir")!;
+    // During the flyover the marker keeps the flag but drops the tee distance (no metres).
+    const flyHole = this.flyoverActive ? "\u2691 " + ((this.lastSession?.currentHole ?? 0) + 1) : "";
+    const key = marker.distText + "|" + marker.elevDir + "|" + marker.elevText + "|" + flyHole;
+    let measure = this.pinBeaconKey !== key || !el.classList.contains("placed");
+    if (this.pinBeaconKey !== key) {
       this.pinBeaconKey = key;
-      if (this.pinBeaconDistEl) this.pinBeaconDistEl.textContent = beacon.distText;
+      if (this.pinBeaconDistEl) this.pinBeaconDistEl.textContent = flyHole || marker.distText;
+      if (this.pinBeaconElevEl) this.pinBeaconElevEl.style.display = flyHole ? "none" : "";
       if (this.pinBeaconElevEl) {
-        const arrow = beacon.elevDir > 0 ? "▲" : beacon.elevDir < 0 ? "▼" : "";
         this.pinBeaconElevEl.replaceChildren();
-        if (arrow) {
-          const arrowEl = document.createElement("span");
-          arrowEl.className = "fg-pin-beacon-arrow";
-          arrowEl.textContent = arrow;
-          this.pinBeaconElevEl.append(arrowEl, document.createTextNode(" " + beacon.elevText));
-        } else {
-          this.pinBeaconElevEl.textContent = beacon.elevText;
-        }
-        this.pinBeaconElevEl.classList.toggle("up", beacon.elevDir > 0);
-        this.pinBeaconElevEl.classList.toggle("down", beacon.elevDir < 0);
+        if (marker.elevDir !== 0) {
+          const arrow = document.createElement("span");
+          arrow.className = "fg-pin-beacon-arrow";
+          arrow.textContent = marker.elevDir > 0 ? "▲" : "▼";
+          this.pinBeaconElevEl.append(arrow, document.createTextNode(" " + marker.elevText));
+        } else this.pinBeaconElevEl.textContent = marker.elevText;
+        this.pinBeaconElevEl.classList.toggle("up", marker.elevDir > 0);
+        this.pinBeaconElevEl.classList.toggle("down", marker.elevDir < 0);
       }
+    }
+    el.classList.add("placed");
+    el.classList.remove("under");
+    if (el.style.display !== "block") { el.style.display = "block"; measure = true; }
+    if (measure) {
+      // measure the natural size of the card, then give the whole marker a fixed box
+      el.style.width = "max-content";
+      card.style.width = "max-content";
+      this.pinCardW = Math.ceil(card.offsetWidth) || 80;
+      this.pinCardH = Math.ceil(card.offsetHeight) || 62;
+      card.style.width = "";
+    }
+    let q: ReturnType<typeof placePinMarker>;
+    let flightScale = 1;
+    if (this.flyoverActive && marker.flyCameraToPinM !== undefined) {
+      // Scale the whole element visually; keep the natural layout for placement.
+      const naturalH = this.pinCardH + 22;
+      const scale = marker.H * flyoverMarkerFraction(marker.flyCameraToPinM) / naturalH;
+      const panels = this.hudPanelRects().map((p) => ({ l: p.l / scale, t: p.t / scale, r: p.r / scale, b: p.b / scale }));
+      const small = placePinMarker({
+        ...marker, W: marker.W / scale, H: marker.H / scale,
+        x: marker.x / scale, y: marker.y / scale, baseX: marker.baseX / scale, baseY: marker.baseY / scale,
+        cardW: this.pinCardW, cardH: this.pinCardH, panels, scale: 1,
+      });
+      q = {
+        ...small, l: small.l * scale, t: small.t * scale, w: small.w * scale, h: small.h * scale,
+        cardL: small.cardL * scale, cardT: small.cardT * scale,
+        cardW: small.cardW * scale, cardH: small.cardH * scale,
+        arrowX: small.arrowX * scale, arrowY: small.arrowY * scale,
+      };
+      el.style.transformOrigin = "0 0";
+      el.style.opacity = "1";
+      flightScale = scale;
+    } else {
+      el.style.opacity = "";
+      el.style.removeProperty("--pin-scale");
+      q = placePinMarker({ ...marker, cardW: this.pinCardW, cardH: this.pinCardH, panels: this.hudPanelRects() });
+    }
+    card.style.transform = flightScale !== 1 ? "none" : "";
+    el.classList.toggle("arrow", q.mode === "arrow");
+    el.dataset.mode = q.mode;
+    el.style.transform = "translate(" + q.l.toFixed(1) + "px," + q.t.toFixed(1) + "px)" + (flightScale !== 1 ? " scale(" + flightScale.toFixed(4) + ")" : "");
+    el.style.width = (q.w / flightScale).toFixed(1) + "px";
+    el.style.height = (q.h / flightScale).toFixed(1) + "px";
+    card.style.left = ((q.cardL - q.l) / flightScale).toFixed(1) + "px";
+    card.style.top = ((q.cardT - q.t) / flightScale).toFixed(1) + "px";
+    card.style.width = (q.cardW / flightScale).toFixed(1) + "px";
+    if (q.mode === "below") {
+      ptr.style.top = "0px";
+      ptr.style.clipPath = "polygon(50% 0,100% 100%,0 100%)";
+    } else {
+      ptr.style.top = (q.cardH / flightScale - 3).toFixed(1) + "px";
+      ptr.style.clipPath = "polygon(0 0,100% 0,50% 100%)";
+    }
+    if (q.mode === "arrow") {
+      dir.style.left = ((q.arrowX - q.l) / flightScale).toFixed(1) + "px";
+      dir.style.top = ((q.arrowY - q.t) / flightScale).toFixed(1) + "px";
+      dir.style.transform = "rotate(" + q.angle.toFixed(4) + "rad)";
     }
   }
 
@@ -2693,6 +3322,7 @@ export class FantasyHud {
   }
 
   dispose(): void {
+    this.restoreGolfLayout();
     this.hideHoleOutBanner();
     this.hidePreviousHoleResults();
     this.setMenuOpen(false);
@@ -2703,11 +3333,13 @@ export class FantasyHud {
     if (this.turnTimer !== null) window.clearTimeout(this.turnTimer);
     if (this.calloutTimer !== null) window.clearTimeout(this.calloutTimer);
     if (typeof document !== "undefined" && document.body) {
-      document.body.classList.remove("fantasy-active", this.theme.worldClass);
+      document.body.classList.remove("fantasy-active", this.theme.worldClass, "fg-golf", "fg-golf-kids", "fg-golf-fly", "fg-golf-fly-end", "fg-golf-debug");
     }
     this.pgaScorecard?.dispose();
     this.rendererBadgeWatch?.disconnect();
     this.rendererBadgeWatch = null;
+    this.fadeEl?.remove();
+    this.fadeEl = null;
         this.styleSplashEl?.remove();
     this.root?.remove();
   }

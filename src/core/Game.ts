@@ -892,7 +892,7 @@ export class Game {
       fallbackArt: getCardArtUrl(id),
       kicker: courseLoadingKicker(id),
       step: isHqHost() && hqDraws(id)
-        ? L("Förbereder bana och ljus i Unreal HQ…", "Preparing course & lighting in Unreal HQ…")
+        ? L("Förbereder bana och ljus…", "Preparing course & lighting…")
         : L("Bygger banan …", "Building the course …"),
       progress: 0.08,
     });
@@ -907,7 +907,7 @@ export class Game {
       this.overlay.setCourseLoading(
         0.34,
         isHqHost() && hqDraws(id)
-          ? L("Förbereder bana och ljus i Unreal HQ…", "Preparing course & lighting in Unreal HQ…")
+          ? L("Förbereder bana och ljus…", "Preparing course & lighting…")
           : id === "bullseye" ? L("Målar tavlan …", "Painting the target …") : L("Lägger ut första hålet …", "Laying out the first hole …"),
       );
       window.setTimeout(() => {
@@ -1158,7 +1158,7 @@ function dressCourseLoader(hq: boolean): void {
   if (!brand) {
     brand = document.createElement("div");
     brand.className = "course-loader-brand hq-load-brand";
-    brand.innerHTML = '<span class="hq-load-wordmark">SWINGWORLD</span><span class="hq-load-pill" data-cl-pill><i></i>UNREAL HQ</span>';
+    brand.innerHTML = '<span class="hq-load-wordmark">SWINGWORLD</span>';
     loader.append(brand);
   }
   const pill = brand.querySelector<HTMLElement>("[data-cl-pill]");

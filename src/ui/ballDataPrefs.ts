@@ -54,6 +54,8 @@ export type SpeedUnit = "mph" | "kmh";
 export type BallDataPrefs = {
   speedUnit: SpeedUnit;
   enabled: Record<BallMetricId, boolean>;
+  /** Metrics the user switched on himself in the settings (kept across reloads). */
+  chosen?: Partial<Record<BallMetricId, boolean>>;
 };
 
 const KEY = "swingworld.ballData.v1";
@@ -72,6 +74,10 @@ function load(): BallDataPrefs {
     if (!raw) return prefs;
     const saved = JSON.parse(raw) as Partial<BallDataPrefs>;
     if (saved.speedUnit === "mph" || saved.speedUnit === "kmh") prefs.speedUnit = saved.speedUnit;
+    if (saved.chosen && typeof saved.chosen === "object") {
+      prefs.chosen = {};
+      for (const m of BALL_METRICS) if ((saved.chosen as Record<string, unknown>)[m.id] === true) prefs.chosen[m.id] = true;
+    }
     if (saved.enabled && typeof saved.enabled === "object") {
       for (const m of BALL_METRICS) {
         const v = (saved.enabled as Record<string, unknown>)[m.id];
@@ -109,6 +115,7 @@ export function setSpeedUnit(unit: SpeedUnit): void {
 export function setBallMetricEnabled(id: BallMetricId, on: boolean): void {
   getBallDataPrefs();
   current!.enabled[id] = on;
+  current!.chosen = { ...(current!.chosen ?? {}), [id]: on };
   save();
 }
 
@@ -122,6 +129,7 @@ export function resetBallMetrics(): void {
 export function showAllBallMetrics(): void {
   getBallDataPrefs();
   for (const m of BALL_METRICS) current!.enabled[m.id] = true;
+  current!.chosen = Object.fromEntries(BALL_METRICS.map((m) => [m.id, true]));
   save();
 }
 

@@ -198,7 +198,7 @@ class StartupChoice {
       card.innerHTML = `
         <div class="sw-start-head" style="justify-content:center;text-align:center;flex-direction:column;gap:12px;padding:12px 6px;">
           <div style="font-size:42px;line-height:1;">⛳</div>
-          <h1 class="sw-start-title" style="margin:0;">${L("Swingworld HQ öppnas i Unreal-fönstret", "Swingworld HQ is opening in the Unreal window")}</h1>
+          <h1 class="sw-start-title" style="margin:0;">${L("Swingworld öppnas i Unreal-fönstret", "Swingworld is opening in the Unreal window")}</h1>
           <p class="sw-start-sub" style="max-width:520px;margin:0 auto;">${L(
             "Hela Swingworld — alla menyer, minispel, Launch Monitor och HQ-banor — körs nu direkt i Unreal-fönstret.",
             "All of Swingworld — menus, mini-games, Launch Monitor, and HQ courses — now runs directly inside the Unreal window.",

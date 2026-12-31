@@ -1,7 +1,7 @@
 {
   "name": "Swingworld",
   "short_name": "Swingworld",
-  "description": "3D Golf Simulator & Mini-Games powered by Unreal HQ",
+  "description": "3D Golf Simulator & Mini-Games powered by Unreal Engine",
   "start_url": "/",
   "display": "fullscreen",
   "background_color": "#0b1017",
