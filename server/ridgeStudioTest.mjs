@@ -39,6 +39,15 @@ for (const [x,z] of [[22.78833,-98.1854], [0,-575.5], [0,0]]) {
 for(let x=-30;x<=110;x+=1) for(let q=104;q<396;q+=1) {
   assert.ok(Number.isFinite(study.sampleHeight(x,-q)));
 }
+const right = ridgeTraps[1];
+function rightLie(v) {
+  const x = -0.17 * right.rx, z = v * right.rz;
+  return study.sampleSurface(right.x + Math.cos(right.rot)*x - Math.sin(right.rot)*z,
+                             right.z + Math.sin(right.rot)*x + Math.cos(right.rot)*z);
+}
+assert.equal(rightLie(0.55), "bunker");
+assert.notEqual(rightLie(0.86), "bunker");
+assert.equal(rightLie(-0.86), "bunker");
 const {naturalStand} = await import(root + "nativeStand.ts");
 const grove = [-177, -197, -209].map(z => ({x: 105, z, height: 32, crownRadius: 4, conifer: true}));
 const changed = naturalStand(grove);

@@ -513,6 +513,13 @@ export class CourseField {
     if (b === ridgeTraps[0]) {
       return ridgeSandDistance(lx / b.rx, lz / b.rz);
     }
+    if (b === ridgeTraps[1]) {
+      // The forward tongue tapers to zero at either end of the trap.
+      // Keep the lie boundary and excavated face on one contour.
+      const u = lx / b.rx, v = lz / b.rz;
+      const tongue = 0.29 * Math.exp(-(((u + 0.17) / 0.64) ** 2));
+      return Math.hypot(u, v + tongue * smoothstep(0.06, 0.72, v));
+    }
     const ang = Math.atan2(lz, lx);
     const wobble = bunkerReach(ang, b);
     return Math.hypot(lx / (b.rx * wobble), lz / (b.rz * wobble));
@@ -741,6 +748,10 @@ export class CourseField {
           const highSide = b === ridgeTraps[1];
           const bench = this.bunkerLevels[i] + (highSide ? 0.6 : -0.5) + face * (highSide ? 2.8 : 1.32);
           h = lerp(h, bench, 1 - smoothstep(0.74, 1.8, bn));
+          if (highSide) {
+            const lip = smoothstep(0.17, 0.68, -face) * (1 - smoothstep(0.02, 0.78, Math.abs(bn - 1.1)));
+            h += 0.52 * lip;
+          }
           h -= (b.depth ?? 0.7) * (1 - smoothstep(0.47, 1.04, bn));
           h += (0.4 + 0.16 * Math.cos(0.55 * (x - b.x))) * smoothstep(-0.25, 0.77, face) * (1 - smoothstep(0, 0.51, Math.abs(bn - 1.08)));
         }

@@ -2125,3 +2125,17 @@ G 7.37 vs Q 7.65 in one paired tee review. Depth 7.9, light 7.6, trees
 +0.005%, fairway -0.86% vs M. Right bunker is too exposed. Next, pull
 its near grass shelf 2–3 m into the sand, raise its lip 0.3–0.6 m,
 and use the shared contour for the lie, bowl and visual edge.
+
+### R · right lip follow-up
+
+From Q, pull the near sand line inward by up to 2.64 m and lift the
+front shoulder up to 52 cm. Shared signed contour, tested at three
+points on the front and back faces. Camera, light and tee unchanged.
+With M capture flags and the regenerated R game packet, the 230x110
+region at (1020,310) contains 3892 vs Q 5050 pixels where red > 153,
+red > green, blue > 112 and green - blue < 60. This estimates exposed
+bright sand, not the physical sand area or an independent grade.
+Focused native FPS (1% low) tee 40.08 (36.87), flight 55.98 (50.98),
+green 57.29 (51.77), rough 55.23 (48.92). No performance pass.
+1533/1533 contacts. 4547 tall checks, zero corridor violations.
+Minor correction only. Do not copy the Q score to R.

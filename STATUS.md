@@ -1,5 +1,14 @@
 # Status, 2026-12-31
 
+## Ridge Studio · R · ungraded bunker correction
+
+The lip masks about 23% of the previously exposed bright sand pixels.
+Shared surface and collision tests passed. Native 1080p average FPS
+40.08 / 55.98 / 57.29 / 55.23 (tee, flight, green, rough). Q remains
+the last independently scored build. Neither target has passed. Next
+priority is a different rendering path for static scenery and shadows
+with a matched moving-camera test. Keep the 16.67 ms frame budget.
+
 ## Ridge Studio · Q · experimental branch only
 
 Q paired tee review 7.65 vs 7.37 for frozen G. Delta 0.28 is inconclusive,
