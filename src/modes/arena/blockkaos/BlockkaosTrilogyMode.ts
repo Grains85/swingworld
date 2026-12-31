@@ -534,20 +534,17 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     return { grid, key, CELL };
   }
 
-  /** Runs this mode's own flight step (same integration, bounces and block hits as stepFlight) without touching the game. */
+  /** ClickTrace ends at first impact. Later bounces and broken blocks cannot change its result. */
   private simulateClick(v: ClickLaunch, target: { x: number; y: number; z: number }, index = this.clickGrid()): ClickTrace {
     const { grid, key, CELL } = index;
     const b = { x: this.spec.teePos[0], y: this.spec.teePos[1] + 0.1, z: this.spec.teePos[2], vx: v.vx, vy: v.vy, vz: v.vz };
     const ballR = this.spec.mechanic === "wrecking-ball" ? 2.1 : 1.05;
-    const wreck = this.spec.mechanic === "wrecking-ball";
     const dt = 1 / 60;
     const subDt = dt / 3;
     const drag = Math.exp(-0.14 * subDt);
     let flightTime = 0;
-    let impact: { x: number; y: number; z: number } | null = null;
     let closest = { x: b.x, y: b.y, z: b.z };
     let closestDist = Infinity;
-    const broken = new Set<number>();
     for (let frame = 0; frame < 60 * 10; frame++) {
       flightTime += dt;
       for (let s = 0; s < 3; s++) {
@@ -561,42 +558,23 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         for (let q = 0; near && q < near.length; q++) {
           const i = near[q]!;
           const vx = this.spec.voxels[i];
-          if (broken.has(i)) continue;
           if (Math.abs(b.x - vx.x) <= vx.sx * 0.5 + ballR && Math.abs(b.y - vx.y) <= vx.sy * 0.5 + ballR && Math.abs(b.z - vx.z) <= vx.sz * 0.5 + ballR) {
-            if (!impact) impact = { x: b.x, y: b.y, z: b.z };
-            broken.add(i);
-            if (wreck) {
-              b.vx *= 0.94;
-              b.vz *= 0.94;
-              b.vy *= 0.95;
-            } else if (this.spec.mechanic !== "range-aerial") {
-              b.vx *= 0.55;
-              b.vz *= 0.55;
-              b.vy = Math.max(2, Math.abs(b.vy) * 0.4);
-            }
-            break;
+            return { impact: { x: b.x, y: b.y, z: b.z }, closest, closestDist };
           }
         }
-        if (!impact && b.y <= 0.22 && b.vy <= 0) impact = { x: b.x, y: b.y, z: b.z };
         if (b.y <= 0.22 && b.vy <= 0) {
-          b.y = 0.22;
-          b.vy = -b.vy * 0.42;
-          b.vx *= 0.72;
-          b.vz *= 0.72;
+          return { impact: { x: b.x, y: b.y, z: b.z }, closest, closestDist };
         }
-        if (!impact) {
-          const d = Math.hypot(b.x - target.x, b.y - target.y, b.z - target.z);
-          if (d < closestDist) {
-            closestDist = d;
-            closest = { x: b.x, y: b.y, z: b.z };
-          }
+        const d = Math.hypot(b.x - target.x, b.y - target.y, b.z - target.z);
+        if (d < closestDist) {
+          closestDist = d;
+          closest = { x: b.x, y: b.y, z: b.z };
         }
       }
       const horiz = Math.hypot(b.vx, b.vz);
       if ((horiz < 1.2 && b.y <= 0.45 && flightTime > 0.5) || Math.abs(b.x) > 150 || b.z < -310 || b.z > 40 || flightTime > 9.5) break;
-      if (impact && flightTime > 0.2 && horiz < 1.2) break;
     }
-    if (!impact) impact = { x: b.x, y: b.y, z: b.z };
+    const impact = { x: b.x, y: b.y, z: b.z };
     return { impact, closest, closestDist };
   }
 
