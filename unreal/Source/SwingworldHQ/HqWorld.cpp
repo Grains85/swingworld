@@ -3500,9 +3500,12 @@ void AHqWorld::BuildPlants()
 			{
 				USkeletalMesh* SM = LocalMegaplants[V % NumMeshes];
 				SkBoxes.Add(SM->GetImportedBounds().GetBox());
-				if (!bLow && Hole.bSummerStudy && Hole.IsReferenceStand() && FParse::Param(FCommandLine::Get(),TEXT("RidgeCrowns")))
+				const bool bSprays = SM->GetName()==TEXT("Tree_Norway_Spruce_01_A") &&
+					FParse::Param(FCommandLine::Get(),TEXT("RidgeSprays"));
+				if (!bLow && Hole.bSummerStudy && Hole.IsReferenceStand() &&
+					(bSprays || FParse::Param(FCommandLine::Get(),TEXT("RidgeCrowns"))))
 				{
-					const FString Path = FString::Printf(TEXT("/Game/RidgeCrowns/V1/%s.%s"),*SM->GetName(),*SM->GetName());
+					const FString Path = FString::Printf(TEXT("/Game/RidgeCrowns/V%d/%s.%s"),bSprays ? 2 : 1,*SM->GetName(),*SM->GetName());
 					if (auto* Local = LoadObject<USkeletalMesh>(nullptr,*Path,nullptr,LOAD_NoWarn | LOAD_Quiet))
 					{
 						SM = Local;

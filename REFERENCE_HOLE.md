@@ -2093,3 +2093,16 @@ flight, green and rough measured 40.75, 60.12, 59.20, 56.60 FPS, 1% lows
 +0.16% and -1.24%, but right canopy rose from about 69 to 120 and the tee
 lost its foreground shadows. 4562 tall checks, zero corridor violations.
 Astra 6.95 vs paired G 6.75. Delta 0.20 inconclusive. Reject as default.
+
+### P · Norway spruce V2
+
+Use the M packet and lighting. Run the same offline crown commandlet as J
+with -RidgeSprays, then capture with --ridge-sprays. Local V2 duplicates
+1624 hanging sprays about their existing forks with alternating twist,
+retaining only additions within the imported box. Checked the game log for
+the V2 mesh. At tee, three visible conifers project to columns 1446, 1482,
+1612. In the 244x227 region starting at 1420,25 the fraction of luma >175
+changed from 38.75% to 37.65%. This is a brightness proxy, not a coverage
+mask. crown_detail.py band/fine versus M 1.004 tee, 1.058 fly, 1.059 green.
+No convincing tee improvement. No review consumed. Leave V2 off.
+Focused P2 repeat, 40.21/56.44/58.05/56.22 FPS. No 60 FPS pass.
