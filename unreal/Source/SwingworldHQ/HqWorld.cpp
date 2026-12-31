@@ -1743,7 +1743,7 @@ void AHqWorld::BuildHole()
 		for (UPrimitiveComponent* Prim : Prims)
 		{
 			if (!Prim || Prim == Ground || Prim == Water) continue;
-			if (Prim->ComponentHasTag(TEXT("HqCartoonMountain"))) continue;
+			if (Prim->ComponentHasTag(TEXT("RidgeCanopy")) || Prim->ComponentHasTag(TEXT("HqCartoonMountain"))) continue;
 			if (Prim->CastShadow) ++PreviouslyCasting;
 			const bool bSmall = Prim == Grass;
 			Prim->bCastDynamicShadow = false;
@@ -1764,7 +1764,7 @@ void AHqWorld::BuildHole()
 		SunLight->ContactShadowLengthInWS = bSoftCartoon;
 		SunLight->ContactShadowCastingIntensity = bSoftCartoon ? 0.35f : 1.f;
 		SunLight->ContactShadowNonCastingIntensity = 0.f;
-		SunLight->SetShadowAmount(bSoftCartoon ? 0.35f : 1.f);
+		SunLight->SetShadowAmount(bSoftCartoon ? (Hole.IsStylePilot() ? 0.62f : 0.35f) : 1.f);
 		SunLight->MarkRenderStateDirty();
 	}
 	bShown = true;
@@ -3409,9 +3409,12 @@ void AHqWorld::BuildPlants()
 					C->SetupAttachment(RootComponent);
 					C->SetMobility(EComponentMobility::Static);
 					C->SetStaticMesh(SphM);
-					C->SetMaterial(0, MakeCartMat(CrownCols[ci]));
+					const FColor Orchard[] = { FColor(29,133,109), FColor(139,192,60), FColor(47,165,89),
+						FColor(255,176,43), FColor(248,100,115), FColor(244,111,42) };
+					C->SetMaterial(0, MakeCartMat(Hole.IsStylePilot() ? Orchard[ci] : CrownCols[ci]));
+					if (Hole.IsStylePilot()) C->ComponentTags.Add(TEXT("RidgeCanopy"));
 					C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-					C->SetCastShadow(false);
+					C->SetCastShadow(Hole.IsStylePilot());
 					C->RegisterComponent();
 					HoleParts.Add(C);
 					CrownISMs.Add(C);
@@ -3453,6 +3456,9 @@ void AHqWorld::BuildPlants()
 					const float GroundY = (T[1] >= Hole.MinX && T[1] <= Hole.MinX + Hole.Width && T[3] >= Hole.MinZ && T[3] <= Hole.MinZ + Hole.Depth)
 						? HqCourseArch::DrawnGroundHeight(Hole, T[1], T[3]) : T[2];
 					const int32 Hsh = FMath::Abs(FMath::RoundToInt(T[1] * 37.f + T[3] * 19.f));
+					// Group fruit trees spatially. Keep the centre of every playable trunk.
+					const bool bOrchard = Hole.IsStylePilot();
+					if (bOrchard && bPLow && Hsh % 4 != 0) continue;
 					if (bPLow)
 					{
 						if (!Hole.IsClearOfPlayable(T[1], T[3], 5.0f)) continue;
@@ -3468,12 +3474,13 @@ void AHqWorld::BuildPlants()
 						const float TrunkR = FMath::Clamp(TH * 0.082f, 0.65f, 1.55f);
 						TrunkXfs.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(T[1], GroundY + TrunkH * 0.5f - 0.35f, T[3]), FVector(TrunkR, TrunkR, TrunkH)));
 						// Dense overlapping 5-lobe Pixar/Kids-card stylised canopy (80% lush greens, 20% cheerful blossom/gold!)
-						const int32 PalIdx = (Hsh % 10 < 8) ? (Hsh % 3) : (3 + (Hsh % 3));
+						const int32 Grove = FMath::Abs(FMath::FloorToInt(T[1]/29.f)*17 + FMath::FloorToInt(T[3]/22.f)*31);
+						const int32 PalIdx = bOrchard ? (Grove % 5 == 0 ? 3 + Grove % 3 : (Grove + Hsh % 2) % 3) : (Hsh % 10 < 8) ? (Hsh % 3) : (3 + (Hsh % 3));
 						const float CR = TH * 0.48f;
 						const FVector CBase = Hq::ToUnreal(T[1], GroundY + TrunkH + CR * 0.36f, T[3]);
-						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase, FVector(CR * 1.25f, CR * 1.25f, CR * 0.98f)));
+						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase, bOrchard ? FVector(CR * 1.44f, CR * 1.44f, CR * (1.05f + 0.16f * (Hsh % 4))) : FVector(CR * 1.25f, CR * 1.25f, CR * 0.98f)));
 						const float Ang1 = (Hsh % 360) * 0.017453f;
-						for (int32 lobe = 0; lobe < 4; ++lobe)
+						for (int32 lobe = 0; lobe < (bOrchard ? (Hsh % 3 == 0 ? 2 : 0) : 4); ++lobe)
 						{
 							const float LA = Ang1 + lobe * 1.5708f;
 							const float ZOff = (lobe % 2 == 0) ? (-CR * 16.f) : (CR * 22.f);
@@ -9346,11 +9353,13 @@ void AHqWorld::BuildCourseProps()
 				const FVector2D Dir = FwdMtn * FMath::Cos(Ang) + RightMtn * FMath::Sin(Ang);
 				const FVector2D P = Tee2D + Dir * Dist;
 				const float SkylineMod = 0.72f + 0.48f * FMath::Abs(FMath::Sin(pi * 1.17f + Hole.Number * 0.7f));
-				const float PeakH = (bBackRidge ? 195.f : 132.f) * SkylineMod * MDice.FRandRange(0.85f, 1.20f);
+				// Open a low saddle in the direction of play and break the repeated alpine silhouette.
+				const float RidgeScale = Hole.IsStylePilot() ? (0.32f + 0.55f * FMath::SmoothStep(0.04f, 0.49f, FMath::Abs(Ang + 0.08f))) : 1.f;
+				const float PeakH = RidgeScale * (bBackRidge ? 195.f : 132.f) * SkylineMod * MDice.FRandRange(0.85f, 1.20f);
 				const float BaseW = MDice.FRandRange(98.f, 152.f);
 				const float BaseD = MDice.FRandRange(88.f, 136.f);
 				const float ShX = MDice.FRandRange(-BaseW * 0.16f, BaseW * 0.16f);
-				const int32 Tiers = 18;
+				const int32 Tiers = Hole.IsStylePilot() ? 12 : 18;
 				const float TierH = PeakH / (float)Tiers;
 				for (int32 t = 0; t < Tiers; ++t)
 				{
@@ -10824,7 +10833,7 @@ void AHqWorld::BuildCourseProps()
 /** Blades of grass in the rough round the player: laid anew where the ball comes to rest. */
 void AHqWorld::PlaceGrass(const FVector& Round)
 {
-	if (Hole.bBlock || (!Hole.Season.Active && (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley"))))
+	if (Hole.IsStylePilot() || Hole.bBlock || (!Hole.Season.Active && (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley"))))
 	{
 		if (Grass) Grass->ClearInstances();
 		if (Grass2) Grass2->ClearInstances();

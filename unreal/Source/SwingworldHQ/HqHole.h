@@ -68,6 +68,10 @@ struct FHqHole
 	bool bHeightsSculpted = false;
 	bool bMeasuredApron = false;
 	bool bCartoon = false;
+	bool IsStylePilot() const
+	{
+		return Number == 1 && (bBlock || bCartoon) && Course == TEXT("autumn-ridge");
+	}
 	FHqArch Arch;
 	FVector3f Sun = FVector3f(0.4f, 0.6f, 0.4f);
 	float MinX = 0.f, MinZ = 0.f, Width = 1.f, Depth = 1.f;
