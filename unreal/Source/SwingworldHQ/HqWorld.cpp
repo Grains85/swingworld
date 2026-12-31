@@ -1054,6 +1054,7 @@ void AHqWorld::MountWebBrowser()
 
 void AHqWorld::ClearHole()
 {
+	PilotFlag = nullptr;
 	if (Water && WaterMat) Water->SetMaterial(0, WaterMat);
 	RestoreFlyoverViewFade();
 	SetFlyoverPerf(false);
@@ -1695,7 +1696,7 @@ void AHqWorld::BuildHole()
 	SunLight->MarkRenderStateDirty();
 	if (SkyLight)
 	{
-		SkyLight->SetIntensity(SeasonalDay ? .91f : SkyBaseInt * (Hole.IsStylePilot() && Hole.bCartoon ? 1.30f : (Hole.IsStylePilot() ? 1.13f : 1.f)));
+		SkyLight->SetIntensity(SeasonalDay ? .91f : SkyBaseInt * (Hole.IsStylePilot() && Hole.bCartoon ? 1.30f : (Hole.IsStylePilot() ? 1.34f : 1.f)));
 		SkyLight->IndirectLightingIntensity = Hole.IsReferenceStand() ? 0.96f : 1.28f;
 		SkyLight->LowerHemisphereColor = Hole.bAutumn
 			? FLinearColor(0.18f, 0.15f, 0.10f, 1.f)
@@ -1730,6 +1731,11 @@ void AHqWorld::BuildHole()
 	const float HoleMidX = Hole.MinX + Hole.Width * 0.5f;
 	const float HoleMidZ = Hole.MinZ + Hole.Depth * 0.5f;
 	Water->SetWorldLocation(Hq::ToUnreal(HoleMidX, Hole.WaterLevel, HoleMidZ));
+	if (Hole.IsStylePilot() && Hole.bCartoon)
+	{
+		if (auto* StoryPond = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_RidgeStoryPond.M_RidgeStoryPond"), nullptr, LOAD_NoWarn))
+			Water->SetMaterial(0, StoryPond);
+	}
 	Water->SetWorldScale3D(bCoastal ? FVector(28000.0, 28000.0, 1.0) : FVector(6000.0, 6000.0, 1.0));
 	if (WaterMat)
 	{
@@ -2240,6 +2246,10 @@ void AHqWorld::BuildGround()
 			BlockGroundTex->AddressY = TA_Clamp;
 			BlockGroundTex->CompressionSettings = TC_VectorDisplacementmap;
 			const int32 SRes = Hole.SurfaceRes;
+			// hqHole.surfaceMaps stores normalized radii at 100, but fairway
+			// and tee use signed distances centered on 128. Scope to the pilot.
+			const bool bRidgeMask = Hole.IsStylePilot();
+			const int32 RadiusEdge = bRidgeMask ? 100 : 128;
 			const float CosH = FMath::Cos(Hole.TeeHeading);
 			const float SinH = FMath::Sin(Hole.TeeHeading);
 			FTexture2DMipMap& Mip = BlockGroundTex->GetPlatformData()->Mips[0];
@@ -2256,11 +2266,11 @@ void AHqWorld::BuildGround()
 					const float Wx = Hole.MinX + Un * Hole.Width;
 					const int32 SIdx = (Sj * SRes + Si) * 4;
 					const float Fw = (Hole.SurfaceA[SIdx] - 128) / 10.f;
-					const float Gr = (Hole.SurfaceA[SIdx + 1] - 128) / 10.f;
-					const float Bk = (Hole.SurfaceA[SIdx + 2] - 128) / 10.f;
+					const float Gr = (Hole.SurfaceA[SIdx + 1] - RadiusEdge) / 10.f;
+					const float Bk = (Hole.SurfaceA[SIdx + 2] - RadiusEdge) / 10.f;
 					const float Te = (Hole.SurfaceA[SIdx + 3] - 128) / 10.f;
-					const float Path = (Hole.SurfaceB[SIdx + 1] - 128) / 10.f;
-					const float WaterD = (Hole.SurfaceB[SIdx + 2] - 128) / 10.f;
+					const float Path = bRidgeMask ? 0.4f - Hole.SurfaceB[SIdx + 2] / 255.f : (Hole.SurfaceB[SIdx + 1] - 128) / 10.f;
+					const float WaterD = bRidgeMask ? (104 - Hole.SurfaceB[SIdx + 1]) / 10.f : (Hole.SurfaceB[SIdx + 2] - 128) / 10.f;
 
 					// Deterministic multi-scale per-block hash for handcrafted pixel-cluster variation
 					const uint32 Hh = (uint32)(U * 73856093u ^ V * 19349663u ^ (Hole.Number * 83492791u));
@@ -2311,7 +2321,7 @@ void AHqWorld::BuildGround()
 						G = (bChecker ? 128 : 120) + Var / 3;
 						B = (bChecker ? 64 : 58) + Var / 3;
 					}
-					else if (Gr < 2.1f)
+					else if (Gr < (bRidgeMask ? 0.7f : 2.1f))
 					{
 						// Distinct crisp green fringe collar
 						R = 68 + Clust + Var / 3; G = 106 + Clust + Var / 3; B = 52 + Var / 3;
@@ -2471,6 +2481,11 @@ void AHqWorld::BuildGround()
         ? TEXT("/Game/Megascans/Hostsjon_R2/M_Woodland02.M_Woodland02") : Hole.bSummerStudy ? TEXT("/Game/SW/M_SummerLinks.M_SummerLinks") : Hole.IsReferenceStand()
 		? TEXT("/Game/SW/M_Parkland.M_Parkland") : TEXT("/Game/SW/M_Ground.M_Ground")))
 	{
+		if (Hole.IsStylePilot() && Hole.bCartoon)
+		{
+			if (auto* StoryTurf = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_RidgeStoryTurf.M_RidgeStoryTurf"), nullptr, LOAD_NoWarn))
+				M = StoryTurf;
+		}
 		if (Hole.bSummerStudy && Hole.IsReferenceStand() && FParse::Param(FCommandLine::Get(), TEXT("HqStudio")))
 		{
 			const bool Selective = FParse::Param(FCommandLine::Get(), TEXT("RidgeSelective"));
@@ -3521,7 +3536,7 @@ void AHqWorld::BuildPlants()
 						const int32 PalIdx = bOrchard ? (Grove % 5 == 0 ? 3 + Grove % 3 : (Grove + Hsh % 2) % 3) : (Hsh % 10 < 8) ? (Hsh % 3) : (3 + (Hsh % 3));
 						const float CR = TH * 0.48f;
 						const FVector CBase = Hq::ToUnreal(T[1], GroundY + TrunkH + CR * 0.36f, T[3]);
-						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase, bOrchard ? FVector(CR * 1.44f, CR * 1.44f, CR * (1.05f + 0.16f * (Hsh % 4))) : FVector(CR * 1.25f, CR * 1.25f, CR * 0.98f)));
+						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase, bOrchard ? FVector(CR * (1.16f + .09f * (Hsh % 4)), CR * (1.17f + .09f * (Grove % 4)), CR * (1.01f + .17f * (Hsh % 5))) : FVector(CR * 1.25f, CR * 1.25f, CR * 0.98f)));
 						const float Ang1 = (Hsh % 360) * 0.017453f;
 						for (int32 lobe = 0; lobe < (bOrchard ? (Hsh % 3 == 0 ? 2 : 0) : 4); ++lobe)
 						{
@@ -4368,7 +4383,12 @@ void AHqWorld::BuildMarkers()
 		}
 		UProceduralMeshComponent* Flag = NewObject<UProceduralMeshComponent>(this);
 		Flag->SetupAttachment(RootComponent);
-		Flag->SetMobility(EComponentMobility::Static);
+		Flag->SetMobility(Hole.IsStylePilot() ? EComponentMobility::Movable : EComponentMobility::Static);
+		if (Hole.IsStylePilot())
+		{
+			PilotFlag = Flag;
+			Flag->SetRelativeLocation(Pin + FVector(0,0,278));
+		}
 		Flag->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Flag->bUseAsyncCooking = true;
 		Flag->RegisterComponent();
@@ -4410,6 +4430,7 @@ void AHqWorld::BuildMarkers()
 		const TArray<FVector2D> EmptyUv;
 		const TArray<FLinearColor> EmptyCol;
 		const TArray<FProcMeshTangent> EmptyTan;
+		if (PilotFlag) for (FVector& Corner : Verts) Corner -= Pin + FVector(0,0,278);
 		Flag->CreateMeshSection_LinearColor(0, Verts, Tris, Norms, Uv0, Uv1, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
 		if (FlagMat) Flag->SetMaterial(0, FlagMat);
 		else if (UMaterialInterface* BaseFlag = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Flag.M_Flag"))) Flag->SetMaterial(0, BaseFlag);
@@ -7186,7 +7207,7 @@ void AHqWorld::BuildCourseProps()
 				UInstancedStaticMeshComponent* CloudBotISM = MakeVoxISM(CloudBot, false);
 				TArray<FTransform> TopX, BotX;
 				FRandomStream CloudDice(Hole.Number * 491 + (bValley ? 77 : 19));
-				for (int32 Ci = 0; Ci < 26; Ci++)
+				for (int32 Ci = 0; Ci < (Hole.IsStylePilot() ? 17 : 26); Ci++)
 				{
 					const float FwdM = CloudDice.FRandRange(40.f, HoleDistM + 480.f);
 					const float LatM = CloudDice.FRandRange(-380.f, 380.f);
@@ -8680,61 +8701,6 @@ void AHqWorld::BuildCourseProps()
 				Part(TEXT("Cube"),Wood,{-4,0,1.6},{0.4,2.1,4.4});
 				break;
 			}
-			// Trace the contour of the actual sand mask. A narrow sod ribbon
-			// follows the rendered triangles and leaves the collision grid intact.
-			const int32 N = Hole.SurfaceRes;
-			if (!Blocks && N > 1 && Hole.SurfaceA.Num() >= 4*N*N)
-			{
-				TArray<FVector> V, Normals;
-				TArray<int32> Faces;
-				auto Sample = [&](int32 X, int32 Z)
-				{
-					return int32(Hole.SurfaceA[4*(X + Z*N) + 2]) - 100;
-				};
-				for (int32 J=0; J<N-1; ++J)
-				for (int32 I=0; I<N-1; ++I)
-				{
-					const int32 H[4] = {Sample(I,J),Sample(I+1,J),Sample(I+1,J+1),Sample(I,J+1)};
-					if ((H[0]<0)==(H[1]<0) && (H[0]<0)==(H[2]<0) && (H[0]<0)==(H[3]<0)) continue;
-					const FVector2D Corners[4] = {{0,0},{1,0},{1,1},{0,1}};
-					FVector2D Cut[4];
-					int32 Count=0;
-					for (int32 E=0; E<4; ++E)
-					{
-						const int32 Next=(E+1)%4;
-						if ((H[E]<0)==(H[Next]<0)) continue;
-						const double Fraction=double(H[E])/(H[E]-H[Next]);
-						const FVector2D UV = (FVector2D(I+0.5,J+0.5)+FMath::Lerp(Corners[E],Corners[Next],Fraction))/N;
-						Cut[Count++] = FVector2D(Hole.MinX+UV.X*Hole.Width,Hole.MinZ+UV.Y*Hole.Depth);
-					}
-					for (int32 K=0; K+1<Count; K+=2)
-					{
-						const FVector2D D = (Cut[K+1]-Cut[K]).GetSafeNormal();
-						if (D.IsNearlyZero()) continue;
-						const FVector2D Offset(-D.Y*0.058,D.X*0.058);
-						const int32 Start=V.Num();
-						for (int32 End=0; End<2; ++End)
-						for (int32 SideSign : {-1,1})
-						{
-							const FVector2D P = Cut[K+End]+Offset*SideSign;
-							V.Add(Hq::ToUnreal(P.X,HqCourseArch::DrawnGroundHeight(Hole,P.X,P.Y)+0.041,P.Y));
-							Normals.Add(FVector::UpVector);
-						}
-						Faces.Append({Start,Start+1,Start+2, Start+2,Start+1,Start+3});
-					}
-				}
-				if (!V.IsEmpty())
-				{
-					auto* Edge=NewObject<UProceduralMeshComponent>(this);
-					Edge->SetupAttachment(RootComponent);
-					Edge->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-					Edge->SetCastShadow(false);
-					Edge->RegisterComponent();
-					HoleParts.Add(Edge);
-					Edge->CreateMeshSection_LinearColor(0,V,Faces,Normals,{},{},{},{},{},{},false);
-					Edge->SetMaterial(0,Paint(0x779341));
-				}
-			}
 			// Trace the actual wet/dry transition rather than laying a straight hedge.
 			FRandomStream Bank(913);
 			for (int32 I=-108; I<=108; ++I)
@@ -9566,7 +9532,7 @@ void AHqWorld::BuildCourseProps()
 				const FVector2D P = Tee2D + Dir * Dist;
 				const float SkylineMod = 0.72f + 0.48f * FMath::Abs(FMath::Sin(pi * 1.17f + Hole.Number * 0.7f));
 				// Open a low saddle in the direction of play and break the repeated alpine silhouette.
-				const float RidgeScale = Hole.IsStylePilot() ? (0.59f + 0.42f * FMath::SmoothStep(0.03f, 0.31f, FMath::Abs(Ang + 0.08f))) : 1.f;
+				const float RidgeScale = Hole.IsStylePilot() ? (0.72f + 0.32f * FMath::SmoothStep(0.03f, 0.31f, FMath::Abs(Ang + 0.08f))) : 1.f;
 				const float PeakH = RidgeScale * (bBackRidge ? 195.f : 132.f) * SkylineMod * MDice.FRandRange(0.85f, 1.20f);
 				const float BaseW = MDice.FRandRange(98.f, 152.f);
 				const float BaseD = MDice.FRandRange(88.f, 136.f);
@@ -11965,6 +11931,14 @@ void AHqWorld::UpdateRoughBlades()
 
 void AHqWorld::Tick(float DeltaSeconds)
 {
+	// Grow the cloth about the top seam, leaving the pin and cup fixed.
+	if (PilotFlag && Camera)
+	{
+		const double Range = FVector::Distance(Camera->GetActorLocation(), PilotFlag->GetComponentLocation());
+		const double TanHalf = FMath::Tan(FMath::DegreesToRadians(Camera->GetCameraComponent()->FieldOfView * 0.5));
+		const double Scale = FMath::Clamp(Range * TanHalf * 2. * 13. / (1920. * 134.), 1., 3.0);
+		PilotFlag->SetRelativeScale3D(FVector(1.,Scale,Scale));
+	}
 	// SWI-163: lock exposure on golf courses so material tweaks never move the whole picture.
 	// /tmp/swi163_exposure.txt (optional) = fixed EV; default 1.0. Absent override keeps the lock.
 	if (PostProcess)

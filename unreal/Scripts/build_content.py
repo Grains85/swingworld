@@ -2814,6 +2814,68 @@ float facing = saturate(abs(dot(normalize(N), normalize(V))));
     done(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
 
 
+
+def ridge_storybook(tex):
+    """Two lightweight materials for the Autumn Ridge cartoon pilot only."""
+    m = material("M_RidgeStoryTurf", tangent_space_normal=False)
+    def field(name, y):
+        return node(m, unreal.MaterialExpressionTextureObjectParameter, -900, y,
+                    parameter_name=name, texture=tex["T_surface_none"],
+                    sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    colour = code(m, """
+float2 p = float2(Pos.y, -Pos.x) * .01;
+bool outside = Map.x < -.5;
+float4 a = outside ? float4(1,1,1,1) : Texture2DSampleLevel(SurfaceA,SurfaceASampler,Map,0);
+float4 b = outside ? float4(.45,1,0,1) : Texture2DSampleLevel(SurfaceB,SurfaceBSampler,Map,0);
+float fair = (a.r * 255. - 128.) * .1;
+float green = a.g * 2.55;
+float sand = a.b * 2.55;
+float tee = (a.a * 255. - 128.) * .1;
+float blade = dot(p,float2(cos(Heading),sin(Heading)));
+float bands = smoothstep(-.13,.13,sin(blade*.56));
+float brush = sin(p.x*.31+p.y*.23) * cos(p.y*.54-p.x*.18);
+float wash = .5+.5*sin(p.x*.105+p.y*.074+brush*.5);
+float3 rough = lerp(float3(.050,.252,.071),float3(.136,.432,.089),wash);
+float3 cut = lerp(float3(.056,.204,.062),float3(.122,.325,.073),bands);
+float3 c = lerp(rough,cut*.72,1.-smoothstep(1.3,1.52,fair));
+c = lerp(c,cut,1.-smoothstep(-.16,.16,fair));
+c = lerp(c,float3(.051,.196,.059),1.-smoothstep(.38,.47,tee));
+c = lerp(c,float3(.136,.36,.081)*(.95+.05*bands),1.-smoothstep(-.07,.08,tee));
+c = lerp(c,float3(.054,.198,.061),1.-smoothstep(1.055,1.073,green));
+float3 putting = lerp(float3(.158,.384,.095),float3(.176,.412,.101),bands);
+c = lerp(c,putting,1.-smoothstep(.989,1.005,green));
+c = lerp(c,float3(.042,.151,.041),1.-smoothstep(1.01,1.066,sand));
+c = lerp(c,lerp(float3(.81,.645,.357),float3(.55,.36,.175),smoothstep(.80,.98,sand)),1.-smoothstep(.966,.99,sand));
+c = lerp(c,float3(.42,.32,.227),smoothstep(.2,.52,b.b)*smoothstep(.6,1.8,fair)*step(1.1,green)*step(1.1,sand)*step(.5,tee));
+return c*(1.+brush*.029);
+""", {
+        "Pos": (node(m, unreal.MaterialExpressionWorldPosition, -900, -310), ""),
+        "Map": (node(m, unreal.MaterialExpressionTextureCoordinate, -900, -210, coordinate_index=1), ""),
+        "Heading": (node(m, unreal.MaterialExpressionScalarParameter, -900, -110, parameter_name="Heading", default_value=0.), ""),
+        "SurfaceA": (field("SurfaceA", 0), ""), "SurfaceB": (field("SurfaceB", 100), "")
+    }, 3, -120)
+    plug(colour, P.MP_BASE_COLOR)
+    number(m, .88, P.MP_ROUGHNESS, 150)
+    number(m, .14, P.MP_SPECULAR, 220)
+    done(m)
+    pond = material("M_RidgeStoryPond", tangent_space_normal=False)
+    tint = code(pond, """
+float2 p = Pos.xy*.01;
+float v = saturate(abs(ViewWS.z));
+float ripple = sin(p.x*.64 + sin(p.y*.84 + T*.7)*1.3 + T*.53);
+float crest = sin(p.x*3.1 + sin(p.y*1.35 + T*.65) + T*1.3 + ripple*1.15);
+float glint = smoothstep(.91,.995,crest)*smoothstep(.34,.79,ripple)*smoothstep(.26,.9,sin(p.y*2.7+T));
+float3 lagoon = lerp(float3(.012,.175,.366),float3(.024,.432,.421),saturate(v*2.+.13*ripple));
+return lagoon + glint*float3(.24,.32,.29) + .018*crest;
+""", {"Pos": (node(pond, unreal.MaterialExpressionWorldPosition, -900, -150), ""),
+      "T": (node(pond, unreal.MaterialExpressionTime, -900, 0), ""),
+      "ViewWS": (node(pond, unreal.MaterialExpressionCameraVectorWS, -900, 150), "")}, 3, -150)
+    plug(tint, P.MP_BASE_COLOR)
+    number(pond, .21, P.MP_ROUGHNESS, 140)
+    number(pond, .19, P.MP_SPECULAR, 210)
+    done(pond)
+
+
 def main():
     if os.environ.get("HQ_BLAST_MAT_ONLY") == "1":
         blast_soft_material()
@@ -2842,6 +2904,7 @@ def main():
     course_details(tex)
     plain("M_Cup", (0.004, 0.004, 0.004), 0.95)
     water(tex)
+    ridge_storybook(tex)
     mirror_pond()
     blast_soft_material()
     magic_golf_materials()
@@ -2938,7 +3001,10 @@ def preview_needle():
     say("NEEDLE PREVIEW COMPLETE")
 
 
-if "-HqPreviewNeedle" in unreal.SystemLibrary.get_command_line().split():
+if "-HqRidgeStory" in unreal.SystemLibrary.get_command_line().split():
+    ridge_storybook({"T_surface_none": unreal.load_asset(SW + "/Textures/T_surface_none")})
+    say("RIDGE STORY COMPLETE")
+elif "-HqPreviewNeedle" in unreal.SystemLibrary.get_command_line().split():
     preview_needle()
 elif "-HqPreviewSummerCrown" in unreal.SystemLibrary.get_command_line().split():
     preview_summer_crown()
