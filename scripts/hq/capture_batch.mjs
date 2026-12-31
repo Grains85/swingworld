@@ -285,6 +285,7 @@ const child = spawn(ueBin, [
     ...(process.argv.includes("--ridge-side") ? ["-RidgeSide"] : []),
     ...(process.argv.includes("--ridge-light-only") ? ["-RidgeLightOnly"] : []),
   ] : []),
+  ...(process.argv.includes("--tree-test") ? ["-HqTreeProbe"] : []),
   ...(process.argv.includes("--bank-beds") ? ["-HqBankBeds"] : []),
   ...(process.argv.includes("--bank") ? ["-HqBank"] : []),
   ...(process.argv.includes("--needle-key") ? ["-HqNeedleKey"] : []),
@@ -303,6 +304,7 @@ process.on("SIGTERM", () => abortCapture(143));
 process.on("uncaughtException", (err) => { console.error(err); abortCapture(1); });
 process.on("unhandledRejection", (err) => { console.error(err); abortCapture(1); });
 
+let probe, cuts = 0;
 const makeReader = () => {
   let partial = "";
   return (d) => {
@@ -310,6 +312,8 @@ const makeReader = () => {
     const lines = (partial + s).split(/\r?\n/);
     partial = lines.pop();
     for (const line of lines) {
+      if (line.includes("[HQ_STAND] probe=")) probe = line.split("probe=")[1].split(",").map(Number);
+      if (line.includes("[HQ_STAND] tree-cut")) cuts++;
       if (sampleMs && !invalidMaterial && materialFailure(line)) invalidMaterial = line.trim();
       if (samples && line.includes("[HQ_TIMING]")) {
         const match = line.match(/wall=([\d.]+) gpu=([\d.]+) game=([\d.]+) render=([\d.]+) focus=([01])(?: scale=([0-9]+))?/);
@@ -377,6 +381,7 @@ try {
       waitShownResolve = res;
       setTimeout(() => rej(new Error(`Timed out waiting for shown: ${key}`)), sceneTimeout).unref();
     });
+    probe = undefined; cuts = 0;
     viewSock.send(JSON.stringify({ type: "hole", key }));
     await shownP;
     console.log("Hole shown:", key);
@@ -448,6 +453,44 @@ try {
           toPin: Math.hypot(head.pin[0] - (v.ball ?? head.tee)[0], head.pin[2] - (v.ball ?? head.tee)[2]),
         };
         viewSock.send(JSON.stringify(frame));
+        if (process.argv.includes("--tree-test") && head.block && v.name === "tee") {
+          if (!probe) throw new Error("Missing tree probe");
+          const [x,y,z,h] = probe;
+          const look = [x,y+h*.4,z];
+          const cam = [x+3,y+h*.44,z+Math.max(14,h*1.35)];
+          const send = (offset, height, flying) => viewSock.send(JSON.stringify({
+            ...frame, cam, look, t: t+=.04, flying, ball: [x,y+h*height,z+offset],
+          }));
+          const snap = async name => {
+            if (process.argv.includes("--tree-timing")) { await sleep(1500); return; }
+            await sleep(1450);
+            viewSock.send(JSON.stringify({type:"screenshot",file:outFile.replace(/\.png$/, "_"+name+".png")}));
+            await sleep(800);
+          };
+          send(8,.22,false);
+          await snap("before");
+          for (const height of [.22,.22,.71]) {
+            send(8,height,false);
+            await sleep(100);
+            const prior = cuts;
+            if (sampleMs) samples = [];
+            for (let i=0;i<10;i++) {send(8-1.6*i,height,true);await sleep(40);}
+            send(-8,height,false);
+            if (sampleMs) {
+              await sleep(900);
+              const times=samples;
+              samples=null;
+              if (!times.length) throw new Error("Missing impact timings");
+              console.log("IMPACT_TIMING",job.course,height,prior,times.length,times.every(r=>r[4]===1),Math.max(...times.map(r=>r[0])));
+              writeFileSync(outFile.replace(/\.png$/, "_"+height+"_"+prior+".timing"), JSON.stringify(times));
+            }
+            await snap(prior===0?"trunk":height===.22?"repeat":"crown");
+            if (prior===0 && cuts===0) throw new Error("No tree cut");
+            if (height===.71 && cuts===prior) throw new Error("Missing crown cut");
+            if (height===.22 && prior && cuts!==prior) throw new Error("Empty tunnel triggered another impact");
+          }
+          viewSock.send(JSON.stringify({...frame,t:++t}));
+        }
         if (process.argv.includes("--impact-test") && v.name === "tee") {
           // A repeatable synthetic contact, with duplicate delivery as on the live socket.
           const aim = new THREE.Vector3().fromArray(v.look).sub(new THREE.Vector3().fromArray(v.cam));

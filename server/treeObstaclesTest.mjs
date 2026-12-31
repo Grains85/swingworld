@@ -151,3 +151,24 @@ function fly(field, start, vel0, seed, far = 120) {
 }
 
 console.log("treeObstaclesTest PASS (trunk, crown, same shot same end, conifer, bush, falling out)");
+
+// Block look: a fast segment crosses a thin trunk even if neither endpoint is inside.
+{
+  const { BlockTreePieces } = await import("../src/modes/fantasy/course/blockTreePieces.ts");
+  const { BoxGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial, Vector3 } = await import("three");
+  const pieces = new BlockTreePieces();
+  const trunk = new InstancedMesh(new BoxGeometry(1, 7, 1),new MeshBasicMaterial(),2);
+  new Group().add(trunk);
+  trunk.setMatrixAt(0,new Matrix4().makeTranslation(0,3.5,0));
+  trunk.setMatrixAt(1,new Matrix4().makeTranslation(5,3.5,0));
+  pieces.add(trunk);
+  const fire = (x,y) => pieces.cut(new Vector3(x,y,-4),new Vector3(x,y,4));
+  assert.equal(fire(0,9),0);
+  assert.equal(fire(0,2),1);
+  assert.equal(fire(0,2),0);
+  assert.ok(fire(0,6)>0);
+  assert.equal(fire(5,2),1);
+  pieces.dispose();
+  assert.equal(trunk.parent.children.length,1);
+  console.log("Block tree holes persist, stay local and reset on disposal");
+}

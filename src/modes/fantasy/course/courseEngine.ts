@@ -273,11 +273,10 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private builtFoliage: BuiltCourseFoliage | null = null;
   /** The trees of the look being shown, as a ball meets them; null where the look's trees are not measured. */
   private treeField: TreeField | null = null;
-  /** What the ball in flight has met among the trees; null for a player on the family rules (their ball flies through). */
+  private readonly blockFrom = new THREE.Vector3();
   private burstId = 0;
   private burstAt = -Infinity;
   private blockBurst?: { id: number; kind: string; at: number[]; speed: number };
-  private inBlockTree = false;
   private burst(kind: string): void {
     if (this.visualStyle !== "block" || this.elapsed - this.burstAt < .14 ||
         window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
@@ -285,6 +284,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.blockBurst = { id: ++this.burstId, kind, at: this.ballPos.toArray(), speed: this.ballVel.length() };
   }
 
+  /** Only solid trees in non-Block styles apply an impulse. */
   private shotTrees: TreeShot | null = null;
   /** The special ball in flight (core/specialBalls.ts), and whether a Sticky one has landed. */
   private shotBall: SpecialBall | null = null;
@@ -2552,7 +2552,6 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
     this.follow.reset();
     this.blockBurst = undefined;
-    this.inBlockTree = false;
     this.burstAt = -Infinity;
     // (the thump of a full shot; a putt is watched from three metres, where it was a jolt)
     if (!prep.putt) this.shake.kick(0.18);
@@ -2807,6 +2806,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
    * itself, so that trying a shot out and playing it end the same.
    */
   private treesFor(pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, spin: { x: number; y: number; z: number }, assist: AssistProfile): TreeShot | null {
+    // Shared by the aiming simulation and the live shot. Breakable trees
+    // never transfer an impulse, even for an adult without assistance.
+    if (this.visualStyle === "block") return null;
     if (!this.treeField || this.treeField.count === 0 || assist.kidsRules || isKidsMode()) return null;
     return newTreeShot(treeShotSeed(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, spin.x, spin.y, spin.z));
   }
@@ -2922,7 +2924,10 @@ export class FantasyCourseMode implements GameMode, HqSource {
     }
 
     if (this.inFlight) {
+      const pieces = this.visualStyle === "block" && !this.hqDrawsMarkers() ? this.builtFoliage?.pieces : undefined;
+      if (pieces) this.blockFrom.copy(this.ballPos);
       this.stepFlight(clampedDt);
+      pieces?.cut(this.blockFrom, this.ballPos);
       // (the panels follow the ball some fifteen times a second: enough to read as counting)
       this.liveTelemetryTimer -= clampedDt;
       if (this.inFlight && this.liveTelemetryTimer <= 0) {
@@ -3108,14 +3113,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       // Trees: a trunk turns the ball, a branch drops it
       if (this.shotTrees && this.treeField) {
         const met = this.treeField.step(this.ballPos, this.ballVel, this.ballSpin, this.shotTrees, h);
-        if (met) {
-          this.burst(met);
-          this.onTreeHit(met);
-        }
-      } else if (this.visualStyle === "block" && this.treeField) {
-        const contact = this.treeField.visualContact(this.ballPos);
-        if (contact && !this.inBlockTree) this.burst(contact);
-        this.inBlockTree = !!contact;
+        if (met) this.onTreeHit(met);
       }
 
       // Check interactive fantasy course features
@@ -4545,6 +4543,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       look: [l.x, l.y, l.z],
       fov: this.camera.fov,
       flyover: !!this.flyover,
+      blockMotion: this.visualStyle === "block" && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
       blockBurst: this.visualStyle === "block" && this.elapsed - this.burstAt < .24 ? this.blockBurst : undefined,
       blockArrival: this.visualStyle === "block" && strokes === 0 && !this.inFlight && !this.flyover &&
         !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,

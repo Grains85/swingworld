@@ -904,7 +904,8 @@ namespace
 		FVoxMeshData Solid, Emis;
 		G.BuildMesh(bAutumn, Solid, Emis);
 		const FVector Centered = OriginU - Rot.RotateVector(FVector(Cx * 43.f, Cy * 43.f, 18.f));
-		SpawnProcMesh(Owner, HoleParts, Solid, VoxMat, Centered, Rot, true);
+		if (auto* Tree=SpawnProcMesh(Owner, HoleParts, Solid, VoxMat, Centered, Rot, true))
+			Tree->ComponentTags.Add(TEXT("BlockTree"));
 	}
 } // anonymous namespace
 

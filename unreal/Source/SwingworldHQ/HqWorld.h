@@ -202,6 +202,19 @@ private:
 		double Power = 1.;
 		double Floor = 0.;
 	};
+	struct FBreakableTree
+	{
+		TWeakObjectPtr<UStaticMeshComponent> Forest;
+		int32 Index;
+		FBox Bounds;
+		FTransform Original;
+		TWeakObjectPtr<UProceduralMeshComponent> Cut;
+	};
+	TArray<FBreakableTree> BreakableTrees;
+	void TrackTrees(UHierarchicalInstancedStaticMeshComponent* Forest, const TArray<FTransform>& Instances);
+	void ProbeTree() const;
+	void CutTrees(const FVector& From, const FVector& To, bool Motion);
+	int32 TreeBursts = 0;
 	FChipCloud Chips[4];
 	int32 LastBurst = 0;
 	void InitChips();

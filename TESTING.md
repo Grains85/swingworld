@@ -1,5 +1,19 @@
 # Testing
 
+## Destructible Block trees
+
+Run scripts/hq/capture_batch.mjs through tools/agents/unreal_lock.sh with
+--tree-test --game-ball --sample-ms=6000 and a Block tee job. The probe
+chooses a standing tree, sweeps a simulated ball through its lower trunk
+twice and then through its crown, and records the three states. A second
+burst through the same empty opening fails the test. Repeat in a fresh
+output folder with --tree-timing to avoid screenshot stalls during contact.
+The .timing rows contain wall, GPU, game, render, focus and screen scale.
+Only count windows with uninterrupted focus. Normal tee FPS is measured
+separately. Check an adult shot in both Block and a solid-tree style.
+The local editor exposes CPU mesh data. A cooked build must retain CPU
+access on voxel tree assets to support the runtime mesh conversion.
+
 ## Block entrance and junior golf
 
 Use the locked capture_batch.mjs with --arrival and a Block tee job. Repeat in a fresh process with --arrival --interrupt-arrival to simulate a shot after 900 ms. Check HQ_BLOCK_ARRIVAL start/restoration, the restored terrain, and absence of repeats at subsequent tees in the same round. Screenshot readback can delay frames. These timed stills do not measure animation FPS. Test reduced motion and immediate input separately in the host.

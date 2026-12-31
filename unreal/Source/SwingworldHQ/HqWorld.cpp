@@ -704,6 +704,12 @@ void AHqWorld::Hear(const FString& Text)
 			bool bEnter = false;
 			if (O->TryGetBoolField(TEXT("blockArrival"),bEnter) && bEnter) BeginArrival(F);
 		}
+		if (F.bFlying && !bFlyoverActive && !BreakableTrees.IsEmpty() && !Frames.IsEmpty())
+		{
+			bool Motion=true;
+			O->TryGetBoolField(TEXT("blockMotion"),Motion);
+			CutTrees(Frames.Last().Ball,F.Ball,Motion);
+		}
 		const TSharedPtr<FJsonObject>* Impact = nullptr;
 		if (Hole.bBlock && Hole.IsStylizedGolf() && O->TryGetObjectField(TEXT("blockBurst"),Impact))
 			Burst((*Impact)->GetIntegerField(TEXT("id")),ReadVector(*Impact,TEXT("at")),
@@ -1069,6 +1075,7 @@ void AHqWorld::MountWebBrowser()
 
 void AHqWorld::ClearHole()
 {
+	BreakableTrees.Reset();
 	for (auto& Cloud : Chips) Cloud = FChipCloud{};
 	EndArrival();
 	bArrivalPlayed = false;
@@ -1321,6 +1328,7 @@ void AHqWorld::SetCourseBudget(bool Active)
 void AHqWorld::BuildHole()
 {
 	LastBurst=0;
+	BreakableTrees.Reset();
 	for (auto& Cloud : Chips) Cloud = FChipCloud{};
 	// An in-round hole switch replaces Ground without calling ClearHole.
 	// Retire any falling sections first. Only a new round replays the intro.
@@ -3727,6 +3735,11 @@ void AHqWorld::BuildPlants()
 				{
 					if (XNear[V].Num() > 0) { VNear[V]->AddInstances(XNear[V], false, true, false); VNear[V]->MarkRenderStateDirty(); }
 					if (XFar[V].Num() > 0) { VFar[V]->AddInstances(XFar[V], false, true, false); VFar[V]->MarkRenderStateDirty(); }
+					if (!bLow && Hole.bBlock && Hole.IsStylizedGolf())
+					{
+						TrackTrees(VNear[V],XNear[V]);
+						TrackTrees(VFar[V],XFar[V]);
+					}
 				}
 				continue;
 			}
@@ -7224,7 +7237,7 @@ void AHqWorld::BuildCourseProps()
 				return C;
 			};
 
-			auto SpawnVoxMesh = [&](const TCHAR* MeshPath, const FVector2D& WPos, float TargetH, float YawDeg, float SinkM = 0.2f, bool bShadow = true)
+			auto SpawnVoxMesh = [&](const TCHAR* MeshPath, const FVector2D& WPos, float TargetH, float YawDeg, float SinkM = 0.2f, bool bShadow = true, bool bTree = false)
 			{
 				UStaticMesh* SM = LoadObject<UStaticMesh>(nullptr, MeshPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
 				if (!SM) return;
@@ -7248,6 +7261,8 @@ void AHqWorld::BuildCourseProps()
 				Comp->SetCanEverAffectNavigation(false);
 				Comp->RegisterComponent();
 				HoleParts.Add(Comp);
+				if (bTree && Hole.IsStylizedGolf())
+					BreakableTrees.Add({Comp,INDEX_NONE,Comp->Bounds.GetBox(),Comp->GetComponentTransform(),{}});
 			};
 
 			auto SpawnVoxSkel = [&](const TCHAR* MeshPath, const TCHAR* AnimPath, const FVector2D& WPos, float TargetH, float YawDeg, float SinkM = 0.04f)
@@ -7439,7 +7454,7 @@ void AHqWorld::BuildCourseProps()
 					const float GY = Hole.HeightAt(TP.X, TP.Y);
 					if (GY < Hole.WaterLevel + 0.3f) continue;
 					const TCHAR* TPath = bAutumnVox ? AutumnTrees[ti % 5] : (bValley ? SummerTreesV[ti % 5] : SummerTreesK[ti % 5]);
-					SpawnVoxMesh(TPath, TP, TDice.FRandRange(10.5f, 16.5f), CourseYaw + ti * 53.f, 0.4f, true);
+					SpawnVoxMesh(TPath, TP, TDice.FRandRange(10.5f, 16.5f), CourseYaw + ti * 53.f, 0.4f, true, true);
 				}
 			}
 
@@ -8731,7 +8746,14 @@ void AHqWorld::BuildCourseProps()
 			const bool Blocks = Hole.bBlock;
 			const TCHAR* Round = Blocks ? TEXT("Cube") : TEXT("Sphere");
 			const TCHAR* Drum = Blocks ? TEXT("Cube") : TEXT("Cylinder");
-			if (Hole.bBlock && Hole.IsStylizedGolf()) InitChips();
+			if (Hole.bBlock && Hole.IsStylizedGolf())
+			{
+				InitChips();
+				for (UActorComponent* Part : HoleParts)
+					if (auto* Tree = Cast<UProceduralMeshComponent>(Part); Tree && Tree->ComponentHasTag(TEXT("BlockTree")))
+						BreakableTrees.Add({{},INDEX_NONE,Tree->Bounds.GetBox(),Tree->GetComponentTransform(),Tree});
+				if (FParse::Param(FCommandLine::Get(),TEXT("HqTreeProbe"))) ProbeTree();
+			}
 			auto Paint = [&](uint32 RGB) { return MakeColorMat(FLinearColor::FromSRGBColor(FColor::FromHex(FString::Printf(TEXT("%06X"), RGB)))); };
 			auto Wood = Paint(0x653947), Cream = Paint(0xFFE7AC), Roof = Paint(0xCB3F33), Gold = Paint(0xFFB32A);
 			auto Leaf = Paint(0x207B60), Lime = Paint(0x91BE38), Rock = Paint(0x64647D);

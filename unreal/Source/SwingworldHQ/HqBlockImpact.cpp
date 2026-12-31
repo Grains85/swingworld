@@ -29,8 +29,8 @@ void AHqWorld::InitChips()
 
 void AHqWorld::Burst(int32 Id,const FVector& At,const FString& Kind,float Speed)
 {
-	if (Id<=LastBurst || At.ContainsNaN() || !FMath::IsFinite(Speed)) return;
-	LastBurst=Id;
+	if ((Id>=0 && Id<=LastBurst) || At.ContainsNaN() || !FMath::IsFinite(Speed)) return;
+	if (Id>=0) LastBurst=Id;
 	const bool bSplash=Kind==TEXT("water");
 	uint32 Dark=0x37853B, Light=0xAEDD45;
 	if (Kind==TEXT("trunk")) { Dark=0x884325; Light=0xFFC368; }
@@ -41,7 +41,7 @@ void AHqWorld::Burst(int32 Id,const FVector& At,const FString& Kind,float Speed)
 	const double Now=FPlatformTime::Seconds();
 	for (int J=0;J<2;++J)
 	{
-		auto& Cloud=Chips[(Id%2)*2+J];
+		auto& Cloud=Chips[(FMath::Abs(Id)%2)*2+J];
 		auto* Mesh=Cloud.Mesh.Get();
 		if (!Mesh) return;
 		const uint32 RGB=J ? Light : Dark;

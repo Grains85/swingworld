@@ -1,5 +1,24 @@
 # Status, 2026-12-31
 
+## Destructible trees in Block golf · 2026-12-31
+
+Block now lets every ball pass through trees in the actual shot and in
+the aim predictor. Standard golf outside Block retains tree impulses.
+A controlled adult swing travelled 4.46 m forward in 100 ms through a
+trunk at 2 m. The two solid-tree controls rebounded. In Unreal the local
+mesh is rebuilt only for struck trees. The cut lasts until the hole is
+reloaded. A repeated path through air produces no new debris. Three.js
+has a separate subdivision path for instanced tree boxes.
+
+Tested trunk, empty tunnel and crown in Autumn Ridge, Block Valley and
+Block Kingdom on hole 1. Before the final cut-face colour pass, six
+focused impact windows on Autumn Ridge and Block Valley (1920x1080,
+adaptive resolution) averaged 79.7–80 FPS. One frame out of 627 took
+17.429 ms. Block Kingdom lost focus. This does not certify performance
+over full rounds. Independent review of the revised birch sequence gave
+7.5/10 overall (trunk 7.0, canopy 7.4). The cut needs better separation
+from distant trees. Not visually approved.
+
 ## Course signatures, Block tee and junior assistance · 2026-12-31
 
 Independent visual review of 28 first-hole tee views, before the flight

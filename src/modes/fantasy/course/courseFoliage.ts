@@ -1,3 +1,4 @@
+import { BlockTreePieces } from "./blockTreePieces";
 import { buildBranchingBotanicalForest, buildCourseInstancedGrassField } from "./realisticPipeline";
 import { getRealisticBiomeProfile } from "./realistic/biomeProfiles";
 import { populateRealisticForest } from "./realistic/courseForest";
@@ -119,6 +120,7 @@ export type BuiltCourseFeature = {
 };
 
 export type BuiltCourseFoliage = {
+  pieces?: BlockTreePieces;
   group: THREE.Group;
   features: BuiltCourseFeature[];
   /** Where the trees stand (for the hole map). */
@@ -422,7 +424,13 @@ export function buildCourseFoliage(
     features.push(built);
   }
 
+  const pieces = isBlockStyle ? new BlockTreePieces() : undefined;
+  if (pieces) {
+    for (const mesh of group.children) if (mesh instanceof THREE.InstancedMesh && mesh.userData.breakableTree) pieces.add(mesh);
+    disposables.push(pieces);
+  }
   return {
+    pieces,
     group,
     features,
     trees: (planned ? plan.trees : treePositions).map((t) => ({ x: t.x, z: t.z })),

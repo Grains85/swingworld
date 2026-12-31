@@ -176,9 +176,10 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 
 	auto AddVoxelPine = [&](const FVector& Base, float HeightCm, uint32 Seed)
 	{
+		FVoxBuf TreeBuf;
 		const float TrunkH = HeightCm * 0.26f;
 		const float Step = FMath::Clamp(HeightCm * 0.095f, 65.f, 130.f);
-		VoxBuf.AddBox(Base + FVector(0, 0, TrunkH * 0.5f), FVector(Step * 0.42f, Step * 0.42f, TrunkH * 0.52f), TimberCol, 0.55f);
+		TreeBuf.AddBox(Base + FVector(0, 0, TrunkH * 0.5f), FVector(Step * 0.42f, Step * 0.42f, TrunkH * 0.52f), TimberCol, 0.55f);
 		const int32 Tiers = 6;
 		for (int32 ti = 0; ti < Tiers; ti++)
 		{
@@ -186,16 +187,19 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			const float R = FMath::Lerp(HeightCm * 0.30f, Step * 0.48f, Fr);
 			const float Z = TrunkH + Fr * (HeightCm - TrunkH);
 			const FLinearColor Col = ((ti + Seed) % 2 == 0) ? PineA : PineB;
-			VoxBuf.AddBox(Base + FVector(0, 0, Z), FVector(R, R, Step * 0.62f), Col, 0.30f, 0.92f + Fr * 0.10f);
+			TreeBuf.AddBox(Base + FVector(0, 0, Z), FVector(R, R, Step * 0.62f), Col, 0.30f, 0.92f + Fr * 0.10f);
 		}
+		TreeBuf.Commit(Owner,HoleParts,MatVoxel,true);
+		HoleParts.Last()->ComponentTags.Add(TEXT("BlockTree"));
 	};
 
 	auto AddVoxelDeciduous = [&](const FVector& Base, float HeightCm, uint32 Seed)
 	{
+		FVoxBuf TreeBuf;
 		const float TrunkH = HeightCm * 0.42f;
 		const float Step = FMath::Clamp(HeightCm * 0.11f, 70.f, 135.f);
 		const bool bBirch = (Seed % 3 == 0);
-		VoxBuf.AddBox(Base + FVector(0, 0, TrunkH * 0.5f), FVector(Step * 0.36f, Step * 0.36f, TrunkH * 0.52f), bBirch ? BirchBark : TimberCol, 0.55f);
+		TreeBuf.AddBox(Base + FVector(0, 0, TrunkH * 0.5f), FVector(Step * 0.36f, Step * 0.36f, TrunkH * 0.52f), bBirch ? BirchBark : TimberCol, 0.55f);
 		FLinearColor Leaf1, Leaf2;
 		if (bAutumn)
 		{
@@ -212,10 +216,12 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		}
 		const FVector CrownCtr = Base + FVector(0, 0, TrunkH + HeightCm * 0.26f);
 		const float CR = HeightCm * 0.32f;
-		VoxBuf.AddBox(CrownCtr, FVector(CR, CR * 0.92f, CR * 0.58f), Leaf1, 0.30f, 0.95f);
-		VoxBuf.AddBox(CrownCtr + FVector(CR * 0.35f, -CR * 0.22f, CR * 0.25f), FVector(CR * 0.68f, CR * 0.64f, CR * 0.48f), Leaf2, 0.30f, 1.02f);
-		VoxBuf.AddBox(CrownCtr + FVector(-CR * 0.32f, CR * 0.28f, CR * 0.22f), FVector(CR * 0.62f, CR * 0.60f, CR * 0.44f), Leaf1, 0.30f, 0.98f);
-		VoxBuf.AddBox(CrownCtr + FVector(0, 0, CR * 0.55f), FVector(CR * 0.55f, CR * 0.52f, CR * 0.38f), Leaf2, 0.30f, 1.06f);
+		TreeBuf.AddBox(CrownCtr, FVector(CR, CR * 0.92f, CR * 0.58f), Leaf1, 0.30f, 0.95f);
+		TreeBuf.AddBox(CrownCtr + FVector(CR * 0.35f, -CR * 0.22f, CR * 0.25f), FVector(CR * 0.68f, CR * 0.64f, CR * 0.48f), Leaf2, 0.30f, 1.02f);
+		TreeBuf.AddBox(CrownCtr + FVector(-CR * 0.32f, CR * 0.28f, CR * 0.22f), FVector(CR * 0.62f, CR * 0.60f, CR * 0.44f), Leaf1, 0.30f, 0.98f);
+		TreeBuf.AddBox(CrownCtr + FVector(0, 0, CR * 0.55f), FVector(CR * 0.55f, CR * 0.52f, CR * 0.38f), Leaf2, 0.30f, 1.06f);
+		TreeBuf.Commit(Owner,HoleParts,MatVoxel,true);
+		HoleParts.Last()->ComponentTags.Add(TEXT("BlockTree"));
 	};
 
 	// =========================================================================

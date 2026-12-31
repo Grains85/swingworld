@@ -673,6 +673,7 @@ export type HqFrame = {
   fov: number;
   /** true while the hole flyover runs, so Unreal can hide trees that block the view */
   flyover?: boolean;
+  blockMotion?: boolean;
   blockArrival?: boolean;
   blockBurst?: { id: number; kind: string; at: number[]; speed: number };
   /** lateral ball / hitting-position offset in cm (+ right, - left) */
