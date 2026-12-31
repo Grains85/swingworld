@@ -101,12 +101,15 @@ export class Game {
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
     onPlayerProfileChange(() => this.audio.uiProfileSwitch());
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    // CPU-only WebGL cannot sustain the multisampled HDR post chain. Keep
-    // CSS, picking coordinates and the simulation clock at their normal scale.
+    // MSAA is fixed at context creation. Detect CPU rasterizers before
+    // allocating the drawing buffer so they avoid multisampling even in
+    // modes that render directly to the canvas without post-processing.
+    const probe = document.createElement("canvas").getContext("webgl2");
+    const info = probe?.getExtension("WEBGL_debug_renderer_info");
+    const software = !!probe && !!info && /SwiftShader|llvmpipe|softpipe/i.test(probe.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    probe?.getExtension("WEBGL_lose_context")?.loseContext();
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software });
     const gl = this.renderer.getContext?.();
-    const info = gl?.getExtension?.("WEBGL_debug_renderer_info");
-    const software = !!info && /SwiftShader|llvmpipe|softpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
     if (software && "fenceSync" in gl) this.softwareGL = gl as WebGL2RenderingContext;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, software ? 0.375 : 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
