@@ -218,8 +218,8 @@ if (ridgeDepth && (!gamePacket || jobs.length !== 1 || jobs[0].course !== "autum
 }
 
 if (packetDir && (gamePacket || jobs.some(j => !Object.hasOwn(COURSE_MAP,j.course) ||
-    !(["sommar","host"].includes(j.style) || (j.course === "autumn-ridge" && ["block","tecknat"].includes(j.style))) || j.holeNum !== 1))) {
-  throw new Error("Packet directories support first-hole seasons and Autumn Ridge 1 style pilots");
+    !["sommar","host","block","tecknat"].includes(j.style) || !Number.isInteger(j.holeNum) || j.holeNum < 1 || j.holeNum > 18))) {
+  throw new Error("Expected a known course, hole 1–18 and a supported style");
 }
 const server = createServer((req, res) => {
   if (req.url?.startsWith("/hq/hole") && currentPacket) {
@@ -312,8 +312,8 @@ const makeReader = () => {
     for (const line of lines) {
       if (sampleMs && !invalidMaterial && materialFailure(line)) invalidMaterial = line.trim();
       if (samples && line.includes("[HQ_TIMING]")) {
-        const match = line.match(/wall=([\d.]+) gpu=([\d.]+) game=([\d.]+) render=([\d.]+) focus=([01])/);
-        if (match) samples.push(match.slice(1).map(Number));
+        const match = line.match(/wall=([\d.]+) gpu=([\d.]+) game=([\d.]+) render=([\d.]+) focus=([01])(?: scale=([0-9]+))?/);
+        if (match) samples.push(match.slice(1, match[6] ? 7 : 6).map(Number));
       }
       if (line.includes("[HQ_MAT_PARAMS]")) { console.log(line.slice(line.indexOf("[HQ_MAT_PARAMS]"))); }
       if (doProfile && (line.includes("ms ") || line.includes("ProfileGPU") || line.includes("Total Time"))) console.log("[GPU] " + line.trim());
@@ -349,7 +349,7 @@ try {
     const holes = (await import(`../../src/modes/fantasy/course/${file}.ts`))[expName];
     const hole = holes.find((h) => h.holeNumber === job.holeNum);
     const variant = {host:"autumn", sommar:"summer", tecknat:"cartoon", block:"block"}[job.style];
-    const packetPath = packetDir ? path.join(packetDir, job.course + "-" + variant + ".bin") : gamePacket;
+    const packetPath = packetDir ? path.join(packetDir, job.course + (job.holeNum === 1 ? "" : "-h" + job.holeNum) + "-" + variant + ".bin") : gamePacket;
     const field = new CourseField(hole, job.course, packetDir && ["host","sommar"].includes(job.style) ? "studio" : false);
     let key = `${job.course}/${job.holeNum}/${job.style}`;
     const pkt = packetPath ? readFileSync(packetPath) : buildHqHole(field, key, {
@@ -493,7 +493,7 @@ try {
           const stats = { focused, fps: fps(ms), low1: fps(ms.slice(0, Math.ceil(ms.length / 100))), frames: ms.length };
           console.log(v.name, stats);
           writeFileSync(outFile + ".json", JSON.stringify({ ...stats, camera: { cam: v.lastCam ?? v.cam, look: v.lastLook ?? v.look, fov: v.fov }, ball: v.lastBall ?? ball, ballR, sampleMs, execCmds, key, source: packetPath ? "game" : "field",
-            columns: ["wallMs", "gpuMs", "gameMs", "renderMs", "focus"], rows }));
+            columns: ["wallMs", "gpuMs", "gameMs", "renderMs", "focus", ...(rows[0].length === 6 ? ["stylePercent"] : [])], rows }));
         }
         console.log("Captured:", outFile, existsSync(outFile) ? statSync(outFile).size : "MISSING");
       }

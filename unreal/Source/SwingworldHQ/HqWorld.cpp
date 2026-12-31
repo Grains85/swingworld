@@ -1260,8 +1260,9 @@ void AHqWorld::SetCourseBudget(bool Active)
 		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(*Entry.Key))
 			Var->SetWithCurrentPriority(*Entry.Value);
 	CourseCVarSaved.Reset();
+	StyleBudget.Reset(0);
 	if (!Active || FParse::Param(FCommandLine::Get(),TEXT("HqNativeBudget"))) return;
-	if (!Hole.IsStylePilot() && !Hole.Season.Active) return;
+	if (!Hole.IsStylizedGolf() && !Hole.Season.Active) return;
 	auto Set = [this](const TCHAR* Name, float Value)
 	{
 		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Name))
@@ -1270,11 +1271,12 @@ void AHqWorld::SetCourseBudget(bool Active)
 			Var->SetWithCurrentPriority(Value);
 		}
 	};
-	Set(TEXT("r.ScreenPercentage"), Hole.IsStylePilot() ? (Hole.bBlock ? 85.f : 78.f) : (Hole.IsReferenceStand() ? 55.f : 60.f));
+	if (Hole.IsStylizedGolf()) StyleBudget.Reset(Hole.bBlock ? 85 : 78);
+	Set(TEXT("r.ScreenPercentage"), StyleBudget.Ceiling ? float(StyleBudget.Percentage) : (Hole.IsReferenceStand() ? 55.f : 60.f));
 	Set(TEXT("r.TSR.History.ScreenPercentage"), 100.f);
-	Set(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), Hole.IsReferenceStand() ? 1.5f : 1.f);
+	Set(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), (Hole.IsReferenceStand() || Hole.IsStylizedGolf()) ? 1.5f : 1.f);
 	Set(TEXT("r.SSR.Quality"), 0.f);
-	if (Hole.IsStylePilot()) Set(TEXT("r.VolumetricCloud"), 0.f);
+	if (Hole.IsStylizedGolf()) Set(TEXT("r.VolumetricCloud"), 0.f);
 	else
 	{
 		Set(TEXT("r.VolumetricCloud"), 0.f);
@@ -1696,7 +1698,7 @@ void AHqWorld::BuildHole()
 	SunLight->MarkRenderStateDirty();
 	if (SkyLight)
 	{
-		SkyLight->SetIntensity(SeasonalDay ? .91f : SkyBaseInt * (Hole.IsStylePilot() && Hole.bCartoon ? 1.30f : (Hole.IsStylePilot() ? 1.72f : 1.f)));
+		SkyLight->SetIntensity(SeasonalDay ? .91f : SkyBaseInt * (Hole.IsStylizedGolf() && Hole.bCartoon ? 1.30f : (Hole.IsStylizedGolf() ? 1.72f : 1.f)));
 		SkyLight->IndirectLightingIntensity = Hole.IsReferenceStand() ? 0.96f : 1.28f;
 		SkyLight->LowerHemisphereColor = Hole.bAutumn
 			? FLinearColor(0.18f, 0.15f, 0.10f, 1.f)
@@ -1731,7 +1733,7 @@ void AHqWorld::BuildHole()
 	const float HoleMidX = Hole.MinX + Hole.Width * 0.5f;
 	const float HoleMidZ = Hole.MinZ + Hole.Depth * 0.5f;
 	Water->SetWorldLocation(Hq::ToUnreal(HoleMidX, Hole.WaterLevel, HoleMidZ));
-	if (Hole.IsStylePilot() && Hole.bCartoon)
+	if (Hole.IsStylizedGolf() && Hole.bCartoon)
 	{
 		if (auto* StoryPond = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_RidgeStoryPond.M_RidgeStoryPond"), nullptr, LOAD_NoWarn))
 			Water->SetMaterial(0, StoryPond);
@@ -1809,9 +1811,12 @@ void AHqWorld::BuildHole()
 		SunLight->ContactShadowLengthInWS = bSoftCartoon;
 		SunLight->ContactShadowCastingIntensity = bSoftCartoon ? 0.35f : 1.f;
 		SunLight->ContactShadowNonCastingIntensity = 0.f;
-		SunLight->SetShadowAmount(bSoftCartoon ? (Hole.IsStylePilot() ? 0.48f : 0.35f) : 1.f);
+		SunLight->SetShadowAmount(bSoftCartoon ? (Hole.IsStylizedGolf() ? 0.48f : 0.35f) : 1.f);
 		SunLight->MarkRenderStateDirty();
 	}
+	// Reclaim the previous course during the covered transition. Otherwise
+	// periodic collection of its thousands of objects can stall a live shot.
+	if (GEngine && Hole.IsStylizedGolf()) GEngine->ForceGarbageCollection(false);
 	bShown = true;
 	// The sky is captured again on the next tick, once the new SkyDome and hole are registered and drawn.
 	SkyRecaptureAt = -1.0;
@@ -2229,7 +2234,7 @@ void AHqWorld::BuildGround()
 	{
 		SurfaceB = SurfaceTexture(Hole.SurfaceB, Hole.SurfaceRes);
 	}
-	const bool bBlockGround = Hole.bBlock || (!Hole.Season.Active && (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley")));
+	const bool bBlockGround = Hole.bBlock || (!Hole.bCartoon && !Hole.Season.Active && (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley")));
 	const bool bBlockValleyGround = (Hole.Course == TEXT("block-valley"));
 	UMaterialInstanceDynamic* Turf = nullptr;
 	UMaterialInstanceDynamic* ApronTurf = nullptr;
@@ -2238,8 +2243,8 @@ void AHqWorld::BuildGround()
 		// Crisp TF_Nearest pixel-tiled voxel turf (smooth golf physics preserved, zero photographic noise or neon green!)
 		constexpr int32 VoxTexRes = 1024;
 		// Keep the full-size turf checks, but resolve the sand lip in ~20 cm steps.
-		const int32 SubX = Hole.IsStylePilot() ? FMath::Clamp(FMath::RoundToInt(Hole.Width / (VoxTexRes*.20f)),1,4) : 1;
-		const int32 SubZ = Hole.IsStylePilot() ? FMath::Clamp(FMath::RoundToInt(Hole.Depth / (VoxTexRes*.20f)),1,4) : 1;
+		const int32 SubX = Hole.IsStylizedGolf() ? FMath::Clamp(FMath::RoundToInt(Hole.Width / (VoxTexRes*.20f)),1,4) : 1;
+		const int32 SubZ = Hole.IsStylizedGolf() ? FMath::Clamp(FMath::RoundToInt(Hole.Depth / (VoxTexRes*.20f)),1,4) : 1;
 		BlockGroundTex = UTexture2D::CreateTransient(VoxTexRes*SubX, VoxTexRes*SubZ, PF_B8G8R8A8);
 		if (BlockGroundTex)
 		{
@@ -2250,9 +2255,10 @@ void AHqWorld::BuildGround()
 			BlockGroundTex->CompressionSettings = TC_VectorDisplacementmap;
 			const int32 SRes = Hole.SurfaceRes;
 			// hqHole.surfaceMaps stores normalized radii at 100, but fairway
-			// and tee use signed distances centered on 128. Scope to the pilot.
-			const bool bRidgeMask = Hole.IsStylePilot();
-			const int32 RadiusEdge = bRidgeMask ? 100 : 128;
+			// and tee use signed distances centered on 128. Use the same encoding on every course.
+			const bool bGolfMask = Hole.IsStylizedGolf();
+			const FIntVector Tint = bGolfMask ? GetHqWorldFrame(Hole.Course).RoughOffset : FIntVector::ZeroValue;
+			const int32 RadiusEdge = bGolfMask ? 100 : 128;
 			const float CosH = FMath::Cos(Hole.TeeHeading);
 			const float SinH = FMath::Sin(Hole.TeeHeading);
 			FTexture2DMipMap& Mip = BlockGroundTex->GetPlatformData()->Mips[0];
@@ -2272,8 +2278,8 @@ void AHqWorld::BuildGround()
 					const float Gr = (Hole.SurfaceA[SIdx + 1] - RadiusEdge) / 10.f;
 					const float Bk = (Hole.SurfaceA[SIdx + 2] - RadiusEdge) / 10.f;
 					const float Te = (Hole.SurfaceA[SIdx + 3] - 128) / 10.f;
-					const float Path = bRidgeMask ? 0.4f - Hole.SurfaceB[SIdx + 2] / 255.f : (Hole.SurfaceB[SIdx + 1] - 128) / 10.f;
-					const float WaterD = bRidgeMask ? (104 - Hole.SurfaceB[SIdx + 1]) / 10.f : (Hole.SurfaceB[SIdx + 2] - 128) / 10.f;
+					const float Path = bGolfMask ? 0.4f - Hole.SurfaceB[SIdx + 2] / 255.f : (Hole.SurfaceB[SIdx + 1] - 128) / 10.f;
+					const float WaterD = bGolfMask ? (104 - Hole.SurfaceB[SIdx + 1]) / 10.f : (Hole.SurfaceB[SIdx + 2] - 128) / 10.f;
 
 					// Deterministic multi-scale per-block hash for handcrafted pixel-cluster variation
 					const uint32 Hh = (uint32)(U * 73856093u ^ V * 19349663u ^ (Hole.Number * 83492791u));
@@ -2324,7 +2330,7 @@ void AHqWorld::BuildGround()
 						G = (bChecker ? 128 : 120) + Var / 3;
 						B = (bChecker ? 64 : 58) + Var / 3;
 					}
-					else if (Gr < (bRidgeMask ? 0.7f : 2.1f))
+					else if (Gr < (bGolfMask ? 0.7f : 2.1f))
 					{
 						// Distinct crisp green fringe collar
 						R = 68 + Clust + Var / 3; G = 106 + Clust + Var / 3; B = 52 + Var / 3;
@@ -2418,6 +2424,7 @@ void AHqWorld::BuildGround()
 							G = FMath::RoundToInt(FMath::Lerp(bDeepRough ? 104.f : 114.f, bDeepRough ? 126.f : 136.f, PatchB)) + Clust + Var / 3;
 							B = FMath::RoundToInt(FMath::Lerp(40.f, 54.f, PatchA)) + Var / 3;
 							if (bSpeck) { R += 10; G += 14; B += 4; }
+							R += Tint.X; G += Tint.Y; B += Tint.Z;
 						}
 					}
 
@@ -2426,7 +2433,7 @@ void AHqWorld::BuildGround()
 					{
 						const int32 O = ((V*SubZ+Dz)*VoxTexRes*SubX + U*SubX+Dx)*4;
 						FColor Pixel(FMath::Clamp(R,0,255), FMath::Clamp(G,0,255), FMath::Clamp(B,0,255));
-						if (bRidgeMask && FMath::Abs(Bk)<4.f)
+						if (bGolfMask && FMath::Abs(Bk)<4.f)
 						{
 							const float GridX = (U+(Dx+.5f)/SubX)*SRes/VoxTexRes-.5f;
 							const float GridZ = (V+(Dz+.5f)/SubZ)*SRes/VoxTexRes-.5f;
@@ -2507,7 +2514,7 @@ void AHqWorld::BuildGround()
         ? TEXT("/Game/Megascans/Hostsjon_R2/M_Woodland02.M_Woodland02") : Hole.bSummerStudy ? TEXT("/Game/SW/M_SummerLinks.M_SummerLinks") : Hole.IsReferenceStand()
 		? TEXT("/Game/SW/M_Parkland.M_Parkland") : TEXT("/Game/SW/M_Ground.M_Ground")))
 	{
-		if (Hole.IsStylePilot() && Hole.bCartoon)
+		if (Hole.IsStylizedGolf() && Hole.bCartoon)
 		{
 			if (auto* StoryTurf = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_RidgeStoryTurf.M_RidgeStoryTurf"), nullptr, LOAD_NoWarn))
 				M = StoryTurf;
@@ -2544,7 +2551,7 @@ void AHqWorld::BuildGround()
 		Turf->SetScalarParameterValue(TEXT("Autumn"), Hole.bAutumn ? 1.f : 0.f);
 		Turf->SetScalarParameterValue(TEXT("Fringe"), Hole.FringeNorm);
 		Turf->SetScalarParameterValue(TEXT("Heading"), Hole.TeeHeading);
-		if (Hole.IsStylePilot() && Hole.bCartoon)
+		if (Hole.IsStylizedGolf() && Hole.bCartoon)
 		{
 			Turf->SetScalarParameterValue(TEXT("PinX"), Hole.Pin.X);
 			Turf->SetScalarParameterValue(TEXT("PinZ"), Hole.Pin.Z);
@@ -2704,7 +2711,7 @@ UHierarchicalInstancedStaticMeshComponent* AHqWorld::AddPlants(UStaticMesh* Mesh
 	C->SetupAttachment(RootComponent);
 	C->SetMobility(EComponentMobility::Static);
 	C->SetStaticMesh(Mesh);
-	if (Hole.Season.Active) ApplyScannedMaterials(C);
+	if (Hole.Season.Active || Hole.IsStylizedGolf()) ApplyScannedMaterials(C);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->NumCustomDataFloats = 4;
 	C->WorldPositionOffsetDisableDistance = 3000;
@@ -3460,7 +3467,7 @@ void AHqWorld::BuildPlants()
 			Hole.AddLandmarkExclusion(Hole.Tee.X + ToSun.X * 26.f, Hole.Tee.Z + ToSun.Y * 26.f, 12.f);
 		}
 	}
-	const bool bVoxelFoliage = Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley");
+	const bool bVoxelFoliage = Hole.bBlock || (!Hole.bCartoon && (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley")));
 		if (Hole.bCartoon && !bVoxelFoliage)
 		{
 			// Vibrant Kids-card stylised cartoon trees (lush multi-puff crowns + warm cinnamon trunks + colourful flowers — ZERO dark realistic conifers!)
@@ -3498,12 +3505,12 @@ void AHqWorld::BuildPlants()
 					C->SetupAttachment(RootComponent);
 					C->SetMobility(EComponentMobility::Static);
 					C->SetStaticMesh(SphM);
-					const FColor Orchard[] = { FColor(60,151,78), FColor(139,192,60), FColor(65,164,77),
-						FColor(255,176,43), FColor(248,100,115), FColor(244,111,42) };
-					C->SetMaterial(0, MakeCartMat(Hole.IsStylePilot() ? Orchard[ci] : CrownCols[ci]));
-					if (Hole.IsStylePilot()) C->ComponentTags.Add(TEXT("RidgeCanopy"));
+					const uint32 RGB = GetHqWorldFrame(Hole.Course).Grove[ci];
+					const FColor GroveColour((RGB >> 16) & 255, (RGB >> 8) & 255, RGB & 255);
+					C->SetMaterial(0, MakeCartMat(Hole.IsStylizedGolf() ? GroveColour : CrownCols[ci]));
+					if (Hole.IsStylizedGolf()) C->ComponentTags.Add(TEXT("RidgeCanopy"));
 					C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-					C->SetCastShadow(Hole.IsStylePilot());
+					C->SetCastShadow(Hole.IsStylizedGolf());
 					C->RegisterComponent();
 					HoleParts.Add(C);
 					CrownISMs.Add(C);
@@ -3546,8 +3553,8 @@ void AHqWorld::BuildPlants()
 						? HqCourseArch::DrawnGroundHeight(Hole, T[1], T[3]) : T[2];
 					const int32 Hsh = FMath::Abs(FMath::RoundToInt(T[1] * 37.f + T[3] * 19.f));
 					// Group fruit trees spatially. Keep the centre of every playable trunk.
-					const bool bOrchard = Hole.IsStylePilot();
-					if (bOrchard && bPLow && Hsh % 4 != 0) continue;
+					const bool bStyledGrove = Hole.IsStylizedGolf();
+					if (bStyledGrove && bPLow && Hsh % 4 != 0) continue;
 					if (bPLow)
 					{
 						if (!Hole.IsClearOfPlayable(T[1], T[3], 5.0f)) continue;
@@ -3564,21 +3571,21 @@ void AHqWorld::BuildPlants()
 						TrunkXfs.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(T[1], GroundY + TrunkH * 0.5f - 0.35f, T[3]), FVector(TrunkR, TrunkR, TrunkH)));
 						// Dense overlapping 5-lobe Pixar/Kids-card stylised canopy (80% lush greens, 20% cheerful blossom/gold!)
 						const int32 Grove = FMath::Abs(FMath::FloorToInt(T[1]/29.f)*17 + FMath::FloorToInt(T[3]/22.f)*31);
-						const int32 PalIdx = bOrchard ? (Grove % 5 == 0 ? 3 + Grove % 3 : (Grove + Hsh % 2) % 3) : (Hsh % 10 < 8) ? (Hsh % 3) : (3 + (Hsh % 3));
+						const int32 PalIdx = bStyledGrove ? (Grove % 5 == 0 ? 3 + Grove % 3 : (Grove + Hsh % 2) % 3) : (Hsh % 10 < 8) ? (Hsh % 3) : (3 + (Hsh % 3));
 						const float CR = TH * 0.48f;
 						const FVector CBase = Hq::ToUnreal(T[1], GroundY + TrunkH + CR * 0.36f, T[3]);
-						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase, bOrchard ? FVector(CR * (1.04f + .16f * (Hsh % 4)), CR * (1.08f + .15f * (Grove % 4)), CR * (0.94f + .21f * (Hsh % 5))) : FVector(CR * 1.25f, CR * 1.25f, CR * 0.98f)));
+						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase, bStyledGrove ? FVector(CR * (1.04f + .16f * (Hsh % 4)), CR * (1.08f + .15f * (Grove % 4)), CR * (0.94f + .21f * (Hsh % 5))) : FVector(CR * 1.25f, CR * 1.25f, CR * 0.98f)));
 						const float Ang1 = (Hsh % 360) * 0.017453f;
 						// Distinct layered, forked and spreading crowns within each grove.
-						if (bOrchard && Hsh%5 == 1)
+						if (bStyledGrove && Hsh%5 == 1)
 							CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase + FVector(0,0,CR*59.), FVector(CR*.90,CR*.90,CR*.92)));
-						for (int32 lobe = 0; lobe < (bOrchard ? (Hsh%5 == 0 ? 3 : Hsh%5 == 2 ? 2 : 0) : 4); ++lobe)
+						for (int32 lobe = 0; lobe < (bStyledGrove ? (Hsh%5 == 0 ? 3 : Hsh%5 == 2 ? 2 : 0) : 4); ++lobe)
 						{
-							const float LA = Ang1 + lobe * (bOrchard ? (Hsh%5 == 0 ? 2.0944f : UE_PI) : 1.5708f);
+							const float LA = Ang1 + lobe * (bStyledGrove ? (Hsh%5 == 0 ? 2.0944f : UE_PI) : 1.5708f);
 							const float ZOff = (lobe % 2 == 0) ? (-CR * 16.f) : (CR * 22.f);
 							const float LR = CR * ((lobe % 2 == 0) ? 0.92f : 0.80f);
 							const FVector LobeAt = CBase + FVector(FMath::Cos(LA) * CR * 54.f, FMath::Sin(LA) * CR * 54.f, ZOff);
-							if (bOrchard && !Hole.IsClearOfPlayable(LobeAt.Y*0.01,-LobeAt.X*0.01, LR*0.5f+6.f)) continue;
+							if (bStyledGrove && !Hole.IsClearOfPlayable(LobeAt.Y*0.01,-LobeAt.X*0.01, LR*0.5f+6.f)) continue;
 							CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, LobeAt, FVector(LR, LR, LR * 0.86f)));
 						}
 					}
@@ -4398,10 +4405,10 @@ void AHqWorld::BuildMarkers()
 {
 	const FVector Pin = Hq::ToUnreal(Hole.Pin);
 	// High-readability segmented white/black championship flagstick + gold finial (visible from 150m+ on projector)
-	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 140), Hole.IsStylePilot() ? FVector(0.088,0.088,2.8) : FVector(0.048, 0.048, 2.80)));
+	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 140), Hole.IsStylizedGolf() ? FVector(0.088,0.088,2.8) : FVector(0.048, 0.048, 2.80)));
 	for (int32 Seg = 0; Seg < 3; ++Seg)
 	{
-		HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_DarkTimber"), Pin + FVector(0, 0, 52.f + Seg * 86.f), Hole.IsStylePilot() ? FVector(0.092,0.092,0.42) : FVector(0.052, 0.052, 0.42)));
+		HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_DarkTimber"), Pin + FVector(0, 0, 52.f + Seg * 86.f), Hole.IsStylizedGolf() ? FVector(0.092,0.092,0.42) : FVector(0.052, 0.052, 0.42)));
 	}
 	HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_TeeMarker"), Pin + FVector(0, 0, 282), FVector(0.072)));
 	// Numbered championship flag: two back-to-back cloth faces with clean UVs, so the hole number
@@ -4417,8 +4424,8 @@ void AHqWorld::BuildMarkers()
 		}
 		UProceduralMeshComponent* Flag = NewObject<UProceduralMeshComponent>(this);
 		Flag->SetupAttachment(RootComponent);
-		Flag->SetMobility(Hole.IsStylePilot() ? EComponentMobility::Movable : EComponentMobility::Static);
-		if (Hole.IsStylePilot())
+		Flag->SetMobility(Hole.IsStylizedGolf() ? EComponentMobility::Movable : EComponentMobility::Static);
+		if (Hole.IsStylizedGolf())
 		{
 			PilotFlag = Flag;
 			Flag->SetCastShadow(true);
@@ -4430,9 +4437,9 @@ void AHqWorld::BuildMarkers()
 		HoleParts.Add(Flag);
 
 		const float PoleY = 1.6f;   // cloth starts just beside the stick (+38% larger for projector readability)
-		const float FlyY = Hole.IsStylePilot() ? 136.f : 82.f;
+		const float FlyY = Hole.IsStylizedGolf() ? 136.f : 82.f;
 		const float TopZ = 278.0f;
-		const float BotZ = Hole.IsStylePilot() ? 190.f : 224.f;
+		const float BotZ = Hole.IsStylizedGolf() ? 190.f : 224.f;
 		const float Sep = 0.25f;
 		TArray<FVector> Verts, Norms;
 		TArray<FVector2D> Uv0, Uv1;
@@ -4470,8 +4477,8 @@ void AHqWorld::BuildMarkers()
 		if (FlagMat) Flag->SetMaterial(0, FlagMat);
 		else if (UMaterialInterface* BaseFlag = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Flag.M_Flag"))) Flag->SetMaterial(0, BaseFlag);
 	}
-	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 0.3), Hole.IsStylePilot() ? FVector(.17,.17,.004) : FVector(0.122, 0.122, 0.004)));
-	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Cup"), Pin + FVector(0, 0, 0.5), Hole.IsStylePilot() ? FVector(.143,.143,.005) : FVector(0.106, 0.106, 0.005)));
+	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 0.3), Hole.IsStylizedGolf() ? FVector(.17,.17,.004) : FVector(0.122, 0.122, 0.004)));
+	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Cup"), Pin + FVector(0, 0, 0.5), Hole.IsStylizedGolf() ? FVector(.143,.143,.005) : FVector(0.106, 0.106, 0.005)));
 	PinTop = Pin + FVector(0, 0, 298);
 	if (Hole.IsReferenceStand() && Hole.bSummerStudy)
 	{
@@ -6242,6 +6249,7 @@ void AHqWorld::BuildCourseProps()
 		auto AddCliffBlock = [&](int32 Idx, float CX, float BaseY, float CZ, float TargetH, float TargetW, float YawDeg)
 		{
 			const float SafeW = FMath::Max(TargetW, TargetH * 1.35f);
+			if (Hole.IsStylizedGolf() && !Hole.IsClearOfPlayable(CX, CZ, SafeW * 0.5f + 6.f)) return;
 			if (EpicCliffs.Num() > 0)
 			{
 				const int32 Ci = FMath::Abs(Idx) % EpicCliffs.Num();
@@ -6668,7 +6676,7 @@ void AHqWorld::BuildCourseProps()
 						// Account for the final palm canopy after random scaling. Consume
 						// the rotation first so one rejection cannot move the next grove.
 						const float CrownM = float(FMath::Max(B.GetSize().X, B.GetSize().Y) * Sc / 200.);
-						if (Hole.Season.Active && !Hole.IsClearOfPlayable(PX.X, PX.Y, CrownM + 6.f)) continue;
+						if ((Hole.Season.Active || Hole.IsStylizedGolf()) && !Hole.IsClearOfPlayable(PX.X, PX.Y, CrownM + 6.f)) continue;
 						HX[V].Add(FTransform(Rot, At, FVector(Sc, Sc, Sc)));
 					}
 				}
@@ -7082,7 +7090,7 @@ void AHqWorld::BuildCourseProps()
 		{
 			auto Suitable = [&](const FVector2D& P)
 			{
-				return IsSafeSpot(P.X, P.Y, MarginM) && (!bTall || !Hole.Season.Active || Hole.IsClearOfPlayable(P.X, P.Y, 12.f));
+				return IsSafeSpot(P.X, P.Y, MarginM) && (!bTall || !(Hole.Season.Active || Hole.IsStylizedGolf()) || Hole.IsClearOfPlayable(P.X, P.Y, 12.f));
 			};
 			if (Suitable(Raw)) { Out = Raw; return true; }
 			const FVector2D PushDir = Right2 * (SideSign >= 0.f ? 1.f : -1.f);
@@ -7195,6 +7203,7 @@ void AHqWorld::BuildCourseProps()
 				Comp->SetupAttachment(RootComponent);
 				Comp->SetMobility(EComponentMobility::Static);
 				Comp->SetStaticMesh(SM);
+				ApplyScannedMaterials(Comp);
 				Comp->SetWorldLocationAndRotation(Loc, FRotator(0.f, YawDeg, 0.f));
 				Comp->SetWorldScale3D(FVector(Sc));
 				Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -7242,13 +7251,13 @@ void AHqWorld::BuildCourseProps()
 				UInstancedStaticMeshComponent* CloudBotISM = MakeVoxISM(CloudBot, false);
 				TArray<FTransform> TopX, BotX;
 				FRandomStream CloudDice(Hole.Number * 491 + (bValley ? 77 : 19));
-				for (int32 Ci = 0; Ci < (Hole.IsStylePilot() ? 17 : 26); Ci++)
+				for (int32 Ci = 0; Ci < (Hole.IsStylizedGolf() ? 17 : 26); Ci++)
 				{
 					const float FwdM = CloudDice.FRandRange(40.f, HoleDistM + 480.f);
 					const float LatM = CloudDice.FRandRange(-380.f, 380.f);
 					const float AltM = FMath::Max(Hole.Tee.Y, Hole.Pin.Y) + CloudDice.FRandRange(92.f, 158.f);
 					// Keep the low pixel clouds over the distant hills.
-					const float CloudAlong = Hole.IsStylePilot() ? FMath::Max(HoleDistM + 175.f, FwdM) : FwdM;
+					const float CloudAlong = Hole.IsStylizedGolf() ? FMath::Max(HoleDistM + 175.f, FwdM) : FwdM;
 					const FVector2D CP = Tee2 + Fwd2 * CloudAlong + Right2 * LatM;
 					const float CW = CloudDice.FRandRange(22.f, 44.f);
 					const float CD = CloudDice.FRandRange(14.f, 28.f);
@@ -7293,7 +7302,7 @@ void AHqWorld::BuildCourseProps()
 						const float Hz = Hole.HeightAt(WP.X, WP.Y + 3.0f);
 						const float Slope = FMath::Sqrt(FMath::Square(Hx - GY) + FMath::Square(Hz - GY)) / 3.0f;
 						const bool bOuterRidge = (FMath::Abs(LatM) > 64.f) || (Slope > 0.28f);
-						if (!bOuterRidge) continue;
+						if (!bOuterRidge || !Hole.IsClearOfPlayable(WP.X, WP.Y, 12.f)) continue;
 
 						// Sample 4 corners of this 7m voxel cell so the terrace top ALWAYS clears steep slopes with ZERO diagonal clipping!
 						const float HalfCell = GridStep * 0.52f;
@@ -7717,7 +7726,7 @@ void AHqWorld::BuildCourseProps()
 				const FVector FinalScale(Sc * WideMult, Sc * WideMult, Sc);
 				// Imported size and live bounds can differ substantially on wind-enabled plants.
 				const FVector Extent = SM->GetBounds().BoxExtent * FinalScale.GetAbs();
-				if ((Hole.Season.Active && Extent.Z >= 125.) || (Hole.IsReferenceStand() && (Species == TEXT("maple") || Species == TEXT("sapling") ||
+				if (((Hole.Season.Active || Hole.IsStylizedGolf()) && Extent.Z >= 125.) || (Hole.IsReferenceStand() && (Species == TEXT("maple") || Species == TEXT("sapling") ||
 					Species == TEXT("rowan") || Species == TEXT("birch") || Species == TEXT("oak"))))
 				{
 					// The grove anchor is safe, but an offset sapling or a wide
@@ -8418,7 +8427,7 @@ void AHqWorld::BuildCourseProps()
 				auto FitsVilla = [&](const FVector2D& P)
 				{
 					if (!IsSafeSpot(P.X, P.Y, 11.f)) return false;
-					if (!Hole.Season.Active) return true;
+					if (!(Hole.Season.Active || Hole.IsStylizedGolf())) return true;
 					for (float Margin : {12.f, 12.75f, 15.f})
 						if (!Hole.IsClearOfPlayable(P.X, P.Y, Margin)) return false;
 					for (float Dx : {-5.46f, 5.46f})
@@ -8650,7 +8659,7 @@ void AHqWorld::BuildCourseProps()
 				const float GY = Hole.HeightAt(LP.X, LP.Y);
 				if (GY < Hole.WaterLevel + 0.25f) continue;
 				RuinFerns.Add(FTransform(FRotator(0.f, (float)(i * 53), 0.f), Hq::ToUnreal(LP.X, GY - 0.15f, LP.Y), FVector(1.4, 1.4, 1.9f + (i % 3) * 0.5f)));
-				if (i % 2 == 0 && (!Hole.Season.Active || Hole.IsClearOfPlayable(LP.X, LP.Y, 12.f)))
+				if (i % 2 == 0 && (!(Hole.Season.Active || Hole.IsStylizedGolf()) || Hole.IsClearOfPlayable(LP.X, LP.Y, 12.f)))
 				{
 					AddMatShape(TEXT("Cylinder"), StonePost, Hq::ToUnreal(LP.X, GY + 1.0f, LP.Y), FVector(0.45f, 0.45f, 2.6f));
 					AddMatShape(TEXT("Sphere"),   AmberGlow, Hq::ToUnreal(LP.X, GY + 2.45f, LP.Y), FVector(0.68f), FRotator::ZeroRotator, false);
@@ -8668,7 +8677,7 @@ void AHqWorld::BuildCourseProps()
 		UMaterialInterface* DefaultWhiteMat = Asset<UMaterialInterface>(TEXT("/Game/SW/M_White.M_White"));
 		// The orchard mill shares the same position in both looks. Shapes are batched
 		// with course props, have no collision and stay outside the shot corridor.
-		if (Hole.IsStylePilot())
+		if (Hole.IsStylizedGolf())
 		{
 			const bool Blocks = Hole.bBlock;
 			const TCHAR* Round = Blocks ? TEXT("Cube") : TEXT("Sphere");
@@ -8690,6 +8699,7 @@ void AHqWorld::BuildCourseProps()
 			const FVector2D Axis(FMath::Sin(Heading), -FMath::Cos(Heading));
 			const FVector2D Across(-Axis.Y, Axis.X);
 			const FRotator Yaw(0, FMath::RadiansToDegrees(FMath::Atan2(Axis.X, -Axis.Y)), 0);
+			if (Hole.Course == TEXT("autumn-ridge") && Hole.Number == 1)
 			for (float Along : {124.f, 131.f, 138.f, 145.f, 152.f, 159.f})
 			{
 				FVector2D P;
@@ -8745,7 +8755,7 @@ void AHqWorld::BuildCourseProps()
 				break;
 			}
 			// Trace the actual wet/dry transition rather than laying a straight hedge.
-			FRandomStream Bank(913);
+			FRandomStream Bank(913 + 71 * (Hole.Number - 1));
 			for (int32 I=-108; I<=108; ++I)
 			{
 				const float Offset = I*0.52f;
@@ -9524,7 +9534,21 @@ void AHqWorld::BuildCourseProps()
 		const float HoleDist = FVector2D::Distance(Tee2D, Pin2D);
 		const float CourseYawM = -FMath::RadiansToDegrees(Hole.TeeHeading);
 		const float BaseY = FMath::Min(Hole.Tee.Y, Hole.Pin.Y) - 18.f;
-		const bool bValMtn = (Hole.Course == TEXT("block-valley"));
+		// Retain the course skyline beyond the voxel foreground. Coastal worlds
+		// need open water, while the ridge keeps its snow and the heath stays low.
+		const auto& Frame = GetHqWorldFrame(Hole.Course);
+		const bool Alpine = Frame.bUseAlpineRing;
+		float Relief = 0.55f;
+		switch (Frame.Skyline)
+		{
+			case EHqSkylineKind::AlpineRocky: Relief = 1.f; break;
+			case EHqSkylineKind::CoastalOceanCliffs: Relief = 0.f; break;
+			case EHqSkylineKind::HeatherMoors: Relief = .20f; break;
+			case EHqSkylineKind::RollingPastureWoodland: Relief = .28f; break;
+			case EHqSkylineKind::CrateredAlienMesas: Relief = .88f; break;
+			case EHqSkylineKind::VolcanicJungleCaldera: Relief = .74f; break;
+			default: break;
+		}
 
 		UStaticMesh* VoxCube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		UMaterialInterface* BasicMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -9535,12 +9559,17 @@ void AHqWorld::BuildCourseProps()
 			M->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(C));
 			return M;
 		};
-		if (VoxCube)
+		if (VoxCube && Relief > 0.f)
 		{
-			UMaterialInterface* MBase = (bValMtn && Hole.bAutumn) ? MakeMtnMat(FColor(148, 88, 56)) : MakeMtnMat(FColor(108, 118, 132));
-			UMaterialInterface* MMid  = (bValMtn && Hole.bAutumn) ? MakeMtnMat(FColor(178, 112, 68)) : MakeMtnMat(FColor(146, 156, 168));
-			UMaterialInterface* MCap  = (bValMtn && Hole.bAutumn) ? MakeMtnMat(FColor(218, 168, 108)) : MakeMtnMat(FColor(244, 248, 255));
-			UMaterialInterface* MFoot = MakeMtnMat(FColor(58, 138, 56));
+			auto Hill = [&](int32 Index, FColor Snow)
+			{
+				const uint32 C = Frame.Grove[Index];
+				return MakeMtnMat(Alpine ? Snow : FColor((C>>16)&255, (C>>8)&255, C&255));
+			};
+			UMaterialInterface* MBase = Hill(0, FColor(108,118,132));
+			UMaterialInterface* MMid = Hill(2, FColor(146,156,168));
+			UMaterialInterface* MCap = Hill(1, FColor(244,248,255));
+			UMaterialInterface* MFoot = Hill(0, FColor(58,138,56));
 			auto MakeMtnISM = [&](UMaterialInterface* Mat) -> UInstancedStaticMeshComponent*
 			{
 				UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this);
@@ -9562,7 +9591,7 @@ void AHqWorld::BuildCourseProps()
 			UInstancedStaticMeshComponent* CapISM  = MakeMtnISM(MCap);
 			UInstancedStaticMeshComponent* FootISM = MakeMtnISM(MFoot);
 			TArray<FTransform> TB, TM, TC, TF;
-			FRandomStream MDice(Hole.Number * 1213 + (bValMtn ? 71 : 17));
+			FRandomStream MDice(Hole.Number * 1213 + 17);
 			const FRotator MRot(0.f, CourseYawM, 0.f);
 			// 28 finely stepped multi-tier voxel alpine peaks (12 stepped terraces + asymmetric sub-blocks per peak — ZERO giant flat boxes!)
 			for (int32 pi = 0; pi < 28; pi++)
@@ -9570,17 +9599,17 @@ void AHqWorld::BuildCourseProps()
 				const float Frac = ((float)pi / 27.f) * 2.f - 1.f;
 				const float Ang = Frac * 1.65f + MDice.FRandRange(-0.04f, 0.04f);
 				const bool bBackRidge = (pi % 2 == 0);
-				const float Dist = (Hole.IsStylePilot() ? (bBackRidge ? 44.f : 92.f) : 0.f) + (bBackRidge ? FMath::Max(HoleDist + 235.f, 380.f) : FMath::Max(HoleDist + 145.f, 270.f)) + MDice.FRandRange(-20.f, 55.f);
+				const float Dist = (Hole.IsStylizedGolf() ? (bBackRidge ? 92.f : 160.f) : 0.f) + (bBackRidge ? FMath::Max(HoleDist + 235.f, 380.f) : FMath::Max(HoleDist + 145.f, 270.f)) + MDice.FRandRange(-20.f, 55.f);
 				const FVector2D Dir = FwdMtn * FMath::Cos(Ang) + RightMtn * FMath::Sin(Ang);
 				const FVector2D P = Tee2D + Dir * Dist;
 				const float SkylineMod = 0.72f + 0.48f * FMath::Abs(FMath::Sin(pi * 1.17f + Hole.Number * 0.7f));
 				// Open a low saddle in the direction of play and break the repeated alpine silhouette.
-				const float RidgeScale = Hole.IsStylePilot() ? (0.78f + 0.26f * FMath::SmoothStep(0.03f, 0.31f, FMath::Abs(Ang + 0.08f))) : 1.f;
-				const float PeakH = RidgeScale * (bBackRidge ? 195.f : 132.f) * SkylineMod * MDice.FRandRange(0.85f, 1.20f);
+				const float RidgeScale = Hole.IsStylizedGolf() ? (0.78f + 0.26f * FMath::SmoothStep(0.03f, 0.31f, FMath::Abs(Ang + 0.08f))) : 1.f;
+				const float PeakH = Relief * RidgeScale * (bBackRidge ? 195.f : 132.f) * SkylineMod * MDice.FRandRange(0.85f, 1.20f);
 				const float BaseW = MDice.FRandRange(98.f, 152.f);
 				const float BaseD = MDice.FRandRange(88.f, 136.f);
 				const float ShX = MDice.FRandRange(-BaseW * 0.16f, BaseW * 0.16f);
-				const int32 Tiers = Hole.IsStylePilot() ? 12 : 18;
+				const int32 Tiers = Hole.IsStylizedGolf() ? 12 : 18;
 				const float TierH = PeakH / (float)Tiers;
 				for (int32 t = 0; t < Tiers; ++t)
 				{
@@ -9610,11 +9639,11 @@ void AHqWorld::BuildCourseProps()
 		}
 		// Mid-far voxel cliff formations for silhouette variety!
 		const TCHAR* VoxCliffPaths[] = {
-			(bValMtn && Hole.bAutumn) ? TEXT("/Game/VoxelHalloween/Meshes/SM_Cliff_Spooky_A.SM_Cliff_Spooky_A") : TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_A_Snow.SM_Cliff_A_Snow"),
-			(bValMtn && Hole.bAutumn) ? TEXT("/Game/VoxelHalloween/Meshes/SM_Cliff_Spooky_B.SM_Cliff_Spooky_B") : TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_B_Snow.SM_Cliff_B_Snow"),
+			TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_A_Snow.SM_Cliff_A_Snow"),
+			TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_B_Snow.SM_Cliff_B_Snow"),
 			TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_C_Snow.SM_Cliff_C_Snow"),
 		};
-		for (int32 ci = 0; ci < 4; ci++)
+		for (int32 ci = 0; Alpine && ci < 4; ci++)
 		{
 			UStaticMesh* CM = LoadObject<UStaticMesh>(nullptr, VoxCliffPaths[ci % 3], nullptr, LOAD_NoWarn | LOAD_Quiet);
 			if (!CM) continue;
@@ -9731,7 +9760,7 @@ void AHqWorld::BuildCourseProps()
 				PeakBaseY = FMath::Max(PeakBaseY, Hole.WaterLevel);
 				const float DistanceScale = FMath::Clamp((float)FVector2D::Distance(Tee2D, CenterG) / FMath::Max(Along, 1.f), 1.f, 1.65f);
 				float H = ((bBack ? 330.f : 235.f) + Hash * 95.f) * FMath::Sqrt(DistanceScale);
-				if (Hole.IsStylePilot()) H *= 0.26f + 0.27f * FMath::SmoothStep(0.f, 780.f, FMath::Abs(U));
+				if (Hole.IsStylizedGolf()) H *= 0.26f + 0.27f * FMath::SmoothStep(0.f, 780.f, FMath::Abs(U));
 				if (bMagicLow)
 				{
 					// Keep the peaks within about 12% of the frame height, even from the green.
@@ -10609,12 +10638,12 @@ void AHqWorld::BuildCourseProps()
 		const float SideSign = (Hole.Number % 2 == 0) ? -1.f : 1.f;
 		float BestX = 0.f, BestZ = 0.f;
 		bool bFoundSpot = false;
-		for (float SideMag = 17.f; SideMag <= (Hole.Season.Active ? 70.f : 34.f); SideMag += 2.5f)
+		for (float SideMag = 17.f; SideMag <= ((Hole.Season.Active || Hole.IsStylizedGolf()) ? 70.f : 34.f); SideMag += 2.5f)
 		{
 			const float X = Hole.Tee.X + C * (SideSign * SideMag) + S * TargetF;
 			const float Z = Hole.Tee.Z + S * (SideSign * SideMag) - C * TargetF;
 			float Fw, Gr, Bk, Te, Wa;
-			if ((!Hole.Season.Active || Hole.IsClearOfPlayable(X, Z, 12.f)) && SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa) && Fw >= 4.0f && Wa > 1.25f && Bk > 1.25f && Gr > 1.35f)
+			if ((!(Hole.Season.Active || Hole.IsStylizedGolf()) || Hole.IsClearOfPlayable(X, Z, 12.f)) && SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa) && Fw >= 4.0f && Wa > 1.25f && Bk > 1.25f && Gr > 1.35f)
 			{
 				BestX = X; BestZ = Z; bFoundSpot = true; break;
 			}
@@ -11055,7 +11084,7 @@ void AHqWorld::BuildCourseProps()
 /** Blades of grass in the rough round the player: laid anew where the ball comes to rest. */
 void AHqWorld::PlaceGrass(const FVector& Round)
 {
-	if (Hole.IsStylePilot() || Hole.bBlock || (!Hole.Season.Active && (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley"))))
+	if (Hole.IsStylizedGolf() || Hole.bBlock || (!Hole.bCartoon && !Hole.Season.Active && (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley"))))
 	{
 		if (Grass) Grass->ClearInstances();
 		if (Grass2) Grass2->ClearInstances();
@@ -12091,6 +12120,12 @@ void AHqWorld::Tick(float DeltaSeconds)
 	if (LastFrameWallTime > 0 && bShown)
 	{
 		const float ElapsedMs = static_cast<float>((TickTime - LastFrameWallTime) * 1000.0);
+		if (StyleBudget.Ceiling && StyleBudget.Sample(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()),
+			FApp::HasFocus() && !bFlyoverActive && FlyCVarSaved.IsEmpty()))
+		{
+			if (auto* Scale = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")))
+				Scale->SetWithCurrentPriority(float(StyleBudget.Percentage));
+		}
 		GHqFrameRing[GHqFrameRingIdx] = ElapsedMs;
 		GHqFrameRingIdx = (GHqFrameRingIdx + 1) % UE_ARRAY_COUNT(GHqFrameRing);
 		GHqFrameRingCount = FMath::Min(GHqFrameRingCount + 1, static_cast<int32>(UE_ARRAY_COUNT(GHqFrameRing)));
@@ -12099,10 +12134,10 @@ void AHqWorld::Tick(float DeltaSeconds)
 		{
 			if (TraceGcMs > 0.)
 				UE_LOG(LogHq, Display, TEXT("[HQ_COLLECTION] wall=%.3f collection=%.3f"), ElapsedMs, TraceGcMs);
-			UE_LOG(LogHq, Display, TEXT("[HQ_TIMING] wall=%.3f gpu=%.3f game=%.3f render=%.3f focus=%d"),
+			UE_LOG(LogHq, Display, TEXT("[HQ_TIMING] wall=%.3f gpu=%.3f game=%.3f render=%.3f focus=%d scale=%d"),
 				ElapsedMs, FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()),
 				FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime),
-				FApp::HasFocus() ? 1 : 0);
+				FApp::HasFocus() ? 1 : 0, StyleBudget.Percentage);
 		}
 	}
 	TraceGcMs = 0.;
@@ -12714,7 +12749,7 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 		}
 	}
 	// Enlarge only the display mesh. Its bottom stays on the original contact point.
-	const double VisualRadius = Hole.IsStylePilot() && !B.bFlying
+	const double VisualRadius = Hole.IsStylizedGolf() && !B.bFlying
 		? B.BallR * FMath::Lerp(1.0, 1.95, FMath::SmoothStep(160.0, 620.0, FVector::Dist(Cam,BallAt))) : B.BallR;
 	DrawnBall.Z += VisualRadius - B.BallR;
 	Ball->SetWorldLocation(DrawnBall);

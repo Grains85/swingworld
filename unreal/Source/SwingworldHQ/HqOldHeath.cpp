@@ -220,10 +220,10 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	UStaticMesh* WallSM          = LoadSM(TEXT("/Game/Fab/Castles/Medieval_Wall_10m/SM_F16_Curtain_Wall_10m/StaticMeshes/SM_F16_Curtain_Wall_10m.SM_F16_Curtain_Wall_10m"));
 	UStaticMesh* GateSM          = LoadSM(TEXT("/Game/Fab/Castles/Medieval_Gatehouse/SM_F16_Gatehouse_Block/StaticMeshes/SM_F16_Gatehouse_Block.SM_F16_Gatehouse_Block"));
 	UStaticMesh* GuardSM         = LoadSM(TEXT("/Game/Fab/Castles/Medieval_Guard_Chamber/SM_F16_Guard_Chamber_Shell/StaticMeshes/SM_F16_Guard_Chamber_Shell.SM_F16_Guard_Chamber_Shell"));
-	UStaticMesh* MaridalenChurch = Hole.Season.Active ? TowerSM : LoadSM(TEXT("/Game/Maridalen/Meshes/Ruins/SM_ChuchModule_01.SM_ChuchModule_01"));
+	UStaticMesh* MaridalenChurch = (Hole.Season.Active || Hole.IsStylizedGolf()) ? TowerSM : LoadSM(TEXT("/Game/Maridalen/Meshes/Ruins/SM_ChuchModule_01.SM_ChuchModule_01"));
 	UStaticMesh* MaridalenSlabs  = LoadSM(TEXT("/Game/Maridalen/Meshes/Ruins/SM_MargaretakirkenSlabs.SM_MargaretakirkenSlabs"));
-	UStaticMesh* MaridalenMod1   = Hole.Season.Active ? GuardSM : LoadSM(TEXT("/Game/Maridalen/Meshes/Ruins/SM_ChuchModule_01.SM_ChuchModule_01"));
-	UStaticMesh* MaridalenMod2   = Hole.Season.Active ? WallSM : LoadSM(TEXT("/Game/Maridalen/Meshes/Ruins/SM_ChurchModule_02.SM_ChurchModule_02"));
+	UStaticMesh* MaridalenMod1   = (Hole.Season.Active || Hole.IsStylizedGolf()) ? GuardSM : LoadSM(TEXT("/Game/Maridalen/Meshes/Ruins/SM_ChuchModule_01.SM_ChuchModule_01"));
+	UStaticMesh* MaridalenMod2   = (Hole.Season.Active || Hole.IsStylizedGolf()) ? WallSM : LoadSM(TEXT("/Game/Maridalen/Meshes/Ruins/SM_ChurchModule_02.SM_ChurchModule_02"));
 	UStaticMesh* StoneArchSM     = LoadSM(TEXT("/Game/Fab/Ruins/Stone_Archway/medieval_village_stone_archway/StaticMeshes/Model_material0_0.Model_material0_0"));
 	UStaticMesh* DruidThroneSM   = LoadSM(TEXT("/Game/DRUID_THRONE/MESHES/SM_Druidic_Throne_Base.SM_Druidic_Throne_Base"));
 
@@ -553,7 +553,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 						const float Ang = Dice.FRandRange(0.f, UE_TWO_PI);
 						const float Rad = Dice.FRandRange(3.f, 24.f);
 						const FVector2D P = Tee2D + Fwd * (GroveCenters[gi][0] + FMath::Cos(Ang) * Rad) + Right * (GroveCenters[gi][1] + FMath::Sin(Ang) * Rad);
-						if ((Hole.Season.Active && !Hole.IsClearOfPlayable(P.X, P.Y, 12.f)) || !Hole.IsClearOfPlayable(P.X, P.Y, 20.f) || Hole.IsInsideLandmarkExclusion(P.X, P.Y, 8.f)) continue;
+						if (((Hole.Season.Active || Hole.IsStylizedGolf()) && !Hole.IsClearOfPlayable(P.X, P.Y, 12.f)) || !Hole.IsClearOfPlayable(P.X, P.Y, 20.f) || Hole.IsInsideLandmarkExclusion(P.X, P.Y, 8.f)) continue;
 						float Fw, Gr, Bk, Te, Wa;
 						if (SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa) && (Fw < 14.f || Gr < 2.0f || Te < 18.f || Wa < 1.3f)) continue;
 						const float Y = Hole.HeightAt(P.X, P.Y);
@@ -673,7 +673,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				if (Hole.IsInsideLandmarkExclusion(P.X, P.Y, 2.5f)) continue;
 				// The wider grove scan and the inner crown scan sample different rings.
 				if (PS.MinH >= 3.0f && (!Hole.IsClearOfPlayable(P.X, P.Y, 18.f) ||
-					(Hole.Season.Active && !Hole.IsClearOfPlayable(P.X, P.Y, 12.f)))) continue;
+					((Hole.Season.Active || Hole.IsStylizedGolf()) && !Hole.IsClearOfPlayable(P.X, P.Y, 12.f)))) continue;
 				float Fw, Gr, Bk, Te, Wa;
 				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
 				if (Fw < PS.MinFw || Te < 2.5f || Gr < 1.25f || Bk < 1.12f || Wa < 1.06f) continue;

@@ -365,7 +365,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		const double MaxXY = FMath::Max(120.0, FMath::Max(B.GetSize().X, B.GetSize().Y));
 		// Avoid blocking a dogleg with a cliff whose centre is on the coast.
 		// Keep the coastline itself intact. Only omit protruding set dressing.
-		if (Hole.Season.Active)
+		if (Hole.Season.Active || Hole.IsStylizedGolf())
 		{
 			const float R = TargetWidthM * 0.5f;
 			if (!Hole.IsClearOfPlayable(X, Z, R + 6.f)) return;
@@ -388,6 +388,8 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		const double MaxXY = FMath::Max(30.0, FMath::Max(B.GetSize().X, B.GetSize().Y));
 		const double S = (TargetDiamM * 100.0) / MaxXY;
 		const double SZ = S * (double)FlatZ;
+		if (Hole.IsStylizedGolf() && B.GetSize().Z * SZ >= 250.0 &&
+			!Hole.IsClearOfPlayable(X, Z, TargetDiamM * .5f + 6.f)) return;
 		const double SinkCm = B.GetSize().Z * SZ * (double)SinkFrac;
 		const FVector Pos = Hq::ToUnreal(X, GroundY, Z) - FVector(0, 0, B.Min.Z * SZ + SinkCm);
 		BoulderXforms[Idx].Add(FTransform(FRotator(Dice.FRandRange(-8.f, 8.f), YawDeg, Dice.FRandRange(-8.f, 8.f)), Pos, FVector(S, S, SZ)));

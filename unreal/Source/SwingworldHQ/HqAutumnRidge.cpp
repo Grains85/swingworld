@@ -1415,7 +1415,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 						continue;
 					}
 				}
-				if (Hole.IsStylePilot())
+				if (Hole.IsStylizedGolf())
 				{
 					auto* Marker = Hole.bBlock ? LoadSM(TEXT("/Engine/BasicShapes/Cube.Cube")) : SphereM;
 					auto* Enamel = Col.R > .9f && Col.G > .7f && Col.B < .2f ? LoadMat(TEXT("M_YellowPaint")) : Paint;

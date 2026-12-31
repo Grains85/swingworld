@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "HqWorldFrame.h"
 
 struct FHqBridge
 {
@@ -68,9 +69,9 @@ struct FHqHole
 	bool bHeightsSculpted = false;
 	bool bMeasuredApron = false;
 	bool bCartoon = false;
-	bool IsStylePilot() const
+	bool IsStylizedGolf() const
 	{
-		return Number == 1 && (bBlock || bCartoon) && Course == TEXT("autumn-ridge");
+		return (bBlock || bCartoon) && Number >= 1 && Number <= 18 && Course == GetHqWorldFrame(Course).CourseSlug;
 	}
 	FHqArch Arch;
 	FVector3f Sun = FVector3f(0.4f, 0.6f, 0.4f);

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "HqHole.h"
+#include "HqStyleBudget.h"
 #include "HqVoxel.h"
 #include "HqBlockKingdom.h"
 #include "HqBlockValley.h"
@@ -264,6 +265,7 @@ private:
 	double BuiltAt = 0.0;
 	double FpsStart = 0.0;
 	double LastFrameWallTime = 0.0;
+	FHqStyleBudget StyleBudget;
 	double FpsTime = 0.0;
 	int32 FpsFrames = 0;
 	double AloneSince = 0.0;

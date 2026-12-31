@@ -376,7 +376,7 @@ namespace
 		// 2) Sunlit 3D cumulus voxel clouds floating cleanly across the sky
 		for (int32 c = 0; c < 10; ++c)
 		{
-			const float Along = 60.f + (float)c * (DistM * 0.14f);
+			const float Along = DistM + 175.f + (float)c * 27.f;
 			const float Lat = Rng.FRandRange(-130.f, 130.f);
 			const float Alt = Hole.Tee.Y + 46.f + Rng.FRandRange(0.f, 24.f);
 			const FVector2D CP = Tee2 + Fwd2 * Along + Right2 * Lat;
