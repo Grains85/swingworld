@@ -72,6 +72,8 @@ export class Game {
   private assets: HorseAssets | null = null;
   private mode: GameMode | null = null;
   private last = performance.now();
+  private softwareGL: WebGL2RenderingContext | null = null;
+  private drawFence: WebGLSync | null = null;
   private loadToken = 0;
   /** True between a course being made and its first hole being laid out: nothing is drawn or stepped yet. */
   private building = false;
@@ -105,6 +107,7 @@ export class Game {
     const gl = this.renderer.getContext?.();
     const info = gl?.getExtension?.("WEBGL_debug_renderer_info");
     const software = !!info && /SwiftShader|llvmpipe|softpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    if (software && "fenceSync" in gl) this.softwareGL = gl as WebGL2RenderingContext;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, software ? 0.375 : 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1054,7 +1057,8 @@ export class Game {
     // the clock (a rolling ball, a following camera) moves unevenly on a screen that shows it evenly.
     const began = performance.now();
     const now = frameTime !== undefined && frameTime > this.last ? frameTime : began;
-    const dt = Math.min(0.05, Math.max(0, now - this.last) / 1000);
+    const elapsed = Math.max(0, now - this.last) / 1000;
+    const dt = Math.min(0.05, elapsed);
     this.last = now;
     if (!this.mode || this.building) return;
     const gates = this.choice || this.inWorldMenu
@@ -1065,7 +1069,17 @@ export class Game {
     this.bus.setGates(gates.ready, gates.shot);
     this.input.update(dt);
     const more = this.warm && !this.assetsLoading && terrainLayersPending() === 0 ? (this.mode.warmUp?.() ?? false) : false;
-    this.mode.update(dt);
+    const mode = this.mode;
+    const cpuArcade = this.softwareGL && !this.warm &&
+      (mode.id === "garden-adventure" || mode.id === "robotfaltet" || mode.id === "crystal-front");
+    // Preserve the 50 ms simulation step limit on slow, CPU-rendered machines.
+    // Bound catch-up after pauses and stop if a callback switches modes.
+    const span = cpuArcade && !document.hidden ? Math.min(elapsed, 0.5) : dt;
+    const steps = Math.max(1, Math.ceil(span / 0.05));
+    for (let i = 0; i < steps; i++) {
+      mode.update(span / steps);
+      if (this.mode !== mode || this.building) return;
+    }
     if (!this.warm) this.hq.tick("hqKey" in this.mode ? (this.mode as GameMode & HqSource) : null);
     if (this.hqLoaderHold !== null) {
       const src = "hqKey" in this.mode ? (this.mode as GameMode & HqSource) : null;
@@ -1078,7 +1092,21 @@ export class Game {
     }
     // While Unreal HQ draws the course behind the HUD, Three.js does not draw at all.
     const hqPassthrough = document.documentElement.classList.contains("hq-overlay-active");
-    if (!this.hq.showing && !hqPassthrough) this.mode.render(this.renderer);
+    if (!this.hq.showing && !hqPassthrough) {
+      // Do not queue another expensive software draw behind an unfinished
+      // frame. Input, mode updates and overlays continue on every tick.
+      const gl = this.softwareGL;
+      if (gl && this.drawFence) {
+        if (cpuArcade && gl.clientWaitSync(this.drawFence, 0, 0) === gl.TIMEOUT_EXPIRED) return;
+        gl.deleteSync(this.drawFence);
+        this.drawFence = null;
+      }
+      this.mode.render(this.renderer);
+      if (gl && cpuArcade) {
+        this.drawFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+      }
+    }
     if (this.warm) this.warmFrame(performance.now() - began, more); // (how long this frame took to make)
   }
 
@@ -1138,6 +1166,7 @@ export class Game {
     this.overlay.world.dispose();
     this.overlay.pony.dispose();
     this.post?.dispose();
+    if (this.drawFence) this.softwareGL?.deleteSync(this.drawFence);
     this.renderer.dispose();
   }
 }
