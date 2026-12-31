@@ -55,6 +55,7 @@ import {
   advanceFantasyHole,
   advanceToNextPlayer,
   createFantasySession,
+  handicapStrokes,
   getActivePlayer,
   getPlayerToPar,
   getPlayerTotalStrokes,
@@ -2840,7 +2841,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
     }
     const state = this.formatState;
     if (!state || state.format === "stroke") return false;
-    const result = scoreHole(state, this.playerLies.map((l) => l.strokes));
+    const result = scoreHole(state, this.playerLies.map(l => l.strokes),
+      this.session.players.map(p => p.received?.[this.session.currentHole] ?? 0));
+    this.session.holesWon = state.won;
     const line = holeLine(state, result, this.session.players.map((p) => p.name));
     if (result.winner !== null) this.ctx.reward?.({ seat: result.winner, coins: 2 * result.worth });
     // said once the score of the last putt has been read
@@ -3932,8 +3935,12 @@ export class FantasyCourseMode implements GameMode, HqSource {
   /** Names and colours from Round Settings onto the players of this round. */
   private applyRoster(): void {
     const roster = getRoundSetup().players;
+    const indexes = this.ctx.strokeIndexes?.(this.cfg.id) ?? [];
+    this.session.indexes = indexes;
     this.session.players.forEach((p, i) => {
       p.name = playerName(i) ?? p.name;
+      p.hcp = roster[i]?.hcp ?? 0;
+      p.received = indexes.map(index => handicapStrokes(p.hcp ?? 0, index));
       if (roster[i]) p.color = roster[i].color;
     });
   }

@@ -41,6 +41,7 @@ export type RewardEvent = {
 };
 
 export type ModeContext = {
+  strokeIndexes?: (courseId: string) => number[];
   assets: HorseAssets;
   audio: GameAudio;
   renderer: THREE.WebGLRenderer;

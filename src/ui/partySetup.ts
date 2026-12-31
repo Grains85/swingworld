@@ -18,9 +18,10 @@ export function editParty(button: HTMLButtonElement) {
   dialog.innerHTML = `<form method="dialog">
     <h2 id="party-title">${sv ? "Vilka spelar?" : "Who's playing?"}</h2>
     <div class="party-count" role="group" aria-label="${sv ? "Antal spelare" : "Player count"}"></div>
-    <p>${sv ? "Namn och slaghjälp" : "Names and shot assistance"}</p>
+    <p>${sv ? "Namn · Slaghjälp · HCP" : "Name · Assistance · HCP"}</p>
     <div class="party-seats"></div>
-    <footer><button value="cancel">${sv ? "Avbryt" : "Cancel"}</button>
+    <small>${sv ? "Golf · HCP 0–54 avrundas till hela slag och fördelas efter hålindex." : "Golf · HCP 0–54 rounds to whole strokes allocated by hole index."}</small>
+    <footer><button value="cancel" formnovalidate>${sv ? "Avbryt" : "Cancel"}</button>
     <button value="save">${sv ? "Klar" : "Done"}</button></footer>
   </form>`;
   let count = getParty().count;
@@ -41,12 +42,20 @@ export function editParty(button: HTMLButtonElement) {
     level.setAttribute("aria-label", name.placeholder + (sv ? " slaghjälp" : " assistance"));
     levels.forEach((text, j) => level.add(new Option(text, String(j + 1))));
     level.value = String(player.assist ?? (isKidsMode() ? 3 : 1));
-    row.append(name, level);
+    const hcp = document.createElement("input");
+    hcp.type = "number";
+    hcp.inputMode = "decimal";
+    hcp.min = "0";
+    hcp.max = "54";
+    hcp.step = "0.1";
+    hcp.setAttribute("aria-label", name.placeholder + " HCP");
+    hcp.value = String(player.hcp);
+    row.append(name, level, hcp);
     dialog.querySelector(".party-seats")!.append(row);
-    return { row, number, name, level };
+    return { row, number, name, level, hcp };
   });
-  const refresh = () => seats.forEach(({ row, number }, i) => {
-    row.hidden = i >= count;
+  const refresh = () => seats.forEach(({ row, number, hcp }, i) => {
+    row.hidden = hcp.disabled = i >= count;
     number.setAttribute("aria-pressed", String(count === i + 1));
   });
   refresh();
@@ -54,13 +63,13 @@ export function editParty(button: HTMLButtonElement) {
     e.stopPropagation();
     if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
       e.preventDefault();
-      dialog.close("save");
+      if (dialog.querySelector("form")!.reportValidity()) dialog.close("save");
     }
   });
   dialog.onclose = () => {
     if (dialog.returnValue === "save") {
-      seats.slice(0, count).forEach(({ name, level }, i) =>
-        setRoundPlayer(i, { name: name.value.trim(), assist: Number(level.value) as AssistLevel }));
+      seats.slice(0, count).forEach(({ name, level, hcp }, i) =>
+        setRoundPlayer(i, { name: name.value.trim(), hcp: Number(hcp.value), assist: Number(level.value) as AssistLevel }));
       setPartyCount(count);
       // The first player sets the menu look. Individual shots use their own seat.
       setPlayerProfile(Number(seats[0].level.value) >= 3 ? "kids" : "adult");

@@ -24,6 +24,7 @@ export const PLAYER_COLORS: readonly string[] = ["#f472b6", "#4ade80", "#38bdf8"
 export type RoundPlayer = {
   /** empty = "Spelare N" */
   name: string;
+  hcp: number;
   color: string;
   /** null = the level picked for everyone (ball dynamics) */
   assist: AssistLevel | null;
@@ -53,7 +54,7 @@ const STORAGE_KEY = "swingworld.roundSetup";
 
 function defaults(): RoundSetup {
   return {
-    players: [0, 1, 2, 3].map((i) => ({ name: "", color: PLAYER_COLORS[i], assist: null, tee: null })),
+    players: [0, 1, 2, 3].map((i) => ({ name: "", hcp: 0, color: PLAYER_COLORS[i], assist: null, tee: null })),
     mulligans: true,
     strokeCap: "auto",
     // daytime: a high sun and a clear sky, the bright day most rounds are played on
@@ -73,6 +74,8 @@ function sanitize(raw: unknown): RoundSetup {
       const p = r.players[i] as Partial<RoundPlayer> | undefined;
       if (!p) continue;
       if (typeof p.name === "string") d.players[i].name = p.name.slice(0, 16);
+      if (typeof p.hcp === "number" && Number.isFinite(p.hcp))
+        d.players[i].hcp = Math.round(Math.max(0, Math.min(54, p.hcp)) * 10) / 10;
       if (typeof p.color === "string" && /^#[0-9a-fA-F]{6}$/.test(p.color)) d.players[i].color = p.color;
       if (p.assist === null || ASSIST_LEVELS.includes(p.assist as AssistLevel)) d.players[i].assist = (p.assist as AssistLevel | null) ?? null;
       if (TEE_CHOICES.includes(p.tee as TeeChoice)) d.players[i].tee = p.tee as TeeChoice;

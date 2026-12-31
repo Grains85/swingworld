@@ -1,3 +1,4 @@
+import { netStrokes } from "../modes/fantasy/fantasyMultiplayer";
 import { L } from "../i18n/index";
 import type { FantasyHoleMeta } from "../modes/fantasy/fantasyHud";
 import type { FantasySession } from "../modes/fantasy/fantasyMultiplayer";
@@ -110,6 +111,7 @@ export class GolfScorecardModal {
       ? Array.from({ length: totalHoles - 9 }, (_, i) => parOf(9 + i)).reduce((a, b) => a + b, 0)
       : 0;
     const parTot = parOut + parIn;
+    const useHcp = session.players.some(p => p.hcp);
 
     const outLabel = L("UT", "OUT");
     const inLabel = L("IN", "IN");
@@ -122,28 +124,38 @@ export class GolfScorecardModal {
       }
       th += "<th>" + sumLabel + "</th>";
       if (includeTot) th += "<th>TOT</th><th>+/-</th>";
+      if (includeTot && useHcp) th += "<th>" + L("NETTO", "NET") + "</th>";
       th += "</tr>";
 
       let parRow = "<tr class=\"pga-par-row\"><td class=\"pga-name\">PAR</td>";
       for (let i = start; i < end; i++) parRow += "<td>" + parOf(i) + "</td>";
       parRow += "<td class=\"pga-tot\">" + parSum + "</td>";
       if (includeTot) parRow += "<td class=\"pga-tot\">" + parTot + "</td><td class=\"pga-tot\">E</td>";
+      if (includeTot && useHcp) parRow += "<td></td>";
       parRow += "</tr>";
+      if (useHcp) {
+        parRow += '<tr class="pga-par-row"><td class="pga-name">INDEX</td>';
+        for (let i=start; i<end; i++) parRow += "<td>" + (session.indexes?.[i] ?? "—") + "</td>";
+        parRow += '<td colspan="' + (includeTot ? 4 : 1) + '"></td></tr>';
+      }
 
       let rows = "";
       for (const p of session.players) {
         let sectionSum = 0;
         let sectionPlayed = 0;
-        let r = "<tr><td class=\"pga-name\" style=\"color:" + p.color + "\">" + p.avatar + " " + p.name + "</td>";
+        let r = "<tr><td class=\"pga-name\" style=\"color:" + p.color + "\">" + p.avatar + " " + p.name.replaceAll("&", "&amp;").replaceAll("<", "&lt;") +
+          (useHcp ? " · HCP " + (p.hcp ?? 0) : "") + "</td>";
         for (let i = start; i < end; i++) {
           const st = p.strokesByHole[i] ?? 0;
+          const allowance = p.received?.[i] ?? 0;
+          const dots = allowance ? '<sup style="color:#67e8f9">' + "•".repeat(allowance) + "</sup>" : "";
           if (st > 0) {
             sectionSum += st;
             sectionPlayed++;
             const mc = scoreMarkClass(st, parOf(i));
-            r += "<td><span class=\"pga-mark " + mc + "\">" + st + "</span></td>";
+            r += "<td><span class=\"pga-mark " + mc + "\">" + st + "</span>" + dots + "</td>";
           } else {
-            r += "<td style=\"color:#475569\">—</td>";
+            r += "<td style=\"color:#475569\">—" + dots + "</td>";
           }
         }
         r += "<td class=\"pga-tot\">" + (sectionPlayed > 0 ? sectionSum : "—") + "</td>";
@@ -156,6 +168,7 @@ export class GolfScorecardModal {
           }
           r += "<td class=\"pga-tot\">" + (tot > 0 ? tot : "—") + "</td>";
           r += "<td class=\"pga-tot\">" + (tot > 0 ? formatToPar(tot - parPlayed) : "E") + "</td>";
+          if (useHcp) r += '<td class="pga-tot">' + (tot ? netStrokes(p) : "—") + "</td>";
         }
         r += "</tr>";
         rows += r;
@@ -170,7 +183,8 @@ export class GolfScorecardModal {
       '<div class="pga-sc-head">',
       '  <div>',
       '    <div class="pga-sc-title">📋 ' + courseTitle + ' — ' + L("SCOREKORT", "SCORECARD") + '</div>',
-      '    <div class="pga-sc-sub">' + totalHoles + " " + L("HÅL", "HOLES") + " · PAR " + parTot + '</div>',
+      '    <div class="pga-sc-sub">' + totalHoles + " " + L("HÅL", "HOLES") + " · PAR " + parTot +
+        (useHcp ? L(" · • = ett extraslag · TOT = brutto", " · • = one stroke received · TOT = gross") : "") + '</div>',
       '  </div>',
       '  <button class="pga-sc-close" data-pga-sc-close type="button">✕ ' + L("Stäng", "Close") + '</button>',
       '</div>',

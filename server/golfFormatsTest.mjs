@@ -60,3 +60,30 @@ assert.deepEqual(F.holeLine(F.newFormatState("stroke", 3), { winner: null, worth
 }
 
 console.log("golfFormatsTest PASS (skins with carry-over, hole play, leaders, the round's winner)");
+
+{
+  const { handicapStrokes, netStrokes, createFantasySession, getFantasyPodium } =
+    await import("../src/modes/fantasy/fantasyMultiplayer.ts");
+  for (const hcp of [0, .4, .5, 9.4, 17, 18, 19.5, 36, 54]) {
+    const allowances = Array.from({length:18}, (_, i) => handicapStrokes(hcp, i+1));
+    assert.equal(allowances.reduce((a,b)=>a+b), Math.round(hcp));
+  }
+  assert.equal(handicapStrokes(20,2),2);
+  assert.equal(handicapStrokes(20,3),1);
+  const session=createFantasySession(2,18);
+  const [a,b]=session.players;
+  a.strokesByHole[9]=4;
+  b.strokesByHole[9]=5;
+  b.hcp=36;
+  b.received=Array(18).fill(2);
+  assert.equal(netStrokes(b),3);
+  assert.equal(getFantasyPodium(session)[0].player,b);
+  a.strokesByHole[9]=3;
+  assert.deepEqual(getFantasyPodium(session).map(e=>e.rank),[1,1]);
+  assert.equal(F.scoreHole(F.newFormatState("match",2),[1,2],[1,0]).winner,0);
+  for(const format of ["skins","match"]){
+    assert.equal(F.scoreHole(F.newFormatState(format,2),[1,2],[0,3]).winner,1);
+    assert.equal(F.scoreHole(F.newFormatState(format,2),[0,2],[3,0]).winner,1);
+    assert.equal(F.scoreHole(F.newFormatState(format,2),[3,4],[0,1]).winner,null);
+  }
+}

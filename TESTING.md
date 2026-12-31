@@ -2,6 +2,11 @@
 
 ## Shared players and Robotfältet
 
+Run npm run test:players for scoring. Reload a course after saving
+12.5 and 20 HCP. Expect 13 and 20 strokes respectively. The second player
+receives two on indexes 1 and 2, one elsewhere. Check partial cards, a
+net tie and a gross one with three strokes received.
+
 Use Players on the main menu. Save two names with Adult and Kids.
 Verify the tees tab shows both, with no second count or name form.
 Cancel an edit and confirm the names persist. In Robotfältet check the

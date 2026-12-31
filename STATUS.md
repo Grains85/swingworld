@@ -2,6 +2,12 @@
 
 ## Players, Robotfältet and stylized golf · 2026-12-31
 
+HCP uses a local playing allowance rounded to the nearest stroke, 0 to
+54, independent of flight help. The scorecard retains gross strokes and
+subtracts only played holes for net totals. No slope or rating adjustment.
+The first-hit grey tree flash was absent after material priming. Latest
+Astra stills review: Block 8.3, Robotfältet 8.5 (bomb distinction 9).
+
 Start and world menus share the Players control for one to four names
 and assist levels. The first player sets the menu look. Golf retains tee
 and colour choices, match settings and holes. Robotfältet uses the same

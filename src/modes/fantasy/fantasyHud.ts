@@ -29,6 +29,7 @@ import {
   getFantasyPodium,
   getPlayerToPar,
   getPlayerTotalStrokes,
+  netStrokes,
   type FantasySession,
 } from "./fantasyMultiplayer";
 
@@ -3100,14 +3101,16 @@ export class FantasyHud {
     const medals = ["🥇", "🥈", "🥉", "🏅"];
 
     const rows = podium
-      .map((entry, idx) => {
+      .map((entry) => {
         const total = getPlayerTotalStrokes(entry.player);
         const toPar = getPlayerToPar(entry.player, pars);
         const toParTxt = toPar === 0 ? "E" : toPar > 0 ? `+${toPar}` : `${toPar}`;
-        const scoreStr = total > 0 ? `${total} (${toParTxt})` : `${entry.player.score} p`;
+        const scoreStr = session.players.some(p=>p.hcp)
+          ? L(`Brutto ${total} · Netto ${netStrokes(entry.player)}`, `Gross ${total} · Net ${netStrokes(entry.player)}`)
+          : total > 0 ? `${total} (${toParTxt})` : `${entry.player.score} p`;
         return `
-          <div class="fg-podium-row${idx === 0 ? " first" : ""}">
-            <span>${medals[idx] ?? ""} ${entry.player.name}</span>
+          <div class="fg-podium-row${entry.rank === 1 ? " first" : ""}">
+            <span>${medals[entry.rank - 1] ?? ""} ${entry.player.name.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</span>
             <span style="font-size:13.5px;opacity:0.85">${L(entry.awardSv, entry.awardEn)}</span>
             <span>${scoreStr}</span>
           </div>

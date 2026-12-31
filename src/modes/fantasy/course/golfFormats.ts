@@ -8,9 +8,8 @@
 //   match   Hole play: the fewest strokes on a hole, alone, wins the hole; a tied
 //           hole is halved. Most holes won wins.
 //
-// The players' own forgiveness levels (Round Settings) are the handicap: a child
-// on Magnet and a grown-up on Pro play the same hole for the same skin. The two
-// formats are the ones Sim Clash plays its party rounds in (MIT,
+// Gross scores stay on the card. Only the result uses allocated HCP strokes.
+// These formats are the ones Sim Clash plays its party rounds in (MIT,
 // https://github.com/robertjackson-engage/sim-clash, docs/modes.md).
 //
 // Pure: no three.js, no DOM (tested under Node).
@@ -43,14 +42,14 @@ export type HoleResult = {
 };
 
 /** A hole has been played out: `strokes` per player (the same order as the round's players). */
-export function scoreHole(state: FormatState, strokes: readonly number[]): HoleResult {
+export function scoreHole(state: FormatState, strokes: readonly number[], received: readonly number[] = []): HoleResult {
   state.holes += 1;
   if (state.format === "stroke") return { winner: null, worth: 0, carried: 0 };
   let best = Infinity;
   let winner: number | null = null;
   for (let i = 0; i < state.won.length; i++) {
-    const s = strokes[i];
-    if (!(s > 0)) continue;
+    if (!(strokes[i] > 0)) continue;
+    const s = strokes[i] - (received[i] ?? 0);
     if (s < best) {
       best = s;
       winner = i;

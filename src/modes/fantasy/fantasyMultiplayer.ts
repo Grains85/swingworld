@@ -1,6 +1,8 @@
 import { L } from "../../i18n/index";
 
 export type FantasyPlayer = {
+  hcp?: number;
+  received?: number[];
   id: number;
   name: string;
   avatar: string;
@@ -15,6 +17,8 @@ export type FantasyPlayer = {
 };
 
 export type FantasySession = {
+  indexes?: number[];
+  holesWon?: number[];
   players: FantasyPlayer[];
   activePlayerIndex: number;
   currentHole: number; // 0-indexed (0..totalHoles-1)
@@ -115,6 +119,18 @@ export function recordGolfHoleScore(
   }
   session.holeCleared = true;
   return info;
+}
+
+/** Local 18-hole playing handicap. No slope or rating adjustments. */
+export function handicapStrokes(hcp: number, index: number): number {
+  if (index < 1 || index > 18 || !Number.isInteger(index)) return 0;
+  const shots = Math.round(hcp);
+  return Math.floor(shots / 18) + Number(index <= shots % 18);
+}
+
+export function netStrokes(p: FantasyPlayer): number {
+  return p.strokesByHole.reduce((sum, gross, i) =>
+    gross > 0 ? sum + gross - (p.received?.[i] ?? 0) : sum, 0);
 }
 
 export function getPlayerTotalStrokes(player: FantasyPlayer): number {
@@ -223,10 +239,14 @@ export function getBestStarsForHole(session: FantasySession, holeIndex: number):
 }
 
 export function getFantasyPodium(session: FantasySession): PodiumEntry[] {
-  const sorted = [...session.players].sort((a, b) => {
+  const handicapped = session.players.some(p => p.hcp);
+  const compare = (a: FantasyPlayer, b: FantasyPlayer) => {
+    if (session.holesWon) return session.holesWon[b.id] - session.holesWon[a.id];
+    if (handicapped) return netStrokes(a) - netStrokes(b);
     if (b.totalStars !== a.totalStars) return b.totalStars - a.totalStars;
     return b.score - a.score;
-  });
+  };
+  const sorted = [...session.players].sort(compare);
 
   const awards: [string, string][] = [
     ["🏆 Banans Mästare!", "🏆 Course Champion!"],
@@ -235,11 +255,9 @@ export function getFantasyPodium(session: FantasySession): PodiumEntry[] {
     ["🌈 Modig Äventyrare!", "🌈 Brave Adventurer!"],
   ];
 
-  return sorted.map((player, idx) => ({
-    rank: idx + 1,
-    player,
-    awardSv: awards[idx % awards.length][0],
-    awardEn: awards[idx % awards.length][1],
-  }));
+  return sorted.map((player, idx) => {
+    const place = handicapped || session.holesWon ? sorted.findIndex(p => compare(p, player) === 0) : idx;
+    return { rank: place + 1, player, awardSv: awards[place][0], awardEn: awards[place][1] };
+  });
 }
 

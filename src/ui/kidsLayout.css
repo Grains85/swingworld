@@ -1742,7 +1742,7 @@ body[data-mode="robotfaltet"] .robot-profile {
 .robot-profile button[aria-pressed="true"] { background: #ffce52; color: #10233e; }
 .robot-profile button:focus-visible { outline: 3px solid white; }
 .robot-profile span:not(:empty) { align-self: center; padding: 0 12px; color: white; font: bold 16px system-ui; }
-.party-setup { width: min(460px, 85vw); background: #10233e; color: white; font: 600 18px system-ui; padding: 26px; border: 1px solid #ffffff50; border-radius: 24px; }
+.party-setup { width: min(580px, 85vw); background: #10233e; color: white; font: 600 18px system-ui; padding: 26px; border: 1px solid #ffffff50; border-radius: 24px; }
 .party-setup::backdrop { background: #08142cb0; backdrop-filter: blur(6px); }
 .party-setup h2 { margin: 0 0 20px; }
 .party-setup :is(.party-count, footer, .party-seats > div:not([hidden])) { display: flex; gap: 10px; margin-top: 12px; }
@@ -1751,3 +1751,11 @@ body[data-mode="robotfaltet"] .robot-profile {
 .party-setup :is(input, select) { color: #142640; background: white; }
 .party-setup button { cursor: pointer; background: #29496c; color: white; }
 .party-setup :is(button[aria-pressed=true], button[value=save]) { background: #ffce52; color: #10233e; }
+
+.party-setup input[type=number] { flex: 0 0 5em; }
+.party-setup small { display: block; color: #c4d7ed; margin: 16px 0; font-size: 14px; }
+@media (max-width: 580px) {
+  .party-setup .party-seats > div:not([hidden]) { flex-wrap: wrap; }
+  .party-setup input:not([type=number]) { flex-basis: 100%; }
+  .party-setup select { flex: 1; }
+}

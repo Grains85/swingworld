@@ -9,6 +9,7 @@ import { MenuMode } from "../modes/menu/MenuMode";
 import { herd, type PonyChoice } from "../modes/pony/herd";
 import { PonyMode } from "../modes/pony/PonyMode";
 import { createRegisteredMode } from "../modes/registry";
+import { strokeIndexes, getCourseLayout } from "../ui/courseLayoutMap";
 import type { ChoiceSpec, GameMode, ModeContext, ModeId, RewardEvent } from "../modes/types";
 import { MenuNavigator, type MenuPick } from "../nav/MenuNavigator";
 import { pickChoiceIndexFromShot } from "../ui/menuBallFlight";
@@ -390,6 +391,7 @@ export class Game {
       onPonyReward: (show) => this.onReward(show),
       onPonySelect: (show) => this.onPonySelect(show),
       onTrainResults: (show, text) => this.onTrainResults(show, text),
+      strokeIndexes: id => strokeIndexes(getCourseLayout(id)?.holes ?? []),
       reward: (event) => this.onGameReward(event),
     };
   }

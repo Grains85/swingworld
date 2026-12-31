@@ -660,7 +660,7 @@ export class RoundSettingsScreen {
         players.push(
           `<div class="rs-player" data-rs-player="${i}">` +
             `<button type="button" class="rs-color" style="background:${p.color}" data-rs="color:${i}" title="${L("Byt färg", "Change colour")}"></button>` +
-            `<strong>${esc(p.name || L(`Spelare ${i+1}`, `Player ${i+1}`))} · ${L(LEVEL_NAMES[level][0],LEVEL_NAMES[level][1])}</strong>` +
+            `<strong>${esc(p.name || L(`Spelare ${i+1}`, `Player ${i+1}`))} · ${L(LEVEL_NAMES[level][0],LEVEL_NAMES[level][1])} · HCP ${p.hcp}</strong>` +
             `<select class="rs-select" aria-label="${esc(p.name || L(`Spelare ${i+1}`, `Player ${i+1}`))} Tee" data-rs-tee="${i}" title="${L("Tee", "Tee")}">${teeOpts}</select>` +
             `</div>`,
         );
