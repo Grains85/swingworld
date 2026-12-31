@@ -32,6 +32,7 @@ export type ShotEvent = {
   faceAngleDeg?: number;
   /** Ball speed exactly as measured, before the Barn profile's help (set by the game; for smash factor). */
   rawBallSpeedMs?: number;
+  rawTotalM?: number;
   /** Spin axis from the launch monitor (deg, positive = right / fade for a right-hander). */
   spinAxisDeg?: number;
   /** Angle of attack from the launch monitor (deg, positive = hitting up). */

@@ -12,7 +12,7 @@
     "observe": "node --experimental-strip-types server/observer.ts",
     "test:replay": "node --experimental-strip-types server/replayTest.ts",
     "test:protee-link": "node --experimental-strip-types server/proteeLinkTest.mjs",
-    "test:physics": "node --experimental-strip-types server/physicsTest.ts && node server/puttingTest.mjs && node --experimental-strip-types server/rangeFlightTest.mjs",
+    "test:physics": "node --experimental-strip-types server/physicsTest.ts && node server/puttingTest.mjs && node --experimental-strip-types server/juniorPaceTest.mjs && node --experimental-strip-types server/rangeFlightTest.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test:flow": "node --experimental-strip-types server/flowTest.mjs && node --experimental-strip-types server/menuTest.mjs",

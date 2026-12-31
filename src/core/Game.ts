@@ -691,7 +691,7 @@ export class Game {
     const { seat, count } = this.seats();
     const seatAssist = playerAssistLevel(seat);
     const seatProfile: PlayerProfile = seatAssist >= 3 ? "kids" : "adult";
-    const scaled: ShotEvent = { ...applyPlayerProfileToShot(event, seatProfile, personalScaleFor(seat, count)), rawBallSpeedMs: event.ballSpeedMs };
+    const scaled: ShotEvent = { ...applyPlayerProfileToShot(event, seatProfile, personalScaleFor(seat, count)), rawTotalM: event.totalDistance, rawBallSpeedMs: event.ballSpeedMs };
     if (this.inWorldMenu) {
       this.resolveMenuShot({ ...scaled, direction: event.direction, side: event.side });
       return;

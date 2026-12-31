@@ -1,3 +1,4 @@
+import { playerAssistLevel } from "./course/roundSetup";
 import { L, onLocaleChange, getLocale, setLocale } from "../../i18n/index";
 import {
   BALL_DATA_SETTINGS_CSS,
@@ -80,6 +81,7 @@ export type PuttInfo = {
 };
 
 export type ShotTelemetryData = {
+  juniorChange?: number;
   carryM: number;
   carryRawM?: number;
   totalM: number;
@@ -1980,13 +1982,17 @@ export class FantasyHud {
     const ftp = data && data.faceAngleDeg !== undefined && data.clubPathDeg !== undefined ? data.faceAngleDeg - data.clubPathDeg : undefined;
 
     if (this.dockHeadEl) {
+      const junior = playerAssistLevel(this.activePlayerIndex) >= 3;
       const title = L("BOLLDATA", "BALL DATA");
       const summary = this.ballDataExpanded || !data ? "" : carryGame + " m";
       const open = isKidsMode() ? this.ballDataExpanded : this.showShotDetails;
       const chev = open ? "▴" : "▾";
       this.dockHeadEl.title = isKidsMode() ? title : open
         ? L("Visa huvudvärden", "Show main metrics") : L("Visa alla valda värden", "Show all selected metrics");
-      const want = '<span class="fg-dock-head-lbl">📊 ' + title + '</span>' +
+      const delta = data?.juniorChange;
+      const pace = delta === undefined ? "" : " " + (delta > 0 ? "+" : "") + delta + "%";
+      const assist = junior ? (pace ? L("Barn · fart", "Kids · speed") + pace : L("Barn · bolldata", "Kids · ball data")) : "";
+      const want = '<span class="fg-dock-head-lbl">' + (assist || title) + '</span>' +
         '<span class="fg-dock-head-sum">' + summary + '</span>' +
         '<span class="fg-dock-head-chev">' + chev + '</span>';
       if (this.dockHeadEl.innerHTML !== want) this.dockHeadEl.innerHTML = want;
@@ -2667,7 +2673,9 @@ export class FantasyHud {
 
   sync(session: FantasySession): void {
     this.lastSession = session;
+    if (this.activePlayerIndex !== session.activePlayerIndex) this.lastShot = null;
     this.activePlayerIndex = session.activePlayerIndex;
+    this.renderTelemetryColumns(this.lastShot);
     const hole = this.holes[session.currentHole];
     const courseName = L(this.theme.titleSv, this.theme.titleEn);
 

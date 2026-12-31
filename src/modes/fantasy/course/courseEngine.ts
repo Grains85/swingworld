@@ -1,3 +1,4 @@
+import { greenExit, juniorApproachSpeed, juniorPuttSpeed } from "./juniorPace";
 import { ridgeCanopy } from "./ridgeStudio";
 import { naturalStand } from "./nativeStand";
 import { describeLandform } from "./courseLandform";
@@ -147,6 +148,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private exactShot = false;
   /** The shot in flight is a putt: it rolls from the first centimetre. */
   private shotPutt = false;
+  private juniorChange?: number;
+  private guardGreen = false;
   /** Frame time not yet turned into steps of the flight. */
   private flightStepLeft = 0;
   private shotLaunchDirDeg = 0;
@@ -1791,7 +1794,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
     // A putt rolls: on the green a ball struck along the ground stays on the ground. Elsewhere the
     // family rules still get every shot airborne; with real flight an adult's thin shot runs low.
     const onGreen = surface === "green" || surface === "fringe";
-    const putt = onGreen && launch.launchAngle < 0.09;
+    // The global child profile raises low launch angles, including real putts.
+    const putt = (kids && !exact && surface === "green") || (onGreen && launch.launchAngle < 0.09);
     // No shot leaves slower than 5.5 m/s, so a child's tap goes somewhere. A putt is the exception:
     // 5.5 m/s runs 27 m on a green (every putt on line dropped, every other one left the green), so a
     // putt rolls at the pace it was struck with. On the family rules it is given at least the pace
@@ -2414,6 +2418,39 @@ export class FantasyCourseMode implements GameMode, HqSource {
     // A special ball the player has won is played by itself on their next full swing
     const special = this.takeSpecialBall(event);
     const prep = this.launchOf(special ? applySpecialBallToShot(event, special) : event, this.exactShot);
+    this.juniorChange = undefined;
+    this.guardGreen = prep.assist.kidsRules && prep.putt && prep.surface === "green";
+    if (prep.assist.kidsRules && !this.exactShot) {
+      const measured = event.rawBallSpeedMs ?? event.ballSpeedMs ?? launchFromShot(event).ballSpeedMs;
+      const [px, pz] = this.field.pinPos;
+      const dx = px - this.ballPos.x, dz = pz - this.ballPos.z;
+      const distance = Math.hypot(dx, dz);
+      const green = (x: number, z: number) => this.field.sampleSurface(x, z) === "green";
+      const speed = Math.hypot(prep.vel.x, prep.vel.y, prep.vel.z);
+      const velocity = (pace: number) => {
+        const f = pace / speed;
+        return { x: prep.vel.x * f, y: prep.vel.y * f, z: prep.vel.z * f };
+      };
+      if (speed > 0 && measured > 0) {
+        // Share the height samples across the search. Use the same cheap
+        // predictor as manual aiming, with smaller cells on short approaches.
+        const terrain = new Map<number, number>();
+        const pace = prep.putt
+          ? juniorPuttSpeed(measured, this.puttPaceToCup(), distance, this.guardGreen
+            ? greenExit(this.ballPos.x, this.ballPos.z, prep.vel.x, prep.vel.z, green) : distance + 2)
+          : juniorApproachSpeed(measured, speed, event.rawTotalM, distance, greenExit(px, pz, dx, dz, green), (v) => {
+              const end = this.predictRest(velocity(v), prep.spin, prep.assist, FLIGHT_STEP * 4, terrain, false, distance < 60 ? .5 : 1);
+              return end.lost && !end.wet ? Infinity : Math.hypot(end.x - this.ballPos.x, end.z - this.ballPos.z);
+            });
+        if (prep.putt) {
+          prep.spin.x *= pace / speed;
+          prep.spin.z *= pace / speed;
+          prep.launch.launchAngle = 0;
+        }
+        prep.vel = velocity(pace);
+        this.juniorChange = Math.round(100 * (pace / measured - 1));
+      }
+    }
     this.shotBall = special;
     this.shotStuck = false;
     this.shotAssist = special?.magnet
@@ -2435,7 +2472,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       spinAxisDeg: event.spinAxisDeg,
       attackAngleDeg: event.attackAngleDeg,
       carryM: event.carryDistanceM,
-      totalM: event.totalDistance,
+      totalM: event.rawBallSpeedMs !== undefined && this.juniorChange !== undefined ? event.rawTotalM : event.totalDistance,
       dynamicLoftDeg: event.dynamicLoftDeg,
     };
     this.shotDescentDeg = undefined;
@@ -2466,7 +2503,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
         turnHeld: false,
       };
     }
-    this.shotBallSpeedMs = launch.ballSpeedMs;
+    this.shotBallSpeedMs = this.juniorChange === undefined ? launch.ballSpeedMs : this.shotLaunchSpeedMs;
     this.shotPeakY = this.ballPos.y;
     this.shotCarryRecorded = false;
     this.shotCarryM = 0;
@@ -2528,10 +2565,10 @@ export class FantasyCourseMode implements GameMode, HqSource {
     // with the lie factor and any Kids boost divided back out.
     const rawMs = this.shotClub.ballMs;
     const lie = Math.max(0.55, this.shotLieFactor);
-    // how much faster than measured the ball was launched (lie + Kids boost); never below 1
+    // Include reductions as well as boosts when estimating a missing reading.
     const speedAdjust =
       rawMs !== undefined && rawMs > 0.5 && this.shotLaunchSpeedMs > 0
-        ? Math.max(1, this.shotLaunchSpeedMs / rawMs)
+        ? Math.max(this.juniorChange === undefined ? 1 : .01, this.shotLaunchSpeedMs / rawMs)
         : lie;
     // carry scales roughly with the square of launch speed
     const rawCarryM = this.shotLm.carryM ?? carryM / (speedAdjust * speedAdjust);
@@ -2546,6 +2583,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       dynamicLoftDeg: this.shotLm.dynamicLoftDeg,
       descentDeg: landed ? this.shotDescentDeg : undefined,
       totalM,
+      juniorChange: this.juniorChange,
       ballSpeedMs: this.shotBallSpeedMs,
       peakM: Math.max(live ? 0 : 0.2, this.shotPeakY - this.shotStartPos.y),
       offlineM,
@@ -3027,6 +3065,19 @@ export class FantasyCourseMode implements GameMode, HqSource {
       if (this.shotAssist.magnet > 0) {
         const onGround = this.ballPos.y <= this.field.sampleHeight(this.ballPos.x, this.ballPos.z) + 0.2;
         steerTowardsPin(this.ballVel, this.field.pinPos[0] - this.ballPos.x, this.field.pinPos[1] - this.ballPos.z, this.shotAssist.magnet, h, onGround);
+      }
+      // Sample every physics step, even on a breaking or downhill putt.
+      // Settle at the last in-bounds point, before water and hazard logic.
+      // Rollout can differ from the forecast after a bounce or a break.
+      // Protect approaches only after actual contact on the putting surface.
+      if (!this.guardGreen && this.juniorChange !== undefined && this.shotCarryRecorded &&
+          this.ballPos.y <= this.field.sampleHeight(this.ballPos.x, this.ballPos.z) + .2 &&
+          this.field.sampleSurface(this.ballPos.x, this.ballPos.z) === "green") this.guardGreen = true;
+      if (this.guardGreen && this.field.sampleSurface(this.ballPos.x + this.ballVel.x * h, this.ballPos.z + this.ballVel.z * h) !== "green") {
+        this.ballVel.set(0, 0, 0);
+        this.ballSpin.x = this.ballSpin.y = this.ballSpin.z = 0;
+        this.finishShot();
+        return;
       }
       this.ballPos.addScaledVector(this.ballVel, h);
 
@@ -3555,7 +3606,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const [statPinX, statPinZ] = this.field.pinPos;
     const toPinM = Math.hypot(this.ballPos.x - statPinX, this.ballPos.z - statPinZ);
     // (the figures are final now; a tap of a metre or so leaves no shot to describe)
-    if (totalM > 1.5) this.hud.showShotTelemetry(this.shotTelemetry(false));
+    if (totalM > 1.5 || this.juniorChange !== undefined) this.hud.showShotTelemetry(this.shotTelemetry(false));
     else this.hud.hideShotTelemetry();
     const lie = this.getActiveLie();
     this.roundStats.record({
