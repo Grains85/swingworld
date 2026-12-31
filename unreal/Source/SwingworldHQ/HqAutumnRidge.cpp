@@ -782,7 +782,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			// of equally spaced plants. The inner shoulder carries granite,
 			// the apron a drift of fine grass and occasional woody plants.
 			struct FOutcrop { float X, Z, Length, Depth, Bearing; bool Stone; };
-			const FOutcrop Shelves[] = {
+			TArray<FOutcrop> Shelves = {
 				{-32,-153,12,4,0.84f,true}, {-17,-180,9,3,-0.4f,false},
 				{63,-181,14,4,0.19f,true}, {84,-203,15,7,0.34f,false},
 				{-22,-226,17,6,1.14f,false}, {69,-298,20,7,1.45f,false},
@@ -793,6 +793,17 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				{-28,-594,9,5,0.88f,true}, {-9,-602,12,5,-0.35f,false},
 				{15,-599,11,4,0.18f,true}, {29,-586,13,5,1.24f,false}
 			};
+			const int32 OriginalBeds = Shelves.Num();
+			if (bRidgePines && FParse::Param(FCommandLine::Get(),TEXT("RidgeEdge")))
+			{
+				// Broken ledges below the trunks, leaving the central saddle open.
+				Shelves.Append({
+					{-32,-202,10,5,0.63f,true}, {-29,-214,12,4,1.02f,false},
+					{-31,-242,16,5,1.2f,true}, {-34,-257,9,5,0.41f,false},
+					{113,-194,12,4,-0.36f,false}, {111,-211,15,6,-1.15f,true},
+					{104,-229,11,5,-0.87f,false}, {101,-251,17,5,1.35f,true}
+				});
+			}
 			UStaticMesh* Seed = LoadSM(TEXT("/Game/SW/Meshes/SM_SedgeDrift.SM_SedgeDrift"));
 			UMaterialInterface* Meadow = LoadMat(TEXT("M_SedgeDrift"));
 			USkeletalMesh* Bush = FParse::Param(FCommandLine::Get(),TEXT("HqBankBeds"))
@@ -804,8 +815,10 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			TArray<TArray<FTransform>> Stone;
 			Stone.SetNum(BoulderMeshes.Num());
 			int32 Stones = 0;
-			for (const FOutcrop& Bed : Shelves)
+			for (int32 BedId=0; BedId<Shelves.Num(); ++BedId)
 			{
+				const FOutcrop& Bed = Shelves[BedId];
+				const bool Edge = BedId >= OriginalBeds;
 				const FVector2D Axis(FMath::Cos(Bed.Bearing), FMath::Sin(Bed.Bearing));
 				const FVector2D Normal(-Axis.Y,Axis.X);
 				const FVector2D Centre(Bed.X,Bed.Z);
@@ -814,6 +827,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 					FHqHole::FSurfaceSample S;
 					if (!Hole.SampleSurface(At.X,At.Y,S) || S.Fairway < 2.8f || S.Green < 1.36f ||
 						S.Water < 1.025f || S.Tee < 5.f || S.Bunker < 1.22f || Hole.IsInsideLandmarkExclusion(At.X,At.Y,1.f)) return false;
+					if (Edge && (WindowDistance(At)<11. || !Hole.IsClearOfPlayable(At.X,At.Y,5.f))) return false;
 					Elev = HqCourseArch::DrawnGroundHeight(Hole,At.X,At.Y);
 					return Elev > Hole.WaterLevel + 0.1f;
 				};
@@ -849,11 +863,11 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 					const float Yaw = Garden.FRandRange(0.f,360.f);
 					// Grow a lower understorey behind the green, including the
 					// areas where the tall tree footprint must remain clear.
-					const bool Low = Bed.Z < -570.f && I%13 == 0;
+					const bool Low = Edge ? I%6 == 0 : Bed.Z < -570.f && I%13 == 0;
 					if (Bush && Strength>0.28f && (Low || (I%37 == 0 && Hole.IsClearOfPlayable(At.X,At.Y,12.f))))
 					{
 						const FBox Bounds = Bush->GetImportedBounds().GetBox();
-						const float S = (Low ? Garden.FRandRange(70.f,157.f) : Garden.FRandRange(125.f,310.f))/FMath::Max(10.f,float(Bounds.GetSize().Z));
+						const float S = (Edge ? Garden.FRandRange(55.f,95.f)+Strength*90.f : Low ? Garden.FRandRange(70.f,157.f) : Garden.FRandRange(125.f,310.f))/FMath::Max(10.f,float(Bounds.GetSize().Z));
 						Thicket.Emplace(FRotator(0,Yaw,0),Hq::ToUnreal(At.X,Y-0.18f-Bounds.Min.Z*S*0.01,At.Y),FVector(S));
 					}
 					const float H = (0.32f+0.72f*Strength)*Garden.FRandRange(0.72f,1.12f);
@@ -1197,7 +1211,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				Layer->AddInstances(Thicket,Idx,false);
 			}
 			UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] banks=%d rock=%d grass=%d bush=%d"),
-				int32(UE_ARRAY_COUNT(Shelves)),Stones,Seed && Meadow ? GrassDrifts.Num() : 0,Thicket.Num());
+				Shelves.Num(),Stones,Seed && Meadow ? GrassDrifts.Num() : 0,Thicket.Num());
 		}
 
 		// Golden-russet Bracken Fern & Heather understory along the tee rough edges and hillside boulders

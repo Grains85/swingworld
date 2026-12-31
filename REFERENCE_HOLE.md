@@ -2054,3 +2054,33 @@ The asset option only waits longer for first-time Nanite compilation.
 M vs G tee scored 7.43 vs 7.10. Vegetation tied at 6.3. The near-threshold
 gain is for the bundle. Component attribution is not proven. The controls
 themselves varied by more than 0.3 across sessions. No release or rollout.
+
+### M cost isolation, 2026-12-31
+
+One M yellow tee run, 1920x1080 native, 18 s warm-up, 3.5 s to settle
+after each switch, 5 s samples. All 1600 sampled frames focused. Results
+below are diagnostic interventions, never candidate profiles.
+
+| Variant | Wall ms | GPU ms |
+| --- | ---: | ---: |
+| M | 24.93 | 24.80 |
+| Disable casting on 61 terrain tiles | 24.07 | 23.65 |
+| Replace their material with engine default | 23.72 | 23.59 |
+| Hide clouds | 23.46 | 23.35 |
+| Sun shadow casting off | 18.85 | 18.73 |
+| All four cuts | 16.60 | 16.49 |
+| Restore M | 25.01 | 24.89 |
+
+Removing all sun shadows alone still misses budget. Savings overlap. Do not
+ship these switches. The temporary probe was removed and the editor rebuilt.
+The ridge flank components already delegate to static shadow proxies (1526
+crowns). Changing their native shadow cache policy cannot fix this profile.
+
+### N · forest edge placement diagnostic
+
+Use M plus --ridge-edge. Eight added shelves. First sites contributed
+nothing after playable-footprint checks. Relocated using the actual surface
+field, without changing clearance. In the N2 run the totals went from 28
+to 50 rocks, 6439 to 7721 drifts, 102 to 284 shrubs. The tee silhouette
+hardly changed. Focus was lost, no FPS result and no independent grade.
+Do not enable by default. Change the way the crowns are lit next.
