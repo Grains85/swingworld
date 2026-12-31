@@ -3,6 +3,7 @@
 // 2) A clearly bad shot (second shot, far left) misses, and the round still finishes.
 // 3) Garden Adventure grass: kids -> adult -> kids gives the same instance matrices as the start.
 // Needs Google Chrome and a dev server (started here on port 5267 if none is running).
+import { launchTestChrome } from "./testChrome.mjs";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { existsSync, openSync, writeSync, closeSync, readFileSync, unlinkSync } from "node:fs";
@@ -10,14 +11,16 @@ import { existsSync, openSync, writeSync, closeSync, readFileSync, unlinkSync } 
 const APP_PORT = +(process.env.SW_PORT || 5267);
 const PORT = +(process.env.SW_CDP_PORT || 9387);
 const BASE = "http://127.0.0.1:" + APP_PORT;
-const chromePath = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const chromePath = process.env.CHROME || (process.platform === "linux" ? "/usr/bin/google-chrome" : "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+// Do not let a timed-out sequence keep clicking in the next game.
+let currentRun = 0;
 let failures = 0;
 const check = (ok, msg) => { console.log((ok ? "ok   " : "FAIL ") + msg); if (!ok) failures++; };
 
 let vite = null;
 async function up() { try { return (await fetch(BASE + "/")).ok; } catch { return false; } }
 if (!(await up())) {
-  vite = spawn("npx", ["vite", "--port", String(APP_PORT), "--strictPort"], { stdio: "ignore" });
+  vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--bypass-lock", "--port", String(APP_PORT), "--strictPort"], { stdio: "ignore" });
   for (let i = 0; i < 60 && !(await up()); i++) await delay(500);
 }
 if (!(await up())) { console.error("kidsPlayableTest: dev server not reachable at " + BASE); process.exit(1); }
@@ -35,7 +38,7 @@ process.on("exit", () => { try { if (readFileSync(LOCK, "utf8") === String(proce
 
 if (!existsSync(chromePath)) { console.error("kidsPlayableTest: Chrome not found at " + chromePath); process.exit(1); }
 
-const chrome = spawn(chromePath, ["--headless=new", "--remote-debugging-port=" + PORT, "--window-size=1920,1080", "--no-first-run", "--use-angle=metal", "--enable-unsafe-swiftshader", "--user-data-dir=/tmp/swingworld-kids-playable", "about:blank"], { stdio: "ignore" });
+const chrome = launchTestChrome(chromePath, ["--headless=new", "--remote-debugging-port=" + PORT, "--window-size=1920,1080", "--no-first-run", ...(process.platform === "darwin" ? ["--use-angle=metal"] : []), "--enable-unsafe-swiftshader", "about:blank"], { stdio: "ignore" });
 const cleanup = () => { chrome.kill("SIGTERM"); if (vite) vite.kill("SIGTERM"); };
 process.on("exit", cleanup);
 
@@ -96,15 +99,17 @@ async function waitReady() {
 const finalState = "(()=>{const m=window.__swingworld.getMode();return {phase:m.phase,shots:m.shots,filled:window.__kph&&window.__kph.filled()};})()";
 
 async function run(mode, bad, savedStop = null) {
+  const generation = ++currentRun;
   await load(mode, savedStop);
   const outcomes = [];
   const n = bad ? 6 : 5;
   for (let i = 0; i < n; i++) {
     const r = await waitReady();
-    if (r.timeout || r.phase === "results") break;
+    if (generation !== currentRun || r.timeout || r.phase === "results") break;
     await ev("window.__res=[]; 1");
     const at = (bad && i === 1) ? [250, 700] : await ev("(()=>{const t=window.__kidsTarget;return t?[t.x,t.y]:null})()");
     if (!at) break;
+    if (generation !== currentRun) break;
     await click(at[0], at[1]);
     let res = [];
     for (let t = 0; t < 50; t++) { await delay(300); res = await ev("window.__res"); if (Array.isArray(res) && res.length) break; }
@@ -130,7 +135,7 @@ for (const mode of ["garden-adventure", "robotfaltet", "crystal-front"]) {
   check(b.outcomes[1] === "miss", mode + ": bad shot misses " + JSON.stringify(b.outcomes));
   check(aimed.length >= 4 && aimed.every(o => o === "hit"), mode + ": aimed shots around the bad one hit");
   check(b.final && (b.final.phase === "results" || b.final.filled >= 4), mode + ": round finishes after the bad shot " + JSON.stringify(b.final));
- } catch (e) { check(false, mode + ": " + (e && e.message ? e.message : e)); }
+ } catch (e) { ++currentRun; check(false, mode + ": " + (e && e.message ? e.message : e)); }
 }
 
 // Garden grass restore
