@@ -387,7 +387,53 @@ ineligible. No live HUD, landing, putting or sustained 60 FPS sign-off.
 A new milestone needs shared terrain geometry and a focused GPU profile
 before further visual trials. No new hole has been started.
 
-## On main
+
+## Integration checkpoint
+
+The functional integration includes B-06, launch timing, range search,
+uphill minigolf putts, aim tests and CI on all pushed branches. B-06
+moves the gate behind the tee. Its last visual review rose from 5.5 to
+8.0. The owner accepted this functional change without art approval.
+No experimental course rendering is included.
+
+Six of the nine original standalone failures passed on bc1935f
+(courseTees, ballDynamics, i18n, smartAim, clickCap and allGamesClick).
+Three remain outside the green CI suite. Block Valley 1 reports 10.79 m
+against an 11 m block top in blockWorld. Candy Land 4 has a 46% slope
+in fantasyGolf. Dino Safari 4 has an inverted or near-vertical face in
+realisticDetail. Keep the terrain bundle off main pending regression fixes.
+
+## Five open gameplay branches
+
+| Source | Latest verified state | Remaining work |
+| --- | --- | --- |
+| swi-167-kids-layouts · ea3e425 | codex/integrate-kids 0e64a70, build and kidsPlayable passed. Blocked after six reviews. Last per-scene maxima Robot 8.1, Crystal 7.8, Garden 8.0. | Recover Crystal foreground and Garden lighting and foliage. |
+| swi-163-golf · ec91517 | codex/integrate-golf 99ba39a, 252 holes and 56,830 tree checks passed. Best paired candidate 7.8 vs 7.3, only 6.7 against references and 48–54 FPS. | Resolve shore planting, path slope and terrain bands on one hole first. |
+| swi-164-golf-hud · use 7c36437 | codex/integrate-hud b3341c9, 855 flights passed after repairs. Unreal 8.6 overall, web 7.7, adult HUD 7.9 and kids 8.5. | Check glyph overflow and eight holes hiding nearby objects. Keep 84e81b9 excluded. |
+| swi-165-voxel-worlds · 9751f1d | Pending integration. Last handover scores 6.6 start, 6.1 blast. | Capture the debris fix and inspect roof clusters and aftermath. |
+| swi-166-story-quests · 46a4d67 | Pending integration. Chapter one playable in prior tests, last review 6.3. | Rebuild and check pink roof materials before expanding the environment. |
+
+## Autumn Ridge 1, summer
+
+[Study log](https://github.com/Grains85/swingworld/blob/codex/ridge-tee/REFERENCE_HOLE.md).
+Six sand and lighting trials closed at 38814dd. Best paired gain +0.02,
+last tie 7.50 vs 7.50 with green 59.40 FPS. Local blade compression
+retained 418 vs 415 visible ball pixels with two detail levels. All four
+timings lacked focus, so repeat before drawing performance conclusions.
+No visual approval or rollout to other holes.
+
+Astra acceptance requires at least 9.0 per view and overall, every category
+at least 8.0, functional checks and stable 60 FPS. Compare paired game
+frames against the same references. Use the same camera and lighting.
+After three unsuccessful trials change method, after six document the
+blocker and move to another method on this hole. Leave children's games
+and other courses unchanged. See [roadmap](ROADMAP.md) and [tests](TESTING.md).
+
+## Handover baseline, 2026-12-29
+
+`main` is the game the owner plays. The five branches below are pushed and unmerged. **No major area has reached 9/10 in independent review.** Work on them stopped for the handover, not because they were finished.
+
+### On main at handover
 Implemented: 14 courses x 18 holes x 4 styles, Unreal rendering, mini-games, central click-to-aim (all but Driving Range), Blockkaos Bomb and Boss Battle first versions, mini-golf Solskensparken (reviewed 8.6), horse game theme (8.0-8.7), Dart, Bullseye, cartoon zombies.
 B-07 and B-11 pass locally (build, ballDynamics, i18n). B-14 partial. Both horse modes passed five times idle and five times with Unreal, full active suite 4/5. Seven historical failures remain to verify; see `TESTING.md`.
 Earlier hole 1 scores: Block Kingdom 7.5, Block Valley 7.1, Dino Safari 6.7, Autumn Ridge Sommar 6.6 / Block 6.3 / Tecknat 6.1, Giant Garden 6.4, Pirate Island 6.2, Old Heath 6.1, Magic Golf 5.9, Candy Land 5.8, Cliff Coast 5.6, Horse 5.4, Robot 5.3, Zombie 5.1, Space Hop 5.0.

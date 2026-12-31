@@ -14,6 +14,16 @@ Based on `main` 6c9005d, 2026-12-29. Read with `STATUS.md` (branches), `TESTING.
 
 `T NAME` means `node --experimental-strip-types server/NAME.mjs`. "Review" means `tools/agents/visual_review.py` on frames from the running app: 9/10 or higher, no category below 8.
 
+## Reference hole first · 2026-12-30
+
+Autumn Ridge hole 1 is the current golf priority. Establish realistic
+summer lighting, vegetation, grass, shoreline and course detail in the
+running game. Verify tee, flyover, ball in rough and green independently.
+Require 9/10 per view and overall, every category at least 8, unchanged
+functional limits and stable 60 FPS through play. Validate autumn on
+the same hole before extending the method across courses. Preserve
+the children's mini-games. [Current results and blockers](STATUS.md).
+
 ## Overview
 
 | Area | State | Main gap |
@@ -52,9 +62,9 @@ Acceptance for every merge: both sides' intent is kept; the build passes; no tes
 
 Each test stops at its first failure, so more faults may be hidden behind it. Do not loosen a test. If it is stale, update it and give the reason in the commit. All depend on nothing unless stated; coordinate edits with the merges.
 
-| ID | Test | Failure on `main` | Acceptance |
+| ID | Test | Historical failure | Acceptance |
 | --- | --- | --- | --- |
-| B-06 | `courseTeesTest` | Block Valley 6: a gate stands -5 m behind blue | no feature blocks any tee on any hole; `npm run test:players` passes |
+| B-06 | `courseTeesTest` | Block Valley 6: a gate stands 5 m ahead of blue ([isolated fix](https://github.com/Grains85/swingworld/pull/2)) | no feature blocks any tee on any hole; `npm run test:players` passes |
 | B-07 | `ballDynamicsTest` | expected `morning`, got `day` | matches the owner's midday decision |
 | B-08 | `blockWorldTest` | Block Valley 1: ground 10.79, column top 11 | ball ground and drawn block top agree on all Block holes |
 | B-09 | `clickCapTest` | hole 7, click 960,670 never launched | every click launches within the limit in 5 runs in a row |

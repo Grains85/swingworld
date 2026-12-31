@@ -485,7 +485,12 @@ function fillLayout(field: CourseField, layout: SetPieceLayout): SetPieceLayout 
     } else if (piece.kind === "gate") {
       // the two sides of the gate, the hole's line through the middle of it; where one side cannot
       // stand (water, sand) the gate is moved along the hole a little
-      for (const shift of [0, 0.04, -0.04, 0.08, -0.08, 0.12, -0.12, 0.17, -0.17, 0.22, -0.22]) {
+      const shifts = [0, 0.04, -0.04, 0.08, -0.08, 0.12, -0.12, 0.17, -0.17, 0.22, -0.22];
+      // Once a feasible gate crosses a tee, also try behind the forward tees
+      // before advancing the arch into the landing sightline.
+      let triedBack = false;
+      for (let i = 0; i < shifts.length; i++) {
+        const shift = shifts[i];
         const l = lineAt(piece.t + shift);
         const off = piece.gap / 2 + piece.radius;
         const ax = l.x - l.rx * off;
@@ -493,6 +498,19 @@ function fillLayout(field: CourseField, layout: SetPieceLayout): SetPieceLayout 
         const bx = l.x + l.rx * off;
         const bz = l.z + l.rz * off;
         if (!free(ax, az, piece.radius, piece.height) || !free(bx, bz, piece.radius, piece.height)) continue;
+        // Both pillars can be clear while the span crosses a forward tee or its camera.
+        if (piece.arch && field.forwardTees.some((tee) => {
+          const dx = l.x - tee.x, dz = l.z - tee.z;
+          const ahead = dx * tee.tx + dz * tee.tz;
+          const across = Math.abs(dx * tee.tz - dz * tee.tx);
+          return ahead >= -15 && ahead <= 8 && across <= Math.max(25, piece.gap / 2 + piece.radius);
+        })) {
+          if (!triedBack) {
+            shifts.splice(i + 1, 0, -0.25);
+            triedBack = true;
+          }
+          continue;
+        }
         const a = stand(piece, ax, az, l.heading, -1);
         const b = stand(piece, bx, bz, l.heading, 1);
         if (a && b && piece.arch) layout.arches.push({ look: piece.look, ax, az, bx, bz, y: Math.max(a.y, b.y) + piece.height, thickness: piece.radius });

@@ -15,6 +15,25 @@ const { HOLES, BRIDGE, CAROUSEL, bridgeUp } = await import("../src/modes/arena/m
 const R = await import("../src/modes/arena/minigolf/round.ts");
 const hole = (id) => HOLES.find((h) => h.id === id);
 
+// A short uphill click can reach the target, then roll back. Simulate a
+// budget ending after four trials so the full sweep cannot mask a bad fallback.
+{
+  const { solveClickPutt } = await import("../src/modes/arena/minigolf/clickPutt.ts");
+  const h = hole("hills");
+  const x = 0.488824, z = -2.403439;
+  const clock = globalThis.performance;
+  let ms = 0, shot;
+  try {
+    globalThis.performance = { now: () => (ms += 6) };
+    shot = solveClickPutt(h, 0, 0, x, z, 0, false);
+  } finally {
+    globalThis.performance = clock;
+  }
+  const end = P.tryShot(h, 0, 0, shot.heading, shot.speed, 0);
+  assert.equal(end.state, "rest");
+  assert.ok(Math.hypot(end.x - x, end.z - z) <= 0.3, "hills: hold the slope within the click budget");
+}
+
 // 1. Nine holes, each its own; tee and cup on the felt, the way to the cup marked out
 assert.equal(HOLES.length, 9);
 assert.equal(new Set(HOLES.map((h) => h.id)).size, 9);

@@ -1,5 +1,11 @@
 # Testing
 
+## Verification on 2026-12-30
+
+Reproduced the B-06 failure on `3f81f53`. On [PR #2](https://github.com/Grains85/swingworld/pull/2), `npm run build`, `npm run test:players` (583 forward tee boxes) and `npm run test:blocks` passed locally. The distance assertion is unchanged. The diagnostic now reports the gate 5 m ahead of blue. CI covers branch pushes and pull requests into main on revisions containing the updated workflow. The eight additional B-15 suites remain separate on `codex/repair-tests`.
+
+## Handover baseline
+
 Node 22. Results below: branch `handover` from `main` 6c9005d, 2026-12-29.
 
 `npm ci` and `npm run build`: pass.

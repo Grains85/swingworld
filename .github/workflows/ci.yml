@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: ['**']
 
 permissions:
   contents: read
@@ -42,6 +42,22 @@ jobs:
             npm run "$s"
             echo "::endgroup::"
           done
+
+  input-regressions:
+    name: Aim and click regressions
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --experimental-strip-types server/smartAimTest.mjs
+      - run: node --experimental-strip-types server/clickCapTest.mjs
+      - run: node --experimental-strip-types server/drivingRangeClickTest.mjs
+      - run: node --experimental-strip-types server/allGamesClickTest.mjs
 
   asset-guard:
     name: Open-Source Asset Guard
@@ -85,7 +101,11 @@ jobs:
             base="${PUSH_BEFORE_SHA:-}"
           fi
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            if git rev-parse -q --verify 'HEAD^' >/dev/null; then base=$(git rev-parse 'HEAD^'); else base=$(git hash-object -t tree /dev/null); fi
+            # A new branch may contain multiple commits.
+            base=$(git merge-base HEAD origin/main 2>/dev/null || git hash-object -t tree /dev/null)
+            if [ "$base" = "$(git rev-parse HEAD)" ]; then
+              base=$(git hash-object -t tree /dev/null)
+            fi
           fi
           echo "Comparing $base..HEAD for files larger than 10 MB"
           while IFS= read -r -d '' f; do
