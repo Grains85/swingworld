@@ -1,5 +1,17 @@
 # Status, 2026-12-31
 
+## Ridge Studio · Q · experimental branch only
+
+Q paired tee review 7.65 vs 7.37 for frozen G. Delta 0.28 is inconclusive,
+vegetation tied at 6.5. No other view graded. Four focused 5 s samples
+at native 1080p measured FPS (1% low) tee 40.00 (37.43), flight 56.51
+(47.64), green 57.83 (54.10), rough 55.53 (51.24). No acceptance.
+M control cost ~25 ms per frame. Even disabling sun shadows left 18.85 ms.
+Separate the rendering budget from the next visual review. Stop adding
+twigs. P added 1624 Norway spruce sprays without resolving the silhouette.
+Q instead changes the actual species on the crest, raises its landform and
+retains matched collision. No deployment, no other holes changed.
+
 ## Ridge Studio · M · further study needed
 
 In a matched tee comparison, M 7.43 vs G 7.10. Depth 7.9, light 7.3,

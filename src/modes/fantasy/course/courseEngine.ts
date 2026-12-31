@@ -799,7 +799,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const referenceSummer = this.cfg.id === "autumn-ridge" && hole.holeNumber === 1
       && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("hqSummerStudy") === "1"
       && getSeason(this.defaultSeason()) === "summer";
-    this.field = new CourseField(hole, this.cfg.id, referenceSummer);
+    this.field = new CourseField(hole, this.cfg.id, referenceSummer ? "studio" : false);
     this.greenSurvey = null;
     this.puttGrid.setGreen(null);
     this.surveyDue = this.elapsed + 0.7;

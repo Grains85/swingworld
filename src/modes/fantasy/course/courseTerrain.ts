@@ -114,10 +114,14 @@ export class CourseField {
   forwardTees: readonly ForwardTee[] = [];
 
   readonly ridgeStudy: boolean;
+  private readonly ridgeStudio: boolean;
   private readonly studyTrap?: GolfHoleSpec["bunkers"][number];
 
-  constructor(hole: GolfHoleSpec, theme: CourseThemeId, summerStudy = false) {
-    this.ridgeStudy = summerStudy && theme === "autumn-ridge" && hole.holeNumber === 1;
+  constructor(hole: GolfHoleSpec, theme: CourseThemeId, summerStudy: boolean | "studio" = false) {
+    // The original landscape trial preserves play surfaces. Studio adds
+    // playable bunkers and is selected explicitly by the summer game.
+    this.ridgeStudy = !!summerStudy && theme === "autumn-ridge" && hole.holeNumber === 1;
+    this.ridgeStudio = this.ridgeStudy && summerStudy === "studio";
     // The land comes first: it decides how high the tee and the green stand, and everything that
     // reads those heights from the hole reads the shaped ones.
     // (the corridor first: three times the real fairway's width, and what stood beside it moved out with it)
@@ -143,7 +147,7 @@ export class CourseField {
     // stands that much above it on a pillar of its own.
     this.teeRise = isBlockTheme(theme) ? 0 : teeRiseOf(theme, hole.holeNumber);
     if (this.teeRise > 0) hole = { ...hole, teeElevation: hole.teeElevation + this.teeRise };
-    if (this.ridgeStudy) hole = { ...hole, bunkers: [...hole.bunkers, ...ridgeTraps] };
+    if (this.ridgeStudio) hole = { ...hole, bunkers: [...hole.bunkers, ...ridgeTraps] };
     this.hole = hole;
     this.theme = theme;
     this.layout = resolveCourseLayout(theme, hole);
@@ -790,7 +794,23 @@ export class CourseField {
     }
     // Shape the shared collision and render surface before either is sampled.
     if (this.ridgeStudy) {
-      h = sculptRidge(x, -z, h, this.waterLevel);
+      if (this.ridgeStudio) {
+        h = sculptRidge(x, -z, h, this.waterLevel);
+      } else if (z < -90 && z > -223 && x > -45 && x < 107) {
+        const rough = this.surfaceMetrics(x, z, this.sculptMetrics, true);
+        const guard = smoothstep(0.5, 5, rough.teeSd) * smoothstep(1.05, 1.4, rough.bunkerNorm);
+        const rise = h - this.waterLevel;
+        // A low shelf on the near side and two shoulders across the pond.
+        // Leave the actual waterline fixed, including shallow playable lies.
+        const shelf = smoothstep(0, 1.7, rise) * (1 - smoothstep(2.2, 5, rise));
+        const lobe = (u: number, v: number) => Math.exp(-u * u - v * v);
+        const far = lobe((x - 11) / 13, (z + 190) / 10) + 1.24 * lobe((x - 61) / 15, (z + 183) / 11);
+        const near = lobe((x - 18) / 17, (z + 123) / 7) + lobe((x - 40) / 9, (z + 107) / 6);
+        const taper = smoothstep(-223, -210, z) * (1 - smoothstep(-99, -90, z))
+          * smoothstep(-45, -30, x) * (1 - smoothstep(90, 107, x));
+        h += taper * guard * (0.86 * far * smoothstep(0, 3.5, rise)
+          - 0.48 * near * shelf + 0.15 * shelf * Math.sin(x * 0.52 + z * 0.21));
+      }
       const b = this.studyTrap;
       if (b && Math.abs(z - b.z) < 3 * Math.max(b.rx, b.rz)) {
         const norm = this.bunkerNormDist(x, z, b);

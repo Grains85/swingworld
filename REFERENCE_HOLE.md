@@ -2106,3 +2106,22 @@ changed from 38.75% to 37.65%. This is a brightness proxy, not a coverage
 mask. crown_detail.py band/fine versus M 1.004 tee, 1.058 fly, 1.059 green.
 No convincing tee improvement. No review consumed. Leave V2 off.
 Focused P2 repeat, 40.21/56.44/58.05/56.22 FPS. No 60 FPS pass.
+
+### Q · raised spine and deciduous crest
+
+Same capture arguments as M with a fresh summer game packet. Projecting
+three tall spruce roots into the tee identified the broken silhouettes.
+Use two hornbeams and a birch on that shelf inside the previous fitted
+crown radii. Raise the back of the right trap in the shared surface and
+widen its sand. No changes to shot integration. Both landscape and studio
+tests now run against their own designs. The earlier landscape test also
+failed on b1db5b5 because it expected the original bunker count and tees.
+The game explicitly selects studio. Verified identical game packet and
+contact data before/after separating the modes. 1533/1533 trunk contacts,
+4567 tall checks, zero corridor violations.
+
+G 7.37 vs Q 7.65 in one paired tee review. Depth 7.9, light 7.6, trees
+6.5, water 7.5, turf/sand 7.5, clarity 8.9. Gain below 0.30. Tee luma
++0.005%, fairway -0.86% vs M. Right bunker is too exposed. Next, pull
+its near grass shelf 2–3 m into the sand, raise its lip 0.3–0.6 m,
+and use the shared contour for the lie, bowl and visual edge.

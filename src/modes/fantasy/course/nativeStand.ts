@@ -17,6 +17,14 @@ export function naturalStand(trees: readonly TreeObstacleSpec[]): TreeObstacleSp
     // Keep established root positions. Break up the tops by stand, with
     // lower deciduous groups on the exposed leading edge of the forest.
     const band = Math.sin(t.x * 0.079 + t.z * 0.043) + Math.cos(t.z * 0.118 - t.x * 0.053);
+    // Exposed crest above the first carry. Low broad crowns at the front
+    // and taller birches behind, inside the original obstacle envelopes.
+    if (t.conifer && t.x > 98 && t.x < 113 && t.z < -172 && t.z > -213) {
+      const ratio = t.z < -202 ? crown.birch : crown.hornbeam;
+      const oldHeight = Math.min(t.height * (0.87 + band * .063), 34, t.crownRadius / crown.spruce);
+      const height = Math.min(oldHeight, t.z < -202 ? 21 : 13, oldHeight * crown.spruce / ratio);
+      return { ...t, conifer: false, height, crownRadius: height * ratio };
+    }
     const available = t.crownRadius / t.height;
     const species = t.conifer ? "spruce" : available > .415 && band > .25 ? "rowan"
       : available > .325 ? "hornbeam" : available > .21 ? "ginkgo" : "birch";

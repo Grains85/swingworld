@@ -10,9 +10,9 @@ const {CourseField} = await import(root + "courseTerrain.ts");
 const {AUTUMN_RIDGE_HOLES: holes} = await import(root + "realCourses/autumnRidge.ts");
 const {ridgeTraps, ridgeCanopy} = await import(root + "ridgeStudio.ts");
 const original = new CourseField(holes[0], "autumn-ridge");
-const study = new CourseField(holes[0], "autumn-ridge", true);
+const study = new CourseField(holes[0], "autumn-ridge", "studio");
 assert.equal(study.hole.bunkers.length, original.hole.bunkers.length + 2);
-assert.equal(new CourseField(holes[1], "autumn-ridge", true).ridgeStudy, false);
+assert.equal(new CourseField(holes[1], "autumn-ridge", "studio").ridgeStudy, false);
 for (const b of ridgeTraps) {
   assert.equal(study.sampleSurface(b.x, b.z), "bunker");
   assert.ok(study.sampleHeight(b.x, b.z) > study.waterLevel);
@@ -39,4 +39,15 @@ for (const [x,z] of [[22.78833,-98.1854], [0,-575.5], [0,0]]) {
 for(let x=-30;x<=110;x+=1) for(let q=104;q<396;q+=1) {
   assert.ok(Number.isFinite(study.sampleHeight(x,-q)));
 }
+const {naturalStand} = await import(root + "nativeStand.ts");
+const grove = [-177, -197, -209].map(z => ({x: 105, z, height: 32, crownRadius: 4, conifer: true}));
+const changed = naturalStand(grove);
+for (const [i, t] of changed.entries()) {
+  assert.equal(t.conifer, false);
+  assert.equal(t.x, grove[i].x);
+  assert.equal(t.z, grove[i].z);
+  assert.ok(t.crownRadius <= grove[i].crownRadius && t.height <= grove[i].height);
+}
+assert.ok(changed[2].height > changed[0].height);
+assert.equal(naturalStand([{...grove[0],trunkRadius:0.23}])[0].conifer,true);
 console.log("Ridge study terrain, tee, pin, shore trees and sand checks passed");

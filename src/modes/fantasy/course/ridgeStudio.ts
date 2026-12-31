@@ -2,7 +2,7 @@
 // The same heights feed the launch monitor's collision field and Unreal.
 export const ridgeTraps = [
   { x: -9, z: -199, rx: 14.6, rz: 6.7, rot: -0.15, depth: 0.64 },
-  { x: 78, z: -232, rx: 10.1, rz: 10.7, rot: 0.32, depth: 0.78 },
+  { x: 78, z: -232, rx: 12.4, rz: 9.1, rot: 0.47, depth: 0.78 },
 ];
 
 function ramp(t: number) {
@@ -29,7 +29,13 @@ export function sculptRidge(x: number, q: number, y: number, water: number) {
     + .92*hill(23,188,12,6) - .81*hill(42,205,10,7)
     + 1.16*hill(47,217,11,7) - .66*hill(30,226,11,6)
     + .84*hill(18,245,14,9) - 1.45*hill(24,266,38,33);
-  return y + edge*(shore*shelves + ramp(height/2.1)*land);
+  // Stagger the crests behind the second trap. The draw below the lip
+  // opens towards the landing zone, away from the back bank of the pond.
+  const spur = 3.65*hill(93,243,17,20) + 2.45*hill(66,248,14,12)
+    - 1.53*hill(74,215,15,12) + 2.02*hill(98,197,17,12)
+    + 1.81*hill(47,238,17,11) - 1.46*hill(35,222,14,10)
+    + 1.72*hill(13,239,16,19);
+  return y + edge*(shore*shelves + ramp(height/2.1)*land + ramp((height-1.6)/2)*spur);
 }
 
 // Smoothly cut a grassy finger into the back edge of the sand. The
