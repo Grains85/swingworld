@@ -512,20 +512,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     return { x: spot.x, y: spot.y, z: spot.z };
   }
 
-  /** Runs this mode's own flight step (same integration, bounces and block hits as stepFlight) without touching the game. */
-  private simulateClick(v: ClickLaunch, target: { x: number; y: number; z: number }): ClickTrace {
-    const b = { x: this.spec.teePos[0], y: this.spec.teePos[1] + 0.1, z: this.spec.teePos[2], vx: v.vx, vy: v.vy, vz: v.vz };
+  // Every candidate for a single click sees the same blocks. Rebuild on
+  // the next click, after the world may have changed, never per trajectory.
+  private clickGrid() {
     const ballR = this.spec.mechanic === "wrecking-ball" ? 2.1 : 1.05;
-    const wreck = this.spec.mechanic === "wrecking-ball";
-    const dt = 1 / 60;
-    const subDt = dt / 3;
-    const drag = Math.exp(-0.14 * subDt);
-    let flightTime = 0;
-    let impact: { x: number; y: number; z: number } | null = null;
-    let closest = { x: b.x, y: b.y, z: b.z };
-    let closestDist = Infinity;
-    const broken = new Set<number>();
-    // the same voxel test as before, but only the voxels in the 4 m cell around the ball are looked at
     const CELL = 4;
     const grid = new Map<number, number[]>();
     const key = (cx: number, cz: number) => (cx + 4096) * 8192 + (cz + 4096);
@@ -541,6 +531,23 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           list.push(i);
         }
     }
+    return { grid, key, CELL };
+  }
+
+  /** Runs this mode's own flight step (same integration, bounces and block hits as stepFlight) without touching the game. */
+  private simulateClick(v: ClickLaunch, target: { x: number; y: number; z: number }, index = this.clickGrid()): ClickTrace {
+    const { grid, key, CELL } = index;
+    const b = { x: this.spec.teePos[0], y: this.spec.teePos[1] + 0.1, z: this.spec.teePos[2], vx: v.vx, vy: v.vy, vz: v.vz };
+    const ballR = this.spec.mechanic === "wrecking-ball" ? 2.1 : 1.05;
+    const wreck = this.spec.mechanic === "wrecking-ball";
+    const dt = 1 / 60;
+    const subDt = dt / 3;
+    const drag = Math.exp(-0.14 * subDt);
+    let flightTime = 0;
+    let impact: { x: number; y: number; z: number } | null = null;
+    let closest = { x: b.x, y: b.y, z: b.z };
+    let closestDist = Infinity;
+    const broken = new Set<number>();
     for (let frame = 0; frame < 60 * 10; frame++) {
       flightTime += dt;
       for (let s = 0; s < 3; s++) {
@@ -608,7 +615,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private clickVelocity(target: { x: number; y: number; z: number }): ClickLaunch {
     const from = { x: this.spec.teePos[0], y: this.spec.teePos[1] + 0.1, z: this.spec.teePos[2] };
     const through = target.y > 1.6;
-    const r = solveClickLaunch(from, target, (v, t) => this.simulateClick(v, t), { through, minSpeed: 3, maxSpeed: 80, maxLoft: 1.2 });
+    const index = this.clickGrid();
+    const r = solveClickLaunch(from, target, (v, t) => this.simulateClick(v, t, index), { through, minSpeed: 3, maxSpeed: 80, maxLoft: 1.2 });
     return r.launch;
   }
 
