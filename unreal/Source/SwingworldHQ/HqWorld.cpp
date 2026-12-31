@@ -3492,6 +3492,15 @@ void AHqWorld::BuildPlants()
 			{
 				USkeletalMesh* SM = LocalMegaplants[V % NumMeshes];
 				SkBoxes.Add(SM->GetImportedBounds().GetBox());
+				if (!bLow && Hole.bSummerStudy && Hole.IsReferenceStand() && FParse::Param(FCommandLine::Get(),TEXT("RidgeCrowns")))
+				{
+					const FString Path = FString::Printf(TEXT("/Game/RidgeCrowns/V1/%s.%s"),*SM->GetName(),*SM->GetName());
+					if (auto* Local = LoadObject<USkeletalMesh>(nullptr,*Path,nullptr,LOAD_NoWarn | LOAD_Quiet))
+					{
+						SM = Local;
+						if (V < NumMeshes) UE_LOG(LogHq,Display,TEXT("[RidgeCrown] %s"),*Path);
+					}
+				}
 				if (V < NumMeshes && !bLow && Hole.bSummerStudy && FParse::Param(FCommandLine::Get(),TEXT("HqTraceStems")))
 				{
 					const FVector Size = SkBoxes.Last().GetSize();

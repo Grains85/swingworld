@@ -451,3 +451,13 @@ under evaluation. Summer hole 1 remains below both gates.
 guard now verifies local mesh names and both tiers when requested.
 An independent bank study is testing whether directional shading
 can reveal the existing section without losing sunlit sand.
+
+### Crown study J (optional, not accepted)
+
+The owner authorized new strategies past six reviews. On 2026-12-31
+rebuilt five local Nanite assemblies via unreal/Scripts/build_ridge_crowns.py.
+Use --ridge-crowns in addition to the G profile. The editor changed 9312
+interior shoots without moving any attachment points. Local packages only.
+J vs G was 6.83 vs 6.83 in a fresh paired tee review. No visual improvement.
+Native FPS tee/fly/green/rough 39.67/55.31/56.41/53.94, focused, no corridor
+violations. Keep G as control. Change method instead of increasing density.

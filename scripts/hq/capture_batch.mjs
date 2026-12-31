@@ -251,6 +251,7 @@ try {
 const child = spawn(ueBin, [
   uproj, "-game", "-DisablePython",
   ...(process.argv.includes("--studio") ? ["-HqStudio"] : []),
+  ...(process.argv.includes("--ridge-crowns") ? ["-RidgeCrowns"] : []),
   ...(ridgeDepth ? [
     "-RidgeDepth",
     "-ini:Engine:[/Script/Engine.RendererSettings]:r.GenerateMeshDistanceFields=True,[/Script/Engine.RendererSettings]:r.DynamicGlobalIlluminationMethod=1,[/Script/Engine.RendererSettings]:r.ReflectionMethod=1",
