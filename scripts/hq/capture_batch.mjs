@@ -6,7 +6,7 @@ import { existsSync, readFileSync, mkdirSync, statSync, writeFileSync } from "no
 import { registerHooks } from "node:module";
 import path from "node:path";
 import { checkTargets, materialFailure } from "./capture_check.mjs";
-import { stopCapture } from "./stop_capture.mjs";
+import { captureShutdown } from "./stop_capture.mjs";
 
 registerHooks({
   resolve(id, ctx, next) {
@@ -265,9 +265,10 @@ const child = spawn(ueBin, [
   `-HqPort=${PORT}`, ...(execCmds ? [`-ExecCmds=${execCmds}`] : []), ...(doProfile ? ["-HqProfile", "-HqShot=" + path.resolve(outDir, "profile.png")] : []), "-nosplash", "-Unattended", "-NoSound", "-stdout", "-FullStdOutLogOutput"
 ], { stdio: ["ignore", "pipe", "pipe"] });
 
+const shutdown = captureShutdown(child, () => viewSock);
 let stopping;
 function abortCapture(code) {
-  stopping ??= stopCapture(child, 0).then(() => process.exit(code));
+  stopping ??= shutdown().then(() => process.exit(code));
 }
 process.on("SIGINT", () => abortCapture(130));
 process.on("SIGTERM", () => abortCapture(143));
@@ -433,8 +434,7 @@ try {
     }
   }
 } finally {
-  try { viewSock?.send(JSON.stringify({ type: "quit" })); } catch {}
-  await stopCapture(child);
+  await shutdown();
   server.close();
   writeFileSync(path.join(outDir, "audits.jsonl"), audits.join("\n") + "\n");
 }

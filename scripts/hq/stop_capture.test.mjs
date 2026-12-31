@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
-import { stopCapture } from "./stop_capture.mjs";
+import { captureShutdown, stopCapture } from "./stop_capture.mjs";
 
 for (const ignore of [false, true]) {
   test("wait for capture exit, ignore TERM " + ignore, {timeout: 5000}, async t => {
@@ -18,6 +18,21 @@ for (const ignore of [false, true]) {
 test("a clean exit cancels both signals", async () => {
   const child = spawn(process.execPath, ["-e", ""]);
   await stopCapture(child);
+  assert.equal(child.exitCode, 0);
+  assert.equal(child.killed, false);
+});
+test("interrupted capture requests one clean engine exit", {timeout: 3000}, async t => {
+  const child = spawn(process.execPath, ["-e", 'process.stdin.once("data", () => process.exit(0))']);
+  t.after(() => { if (child.exitCode === null) child.kill(); });
+  const commands = [];
+  const shutdown = captureShutdown(child, () => ({ send(data) {
+    commands.push(JSON.parse(data));
+    child.stdin.write(data);
+  }}));
+  const pending = shutdown();
+  assert.equal(shutdown(), pending);
+  await pending;
+  assert.deepEqual(commands, [{ type: "quit" }]);
   assert.equal(child.exitCode, 0);
   assert.equal(child.killed, false);
 });

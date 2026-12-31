@@ -15,3 +15,17 @@ export function stopCapture(child, graceMs = 8000, termMs = 1800) {
     });
   });
 }
+
+// Both normal completion and interruption must give Unreal time to shut down.
+// Multiple signals must not start a second timer during engine teardown.
+export function captureShutdown(child, getSocket) {
+  let pending;
+  return () => {
+    if (!pending) {
+      pending = stopCapture(child);
+      try { getSocket()?.send(JSON.stringify({ type: "quit" })); }
+      catch { /* The child may already have disconnected. */ }
+    }
+    return pending;
+  };
+}
