@@ -110,8 +110,12 @@ export function buildRealisticBunkerLips(bunkers: ReadonlyArray<BunkerLipSource>
       const lipH = 0.115 + 0.03 * Math.sin(a * 3 + s2) + 0.018 * Math.sin(a * 13 + s1);
       const hEdge = ground.heightAt(ex[i], ez[i]);
       const hCrown = ground.heightAt(ex[i] + nx * 0.06, ez[i] + nz * 0.06);
-      const top = Math.max(hEdge, hCrown) + lipH;
-      const crownLift = top - hCrown;
+      // On a steep bank a horizontal overhang would span the rise of
+      // the entire slope. Limit the exposed sod to one turf thickness
+      // above the lower side while preserving a small undercut.
+      const underside = ground.heightAt(ex[i] - nx * 0.034, ez[i] - nz * 0.034);
+      const top = Math.min(Math.max(hEdge, hCrown) + lipH, Math.min(underside,hEdge,hCrown) + 2 * lipH);
+      const crownLift = Math.max(0, top - hCrown);
       // a second bunker close by: the turf between them is narrow, so the lip has to die out sooner
       // (sand is met again only where the distance turns back down. On a bunker some metres across the
       //  first decimetres outside the cut are still under 1.0 of its own outline: taken for a second
@@ -149,7 +153,7 @@ export function buildRealisticBunkerLips(bunkers: ReadonlyArray<BunkerLipSource>
         }
         pos.push(x, y, z);
         lip.push(ring.grass, ring.own);
-        lift.push(Math.max(0, y - ground.heightAt(x, z) - 0.004));
+        lift.push(Math.max(0, y - ground.heightAt(x, z) + 0.006));
       }
     }
     const R = RINGS.length;

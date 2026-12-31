@@ -753,6 +753,30 @@ export class CourseField {
         const fromGreen = (this.greenNormDist(b.x, b.z) - 1) * this.hole.greenRadius - Math.max(b.rx, b.rz);
         return lerp(this.hole.greenElevation - 0.1, this.landHeight(b.x, b.z), smoothstep(3, 14, fromGreen));
       });
+      // (the sand keeps a little of the land's own lie, but not where the land folds under it: inside a
+      //  dogleg the nearest point of the line leaps from one leg to the other, and the ground with it)
+      this.bunkerBench = this.hole.bunkers.map((b) => {
+        // At the outer valley switchbacks a tiny change in position can change the
+        // nearest fairway segment. Seat the whole trap on one continuous bench.
+        if (this.closestOnCenterline(b.x, b.z).dist > this.hole.fairwayWidth * 0.5 + 18) return 1;
+        const c = Math.cos(b.rot ?? 0);
+        const s = Math.sin(b.rot ?? 0);
+        // (how far along the hole the points of its outline lie, just outside the sand)
+        const rim = (k: number): number => {
+          const a = (k / 32) * Math.PI * 2;
+          const r = (1.1 * bunkerReach(a, b)) / Math.hypot(Math.cos(a) / b.rx, Math.sin(a) / b.rz);
+          const lx = Math.cos(a) * r;
+          const lz = Math.sin(a) * r;
+          return this.alongOf(this.closestOnCenterline(b.x + lx * c - lz * s, b.z + lx * s + lz * c).t) * this.hole.distanceM;
+        };
+        let last = rim(0);
+        for (let k = 1; k <= 32; k++) {
+          const at = rim(k);
+          if (Math.abs(at - last) > 8) return 1;
+          last = at;
+        }
+        return 0.8;
+      });
     }
     // (and no bunker's bench reaches onto the putting surface: it is taken up across the fringe)
     let offGreen = -1;
@@ -777,7 +801,7 @@ export class CourseField {
       }
       if (this.landform && bn < 2.1) {
         if (offGreen < 0) offGreen = smoothstep(1, 1 + 2.3 / this.hole.greenRadius, this.greenNormDist(x, z));
-        h = lerp(h, this.bunkerLevels[i], (1 - smoothstep(1.05, 2.1, bn)) * 0.8 * offGreen);
+        h = lerp(h, this.bunkerLevels[i], (1 - smoothstep(this.bunkerBench[i] === 1 ? 1.55 : 1.05, 2.1, bn)) * this.bunkerBench[i] * offGreen);
       }
       if (bn < 1.55) {
         const parkland = this.theme === "autumn-ridge" || this.theme === "block-kingdom" || this.theme === "block-valley";
@@ -789,7 +813,7 @@ export class CourseField {
         } else if (bn < (parkland ? 1.55 : 1.45)) {
           // Sculpted raised grass lip/berm around bunker rim that catches sun & casts crisp shadows
           const span = parkland ? 0.55 : 0.45;
-          const lip = Math.sin(((bn - 1.0) / span) * Math.PI);
+          const lip = Math.sin(((bn - 1.0) / span) * Math.PI) * (1 - smoothstep(0.65, 1, (bn - 1) / span));
           let lipH = parkland ? 0.54 : 0.28;
           if (parkland) {
             // Subtle asymmetric high-side berm toward the green/outer flank
@@ -854,6 +878,7 @@ export class CourseField {
 
   private sculptMetrics: GroundMetrics = { fairwaySd: 0, greenNorm: 9, bunkerNorm: 9, teeSd: 9, waterNorm: 9 };
 
+  private bunkerBench: number[] = [];
   private bunkerLevels: number[] | null = null;
 
   /** The land itself, before sand and water are cut into it. */
@@ -862,7 +887,8 @@ export class CourseField {
     const halfFw = this.hole.fairwayWidth * 0.5;
 
     // 1. Base elevation smoothly interpolated along the hole from tee to green, and the fairway's roll
-    const baseElev = this.baseElevation(cl.t);
+    // Subtract the same broad ground datum used above, even across a dogleg.
+    const baseElev = this.landLevel(cl);
     let h = this.corridorGround(x, z, cl);
 
     // 2. Architectural outer terrain sculpting per course/hole layout (no uniform corridors!)
@@ -913,7 +939,10 @@ export class CourseField {
     } else if (tl === "courtyard") {
       // Industrial factory yard: flat playable courtyard with low stepped perimeter berms far back
       const berm = smoothstep(halfFw + 32, halfFw + 68, cl.dist) * 4.5;
-      const stepped = Math.round(berm / 1.5) * 1.5;
+      // (each step has a riser one could scramble up, a couple of metres deep: rounded off to whole
+      //  steps the ground broke in sheer edges, straight through the sand of a bunker that lay there)
+      const level = Math.floor(berm / 1.5);
+      const stepped = (level + smoothstep(0.35, 0.65, berm / 1.5 - level)) * 1.5;
       h += roughBlend * (hillWave * 1.4 + stepped);
     } else if (tl === "coastal-right" || tl === "coastal-left") {
       // Dramatic ocean cliff on the sea flank, scenic coastal headland on the inland flank

@@ -62,7 +62,9 @@ export function sculptOffset(theme: string, holeNumber: number, x: number, z: nu
   if (!sculptEnabledForTheme(theme)) return 0;
   const fw = qFair(m.fairwaySd);
   const gr = qNorm(m.greenNorm);
-  const bk = qNorm(m.bunkerNorm);
+  // Sample the bowl continuously. Quantizing the normalized radius before
+  // applying both lip profiles creates centimetre steps under a resting ball.
+  const bk = Math.max(0, Math.min(2.55, m.bunkerNorm));
   const te = qFair(m.teeSd);
   const wa = qNorm(m.waterNorm);
   let d = 0;
@@ -94,7 +96,7 @@ export function sculptOffset(theme: string, holeNumber: number, x: number, z: nu
   // (never on the fairway, green or tee core, which must stay exactly as played before)
   const core = fw <= 0.4 || gr <= 1.04 || te <= 0.2 || fw <= 0 || gr <= 1.0 || te <= 0;
   if (core) return d;
-  if (bk >= 0.99 && bk <= 1.26) d += 0.18 * Math.sin(((bk - 0.99) / 0.27) * Math.PI);
+  if (bk >= 0.99 && bk <= 1.26) d += 0.10 * Math.sin(((bk - 0.99) / 0.27) * Math.PI);
   else if (bk < 0.97) d -= 0.08 * smoothstep(0.97, 0.84, bk);
   return d;
 }
