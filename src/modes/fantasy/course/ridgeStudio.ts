@@ -28,12 +28,15 @@ export function sculptRidge(x: number, q: number, y: number, water: number) {
     + 2.2*hill(100,196,16,14) + 1.32*hill(-30,192,12,22)
     + .92*hill(23,188,12,6) - .81*hill(42,205,10,7)
     + 1.16*hill(47,217,11,7) - .66*hill(30,226,11,6)
-    + .84*hill(18,245,14,9);
+    + .84*hill(18,245,14,9) - 1.45*hill(24,266,38,33);
   return y + edge*(shore*shelves + ramp(height/2.1)*land);
 }
 
 // A tee-side hornbeam and a birch at the inlet. Shared with the obstacle grid.
 export const ridgeCanopy = [
+  ...[[-12,224,16], [-15,233,12], [-23,237,17], [-20,245,13], [-25,249,10]].map(([x,q,height]) => ({
+    x, z: -q, height, crownRadius: height * 1061.76215 / (2 * 1559.30513), conifer: false,
+  })),
   { x: 43, z: -100, height: 19, crownRadius: 19 * 1061.76215 / (2 * 1559.30513), conifer: false },
   { x: 4, z: -124, height: 14, crownRadius: 14 * 377.64619 / (2 * 1491.95505), conifer: false },
 ];

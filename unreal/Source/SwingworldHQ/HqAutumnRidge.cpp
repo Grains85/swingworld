@@ -426,10 +426,11 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			const FVector Size = Extent.GetSize();
 			const double Width = FMath::Max(Size.X,Size.Y);
 			const double Scale = 175000./Width;
-			const FRotator Facing(0,YawDeg+(Size.X>Size.Y ? 90. : 0.),0);
-			const FVector2D Back = Pin2D+Fwd*1330.;
+			// Tilt around the buried front edge so increased relief cannot expose the base.
+			const FRotator Facing(10.f,YawDeg,0);
+			const FVector2D Back = Pin2D+Fwd*1210.;
 			const FVector Foot(Extent.GetCenter().X,Extent.GetCenter().Y,Extent.Min.Z);
-			const FVector Origin = Hq::ToUnreal(Back.X,Hole.WaterLevel-27.f,Back.Y)-Facing.RotateVector(Foot*Scale);
+			const FVector Origin = Hq::ToUnreal(Back.X,Hole.WaterLevel+88.f,Back.Y)-Facing.RotateVector(Foot*Scale);
 			const TArray<FTransform> Range = { FTransform(Facing,Origin,FVector(Scale)) };
 			for (UStaticMesh* Section : Sections)
 				PlaceScans(Owner,HoleParts,Section,Range,4200.f,false,true);

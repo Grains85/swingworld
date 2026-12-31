@@ -1123,7 +1123,7 @@ void AHqWorld::BuildHole()
 		// Bright high midday sun (60 deg realistic / 55 deg block) across ALL courses & styles so shadows stay short and never darken tees or fairways!
 		const float ElevRadMid = FMath::DegreesToRadians(bRidgeSide ? 23.f : bBlockCourse ? 55.0f : Hole.bSummerStudy ? 37.f : 60.0f);
 		// Keep the midday elevation, but light the playing side of the tree belt.
-		const float AzMid = Hole.TeeHeading + (Hole.bSummerStudy ? 1.17f : Hole.IsReferenceStand() ? 2.18f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
+		const float AzMid = Hole.TeeHeading + (Hole.bSummerStudy ? 1.31f : Hole.IsReferenceStand() ? 2.18f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzMid) * FMath::Cos(ElevRadMid), FMath::Sin(ElevRadMid), -FMath::Cos(AzMid) * FMath::Cos(ElevRadMid))).GetSafeNormal();
 	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
@@ -1429,7 +1429,7 @@ void AHqWorld::BuildHole()
 	SunLight->CloudShadowRaySampleCountScale = bBrokenSky ? 0.6f : Defaults->CloudShadowRaySampleCountScale;
 	SunLight->CloudShadowOnSurfaceStrength = bBrokenSky ? 0.54f : Defaults->CloudShadowOnSurfaceStrength;
 	SunLight->CloudShadowOnAtmosphereStrength = bBrokenSky ? 0.24f : Defaults->CloudShadowOnAtmosphereStrength;
-	SunLight->LightSourceAngle = bRidgeStudy ? 1.2f : bBrokenSky ? 0.83f : Hole.IsReferenceStand() ? 1.1f : 1.6f;
+	SunLight->LightSourceAngle = Hole.bSummerStudy ? 1.65f : bRidgeStudy ? 1.2f : bBrokenSky ? 0.83f : Hole.IsReferenceStand() ? 1.1f : 1.6f;
 	SunLight->MarkRenderStateDirty();
 	if (SkyLight)
 	{
@@ -3695,7 +3695,7 @@ void AHqWorld::BuildPlants()
 			}
 			for (int32 V = 0; V < Buckets; V++)
 			{
-				// Separate foreground canopies from the inexpensive distant crown
+				// Separate foreground canopies from the stand shadow
 				// proxies. Their shadows can cross a tee and need full leaf geometry.
 				if (!bLow && Hole.IsReferenceStand() && Hole.bSummerStudy)
 				{
@@ -3713,6 +3713,8 @@ void AHqWorld::BuildPlants()
 						auto* Mesh=Cast<USkeletalMesh>(SkNear[V]->GetSkinnedAsset());
 						auto* Canopy=AddSkinnedPlants(Mesh,0.f,0.f);
 						Canopy->SetCastShadow(true);
+						for (int32 Slot = 0; Slot < SkNear[V]->GetNumMaterials(); ++Slot)
+							Canopy->SetMaterial(Slot, SkNear[V]->GetMaterial(Slot));
 						TArray<int32> Indices;
 						Indices.Init(0,Foreground.Num());
 						Canopy->AddInstances(Foreground,Indices,false,false);
