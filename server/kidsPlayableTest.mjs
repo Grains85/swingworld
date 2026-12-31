@@ -99,7 +99,7 @@ async function load(mode, savedStop = null) {
     await rpc("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   }
 }
-async function waitReady() {
+async function waitReady(mode) {
   let stable = 0, last = "";
   for (let i = 0; i < 150; i++) {
     const st = await ev("(()=>{const m=window.__swingworld.getMode();const t=window.__kidsTarget;return {phase:m.phase,t:t?[Math.round(t.x),Math.round(t.y)]:null}})()");
@@ -107,7 +107,8 @@ async function waitReady() {
     const key = JSON.stringify([st.phase, st.t]);
     if ((st.phase === "ready" || st.phase === "wait") && st.t) { if (key === last) stable++; else stable = 0; if (stable >= 4) return st; }
     last = key;
-    await delay(100);
+    // Robot targets move into place after the phase first returns to ready.
+    await delay(mode === "garden-adventure" ? 100 : 300);
   }
   return { timeout: true };
 }
@@ -119,7 +120,7 @@ async function run(mode, bad, savedStop = null) {
   const outcomes = [];
   const n = bad ? 6 : 5;
   for (let i = 0; i < n; i++) {
-    const r = await waitReady();
+    const r = await waitReady(mode);
     if (generation !== currentRun || r.timeout || r.phase === "results") break;
     const target = await ev("(()=>{window.__res=[];const t=window.__kidsTarget;return t?[t.x,t.y]:null})()");
     const at = (bad && i === 1) ? [250, 700] : target;
@@ -129,6 +130,7 @@ async function run(mode, bad, savedStop = null) {
     let res = [];
     for (let t = 0; t < 50; t++) { await delay(300); res = await ev("window.__res"); if (Array.isArray(res) && res.length) break; }
     outcomes.push(Array.isArray(res) && res.length ? res[res.length - 1] : "none");
+    if (mode !== "garden-adventure") await delay(400);
   }
   // Score events may precede the HUD. Wait for the actual score instead of
   // spending four seconds idle after every round.

@@ -118,10 +118,13 @@ export class KidsEnchantedGarden {
   /** Deterministic ready camera of the current stop, in world space. */
   readonly stageCamera = new THREE.PerspectiveCamera(52, 16 / 9, 0.1, 700);
 
+  private readonly lowResolution: boolean;
+
   constructor(scene: THREE.Scene, lowResolution = false) {
+    this.lowResolution = lowResolution;
     // At low raster resolutions, hundreds of small rounded ornaments share
     // this mesh. Keep their transforms and silhouettes, reduce tessellation.
-    this.sphere = lowResolution ? new THREE.SphereGeometry(1, 10, 7) : new THREE.SphereGeometry(1, 24, 16);
+    this.sphere = lowResolution ? new THREE.SphereGeometry(1, 7, 5) : new THREE.SphereGeometry(1, 24, 16);
     this.scene = scene;
     this.group.name = "kids-enchanted-garden";
     this.group.visible = false;
@@ -598,7 +601,7 @@ export class KidsEnchantedGarden {
       const o = new THREE.Group(); o.name = name; o.position.copy(p); o.scale.setScalar(scale); o.rotation.y = ry; G.add(o); return o;
     };
     const tubeBetween = (p: THREE.Object3D, pts: THREE.Vector3[], r: number, color: number): THREE.Mesh =>
-      owned(put(p, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, r, 10, false), this.mat(color)));
+      owned(put(p, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), this.lowResolution ? 10 : 24, r, this.lowResolution ? 5 : 10, false), this.mat(color)));
 
     // ---- lawn: curved mowing stripes, with real cast shadows on a separate shadow layer
     const lawnMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false, transparent: true, depthWrite: true });
@@ -876,14 +879,14 @@ if (uBackdropLane > 0.5) {
         whiteStem.customProgramCacheKey = () => "kids-white-stem";
         this.mats.set("white-stem", whiteStem);
       }
-      owned(put(o, new THREE.LatheGeometry(stemProfile, 28), whiteStem));
+      owned(put(o, new THREE.LatheGeometry(stemProfile, this.lowResolution ? 10 : 28), whiteStem));
       const R = 0.255, cy = 0.655, H = 0.345;
       const surface = (n: THREE.Vector3, lift = 0): THREE.Vector3 => {
         const v = new THREE.Vector3(n.x * R, cy + n.y * H, n.z * R);
         const normal = new THREE.Vector3(n.x / R, n.y / H, n.z / R).normalize();
         return v.addScaledVector(normal, lift);
       };
-      const cap = new THREE.SphereGeometry(1, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.56);
+      const cap = new THREE.SphereGeometry(1, this.lowResolution ? 16 : 48, this.lowResolution ? 8 : 24, 0, Math.PI * 2, 0, Math.PI * 0.56);
       const cp = cap.attributes.position;
       for (let i = 0; i < cp.count; i++) {
         const v = surface(new THREE.Vector3(cp.getX(i), cp.getY(i), cp.getZ(i)));
@@ -1060,7 +1063,7 @@ if (uBackdropLane > 0.5) {
       };
       const snailKey = stop.n === 6 ? "kids-snail-terracotta-r16j" : "kids-snail-orange-r16j";
       shellMat.customProgramCacheKey = () => snailKey;
-      const shellGeo = new THREE.SphereGeometry(1, 48, 32);
+      const shellGeo = new THREE.SphereGeometry(1, this.lowResolution ? 16 : 48, this.lowResolution ? 12 : 32);
       const shell = owned(put(o, shellGeo, shellMat, -0.15, 0.91, 0, 0.88, 0.88, 0.53));
       shell.userData.noMerge = true; shell.userData.ownedMaterial = true;
       for (const s of [-1, 1]) {
@@ -1740,7 +1743,7 @@ if (uBackdropLane > 0.5) {
         shape.bezierCurveTo(-.49, .98, -.16, 1.04, 0, .82);
         shape.bezierCurveTo(.16, 1.04, .49, .98, .52, .66);
         shape.bezierCurveTo(.55, .30, .18, .10, 0, 0);
-        const geo = new THREE.ExtrudeGeometry(shape, { depth: .06, bevelEnabled: true, bevelThickness: .05, bevelSize: .045, bevelSegments: 3, curveSegments: 16 });
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: .06, bevelEnabled: true, bevelThickness: .05, bevelSize: .045, bevelSegments: this.lowResolution ? 1 : 3, curveSegments: this.lowResolution ? 5 : 16 });
         // bend each leaflet slightly toward the light
         const pos = geo.attributes.position as THREE.BufferAttribute;
         for (let i = 0; i < pos.count; i++) {
@@ -1808,27 +1811,26 @@ if (uBackdropLane > 0.5) {
     G.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh || m.userData.noMerge || Array.isArray(m.material)) return;
-      const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      // Preserve shared vertices during batching. Expanding every triangle
+      // before merging made software renderers transform the same vertex repeatedly.
+      const src = m.geometry;
       const g = new THREE.BufferGeometry();
-      g.setAttribute("position", src.getAttribute("position").clone());
+      const position = src.getAttribute("position");
+      g.setAttribute("position", position.clone());
+      if (src.index) g.setIndex(src.index.clone());
+      else g.setIndex(Array.from({ length: position.count }, (_, i) => i));
       if (src.getAttribute("normal")) g.setAttribute("normal", src.getAttribute("normal").clone());
-      else { src.computeVertexNormals(); g.setAttribute("normal", src.getAttribute("normal").clone()); }
-      const count = src.getAttribute("position").count;
-      g.setAttribute("uv", src.getAttribute("uv") ? src.getAttribute("uv").clone() : new THREE.Float32BufferAttribute(new Float32Array(count * 2), 2));
+      else g.computeVertexNormals();
+      g.setAttribute("uv", src.getAttribute("uv") ? src.getAttribute("uv").clone() : new THREE.Float32BufferAttribute(new Float32Array(position.count * 2), 2));
       const matrix = new THREE.Matrix4().multiplyMatrices(inverse, m.matrixWorld);
       g.applyMatrix4(matrix);
       if (matrix.determinant() < 0) {
-        // restore winding for mirrored leaves
-        for (const key of ["position", "normal", "uv"]) {
-          const a = g.getAttribute(key) as THREE.BufferAttribute;
-          const n = a.itemSize;
-          for (let i = 0; i < a.count; i += 3) for (let j = 0; j < n; j++) {
-            const u = (i + 1) * n + j, v = (i + 2) * n + j;
-            const tmp = a.array[u]; a.array[u] = a.array[v]; a.array[v] = tmp;
-          }
+        // Mirrored leaves need reversed winding, including their UVs and normals.
+        const indices = g.index!.array;
+        for (let i = 0; i < indices.length; i += 3) {
+          const tmp = indices[i + 1]; indices[i + 1] = indices[i + 2]; indices[i + 2] = tmp;
         }
       }
-      src.dispose();
       const target = this.builtSplit && m.userData.keepLane ? laneBatches : batches;
       let batch = target.get(m.material);
       if (!batch) { batch = { geos: [], meshes: [], cast: false }; target.set(m.material, batch); }
