@@ -36,3 +36,15 @@ test("interrupted capture requests one clean engine exit", {timeout: 3000}, asyn
   assert.equal(child.exitCode, 0);
   assert.equal(child.killed, false);
 });
+test("Mac waits for a late game connection without signalling the process", {timeout: 3000}, async t => {
+  const child = spawn(process.execPath, ["-e", 'process.stdin.once("data", () => process.exit(0))']);
+  t.after(() => { if (child.exitCode === null) child.kill(); });
+  let socket;
+  const shutdown = captureShutdown(child, () => socket, "darwin");
+  const pending = shutdown();
+  assert.equal(child.listenerCount("exit"), 1);
+  socket = { send: data => child.stdin.write(data) };
+  await pending;
+  assert.equal(child.killed, false);
+  assert.equal(child.exitCode, 0);
+});
