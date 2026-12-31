@@ -256,6 +256,7 @@ const child = spawn(ueBin, [
   ...(process.argv.includes("--studio") ? ["-HqStudio"] : []),
   ...(process.argv.includes("--ridge-pines") ? ["-RidgePines"] : []),
   ...(process.argv.includes("--ridge-edge") ? ["-RidgeEdge"] : []),
+  ...(process.argv.includes("--ridge-key") ? ["-RidgeKey"] : []),
   ...(process.argv.includes("--selective") ? ["-RidgeSelective"] : []),
   ...(process.argv.includes("--canopy-cache") ? ["-RidgeCanopyCache"] : []),
   ...(process.argv.includes("--ridge-crowns") ? ["-RidgeCrowns"] : []),

@@ -1091,6 +1091,10 @@ void AHqWorld::BuildHole()
 	const bool bAfternoon = Hole.Key.Contains(TEXT("/afternoon/"));
 	const bool bRidgeStudy = Hole.IsReferenceStand() && Hole.bSummerStudy &&
 		FParse::Param(FCommandLine::Get(),TEXT("RidgeDepth"));
+	// Rake light across the visible faces of the right-hand crowns.
+	// Keep the tee packet, sun vector and rendered shadows in the same frame.
+	const bool bRidgeKey = Hole.IsReferenceStand() && Hole.bSummerStudy &&
+		FParse::Param(FCommandLine::Get(),TEXT("RidgeKey"));
 	const bool bRidgeSide = bRidgeStudy && FParse::Param(FCommandLine::Get(),TEXT("RidgeSide"));
 	const bool bRidgeLayers = bRidgeStudy && !FParse::Param(FCommandLine::Get(),TEXT("RidgeLightOnly"));
 	FVector SunDirUnreal = Hq::Direction(Hole.Sun).GetSafeNormal();
@@ -1121,9 +1125,9 @@ void AHqWorld::BuildHole()
 	}
 	{
 		// Bright high midday sun (60 deg realistic / 55 deg block) across ALL courses & styles so shadows stay short and never darken tees or fairways!
-		const float ElevRadMid = FMath::DegreesToRadians(bRidgeSide ? 23.f : bBlockCourse ? 55.0f : Hole.bSummerStudy ? 39.f : 60.0f);
+		const float ElevRadMid = FMath::DegreesToRadians(bRidgeKey ? 32.f : bRidgeSide ? 23.f : bBlockCourse ? 55.0f : Hole.bSummerStudy ? 39.f : 60.0f);
 		// Keep the midday elevation, but light the playing side of the tree belt.
-		const float AzMid = Hole.TeeHeading + (Hole.bSummerStudy ? 1.03f : Hole.IsReferenceStand() ? 2.18f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
+		const float AzMid = Hole.TeeHeading + (bRidgeKey ? -1.94f : Hole.bSummerStudy ? 1.03f : Hole.IsReferenceStand() ? 2.18f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzMid) * FMath::Cos(ElevRadMid), FMath::Sin(ElevRadMid), -FMath::Cos(AzMid) * FMath::Cos(ElevRadMid))).GetSafeNormal();
 	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
@@ -1418,7 +1422,7 @@ void AHqWorld::BuildHole()
 	// Preserve bright open turf but give the canopy a shaded interior.
 	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.bSummerStudy ? (Hole.IsReferenceStand() ? 0.91f : 0.78f) : Hole.IsReferenceStand() ? 0.89f : 1.95f);
 	SunLight->Temperature = Hole.bSummerStudy && Hole.IsReferenceStand() ? 5300.f : FMath::Max(SunBaseTemp, 5650.f);
-	SunLight->SetIntensity(bRidgeSide ? 18.f : SunBaseInt);
+	SunLight->SetIntensity(bRidgeKey ? 22.8f : bRidgeSide ? 18.f : SunBaseInt);
 	// The separate summer capture profile can enable volumetric shadow maps.
 	// Keep the ordinary project cvar off. Restore component defaults on hole changes.
 	const bool bBrokenSky = Hole.IsReferenceStand() && Hole.bSummerStudy;

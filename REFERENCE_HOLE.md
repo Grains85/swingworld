@@ -2084,3 +2084,12 @@ field, without changing clearance. In the N2 run the totals went from 28
 to 50 rocks, 6439 to 7721 drifts, 102 to 284 shrubs. The tee silhouette
 hardly changed. Focus was lost, no FPS result and no independent grade.
 Do not enable by default. Change the way the crowns are lit next.
+
+### O · left key, M plus --ridge-key
+
+32 degrees, -1.94 radians relative to heading, 22.8 intensity. Native tee,
+flight, green and rough measured 40.75, 60.12, 59.20, 56.60 FPS, 1% lows
+38.01, 56.67, 50.50, 51.89. All focused. Tee and fairway median luma vs M
++0.16% and -1.24%, but right canopy rose from about 69 to 120 and the tee
+lost its foreground shadows. 4562 tall checks, zero corridor violations.
+Astra 6.95 vs paired G 6.75. Delta 0.20 inconclusive. Reject as default.
