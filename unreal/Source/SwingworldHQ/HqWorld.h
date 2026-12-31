@@ -160,6 +160,7 @@ private:
 	void BuildVoxelScene(const FHqVoxelPacket& Packet);
 	void BuildMinimap();
 	void BuildGround();
+	void BakeCourseCover();
 	void BuildPlants();
 	void BuildMarkers();
 	void BuildCourseProps();

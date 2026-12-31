@@ -1,5 +1,14 @@
 # Status, 2026-12-31
 
+## Seasonal rollout · 2026-12-31
+
+The owner selected the current study as a development baseline for 252
+holes in summer and autumn. Block and cartoon have a separate later pass.
+Final optimization removes duplicate ground cover work and parallelizes
+the independent dry-map rows. Focused R tee 40.87 FPS, 37.11 low, versus
+40.08 before. Median tee/fairway luminance changes below 0.05 percent.
+This is a loading optimization. No sustained frame-rate gain claimed.
+
 ## Ridge Studio · R · ungraded bunker correction
 
 The lip masks about 23% of the previously exposed bright sand pixels.

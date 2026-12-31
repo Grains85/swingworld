@@ -1,4 +1,5 @@
 #include "HqWorld.h"
+#include "Async/ParallelFor.h"
 #include "Components/SceneCaptureComponentCube.h"
 #include "Engine/TextureRenderTargetCube.h"
 #include "Misc/FileHelper.h"
@@ -1514,6 +1515,7 @@ void AHqWorld::BuildHole()
 	if (!Hole.IsReferenceStand()) BuildPlants();
 	BuildMarkers();
 	BuildCourseProps();
+	if (Hole.IsReferenceStand()) BakeCourseCover();
 	PlaceGrass(Hq::ToUnreal(Hole.Tee));
 	bShown = true;
 	// The sky is captured again on the next tick, once the new SkyDome and hole are registered and drawn.
@@ -1868,6 +1870,28 @@ static void MakeCrownShadows(AActor* Owner, TArray<TObjectPtr<UActorComponent>>&
 	UE_LOG(LogHq,Display,TEXT("[HQ_STAND] shadow crowns=%d triangles=%d tiles=%d"),Count,Triangles,Tiles.Num());
 }
 
+void AHqWorld::BakeCourseCover()
+{
+	if (!GroundTurf) return;
+	const int32 N = Hole.SurfaceRes;
+	TArray<uint8> Visual = Hole.SurfaceB;
+	if (N < 2 || Visual.Num() != N*N*4) return;
+	// Each worker owns complete rows. Only the game thread visits components.
+	ParallelFor(N, [&](int32 J)
+	{
+		const float Z = Hole.MinZ + (J + .5f) * Hole.Depth / N;
+		for (int32 I=0; I<N; ++I)
+		{
+			const float X = Hole.MinX + (I + .5f) * Hole.Width / N;
+			Visual[(J*N+I)*4+3]=uint8(FMath::RoundToInt(255.f*DryFraction(X,Z)));
+		}
+	});
+	const bool SkyDisc = Hole.bSummerStudy && FParse::Param(FCommandLine::Get(),TEXT("HqBankBeds"));
+	BakeStandCover(Hole,HoleParts,Visual,SkyDisc);
+	SurfaceB = SurfaceTexture(Visual,N);
+	GroundTurf->SetTextureParameterValue(TEXT("SurfaceB"),SurfaceB);
+}
+
 void AHqWorld::BuildGround()
 {
 	// Procedural mesh sections share a primitive bounds test. Give
@@ -1890,17 +1914,8 @@ void AHqWorld::BuildGround()
 	SurfaceA = SurfaceTexture(Hole.SurfaceA, Hole.SurfaceRes);
 	if (Hole.IsReferenceStand())
 	{
-		// Encode variation in the unused alpha of a render-only copy.
-		TArray<uint8> Visual = Hole.SurfaceB;
-		const int32 N = Hole.SurfaceRes;
-		for (int32 J = 0; J < N; ++J)
-		for (int32 I = 0; I < N; ++I)
-		{
-			const float X = Hole.MinX + (I + 0.5f) * Hole.Width / N;
-			const float Z = Hole.MinZ + (J + 0.5f) * Hole.Depth / N;
-			Visual[(J * N + I) * 4 + 3] = uint8(FMath::RoundToInt(255.f * DryFraction(X, Z)));
-		}
-		BakeStandCover(Hole,HoleParts,Visual);
+		// The final cover map is produced once, after bank plants are present.
+		SurfaceB = nullptr;
 		// Both StandNear creation sites already enable native shadows.
 		// Avoid building the hidden proxies that disable those casters.
 		if (Hole.bSummerStudy && !FParse::Param(FCommandLine::Get(),TEXT("RidgeDepth")))
@@ -1913,7 +1928,7 @@ void AHqWorld::BuildGround()
 					if (Stand->ComponentHasTag(TEXT("StandNear")) && Stand->CastShadow) ++Casters;
 			UE_LOG(LogHq,Display,TEXT("[HQ_STAND] native=%d ground=%d"),Casters,int32(Ground->CastShadow));
 		}
-		SurfaceB = SurfaceTexture(Visual, N);
+
 	}
 	else
 	{
@@ -2176,7 +2191,7 @@ void AHqWorld::BuildGround()
 		}
 		Turf = UMaterialInstanceDynamic::Create(M, this);
 		Turf->SetTextureParameterValue(TEXT("SurfaceA"), SurfaceA);
-		Turf->SetTextureParameterValue(TEXT("SurfaceB"), SurfaceB);
+		if (SurfaceB) Turf->SetTextureParameterValue(TEXT("SurfaceB"), SurfaceB);
 		if (Hole.IsReferenceStand())
 		{
 			Turf->SetScalarParameterValue(TEXT("BankMinX"), Hole.MinX);
@@ -10103,21 +10118,7 @@ void AHqWorld::BuildCourseProps()
 					Field->AddInstances(Ferns,Indices,false);
 					UE_LOG(LogHq,Display,TEXT("[HQ_STAND] bank beds=%d clear=%.2f species=%s"),Ferns.Num(),MinClear,*Fern->GetName());
 				}
-				if (GroundTurf)
-				{
-					TArray<uint8> Visual = Hole.SurfaceB;
-					const int32 N = Hole.SurfaceRes;
-					for (int32 J=0; J<N; ++J)
-					for (int32 I=0; I<N; ++I)
-					{
-						const float X = Hole.MinX + (I + .5f) * Hole.Width / N;
-						const float Z = Hole.MinZ + (J + .5f) * Hole.Depth / N;
-						Visual[(J*N+I)*4+3]=uint8(FMath::RoundToInt(255.f*DryFraction(X,Z)));
-					}
-					BakeStandCover(Hole,HoleParts,Visual,true);
-					SurfaceB = SurfaceTexture(Visual,N);
-					GroundTurf->SetTextureParameterValue(TEXT("SurfaceB"),SurfaceB);
-				}
+
 		}
 	}
 
