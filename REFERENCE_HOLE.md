@@ -2006,3 +2006,24 @@ Woodland02 graph installed. For capture add --studio to --bank --bank-beds
 --mirror-pond --terrain-chunks --crown-light. Without that optional material
 the bank path retains Woodland02. Tee 7.32 vs 6.65, 39.99 FPS. Disabling
 sync gave 40.00 FPS, GPU 23.74 ms. Visual and performance goals still open.
+
+## Retained rebuild G · 4957acc
+
+M_Studio01, yellow summer game packet, --studio --bank --bank-beds
+--mirror-pond --terrain-chunks --crown-light --trace-stems --width=1920
+--height=1080 --warm=18000 --sample-ms=5000. Use the Unreal lock and
+scripts/hq/capture_batch.mjs with this additional argument.
+
+```sh
+'--exec=r.VolumetricCloud.ShadowMap 1,r.TSR.History.ScreenPercentage 100,r.TSR.History.UpdateQuality 3,r.VolumetricCloud.ViewRaySampleMaxCount 12,r.VolumetricRenderTarget.Mode 0,r.SSR.HalfResSceneColor 0,r.AmbientOcclusionLevels 2,r.ScreenPercentage 100,r.Shadow.Virtual.ResolutionLodBiasDirectional 0.5,r.TSR.History.R11G11B10 1,r.TSR.RejectionAntiAliasingQuality 1,r.TSR.ShadingRejection.Flickering 1,r.Shadow.Virtual.SMRT.RayCountDirectional 2,r.Shadow.Virtual.MaxPhysicalPages 4096,r.Shadow.Virtual.AllowScreenOverflowMessages 1,r.BloomQuality 1,r.AntiAliasingMethod 2,r.TemporalAA.Quality 2,r.SSR.Quality 0,r.Nanite.MaxPixelsPerEdge 2,r.VolumetricCloud.ReflectionRaySampleMaxCount 4,r.VSync 0,rhi.SyncInterval 0,r.TemporalAACurrentFrameWeight 0.035,r.TemporalAASamples 16,r.Shadow.Virtual.SMRT.SamplesPerRayDirectional 3,r.Shadow.Virtual.Cache 1,t.MaxFPS 0'
+```
+
+Only the tee was independently rated. Six fixed-prompt comparisons
+(A/C/D/G/H/I) scored 6.08/7.08/7.32/7.58/7.58/7.00 respectively.
+H tied G with a flat forest belt. I replaced it with receding canopy surfaces,
+but they showed strong vertical artifacts. Both were discarded. B, E and F
+were diagnostics. G keeps native foliage shadows near the tee and the
+original scanned mountain. Its pale horizon and leaf coverage still fall
+short. The next structural experiment should validate an area-preserving
+leaf-cluster mesh in motion using the same pivot, crown extent and trunk.
+Use the same cameras to compare raster, shading and shadow pass cost.

@@ -1,5 +1,21 @@
 # Status, 2026-12-31
 
+## Ridge Studio · 4957acc retained · blocked below both targets
+
+Independent tee score 7.58 vs paired baseline 6.67, vegetation 6.5,
+depth 8.0, gameplay clarity 8.5. Requested gpt-6.3-astra xhigh via Codex,
+returned model ID unavailable. Six reviews. Rejected two subsequent skyline
+experiments (tie, then artifacts). First G run 39.83 FPS. Rebuilt G after
+discarding both experiments. Native 1080p focused repeat, FPS (1% low)
+
+tee 39.73 (36.83), fly2 54.86 (50.31), green 56.17 (28.20), roughball 53.90 (48.98).
+
+No corridor violations. Unreal build, web build, 252-hole HQ test, physics,
+Ridge geometry and four capture shutdown tests passed. Capture interruption
+now requests quit once before signal fallback. The earlier crash coincided
+with a manual termination. Its exact cause remains unconfirmed.
+No wider rollout. Next test asset-level canopy coverage and cost.
+
 ## Ridge Studio · yellow tee, summer only · experimental branch
 
 New shared contours, two playable traps, trees and terrain shadows.
