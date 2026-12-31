@@ -150,8 +150,8 @@ async function run(mode, bad, savedStop = null) {
         const pos = await ev(`(()=>{const b=document.querySelector('.robot-profile [data-overlay-profile="${profile}"]');
           const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`);
         await click(...pos);
-        check(await ev("document.body.dataset.profile") === profile &&
-          JSON.stringify(await ev(state)) === JSON.stringify(before), "switch to " + profile + " during round");
+        const [active, after] = await ev(`[document.body.dataset.profile, ${state}]`);
+        check(active === profile && JSON.stringify(after) === JSON.stringify(before), "switch to " + profile + " during round");
       }
     }
     if (mode === "robotfaltet" && bad && i === 1) {
@@ -168,7 +168,8 @@ async function run(mode, bad, savedStop = null) {
       return window.__res;
     })()`);
     outcomes.push(Array.isArray(res) && res.length ? res[res.length - 1] : "none");
-    if (mode !== "garden-adventure") await delay(400);
+    // Robot and garden both publish readiness and a stable target before the next click.
+    if (mode === "crystal-front") await delay(400);
   }
   // Score events may precede the HUD. Wait for the actual score instead of
   // spending four seconds idle after every round.

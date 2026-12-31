@@ -4,6 +4,21 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/StaticMesh.h"
 
+// Keep the ball legible against bright turf without enabling breakable trees in Cartoon.
+void AHqWorld::InitBallEdge()
+{
+	auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (!Paint) return;
+	auto* Edge=AddShape(TEXT("Sphere"),TEXT("M_GolfBall"),FVector(0,0,-100000),FVector(.01));
+	Edge->SetMobility(EComponentMobility::Movable);
+	Edge->SetCastShadow(false);
+	HoleParts.Add(Edge);
+	auto* Ink=UMaterialInstanceDynamic::Create(Paint,this);
+	Ink->SetVectorParameterValue(TEXT("Color"),FLinearColor(.006,.018,.065));
+	Edge->SetMaterial(0,Ink);
+	BallEdge=Edge;
+}
+
 // Two colours per hit. Reuse two banks so successive hits can overlap.
 void AHqWorld::InitChips()
 {
@@ -49,22 +64,13 @@ void AHqWorld::InitChips()
 	auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
 	auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	if (!Cube || !Paint) return;
-	// A shallow backing disc provides contrast against pale birch and sky.
-	for (int I=0;I<8;I++)
+	for (auto& TrailDot : Streak)
 	{
 		auto* Dot=AddShape(TEXT("Sphere"),TEXT("M_GolfBall"),FVector(0,0,-100000),FVector(.01));
 		Dot->SetMobility(EComponentMobility::Movable);
 		Dot->SetCastShadow(false);
-		Dot->SetVisibility(false);
 		HoleParts.Add(Dot);
-		if (I==0)
-		{
-			auto* Ink=UMaterialInstanceDynamic::Create(Paint,this);
-			Ink->SetVectorParameterValue(TEXT("Color"),FLinearColor(.006,.018,.065));
-			Dot->SetMaterial(0,Ink);
-			BallEdge=Dot;
-		}
-		else Streak[I-1]=Dot;
+		TrailDot=Dot;
 	}
 	for (auto& Cloud : Chips)
 	{

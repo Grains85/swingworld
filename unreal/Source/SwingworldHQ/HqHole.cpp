@@ -110,24 +110,29 @@ bool FHqHole::Read(const TArray<uint8>& Bytes, FString& Error)
 	Sun = Vec(O, TEXT("sun"));
 	Tee = Vec(O, TEXT("tee"));
 	Pin = Vec(O, TEXT("pin"));
-	Tees.Reset();
-	const TArray<TSharedPtr<FJsonValue>>* TeesArr = nullptr;
-	if (O->TryGetArrayField(TEXT("tees"), TeesArr) && TeesArr)
+	auto ReadMarkers = [&](const TCHAR* Field, TArray<FHqTeeMarker>& Out)
 	{
-		for (const TSharedPtr<FJsonValue>& V : *TeesArr)
+		Out.Reset();
+		const TArray<TSharedPtr<FJsonValue>>* TeesArr = nullptr;
+		if (O->TryGetArrayField(Field, TeesArr) && TeesArr)
 		{
-			const TSharedPtr<FJsonObject>* TO = nullptr;
-			if (!V.IsValid() || !V->TryGetObject(TO) || !TO || !(*TO).IsValid()) continue;
-			FHqTeeMarker M;
-			(*TO)->TryGetStringField(TEXT("id"), M.Id);
-			M.Pos.X = (float)(*TO)->GetNumberField(TEXT("x"));
-			M.Pos.Y = (float)(*TO)->GetNumberField(TEXT("y"));
-			M.Pos.Z = (float)(*TO)->GetNumberField(TEXT("z"));
-			M.Heading = (float)(*TO)->GetNumberField(TEXT("heading"));
-			M.Ahead = (float)(*TO)->GetNumberField(TEXT("ahead"));
-			Tees.Add(M);
+			for (const TSharedPtr<FJsonValue>& V : *TeesArr)
+			{
+				const TSharedPtr<FJsonObject>* TO = nullptr;
+				if (!V.IsValid() || !V->TryGetObject(TO) || !TO || !(*TO).IsValid()) continue;
+				FHqTeeMarker M;
+				(*TO)->TryGetStringField(TEXT("id"), M.Id);
+				M.Pos.X = (float)(*TO)->GetNumberField(TEXT("x"));
+				M.Pos.Y = (float)(*TO)->GetNumberField(TEXT("y"));
+				M.Pos.Z = (float)(*TO)->GetNumberField(TEXT("z"));
+				M.Heading = (float)(*TO)->GetNumberField(TEXT("heading"));
+				M.Ahead = (float)(*TO)->GetNumberField(TEXT("ahead"));
+				Out.Add(M);
+			}
 		}
-	}
+	};
+	ReadMarkers(TEXT("tees"), Tees);
+	ReadMarkers(TEXT("playerTees"), PlayerTees);
 	Bridge = FHqBridge();
 	const TSharedPtr<FJsonObject>* BridgeObj = nullptr;
 	if (O->TryGetObjectField(TEXT("bridge"), BridgeObj) && BridgeObj && (*BridgeObj).IsValid())

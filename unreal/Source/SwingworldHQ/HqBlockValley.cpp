@@ -555,6 +555,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// Pass 4: Crisp golden-capped voxel tee markers flanking Tee 1 (matching Block Kingdom polish)
 	{
 		const FLinearColor GoldCap(0.98f, 0.80f, 0.14f);
+		if (Hole.PlayerTees.IsEmpty())
 		for (float Side : { -2.25f, 2.25f })
 		{
 			const FVector MP = At(0.6f, Side, 0.0f);

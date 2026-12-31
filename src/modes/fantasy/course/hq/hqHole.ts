@@ -99,6 +99,7 @@ export type HqHoleHead = {
   teeHeading: number;
   pin: [number, number, number];
   tees?: HqTeeMarker[];
+  playerTees?: HqTeeMarker[];
   bridge?: { ax: number; az: number; ay: number; bx: number; bz: number; by: number; jetty: boolean };
   setPieces?: { x: number; z: number; r: number }[];
   strategicTrees?: { x: number; y: number; z: number; height: number; kind: string }[];
@@ -611,6 +612,15 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     .filter((st) => st !== null)
     .map((st) => ({ x: st.x, y: st.y, z: st.z, height: st.height, kind: st.sentKind }));
   const setPieceSpots = placeSetPieces(field).pillars.map((p) => ({ x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, r: Math.round(p.radius * 10) / 10 }));
+  // Terrain benches use the tangent of the fairway. The initial shot can aim
+  // elsewhere, even from the very same spot. Share one pair for coincident tees.
+  const playerTees: HqTeeMarker[] = [];
+  if (o.block || o.cartoon) {
+    for (const start of o.extraTees ?? []) {
+      if (playerTees.some(t => Math.hypot(t.x - start.x, t.z - start.z) < 0.1)) continue;
+      playerTees.push({ ...start, ahead: 0.25 });
+    }
+  }
   const head: HqHoleHead = {
     v: HQ_VERSION,
     key,
@@ -633,6 +643,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     teeHeading: field.teeHeading,
     pin: [px, field.sampleHeight(px, pz), pz],
     tees,
+    ...(playerTees.length ? { playerTees } : {}),
     ...(bridgeSpan ? { bridge: bridgeSpan } : {}),
     ...(strategicTrees.length ? { strategicTrees } : {}),
     ...(setPieceSpots.length ? { setPieces: setPieceSpots } : {}),

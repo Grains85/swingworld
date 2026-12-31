@@ -1359,6 +1359,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// =========================================================================
 	// 6. CLEAN COLOURED GOLF TEE MARKERS (Matches each tee's colour cleanly!)
 	// =========================================================================
+	if (Hole.PlayerTees.IsEmpty())
 	{
 		UMaterialInterface* BaseMarkerMat = LoadMat(TEXT("M_TeeMarker"));
 		UStaticMesh* SphereM = LoadSM(TEXT("/Engine/BasicShapes/Sphere.Sphere"));

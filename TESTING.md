@@ -1,5 +1,25 @@
 # Testing
 
+## Illustrated tee regression
+
+Export the game packet and its frame at the initial aim after loading
+the hole. Save the frame fields key (from hqKey), cam, look, fov, ball
+and ballR in a JSON sidecar named after the packet plus .json. The
+capture_batch.mjs --game-tee flag requires the matching sidecar. Pass
+--packet-dir and use tee jobs. This differs from --game-ball, which
+keeps the test camera. Keep these files outside the public repository.
+
+Run node scripts/hq/check_tee_pairs.mjs <packet-directory> 504 for one
+tee across 14 courses, 18 holes and two styles. It checks unique keys,
+the first start against the ball and camera, and both marker footprints
+on the height grid. Check the rendered pairs too, especially on raised
+tees. This test does not cover every seat or tee colour.
+
+Regenerate local story materials with unreal/Scripts/build_content.py
+and -HqRidgeStory under tools/agents/unreal_lock.sh. Measure focused
+samples separately from loading and repeat outliers. Do not infer frame
+pacing in flight from static tee measurements.
+
 ## Shared players and Robotfältet
 
 Run npm run test:players for scoring. Reload a course after saving

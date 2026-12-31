@@ -424,9 +424,20 @@ try {
       let t = 1.0;
       for (const v of views) {
         const outFile = path.join(outDir, `${job.course}_h${job.holeNum}_${job.style}_${v.name}.png`);
+        // Preserve the actual aim, tee, FOV and ball placement exported by the game.
+        const live = process.argv.includes("--game-tee") && v.name === "tee";
+        if (live) {
+          if (!packetPath) throw new Error("--game-tee requires a game packet");
+          const pose = JSON.parse(readFileSync(packetPath + ".json", "utf8"));
+          const vector = p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite);
+          if (pose.key !== key || ![pose.ball,pose.cam,pose.look].every(vector) ||
+              !(Number.isFinite(pose.fov) && pose.fov > 0 && pose.fov < 180 && pose.ballR > 0 && Number.isFinite(pose.ballR)))
+            throw new Error("Missing or mismatched gameplay pose for " + key);
+          Object.assign(v, {ball:pose.ball, cam:pose.cam, look:pose.look, fov:pose.fov, ballR:pose.ballR});
+        }
         const ball = [...(v.ball ?? head.tee)];
-        let ballR = 0.02135;
-        if (useGameBall && v.name === "tee") {
+        let ballR = live ? v.ballR : 0.02135;
+        if (!live && useGameBall && v.name === "tee") {
           const eye = new THREE.PerspectiveCamera(v.fov, resW / resH);
           eye.position.fromArray(v.cam);
           // The live packet includes elevated decks and the selected tee.
@@ -439,6 +450,7 @@ try {
         const arrival = process.argv.includes("--arrival") && head.block && v.name === "tee";
         const frame = {
           blockArrival: arrival,
+          ...(live ? { aimHeading: Math.atan2(v.look[0] - v.cam[0], v.cam[2] - v.look[2]) } : {}),
           type: "frame",
           t: (t += 1.0),
           ball, ballR,

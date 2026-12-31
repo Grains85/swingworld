@@ -223,6 +223,7 @@ private:
 	TWeakObjectPtr<UStaticMeshComponent> BallEdge;
 	TWeakObjectPtr<UStaticMeshComponent> Streak[7];
 	int32 LastBurst = 0;
+	void InitBallEdge();
 	void InitChips();
 	void Burst(int32 Id, const FVector& At, const FString& Kind, float Speed, FVector Flight = FVector::ZeroVector);
 	void UpdateChips(double Now);

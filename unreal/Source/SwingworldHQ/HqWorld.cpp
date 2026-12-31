@@ -1765,10 +1765,9 @@ void AHqWorld::BuildHole()
 	}
 	// Default teed ball + wooden tee peg centered between tee markers until live frames take over
 	{
-		const float Sc = FMath::Cos(Hole.TeeHeading);
-		const float Ss = FMath::Sin(Hole.TeeHeading);
-		const float Bx = Hole.Tee.X + Ss * 3.55f;
-		const float Bz = Hole.Tee.Z - Sc * 3.55f;
+		const FVector3f StartPos = Hole.PlayerTees.IsEmpty() ? Hole.Tee : Hole.PlayerTees[0].Pos;
+		const float Bx = StartPos.X + (Hole.PlayerTees.IsEmpty() ? FMath::Sin(Hole.TeeHeading)*3.55f : 0.f);
+		const float Bz = StartPos.Z - (Hole.PlayerTees.IsEmpty() ? FMath::Cos(Hole.TeeHeading)*3.55f : 0.f);
 		const float By = Hole.HeightAt(Bx, Bz);
 		if (TeePeg) TeePeg->SetWorldLocation(Hq::ToUnreal(Bx, By + 0.024, Bz));
 		if (Ball)
@@ -2413,6 +2412,13 @@ void AHqWorld::BuildGround()
 							G = (bStripe ? 120 : 104) + MacroShift + ElevTint + Clust + Var / 2 + TuftPix;
 							B = (bStripe ? 56 : 47) + ElevTint / 2 + Var / 3;
 						}
+						// A lighter landing lane with quieter texture on the projector.
+						if (bGolfMask)
+						{
+							R = (bStripe ? 96 : 82) + MacroShift/2 + ElevTint + Var/3;
+							G = (bStripe ? 135 : 117) + MacroShift/2 + ElevTint + Var/3;
+							B = (bStripe ? 62 : 52) + ElevTint/2 + Var/4;
+						}
 					}
 					else if (Fw < 2.6f)
 					{
@@ -2472,6 +2478,11 @@ void AHqWorld::BuildGround()
 							B = FMath::RoundToInt(FMath::Lerp(40.f, 54.f, PatchA)) + Var / 3;
 							if (bSpeck) { R += 10; G += 14; B += 4; }
 							R += Tint.X; G += Tint.Y - (bGolfMask ? 19 : 0); B += Tint.Z;
+						}
+						if (bGolfMask)
+						{
+							R = R*9/10;
+							G = G*9/10;
 						}
 					}
 
@@ -4605,7 +4616,8 @@ void AHqWorld::BuildMarkers()
 	// forward pairs at the actual tee selected by the player.
 	const bool bBackMarkersOnly = Hole.Season.Active &&
 		(Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("cliff-coast"));
-	if (!bBackMarkersOnly && (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("cliff-coast") ||
+	const bool bPlayerPairs = !Hole.PlayerTees.IsEmpty();
+	if (!bPlayerPairs && !bBackMarkersOnly && (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("cliff-coast") ||
 		Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath") || HqMiniGames::IsMiniGame(Hole.Course))) return;
 
 	// Handcrafted rustic Nordic timber & granite tee markers (weathered timber block + colored tournament cap)
@@ -4638,7 +4650,7 @@ void AHqWorld::BuildMarkers()
 			HoleParts.Add(Stud);
 		}
 	};
-	if (!bBackMarkersOnly)
+	if (!bPlayerPairs && !bBackMarkersOnly)
 	for (const float Side : { -2.10f, 2.10f })
 	{
 		const float X = Hole.Tee.X + C * Side + S * 3.55f;
@@ -4647,7 +4659,7 @@ void AHqWorld::BuildMarkers()
 	}
 
 	// Forward & active player tee markers (Yellow, Blue, Red, Orange junior tee on fairway)
-	for (const FHqTeeMarker& Tee : Hole.Tees)
+	for (const FHqTeeMarker& Tee : (bPlayerPairs ? Hole.PlayerTees : Hole.Tees))
 	{
 		const float TC = FMath::Cos(Tee.Heading);
 		const float TS = FMath::Sin(Tee.Heading);
@@ -4659,17 +4671,33 @@ void AHqWorld::BuildMarkers()
 		else if (Tee.Id.Equals(TEXT("yellow"), ESearchCase::IgnoreCase)) CapMat = TEXT("M_YellowPaint");
 		else if (Tee.Id.Equals(TEXT("red"), ESearchCase::IgnoreCase)) CapMat = TEXT("M_RedPaint");
 		else if (Tee.Id.Equals(TEXT("blue"), ESearchCase::IgnoreCase)) CapMat = TEXT("M_SlateRoof");
-		for (const float Side : { -2.15f, 2.15f })
+		if (!bPlayerPairs)
 		{
-			const float X = Cx + TC * Side;
-			const float Z = Cz + TS * Side;
-			const float Y = Hole.HeightAt(X, Z);
-			if (Y <= Hole.WaterLevel || FMath::Abs(Y - BaseY) > 0.9f) continue;
-			PlaceRusticTeeBlock(X, Y, Z, Tee.Heading, CapMat);
+			for (const float Side : { -2.15f, 2.15f })
+			{
+				const float X = Cx + TC * Side;
+				const float Z = Cz + TS * Side;
+				const float Y = Hole.HeightAt(X, Z);
+				if (Y <= Hole.WaterLevel || FMath::Abs(Y - BaseY) > 0.9f) continue;
+				PlaceRusticTeeBlock(X, Y, Z, Tee.Heading, CapMat);
+			}
+			continue;
+		}
+		// Choose one symmetric width for both sides on narrow or raised tee decks.
+		for (const float Half : {2.15f, 1.85f, 1.55f, 1.25f})
+		{
+			const float L = Hole.HeightAt(Cx - TC * Half, Cz - TS * Half);
+			const float R = Hole.HeightAt(Cx + TC * Half, Cz + TS * Half);
+			constexpr float Limit = .24f;
+			if (FMath::Min(L,R) <= Hole.WaterLevel || FMath::Max(FMath::Abs(L-BaseY),FMath::Abs(R-BaseY)) > Limit) continue;
+			PlaceRusticTeeBlock(Cx - TC * Half, L, Cz - TS * Half, Tee.Heading, CapMat);
+			PlaceRusticTeeBlock(Cx + TC * Half, R, Cz + TS * Half, Tee.Heading, CapMat);
+			break;
 		}
 	}
 
-	if (bBackMarkersOnly) return;
+	if (bBackMarkersOnly || (bPlayerPairs && (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("cliff-coast") ||
+		Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath")))) return;
 
 	// Craggy, multi-faceted Nordic granite rock formations (flat fracture planes + sharp ridges + faceted normals)
 	UProceduralMeshComponent* Rocks = NewObject<UProceduralMeshComponent>(this);
@@ -8752,7 +8780,8 @@ void AHqWorld::BuildCourseProps()
 			const bool Blocks = Hole.bBlock;
 			const TCHAR* Round = Blocks ? TEXT("Cube") : TEXT("Sphere");
 			const TCHAR* Drum = Blocks ? TEXT("Cube") : TEXT("Cylinder");
-			if (Hole.bBlock && Hole.IsStylizedGolf())
+			InitBallEdge();
+			if (Blocks)
 			{
 				InitChips();
 				for (UActorComponent* Part : HoleParts)
@@ -8777,7 +8806,15 @@ void AHqWorld::BuildCourseProps()
 			const FVector2D Axis(FMath::Sin(Heading), -FMath::Cos(Heading));
 			const FVector2D Across(-Axis.Y, Axis.X);
 			const FRotator Yaw(0, FMath::RadiansToDegrees(FMath::Atan2(Axis.X, -Axis.Y)), 0);
-			HqLandmark::Build(Hole, BankOrigin, Axis, Paint, AddMatShape);
+			// Preserve the established framing of the flower, lighthouse and robot.
+			if (!Hole.PlayerTees.IsEmpty() && Hole.Course != TEXT("giant-garden") &&
+				Hole.Course != TEXT("cliff-coast") && Hole.Course != TEXT("robot-golf"))
+			{
+				const auto& Start = Hole.PlayerTees[0];
+				HqLandmark::Build(Hole, FVector2D(Start.Pos.X, Start.Pos.Z),
+					FVector2D(FMath::Sin(Start.Heading), -FMath::Cos(Start.Heading)), Paint, AddMatShape);
+			}
+			else HqLandmark::Build(Hole, BankOrigin, Axis, Paint, AddMatShape);
 			if (Hole.Course == TEXT("autumn-ridge") && Hole.Number == 1)
 			for (float Along : {124.f, 131.f, 138.f, 145.f, 152.f, 159.f})
 			{
@@ -9193,7 +9230,8 @@ void AHqWorld::BuildCourseProps()
 		}
 		else if (CourseF == TEXT("space-hop"))
 		{
-			// Real Saturn replaces nothing physical on the ground; sits in the bright sky.
+			// Illustrated golf already has a ringed planet in the landmark batch.
+			if (!Hole.IsStylizedGolf())
 			{
 				const FVector2D P = TeeF + FwdF * (DistF + 620.f) + RightF * 150.f;
 				SpawnFabPick(TEXT("/Game/Fab/Space/Saturn"), Hq::ToUnreal(P.X, Hole.Tee.Y + 210.f, P.Y), FRotator(18.f, YawF + 20.f, 8.f), 150.f, 0.f, TEXT(""), TEXT("Mimas"), TEXT("Enceladus"), false);
@@ -12847,12 +12885,11 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 		}
 	}
 	// Enlarge only the display mesh. Its bottom stays on the original contact point.
-	const bool BlockShot=Hole.IsStylizedGolf() && Hole.bBlock;
+	const bool StyledShot=Hole.IsStylizedGolf();
+	const bool BlockShot=StyledShot && Hole.bBlock;
 	const double ViewDistance=FVector::Dist(Cam,BallAt);
-	const double VisualRadius = BlockShot
-		? FMath::Max(double(B.BallR),FMath::Min(26.,ViewDistance*.012))
-		: Hole.IsStylizedGolf() && !B.bFlying
-		? B.BallR * FMath::Lerp(1.0, 2.12, FMath::SmoothStep(160.0, 620.0, FVector::Dist(Cam,BallAt))) : B.BallR;
+	const double VisualRadius = StyledShot
+		? FMath::Max(double(B.BallR),FMath::Min(26.,ViewDistance*.012)) : B.BallR;
 	if (!B.bFlying) DrawnBall.Z += VisualRadius - B.BallR;
 	Ball->SetWorldLocation(DrawnBall);
 	Ball->SetWorldScale3D(FVector(VisualRadius / 50.0));
@@ -12888,15 +12925,18 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 		TeePeg->SetWorldLocation(bOnTee ? BallAt - FVector(0, 0, B.BallR + 2.0) : FVector(0, 0, -100000));
 	}
 	UpdateTrail(A, B, BallAt, DeltaSeconds);
-	if (BlockShot)
+	if (StyledShot)
 	{
 		if (auto* Edge=BallEdge.Get())
 		{
 			const FVector Eye=(DrawnBall-Cam).GetSafeNormal();
-			Edge->SetVisibility(ViewDistance>450.);
+			Edge->SetVisibility(ViewDistance>300.);
 			Edge->SetWorldTransform(FTransform(Eye.Rotation(),DrawnBall+Eye*VisualRadius,
 				FVector(.05,1.22,1.22)*(VisualRadius/50.)));
 		}
+	}
+	if (BlockShot)
+	{
 		// Follow the sampled flight path, including curved shots. Never
 		// extrapolate across a new shot, a hole change or a teleport.
 		FVector Head=BallAt;

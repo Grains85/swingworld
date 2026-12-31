@@ -1110,6 +1110,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		const float C = FMath::Cos(Hole.TeeHeading), S = FMath::Sin(Hole.TeeHeading);
 
 		// A) Low weathered granite & driftwood links tee markers
+		if (Hole.PlayerTees.IsEmpty())
 		for (const float Side : { -2.2f, 2.2f })
 		{
 			const float Mx = Hole.Tee.X + C * Side;

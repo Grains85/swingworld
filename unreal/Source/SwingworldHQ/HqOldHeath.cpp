@@ -696,6 +696,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// =========================================================================
 	// 6. CLASSIC SCOTTISH LINKS GRANITE & TIMBER TEE MARKERS (Clean, low-profile!)
 	// =========================================================================
+	if (Hole.PlayerTees.IsEmpty())
 	{
 		FMeshBuf MarkerBase, MarkerCap;
 		auto EmitTeePair = [&](const FVector2D& Pos, float HeadingRad, float AheadM)

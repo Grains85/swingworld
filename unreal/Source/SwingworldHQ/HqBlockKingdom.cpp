@@ -1715,12 +1715,15 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		const float TeeY = Hole.HeightAt(Hole.Tee.X, Hole.Tee.Z);
 
 		// 1) Compact refined medieval voxel tee markers (small, crisp, never oversized!)
-		const FVector2D TeeL = HoleXZ(3.2f, -2.5f);
-		const FVector2D TeeR = HoleXZ(3.2f,  2.5f);
-		BuildMedievalTeeMarker(Owner, HoleParts, VoxMat, EmisMat,
-			Hq::ToUnreal(TeeL.X, Hole.HeightAt(TeeL.X, TeeL.Y), TeeL.Y), FRotator(0.f, CourseYaw, 0.f), bAut);
-		BuildMedievalTeeMarker(Owner, HoleParts, VoxMat, EmisMat,
-			Hq::ToUnreal(TeeR.X, Hole.HeightAt(TeeR.X, TeeR.Y), TeeR.Y), FRotator(0.f, CourseYaw, 0.f), bAut);
+		if (Hole.PlayerTees.IsEmpty())
+		{
+			const FVector2D TeeL = HoleXZ(3.2f, -2.5f);
+			const FVector2D TeeR = HoleXZ(3.2f,  2.5f);
+			BuildMedievalTeeMarker(Owner, HoleParts, VoxMat, EmisMat,
+				Hq::ToUnreal(TeeL.X, Hole.HeightAt(TeeL.X, TeeL.Y), TeeL.Y), FRotator(0.f, CourseYaw, 0.f), bAut);
+			BuildMedievalTeeMarker(Owner, HoleParts, VoxMat, EmisMat,
+				Hq::ToUnreal(TeeR.X, Hole.HeightAt(TeeR.X, TeeR.Y), TeeR.Y), FRotator(0.f, CourseYaw, 0.f), bAut);
+		}
 
 		// 2) Stepped mossy stone-block retaining wall & exposed dirt/grass voxel ledges framing Tee 1 shoulders!
 		{
