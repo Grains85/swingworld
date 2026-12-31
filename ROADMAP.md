@@ -1,5 +1,11 @@
 # Swingworld roadmap to a commercial release
 
+## Course style sequence
+
+1. Finish summer and autumn for 252 holes, preserving course identity.
+2. Develop Block and Cartoon only on Autumn Ridge 1, using the same cameras and several hours of iteration. Leave minigames alone.
+3. Present both pilots with gameplay captures, performance and independent review. Wait for owner approval before extending either style beyond the pilot.
+
 Based on `main` 6c9005d, 2026-12-29. Read with `STATUS.md` (branches), `TESTING.md` (tests) and `DESIGN.md` (visual criteria).
 
 **States:** *Implemented* = the code is there and the named evidence supports it; it does not mean release quality. *Partial* = some of it works or is missing parts. *Planned* = no implementation found. *Not checked* = nobody verified it for this document.

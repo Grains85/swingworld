@@ -1,9 +1,21 @@
 # Status, 2026-12-31
 
+Summer and autumn are first. Block and Cartoon each need the same attention on one shared pilot hole after the originals. Iterate for several hours and show both to the owner. Broad rollout requires explicit approval.
+
 ## Seasonal rollout · 2026-12-31
 
 The owner selected the current study as a development baseline for 252
 holes in summer and autumn. Block and cartoon have a separate later pass.
+
+Seasonal branch `codex/seasonal-courses-252` passes the game build, physics,
+HQ, fantasy golf, Ridge landscape and studio tests and all 504 seasonal
+packet checks. First native paired capture confirmed the new turf on Ridge.
+The full set of native views is under inspection. No visual pass or merge.
+Local generated material M_SeasonalTurf01 is required for scanned turf.
+Existing course defaults stay in place. Season selection now also works on
+Giant Garden and the two block courses. Course maintenance fixes cover
+landform grades crossing the carry, Ridge 10 mowing and dry bridge spans.
+
 Final optimization removes duplicate ground cover work and parallelizes
 the independent dry-map rows. Focused R tee 40.87 FPS, 37.11 low, versus
 40.08 before. Median tee/fairway luminance changes below 0.05 percent.

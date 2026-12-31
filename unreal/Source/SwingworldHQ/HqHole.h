@@ -51,7 +51,14 @@ struct FHqHole
 	bool bAutumn = false;
 	bool bSummerStudy = false;
 
-	// Limit the material and plant trial to the benchmark hole until review.
+	struct FSeasonDesign
+	{
+		bool Active = false;
+		float Elevation = 45.f, Bearing = 1.f, Kelvin = 5500.f, Deciduous = .6f, Wind = 0.f;
+		FLinearColor Rough = FLinearColor::White, Sand = FLinearColor::White;
+	} Season;
+
+	// Coordinate-specific planting and shorelines stay on the original hole.
 	bool IsReferenceStand() const
 	{
 		return Number == 1 && (bAutumn || bSummerStudy) && !bCartoon && !bBlock && Course == TEXT("autumn-ridge");

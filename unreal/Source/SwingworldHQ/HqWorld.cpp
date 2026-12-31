@@ -1131,6 +1131,14 @@ void AHqWorld::BuildHole()
 		const float AzMid = Hole.TeeHeading + (bRidgeKey ? -1.94f : Hole.bSummerStudy ? 1.03f : Hole.IsReferenceStand() ? 2.18f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzMid) * FMath::Cos(ElevRadMid), FMath::Sin(ElevRadMid), -FMath::Cos(AzMid) * FMath::Cos(ElevRadMid))).GetSafeNormal();
 	}
+	const auto& Season = Hole.Season;
+	const bool SeasonalDay = Season.Active && !bAfternoon && !bSoftDay && !bRidgeKey && !bRidgeSide;
+	if (SeasonalDay)
+	{
+		const float Alt = FMath::DegreesToRadians(Season.Elevation);
+		const float Az = Hole.TeeHeading + Season.Bearing;
+		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(Az)*FMath::Cos(Alt), FMath::Sin(Alt), -FMath::Cos(Az)*FMath::Cos(Alt))).GetSafeNormal();
+	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
 	// Pass 6: Keep Hole.Sun synced with actual midday SunDirUnreal so tee-box sun-ray shadow exclusions match real sun!
 	Hole.Sun = FVector3f((float)SunDirUnreal.Y, (float)SunDirUnreal.Z, (float)(-SunDirUnreal.X));
@@ -1392,9 +1400,9 @@ void AHqWorld::BuildHole()
 	{
 		if (Hole.bAutumn)
 		{
-			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Strength"), Hole.IsReferenceStand() ? 0.68f : 0.90f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Strength"), Season.Active ? Season.Deciduous : Hole.IsReferenceStand() ? 0.68f : 0.90f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Brightness"), 0.96f);
-			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Saturation"), Hole.IsReferenceStand() ? 0.78f : 1.15f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Saturation"), (Season.Active || Hole.IsReferenceStand()) ? 0.78f : 1.15f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Health"), 0.72f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Overall Color Variation"), 0.68f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Random Color Variation"), 0.78f);
@@ -1402,8 +1410,8 @@ void AHqWorld::BuildHole()
 		else
 		{
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Strength"), 0.0f);
-			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Brightness"), Hole.bSummerStudy ? 0.94f : 1.26f);
-			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Saturation"), Hole.bSummerStudy ? 0.81f : 1.32f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Brightness"), (Season.Active || Hole.bSummerStudy) ? 0.94f : 1.26f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Saturation"), (Season.Active || Hole.bSummerStudy) ? 0.81f : 1.32f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Health"), 1.0f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Overall Color Variation"), 0.48f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Random Color Variation"), 0.55f);
@@ -1422,8 +1430,8 @@ void AHqWorld::BuildHole()
 	const float SunBaseInt = bSoftDay ? 9.8f : Hole.bSummerStudy ? 19.2f : 11.4f;
 	// Preserve bright open turf but give the canopy a shaded interior.
 	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.bSummerStudy ? (Hole.IsReferenceStand() ? 0.91f : 0.78f) : Hole.IsReferenceStand() ? 0.89f : 1.95f);
-	SunLight->Temperature = Hole.bSummerStudy && Hole.IsReferenceStand() ? 5300.f : FMath::Max(SunBaseTemp, 5650.f);
-	SunLight->SetIntensity(bRidgeKey ? 22.8f : bRidgeSide ? 18.f : SunBaseInt);
+	SunLight->Temperature = SeasonalDay ? Season.Kelvin : Hole.bSummerStudy && Hole.IsReferenceStand() ? 5300.f : FMath::Max(SunBaseTemp, 5650.f);
+	SunLight->SetIntensity(bRidgeKey ? 22.8f : bRidgeSide ? 18.f : SeasonalDay ? 12.08f / FMath::Sin(FMath::DegreesToRadians(Season.Elevation)) : SunBaseInt);
 	// The separate summer capture profile can enable volumetric shadow maps.
 	// Keep the ordinary project cvar off. Restore component defaults on hole changes.
 	const bool bBrokenSky = Hole.IsReferenceStand() && Hole.bSummerStudy;
@@ -1434,11 +1442,11 @@ void AHqWorld::BuildHole()
 	SunLight->CloudShadowRaySampleCountScale = bBrokenSky ? 0.6f : Defaults->CloudShadowRaySampleCountScale;
 	SunLight->CloudShadowOnSurfaceStrength = bBrokenSky ? 0.54f : Defaults->CloudShadowOnSurfaceStrength;
 	SunLight->CloudShadowOnAtmosphereStrength = bBrokenSky ? 0.24f : Defaults->CloudShadowOnAtmosphereStrength;
-	SunLight->LightSourceAngle = Hole.bSummerStudy ? 1.05f : bRidgeStudy ? 1.2f : bBrokenSky ? 0.83f : Hole.IsReferenceStand() ? 1.1f : 1.6f;
+	SunLight->LightSourceAngle = (Season.Active || Hole.bSummerStudy) ? 1.05f : bRidgeStudy ? 1.2f : bBrokenSky ? 0.83f : Hole.IsReferenceStand() ? 1.1f : 1.6f;
 	SunLight->MarkRenderStateDirty();
 	if (SkyLight)
 	{
-		SkyLight->SetIntensity(SkyBaseInt);
+		SkyLight->SetIntensity(SeasonalDay ? .91f : SkyBaseInt);
 		SkyLight->IndirectLightingIntensity = Hole.IsReferenceStand() ? 0.96f : 1.28f;
 		SkyLight->LowerHemisphereColor = Hole.bAutumn
 			? FLinearColor(0.18f, 0.15f, 0.10f, 1.f)
@@ -1476,7 +1484,7 @@ void AHqWorld::BuildHole()
 	Water->SetWorldScale3D(bCoastal ? FVector(28000.0, 28000.0, 1.0) : FVector(6000.0, 6000.0, 1.0));
 	if (WaterMat)
 	{
-		WaterMat->SetScalarParameterValue(TEXT("PondWind"), Hole.bSummerStudy ? 1.f : 0.f);
+		WaterMat->SetScalarParameterValue(TEXT("PondWind"), Season.Active ? Season.Wind : Hole.bSummerStudy ? 1.f : 0.f);
 		WaterMat->SetScalarParameterValue(TEXT("Coastal"), Hole.bBlock ? 3.f : (Hole.bCartoon ? 4.f : (bCoastal ? 1.f : 0.f)));
 		WaterMat->SetScalarParameterValue(TEXT("Autumn"), Hole.bAutumn ? 1.f : 0.f);
 	}
@@ -1515,7 +1523,7 @@ void AHqWorld::BuildHole()
 	if (!Hole.IsReferenceStand()) BuildPlants();
 	BuildMarkers();
 	BuildCourseProps();
-	if (Hole.IsReferenceStand()) BakeCourseCover();
+	if (Hole.IsReferenceStand() || Season.Active) BakeCourseCover();
 	PlaceGrass(Hq::ToUnreal(Hole.Tee));
 	bShown = true;
 	// The sky is captured again on the next tick, once the new SkyDome and hole are registered and drawn.
@@ -1886,7 +1894,7 @@ void AHqWorld::BakeCourseCover()
 			Visual[(J*N+I)*4+3]=uint8(FMath::RoundToInt(255.f*DryFraction(X,Z)));
 		}
 	});
-	const bool SkyDisc = Hole.bSummerStudy && FParse::Param(FCommandLine::Get(),TEXT("HqBankBeds"));
+	const bool SkyDisc = Hole.bSummerStudy && (Hole.Season.Active || FParse::Param(FCommandLine::Get(),TEXT("HqBankBeds")));
 	BakeStandCover(Hole,HoleParts,Visual,SkyDisc);
 	SurfaceB = SurfaceTexture(Visual,N);
 	GroundTurf->SetTextureParameterValue(TEXT("SurfaceB"),SurfaceB);
@@ -1902,23 +1910,23 @@ void AHqWorld::BuildGround()
 		Part->SetupAttachment(RootComponent);
 		Part->SetMobility(EComponentMobility::Static);
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Part->SetCastShadow(Hole.IsReferenceStand() && Hole.bSummerStudy);
+		Part->SetCastShadow(Hole.Season.Active || (Hole.IsReferenceStand() && Hole.bSummerStudy));
 		Part->bUseAsyncCooking = true;
 		Part->RegisterComponent();
 		HoleParts.Add(Part);
 		return Part;
 	};
-	const bool bIndependent = Hole.IsReferenceStand() && Hole.bSummerStudy &&
-		FParse::Param(FCommandLine::Get(),TEXT("HqTerrainChunks"));
+	const bool bIndependent = Hole.Season.Active || (Hole.IsReferenceStand() && Hole.bSummerStudy &&
+		FParse::Param(FCommandLine::Get(),TEXT("HqTerrainChunks")));
 	Ground = NewTerrainPart();
 	SurfaceA = SurfaceTexture(Hole.SurfaceA, Hole.SurfaceRes);
-	if (Hole.IsReferenceStand())
+	if (Hole.IsReferenceStand() || Hole.Season.Active)
 	{
 		// The final cover map is produced once, after bank plants are present.
 		SurfaceB = nullptr;
 		// Both StandNear creation sites already enable native shadows.
 		// Avoid building the hidden proxies that disable those casters.
-		if (Hole.bSummerStudy && !FParse::Param(FCommandLine::Get(),TEXT("RidgeDepth")))
+		if (Hole.IsReferenceStand() && Hole.bSummerStudy && !FParse::Param(FCommandLine::Get(),TEXT("RidgeDepth")))
 			MakeCrownShadows(this,HoleParts);
 		else if (Hole.bSummerStudy)
 		{
@@ -1934,7 +1942,7 @@ void AHqWorld::BuildGround()
 	{
 		SurfaceB = SurfaceTexture(Hole.SurfaceB, Hole.SurfaceRes);
 	}
-	const bool bBlockGround = Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley");
+	const bool bBlockGround = Hole.bBlock || (!Hole.Season.Active && (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley")));
 	const bool bBlockValleyGround = (Hole.Course == TEXT("block-valley"));
 	UMaterialInstanceDynamic* Turf = nullptr;
 	UMaterialInstanceDynamic* ApronTurf = nullptr;
@@ -2189,10 +2197,22 @@ void AHqWorld::BuildGround()
 				? TEXT("/Game/RidgeNight/M_Studio03.M_Studio03") : TEXT("/Game/RidgeNight/M_Studio02.M_Studio02")))
 				M = Studio;
 		}
+		if (Hole.Season.Active)
+		{
+			// Scans stay local. Keep ordinary ground when the optional package is absent.
+			if (auto* LocalTurf = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/SW/M_SeasonalTurf01.M_SeasonalTurf01"),nullptr,LOAD_NoWarn | LOAD_Quiet))
+				M = LocalTurf;
+		}
 		Turf = UMaterialInstanceDynamic::Create(M, this);
+		if (Hole.Season.Active)
+		{
+			Turf->SetVectorParameterValue(TEXT("RoughTone"), Hole.Season.Rough);
+			Turf->SetVectorParameterValue(TEXT("SandTone"), Hole.Season.Sand);
+			UE_LOG(LogHq,Display,TEXT("[SEASON] %s %d autumn=%d elevation=%.0f turf=%s"),*Hole.Course,Hole.Number,Hole.bAutumn,Hole.Season.Elevation,*M->GetName());
+		}
 		Turf->SetTextureParameterValue(TEXT("SurfaceA"), SurfaceA);
 		if (SurfaceB) Turf->SetTextureParameterValue(TEXT("SurfaceB"), SurfaceB);
-		if (Hole.IsReferenceStand())
+		if (Hole.IsReferenceStand() || Hole.Season.Active)
 		{
 			Turf->SetScalarParameterValue(TEXT("BankMinX"), Hole.MinX);
 			Turf->SetScalarParameterValue(TEXT("BankMinZ"), Hole.MinZ);
@@ -2644,7 +2664,7 @@ namespace
 	}
 
 	/** Apply physically-based botanical seasonal colors, backlit Subsurface Scattering, AO depth & leaf roughness to Megaplant MA_Foliage_Trees materials. */
-	void ApplyMegaplantSeasonTint(UInstancedSkinnedMeshComponent* Comp, USkeletalMesh* Mesh, const FString& Species, int32 VariantIdx, bool bAutumn, bool bMixedStand = false, bool bSummerCrown = false, FVector TowardSun = FVector::UpVector)
+	void ApplyMegaplantSeasonTint(UInstancedSkinnedMeshComponent* Comp, USkeletalMesh* Mesh, const FString& Species, int32 VariantIdx, bool bAutumn, bool bMixedStand = false, bool bSummerCrown = false, FVector TowardSun = FVector::UpVector, bool bSeasonal = false)
 	{
 		if (!Comp || !Mesh) return;
 
@@ -3004,7 +3024,7 @@ namespace
 				}
 			}
 			if (bSummerCrown && !bConifer && Combined.Contains(TEXT("foliage")) && Mats[MIdx].MaterialInterface
-				&& FParse::Param(FCommandLine::Get(),TEXT("HqCrownLight")))
+				&& (bSeasonal || FParse::Param(FCommandLine::Get(),TEXT("HqCrownLight"))))
 			{
 				UTexture* Scan = nullptr;
 				UMaterialInterface* Probe = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/SW/M_SummerCrownProbe.M_SummerCrownProbe"));
@@ -3558,7 +3578,7 @@ void AHqWorld::BuildPlants()
 				WNear->SetCastShadow(!bLow);
 				const bool bCourseAutumn = Hole.bAutumn || (Hole.Course == TEXT("zombie-garden"));
 				ApplyMegaplantSeasonTint(WNear, SM, BiomeSpecies, V, bCourseAutumn, Hole.IsReferenceStand(),
-					!bLow && Hole.IsReferenceStand() && Hole.bSummerStudy, Hq::Direction(Hole.Sun).GetSafeNormal());
+					!bLow && ((Hole.Season.Active && !Hole.bAutumn) || Hole.bSummerStudy), Hq::Direction(Hole.Sun).GetSafeNormal(), Hole.Season.Active);
 				SkNear.Add(WNear);
 
 				UInstancedSkinnedMeshComponent* WFar = AddSkinnedPlants(SM, bLow ? 180.f : 0.f, bLow ? 240.f : 1100.f);
@@ -3571,7 +3591,7 @@ void AHqWorld::BuildPlants()
 				else
 				{
 					ApplyMegaplantSeasonTint(WFar, SM, BiomeSpecies, V, bCourseAutumn, Hole.IsReferenceStand(),
-					!bLow && Hole.IsReferenceStand() && Hole.bSummerStudy, Hq::Direction(Hole.Sun).GetSafeNormal());
+					!bLow && ((Hole.Season.Active && !Hole.bAutumn) || Hole.bSummerStudy), Hq::Direction(Hole.Sun).GetSafeNormal(), Hole.Season.Active);
 				}
 				if (!bLow && Hole.IsReferenceStand())
 				{
@@ -10045,7 +10065,7 @@ void AHqWorld::BuildCourseProps()
 	if (HqCourseArch::IsEnabledFor(Hole))
 	{
 		HqCourseArch::Build(this, Hole, HoleParts, &PathAudit);
-		if (Hole.IsReferenceStand() && Hole.bSummerStudy && FParse::Param(FCommandLine::Get(),TEXT("HqBankBeds")) && PathAudit.Centreline.Num()>1)
+		if (Hole.IsReferenceStand() && Hole.bSummerStudy && (Hole.Season.Active || FParse::Param(FCommandLine::Get(),TEXT("HqBankBeds"))) && PathAudit.Centreline.Num()>1)
 		{
 				const auto& Route = PathAudit.Centreline;
 				auto RoadDistance = [&Route](const FVector2f& P)
@@ -10277,7 +10297,7 @@ void AHqWorld::BuildCourseProps()
 /** Blades of grass in the rough round the player: laid anew where the ball comes to rest. */
 void AHqWorld::PlaceGrass(const FVector& Round)
 {
-	if (Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley"))
+	if (Hole.bBlock || (!Hole.Season.Active && (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley"))))
 	{
 		if (Grass) Grass->ClearInstances();
 		if (Grass2) Grass2->ClearInstances();
@@ -10289,7 +10309,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 
 	// The tuft atlas uses crossed cards. At playing distance use the original
 	// curved blade meshes with an opaque material and per-instance tint.
-	const bool bSod = Hole.IsReferenceStand() && Hole.bSummerStudy;
+	const bool bSod = Hole.Season.Active || (Hole.IsReferenceStand() && Hole.bSummerStudy);
 	UMaterialInterface* Meadow = bSod ? Asset<UMaterialInterface>(TEXT("/Game/SW/M_Sod.M_Sod")) : Hole.IsReferenceStand() ? Asset<UMaterialInterface>(TEXT("/Game/SW/M_Meadow.M_Meadow")) : nullptr;
 	auto LoadTuft = [Meadow](const TCHAR* Cards, const TCHAR* Stems) {
 		const TCHAR* Which = Meadow ? Stems : Cards;
@@ -10490,7 +10510,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		// 49 cm patches still overlap, even at their farthest corners.
 		constexpr float Pitch = 0.6662334f;
 		constexpr float RowPitch = 0.62f*0.62f/Pitch;
-		const bool bBank = Hole.bSummerStudy && Hole.IsReferenceStand() && FParse::Param(FCommandLine::Get(),TEXT("HqBank"));
+		const bool bBank = Hole.bSummerStudy && Hole.IsReferenceStand() && (Hole.Season.Active || FParse::Param(FCommandLine::Get(),TEXT("HqBank")));
 		const int32 CentreX = FMath::FloorToInt(Cx/Pitch);
 		const int32 CentreZ = FMath::FloorToInt(Cz/RowPitch);
 		for (int32 Row = CentreZ - 60; Row <= CentreZ + 60; ++Row)
@@ -10747,7 +10767,7 @@ namespace HqRough
 		const uint8* MapB = Hole.SurfaceB.GetData();
 		const float FringeEnd = 1.f + Hole.FringeNorm * 1.25f;
 		int32 Grown = 0;
-		const bool bMeadow = Hole.IsReferenceStand();
+		const bool bMeadow = Hole.IsReferenceStand() || Hole.Season.Active;
 
 		const int32 CellSpan = Tile.Z < 0 ? TileClumps : 5;
 		const int32 StartI = Tile.Z < 0 ? 0 : (Tile.Z % 5)*5;
@@ -11382,14 +11402,14 @@ void AHqWorld::Tick(float DeltaSeconds)
 	// Wait for rendered frames before freezing the six pond faces and
 	// signalling readiness. Keep the existing timing for ordinary rounds.
 	else if (SkyRecaptureAt > 0.0 && Now >= SkyRecaptureAt &&
-		(!Hole.bSummerStudy || !FParse::Param(FCommandLine::Get(),TEXT("HqMirrorPond")) ||
+		(!Hole.bSummerStudy || !(Hole.Season.Active || FParse::Param(FCommandLine::Get(),TEXT("HqMirrorPond"))) ||
 		 (SettleFrames >= 60 && Now - BuiltAt >= 2.0)))
 	{
 		SkyRecaptureAt = 0.0;
 		if (SkyLight) SkyLight->RecaptureSky();
 		bSkyRecaptured = true;
 		SkySettledFrame = SettleFrames;
-		if (Hole.bSummerStudy && Water && FParse::Param(FCommandLine::Get(),TEXT("HqMirrorPond")))
+		if (Hole.bSummerStudy && Water && (Hole.Season.Active || FParse::Param(FCommandLine::Get(),TEXT("HqMirrorPond"))))
 		{
 			if (auto* Base = Asset<UMaterialInterface>(TEXT("/Game/SW/M_MirrorPond.M_MirrorPond")))
 			{

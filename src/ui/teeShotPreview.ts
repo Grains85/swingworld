@@ -4,7 +4,7 @@ import { hqDraws, isHqHost } from "../core/hq";
 import { createSkyDome } from "../render/sky";
 import { CourseField, buildCourseTerrain, type BuiltCourseTerrain } from "../modes/fantasy/course/courseTerrain";
 import { buildCourseFoliage, type BuiltCourseFoliage } from "../modes/fantasy/course/courseFoliage";
-import { getEffectivePalette, onlyLookOf, type CourseThemeId, type GolfHoleSpec } from "../modes/fantasy/course/courseTypes";
+import { getEffectivePalette, type CourseThemeId, type GolfHoleSpec } from "../modes/fantasy/course/courseTypes";
 import type { VisualStyle } from "../modes/fantasy/course/golfLaunchOptions";
 import { getSeason, getVisualStyle } from "../modes/fantasy/course/golfLaunchOptions";
 import { getRoundSetup, playerAssistLevel, playerTeeChoice, resolveTee } from "../modes/fantasy/course/roundSetup";
@@ -203,8 +203,8 @@ export function teeCameraPose(field: CourseField, teeX: number, teeZ: number, as
 }
 
 /** The look the preview draws the course in (the one picked for it in the selector). */
-export function previewStyle(courseId: string): VisualStyle {
-  return onlyLookOf(courseId) ?? getVisualStyle();
+export function previewStyle(_courseId: string): VisualStyle {
+  return getVisualStyle();
 }
 
 /** Unreal HQ draws the preview: inside the HQ app, an HQ course, in a photoreal look. */

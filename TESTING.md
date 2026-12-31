@@ -29,7 +29,7 @@ distance limit (0.48 m on hills). B-14 still needs five consecutive loaded passe
 | ballDynamics | expected 'morning', got 'day' | probably stale: midday is now the default |
 | i18n | expected 'Block Chaos', got 'Blockkaos' | probably stale name |
 | blockWorld | block-valley #1: ground 10.79 is not the column top 11 | not investigated |
-| fantasyGolf | candy-land hole 4: fairway 46 % steep at 28 % | not investigated |
+| fantasyGolf | candy-land hole 4: fairway 46 % steep at 28 % | fixed on seasonal branch, full suite passes |
 | realisticDetail | dino-safari #4: apron face turned over or near vertical | not investigated |
 | smartAim | H13 layup looks down the fairway, not at the flag (-1.9 degrees) | not investigated |
 | clickCap | worst 112 ms | may depend on machine load |
@@ -57,3 +57,13 @@ Do not add `-NullRHI` to the content build. `HQ_VOXEL_MATS_ONLY=1` rebuilds only
 `-HqShot=/path.png` writes a 1920x1080 frame when the hole is ready; `-HqView=approach` moves the camera (see `unreal/README.md`). Branch capture scripts are listed in `STATUS.md`. Delete old frames first: some scripts treat an existing file as finished. If the Mac's screen is locked the app renders plain blue. Do not try to unlock it.
 
 A visual test counts only with frames from the running app, a review file from `visual_review.py`, and the functional tests for that area.
+
+## Seasonal course coverage
+
+Run `node --experimental-strip-types server/seasonalCoursesTest.mjs` for all
+504 packets. Optional zero-based shard and count arguments split by hole.
+The test uses reduced surface maps and verifies terrain parity, hole identity
+and seasonal parameters. It does not measure Unreal frame rate or realism.
+The Candy Land opening pond crosses the centre line by design. Check dry
+fairway on both banks and a submerged midpoint. All width, grade and
+bridge thresholds remain in force.

@@ -209,9 +209,20 @@ for (const [id, holes] of allHoleSets) {
   assert.equal(field.sampleSurface(hole1.teePos[0], hole1.teePos[1]), "tee", `${id} tee surface`);
   assert.equal(field.sampleSurface(hole1.greenPos[0], hole1.greenPos[1]), "green", `${id} green surface`);
 
-  // Midpoint along centerline must be fairway
+  // The mapped pond crosses Candy Land 1. Check both landing areas and the carry.
   const mid = field.samples[Math.floor(field.samples.length * 0.5)];
-  assert.equal(field.sampleSurface(mid.x, mid.z), "fairway", `${id} mid-corridor must be fairway`);
+  if (id === "candy-land") {
+    assert.ok(hole1.waterHazards.some(w => w.kind === "pond" && Math.hypot(w.x - mid.x, w.z - mid.z) < Math.min(w.rx, w.rz)));
+    assert.equal(field.sampleSurface(mid.x, mid.z), "water");
+    assert(field.sampleHeight(mid.x, mid.z) < field.waterLevel);
+    for (const fraction of [1 / 3, 2 / 3]) {
+      const land = field.samples[Math.round((field.samples.length - 1) * fraction)];
+      assert.equal(field.sampleSurface(land.x, land.z), "fairway");
+      assert(field.sampleNormal(land.x, land.z).y > 0.7);
+    }
+  } else {
+    assert.equal(field.sampleSurface(mid.x, mid.z), "fairway", `${id} mid-corridor must be fairway`);
+  }
 
   // Bunkers must classify as bunker and be recessed below lip (first hole of the course that has one)
   const bunkerHole = holes.find((h) => h.bunkers.length > 0);
@@ -379,14 +390,19 @@ console.log("VisualStyle toggle verified (cartoon <-> realistic) & 11 courses / 
 
 // Every course opens in a look of its own, and a look picked on one course is not taken to the next
 {
-  const { onlyLookOf } = await import("../src/modes/fantasy/course/courseTypes.ts");
   const styleOf = (look) => (look === "summer" || look === "autumn" ? "realistic" : look);
   for (const id of Object.keys(COURSE_PALETTES)) {
     const look = getCourseDefaultLook(id);
     assert.ok(look, id + " has no look to open in");
-    if (onlyLookOf(id)) assert.equal(styleOf(look), onlyLookOf(id), id + " opens in a look it does not have");
+
     focusCourseLook(id);
     assert.equal(getCourseLookPreset(), look, id + " does not open in its own look");
+    assert.equal(getGolfLaunchOptions().visualStyle, styleOf(look));
+    for (const preset of ["summer", "autumn", "block", "cartoon"]) {
+      setCourseLookPreset(preset);
+      assert.equal(getCourseLookPreset(), preset, id + " cannot select " + preset);
+    }
+    releaseCourseLook(id);
   }
   assert.equal(Object.keys(COURSE_DEFAULT_LOOK).length, Object.keys(COURSE_PALETTES).length + 1, "a default look for every course and the range, and nothing else");
   assert.equal(getCourseDefaultLook("boss-battle"), null, "what is not a course has no course look");
@@ -408,7 +424,12 @@ console.log("VisualStyle toggle verified (cartoon <-> realistic) & 11 courses / 
   focusCourseLook("candy-land");
   assert.equal(getCourseLookPreset(), "cartoon", "a course left and opened again is back in its own look");
   focusCourseLook("block-kingdom");
-  assert.equal(setVisualStyle("cartoon"), "block", "a course with one look keeps it");
+  assert.equal(getCourseLookPreset(), "block");
+  setCourseLookPreset("autumn");
+  assert.equal(getCourseLookPreset(), "autumn");
+  releaseCourseLook("block-kingdom");
+  focusCourseLook("block-kingdom");
+  assert.equal(getCourseLookPreset(), "block", "the block kingdom still opens in blocks");
   focusCourseLook("driving-range");
   assert.equal(getCourseLookPreset(), "autumn", "the range opens in its own look");
   releaseCourseLook("driving-range");

@@ -643,10 +643,17 @@ export class CourseField {
         if (w.kind === "bay") continue;
         if (beyond(x - w.x, z - w.z, 1.56 * Math.max(w.rx, w.rz))) continue;
         const wn = this.waterNormDist(x, z, w);
-        if (wn < 1.28) sd = Math.max(sd, Math.min(SEMI_WIDTH - 0.5, 1 + (1.28 - wn) * 9));
+        const collar = this.waterCollar(w);
+        if (wn < collar) sd = Math.max(sd, Math.min(SEMI_WIDTH - 0.5, 1 + (collar - wn) * 9));
       }
     }
     return sd;
+  }
+
+  // Ridge 10 has a broad pond oblique to the approach. Mow closer to its
+  // banks on both the lie map and the visible turf, keeping the carry intact.
+  private waterCollar(w: { z: number }): number {
+    return this.theme === "autumn-ridge" && this.hole.holeNumber === 10 && w.z < -250 ? 1.12 : 1.28;
   }
 
   /** `fairwaySd` of a hole with a mown shape, before the collars round its sand and water (`drawn`: for the eye, see drawnFairwaySd). */
@@ -709,7 +716,7 @@ export class CourseField {
       if (w.kind === "bay") continue;
       if (beyond(x - w.x, z - w.z, 1.56 * Math.max(w.rx, w.rz) + 14)) continue;
       const wn = this.waterNormDist(x, z, w);
-      join(wn > 0.1 ? Math.hypot(x - w.x, z - w.z) * (1.28 / wn - 1) : most);
+      join(wn > 0.1 ? Math.hypot(x - w.x, z - w.z) * (this.waterCollar(w) / wn - 1) : most);
     }
     // ... and where a collar runs up against the fringe it is rounded off, not drawn out to a point
     const near = 1 - smoothstep(3, 6, sd);

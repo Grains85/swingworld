@@ -68,6 +68,24 @@ bool FHqHole::Read(const TArray<uint8>& Bytes, FString& Error)
 	bSummerStudy = false;
 	if (Course == TEXT("autumn-ridge") && Number == 1 && !bAutumn && !bCartoon && !bBlock)
 		O->TryGetBoolField(TEXT("summerStudy"), bSummerStudy);
+	Season = FSeasonDesign();
+	const TSharedPtr<FJsonObject>* Design = nullptr;
+	if (!bCartoon && !bBlock && O->TryGetObjectField(TEXT("seasonDesign"), Design) && Design && Design->IsValid())
+	{
+		auto Tone = [&](const TCHAR* Name)
+		{
+			const auto V = Vec(*Design,Name);
+			return FLinearColor(FMath::Clamp(V.X,.5f,1.5f),FMath::Clamp(V.Y,.5f,1.5f),FMath::Clamp(V.Z,.5f,1.5f));
+		};
+		Season.Rough = Tone(TEXT("rough"));
+		Season.Sand = Tone(TEXT("sand"));
+		Season.Elevation = FMath::Clamp(float((*Design)->GetNumberField(TEXT("elevation"))),35.f,60.f);
+		Season.Bearing = float((*Design)->GetNumberField(TEXT("bearing")));
+		Season.Kelvin = FMath::Clamp(float((*Design)->GetNumberField(TEXT("kelvin"))),4800.f,6600.f);
+		Season.Deciduous = FMath::Clamp(float((*Design)->GetNumberField(TEXT("deciduous"))),0.f,1.f);
+		Season.Wind = FMath::Clamp(float((*Design)->GetNumberField(TEXT("wind"))),0.f,1.f);
+		Season.Active = true;
+	}
 	Arch = FHqArch();
 	const TSharedPtr<FJsonObject>* ArchObj = nullptr;
 	if (O->TryGetObjectField(TEXT("arch"), ArchObj) && ArchObj && (*ArchObj).IsValid())

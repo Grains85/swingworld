@@ -242,9 +242,9 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	}
 
 	const bool bRidgePines = Hole.IsReferenceStand() && Hole.bSummerStudy &&
-		FParse::Param(FCommandLine::Get(),TEXT("RidgePines"));
+		((Hole.Season.Active && Hole.IsReferenceStand() && Hole.bSummerStudy) || FParse::Param(FCommandLine::Get(),TEXT("RidgePines")));
 	const bool bWoodland = Hole.IsReferenceStand() && Hole.bSummerStudy &&
-		FParse::Param(FCommandLine::Get(),TEXT("HqBank"));
+		((Hole.Season.Active && Hole.IsReferenceStand() && Hole.bSummerStudy) || FParse::Param(FCommandLine::Get(),TEXT("HqBank")));
 	// Distance to the playable window from each tee, both to the pin and
 	// along the intended drive. Callers account for full canopy width.
 	auto WindowDistance = [&](const FVector2D& At)
@@ -734,7 +734,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				}
 			}
 			if (Hole.IsReferenceStand() && Hole.bSummerStudy && TIdx < 3 &&
-				FParse::Param(FCommandLine::Get(),TEXT("HqBankBeds")))
+				((Hole.Season.Active && Hole.IsReferenceStand() && Hole.bSummerStudy) || FParse::Param(FCommandLine::Get(),TEXT("HqBankBeds"))))
 			{
 				struct FStand { FVector2D Edge, Back; };
 				const FStand Lines[] = {
@@ -806,7 +806,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			}
 			UStaticMesh* Seed = LoadSM(TEXT("/Game/SW/Meshes/SM_SedgeDrift.SM_SedgeDrift"));
 			UMaterialInterface* Meadow = LoadMat(TEXT("M_SedgeDrift"));
-			USkeletalMesh* Bush = FParse::Param(FCommandLine::Get(),TEXT("HqBankBeds"))
+			USkeletalMesh* Bush = ((Hole.Season.Active && Hole.IsReferenceStand() && Hole.bSummerStudy) || FParse::Param(FCommandLine::Get(),TEXT("HqBankBeds")))
 				? LoadSK(TEXT("/Game/Megaplant_Library/Shrub_Arroyo_Willow/Shrub_Arroyo_Willow_01/Shrub_Arroyo_Willow_01_A.Shrub_Arroyo_Willow_01_A"))
 				: LoadSK(TEXT("/Game/Megaplant_Library/Shrub_European_Spindle/Shrub_European_Spindle_01/Shrub_European_Spindle_01_A.Shrub_European_Spindle_01_A"));
 			FRandomStream Garden(29204);
@@ -1083,7 +1083,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 					}
 					UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] ledge x=%.1f z=%.1f shrubs=%d"),Site.X,Site.Z,Planted);
 				}
-				if (FParse::Param(FCommandLine::Get(),TEXT("HqBankBeds")))
+				if (((Hole.Season.Active && Hole.IsReferenceStand() && Hole.bSummerStudy) || FParse::Param(FCommandLine::Get(),TEXT("HqBankBeds"))))
 				{
 					// Crescent-shaped thickets, taller on the uphill side.
 					const FBed Skirts[] = {

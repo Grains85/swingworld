@@ -1,5 +1,5 @@
 import { isKidsMode } from "../../../core/playerProfile";
-import { onlyLookOf, type CourseThemeId } from "./courseTypes";
+import { type CourseThemeId } from "./courseTypes";
 import type { WindMode } from "./courseWind";
 
 /**
@@ -160,12 +160,12 @@ function defaultStyleOf(courseId: string | null): VisualStyle {
   return look === "summer" || look === "autumn" ? "realistic" : look;
 }
 
-/** The look of the course in hand: its only one, else the one picked for it, else the one it opens in. */
+/** The look of the course in hand: the one picked for it, else the one it opens in. */
 export function getVisualStyle(): VisualStyle {
-  return (lookCourse !== null ? onlyLookOf(lookCourse) : null) ?? pickedStyle ?? defaultStyleOf(lookCourse);
+  return pickedStyle ?? defaultStyleOf(lookCourse);
 }
 
-/** Pick a look for the course in hand (a course with one look only keeps it). */
+/** Pick a look for the course in hand. */
 export function setVisualStyle(style: VisualStyle): VisualStyle {
   if (style !== "cartoon" && style !== "realistic" && style !== "block") return getVisualStyle();
   const prev = getVisualStyle();

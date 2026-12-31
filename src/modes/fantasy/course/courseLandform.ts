@@ -347,7 +347,12 @@ export function designLandform(hole: GolfHoleSpec, theme: CourseThemeId): Landfo
   const carry = hole.par === 3 ? 0 : 0.24;
   // (where two points are too far apart in height the higher one comes down: water and banks are
   // low points and stay, and nothing is ever pushed up past what its banks can carry)
-  const most = (a: Knot, b: Knot) => (a.t < carry ? 0.42 : steepest) * (b.t - a.t) * length;
+  // A segment straddling the carry used to inherit the tee's full allowance.
+  // Smoothstep peaks at 1.5 times the mean grade. Reserve room for local relief.
+  const most = (a: Knot, b: Knot) => {
+    const grade = a.t >= carry ? steepest : b.t <= carry ? 0.42 : 0.24;
+    return grade * (b.t - a.t) * length;
+  };
   for (let pass = 0; pass < 8; pass++) {
     for (let i = 0; i < knots.length - 1; i++) {
       const a = knots[i];

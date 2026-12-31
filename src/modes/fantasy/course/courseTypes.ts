@@ -29,16 +29,6 @@ export type CourseThemeId =
   | "old-heath"
   | "block-kingdom";
 
-/**
- * Courses that have one look only: the Block Worlds are made of blocks, and Jätteträdgården is
- * drawn (its plants are flowers and grass blades the size of trees, which only that look has).
- */
-export function onlyLookOf(theme: string): VisualStyle | null {
-  if (theme === "block-valley" || theme === "block-kingdom") return "block";
-  if (theme === "giant-garden") return "cartoon";
-  return null;
-}
-
 export type BunkerSpec = {
   x: number;
   z: number;

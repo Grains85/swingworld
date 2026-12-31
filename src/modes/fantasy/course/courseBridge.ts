@@ -45,7 +45,7 @@ export function courseBridgeSpan(field: BridgeGround): BridgeSpan | null {
   if (!wet(cx, cz)) {
     // the water moved when the hole was shaped: the nearest of it
     let found = false;
-    for (let r = 2; r <= 60 && !found; r += 2) {
+    for (let r = 2; r <= 100 && !found; r += 2) {
       for (let a = 0; a < 24; a++) {
         const x = pos[0] + Math.cos((a * Math.PI) / 12) * r;
         const z = pos[1] + Math.sin((a * Math.PI) / 12) * r;
@@ -80,6 +80,15 @@ export function courseBridgeSpan(field: BridgeGround): BridgeSpan | null {
     const fwd = reach(Math.cos(a), Math.sin(a));
     const back = reach(-Math.cos(a), -Math.sin(a));
     const c = { len: fwd + back, a, fwd, back };
+    // A tangent to the bank can be the shortest crossing when only one
+    // railing is over water. Require a predominantly wet deck centreline.
+    const dx = Math.cos(a), dz = Math.sin(a);
+    const start = -back - ONTO_BANK, end = fwd + ONTO_BANK;
+    const at = (u: number) => wet(cx + u * dx, cz + u * dz);
+    if (at(start) || at(end)) continue;
+    let submerged = 0;
+    for (let d = start + 0.125; d < end; d += 0.25) if (at(d)) submerged += 0.25;
+    if (submerged < (end - start) * 0.6) continue;
     if (i === 0) along = c;
     if (c.len < best.len) best = c;
   }

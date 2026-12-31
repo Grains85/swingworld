@@ -65,7 +65,7 @@ import { holeLine, newFormatState, roundLine, scoreHole, type FormatState } from
 import { takeBall } from "../../../core/players";
 import { applySpecialBallToShot, specialBall, type SpecialBall } from "../../../core/specialBalls";
 import { buildCourseTerrain, CourseField, getRealisticGroundData, type BuiltCourseTerrain } from "./courseTerrain";
-import { COURSE_PALETTES, getEffectivePalette, onlyLookOf, type CourseSurface, type CourseThemeId, type GolfHoleSpec } from "./courseTypes";
+import { COURSE_PALETTES, getEffectivePalette, type CourseSurface, type CourseThemeId, type GolfHoleSpec } from "./courseTypes";
 import { planeMeshGround, PuttingGrid } from "./puttingGrid";
 import { buildHqHole, type HqFrame, type HqSource, type HqTeeMarker } from "./hq/hqHole";
 import { distanceToSegment2D, formatPinBeacon, resolvePointerFallback } from "./pointerTarget";
@@ -318,7 +318,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.skyDome.visible = false;
     // the course opens in its own look (COURSE_DEFAULT_LOOK), or the one just picked for it in the menu
     focusCourseLook(cfg.id);
-    this.visualStyle = onlyLookOf(cfg.id) ?? getGolfLaunchOptions().visualStyle;
+    this.visualStyle = getGolfLaunchOptions().visualStyle;
     this.scene.add(this.skyDome);
 
     // Next-gen Realistic mode atmospheric Rayleigh/Mie cumulus sky dome
@@ -471,7 +471,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       onMulligan: () => this.takeMulligan(),
       onShotOption: (choice) => this.applyShotOption(choice),
       onRangeMode: cfg.id === "robot-golf" ? () => this.ctx.switchMode("train") : undefined,
-      onSetVisualStyle: onlyLookOf(cfg.id) ? undefined : (style) => this.switchVisualStyle(style),
+      onSetVisualStyle: (style) => this.switchVisualStyle(style),
       onSetSeason: (season) => this.switchSeason(season),
       onNudgeAim: (dir) => this.nudgeAim(dir),
       onAimToPin: () => this.resetAimToPin(),
@@ -510,7 +510,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     focusCourseLook(this.cfg.id);
     const launchOpts = getGolfLaunchOptions();
     // a course with one look of its own keeps it; the others open in theirs, not in the last one played
-    const desiredStyle = onlyLookOf(this.cfg.id) ?? launchOpts.visualStyle;
+    const desiredStyle = launchOpts.visualStyle;
     this.visualStyle = desiredStyle;
     this.hud.setVisualStyle(desiredStyle);
     this.hud.setSeason(getSeason(this.defaultSeason()));
@@ -619,7 +619,6 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
   public switchVisualStyle(style: VisualStyle): void {
     this.closeZoomCamera();
-    if (onlyLookOf(this.cfg.id)) return;
     if (this.visualStyle === style) return;
     // from now on the look just left is kept ready on every hole, so switching back is instant
     this.warmStyle = this.visualStyle;
@@ -730,7 +729,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private warmOtherLook(): void {
     this.warmAt = Number.POSITIVE_INFINITY;
     const style = this.warmStyle;
-    if (!style || style === this.visualStyle || this.looks.has(style) || onlyLookOf(this.cfg.id)) return;
+    if (!style || style === this.visualStyle || this.looks.has(style)) return;
     const look = this.buildLook(style);
     try {
       this.ctx.renderer.compile(this.scene, this.camera);
@@ -796,10 +795,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
     // A search still running belongs to the previous hole.
     this.clearPendingClickShot();
 
-    const referenceSummer = this.cfg.id === "autumn-ridge" && hole.holeNumber === 1
-      && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("hqSummerStudy") === "1"
-      && getSeason(this.defaultSeason()) === "summer";
-    this.field = new CourseField(hole, this.cfg.id, referenceSummer ? "studio" : false);
+    // Choose the shared physical layout once. A season change during play
+    // must not move a lie, tee, obstacle or bunker beneath the ball.
+    this.field = new CourseField(hole, this.cfg.id, this.visualStyle === "realistic" ? "studio" : false);
     this.greenSurvey = null;
     this.puttGrid.setGreen(null);
     this.surveyDue = this.elapsed + 0.7;
@@ -904,9 +902,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
       }
       return { url, map };
     };
-    const oneLook = onlyLookOf(this.cfg.id) !== null;
     // the other looks' pictures are fetched now, so that changing look does not show an empty horizon
-    if (!oneLook) for (const look of ["cartoon", "block", "realistic"] as const) if (look !== this.visualStyle) picture(look);
+    for (const look of ["cartoon", "block", "realistic"] as const) if (look !== this.visualStyle) picture(look);
     const shown = picture(this.visualStyle);
     vista.map = shown.map;
     this.horizonPanorama.scale.y = heightForLook(shown.url, this.visualStyle);
@@ -917,7 +914,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const farEnd = fog instanceof THREE.Fog ? (this.field.hole.distanceM - fog.near) / Math.max(1, fog.far - fog.near) : 0;
     // 1.12: the exposure render() draws the drawn looks with
     this.vistaHaze.set(
-      hazeForLook(shown.url, this.visualStyle, oneLook, farEnd, mistyHole(this.cfg.id, this.field.hole.holeNumber)),
+      hazeForLook(shown.url, this.visualStyle, false, farEnd, mistyHole(this.cfg.id, this.field.hole.holeNumber)),
       getEffectivePalette(this.cfg.id, this.visualStyle).fogColor,
       1.12,
     );
@@ -4329,7 +4326,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     if (!hqDraws(this.cfg.id)) return null;
     const isBlock = this.visualStyle === "block";
     const isCartoon = this.visualStyle === "cartoon";
-    if (this.visualStyle !== "realistic" && !isBlock && !isCartoon && !onlyLookOf(this.cfg.id)) return null;
+    if (this.visualStyle !== "realistic" && !isBlock && !isCartoon) return null;
     const teeIds = this.playerLies.map((_, i) => this.teeOf(i).id).join(",");
     const season = getSeason(this.defaultSeason());
     const styleTag = isBlock ? "block" : isCartoon ? (season === "autumn" ? "cartoon-autumn" : "cartoon") : season;
@@ -4357,7 +4354,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       sun: this.realistic.sunDir,
       ground: getRealisticGroundData(this.field),
       collisionTrees: this.builtFoliage?.obstacles,
-      summerStudy: typeof window !== "undefined" && new URLSearchParams(window.location.search).get("hqSummerStudy") === "1",
+      summerStudy: this.field.ridgeStudy,
       extraTees,
     });
   }

@@ -28,6 +28,7 @@ const execCmds = (process.argv.find(a => a.startsWith("--exec=")) || "").slice(7
 const warmMs = Number(process.argv.find((a) => a.startsWith("--warm="))?.split("=")[1] ?? "0");
 // Exact bytes from the running game (getMode().hqHole()). Standalone
 // CourseField jobs have no renderer and use approximate surface maps.
+const packetDir = process.argv.find(a => a.startsWith("--packet-dir="))?.slice(13);
 const gamePacket = process.argv.find(a => a.startsWith("--game-packet="))?.slice(14);
 // First use of a local assembly can compile several million triangles.
 // Only extend scene loading, never the focused sampling or warm-up window.
@@ -203,6 +204,10 @@ if (ridgeDepth && (!gamePacket || jobs.length !== 1 || jobs[0].course !== "autum
   throw new Error("Ridge depth requires a single Autumn Ridge 1 summer game packet");
 }
 
+if (packetDir && (gamePacket || jobs.some(j => !Object.hasOwn(COURSE_MAP,j.course) ||
+    !["sommar","host"].includes(j.style) || j.holeNum !== 1))) {
+  throw new Error("Seasonal packet directories require first-hole summer or autumn jobs");
+}
 const server = createServer((req, res) => {
   if (req.url?.startsWith("/hq/hole") && currentPacket) {
     res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": currentPacket.length });
@@ -299,7 +304,7 @@ const makeReader = () => {
       }
       if (line.includes("[HQ_MAT_PARAMS]")) { console.log(line.slice(line.indexOf("[HQ_MAT_PARAMS]"))); }
       if (doProfile && (line.includes("ms ") || line.includes("ProfileGPU") || line.includes("Total Time"))) console.log("[GPU] " + line.trim());
-      if (line.includes("[RidgeCrown]") || line.includes("[HQ_LEAF]") || settings.some(name => line.includes(name)) || line.includes("[HQ_TURF]") || line.includes("[HQ_COLLECTION]") || line.includes("[HQ_STAND]") ||
+      if (line.includes("[SEASON]") || line.includes("[RidgeCrown]") || line.includes("[HQ_LEAF]") || settings.some(name => line.includes(name)) || line.includes("[HQ_TURF]") || line.includes("[HQ_COLLECTION]") || line.includes("[HQ_STAND]") ||
           line.includes("missing usage flag") || line.includes("Failed to compile Material") || line.includes("Command not recognized")) {
         console.log(line.trim());
       }
@@ -330,9 +335,10 @@ try {
     const [file, expName] = COURSE_MAP[job.course];
     const holes = (await import(`../../src/modes/fantasy/course/${file}.ts`))[expName];
     const hole = holes.find((h) => h.holeNumber === job.holeNum);
-    const field = new CourseField(hole, job.course);
+    const packetPath = packetDir ? path.join(packetDir, job.course + (job.style === "host" ? "-autumn.bin" : "-summer.bin")) : gamePacket;
+    const field = new CourseField(hole, job.course, packetDir ? "studio" : false);
     let key = `${job.course}/${job.holeNum}/${job.style}`;
-    const pkt = gamePacket ? readFileSync(gamePacket) : buildHqHole(field, key, {
+    const pkt = packetPath ? readFileSync(packetPath) : buildHqHole(field, key, {
       autumn: job.style === "host",
       block: job.style === "block",
       cartoon: job.style === "tecknat",
@@ -343,8 +349,8 @@ try {
     currentPacket = Buffer.from(pkt);
     const len = currentPacket.readUInt32LE(4);
     const head = JSON.parse(currentPacket.subarray(8, 8 + len).toString("utf8"));
-    if (gamePacket) {
-      if (jobs.length !== 1 || head.course !== job.course || head.hole !== job.holeNum ||
+    if (packetPath) {
+      if ((!packetDir && jobs.length !== 1) || head.course !== job.course || head.hole !== job.holeNum ||
           !!head.autumn !== (job.style === "host") || !!head.block !== (job.style === "block") ||
           !!head.cartoon !== (job.style === "tecknat") || !head.key) {
         throw new Error("Game packet must match a single capture job: " + key);
@@ -436,7 +442,7 @@ try {
           if (!focused) console.warn("Invalid performance run: focus lost", v.name);
           const stats = { focused, fps: fps(ms), low1: fps(ms.slice(0, Math.ceil(ms.length / 100))), frames: ms.length };
           console.log(v.name, stats);
-          writeFileSync(outFile + ".json", JSON.stringify({ ...stats, camera: { cam: v.cam, look: v.look, fov: v.fov }, ball: v.ball ?? head.tee, sampleMs, execCmds, key, source: gamePacket ? "game" : "field",
+          writeFileSync(outFile + ".json", JSON.stringify({ ...stats, camera: { cam: v.cam, look: v.look, fov: v.fov }, ball: v.ball ?? head.tee, sampleMs, execCmds, key, source: packetPath ? "game" : "field",
             columns: ["wallMs", "gpuMs", "gameMs", "renderMs", "focus"], rows }));
         }
         console.log("Captured:", outFile, existsSync(outFile) ? statSync(outFile).size : "MISSING");

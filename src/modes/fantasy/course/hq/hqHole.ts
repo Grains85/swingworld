@@ -1,3 +1,4 @@
+import { seasonDesign } from "./seasonDesign";
 import { ridgeCanopy } from "../ridgeStudio";
 import { scanFamily } from "../nativeStand";
 import { courseBridgeSpan } from "../courseBridge";
@@ -76,6 +77,7 @@ export type HqHoleOptions = {
 };
 
 export type HqHoleHead = {
+  seasonDesign?: ReturnType<typeof seasonDesign>;
   v: number;
   key: string;
   course: string;
@@ -324,7 +326,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
   const plan = planTrees(field);
   const radiiByPosition = new Map<string, number>();
   const fitted = new Map<string, TreeObstacleSpec>();
-  if (summerStudy && field.ridgeStudy) {
+  if (pilot && field.ridgeStudy && (o.autumn || summerStudy)) {
     for (const tree of o.collisionTrees ?? []) if (!tree.trunkRadius) fitted.set(tree.x + "/" + tree.z, tree);
   }
   if (measured) {
@@ -361,7 +363,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     const [tint, amount] = leaves(hqKind, t.tint, t.dice);
     add(hqKind, t.x, t.y, t.z, t.height, t.slim, t.rotY, coastal ? Math.abs(t.lean) + 0.08 : t.lean, tint, amount);
   }
-  if (summerStudy && field.ridgeStudy) {
+  if (pilot && field.ridgeStudy && (o.autumn || summerStudy)) {
     for (const t of ridgeCanopy) {
       const kind = t.crownRadius > 3 ? "oak" : "birch";
       const [tint, amount] = leaves(kind, 0.48, 0.63);
@@ -618,6 +620,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     hole: hole.holeNumber,
     par: hole.par,
     autumn: o.autumn,
+    ...(!o.block && !o.cartoon ? { seasonDesign: seasonDesign(theme, o.autumn) } : {}),
     ...(o.block ? { block: true } : {}),
     ...(o.cartoon ? { cartoon: true } : {}),
     arch,
