@@ -1,3 +1,5 @@
+import { editParty, partyLabel } from "./partySetup";
+import { setGolfLaunchOptions } from "../modes/fantasy/course/golfLaunchOptions";
 import { isKidsMode } from "../core/playerProfile";
 import {
   BALL_METRICS,
@@ -115,10 +117,7 @@ export class Overlay {
             </button>
           </div>
           <div class="menu-row start-dock">
-            <div class="gs-lang-switch gs-profile-switch start-lang-switch" data-profile-switch role="group" aria-label="Player profile">
-              <button class="gs-lang-btn gs-profile-btn" data-overlay-profile="kids" type="button">Barn</button>
-              <button class="gs-lang-btn gs-profile-btn" data-overlay-profile="adult" type="button">Vuxen</button>
-            </div>
+            <button type="button" class="gs-top-btn" data-start-players aria-haspopup="dialog"></button>
             <div class="gs-lang-switch start-lang-switch" data-overlay-lang-switch role="group" aria-label="Language">
               <button class="gs-lang-btn" data-overlay-lang="sv" type="button">SV</button>
               <button class="gs-lang-btn" data-overlay-lang="en" type="button">EN</button>
@@ -183,6 +182,11 @@ export class Overlay {
         <p class="choice-prompt world-prompt" data-prompt>Slå åt vänster eller höger</p>
       </section>
         <p class="results-line hidden" data-results-text></p>
+        <div class="robot-profile" data-profile-switch role="group">
+          <span data-robot-seat></span>
+          <button data-overlay-profile="kids" type="button">Barn</button>
+          <button data-overlay-profile="adult" type="button">Vuxen</button>
+        </div>
         <button class="game-back gs-game-back hidden" data-game-back type="button">
           <span class="gs-btn-icon" aria-hidden="true">←</span>
           <span class="sign-label" data-game-back-label>Meny</span>
@@ -231,6 +235,8 @@ export class Overlay {
     this.gameBackEl = this.q("[data-game-back]");
     this.statsEl = this.q("[data-shot-stats]");
 
+    const startPlayers = this.root.querySelector<HTMLButtonElement>("[data-start-players]")!;
+    startPlayers.onclick = () => editParty(startPlayers);
     this.q("[data-start-btn]").addEventListener("click", handlers.onStart);
     this.root.querySelectorAll("[data-full]").forEach((el) => el.addEventListener("click", handlers.onFullscreen));
     this.root.querySelectorAll("[data-back]").forEach((el) => el.addEventListener("click", handlers.onWorld));
@@ -238,6 +244,7 @@ export class Overlay {
       el.addEventListener("click", (e) => {
         e.stopPropagation();
         setPartyCount(Number(el.dataset.partyCount));
+        setGolfLaunchOptions({ playerCount: getParty().count });
         this.renderParty();
       }),
     );
@@ -289,7 +296,12 @@ export class Overlay {
         event.preventDefault();
         event.stopPropagation();
         const profile = btn.dataset.overlayProfile as PlayerProfile | undefined;
-        if (profile === "kids" || profile === "adult") setPlayerProfile(profile);
+        if (profile !== "kids" && profile !== "adult") return;
+        if (btn.closest(".robot-profile")) {
+          setRoundPlayer(getParty().active, { assist: profile === "kids" ? 3 : 1 });
+          this.renderParty();
+        }
+        setPlayerProfile(profile);
       };
       btn.addEventListener("pointerdown", (event) => {
         if (event.button !== 0) return;
@@ -303,6 +315,7 @@ export class Overlay {
     onLocaleChange(() => this.applyLocale());
     onPlayerProfileChange((profile) => {
       this.applyProfile();
+      this.syncRobotAssist();
       this.statsExpanded = profile !== "kids";
       this.statsSettingsOpen = false;
       if (this.lastStats) this.showStats(this.lastStats);
@@ -311,6 +324,7 @@ export class Overlay {
 
   private applyLocale(): void {
     const loc = getLocale();
+    this.q("[data-start-players]").textContent = partyLabel();
     this.q("[data-start-eyebrow]").textContent = t("start.eyebrow");
     this.q("[data-start-lead]").textContent = t("start.lead");
     this.q("[data-start-btn-label]").textContent = t("start.btn");
@@ -337,6 +351,7 @@ export class Overlay {
       btn.setAttribute("aria-pressed", active ? "true" : "false");
     });
     this.applyProfile();
+    this.syncRobotAssist();
     if (this.lastStats) {
       this.showStats(this.lastStats);
     }
@@ -668,6 +683,14 @@ export class Overlay {
     partyShotDelivered();
   }
 
+  private syncRobotAssist(): void {
+    const party = getParty();
+    const assist = party.players[party.active].assist;
+    const profile = assist === null ? getPlayerProfile() : assist >= 3 ? "kids" : "adult";
+    this.root.querySelectorAll<HTMLButtonElement>(".robot-profile button").forEach(btn =>
+      btn.setAttribute("aria-pressed", String(btn.dataset.overlayProfile === profile)));
+  }
+
   private renderParty(): void {
     const host = this.q("[data-gf-players]");
     const party = getParty(getLocale() === "sv");
@@ -686,6 +709,8 @@ export class Overlay {
       })
       .join("");
     host.classList.toggle("single", party.count < 2);
+    this.q("[data-robot-seat]").textContent = party.count > 1 ? party.players[party.active].name : "";
+    this.syncRobotAssist();
   }
 
   /**

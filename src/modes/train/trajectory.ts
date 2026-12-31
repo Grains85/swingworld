@@ -7,6 +7,7 @@ export function trajectory(
   shot: LaunchConditions,
   origin: Vector3,
   measured?: number,
+  junior = false,
 ) {
   const ball = createBallState(
     { x: 0, y: 0, z: 0 },
@@ -31,10 +32,14 @@ export function trajectory(
   const calculated = Math.hypot(last.x, last.z) / 10;
   const distance = measured ?? calculated;
   const gameDistance = distance * 10;
-  const reach = Math.min(
+  const natural = Math.min(
     gameDistance,
     4.5 * Math.sqrt(distance) + 0.05 * distance,
   );
+  // Keep the measured stats and direction. Lift short shots into the first
+  // ranks, taper the boost away and leave room behind the last robot.
+  const reach = junior ? Math.min(85, natural + Math.min(natural * 2, 15) *
+    (1 - Math.min(1, natural / 50)) ** 2) : natural;
   const scale = Math.min(
     reach / Math.max(0.00001, calculated * 10),
     100 / Math.max(0.001, extent),
@@ -48,7 +53,9 @@ export function trajectory(
     const point = points[k]
       .clone()
       .lerp(points[Math.min(k + 1, points.length - 1)], t - k);
-    path.push(point.multiplyScalar(scale).add(origin));
+    point.multiplyScalar(scale);
+    if (junior) point.y *= .68;
+    path.push(point.add(origin));
   }
   const duration = Math.min(
     7,

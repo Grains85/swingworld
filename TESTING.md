@@ -1,5 +1,18 @@
 # Testing
 
+## Shared players and Robotfältet
+
+Use Players on the main menu. Save two names with Adult and Kids.
+Verify the tees tab shows both, with no second count or name form.
+Cancel an edit and confirm the names persist. In Robotfältet check the
+active name, swap assistance between shots, and verify score retention.
+Run node --experimental-strip-types server/partyTest.mjs, npm run test:flow
+and node server/kidsPlayableTest.mjs. The same measured short swing must
+get a longer path for the child even after the party advances. A precision
+click must still arrive on target. A shot falling short of the front rank
+must miss with a normal ball. For Block use --tree-action separately
+from --sample-ms so screenshot readbacks do not contaminate timing.
+
 ## Continuous play
 
 Run npm run test:flow, npm run test:garden, npm run test:bubbles,

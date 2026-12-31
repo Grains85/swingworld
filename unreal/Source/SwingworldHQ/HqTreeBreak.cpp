@@ -143,18 +143,23 @@ bool FHqTreeVolume::Bore(TArray<FProcMeshSection>& Out,const FVector& Centre,con
 		const int R=Q+Offset[Face];
 		return Cells.IsValidIndex(R) ? R : -1;
 	};
+	// Stamp on a plane perpendicular to the shot so a glancing strike
+	// opens the same continuous tunnel as a centre strike.
+	const FVector Side=FVector::UpVector.Cross(Axis).GetSafeNormal(1.e-8,FVector::RightVector);
+	const FVector Rise=Axis.Cross(Side);
+	const double Block=FMath::Max(1.5*Step,30.*Unit);
 	bool HadVolume=false;
 	for (int Q=0;Q<Cells.Num();Q++) if (Cells[Q]>=0)
 	{
 		HadVolume=true;
 		const auto R=Pos(Q)-Centre;
-		const FVector Across=R-Axis*R.Dot(Axis);
-		// Connected two-cell steps rather than isolated one-cell spikes.
-		const int X=Q%W,Y=Q/W%H,Z=Q/Plane;
-		const double Shoulder=Across.Z>0 ? (Across.X<0 ? 34. : 0.) : (Across.Y>0 ? 23. : 0.);
-		const double Fracture=((X/2+2*(Y/2)+5*(Z/3))%3)*9.;
-		const double Radius=Unit*((Wood ? 75. : 125.)+Shoulder*.65+Fracture);
-		if (Across.SizeSquared()<Radius*Radius) { Removed[Q]=true; Cells[Q]=-1; }
+		const double Across=R.Dot(Side)/Block, Height=R.Dot(Rise)/Block;
+		const int X=FMath::FloorToInt(Across*.5+.5), Z=FMath::FloorToInt(Height*.5+.5);
+		const bool Trunk=FMath::Abs(Across)<3. &&
+			Height < (Across>0 ? 3.5 : 2.5) && Height > (Across< -1. ? -3.5 : -2.5);
+		const bool Crown=FMath::Abs(X)<=2 && FMath::Abs(Z)<=2 &&
+			!(X==-2 && Z>0) && !(X>0 && Z==-2);
+		if (Wood ? Trunk : Crown) { Removed[Q]=true; Cells[Q]=-1; }
 	}
 	// Strip disconnected crumbs, preserving both the stump and canopy.
 	TBitArray<> Seen(false,Cells.Num());
@@ -193,45 +198,20 @@ bool FHqTreeVolume::Bore(TArray<FProcMeshSection>& Out,const FVector& Centre,con
 			const FVector U=Directions[(F/2+1)%3];
 			const FVector R=N.Cross(U);
 			const FVector Mid=Pos(Q)+N*(Step*.5);
-			// A chipped band on vertical bark keeps the break visible at eye level.
-			if (F<4 && Grain>=0 && Q/Plane<D*.43 && Skin[Q]>=0)
-			{
-				const int Above=Neighbor(Q,4), Below=Neighbor(Q,5);
-				const bool Up=Above>=0 && Removed[Above];
-				if (Up || (Below>=0 && Removed[Below]))
-				{
-					const FVector Vertical=FVector::UpVector*(Up ? 1. : -1.);
-					const FVector Along=N.Cross(Vertical);
-					const double Split=.25+.07*((Q%W+Q/W%H)%4);
-					for (int Band=0; Band<3; ++Band)
-					{
-						auto& Part=Out[Band==0 ? Swatch.Section : Grain];
-						const uint32 First=Part.ProcVertexBuffer.Num();
-						for (int J=0; J<4; ++J)
-						{
-							const bool Right=J==1 || J==2;
-							const double Line=Split+(Right ? .11 : 0.);
-							const double Stops[]={0.,Line,Line+.1,1.};
-							auto V=Swatch.Vertex;
-							V.Position=Mid+(Vertical*(Stops[Band+(J>=2)]-.5)+Along*(Right ? .5 : -.5))*Step;
-							V.Normal=N;
-							V.Tangent=FProcMeshTangent(Vertical,false);
-							if (Band==1) V.Color=FColor(113,54,18,138);
-							if (Band==2) V.Color=FColor(242,115+Q%28,38,138);
-							Part.ProcVertexBuffer.Add(V);
-							Part.SectionLocalBox+=V.Position;
-						}
-						Part.ProcIndexBuffer.Append({First,First+1,First+2,First,First+2,First+3});
-					}
-					continue;
-				}
-			}
+			// Use a complete band of timber at eye level, even when
+			// only the first layer of the original bark was sampled.
+			const int Above=Neighbor(Q,4), Below=Neighbor(Q,5);
+			auto CutAt=[&](int Id){return Id>=0 && Removed[Id];};
+			const bool Lip=F<4 && Grain>=0 && Q/Plane<D*.43 &&
+				(CutAt(Above) || CutAt(Below) ||
+				(Above>=0 && Cells[Above]>=0 && CutAt(Neighbor(Above,4))) ||
+				(Below>=0 && Cells[Below]>=0 && CutAt(Neighbor(Below,5))));
 			const bool Inside=Grain>=0 && Other>=0 && Removed[Other];
 			// A crown cut exposes only the central branch, not scattered
 			// bright wood in every leaf cluster. Shade recessed leaf faces.
 			const bool Branch=F>=4 && FMath::Abs(Q%W-W/2)<=2 && FMath::Abs(Q/W%H-H/2)<=2;
-			const bool End=Inside && (Q/Plane < D*.43 || Branch);
-			const bool Rim=End && Skin[Q]>=0;
+			const bool End=Lip || (Inside && (Q/Plane < D*.43 || Branch));
+			const bool Rim=Lip && !(CutAt(Above)||CutAt(Below));
 			auto& S=Out[End ? Grain : Swatch.Section];
 			const uint32 Start=S.ProcVertexBuffer.Num();
 			for (int J=0;J<4;++J)
@@ -240,8 +220,8 @@ bool FHqTreeVolume::Bore(TArray<FProcMeshSection>& Out,const FVector& Centre,con
 				V.Position=Mid+(U*(J<2 ? -1. : 1.)+R*((J==1||J==2) ? 1. : -1.))*(Step*.5);
 				if (End)
 				{
-					const bool Edge=Rim && (J==0 || J==3);
-					V.Color=Edge ? FColor(135,63,22,138) : FColor(250,159+Q%28,72,138);
+					const bool Edge=Rim && ((Q%W+Q/W%H)/3)%3==0;
+					V.Color=Edge ? FColor(156,68,16,138) : Rim ? FColor(245,125,23,138) : FColor(255,195,77,138);
 				}
 				else if (Inside)
 				{
@@ -448,7 +428,7 @@ void AHqWorld::CutTrees(const FVector& From,const FVector& To,bool Motion)
 			HoleParts.Add(Cut);
 			Tree.Cut=Cut;
 		}
-		if (Motion) Burst(-(++TreeBursts),Hit,Wood ? TEXT("trunk") : TEXT("branch"),48.f);
+		if (Motion) Burst(-(++TreeBursts),Hit,Wood ? TEXT("trunk") : TEXT("branch"),48.f,Axis);
 		UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] tree-cut fresh=%d z=%.2f"),int(Fresh),Hit.Z*.01);
 	}
 }

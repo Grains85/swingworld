@@ -202,6 +202,7 @@ private:
 		double Start = -1.;
 		double Power = 1.;
 		double Floor = 0.;
+		FVector Fan = FVector::ZeroVector;
 	};
 	struct FBreakableTree
 	{
@@ -219,9 +220,11 @@ private:
 	int32 TreeBursts = 0;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> CutWoodMaterial;
 	FChipCloud Chips[4];
+	TWeakObjectPtr<UStaticMeshComponent> BallEdge;
+	TWeakObjectPtr<UStaticMeshComponent> Streak[7];
 	int32 LastBurst = 0;
 	void InitChips();
-	void Burst(int32 Id, const FVector& At, const FString& Kind, float Speed);
+	void Burst(int32 Id, const FVector& At, const FString& Kind, float Speed, FVector Flight = FVector::ZeroVector);
 	void UpdateChips(double Now);
 	void BeginArrival(const FHqFrame& First);
 	void EndArrival();

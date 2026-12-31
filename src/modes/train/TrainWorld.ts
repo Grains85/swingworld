@@ -87,6 +87,7 @@ export class TrainWorld {
       this.energy,
       this.trail,
       this.swarm.bots,
+      this.swarm.distant,
       this.swarm.effects,
       this.swarm.bomb.points,
     );

@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { BombBlast } from "../shared/bombBlast";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-function robotGeometry() {
+function robotGeometry(distant = false) {
   const parts: THREE.BufferGeometry[] = [];
   function addPart(
     rawGeo: THREE.BufferGeometry,
@@ -27,6 +27,20 @@ function robotGeometry() {
     }
     part.setAttribute("color", colors);
     parts.push(part);
+  }
+
+  // Keep the helmets, glowing visors and orange shoulders readable at
+  // distance without drawing thousands of articulated near-field meshes.
+  if (distant) {
+    addPart(new THREE.SphereGeometry(.38, 6, 4).scale(1, .84, 1).translate(0, .42, 0), 0x5f7da3);
+    addPart(new THREE.BoxGeometry(.56, .11, .12).translate(0, .35, .34), 0x19d8ff, 2.1);
+    addPart(new THREE.BoxGeometry(.72, .64, .62).translate(0, -.16, 0), 0x2a4263);
+    addPart(new THREE.BoxGeometry(.22, .21, .1).translate(0, -.12, .32), 0xff6e1a, 2);
+    for (const side of [-1, 1]) {
+      addPart(new THREE.OctahedronGeometry(.245).translate(side * .52, .04, 0), 0xff8e2b);
+      addPart(new THREE.BoxGeometry(.22, .4, .3).translate(side * .21, -.64, 0), 0x263854);
+    }
+    return mergeGeometries(parts, false);
   }
 
   // Sculpted domed helmet + obsidian visor + twin HDR glowing optical sensors
@@ -67,6 +81,8 @@ export class Swarm {
     geometry.setAttribute("kidsSide", new THREE.InstancedBufferAttribute(new Float32Array(7600), 1));
     return batch(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.62, roughness: 0.34 }), 7600);
   })();
+  readonly distant = batch(robotGeometry(true), this.bots.material, 7600);
+  readonly eye = new THREE.Vector3();
   readonly effects = new Impacts();
   readonly bomb = new BombBlast();
   private impact: Impact = "ice";
@@ -74,12 +90,16 @@ export class Swarm {
     pos: new THREE.Vector3(),
     vel: new THREE.Vector3(),
     life: 0,
+    delay: 0,
     spin: 0,
     blown: false,
     ks: 1,
     shown: false,
   }));
+  waveRadius = 0;
   private size = 0;
+  useTrainLayout = false;
+  private compact = false;
   private readonly dummy = new THREE.Object3D();
   private readonly nearest = new THREE.Vector3();
   private readonly line = new THREE.Line3();
@@ -154,9 +174,11 @@ export class Swarm {
   constructor() {
     // robots collide with the ball: they are game targets, not scenery without collision
     this.bots.userData.clickTarget = true;
+    this.distant.userData.clickTarget = true;
   }
 
   reset(z: number, impact: Impact) {
+    for (let i=0; i<this.size; ++i) this.actors[i].delay = 0;
     this.size = 0;
     if (!this.kidsLayout && this.bots.instanceColor) {
       for (let i = 0; i < 32; i++) this.bots.setColorAt(i, this.kidsColor.setRGB(1, 1, 1));
@@ -183,7 +205,8 @@ export class Swarm {
     this.effects.reset(impact);
     this.bomb.clear();
     // kids: 16 larger robots in four clear rows straight ahead, instead of thousands
-    if (isKidsMode()) {
+    this.compact = this.useTrainLayout && isKidsMode();
+    if (this.compact) {
       for (let row = 0; row < 4; row++) {
         for (let col = 0; col < 4; col++) {
           const a = this.actors[this.size++];
@@ -313,8 +336,17 @@ export class Swarm {
       for (const a of targets) this.knockKids(a);
       return targets.length;
     }
-    this.bomb.explode(new THREE.Vector3(at.x, Math.max(0.8, at.y), at.z), Number.isFinite(radius) ? 1.15 : 4);
+    this.bomb.explode(new THREE.Vector3(at.x, Math.max(0.8, at.y), at.z), Number.isFinite(radius) ? .75 : 4);
     this.effects.debris(at);
+    // Score the shot once. Let the ring pick up each rank in turn.
+    this.waveRadius = 0;
+    if (!Number.isFinite(radius)) {
+      for (let i=0; i<this.size; ++i) {
+        const a = this.actors[i];
+        if (a.life === 0)
+          this.waveRadius = Math.max(this.waveRadius, Math.hypot(a.pos.x-at.x, a.pos.z-at.z));
+      }
+    }
     let hits = 0;
     for (let i = 0; i < this.size; i++) {
       const a = this.actors[i];
@@ -331,7 +363,8 @@ export class Swarm {
       const near = 1 - d / radius;
       const out = 9 + near * 13 + Math.random() * 5;
       a.blown = true;
-      a.life = inTheWay && Number.isFinite(radius) ? -1 : 0.9 + Math.random() * 0.6;
+      a.delay = this.waveRadius ? .9 * d / this.waveRadius : 0;
+      a.life = this.waveRadius ? .48 + Math.random() * .24 : inTheWay ? -1 : .9 + Math.random() * .6;
       a.spin = (Math.random() > 0.5 ? 1 : -1) * (5 + Math.random() * 8);
       a.vel.set((dx / (d || 1)) * out, 9 + near * 13 + Math.random() * 5, (dz / (d || 1)) * out * (dz > 0 ? 0.25 : 1));
     }
@@ -417,19 +450,21 @@ export class Swarm {
   update(dt: number) {
     if (this.kidsLayout) { this.updateKids(dt); return; }
     const d = this.dummy;
-    let n = 0;
+    let n = 0, far = 0;
     this.effects.shells.count = 0;
-    d.scale.setScalar(isKidsMode() ? KIDS_SCALE : 1);
+    d.scale.setScalar(this.compact ? KIDS_SCALE : 1);
     for (let i = 0; i < this.size; i++) {
       const a = this.actors[i];
       if (a.life < 0) continue;
       if (a.life === 0 && a.pos.y > 0.82)
         a.pos.y = Math.max(0.82, a.pos.y - dt * 4);
-      if (a.life > 0) {
-        a.pos.addScaledVector(a.vel, dt);
+      const step = Math.max(0, dt - a.delay);
+      a.delay = Math.max(0, a.delay - dt);
+      if (a.life > 0 && !a.delay) {
+        a.pos.addScaledVector(a.vel, step);
         const ice = this.impact === "ice" && !a.blown;
-        if (!ice) a.vel.y -= 24 * dt;
-        a.life -= dt;
+        if (!ice) a.vel.y -= 24 * step;
+        a.life -= step;
         if (a.life <= 0 || a.pos.y < 0.3) {
           if (ice) this.effects.burst(a.pos);
           a.life = -1;
@@ -439,11 +474,16 @@ export class Swarm {
           this.effects.freeze(a.pos, a.life);
           d.rotation.set(0, a.spin, 0);
         } else d.rotation.set(a.life * a.spin, a.spin, a.life * 8);
-      } else d.rotation.set(0, a.spin, 0);
+      } else d.rotation.set(0, a.delay ? 0 : a.spin, 0);
       d.position.copy(a.pos);
       d.updateMatrix();
-      this.bots.setMatrixAt(n++, d.matrix);
+      if (!this.useTrainLayout && a.pos.distanceToSquared(this.eye) > 36 ** 2)
+        this.distant.setMatrixAt(far++, d.matrix);
+      else this.bots.setMatrixAt(n++, d.matrix);
     }
+    this.distant.count = far;
+    this.distant.instanceMatrix.needsUpdate = true;
+    this.distant.boundingSphere = this.bots.boundingSphere = null;
     this.bots.count = n;
     this.bots.instanceMatrix.needsUpdate = true;
     this.effects.update(dt);

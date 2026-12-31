@@ -11,9 +11,6 @@ export type ToyState = {
   /** horizontal miss offset, negative left */
   miss: number;
   hero: boolean;
-  effect?: "normal" | "bomb" | "tnt";
-  fuse?: number;
-  blastAge?: number;
 };
 
 function canvasTex(w: number, h: number, draw: (x: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
@@ -44,9 +41,6 @@ export class KidsToyStage {
   private world = new THREE.Group();
   private backdrop!: THREE.Mesh;
   private hero = new THREE.Group();
-  private flyers: THREE.Group[] = [];
-  private badges: THREE.Mesh[] = [];
-  private shocks: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
   private cheer = new THREE.Group();
   private ball = new THREE.Group();
   private guides = new THREE.Group();
@@ -143,14 +137,10 @@ export class KidsToyStage {
     const depth = 180;
     mesh.position.copy(this.camera.localToWorld(new THREE.Vector3(0, 0, -depth)));
     mesh.quaternion.copy(this.camera.quaternion);
-    mesh.scale.set(this.unit(depth) * aspect / this.camera.zoom, this.unit(depth) / this.camera.zoom, 1);
+    mesh.scale.set(this.unit(depth) * aspect, this.unit(depth), 1);
     const keep = new Set<THREE.Object3D>([
       this.hero, this.cheer, this.ball, this.guides, this.aimMark, this.heroShadow, this.ballShadow, this.reward,
     ]);
-    if (this.shocks.length) {
-      for (const shock of this.shocks) keep.add(shock);
-      for (const child of [...this.flyers, ...this.badges]) keep.add(child);
-    }
     for (const child of this.world.children) if (!keep.has(child)) child.visible = false;
   }
 
@@ -1178,60 +1168,6 @@ export class KidsToyStage {
     this.makeCommon();
     this.styleScenery();
     this.overlay(this.cheer, 25);
-    if (this.theme === "robot") {
-      this.flyers = Array.from({length: 5}, () => this.cheer.clone());
-      this.shocks = [false, true].map(tnt => {
-        // Bake one transparent plane per effect, shared across all five shots.
-        const map = canvasTex(768, 768, c => {
-          c.translate(384,384);
-          const circle = (r: number, colour: string, width: number) => {
-            c.beginPath(); c.arc(0,0,r,0,Math.PI*2);
-            c.lineWidth = width; c.strokeStyle = colour; c.stroke();
-          };
-          const glow = c.createRadialGradient(0,0,0,0,0,255);
-          glow.addColorStop(0, tnt ? "#fffacdee" : "#ffdf6333");
-          glow.addColorStop(1,"#fff9a000");
-          c.fillStyle = glow; c.fillRect(-256,-256,512,512);
-          circle(268,tnt ? "#ff4719" : "#ffb700",20);
-          circle(255,"#fffad3",8);
-          if (tnt) { circle(180,"#ffbe13",16); circle(169,"#fff6b8",6); }
-          const count = tnt ? 12 : 5;
-          for (let i=0; i<count; i++) {
-            c.save(); c.rotate(i*2*Math.PI/count+.24);
-            c.translate(0,i%3 ? 317 : 224);
-            c.beginPath();
-            for (let k=0;k<10;k++) {
-              const r=k%2 ? 17 : 38;
-              c.lineTo(Math.sin(k*Math.PI/5)*r, -Math.cos(k*Math.PI/5)*r);
-            }
-            c.closePath(); c.lineJoin="round";
-            c.strokeStyle="#b95604"; c.lineWidth=10; c.stroke();
-            c.strokeStyle="#fff"; c.lineWidth=tnt ? 5 : 6; c.stroke();
-            c.fillStyle="#ffdb21"; c.fill(); c.restore();
-          }
-        });
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1,1),
-          new THREE.MeshBasicMaterial({map, transparent:true, depthTest:false, depthWrite:false}));
-        mesh.userData.ownGeometry = mesh.material.userData.own = true;
-        mesh.renderOrder = 23;
-        return mesh;
-      });
-      this.badges = ["BOMB", "TNT"].map((label, i) => {
-        const map = canvasTex(256, 96, c => {
-          c.fillStyle = i ? "#d92a22" : "#182d52";
-          c.strokeStyle = "#ffda57"; c.lineWidth = 7;
-          c.beginPath(); c.roundRect(5, 5, 246, 86, 30); c.fill(); c.stroke();
-          c.fillStyle = "#fff"; c.textAlign = "center"; c.font = "900 62px Arial";
-          c.fillText(label, 128, 69);
-        });
-        const badge = new THREE.Mesh(new THREE.PlaneGeometry(256/96, 1),
-          new THREE.MeshBasicMaterial({map, transparent: true, depthWrite: false, depthTest: false}));
-        badge.userData.ownGeometry = badge.material.userData.own = true;
-        badge.renderOrder = 29;
-        return badge;
-      });
-      this.world.add(...this.flyers, ...this.badges, ...this.shocks);
-    }
     this.world.traverse((o) => { o.raycast = () => {}; });
 
     this.backdrop.position.copy(this.camera.localToWorld(new THREE.Vector3(0, 0, -300)));
@@ -1334,10 +1270,9 @@ export class KidsToyStage {
     if (Math.abs(aspect - this.aspect) > .001) this.build(aspect);
     const now = performance.now(), t = now / 1000;
     for (const a of this.animations) a(t);
-    const blast = state.blastAge ?? -1;
-    const celebrating = this.rewardAt >= 0 && now - this.rewardAt < 1900 && (blast < 0 || blast > .85);
+    const celebrating = this.rewardAt >= 0 && now - this.rewardAt < 1900;
     this.reward.visible = celebrating;
-    this.hero.visible = (state.hero || (state.fuse ?? 0) > 0) && !celebrating;
+    this.hero.visible = state.hero && !celebrating;
     this.heroShadow.visible = this.hero.visible;
     this.cheer.visible = celebrating;
     if (celebrating) {
@@ -1402,44 +1337,6 @@ export class KidsToyStage {
     }
     this.ballShadow.visible = this.ball.visible && state.flight === null;
 
-    if (this.shocks.length) {
-      const age = state.blastAge ?? -1;
-      const fuse = state.fuse ?? 0;
-      const tnt = state.effect === "tnt";
-      const flying = age >= 0 && age < 1.35;
-      const pull = fuse > 0 ? THREE.MathUtils.smoothstep(1 - fuse/.8, 0, 1)
-        : tnt && flying ? 1 - THREE.MathUtils.smoothstep(age, .7, 1.35) : 0;
-      this.camera.zoom = 1 - .16 * pull;
-      this.camera.updateProjectionMatrix();
-      this.backdrop.scale.set(this.unit(300) * aspect / this.camera.zoom, this.unit(300) / this.camera.zoom, 1);
-      this.badges.forEach((badge, i) => {
-        badge.visible = (state.ready || fuse > 0) && state.effect === (i ? "tnt" : "bomb");
-        if (badge.visible) this.facing(badge, .5, fuse ? .19 : .746, 6, fuse ? .09 : .066, 1);
-      });
-      this.flyers.forEach((g, i) => {
-        const neighbour = Math.abs(i-2) === 1;
-        const armed = state.ready || state.flight !== null;
-        g.visible = (fuse > 0 && i !== 2)
-          || (armed && state.effect === "bomb" && neighbour)
-          || (flying && (tnt || i === 2 || neighbour));
-        if (!g.visible) return;
-        const u = Math.max(0, age);
-        const dx = (i - 2) * (tnt ? .13 + u * .12 : .17 + u * .19);
-        const height = i === 2 ? .23 : .16;
-        const lift = i === 2 ? 1.28 : neighbour ? .96 : .55;
-        const y = .64 - height / 2 - lift * u + 1.38 * u * u;
-        this.facing(g, .5 + dx, y, 10, height, 3.25);
-        // Spin around the torso so the feet cannot swing across a neighbour.
-        g.rotateZ((i % 2 ? -1 : 1) * u * (2.8 + i * 1.4));
-        g.translateY(-1.625 * g.scale.y);
-      });
-      this.shocks.forEach((shock, i) => {
-        shock.visible = flying && age < .75 && i === Number(tnt);
-        if (!shock.visible) return;
-        shock.material.opacity = 1 - THREE.MathUtils.smoothstep(age, .28, .75);
-        this.facing(shock, .5, .52, 9, (tnt ? 1.2 : .85) * (.18 + Math.min(.55,age) * (tnt ? 2.7 : 1.55)), 1);
-      });
-    }
     this.applyRenderedBackdrop();
     const mapping = renderer.toneMapping;
     const target = renderer.getRenderTarget();

@@ -1,6 +1,9 @@
+import { getParty } from "../core/party";
+import { setGolfLaunchOptions } from "../modes/fantasy/course/golfLaunchOptions";
+import { editParty, partyLabel } from "./partySetup";
 import type { MenuChoice, MenuView, PlayableModeId } from "../catalog/types";
 import { getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
-import { getPlayerProfile, onPlayerProfileChange, setPlayerProfile, type PlayerProfile } from "../core/playerProfile";
+import { getPlayerProfile, onPlayerProfileChange } from "../core/playerProfile";
 import { getBackdropUrl, getCardArtUrl, getFallbackArtUrl, getThemeMeta } from "./menuArtwork";
 import { MenuBallFlight, type MenuFlightSide, type MenuShotInput } from "./menuBallFlight";
 import { GolfCourseSelector } from "./golfCourseSelector";
@@ -42,7 +45,6 @@ export class WorldMenu {
   private readonly backLabel: HTMLElement;
   private readonly fullBtn: HTMLElement;
   private readonly langBtns: HTMLButtonElement[];
-  private readonly profileBtns: HTMLButtonElement[];
   private readonly unsubLocale: () => void;
   private readonly unsubProfile: () => void;
   private readonly flight: MenuBallFlight;
@@ -61,6 +63,7 @@ export class WorldMenu {
 
   constructor(parent: HTMLElement, callbacks: WorldMenuCallbacks = {}) {
     this.callbacks = callbacks;
+    setGolfLaunchOptions({ playerCount: getParty().count });
     this.root = document.createElement("section");
     this.root.className = "world-menu hidden";
     this.root.innerHTML = [
@@ -83,10 +86,7 @@ export class WorldMenu {
       '      <span class="gs-brand-pill">WORLD</span>',
       '    </div>',
       '    <div class="gs-top-right">',
-      '      <div class="gs-lang-switch gs-profile-switch" data-profile-switch role="group" aria-label="Player profile">',
-      '        <button class="gs-lang-btn gs-profile-btn" data-profile="kids" type="button">BARN</button>',
-      '        <button class="gs-lang-btn gs-profile-btn" data-profile="adult" type="button">VUXEN</button>',
-      '      </div>',
+      '      <button class="gs-top-btn" data-edit-party type="button" aria-haspopup="dialog"></button>',
       '      <div class="gs-lang-switch" data-lang-switch role="group" aria-label="Language">',
       '        <button class="gs-lang-btn" data-lang="sv" type="button">SV</button>',
       '        <button class="gs-lang-btn" data-lang="en" type="button">EN</button>',
@@ -140,20 +140,8 @@ export class WorldMenu {
         if (lang === "sv" || lang === "en") setLocale(lang);
       });
     }
-    this.profileBtns = Array.from(this.root.querySelectorAll<HTMLButtonElement>("[data-profile]"));
-    for (const btn of this.profileBtns) {
-      const handleProfile = (event: Event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        const profile = btn.dataset.profile as PlayerProfile | undefined;
-        if (profile === "kids" || profile === "adult") setPlayerProfile(profile);
-      };
-      btn.addEventListener("pointerdown", (event) => {
-        if (event.button !== 0) return;
-        handleProfile(event);
-      });
-      btn.addEventListener("click", handleProfile);
-    }
+    const partyButton = this.root.querySelector<HTMLButtonElement>("[data-edit-party]")!;
+    partyButton.onclick = () => editParty(partyButton);
     this.applyLocale();
     this.applyProfile();
     this.unsubLocale = onLocaleChange(() => this.applyLocale());
@@ -210,6 +198,7 @@ export class WorldMenu {
     this.focusedIndex = -1;
     this.clearTransitionTimers();
     this.flight.stop();
+    this.q("[data-edit-party]").textContent = partyLabel();
     this.root.classList.remove("hidden", "leaving", "to-left", "to-right");
     this.scene.style.transform = "";
     this.scene.dataset.count = String(view.choices.length);
@@ -260,6 +249,7 @@ export class WorldMenu {
 
   private applyLocale(): void {
     const loc = getLocale();
+    this.q("[data-edit-party]").textContent = partyLabel();
     this.backLabel.textContent = t("menu.backUpper");
     this.fullBtn.textContent = t("menu.fullscreenUpper");
     const langGroup = this.root.querySelector("[data-lang-switch]");
@@ -276,20 +266,6 @@ export class WorldMenu {
     const profile = getPlayerProfile();
     this.root.dataset.profile = profile;
     document.body.dataset.profile = profile;
-    this.root.dataset.profile = profile;
-    const profileGroup = this.root.querySelector("[data-profile-switch]");
-    if (profileGroup) {
-      profileGroup.setAttribute("aria-label", t("profile.aria"));
-      profileGroup.setAttribute("data-active-profile", profile);
-    }
-    for (const btn of this.profileBtns) {
-      const p = btn.dataset.profile as PlayerProfile | undefined;
-      if (p === "kids") btn.textContent = t("profile.kids");
-      else if (p === "adult") btn.textContent = t("profile.adult");
-      const active = p === profile;
-      btn.classList.toggle("active", active);
-      btn.setAttribute("aria-pressed", active ? "true" : "false");
-    }
     for (const card of this.cardEls) {
       const id = card.dataset.choiceId;
       if (!id) continue;

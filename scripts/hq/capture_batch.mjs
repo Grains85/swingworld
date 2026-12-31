@@ -474,7 +474,17 @@ try {
             await sleep(100);
             const prior = cuts;
             if (sampleMs) samples = [];
-            for (let i=0;i<10;i++) {send(8-1.6*i,height,true);await sleep(40);}
+            const action = process.argv.includes("--tree-action");
+            if (action && sampleMs) throw new Error("Run --tree-action separately from --sample-ms");
+            for (let i=0;i<10;i++) {
+              send(8-1.6*i,height,true);
+              await sleep(40);
+              // Readback stalls must never enter a timing sample.
+              if (action && pass!==1 && i===(pass===3 ? 6 : 8)) {
+                const label = ["trunk","repeat","crown","verify"][pass];
+                viewSock.send(JSON.stringify({type:"screenshot",file:outFile.replace(/\.png$/, "_"+label+"Burst.png")}));
+              }
+            }
             send(-8,height,false);
             if (sampleMs) {
               await sleep(900);

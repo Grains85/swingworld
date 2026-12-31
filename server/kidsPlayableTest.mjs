@@ -1,6 +1,6 @@
 // Kids playability + Garden grass restore, headless Chrome against the Vite dev server.
 // 1) Garden Adventure and Robotfältet: 5 aimed shift-clicks on the ringed target = 5 hits.
-// 2) A clearly bad shot (second shot, far left) misses, and the round still finishes.
+// 2) A clearly bad shot (second shot, far left or short of the first robot rank) misses, and the round still finishes.
 // 3) Garden Adventure grass: kids -> adult -> kids gives the same instance matrices as the start.
 // Needs Google Chrome and a dev server (started here on port 5267 if none is running).
 import { launchTestChrome } from "./testChrome.mjs";
@@ -141,7 +141,25 @@ async function run(mode, bad, savedStop = null) {
     const at = (bad && i === 1) ? [250, 700] : target;
     if (!at) break;
     if (generation !== currentRun) break;
-    await click(at[0], at[1]);
+    if (mode === "robotfaltet" && i === 1 && !bad) {
+      // The switch must be visible and clickable, and cannot reset the station or score.
+      const state = "(()=>{const m=window.__swingworld.getMode();return [m.shots,m.knockedTotal,m.world.swarm.size,m.effect]})()";
+      const before = await ev(state);
+      check(before[0] === 1 && before[1] > 0 && before[2] === 7101, "full robot field after one shot");
+      for (const profile of ["adult", "kids"]) {
+        const pos = await ev(`(()=>{const b=document.querySelector('.robot-profile [data-overlay-profile="${profile}"]');
+          const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`);
+        await click(...pos);
+        check(await ev("document.body.dataset.profile") === profile &&
+          JSON.stringify(await ev(state)) === JSON.stringify(before), "switch to " + profile + " during round");
+      }
+    }
+    if (mode === "robotfaltet" && bad && i === 1) {
+      // The full arc includes the old left-hand click. Hit a normal ball
+      // well short of the first row, even with assistance.
+      await ev(`(()=>{const m=window.__swingworld.getMode();m.effect="normal";
+        m.onShot({source:"hardware",side:"straight",speed:.01,direction:0,loft:.1,launchAngle:.1,ballSpeedMs:1,totalDistance:.05});})()`);
+    } else await click(at[0], at[1]);
     const res = await ev(`(async () => {
       for (let t = 0; t < 50; t++) {
         if (window.__res?.length) break;

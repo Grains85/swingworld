@@ -33,12 +33,11 @@ import { hqDraws, hqInstalled, isHqHost, launchHqWindow, lookForHq, setGraphics,
 import { askConfirm } from "./confirmDialog";
 import { courseTeeTotal, getCourseLayout, metresLabel, renderCourseLayoutHtml } from "./courseLayoutMap";
 import { previewCourseHoles, TeeShotPreview } from "./teeShotPreview";
-import { ensureSwingFocusStyle, NAME_PRESETS, SWING_FOCUS_CLASS, swingHintHtml } from "./swingFocus";
+import { ensureSwingFocusStyle, SWING_FOCUS_CLASS, swingHintHtml } from "./swingFocus";
 
 // ============================================================================
 // Round Settings: the screen between choosing a course and playing it, after
-// Swingworld's own. Three tabs - PLAYERS (how many, names, colour, adult / child and
-// forgiveness level per player), MATCH (round, course and assistance in three
+// Swingworld's own. Three tabs - TEES (colour and tee per player), MATCH (round, course and assistance in three
 // cards) and HOLES (the layout of the course; pick the hole to start on).
 // Every control writes straight to the shared settings the round reads.
 // ============================================================================
@@ -243,16 +242,9 @@ export class RoundSettingsScreen {
       const el = (e.target as HTMLElement).closest<HTMLElement>("[data-rs]");
       if (el) this.act(el.dataset.rs ?? "");
     });
-    root.addEventListener("input", (e) => {
-      const t = e.target as HTMLInputElement;
-      if (t.dataset.rsName !== undefined) setRoundPlayer(Number(t.dataset.rsName), { name: t.value });
-    });
     root.addEventListener("change", (e) => {
       const t = e.target as HTMLSelectElement;
-      if (t.dataset.rsLevel !== undefined) {
-        setRoundPlayer(Number(t.dataset.rsLevel), { assist: t.value === "" ? null : (Number(t.value) as AssistLevel) });
-        this.render();
-      } else if (t.dataset.rsTee !== undefined) {
+      if (t.dataset.rsTee !== undefined) {
         setRoundPlayer(Number(t.dataset.rsTee), { tee: t.value === "" ? null : (t.value as TeeChoice) });
         this.render();
       } else if (t.dataset.rsStart !== undefined) {
@@ -392,9 +384,6 @@ export class RoundSettingsScreen {
     if (el instanceof HTMLSelectElement) {
       el.selectedIndex = (el.selectedIndex + 1) % Math.max(1, el.options.length);
       el.dispatchEvent(new Event("change", { bubbles: true }));
-    } else if (el instanceof HTMLInputElement) {
-      el.value = NAME_PRESETS[(NAME_PRESETS.indexOf(el.value.trim()) + 1) % NAME_PRESETS.length];
-      el.dispatchEvent(new Event("input", { bubbles: true }));
     } else {
       this.act(el.dataset.rs ?? "");
     }
@@ -403,15 +392,13 @@ export class RoundSettingsScreen {
 
   /** Everything the cursor can stand on, PLAY first, then as laid out on the screen. */
   private swingItems(): { key: string; el: HTMLElement }[] {
-    const items = Array.from(this.root.querySelectorAll<HTMLElement>("[data-rs], select[data-rs-level], select[data-rs-tee], select[data-rs-start], input[data-rs-name]"))
+    const items = Array.from(this.root.querySelectorAll<HTMLElement>("[data-rs], select[data-rs-tee], select[data-rs-start]"))
       .filter((el) => !(el as HTMLButtonElement).disabled && el.offsetParent !== null)
       .map((el) => ({
         el,
         key:
           el.dataset.rs !== undefined ? "rs:" + el.dataset.rs
-          : el.dataset.rsLevel !== undefined ? "level:" + el.dataset.rsLevel
           : el.dataset.rsTee !== undefined ? "ptee:" + el.dataset.rsTee
-          : el.dataset.rsName !== undefined ? "name:" + el.dataset.rsName
           : "start",
       }));
     const play = items.findIndex((it) => it.key === "rs:play");
@@ -514,9 +501,6 @@ export class RoundSettingsScreen {
       case "tab":
         this.tab = val as Tab;
         break;
-      case "count":
-        setGolfLaunchOptions({ playerCount: Number(val) });
-        break;
       case "color": {
         const idx = Number(val);
         const cur = getRoundSetup().players[idx]?.color;
@@ -524,12 +508,6 @@ export class RoundSettingsScreen {
         setRoundPlayer(idx, { color: next });
         break;
       }
-      case "adult":
-        setRoundPlayer(Number(val), { assist: 1 });
-        break;
-      case "child":
-        setRoundPlayer(Number(val), { assist: 3 });
-        break;
       case "start":
         setGolfLaunchOptions({ startHole: Number(val) });
         break;
@@ -676,33 +654,21 @@ export class RoundSettingsScreen {
       for (let i = 0; i < o.playerCount; i++) {
         const p = setup.players[i];
         const level = playerAssistLevel(i);
-        const levelOpts =
-          `<option value=""${p.assist === null ? " selected" : ""}>${L("Som alla", "As everyone")} (${dyn.assist} · ${L(LEVEL_NAMES[dyn.assist][0], LEVEL_NAMES[dyn.assist][1])})</option>` +
-          ASSIST_LEVELS.map((lv) => `<option value="${lv}"${p.assist === lv ? " selected" : ""}>${lv} · ${L(LEVEL_NAMES[lv][0], LEVEL_NAMES[lv][1])}</option>`).join("");
         const teeOpts =
           `<option value=""${p.tee === null ? " selected" : ""}>${L("Som alla", "As everyone")} (${teeName(setup.tee)} · ${teeLen(setup.tee, level)})</option>` +
           TEE_CHOICES.map((t) => `<option value="${t}"${p.tee === t ? " selected" : ""}>${teeName(t)} · ${teeLen(t, level)}</option>`).join("");
         players.push(
           `<div class="rs-player" data-rs-player="${i}">` +
             `<button type="button" class="rs-color" style="background:${p.color}" data-rs="color:${i}" title="${L("Byt färg", "Change colour")}"></button>` +
-            `<input class="rs-name" data-rs-name="${i}" maxlength="16" value="${esc(p.name)}" placeholder="${L(`Spelare ${i + 1}`, `Player ${i + 1}`)}" spellcheck="false" autocomplete="off" />` +
-            `<div class="rs-seg"><button type="button" class="rs-seg-btn${level <= 2 ? " active" : ""}" data-rs="adult:${i}">${L("Vuxen", "Adult")}</button>` +
-            `<button type="button" class="rs-seg-btn${level >= 3 ? " active" : ""}" data-rs="child:${i}">${L("Barn", "Child")}</button></div>` +
-            `<select class="rs-select" data-rs-level="${i}" title="${L("Hjälpnivå", "Forgiveness level")}">${levelOpts}</select>` +
-            `<select class="rs-select" data-rs-tee="${i}" title="${L("Tee", "Tee")}">${teeOpts}</select>` +
-            `<div class="rs-player-blurb">${L(LEVEL_BLURBS[level][0], LEVEL_BLURBS[level][1])}</div>` +
+            `<strong>${esc(p.name || L(`Spelare ${i+1}`, `Player ${i+1}`))} · ${L(LEVEL_NAMES[level][0],LEVEL_NAMES[level][1])}</strong>` +
+            `<select class="rs-select" aria-label="${esc(p.name || L(`Spelare ${i+1}`, `Player ${i+1}`))} Tee" data-rs-tee="${i}" title="${L("Tee", "Tee")}">${teeOpts}</select>` +
             `</div>`,
         );
       }
       body =
-        `<div class="rs-card rs-card-wide"><h3>${L("SPELARE", "PLAYERS")}</h3>` +
-        row(L("Antal spelare", "Number of players"), seg("count", [1, 2, 3, 4].map((n) => ({ v: String(n), label: String(n) })), String(o.playerCount))) +
+        `<div class="rs-card rs-card-wide"><h3>${L("UTSLAG", "TEES")}</h3>` +
         teeRow +
-        `<div class="rs-players">${players.join("")}</div>` +
-        `<div class="rs-note">${L(
-          "Varje spelare har sin egen nivå: pappa kan spela Pro medan barnen spelar Familj eller Magnet i samma runda. Vuxen = nivå 1, Barn = nivå 3; finjustera i listan. Var och en kan också slå från sin egen tee.",
-          "Every player has their own level: a parent can play Pro while the children play Family or Magnet in the same round. Adult = level 1, Child = level 3; fine-tune in the list. Each can play from their own tee as well.",
-        )}</div></div>`;
+        `<div class="rs-players">${players.join("")}</div></div>`;
     } else if (this.tab === "match") {
       const layout = getCourseLayout(this.courseId);
       const teeChoice = setup.players[0]?.tee ?? setup.tee;
@@ -777,7 +743,7 @@ export class RoundSettingsScreen {
           seg("assist", ASSIST_LEVELS.map((lv) => ({ v: String(lv), label: String(lv), title: L(LEVEL_NAMES[lv][0], LEVEL_NAMES[lv][1]) })), mixed ? "" : String(dyn.assist)),
         ) +
         `<div class="rs-blurb"><b>${mixed ? L("Olika nivåer per spelare", "Different levels per player") : `${dyn.assist} · ${L(LEVEL_NAMES[dyn.assist][0], LEVEL_NAMES[dyn.assist][1])}`}</b><br>` +
-        `${mixed ? L("Inställt under fliken Spelare. Välj en nivå här för att ge alla samma.", "Set on the Players tab. Pick a level here to give everyone the same.") : L(LEVEL_BLURBS[dyn.assist][0], LEVEL_BLURBS[dyn.assist][1])}</div>` +
+        `${mixed ? L("Inställt i huvudmenyn. Välj en nivå här för att ge alla samma.", "Set in the main menu. Pick a level here to give everyone the same.") : L(LEVEL_BLURBS[dyn.assist][0], LEVEL_BLURBS[dyn.assist][1])}</div>` +
         row(
           L("Extra skjutkraft", "Extra ball speed"),
           seg("boost", BOOST_STEPS.map((b) => ({ v: String(b), label: b + "%" })), String(dyn.boostPct), "rs-seg-small rs-seg-wrap"),
@@ -792,11 +758,10 @@ export class RoundSettingsScreen {
         `</div>`;
     }
 
-    const prevName = (document.activeElement as HTMLInputElement | null)?.dataset?.rsName;
     this.root.innerHTML =
       `<div class="rs-top"><button type="button" class="rs-back" data-rs="back">← ${L("TILLBAKA", "BACK")}</button>` +
       `<div class="rs-title">${L("RUNDINSTÄLLNINGAR", "ROUND SETTINGS")}<small>${esc(this.courseName)}</small></div><div class="rs-top-spacer"></div></div>` +
-      `<div class="rs-tabs">${tabBtn("players", L("SPELARE", "PLAYERS"))}${tabBtn("match", "MATCH")}${tabBtn("holes", L("HÅL", "HOLES"))}</div>` +
+      `<div class="rs-tabs">${tabBtn("players", L("UTSLAG", "TEES"))}${tabBtn("match", "MATCH")}${tabBtn("holes", L("HÅL", "HOLES"))}</div>` +
       `<div class="rs-body rs-body-${this.tab}">${body}</div>` +
       `<div class="rs-foot"><div class="rs-foot-note">${this.switchNote ? `<span class="rs-switch-note">${esc(this.switchNote)}</span>` : L("Inställningarna sparas till nästa runda.", "Settings are kept for the next round.")}</div>` +
       this.switchButtonHtml() +
@@ -804,7 +769,6 @@ export class RoundSettingsScreen {
       (this.hasRange || this.callbacks.onRange ? `<button type="button" class="rs-range" data-rs="range">${L("TILL RANGEN", "HEAD TO THE RANGE")}</button>` : "") +
       `<button type="button" class="rs-play" data-rs="play" data-rs-play>▶ ${L("SPELA", "PLAY")} ${esc(this.courseName.toUpperCase())}</button></div>` +
       (this.compare ? compareModalHtml(this.compare, setup.timeOfDay, o.gimmeDistanceM) : "");
-    if (prevName !== undefined) this.root.querySelector<HTMLInputElement>(`[data-rs-name="${prevName}"]`)?.focus();
     if (this.swingKey !== null) this.applySwingFocus();
   }
 }

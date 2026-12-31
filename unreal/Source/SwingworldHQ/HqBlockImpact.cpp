@@ -1,4 +1,5 @@
 #include "HqWorld.h"
+#include "ProceduralMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/StaticMesh.h"
@@ -9,9 +10,62 @@ void AHqWorld::InitChips()
 	// Reuse the voxel shader already used by the scenery. No synchronous
 	// material load or new dynamic instance on the first trunk impact.
 	CutWoodMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/SW/M_VoxelBlock.M_VoxelBlock"));
+	// The first hit switches from instancing to procedural sections. Register
+	// the same material/vertex factory pairs during loading so the first
+	// visible cut does not wait on the default grey shader.
+	TSet<UMaterialInterface*> Surfaces;
+	TSet<UStaticMeshComponent*> Seen;
+	if (CutWoodMaterial) Surfaces.Add(CutWoodMaterial.Get());
+	for (const auto& Tree:BreakableTrees)
+	{
+		auto* Source=Tree.Forest.Get();
+		if (!Source || Seen.Contains(Source)) continue;
+		Seen.Add(Source);
+		for (int I=0;I<Source->GetNumMaterials();++I)
+			if (auto* Surface=Source->GetMaterial(I)) Surfaces.Add(Surface);
+	}
+	if (!Surfaces.IsEmpty())
+	{
+		auto* Primer=NewObject<UProceduralMeshComponent>(this);
+		Primer->SetupAttachment(RootComponent);
+		Primer->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Primer->SetCanEverAffectNavigation(false);
+		Primer->SetRelativeLocation(FVector(0,0,-100000));
+		FProcMeshSection Face;
+		Face.ProcVertexBuffer.SetNum(3);
+		Face.ProcVertexBuffer[1].Position=FVector(1,0,0);
+		Face.ProcVertexBuffer[2].Position=FVector(0,1,0);
+		Face.ProcIndexBuffer={0,1,2};
+		Face.SectionLocalBox=FBox(FVector::ZeroVector,FVector(1,1,0));
+		int Slot=0;
+		for (auto* Surface:Surfaces)
+		{
+			Primer->SetProcMeshSection(Slot,Face);
+			Primer->SetMaterial(Slot++,Surface);
+		}
+		Primer->RegisterComponent();
+		HoleParts.Add(Primer);
+	}
 	auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
 	auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	if (!Cube || !Paint) return;
+	// A shallow backing disc provides contrast against pale birch and sky.
+	for (int I=0;I<8;I++)
+	{
+		auto* Dot=AddShape(TEXT("Sphere"),TEXT("M_GolfBall"),FVector(0,0,-100000),FVector(.01));
+		Dot->SetMobility(EComponentMobility::Movable);
+		Dot->SetCastShadow(false);
+		Dot->SetVisibility(false);
+		HoleParts.Add(Dot);
+		if (I==0)
+		{
+			auto* Ink=UMaterialInstanceDynamic::Create(Paint,this);
+			Ink->SetVectorParameterValue(TEXT("Color"),FLinearColor(.006,.018,.065));
+			Dot->SetMaterial(0,Ink);
+			BallEdge=Dot;
+		}
+		else Streak[I-1]=Dot;
+	}
 	for (auto& Cloud : Chips)
 	{
 		auto* Mesh=NewObject<UInstancedStaticMeshComponent>(this);
@@ -30,13 +84,14 @@ void AHqWorld::InitChips()
 	}
 }
 
-void AHqWorld::Burst(int32 Id,const FVector& At,const FString& Kind,float Speed)
+void AHqWorld::Burst(int32 Id,const FVector& At,const FString& Kind,float Speed,FVector Flight)
 {
 	if ((Id>=0 && Id<=LastBurst) || At.ContainsNaN() || !FMath::IsFinite(Speed)) return;
 	if (Id>=0) LastBurst=Id;
 	const bool bSplash=Kind==TEXT("water");
 	uint32 Dark=0x37853B, Light=0xAEDD45;
-	if (Kind==TEXT("trunk")) { Dark=0x884325; Light=0xFFC368; }
+	if (Kind==TEXT("trunk")) { Dark=0xA45323; Light=0xFFDE68; }
+	else if (Kind==TEXT("branch")) { Dark=0xFFAE34; Light=0xEEFF42; }
 	else if (Kind==TEXT("feature")) { Dark=0xF04D35; Light=0xFFDE44; }
 	else if (Kind==TEXT("sand")) { Dark=0xD69554; Light=0xFFE6A2; }
 	else if (bSplash) { Dark=0x199CD9; Light=0x91FFFF; }
@@ -50,6 +105,8 @@ void AHqWorld::Burst(int32 Id,const FVector& At,const FString& Kind,float Speed)
 		const uint32 RGB=J ? Light : Dark;
 		if (auto* Mat=Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(0)))
 			Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor::FromSRGBColor(FColor(RGB>>16,(RGB>>8)&255,RGB&255)));
+		Cloud.Fan=Flight.IsNearlyZero() ? FVector::ZeroVector :
+			FVector::UpVector.Cross(Flight).GetSafeNormal(1.e-8,FVector::RightVector);
 		Cloud.Start=Now;
 		Cloud.Origin=At;
 		Cloud.Floor=bSplash ? At.Z : Hole.HeightAt(At.Y*.01,-At.X*.01)*100.;
@@ -67,7 +124,8 @@ void AHqWorld::UpdateChips(double Now)
 		auto* Mesh=Cloud.Mesh.Get();
 		if (!Mesh) continue;
 		const double T=FMath::Max(0.,Now-Cloud.Start);
-		if (T>=1.12)
+		const bool Tree=!Cloud.Fan.IsNearlyZero();
+		if (T>=(Tree ? .52 : 1.12))
 		{
 			Mesh->SetVisibility(false);
 			Cloud.Start=-1.;
@@ -77,6 +135,25 @@ void AHqWorld::UpdateChips(double Now)
 		for (int I=0;I<16;++I)
 		{
 			const int N=2*I+(K%2);
+			if (Tree)
+			{
+				// Four heavy blocks, twelve chips and sixteen fast splinters.
+				// Opposed fans clear the line of flight without camera shake.
+				const double Delay=N<4 ? 0. : .04+.008*(N%5);
+				const double Age=FMath::Max(0.,T-Delay);
+				const double Span=N<4 ? .59 : N<16 ? .47 : .32;
+				const double Kt=FMath::Min(1.,Age/Span);
+				const double Size=(N<4 ? .69 : N<16 ? .38 : .165)*FMath::SmoothStep(0.,.025,Age)
+					*(1.-FMath::SmoothStep(.62,1.,Kt));
+				const double Reach=(N<4 ? 310. : N<16 ? 390. : 460.)*(.74+.05*(N%7));
+				const double Travel=Reach*Kt*(1.55-.55*Kt);
+				const double Lift=(N%4<2 ? 1. : -1.)*(.18+.09*(N%6));
+				const FVector P=Cloud.Origin+Cloud.Fan*((N%2 ? 1. : -1.)*Travel)
+					+FVector::UpVector*(Travel*Lift+145.*Age-490.*Age*Age);
+				const FRotator Turn(Kt*(120.+(N%4)*30.),N*41.,Kt*(N%2 ? 175. : -140.));
+				Mesh->UpdateInstanceTransform(I,FTransform(Turn,P,FVector(Size)),true,I==15,true);
+				continue;
+			}
 			const double Angle=N*2.39996+K*.13;
 			const double R=(290.+(N*157)%650)*Cloud.Power*T;
 			const double Size=(.16+.062*(N%5))*Cloud.Power*Fade;

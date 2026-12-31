@@ -21,6 +21,13 @@ const { Vector3 } = await import("three");
 const testLaunch={ballSpeedMs:42,launchAngle:.25,backspinRpm:3200,sidespinRpm:800,direction:0};
 const origin=new Vector3(0,.48,0);
 const flight=trajectory(testLaunch,origin);
+const reachOf=f=>Math.hypot(f.path.at(-1).x,f.path.at(-1).z);
+const shortFlight=trajectory(testLaunch,origin,2);
+const juniorFlight=trajectory(testLaunch,origin,2,true);
+assert(reachOf(juniorFlight)>reachOf(shortFlight) && reachOf(juniorFlight)<=3*reachOf(shortFlight)+1e-6);
+assert.equal(juniorFlight.stats.distance,2);
+assert(reachOf(trajectory(testLaunch,origin,300,true))<=85+1e-6);
+assert(juniorFlight.path.at(-1).x*shortFlight.path.at(-1).x>0);
 const opposite=trajectory({...testLaunch,sidespinRpm:-800},origin);
 assert.equal(flight.stats.measured,false);
 assert.equal(flight.stats.gameDistance,flight.stats.distance*10);
@@ -36,6 +43,8 @@ const effects=swarm.effects;
 let baseline;
 for(const kind of ["ice","fire","spikes","water"]){
   swarm.reset(0,kind);
+  assert.equal(swarm.bots.count + swarm.distant.count,7101);
+  assert(swarm.bots.count>0 && swarm.distant.count>swarm.bots.count);
   const target=new Vector3(0,.48,-6);
   const hits=swarm.sweep(origin,target,14);
   baseline??=hits;
@@ -440,6 +449,11 @@ for(const side of ["left","right","left","right"]) {
     assert(train.fuse>0);
     until(()=>train.fuse===0);
     assert.equal(train.hits,train.world.swarm.size);
+    const swarm=train.world.swarm;
+    assert(swarm.waveRadius>50);
+    assert(swarm.actors.some(a=>a.delay>.8));
+    until(()=>train.blastAge>=.95);
+    assert(swarm.actors.every(a=>a.delay===0));
   } else {
     assert.equal(train.fuse,0);
     assert.equal(train.blastAge,-1);
@@ -450,6 +464,30 @@ assert.equal(game.choice,null);
 assert.equal(train.shots, 5);
 until(()=>train.shots===0);
 assert.equal(train.shots, 0);
+// The party advances just before delivery, so the shooter (not the next
+// player) must determine the flight of each otherwise identical swing.
+{
+  const P=await import("../src/core/party.ts");
+  const R=await import("../src/modes/fantasy/course/roundSetup.ts");
+  const previous=R.getRoundSetup().players;
+  P.setPartyCount(2);
+  P.resetParty();
+  const lengths=[];
+  for(const seat of [0,1]){
+    R.setRoundPlayer(seat,{assist:seat===0?1:3});
+    until(()=>train.phase==="wait");
+    const start=train.world.energy.position.clone();
+    P.partyShot();
+    train.effect="normal";
+    train.onShot({source:"hardware",side:"straight",speed:.3,direction:0,loft:.1,totalDistance:2});
+    P.partyShotDelivered();
+    lengths.push(start.distanceTo(train.path.at(-1)));
+  }
+  assert(lengths[1]>lengths[0] && lengths[1]<=lengths[0]*3);
+  previous.forEach((p,i)=>R.setRoundPlayer(i,p));
+  P.setPartyCount(1);
+  P.resetParty();
+}
 game.enterWorld();
 
 // 6. ZOMBIETÅGET: dancing friends + combo + 5 shots -> Meny

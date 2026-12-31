@@ -1307,7 +1307,13 @@ void AHqWorld::SetCourseBudget(bool Active)
 		Set(TEXT("r.VolumetricCloud"), 0.f);
 		// Avoid saturating the render queue on light views. Preserve headroom
 		// for traversal and the HUD without changing simulation time.
-		Set(TEXT("t.MaxFPS"), 80.f);
+		Set(TEXT("t.MaxFPS"), Hole.bBlock ? 80.f : 72.f);
+		if (!Hole.bBlock)
+		{
+			Set(TEXT("r.TSR.RejectionAntiAliasingQuality"), 1.f);
+			Set(TEXT("r.AmbientOcclusionLevels"), 1.f);
+			Set(TEXT("gc.TimeBetweenPurgingPendingKillObjects"), 5.f);
+		}
 		Set(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"), 2.f);
 		Set(TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayDirectional"), 2.f);
 	}
@@ -12208,7 +12214,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 	{
 		const float ElapsedMs = static_cast<float>((TickTime - LastFrameWallTime) * 1000.0);
 		if (StyleBudget.Ceiling && StyleBudget.Sample(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()),
-			FApp::HasFocus() && !bFlyoverActive && FlyCVarSaved.IsEmpty()))
+			!bFlyoverActive && FlyCVarSaved.IsEmpty()))
 		{
 			if (auto* Scale = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")))
 				Scale->SetWithCurrentPriority(float(StyleBudget.Percentage));
@@ -12841,9 +12847,13 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 		}
 	}
 	// Enlarge only the display mesh. Its bottom stays on the original contact point.
-	const double VisualRadius = Hole.IsStylizedGolf() && !B.bFlying
+	const bool BlockShot=Hole.IsStylizedGolf() && Hole.bBlock;
+	const double ViewDistance=FVector::Dist(Cam,BallAt);
+	const double VisualRadius = BlockShot
+		? FMath::Max(double(B.BallR),FMath::Min(26.,ViewDistance*.012))
+		: Hole.IsStylizedGolf() && !B.bFlying
 		? B.BallR * FMath::Lerp(1.0, 2.12, FMath::SmoothStep(160.0, 620.0, FVector::Dist(Cam,BallAt))) : B.BallR;
-	DrawnBall.Z += VisualRadius - B.BallR;
+	if (!B.bFlying) DrawnBall.Z += VisualRadius - B.BallR;
 	Ball->SetWorldLocation(DrawnBall);
 	Ball->SetWorldScale3D(FVector(VisualRadius / 50.0));
 	if (Hole.IsStylizedGolf() && GroundTurf)
@@ -12878,6 +12888,33 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 		TeePeg->SetWorldLocation(bOnTee ? BallAt - FVector(0, 0, B.BallR + 2.0) : FVector(0, 0, -100000));
 	}
 	UpdateTrail(A, B, BallAt, DeltaSeconds);
+	if (BlockShot)
+	{
+		if (auto* Edge=BallEdge.Get())
+		{
+			const FVector Eye=(DrawnBall-Cam).GetSafeNormal();
+			Edge->SetVisibility(ViewDistance>450.);
+			Edge->SetWorldTransform(FTransform(Eye.Rotation(),DrawnBall+Eye*VisualRadius,
+				FVector(.05,1.22,1.22)*(VisualRadius/50.)));
+		}
+		// Follow the sampled flight path, including curved shots. Never
+		// extrapolate across a new shot, a hole change or a teleport.
+		FVector Head=BallAt;
+		int Index=Trail.Num()-1;
+		const double Fade=B.bFlying ? 1. : bTrailSettled ? 1.-FMath::SmoothStep(.08,.38,FPlatformTime::Seconds()-TrailSettledAt) : 0.;
+		for (int I=0;I<7;I++) if (auto* Dot=Streak[I].Get())
+		{
+			while (Index>=0 && FVector::DistSquared(Head,Trail[Index])<16.) --Index;
+			const bool Draw=Fade>.01 && Index>=0 && ViewDistance>450. && FVector::DistSquared(Head,Trail[Index])<250000.;
+			Dot->SetVisibility(Draw);
+			if (!Draw) continue;
+			const FVector Tail=Trail[Index--];
+			const double Width=VisualRadius*(.58-.07*I)*Fade;
+			Dot->SetWorldTransform(FTransform((Head-Tail).Rotation(),(Head+Tail)*.5,
+				FVector((Head-Tail).Size()*.57,Width,Width)/50.));
+			Head=Tail;
+		}
+	}
 	UpdateFlyoverViewFade(DeltaSeconds);
 	if (Camera)
 	{

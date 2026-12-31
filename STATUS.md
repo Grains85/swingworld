@@ -1,6 +1,23 @@
 # Status, 2026-12-31
 
-## Continuous minigames, Robotfältet and frame pacing · 2026-12-31
+## Players, Robotfältet and stylized golf · 2026-12-31
+
+Start and world menus share the Players control for one to four names
+and assist levels. The first player sets the menu look. Golf retains tee
+and colour choices, match settings and holes. Robotfältet uses the same
+7,101 robots and effects for both profiles. It samples the shooter's
+assist before flight. Close and distant robots share collision and scores.
+The five-shot browser check recorded 26 hits on a normal shot, 257 with
+a bomb and 7,101 with TNT in the controlled effect sequence.
+
+Old Heath 1 Cartoon, 1920×1080, 130 seconds, mixed window focus:
+71.99 FPS, slowest 1% 68.5, 3/9,359 frames above 16.67 ms, maximum
+37.656 ms. Another mixed-focus run had 70 late frames. Frame pacing
+remains open. Block impacts now cut stepped holes, throw chips to
+either side and show a contrasting ball and short trail. No visual
+sign-off. The earlier rotating five-robot stage is no longer used.
+
+## Earlier continuous minigames, Robotfältet and frame pacing · 2026-12-31
 
 Sports and pony activities now continue past the old ten-shot stops.
 Finite rounds replay after the result, including the robot and zombie
@@ -9,8 +26,8 @@ Front conquest. Manual menu exit remains available. Golf is unchanged.
 The kids Robotfältet browser test played five shots and returned to wait
 with zero shots and zero filled HUD slots. Normal shots have no blast.
 Bomb (20%) affects a local group, TNT (5%) pulls back for 0.8 s and
-launches the field. The kids layout requires a hit and uses the five
-robots on stage. Latest independent image assessment 8.5/10, pending
+launches the field. The former kids layout required a hit and used five
+robots on stage. Earlier independent image assessment 8.5/10, pending
 better TNT composition. Loading now counts completed stages, including
 Unreal build and sky notifications. The counts do not estimate seconds.
 
