@@ -1,3 +1,5 @@
+import { getParty } from "../../../core/party";
+import { setRoundPlayer } from "../../fantasy/course/roundSetup";
 import { buildVictoryDebrisBurst } from "./voxelHeroKit";
 // ============================================================================
 // Blockkaos Trilogy Mode — Story (15 stages), Bomb (20 levels), Range (5 modes)
@@ -109,6 +111,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   mobsBlasted = 0;
   zombieWave = 1;
   missStreak = 0;
+  private shotKids = false;
+
+  private bombAssist(shooter: boolean): boolean {
+    const party = getParty();
+    const assist = party.players[shooter ? party.shooter : party.active].assist;
+    return assist == null ? isKidsMode() : assist >= 3;
+  }
   starsEarned = 0;
   lastCarryM = 0;
   lastTotalM = 0;
@@ -456,9 +465,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   start(): void {
     this.unsubscribeProfile?.();
     this.unsubscribeProfile = onPlayerProfileChange(() => {
-      // BARN/VUXEN switched: rebuild the Bomb level at the new target size.
-      if (this.trilogyMode === "bomb") this.loadStage(this.stageIndex);
-      else this.hudDirty = true;
+      // Keep damage, score and queued TNT. Target geometry belongs to the stage.
+      this.hudDirty = true;
     });
     const gl = this.ctx.renderer as unknown as THREE.WebGLRenderer | undefined;
     if (gl && gl.shadowMap) {
@@ -627,6 +635,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
     if (this.phase !== "ready") return;
 
+    // The party cursor already points at the following player.
+    this.shotKids = this.trilogyMode === "bomb" ? this.bombAssist(true) : isKidsMode();
     this.shotsTaken++;
     this.shotSerial++;
     this.travelDuration = 0;
@@ -639,7 +649,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     // Apply aimYaw (plus forgiving Kids-mode nudge on 2+ miss streak!)
     let yaw = this.aimYaw + (event.direction ?? 0) * 0.45;
-    if (isKidsMode() && this.missStreak >= 2) {
+    if (this.shotKids && this.missStreak >= 2) {
       const targetYaw = Math.atan2(this.spec.targetPos[0] - this.spec.teePos[0], -(this.spec.targetPos[2] - this.spec.teePos[2]));
       yaw = yaw * 0.25 + targetYaw * 0.75;
     }
@@ -875,7 +885,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const drag = Math.exp(-0.14 * subDt);
       this.ballState.vx *= drag;
       this.ballState.vz *= drag;
-      if (this.spec.mode === "bomb" && isKidsMode() && !this.lastShotHitSomething) assistKidsBombBall(this.spec, this.ballState, this.flightTime, subDt);
+      if (this.spec.mode === "bomb" && this.shotKids && !this.lastShotHitSomething) assistKidsBombBall(this.spec, this.ballState, this.flightTime, subDt, this.shotKids);
       this.ballState.x += this.ballState.vx * subDt;
       this.ballState.y += this.ballState.vy * subDt;
       this.ballState.z += this.ballState.vz * subDt;
@@ -896,7 +906,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         // Signature Level 17: 500 Mobs Blast Arena — ball lands, stops, charges up & EXPLODES!
         if (this.spec.mechanic === "mobs-blast-500" && this.flightTime > 0.35) {
           const distArena = Math.hypot(this.ballState.x - this.spec.targetPos[0], this.ballState.z - this.spec.targetPos[2]);
-          if (distArena < 44 * (this.spec.mechanic === "mobs-blast-500" && isKidsMode() ? 1.25 : 1)) {
+          if (distArena < 44 * (this.spec.mechanic === "mobs-blast-500" && this.shotKids ? 1.25 : 1)) {
             this.beginMobsCharge(this.ballState.x, 0.4, this.ballState.z);
             return;
           }
@@ -927,7 +937,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const v = this.spec.voxels[i];
       if (!v.alive || !(v.flags & VOXEL_FLAG_DESTRUCTIBLE)) continue;
       // L01 barrel is drawn at 65 %: keep its hit volume at least the old size (kids: at least the old radius).
-      const tntPad = this.spec.stageId === "bomb-01-cabin" && (v.tag === "lodge-tnt" || v.tag === "lodge-tnt-pad") ? (isKidsMode() ? 1.35 : 0.9) : 0;
+      const tntPad = this.spec.stageId === "bomb-01-cabin" && (v.tag === "lodge-tnt" || v.tag === "lodge-tnt-pad") ? (this.shotKids ? 1.35 : 0.9) : 0;
       if (this.bossImpactShot === this.shotSerial && (v.tag === "p3-boss" || v.tag === "quest-crown")) continue;
       if (
         Math.abs(bx - v.x) <= v.sx * 0.5 + ballR + tntPad &&
@@ -945,7 +955,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         }
         if (this.spec.mechanic === "wrecking-ball") {
           // Wrecking-ball rips straight through layers keeping 94% momentum!
-          this.detonateAt(v.x, v.y, v.z, (isKidsMode() ? 9.5 : 8.2) * (this.spec.targetScale ?? 1), 24, "wreck");
+          this.detonateAt(v.x, v.y, v.z, (this.shotKids ? 9.5 : 8.2) * (this.spec.targetScale ?? 1), 24, "wreck");
           this.ballState.vx *= 0.94;
           this.ballState.vz *= 0.94;
           this.ballState.vy *= 0.95;
@@ -953,8 +963,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         }
         // Standard impact or TNT hit
         const isTnt = (v.flags & VOXEL_FLAG_TNT) !== 0;
-        const storyHelp = this.trilogyMode === "story" && this.missStreak >= (isKidsMode() ? 2 : 3);
-        const kidsBoost = (isKidsMode() && this.missStreak >= 2 ? 1.55 : 1.0) * (storyHelp && !isKidsMode() ? 1.35 : 1.0);
+        const storyHelp = this.trilogyMode === "story" && this.missStreak >= (this.shotKids ? 2 : 3);
+        const kidsBoost = (this.shotKids && this.missStreak >= 2 ? 1.55 : 1.0) * (storyHelp && !this.shotKids ? 1.35 : 1.0);
         const radius = (isTnt ? 7.8 : this.spec.mechanic === "range-aerial" ? 4.4 : 4.8) * kidsBoost * (this.spec.targetScale ?? 1);
         this.detonateAt(v.x, v.y, v.z, radius, isTnt ? 28 : 16, isTnt ? "tnt" : this.spec.mechanic === "range-aerial" ? "shatter" : "bomb");
         if (this.spec.mechanic === "range-aerial") {
@@ -2570,17 +2580,23 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       stageClear: this.phase === "stageClear",
     });
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-profile]").forEach((btn) => {
-      btn.onclick = () => setPlayerProfile(btn.dataset.bkProfile === "kids" ? "kids" : "adult");
+      btn.onclick = () => {
+        const kids = btn.dataset.bkProfile === "kids";
+        const party = getParty();
+        setRoundPlayer(party.active, { assist: kids ? 3 : 1 });
+        if (party.count === 1) setPlayerProfile(kids ? "kids" : "adult");
+        this.hudDirty = true;
+      };
     });
   }
 
-  /** BARN / VUXEN choice (the shared player profile); kids get much bigger targets. */
+  /** The next swing can change assistance without rebuilding a damaged stage. */
   private profileToggleHtml(): string {
-    const kids = isKidsMode();
+    const kids = this.bombAssist(false);
     const base = "padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.3);cursor:pointer;font-weight:800;font-size:12px;";
     return (
       "<span data-bk-profile-group style='display:inline-flex;gap:3px;margin-left:6px;'>" +
-      "<button data-bk-profile='kids' title='" + L("Barn: stora mål", "Kids: big targets") + "' style='" + base + (kids ? "background:#ffcf24;color:#111827;" : "background:rgba(12,22,38,0.82);color:#eef6ff;") + "'>" + L("BARN", "KIDS") + "</button>" +
+      "<button data-bk-profile='kids' title='" + L("Barn med slaghjälp", "Kids with shot assistance") + "' style='" + base + (kids ? "background:#ffcf24;color:#111827;" : "background:rgba(12,22,38,0.82);color:#eef6ff;") + "'>" + L("BARN", "KIDS") + "</button>" +
       "<button data-bk-profile='adult' title='" + L("Vuxen", "Adult") + "' style='" + base + (!kids ? "background:#38bdf8;color:#081222;" : "background:rgba(12,22,38,0.82);color:#eef6ff;") + "'>" + L("VUXEN", "ADULT") + "</button>" +
       "</span>"
     );

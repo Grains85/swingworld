@@ -73,6 +73,41 @@ bomb.onShot({ speed: 0.85, direction: 0, loft: 0.08 });
 assert(stepUntil(bomb, () => bomb.phase === "ready" || bomb.phase === "stageClear"), "Wrecking-Ball shot should settle");
 assert(bomb.destroyedCount >= 12, "Wrecking-Ball must rip through multiple voxel walls (got " + bomb.destroyedCount + ")");
 
+// Switching after a hit must not bring destroyed walls back.
+const profile = await import("../src/core/playerProfile.ts");
+const original = profile.getPlayerProfile();
+const damaged = bomb.spec;
+const destroyed = bomb.destroyedCount;
+const taken = bomb.shotsTaken;
+profile.togglePlayerProfile();
+assert.equal(bomb.spec,damaged);
+assert.equal(bomb.destroyedCount,destroyed);
+assert.equal(bomb.shotsTaken,taken);
+profile.setPlayerProfile(original);
+
+// The next seat is already active when the previous shot enters the game.
+const party = await import("../src/core/party.ts");
+const roster = await import("../src/modes/fantasy/course/roundSetup.ts");
+const prior = roster.getRoundSetup().players;
+party.setPartyCount(2);
+party.resetParty();
+roster.setRoundPlayer(0,{assist:1});
+roster.setRoundPlayer(1,{assist:3});
+for(const kids of [false,true]) {
+  bomb.loadStage(1);
+  party.partyShot();
+  bomb.onShot({ speed:.85,direction:0,loft:.08 });
+  party.partyShotDelivered();
+  assert.equal(bomb.shotKids,kids);
+  profile.togglePlayerProfile();
+  assert.equal(bomb.shotKids,kids);
+  assert.equal(bomb.phase,"flight");
+  assert(stepUntil(bomb,()=>bomb.phase==="ready"||bomb.phase==="stageClear"));
+}
+prior.forEach((p,i)=>roster.setRoundPlayer(i,p));
+party.setPartyCount(1);
+party.resetParty();
+
 // 2b. Signature Level 19: 500 Mobs Blast Arena!
 bomb.loadStage(18);
 assert.equal(bomb.spec.mechanic, "mobs-blast-500");

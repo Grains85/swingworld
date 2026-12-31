@@ -1,5 +1,12 @@
 # Status, 2026-12-31
 
+## Blockkaos Bomb player pilot
+
+Changing assistance in Bomb keeps the current stage, damage, shot count
+and TNT queue. The shot uses the shooter's level through impact. Initial
+target size remains a stage setting. Story and Range still use the shared
+profile for their own assistance. No new visual acceptance claimed.
+
 ## Players, Robotfältet and stylized golf · 2026-12-31
 
 HCP uses a local playing allowance rounded to the nearest stroke, 0 to

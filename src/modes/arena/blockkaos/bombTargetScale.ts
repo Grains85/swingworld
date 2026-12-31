@@ -241,8 +241,8 @@ const assistStates = new WeakMap<AssistBall, AssistState>();
  * target nearest to its current line. Collisions still use the visible blocks only.
  * Adults (including ProTee shots) never enter this path.
  */
-export function assistKidsBombBall(spec: VoxelSceneSpec, ball: AssistBall, flightTime: number, dt: number): void {
-  if (spec.mode !== "bomb" || !getProfileForgiveness().isKids) return;
+export function assistKidsBombBall(spec: VoxelSceneSpec, ball: AssistBall, flightTime: number, dt: number, kids = getProfileForgiveness().isKids): void {
+  if (spec.mode !== "bomb" || !kids) return;
   if (flightTime < 0.35) return;
   let st = assistStates.get(ball);
   if (!st) {
