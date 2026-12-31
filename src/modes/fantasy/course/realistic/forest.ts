@@ -790,7 +790,7 @@ type VariantGroup = {
 
 export type RealisticForestHandle = {
   group: THREE.Group;
-  update(t: number): void;
+  update(t: number, nearbyOnly?: boolean): void;
   dispose(): void;
 };
 
@@ -931,12 +931,13 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
    * (6 % either side, so a tree sitting on the line does not flicker) and then cross-fades over
    * FADE_SECONDS. `snap` skips the fades: the first frame, and after a camera cut.
    */
+  let nearbyOnly = false;
   const assignLods = (cam: THREE.Vector3, dt: number, snap: boolean): void => {
     anyFading = false;
     const step = dt / FADE_SECONDS;
     for (const vg of groups) {
       const def = SPECIES[vg.species];
-      ensureImpostor(vg);
+      if (!nearbyOnly) ensureImpostor(vg);
       const hasImpostor = vg.lods[2].length > 0;
       counts[0] = counts[1] = counts[2] = 0;
       // Nearest trees first. Every tree of a LOD is one instanced draw; drawn in this order the
@@ -955,7 +956,7 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
         const inst = vg.instances[i];
         const d = vg.dist[i];
         const reach = inst.reach ?? 1;
-        if (d > def.maxDist * reach) {
+        if (d > def.maxDist * reach || (nearbyOnly && d > 85)) {
           vg.lod[i] = -1;
           vg.fade[i] = 1;
           continue;
@@ -973,6 +974,9 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
         else if (cur === 0) want = d > t0 * LOD_OUT ? (d > t1 * LOD_OUT ? 2 : 1) : 0;
         else if (cur === 1) want = d < t0 * LOD_IN ? 0 : d > t1 * LOD_OUT ? 2 : 1;
         else want = d < t1 * LOD_IN ? (d < t0 * LOD_IN ? 0 : 1) : 2;
+        // Software rendering cannot afford baking every species into an atlas.
+        // Keep the actual lower-detail mesh through the near stand instead.
+        if (nearbyOnly && want === 2) want = 1;
         if (snap) {
           vg.lod[i] = want;
           vg.fade[i] = 1;
@@ -1010,7 +1014,8 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
 
   return {
     group,
-    update(t: number) {
+    update(t: number, near = false) {
+      if (nearbyOnly !== near) { nearbyOnly = near; firstAssign = forceLod = true; }
       const dt = lastT < 0 ? 0 : Math.min(0.1, Math.max(0, t - lastT));
       lastT = t;
       shared.uTime.value = t;
@@ -1025,7 +1030,7 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
         assignLods(cam, dt, cut || firstAssign);
         firstAssign = false;
         // keep retrying until the far-tree impostors could be baked (needs the renderer)
-        forceLod = groups.some((vg) => vg.impostorSource && vg.lods[2].length === 0);
+        forceLod = !nearbyOnly && groups.some((vg) => vg.impostorSource && vg.lods[2].length === 0);
       }
     },
     dispose() {

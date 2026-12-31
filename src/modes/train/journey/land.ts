@@ -342,6 +342,7 @@ export class JourneyWorld {
   private readonly fog = new THREE.Fog(0xc6ebf6, 70, 400);
   private readonly sky = new RealSky();
   private readonly forest;
+  private software?: boolean;
   private readonly palms;
   private readonly growth: Undergrowth;
   private readonly lands: THREE.Group[] = [];
@@ -653,7 +654,7 @@ export class JourneyWorld {
     for (const s of this.spin) s.rotation.z += dt * 0.35;
     this.waves.forEach((w, n) => w.offset.set(this.clock * (n ? 0.05 : 0.09), this.clock * (n ? 0.03 : 0.012)));
     this.growth.update(this.clock, at.z);
-    this.forest.update(this.clock);
+    this.forest.update(this.clock, this.software);
     this.palms?.update(this.clock);
 
     const air = AIR[this.weather];
@@ -672,6 +673,11 @@ export class JourneyWorld {
 
   /** (set just before the picture is drawn: the scene's preset puts its own value back when its files arrive) */
   beforeRender(renderer: THREE.WebGLRenderer, camera: THREE.Camera): void {
+    if (this.software === undefined) {
+      const gl = renderer.getContext();
+      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      this.software = !!info && /SwiftShader|llvmpipe|softpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    }
     this.sky.fetch(renderer);
     tellNature(renderer, camera, this.sky.sun);
     if (this.sky.env) this.scene.environment = this.sky.env;

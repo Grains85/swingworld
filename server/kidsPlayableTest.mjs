@@ -107,7 +107,7 @@ async function waitReady() {
     const key = JSON.stringify([st.phase, st.t]);
     if ((st.phase === "ready" || st.phase === "wait") && st.t) { if (key === last) stable++; else stable = 0; if (stable >= 4) return st; }
     last = key;
-    await delay(300);
+    await delay(100);
   }
   return { timeout: true };
 }
@@ -121,18 +121,24 @@ async function run(mode, bad, savedStop = null) {
   for (let i = 0; i < n; i++) {
     const r = await waitReady();
     if (generation !== currentRun || r.timeout || r.phase === "results") break;
-    await ev("window.__res=[]; 1");
-    const at = (bad && i === 1) ? [250, 700] : await ev("(()=>{const t=window.__kidsTarget;return t?[t.x,t.y]:null})()");
+    const target = await ev("(()=>{window.__res=[];const t=window.__kidsTarget;return t?[t.x,t.y]:null})()");
+    const at = (bad && i === 1) ? [250, 700] : target;
     if (!at) break;
     if (generation !== currentRun) break;
     await click(at[0], at[1]);
     let res = [];
     for (let t = 0; t < 50; t++) { await delay(300); res = await ev("window.__res"); if (Array.isArray(res) && res.length) break; }
     outcomes.push(Array.isArray(res) && res.length ? res[res.length - 1] : "none");
-    await delay(400);
   }
-  await delay(4000);
-  return { outcomes, final: await ev(finalState) };
+  // Score events may precede the HUD. Wait for the actual score instead of
+  // spending four seconds idle after every round.
+  const end = Date.now() + 4000;
+  let final = await ev(finalState);
+  while (generation === currentRun && final.phase !== "results" && !(final.filled >= 5) && Date.now() < end) {
+    await delay(150);
+    final = await ev(finalState);
+  }
+  return { outcomes, final };
 }
 
 for (const mode of ["garden-adventure", "robotfaltet", "crystal-front"]) {
@@ -165,8 +171,23 @@ async function waitForLane(kids) {
 }
 await load("garden-adventure");
 await waitForLane(true);
-await delay(1500);
-const snap = "(()=>{const m=window.__swingworld.getMode();const out=[];m.scene.traverse(o=>{if(o.isInstancedMesh){let s=0;const a=o.instanceMatrix.array;for(let i=0;i<a.length;i++)s=(s*31+Math.round(a[i]*1e5))%4294967291;out.push(o.count+':'+s);}});return out;})()";
+// The forest loads asynchronously and can insert new objects before grass
+// in traversal order. Require a loaded world and compare by object identity.
+for (let i = 0; i < 80; i++) {
+  if (await ev("window.__swingworld.getMode().world.ready") === true) break;
+  if (i === 79) throw new Error("Garden world failed to load");
+  await delay(250);
+}
+const snap = `(()=>{
+  const m=window.__swingworld.getMode(), out={};
+  m.scene.traverse(o=>{
+    if(!o.isInstancedMesh) return;
+    let s=0;
+    for(const v of o.instanceMatrix.array) s=(s*31+Math.round(v*1e5))%4294967291;
+    out[o.id]=o.count+':'+s;
+  });
+  return out;
+})()`;
 const setP = async (p) => { await ev("(()=>{const b=document.querySelector('[data-overlay-profile=\"" + p + "\"]'); if(b) b.click(); return !!b;})()"); await waitForLane(p === "kids"); await delay(1500); };
 const k1 = await ev(snap);
 await delay(3000);
@@ -175,14 +196,16 @@ await setP("adult");
 const adult = await ev(snap);
 await setP("kids");
 const k2 = await ev(snap);
-if (!Array.isArray(k1) || !Array.isArray(k2) || !Array.isArray(adult)) {
+if (![k1,k1b,adult,k2].every(v => v && typeof v === "object" && Object.keys(v).length)) {
   check(false, "garden grass: could not read instance matrices");
 } else {
-  const drift = new Set(k1.map((x, i) => x !== k1b[i] ? i : -1).filter(i => i >= 0));
-  const thinned = k1.filter((x, i) => x !== adult[i] && !drift.has(i)).length;
-  const diff = k1.map((x, i) => (x !== k2[i] && !drift.has(i)) ? i : -1).filter(i => i >= 0);
+  const ids = Object.keys(k1);
+  const drift = new Set(ids.filter(i => i in k1b && k1[i] !== k1b[i]));
+  const stable = ids.filter(i => !drift.has(i));
+  const thinned = stable.filter(i => i in adult && k1[i] !== adult[i]).length;
+  const diff = stable.filter(i => !(i in k1b) || !(i in adult) || k1[i] !== k2[i]);
   check(thinned > 0, "garden grass: kids thins the lane (" + thinned + " meshes differ from adult)");
-  check(diff.length === 0, "garden grass: kids -> adult -> kids matrices identical to start (" + diff.length + " differ, " + drift.size + " animated ignored) " + JSON.stringify({diff, drift:[...drift], n:k1.length}));
+  check(diff.length === 0, "garden grass: kids -> adult -> kids matrices identical to start (" + diff.length + " differ, " + drift.size + " animated ignored) " + JSON.stringify({diff, drift:[...drift], n:ids.length}));
 }
 
 console.log(failures ? "kidsPlayableTest FAILED: " + failures : "kidsPlayableTest OK");
