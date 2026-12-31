@@ -100,11 +100,16 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
     onPlayerProfileChange(() => this.audio.uiProfileSwitch());
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // CPU-only WebGL cannot sustain the multisampled HDR post chain. Keep
+    // CSS, picking coordinates and the simulation clock at their normal scale.
+    const gl = this.renderer.getContext?.();
+    const info = gl?.getExtension?.("WEBGL_debug_renderer_info");
+    const software = !!info && /SwiftShader|llvmpipe|softpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, software ? 0.375 : 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = !software;
     this.renderer.shadowMap.type = THREE.PCFShadowMap; // (three r188 has no soft PCF: asking for it only logs a warning and gives this)
     {
       const manager = THREE.DefaultLoadingManager;
@@ -123,10 +128,11 @@ export class Game {
         onError?.(url);
       };
     }
-    this.post = createPostPipeline(this.renderer);
+    this.post = software ? null : createPostPipeline(this.renderer);
     {
       const rawRender = this.renderer.render.bind(this.renderer);
       this.renderer.render = ((scene: THREE.Object3D, camera: THREE.Camera) => {
+        if (software) this.renderer.shadowMap.enabled = false;
         const isMainGameplayRender =
           !this.inPostPass &&
           this.renderer.getRenderTarget() === null &&
