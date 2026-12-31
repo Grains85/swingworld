@@ -1,0 +1,159 @@
+// Chapter 1 (Smaragddalen) automated playthrough, kids and adults:
+// map -> village (bell/gate) -> travel -> mill/bridge (two charges) -> travel -> castle (crystals + crown) -> victory.
+// Also: misses + stuck help, restart, resume after reload. Prints shots per place.
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+registerHooks({ resolve(id, context, next) { return next(id.startsWith(".") && !/\.\w+$/.test(id) ? id + ".ts" : id, context); } });
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => { store.set(k, String(v)); },
+  removeItem: (k) => { store.delete(k); },
+  clear: () => { store.clear(); },
+};
+const { BlockkaosTrilogyMode } = await import("../src/modes/arena/blockkaos/BlockkaosTrilogyMode.ts");
+const { REGION1_QUEST_TARGETS, resetStoryQuestProgress } = await import("../src/modes/arena/blockkaos/storyQuest.ts");
+const { setPlayerProfile } = await import("../src/core/playerProfile.ts");
+const noop = () => {};
+const audio = { hit: noop, whoosh: noop, explode: noop, cheer: noop, sparkle: noop };
+const ctx = { assets: {}, audio, renderer: {}, overlay: {}, setHint: noop, setChoice: noop, showResults: noop, showStats: noop, switchMode: noop, enterWorld: noop, onPonyReward: noop, onPonySelect: noop, onTrainResult: noop, onTrainResults: noop };
+const T = REGION1_QUEST_TARGETS;
+
+function shoot(mode, x, z, speed = 0.74, loft = 0.14) {
+  assert.equal(mode.phase, "ready", "ready before shot");
+  mode.aimAtWorldPoint(x, z);
+  mode.onShot({ speed, direction: 0, loft });
+  for (let f = 0; f < 60 * 20; f++) { mode.update(1 / 60); if (mode.phase === "ready" || mode.phase === "stageClear") return; }
+  assert.fail("shot did not settle");
+}
+// Unreal rebuilds every voxel instance when the hole key changes (stage advance). Completed quest
+// steps must be re-applied: collect what the HQ frames remove, per hole key.
+function hqRemovedByKey(mode, frames = 8) {
+  const out = new Map();
+  for (let f = 0; f < frames; f++) {
+    mode.update(1 / 60);
+    const fr = mode.hqFrame();
+    const key = mode.hqKey();
+    if (!out.has(key)) out.set(key, new Set());
+    for (const i of fr.voxel?.removed ?? fr.removed ?? []) out.get(key).add(i);
+  }
+  return out;
+}
+function assertRemovedAfterKeyChange(mode, tag, profile) {
+  const idx = mode.spec.voxels.map((v, i) => (v.tag === tag ? i : -1)).filter((i) => i >= 0);
+  assert(idx.length > 0, tag + " exists");
+  assert(idx.every((i) => !mode.spec.voxels[i].alive), profile + " " + tag + " removed in game state");
+  const byKey = hqRemovedByKey(mode);
+  const sent = new Set([...byKey.values()].flatMap((s) => [...s]));
+  const missing = idx.filter((i) => !sent.has(i));
+  assert.equal(missing.length, 0, profile + " " + tag + " stays removed in Unreal after stage change (" + missing.length + " of " + idx.length + " not re-sent)");
+}
+// Unreal builds the packet asynchronously. Model a slow load: the scene is built from the packet
+// alone, and any removal delta that arrives before the build ends is lost (applied to the old scene).
+// The finished scene must still have completed quest steps gone, via packet flag bit 15.
+function packetGoneFlags(mode) {
+  const buf = mode.hqHole();
+  const dv = new DataView(buf);
+  const jsonLen = dv.getUint32(8, true);
+  let off = 12 + ((jsonLen + 3) & ~3);
+  const count = dv.getUint32(off, true); off += 4;
+  const gone = [];
+  for (let i = 0; i < count; i++) gone.push((dv.getUint16(off + i * 28 + 26, true) & 0x8000) !== 0);
+  return gone;
+}
+function assertGoneInPacket(mode, tag, profile, wantGone = true) {
+  const gone = packetGoneFlags(mode);
+  const idx = mode.spec.voxels.map((v, i) => (v.tag === tag ? i : -1)).filter((i) => i >= 0);
+  assert(idx.length > 0, tag + " exists");
+  const bad = idx.filter((i) => gone[i] !== wantGone);
+  assert.equal(bad.length, 0, profile + " " + tag + (wantGone ? " flagged gone" : " not flagged gone") + " in the Unreal packet (" + bad.length + " of " + idx.length + " wrong)");
+}
+function travel(mode, next) {
+  assert.equal(mode.phase, "stageClear");
+  for (let f = 0; f < 60 * 8 && mode.stageIndex !== next; f++) mode.update(1 / 60);
+  assert.equal(mode.stageIndex, next, "auto-advance to stage " + next);
+  const dur = mode.travelDuration;
+  let prev = mode.camera.position.clone(); let maxStep = 0; let frames = 0;
+  for (let f = 0; f < 60 * 10 && mode.travelDuration > 0 && mode.travelTimer < mode.travelDuration; f++) {
+    mode.update(1 / 60); frames++;
+    maxStep = Math.max(maxStep, mode.camera.position.distanceTo(prev)); prev = mode.camera.position.clone();
+  }
+  for (let f = 0; f < 30; f++) mode.update(1 / 60);
+  assert.equal(mode.phase, "ready");
+  return { dur, maxStep: +maxStep.toFixed(2) };
+}
+function newMode() { const m = new BlockkaosTrilogyMode(audio, ctx, "story", "blockkaos-story"); m.start(); return m; }
+
+const report = {};
+for (const profile of ["adult", "kids"]) {
+  setPlayerProfile(profile);
+  store.clear(); resetStoryQuestProgress();
+  const mode = newMode(); mode.loadStage(0, true);
+  const limit = profile === "kids" ? 3 : 6;
+  const counts = [];
+  assertGoneInPacket(mode, "p1-gate", profile + " before bell:", false);
+  // misses + help at the village
+  shoot(mode, 60, 5, 0.3, 0.5);
+  shoot(mode, -60, 5, 0.3, 0.5);
+  assert(mode.missStreak >= 2, profile + " misses counted");
+  let n = 2;
+  for (const [sp, lo] of [[0.72, 0.16], [0.76, 0.14], [0.68, 0.18], [0.8, 0.12], [0.66, 0.2], [0.74, 0.1]]) {
+    if (mode.storyQuestProgress.region1.bellRung) break;
+    shoot(mode, T.bell.x, T.bell.z, sp, lo); n++;
+  }
+  assert.equal(mode.storyQuestProgress.region1.bellRung, true, profile + " village bell");
+  counts.push(n);
+  hqRemovedByKey(mode, 4); // drain the removals sent while still at the village
+  const keyBefore = mode.hqKey();
+  const t1 = travel(mode, 1);
+  assert.notEqual(mode.hqKey(), keyBefore, profile + " stage change gives a new hole key");
+  assertRemovedAfterKeyChange(mode, "p1-gate", profile);
+  assertGoneInPacket(mode, "p1-gate", profile + " slow load after stage change:");
+  // app restart in the middle of the chapter: fresh mode, saved bellRung, packet built before any update
+  const restarted = newMode();
+  assert.equal(restarted.storyQuestProgress.region1.bellRung, true, profile + " restart keeps bell");
+  assertGoneInPacket(restarted, "p1-gate", profile + " restart mid-chapter:");
+  restarted.dispose();
+  // more than 600 removals: flag every voxel dead and check the packet carries all of them
+  const many = newMode();
+  for (const v of many.spec.voxels) v.alive = false;
+  const g = packetGoneFlags(many);
+  assert(g.length > 600 && g.every(Boolean), profile + " >600 removals all flagged in packet (" + g.filter(Boolean).length + "/" + g.length + ")");
+  many.dispose();
+  // bridge
+  n = 0;
+  for (const tgt of [T.tntLeft, T.tntRight, T.tntLeft, T.tntRight, T.tntLeft, T.tntRight]) {
+    if (mode.phase === "stageClear") break;
+    shoot(mode, tgt.x, tgt.z, 0.75, 0.14); n++;
+  }
+  assert(mode.storyQuestProgress.region1.tntLeft && mode.storyQuestProgress.region1.tntRight, profile + " bridge cleared");
+  counts.push(n);
+  // resume after reload mid-chapter
+  const resumed = newMode(); resumed.loadStage(0, true);
+  assert.equal(resumed.storyQuestProgress.region1.bellRung, true, profile + " resume keeps village");
+  assert(resumed.storyQuestProgress.region1.tntLeft && resumed.storyQuestProgress.region1.tntRight, profile + " resume keeps bridge");
+  resumed.dispose();
+  hqRemovedByKey(mode, 4);
+  const t2 = travel(mode, 2);
+  assertRemovedAfterKeyChange(mode, "p2-barricade", profile);
+  // castle
+  n = 0;
+  for (const tgt of [T.crystalLeft, T.crystalRight]) { if (mode.phase === "stageClear") break; shoot(mode, tgt.x, tgt.z, 0.72, 0.14); n++; }
+  for (const [sp, lo] of [[0.76, 0.16], [0.72, 0.12], [0.68, 0.10], [0.78, 0.14], [0.7, 0.12], [0.74, 0.15]]) {
+    if (mode.phase === "stageClear") break;
+    shoot(mode, T.crown.x, T.crown.z, sp, lo); n++;
+  }
+  assert.equal(mode.storyQuestProgress.region1.bossDefeated, true, profile + " boss defeated");
+  assert.equal(mode.phase, "stageClear", profile + " victory");
+  counts.push(n);
+  // restart
+  resetStoryQuestProgress();
+  const fresh = newMode(); fresh.loadStage(0, true);
+  assert.equal(fresh.storyQuestProgress.region1.bellRung, false, profile + " restart clears progress");
+  fresh.dispose();
+  console.log(profile, JSON.stringify({ counts, t1, t2 }));
+  report[profile] = { shots: counts, limit, travel: [t1, t2] };
+  for (const c of counts) assert(c <= limit, profile + " place took " + c + " shots > " + limit);
+  mode.dispose();
+}
+console.log("Chapter 1 playthrough OK", JSON.stringify(report));

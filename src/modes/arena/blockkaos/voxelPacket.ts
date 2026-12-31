@@ -36,13 +36,15 @@ export function encodeVoxelPacket(key: string, spec: VoxelSceneSpec): ArrayBuffe
     waterLevel: spec.waterLevel,
     tee: spec.teePos,
     target: spec.targetPos,
-    palette: VOXEL_PALETTE.map((p) => ({
+    palette: VOXEL_PALETTE.map((p, pi) => ({
       r: +p.r.toFixed(3),
       g: +p.g.toFixed(3),
       b: +p.b.toFixed(3),
       rough: p.rough,
       metal: p.metal,
-      emissive: p.emissive,
+      // Story ch1: the golden bell hangs in the shaded gate and read as a dark olive dome.
+      // Gold is self-lit in story packets so it stays golden in shade (bell, rings, crown).
+      emissive: spec.mode === "story" && pi === 15 ? Math.max(p.emissive, 0.6) : spec.mode === "story" && pi === 29 ? Math.max(p.emissive, 0.45) : p.emissive,
     })),
   };
 
@@ -85,7 +87,10 @@ export function encodeVoxelPacket(key: string, spec: VoxelSceneSpec): ArrayBuffe
     dv.setFloat32(off + 16, v.sy, true);
     dv.setFloat32(off + 20, v.sz, true);
     dv.setUint16(off + 24, v.mat, true);
-    dv.setUint16(off + 26, v.flags, true);
+    // Story ch1: bit 15 marks a voxel that is already gone (completed quest step or destroyed).
+    // Unreal hides it while building, so a rebuilt or freshly loaded scene never shows it, even
+    // when removal deltas arrive before the async packet build finishes. Index stays stable.
+    dv.setUint16(off + 26, v.alive === false ? (v.flags | 0x8000) : (v.flags & 0x7fff), true);
     off += 28;
   }
 

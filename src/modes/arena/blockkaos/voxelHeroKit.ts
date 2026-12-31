@@ -45,10 +45,10 @@ function addGothicWindow(
   vol.fillWorldBox(wx - w * 0.5 - 0.35, wy - 0.25, wz - 0.35, wx + w * 0.5 + 0.35, wy + h + 0.35, wz + 0.35, 0x4a4e5a, CHUNK_MAT_OPAQUE, 3);
   vol.fillWorldBox(wx - w * 0.5 - 0.5, wy - 0.5, wz - 0.45, wx + w * 0.5 + 0.5, wy - 0.1, wz + 0.55 * facingZ, 0xb8a07a, CHUNK_MAT_OPAQUE, 3);
   // Warm golden interior glass glow
-  vol.fillWorldBox(wx - w * 0.48, wy, wz + facingZ * 0.12, wx + w * 0.48, wy + h - 0.22, wz + facingZ * 0.46, 0xffe896, CHUNK_MAT_EMISSIVE, 3);
-  vol.fillWorldBox(wx - w * 0.28, wy + h - 0.22, wz + facingZ * 0.12, wx + w * 0.28, wy + h + 0.18, wz + facingZ * 0.46, 0xffe896, CHUNK_MAT_EMISSIVE, 3);
+  vol.fillWorldBox(wx - w * 0.48, wy, wz + facingZ * 0.12, wx + w * 0.48, wy + h - 0.22, wz + facingZ * 0.46, 0xe8a848, CHUNK_MAT_EMISSIVE, 3);
+  vol.fillWorldBox(wx - w * 0.28, wy + h - 0.22, wz + facingZ * 0.12, wx + w * 0.28, wy + h + 0.18, wz + facingZ * 0.46, 0xe8a848, CHUNK_MAT_EMISSIVE, 3);
   // Pointed Gothic arch crown
-  vol.fillWorldBox(wx - w * 0.28, wy + h - 0.25, wz + dz * 0.3 - 0.2, wx + w * 0.28, wy + h + 0.15, wz + dz * 0.3 + 0.2, 0xffe48a, CHUNK_MAT_EMISSIVE, 3);
+  vol.fillWorldBox(wx - w * 0.28, wy + h - 0.25, wz + dz * 0.3 - 0.2, wx + w * 0.28, wy + h + 0.15, wz + dz * 0.3 + 0.2, 0xe8a848, CHUNK_MAT_EMISSIVE, 3);
   // Fine 0.25 m vertical mullion bar
   vol.fillWorldBox(wx - 0.14, wy, wz + facingZ * 0.38, wx + 0.14, wy + h + 0.1, wz + facingZ * 0.56, 0x3b3f4a, CHUNK_MAT_OPAQUE, 2);
 }
@@ -62,7 +62,10 @@ function addTower025(
   withIvy = true,
 ): void {
   // Base plinth & flared stone foundation
-  vol.fillMasonryBox(tx - radius - 0.6, ty - 5.0, tz - radius - 0.6, tx + radius + 0.6, ty + 2.2, tz + radius + 0.6, PAL_QUOIN, 3);
+  vol.fillMasonryBox(tx - radius - 1.35, ty - 5.0, tz - radius - 1.35, tx + radius + 1.35, ty + 1.8, tz + radius + 1.35, PAL_QUOIN, 3);
+  vol.fillMasonryBox(tx - radius - 0.85, ty + 1.8, tz - radius - 0.85, tx + radius + 0.85, ty + 4.4, tz + radius + 0.85, PAL_QUOIN, 3);
+  // Stepped mid-tower stone stringcourse belt for architectural hierarchy
+  vol.fillMasonryBox(tx - radius - 0.35, ty + height * 0.52, tz - radius - 0.35, tx + radius + 0.35, ty + height * 0.52 + 0.65, tz + radius + 0.35, PAL_COURSE, 2);
   // Main ashlar shaft
   fillAshlarWall(vol, tx - radius, ty + 2.0, tz - radius, tx + radius, ty + height, tz + radius);
   // Dressed corner quoins & buttresses
@@ -86,7 +89,7 @@ function addTower025(
   }
   // Steep conical roof with real overhanging eaves + golden trim & finial + fluttering pennant!
   const roofSteps = Math.round(radius * 3.4);
-  const eaveR = radius + 1.15;
+  const eaveR = radius + 1.65;
   for (let s = 0; s < roofSteps; s++) {
     const t = s / roofSteps;
     const rw = Math.max(0.35, eaveR * (1 - t * 0.96));
@@ -133,9 +136,21 @@ export function buildGrandFairytaleCastle025(cx: number, cy: number, cz: number)
   // 3. Monumental Arched Gatehouse Breach (dark recessed archway behind Slime King for huge figure contrast!)
   fillAshlarWall(vol, cx - 12.5, cy, cz - 12.5, cx - 7.5, cy + 17.5, cz - 8.5);
   fillAshlarWall(vol, cx + 7.5, cy, cz - 12.5, cx + 12.5, cy + 17.5, cz - 8.5);
-  fillAshlarWall(vol, cx - 12.5, cy + 14.5, cz - 12.5, cx + 12.5, cy + 19.5, cz - 8.5);
+  fillAshlarWall(vol, cx - 13.5, cy + 19.5, cz - 13.0, cx + 13.5, cy + 24.5, cz - 8.5);
   // Dark recessed archway interior so bright emerald Slime King pops cleanly!
-  vol.fillWorldBox(cx - 7.5, cy + 0.25, cz - 12.4, cx + 7.5, cy + 14.5, cz - 10.0, 0x1e2430, CHUNK_MAT_OPAQUE, 2);
+  vol.fillWorldBox(cx - 9.8, cy + 0.25, cz - 13.5, cx + 9.8, cy + 20.5, cz - 9.5, 0x0f1622, CHUNK_MAT_OPAQUE, 2);
+  // Environmental storytelling: Slime King occupation goo tendrils oozing over the gatehouse parapet & moss patches!
+  const PAL_GOO = [0x3ef558, 0x5eff6e, 0x28d644];
+  for (const [gx, gyDrop, gw] of [[-9.5, 4.5, 1.4], [-5.2, 6.2, 1.6], [4.8, 5.4, 1.5], [9.2, 3.8, 1.3]]) {
+    vol.fillMasonryBox(cx + gx - gw * 0.5, cy + 20.5 - gyDrop, cz - 8.7, cx + gx + gw * 0.5, cy + 24.6, cz - 8.0, PAL_GOO, 4);
+  }
+  // Weathered moss accumulation along courtyard plinth & lower walls
+  vol.fillMasonryBox(cx - 19.5, cy - 0.2, cz + 15.2, cx - 12.0, cy + 1.4, cz + 16.4, PAL_IVY, 5);
+  vol.fillMasonryBox(cx + 12.0, cy - 0.2, cz + 15.2, cx + 19.5, cy + 1.2, cz + 16.4, PAL_IVY, 5);
+  // Central Keep dormer window breaking up the tall royal-blue roof!
+  vol.fillMasonryBox(cx - 2.2, cy + 41.0, cz - 16.2, cx + 2.2, cy + 45.2, cz - 14.0, PAL_ASHLAR, 2);
+  addGothicWindow(vol, cx, cy + 41.5, cz - 14.0, 1.8, 2.8, 1);
+  vol.fillMasonryBox(cx - 2.6, cy + 45.0, cz - 16.5, cx + 2.6, cy + 46.6, cz - 13.6, PAL_ROOF_RED, 3);
   // Sculpted golden-stone voussoir arch ring
   for (let a = 0; a <= 12; a++) {
     const ang = (a / 12) * Math.PI;
@@ -160,7 +175,7 @@ export function buildGrandFairytaleCastle025(cx: number, cy: number, cz: number)
   for (let s = 0; s < 20; s++) {
     const rw = Math.max(0.8, 12.6 - s * 0.6);
     const ry = cy + 37.5 + s * 0.72;
-    vol.fillMasonryBox(cx - rw, ry, cz - 27.8, cx + rw, ry + 0.78, cz - 14.7, PAL_ROOF_BLUE, 4);
+    vol.fillMasonryBox(cx - rw, ry, cz - 27.8, cx + rw, ry + 0.78, cz - 14.7, PAL_ROOF_RED, 4);
   }
   vol.fillWorldBox(cx - 0.4, cy + 51.8, cz - 21.6, cx + 0.4, cy + 56.5, cz - 20.8, 0xffd542, CHUNK_MAT_EMISSIVE, 3);
   vol.fillWorldBox(cx + 0.35, cy + 54.0, cz - 21.4, cx + 5.2, cy + 56.0, cz - 21.0, 0xe03c31, CHUNK_MAT_OPAQUE, 3);
@@ -187,36 +202,79 @@ export function buildSunlitMeadow025(
   groundAt: (x: number, z: number) => number,
 ): VoxelChunkData[] {
   const vol = new VoxelVolume(0.25);
-  const flowerCols = [0xffe042, 0xffffff, 0xff5a7a, 0x66c2ff, 0xffa838];
-  const grassCols = [0x5ec944, 0x76d94c, 0x4ab538, 0x8ce258];
-
-  let idx = 0;
-  for (let z = zMin; z <= zMax; z += 1.65) {
-    for (let x = xMin; x <= xMax; x += 1.85) {
-      idx++;
-      // Keep main cobblestone road center clean
-      if (Math.abs(x - 16) < 4.2 && z < -210) continue;
-      const jx = x + Math.sin(idx * 12.7) * 0.65;
-      const jz = z + Math.cos(idx * 19.3) * 0.65;
-      const gy = groundAt(jx, jz);
-      const h = (idx * 37) % 100;
-
-      if (h < 68) {
-        // Lush 0.25 m grass tuft
-        const gc = grassCols[idx % grassCols.length];
-        const th = 0.45 + (h % 3) * 0.22;
-        vol.fillWorldBox(jx - 0.14, gy - 0.1, jz - 0.14, jx + 0.14, gy + th, jz + 0.14, gc, CHUNK_MAT_FOLIAGE, 5);
-        vol.fillWorldBox(jx + 0.18, gy - 0.1, jz + 0.1, jx + 0.42, gy + th * 0.8, jz + 0.34, gc, CHUNK_MAT_FOLIAGE, 5);
-      } else if (h < 84) {
-        // Cheerful wildflower cluster
-        const fc = flowerCols[idx % flowerCols.length];
-        for (const [ox, oz] of [[0, 0], [0.35, 0.25], [-0.3, 0.2]]) {
-          vol.fillWorldBox(jx + ox - 0.1, gy - 0.1, jz + oz - 0.1, jx + ox + 0.1, gy + 0.45, jz + oz + 0.1, 0x45a838, CHUNK_MAT_FOLIAGE, 4);
-          vol.fillWorldBox(jx + ox - 0.12, gy + 0.42, jz + oz - 0.12, jx + ox + 0.12, gy + 0.68, jz + oz + 0.12, fc, CHUNK_MAT_OPAQUE, 4);
+  const STEP = 0.25;
+  // Fairway centreline: gentle curve from the tee up to the Slime King.
+  const centre = (z: number): number => {
+    const t = Math.max(0, Math.min(1, (z - -204) / (-264 - -204)));
+    return -8 + t * 26 + Math.sin(t * Math.PI) * 2.2;
+  };
+  const halfWidth = (z: number): number => 8.0 + Math.sin(z * 0.09) * 1.1 + Math.sin(z * 0.23 + 1.3) * 0.5;
+  // Distance along the centreline (arc length) so mowing bands stay perpendicular to the curve.
+  const arc = (z: number): number => {
+    let d = 0;
+    for (let zz = -200; zz > z; zz -= 0.5) {
+      const dx = centre(zz - 0.5) - centre(zz);
+      d += Math.hypot(dx, 0.5);
+    }
+    return d;
+  };
+  const topAt = (x: number, z: number): number => Math.round(groundAt(x, z) / 0.5) * 0.5;
+  const LIGHT = 0xa8c84a;
+  const DARK = 0x86ad3c;
+  const ROUGH = 0x6f9a38;
+  // 1. Continuous surface: rough collar + clean alternating mowing bands, sampled on the 0.25 m grid.
+  for (let z = zMin; z <= zMax; z += STEP) {
+    const c = centre(z);
+    const hw = halfWidth(z);
+    const band = Math.floor(arc(z) / 4.0) % 2;
+    for (let x = xMin; x <= xMax; x += STEP) {
+      const d = Math.abs(x - c);
+      const g = topAt(x, z);
+      // Warm path from the castle tee (16, -232) toward the gate (18, -266), with hedge-dark edges
+      const pt = Math.max(0, Math.min(1, (z - -228) / (-264 - -228)));
+      const pathX = 16 + pt * 2;
+      const onPath = z < -206 && z > -266 && Math.abs(x - pathX) < 2.6;
+      const hedge = z < -208 && z > -264 && Math.abs(x - pathX) >= 3.6 && Math.abs(x - pathX) < 4.8;
+      if (d <= hw) {
+        const meadow = band === 0 ? LIGHT : DARK;
+        vol.fillWorldBox(x, g - 0.2, z, x + STEP, g + 0.14, z + STEP, onPath ? 0xd2b27a : hedge ? 0x3f7a32 : meadow, CHUNK_MAT_OPAQUE, 1);
+      } else if (d <= hw + 1.5) {
+        vol.fillWorldBox(x, g - 0.2, z, x + STEP, g + 0.08, z + STEP, ROUGH, CHUNK_MAT_OPAQUE, 1);
+      }
+      // The castle path (x ~16..18) lies outside the fairway strip, so paint it on whatever ground is there.
+      if ((onPath || hedge) && d > hw) {
+        vol.fillWorldBox(x, g - 0.05, z, x + STEP, g + 0.16, z + STEP, onPath ? 0xd2b27a : 0x3f7a32, CHUNK_MAT_OPAQUE, 1);
+      }
+    }
+  }
+  // 2. Castle lawn: no scattered tufts, blossoms or stones (they read as loose debris).
+  // A few deliberate flower beds and round shrubs along both sides of the castle path instead.
+  const bedCols = [0xfff1f6, 0xff6f91, 0xb58cff, 0xffd86b, 0x8fd0ff];
+  let bed = 0;
+  for (let z = -214; z >= -258; z -= 7.5) {
+    const pt = Math.max(0, Math.min(1, (z - -228) / (-264 - -228)));
+    const pathX = 16 + pt * 2;
+    for (const side of [-1, 1]) {
+      bed++;
+      const bx = pathX + side * 6.2;
+      const g = topAt(bx, z) + 0.05;
+      if (bed % 3 === 0) {
+        // round shrub
+        vol.fillEllipsoid(bx, g + 0.7, z, 1.3, 0.9, 1.3, [0x2f8a30, 0x3a9c38, 0x287a2a], CHUNK_MAT_FOLIAGE, 5, 0.9);
+        continue;
+      }
+      // flower bed: low green hedge border around a 3 x 2 m bed of grouped blossoms
+      const col = bedCols[bed % bedCols.length];
+      for (let ox = -1.6; ox <= 1.6; ox += 0.25) {
+        for (let oz = -1.1; oz <= 1.1; oz += 0.25) {
+          const edge = Math.abs(ox) > 1.3 || Math.abs(oz) > 0.85;
+          if (edge) {
+            vol.fillWorldBox(bx + ox, g, z + oz, bx + ox + 0.25, g + 0.35, z + oz + 0.25, 0x2f7d2c, CHUNK_MAT_FOLIAGE, 2);
+          } else if ((Math.round(ox * 4) + Math.round(oz * 4)) % 2 === 0) {
+            vol.fillWorldBox(bx + ox, g, z + oz, bx + ox + 0.25, g + 0.3, z + oz + 0.25, 0x3d9a32, CHUNK_MAT_FOLIAGE, 2);
+            vol.fillWorldBox(bx + ox, g + 0.3, z + oz, bx + ox + 0.25, g + 0.55, z + oz + 0.25, col, CHUNK_MAT_OPAQUE, 2);
+          }
         }
-      } else if (h < 92) {
-        // Mossy meadow fieldstone
-        vol.fillWorldBox(jx - 0.45, gy - 0.15, jz - 0.35, jx + 0.45, gy + 0.35, jz + 0.35, 0xa8a496, CHUNK_MAT_OPAQUE, 4);
       }
     }
   }
@@ -234,9 +292,9 @@ export function buildSlimeKingHeroRig(bx: number, by: number, bz: number): THREE
 
   // Translucent glossy emerald jelly material
   const jellyMat = new THREE.MeshPhysicalMaterial({
-    color: 0x22e868,
-    emissive: 0x0c6e2c,
-    emissiveIntensity: 0.32,
+    color: 0x48ff5a,
+    emissive: 0x24a830,
+    emissiveIntensity: 0.42,
     roughness: 0.08,
     metalness: 0.02,
     clearcoat: 1.0,
@@ -246,8 +304,8 @@ export function buildSlimeKingHeroRig(bx: number, by: number, bz: number): THREE
   });
   // Luminous inner lime-gold core (shines right through the translucent jelly!)
   const coreMat = new THREE.MeshStandardMaterial({
-    color: 0xb8ff48,
-    emissive: 0x8ef528,
+    color: 0xe2ff4a,
+    emissive: 0xb8ff32,
     emissiveIntensity: 0.85,
     roughness: 0.2,
   });
@@ -280,7 +338,7 @@ export function buildSlimeKingHeroRig(bx: number, by: number, bz: number): THREE
   }
 
   // Big expressive cartoon eyes (crisp white sclera, deep dark pupils, bright specular catchlights!)
-  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xecf4ee });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x0c1b12, roughness: 0.15 });
   for (const sx of [-1, 1]) {
     const sclera = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.7, 0.5), whiteMat);
@@ -341,6 +399,27 @@ export function buildSlimeKingHeroRig(bx: number, by: number, bz: number): THREE
     g.add(sideGem);
   }
 
+  // Grounded dark-emerald contact shadow puddle beneath Slime King
+  const puddleMat = new THREE.MeshStandardMaterial({ color: 0x0b3818, roughness: 0.2, transparent: true, opacity: 0.65 });
+  const puddle = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.22, 11.8), puddleMat);
+  puddle.position.y = 0.08;
+  g.add(puddle);
+  // 8 suspended luminous internal voxel bubbles inside translucent jelly body!
+  const bubMat = new THREE.MeshBasicMaterial({ color: 0xeaff98, transparent: true, opacity: 0.72 });
+  for (const [bx2, by2, bz2, bs] of [[-3.8, 3.2, 2.2, 0.85], [4.1, 4.4, 1.8, 0.95], [-2.2, 8.6, 1.6, 0.65], [2.8, 8.8, 2.0, 0.72], [-4.6, 6.4, -1.2, 0.8], [4.5, 2.6, -0.8, 0.75], [0.4, 2.2, 2.8, 0.62], [-1.4, 5.2, -2.0, 0.9]]) {
+    const bub = new THREE.Mesh(new THREE.BoxGeometry(bs, bs, bs), bubMat);
+    bub.position.set(bx2, by2, bz2);
+    g.add(bub);
+  }
+  // Broad glossy white specular highlight patch on upper-right jelly dome!
+  const specPatch = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.3, 0.3), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.52 }));
+  specPatch.position.set(3.4, 9.6, 4.2);
+  g.add(specPatch);
+  // Taller central royal crown spire for unmistakable King authority!
+  const spire = new THREE.Mesh(new THREE.BoxGeometry(1.45, 2.1, 1.25), goldMat);
+  spire.position.set(0, 16.4, 2.9);
+  g.add(spire);
+    g.scale.setScalar(1.42);
   return g;
 }
 
@@ -439,3 +518,377 @@ export function buildVictoryDebrisBurst(cx: number, cy: number, cz: number): THR
   return g;
 }
 
+
+// ---------------------------------------------------------------------------
+// PORTABLE HERO VOXELS (BKVX v1 voxel section) — visible in BOTH Three.js and Unreal.
+// The Slime King and the shield crystals are emitted as finer destructible
+// spec.voxels (palette material ids), so Unreal renders exactly what the web shows.
+// See docs/story_hero_packet.md for animation / translucency notes.
+// ---------------------------------------------------------------------------
+export type HeroVoxelSink = {
+  add(
+    x: number, y: number, z: number,
+    sx: number, sy: number, sz: number,
+    mat: number, flags?: number, tag?: string, hp?: number,
+  ): void;
+};
+
+const HM = {
+  GRASS_BRIGHT: 1, STONE: 3, STONE_DARK: 4, SNOW: 14, GOLD: 15,
+  OBSIDIAN: 18, CRYSTAL_CYAN: 20, CRYSTAL_MAGENTA: 21, LEAVES: 10,
+} as const;
+const HF_DESTR = 1 << 0;
+const HF_GLOW = 1 << 2;
+const HF_TARGET = 1 << 3;
+const HF_BOSS = 1 << 5;
+
+/**
+ * Rounded voxel Slime King, ~22 m tall including crown (1.42x the old 14 m boss),
+ * standing on the dais in front of the dark gate. Body voxels tagged "p3-boss",
+ * crown voxels tagged crownTag so existing quest rules keep working.
+ */
+export function appendSlimeKingVoxels(b: HeroVoxelSink, bx: number, baseY: number, bz: number, crownTag: string): void {
+  const S = 0.5;
+  // Rounded dome profile: radius shrinks smoothly toward the top (superellipse in height).
+  const bodyTop = 15.2;
+  const R0 = 9.4;
+  const D0 = 7.4;
+  const radiusAt = (fy: number): number => {
+    const t = Math.max(0, Math.min(1, fy / bodyTop));
+    return Math.pow(Math.max(0, 1 - Math.pow(t, 2.6)), 0.5) * 0.92 + 0.08;
+  };
+  const ny = Math.round(bodyTop / S);
+  for (let iy = 0; iy < ny; iy++) {
+    const fy = (iy + 0.5) * S;
+    const k = radiusAt(fy);
+    const hw = R0 * k;
+    const hd = D0 * k;
+    const nx = Math.ceil(hw / S);
+    const nz = Math.ceil(hd / S);
+    for (let ix = -nx; ix <= nx; ix++) {
+      for (let iz = -nz; iz <= nz; iz++) {
+        const x = ix * S;
+        const z = iz * S;
+        const e = (x / hw) ** 2 + (z / hd) ** 2;
+        if (e > 1.0) continue;
+        // shell ~1.2 m thick keeps the voxel budget sane while the silhouette is fine
+        const inner = ((x) => x)(e);
+        const shellT = 1.2;
+        const ei = (Math.abs(x) / Math.max(0.01, hw - shellT)) ** 2 + (Math.abs(z) / Math.max(0.01, hd - shellT)) ** 2;
+        const shell = ei > 1.0 || iy === 0 || iy >= ny - 2;
+        if (!shell) continue;
+        void inner;
+        const front = z > hd - S * 1.2;
+        let mat: number = HM.GRASS_BRIGHT;
+        if (front) {
+          const ax = Math.abs(x);
+          if (fy > 6.2 && fy < 13.4 && ax > 0.5 && ax < 6.6) {
+            mat = 29; // big white eyes
+            if (fy > 8.4 && fy < 11.2 && ax > 2.6 && ax < 4.4) mat = HM.OBSIDIAN; // small pupil
+          } else if (fy > 2.2 && fy < 6.0 && ax < 6.2) {
+            mat = 78; // lime slime face below the eyes
+          } else if (fy > 3.2 && fy < 5.0 && ax < 3.2) {
+            mat = HM.OBSIDIAN;
+          } else if (fy > 4.6 && fy < 6.2 && ax >= 3.0 && ax < 4.8) {
+            mat = HM.OBSIDIAN;
+          } else if (fy > 5.6 && fy < 6.8 && ax >= 4.4 && ax < 5.6) {
+            mat = HM.OBSIDIAN;
+          }
+          // dark outline around the face: ring around the eyes and a line under the mouth
+          if (fy > 3.4 && fy < 4.6 && ax < 2.6) mat = HM.OBSIDIAN; // small mouth
+          // cloak edges showing at the front sides
+          if (mat === HM.GRASS_BRIGHT && ax > hw * 0.5 && fy < 11.0) mat = 23; // red cloak from the front
+        }
+        const face = front && mat !== HM.GRASS_BRIGHT;
+        // Royal cloak on the back and lower sides so the king reads as a dressed character, not a green blob.
+        if (!front && mat === HM.GRASS_BRIGHT && z < -hd * 0.15 && fy < 11.5) mat = 23; // red cloak
+        if (!front && mat === HM.GRASS_BRIGHT && Math.abs(x) > hw * 0.72 && fy < 8.5) mat = 23;
+        b.add(bx + x, baseY + fy, bz + z + (face ? S * 0.3 : 0), S * 0.99, S * 0.99, S * 0.99, mat, HF_DESTR | HF_BOSS, "p3-boss");
+      }
+    }
+  }
+  // Face plate in front of the body so the face cannot be hidden by body voxels:
+  // skin oval, two big white eyes with black pupils, small mouth, red cloak panels at the front sides.
+  {
+    const fz = bz + D0 * 0.92 + 0.35;
+    for (let fy = 1.6; fy <= 13.6; fy += S) {
+      for (let fx = -7.2; fx <= 7.2; fx += S) {
+        const ax = Math.abs(fx);
+        const ny = (fy - 7.4) / 6.4;
+        const nx = fx / 7.4;
+        if (nx * nx + ny * ny > 1.0) continue;
+        let mat = 78; // lime slime face
+        const eyeL = ((fx + 3.3) / 2.3) ** 2 + ((fy - 9.6) / 2.9) ** 2 <= 1;
+        const eyeR = ((fx - 3.3) / 2.3) ** 2 + ((fy - 9.6) / 2.9) ** 2 <= 1;
+        if (eyeL || eyeR) {
+          mat = 29;
+          const pc = fx < 0 ? -3.3 : 3.3;
+          if (((fx - pc) / 1.0) ** 2 + ((fy - 9.3) / 1.3) ** 2 <= 1) mat = HM.OBSIDIAN;
+        }
+        if (fy > 3.6 && fy < 5.2 && ax < 2.4) mat = HM.OBSIDIAN; // mouth
+        if (fy > 4.8 && fy < 5.8 && ax >= 2.4 && ax < 3.6) mat = HM.OBSIDIAN; // smile corners
+        b.add(bx + fx, baseY + fy, fz, S * 0.99, S * 0.99, 0.45, mat, HF_DESTR | HF_BOSS, "p3-boss");
+      }
+    }
+    // red cloak visible from the front: panels either side of the face, down to the base
+    for (const side of [-1, 1]) {
+      for (let fy = 0.4; fy <= 9.0; fy += S) {
+        const w = 1.6 + (9.0 - fy) * 0.18;
+        for (let d = 0; d < w; d += S) {
+          b.add(bx + side * (7.0 + d), baseY + fy, fz - 0.6, S * 0.99, S * 0.99, 0.5, 23, HF_DESTR | HF_BOSS, "p3-boss");
+        }
+      }
+    }
+  }
+  // rounded jelly arms
+  for (const side of [-1, 1]) {
+    for (let s = 0; s < 7; s++) {
+      const ax = 8.6 + s * 0.55;
+      const ay = 6.6 + s * 0.75;
+      const rr = 1.25 - s * 0.05;
+      for (let dx = -rr; dx <= rr; dx += S) for (let dy = -rr; dy <= rr; dy += S) for (let dz = -rr; dz <= rr; dz += S) {
+        if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+        b.add(bx + side * ax + dx, baseY + ay + dy, bz + 1.4 + dz, S * 0.99, S * 0.99, S * 0.99, HM.GRASS_BRIGHT, HF_DESTR | HF_BOSS, "p3-boss");
+      }
+    }
+  }
+  // ONE connected gold crown: solid band seated into the head top + 5 prongs growing out of the band
+  const kTop = radiusAt(bodyTop - 1.2);
+  const cRx = R0 * kTop * 1.15;
+  const cRz = D0 * kTop * 1.15;
+  const cy0 = baseY + bodyTop - 1.4;
+  const C = 0.5;
+  const bandH = 2.6;
+  for (let y = 0; y < bandH; y += C) {
+    for (let x = -cRx - C; x <= cRx + C; x += C) {
+      for (let z = -cRz - C; z <= cRz + C; z += C) {
+        const e = (x / cRx) ** 2 + (z / cRz) ** 2;
+        if (e > 1.08 || e < 0.5) continue;
+        b.add(bx + x, cy0 + y + C * 0.5, bz + z, C * 0.99, C * 0.99, C * 0.99, HM.GOLD, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+      }
+    }
+  }
+  const prongAngles = [-1.25, -0.62, 0, 0.62, 1.25];
+  for (const ang of prongAngles) {
+    const px = Math.sin(ang) * cRx * 0.98;
+    const pz = Math.cos(ang) * cRz * 0.98;
+    const ph = ang === 0 ? 5.0 : Math.abs(ang) < 1 ? 3.6 : 4.3;
+    for (let y = bandH - C; y < bandH + ph; y += C) {
+      const taper = 0.75 - 0.45 * ((y - bandH) / ph);
+      const w = Math.max(C, taper);
+      for (let dx = -w; dx <= w; dx += C) for (let dz = -w; dz <= w; dz += C) {
+        if (Math.abs(dx) + Math.abs(dz) > w * 1.5) continue;
+        b.add(bx + px + dx, cy0 + y + C * 0.5, bz + pz + dz, C * 0.99, C * 0.99, C * 0.99, HM.GOLD, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+      }
+    }
+  }
+  // gems set into the front of the band (overlap the band so they stay connected)
+  const gemZ = cRz * 0.98;
+  b.add(bx, cy0 + 1.0, bz + gemZ, 1.1, 1.1, 0.7, HM.CRYSTAL_CYAN, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+  b.add(bx - 2.8, cy0 + 1.0, bz + gemZ * 0.9, 0.8, 0.8, 0.6, HM.CRYSTAL_MAGENTA, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+  b.add(bx + 2.8, cy0 + 1.0, bz + gemZ * 0.9, 0.8, 0.8, 0.6, HM.CRYSTAL_MAGENTA, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+}
+
+/**
+ * Faceted crystal cluster rooted in a dark rock base. All voxels carry the
+ * crystal's quest tag, so a hit anywhere on the cluster counts.
+ */
+export function appendFacetedCrystalVoxels(
+  b: HeroVoxelSink, x: number, baseY: number, z: number, tag: string, primaryMagenta: boolean,
+): void {
+  const A = primaryMagenta ? HM.CRYSTAL_MAGENTA : HM.CRYSTAL_CYAN;
+  const B = primaryMagenta ? HM.CRYSTAL_CYAN : HM.CRYSTAL_MAGENTA;
+  const F = HF_DESTR | HF_GLOW | HF_TARGET;
+  // rock base
+  for (let ix = -2; ix <= 2; ix++) {
+    for (let iz = -2; iz <= 2; iz++) {
+      if (Math.abs(ix) + Math.abs(iz) > 3) continue;
+      b.add(x + ix * 0.9, baseY + 0.45, z + iz * 0.9, 0.9, 0.9, 0.9, HM.STONE_DARK, HF_DESTR, tag);
+    }
+  }
+  // shards: [ox, oz, height, leanX, leanZ, mat]
+  const shards: Array<[number, number, number, number, number, number]> = [
+    [0, 0, 8.4, 0, 0, A],
+    [-1.6, 0.6, 5.8, -0.22, 0.08, B],
+    [1.6, 0.5, 6.2, 0.22, 0.06, B],
+    [-0.8, -1.3, 4.6, -0.1, -0.24, A],
+    [1.0, -1.2, 4.2, 0.12, -0.22, A],
+    [-2.2, -0.4, 3.2, -0.34, -0.05, B],
+    [2.2, -0.3, 3.4, 0.34, -0.05, B],
+  ];
+  const S = 0.7;
+  for (const [ox, oz, hgt, lx, lz, mat] of shards) {
+    const n = Math.round(hgt / S);
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      const w = Math.max(0.45, (1.5 - t * 1.15) * (hgt > 7 ? 1.15 : 0.9));
+      b.add(x + ox + lx * i * S, baseY + 0.9 + (i + 0.5) * S, z + oz + lz * i * S, w, S * 0.98, w, mat, F, tag);
+    }
+  }
+}
+
+/**
+ * Victory debris burst geometry (masonry + gold blocks frozen mid-air around the gate).
+ * NOT added to the initial packet: BKVX has no per-voxel visibility bit, so these are
+ * spawned by the victory explosion events instead. Provided for the Bomb worker.
+ */
+export function victoryDebrisVoxels(cx: number, cy: number, cz: number): Array<[number, number, number, number]> {
+  const out: Array<[number, number, number, number]> = [];
+  for (let i = 0; i < 64; i++) {
+    const ang = (i / 64) * Math.PI * 1.35 - Math.PI * 0.18;
+    const dist = 6.5 + (i % 6) * 3.1;
+    const sz = 0.65 + (i % 3) * 0.42;
+    out.push([
+      cx + Math.cos(ang) * dist,
+      cy + 4.5 + Math.abs(Math.sin(ang)) * (dist * 0.85) + (i % 4) * 1.8,
+      cz + 2.0 + Math.sin(i * 1.7) * 5.5,
+      sz,
+    ]);
+  }
+  return out;
+}
+
+
+// ============================================================================
+// 0.25 m village + mill detail, bold enough to read from Tee 1:
+// contrasting tile courses with staggered joints on the gable faces, dark timber
+// studs + braces + sill beams on the front walls, framed windows with mullion
+// crosses and flower boxes, plank doors. Chimney smoke becomes a small stone cap.
+// ============================================================================
+type House025 = [number, number, number, number, number, number, 1 | -1];
+const VILLAGE_HOUSES_025: House025[] = [
+  [-19, -24, 7.5, 6.5, 4.0, 0, 1],
+  [-31, -34, 9.0, 7.5, 5.5, 1, 1],
+  [22, -26, 8.0, 6.5, 4.2, 2, 1],
+  [34, -36, 9.5, 7.5, 5.2, 0, -1],
+  [-16, -50, 8.5, 7.0, 4.8, 0, 1],
+  [-28, -56, 10.0, 8.0, 6.0, 1, 1],
+  [-15, -66, 8.0, 6.5, 4.5, 3, 1],
+  [-29, -74, 9.5, 7.5, 5.5, 0, 1],
+  [-42, -62, 8.0, 7.0, 4.2, 2, 1],
+  [22, -48, 8.5, 7.0, 5.0, 1, 1],
+  [35, -56, 9.0, 7.5, 5.2, 0, -1],
+  [24, -68, 10.5, 8.0, 6.2, 0, 1],
+  [38, -74, 8.0, 6.5, 4.4, 3, -1],
+  [16, -84, 8.5, 7.0, 4.8, 2, 1],
+  [-2, -88, 9.0, 7.5, 5.0, 1, 1],
+  [-38, -86, 8.5, 7.0, 4.5, 0, 1],
+  [36, -102, 8.5, 7.0, 4.6, 0, 1],
+  [-46, -118, 9.0, 7.0, 5.0, 1, 1],
+];
+// [tile, darker course line, lighter highlight]
+const ROOF_TILES = [
+  [0xc93328, 0x8e221c, 0xd23a2e], // saturated red tiles; the old light lip 0xf0705a read as pink stripes
+  [0x2e66cc, 0x14306e, 0x5a8ee8],
+  [0xd8b25a, 0x8a6a24, 0xf0d488],
+  [0x6d7c8c, 0x36404c, 0x9aa8b8],
+];
+const TIMBER = 0x4a2c14;
+
+export function buildVillageAndMill025(groundAt: (x: number, z: number) => number): VoxelChunkData[] {
+  const vol = new VoxelVolume(0.25);
+  const Q = 0.25;
+  for (const [cx, cz, w, d, h, kind, facing] of VILLAGE_HOUSES_025) {
+    const baseY = groundAt(cx, cz);
+    const hw = w * 0.5, hd = d * 0.5;
+    const [tile, dark, light] = ROOF_TILES[kind];
+    const roofBaseY = baseY + 1.0 + h;
+    const steps = Math.ceil(hw / 0.55) + 2;
+    const gableZ = [cz + hd + 0.85, cz - hd - 0.85];
+    for (let s = 0; s < steps; s++) {
+      const rw = Math.max(0.4, hw + 0.9 - s * 0.55);
+      const ry = roofBaseY + s * 0.5;
+      // gable faces: each 0.5 m course gets a dark lower lip and staggered vertical joints
+      for (const gz of gableZ) {
+        const out = gz > cz ? 1 : -1;
+        const z0 = out > 0 ? gz + 0.04 : gz - 0.5;
+        const z1 = out > 0 ? gz + 0.5 : gz - 0.04;
+        vol.fillWorldBox(cx - rw, ry, z0, cx + rw, ry + 0.12, z1, dark, CHUNK_MAT_OPAQUE, 2);
+        vol.fillWorldBox(cx - rw, ry + 0.12, z0, cx + rw, ry + 0.2, z1, light, CHUNK_MAT_OPAQUE, 2);
+        for (let x = cx - rw + ((s % 2) ? 0.5 : 0.0); x < cx + rw - 0.1; x += 1.0) {
+          vol.fillWorldBox(x, ry + 0.12, z0, x + 0.1, ry + 0.5, z1, dark, CHUNK_MAT_OPAQUE, 2);
+        }
+      }
+      // side slopes: tile rows along z with staggered joints
+      for (const sx of [-1, 1]) {
+        const xf = sx < 0 ? cx - rw : cx + rw;
+        const x0 = sx < 0 ? xf - 0.5 : xf - 0.02;
+        const xw = 0.52;
+        vol.fillWorldBox(x0, ry, cz - hd - 0.85, x0 + xw, ry + 0.12, cz + hd + 0.85, dark, CHUNK_MAT_OPAQUE, 2);
+        for (let z = cz - hd - 0.8 + ((s % 2) ? 0.5 : 0); z < cz + hd + 0.8; z += 1.0) {
+          vol.fillWorldBox(x0, ry + 0.12, z, x0 + xw, ry + 0.5, z + 0.1, dark, CHUNK_MAT_OPAQUE, 2);
+        }
+      }
+      void tile;
+    }
+    // ridge cap
+    {
+      const topY = roofBaseY + steps * 0.5;
+      vol.fillWorldBox(cx - 0.4, topY - 0.1, cz - hd - 0.9, cx + 0.4, topY + 0.2, cz + hd + 0.9, dark, CHUNK_MAT_OPAQUE, 2);
+    }
+    // timber framing on the camera-facing wall
+    const wallZ = cz + facing * hd;
+    const z0 = facing > 0 ? wallZ + 0.36 : wallZ - 0.62;
+    const z1 = facing > 0 ? wallZ + 0.62 : wallZ - 0.36;
+    const yb = baseY + 1.0, yt = baseY + 1.0 + h;
+    for (let x = cx - hw + 0.9; x <= cx + hw - 0.8; x += 1.6) {
+      if (Math.abs(x + 0.125 - cx) < 1.3) continue;
+      vol.fillWorldBox(x, yb, z0, x + 0.25, yt, z1, TIMBER, CHUNK_MAT_OPAQUE, 2);
+    }
+    for (const sx of [-1, 1]) {
+      const x = sx < 0 ? cx - hw : cx + hw - 0.3;
+      vol.fillWorldBox(x, yb, z0, x + 0.3, yt, z1, TIMBER, CHUNK_MAT_OPAQUE, 2);
+    }
+    // sill, mid and top beams
+    for (const by of [yb, yb + Math.min(3.0, h * 0.52), yt - 0.3]) {
+      vol.fillWorldBox(cx - hw, by, z0, cx + hw, by + 0.3, z1, TIMBER, CHUNK_MAT_OPAQUE, 2);
+    }
+    // diagonal braces in the corner bays
+    const n = Math.floor((yt - yb) / Q);
+    for (let k = 0; k < n; k++) {
+      const y = yb + k * Q;
+      const t = k / Math.max(1, n - 1);
+      for (const sx of [-1, 1]) {
+        const x = cx + sx * (hw - 0.4 - t * 1.3) - 0.12;
+        vol.fillWorldBox(x, y, z0, x + 0.25, y + Q, z1, TIMBER, CHUNK_MAT_OPAQUE, 2);
+      }
+    }
+    // framed windows with mullion cross + flower box
+    const winY = baseY + 2.1;
+    const wz0 = facing > 0 ? wallZ + 0.62 : wallZ - 0.78;
+    const wz1 = wz0 + 0.16;
+    for (const wx of [cx - hw * 0.55, cx + hw * 0.55]) {
+      const F = 0x3a2410;
+      vol.fillWorldBox(wx - 0.75, winY - 0.1, wz0, wx - 0.5, winY + 1.25, wz1, F, CHUNK_MAT_OPAQUE, 2);
+      vol.fillWorldBox(wx + 0.5, winY - 0.1, wz0, wx + 0.75, winY + 1.25, wz1, F, CHUNK_MAT_OPAQUE, 2);
+      vol.fillWorldBox(wx - 0.75, winY + 1.1, wz0, wx + 0.75, winY + 1.3, wz1, F, CHUNK_MAT_OPAQUE, 2);
+      vol.fillWorldBox(wx - 0.75, winY - 0.12, wz0, wx + 0.75, winY + 0.08, wz1, F, CHUNK_MAT_OPAQUE, 2);
+      vol.fillWorldBox(wx - 0.07, winY, wz0 + 0.02, wx + 0.07, winY + 1.1, wz1 + 0.02, 0x6b4423, CHUNK_MAT_OPAQUE, 2);
+      vol.fillWorldBox(wx - 0.5, winY + 0.5, wz0 + 0.02, wx + 0.5, winY + 0.64, wz1 + 0.02, 0x6b4423, CHUNK_MAT_OPAQUE, 2);
+      // flower box
+      const fb0 = facing > 0 ? wz1 : wz0 - 0.3;
+      vol.fillWorldBox(wx - 0.8, winY - 0.5, fb0, wx + 0.8, winY - 0.12, fb0 + 0.3, 0x6b4423, CHUNK_MAT_OPAQUE, 2);
+      const blooms = [0xff3f6e, 0xfff4fa, 0xffd23a, 0xb06cff];
+      for (let b = 0; b < 6; b++) {
+        const bx = wx - 0.75 + b * 0.26;
+        vol.fillWorldBox(bx, winY - 0.12, fb0 + 0.02, bx + 0.22, winY + 0.16, fb0 + 0.28, blooms[b % 4], CHUNK_MAT_OPAQUE, 2);
+      }
+    }
+    // plank door with frame and iron bands
+    const dx0 = facing > 0 ? wallZ + 0.62 : wallZ - 0.76;
+    vol.fillWorldBox(cx - 1.0, baseY + 1.0, dx0, cx - 0.8, baseY + 3.4, dx0 + 0.1, TIMBER, CHUNK_MAT_OPAQUE, 2);
+    vol.fillWorldBox(cx + 0.8, baseY + 1.0, dx0, cx + 1.0, baseY + 3.4, dx0 + 0.1, TIMBER, CHUNK_MAT_OPAQUE, 2);
+    vol.fillWorldBox(cx - 1.0, baseY + 3.2, dx0, cx + 1.0, baseY + 3.45, dx0 + 0.1, TIMBER, CHUNK_MAT_OPAQUE, 2);
+    for (const by of [baseY + 1.5, baseY + 2.7]) vol.fillWorldBox(cx - 0.8, by, dx0 + 0.02, cx + 0.8, by + 0.14, dx0 + 0.12, 0x2a2a2e, CHUNK_MAT_OPAQUE, 2);
+  }
+  // windmill: stone base courses on the front face
+  {
+    const mx = 28, mz = -54;
+    const my = groundAt(mx, mz);
+    for (let y = my - 0.5; y < my + 4.5; y += 0.5) {
+      const c = (Math.round(y / 0.5) % 2) ? 0x7a6c52 : 0xab9d80;
+      vol.fillWorldBox(mx - 4.25, y, mz + 4.2, mx + 4.25, y + 0.12, mz + 4.32, c, CHUNK_MAT_OPAQUE, 2);
+    }
+  }
+  return vol.extractChunks("village025", 48);
+}

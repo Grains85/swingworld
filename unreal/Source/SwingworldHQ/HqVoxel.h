@@ -175,6 +175,7 @@ public:
 
 private:
 	void RemoveVoxelIndices(const TArray<int32>& Indices);
+	void MoveVoxels(const TArray<TSharedPtr<FJsonValue>>& Arr);
 	void SpawnExplosion(const FVector& PosU, float RadiusM, float Power, const FString& Kind);
 	void SyncMobsISM();
 	void SyncDebrisAndShockwavesISM();
@@ -237,6 +238,7 @@ private:
 	TArray<int32> VoxelMatByIndex;
 	TArray<int32> VoxelInstByIndex;
 	TArray<bool> VoxelAlive;
+	TArray<FVector> VoxelScale;
 
 	// Instanced voxel mobs (4 draw calls total even for 500 mobs!)
 	UInstancedStaticMeshComponent* MobHeadISM = nullptr;

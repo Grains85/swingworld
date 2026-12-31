@@ -86,6 +86,7 @@ export const VoxelMat = {
   CLOUD_TOP: 75,
   CLOUD_SHADOW: 76,
   SMOKE_WARM: 77,
+  SLIME_LIME: 78,
 } as const;
 
 export type VoxelMatId = (typeof VoxelMat)[keyof typeof VoxelMat];
@@ -198,6 +199,7 @@ export const VOXEL_PALETTE: readonly VoxelPaletteEntry[] = [
   entry(VoxelMat.CLOUD_TOP, "cloud_top", 0xfcfaf5, 0.90, 0.0, 0.12),
   entry(VoxelMat.CLOUD_SHADOW, "cloud_shadow", 0xcce0f5, 0.90, 0.0, 0.06),
   entry(VoxelMat.SMOKE_WARM, "smoke_warm", 0xe3cfc4, 0.92, 0.0, 0.08),
+  entry(VoxelMat.SLIME_LIME, "slime_lime", 0xa8f04a, 0.28, 0.0, 0),
 ];
 
 export const VOXEL_FLAG_DESTRUCTIBLE = 1 << 0;
@@ -301,6 +303,12 @@ export type VoxelSceneSpec = {
   /** Par / target shots or score threshold for stars */
   parShots: number;
   targetDestructionPct?: number;
+  /** Optional continuous region identifier (e.g. Story Region 1). */
+  regionId?: string;
+  /** Optional terrain heightfield (metres) for elevated worlds. */
+  groundAt?: (x: number, z: number) => number;
+  /** Optional Z bounds for counting stage-local destructibles in a shared region world. */
+  stageVoxelBounds?: { zMin: number; zMax: number };
   /** Bomb only: profile-dependent target scale and index where level-specific content starts. */
   targetScale?: number;
   bombContentStart?: number;

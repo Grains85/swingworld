@@ -25,6 +25,7 @@ static float GetHqMedianFrameMs()
 	return 0.5f * (Tmp[(Tmp.Num() - 1) / 2] + Tmp[Tmp.Num() / 2]);
 }
 #include "Kismet/GameplayStatics.h"
+#include "EngineUtils.h"
 #include "HqMiniGames.h"
 #include "HqTeeSign.h"
 #include "HqCourseArch.h"
@@ -425,6 +426,69 @@ void AHqWorld::Hear(const FString& Text)
 		bPinMark = false;
 		bAimMark = false;
 	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("HqClean")) && Type == TEXT("perf"))
+	{
+		// Capture tooling: {"type":"perf","cmd":"..."} runs a console command; cmd "stats" logs draw cost.
+		const FString Cmd = O->GetStringField(TEXT("cmd"));
+		if (Cmd.StartsWith(TEXT("shadowgroup ")))
+		{
+			// "shadowgroup <pmc|ism|static|skel|other> <0|1>": toggle shadow casting for one component group (lawn-mark diagnosis).
+			TArray<FString> Parts; Cmd.ParseIntoArray(Parts, TEXT(" "), true);
+			const FString Group = Parts.IsValidIndex(1) ? Parts[1] : TEXT("");
+			const bool bOn = Parts.IsValidIndex(2) && Parts[2] == TEXT("1");
+			int32 Changed = 0;
+			for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+			{
+				UPrimitiveComponent* C = *It;
+				if (!C || C->GetWorld() != GetWorld() || !C->IsRegistered()) continue;
+				FString G = TEXT("other");
+				if (C->IsA<UProceduralMeshComponent>()) G = TEXT("pmc");
+				else if (C->IsA<UInstancedStaticMeshComponent>()) G = TEXT("ism");
+				else if (C->IsA<USkeletalMeshComponent>()) G = TEXT("skel");
+				else if (C->IsA<UStaticMeshComponent>()) G = TEXT("static");
+				if (G != Group) continue;
+				C->SetCastShadow(bOn);
+				Changed++;
+			}
+			UE_LOG(LogHq, Display, TEXT("PERF_SHADOWGROUP %s on=%d changed=%d"), *Group, bOn ? 1 : 0, Changed);
+		}
+		else if (Cmd == TEXT("stats"))
+		{
+			int32 Prim = 0, Visible = 0, ShadowCasters = 0, Sections = 0, Tris = 0, Instances = 0, Isms = 0;
+			for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+			{
+				UPrimitiveComponent* C = *It;
+				if (!C || C->GetWorld() != GetWorld() || !C->IsRegistered()) continue;
+				Prim++;
+				if (!C->IsVisible()) continue;
+				Visible++;
+				if (C->CastShadow) ShadowCasters++;
+				if (UProceduralMeshComponent* PM = Cast<UProceduralMeshComponent>(C))
+				{
+					for (int32 S = 0; S < PM->GetNumSections(); S++)
+					{
+						FProcMeshSection* Sec = PM->GetProcMeshSection(S);
+						if (!Sec || !Sec->bSectionVisible) continue;
+						Sections++;
+						Tris += Sec->ProcIndexBuffer.Num() / 3;
+					}
+				}
+				if (UInstancedStaticMeshComponent* ISM = Cast<UInstancedStaticMeshComponent>(C))
+				{
+					Isms++;
+					Instances += ISM->GetInstanceCount();
+				}
+			}
+			UE_LOG(LogHq, Display, TEXT("PERF_STATS prims=%d visible=%d shadowCasters=%d sections=%d chunkTris=%d ism=%d instances=%d holeParts=%d Game=%.2fms Render=%.2fms GPU=%.2fms"),
+				Prim, Visible, ShadowCasters, Sections, Tris, Isms, Instances, HoleParts.Num(),
+				FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+		}
+		else if (!Cmd.IsEmpty() && GEngine)
+		{
+			GEngine->Exec(GetWorld(), *Cmd);
+			UE_LOG(LogHq, Display, TEXT("PERF_CMD %s"), *Cmd);
+		}
+	}
 	else if (Type == TEXT("capture"))
 	{
 		// Capture tooling: {"type":"capture","file":"/abs/path.png"} saves the current frame (no UI when -HqClean).
@@ -433,6 +497,15 @@ void AHqWorld::Hear(const FString& Text)
 		{
 			FScreenshotRequest::RequestScreenshot(File, !FParse::Param(FCommandLine::Get(), TEXT("HqClean")), false);
 			UE_LOG(LogHq, Display, TEXT("Capture requested: %s"), *File);
+			// Capture tooling: real fps since the previous capture (frame cap should be off).
+			const double CapFps = FpsTime > 0.0 ? (double)FpsFrames / FpsTime : 0.0;
+			static IConsoleVariable* MaxFpsCVar = IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"));
+			static IConsoleVariable* VSyncCVar = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync"));
+			UE_LOG(LogHq, Display, TEXT("CAPTURE_FPS: %.1f over %d frames file=%s tMaxFPS=%.0f vsync=%d Game=%.2fms Render=%.2fms GPU=%.2fms"), CapFps, FpsFrames, *File,
+				MaxFpsCVar ? MaxFpsCVar->GetFloat() : -1.f, VSyncCVar ? VSyncCVar->GetInt() : -1,
+				FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+			FpsTime = 0.0;
+			FpsFrames = 0;
 		}
 	}
 	else if (Type == TEXT("timescale"))
@@ -1106,6 +1179,43 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 		PostProcess->Settings.AmbientOcclusionIntensity = 0.95f;
 		PostProcess->Settings.bOverride_AmbientOcclusionRadius = true;
 		PostProcess->Settings.AmbientOcclusionRadius = 135.f;
+		// Story ch1: the shared voxel grade still read milky mint/cyan. Warm the sun, pull blue out of
+		// the sky fill, and separate sunlit faces from cool shadows. Other voxel modes unchanged.
+		if (Packet.Mode.Equals(TEXT("story"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/story/")))
+		{
+			// Same lighting and grade as the Bomb voxel world (swi-165), so the story belongs to that world.
+			if (SunLight)
+			{
+				SunLight->SetWorldRotation(FRotator(-48.f, 50.f, 0.f));
+				SunLight->SetIntensity(16.8f);
+				SunLight->bUseTemperature = true;
+				SunLight->Temperature = 5150.f;
+				SunLight->SetLightColor(FLinearColor(1.0f, 0.95f, 0.86f));
+			}
+			if (SkyLight)
+			{
+				SkyLight->SetIntensity(0.56f);
+				SkyLight->SetLightColor(FLinearColor(0.62f, 0.80f, 1.0f));
+				SkyLight->LowerHemisphereColor = FLinearColor(0.14f, 0.14f, 0.10f, 1.f);
+				SkyLight->RecaptureSky();
+			}
+			if (SkyAtmo)
+			{
+				SkyAtmo->SkyLuminanceFactor = FLinearColor(1.05f, 1.45f, 2.15f, 1.f);
+				SkyAtmo->MarkRenderStateDirty();
+			}
+			if (HeightFog)
+			{
+				HeightFog->FogDensity = 0.00008f;
+				HeightFog->StartDistance = 30000.f; // no fog on anything nearer than ~300 m
+				HeightFog->FogMaxOpacity = 0.14f;
+				HeightFog->MarkRenderStateDirty();
+			}
+			PostProcess->Settings.AutoExposureBias = 0.26f;
+			PostProcess->Settings.ColorSaturation = FVector4(1.20f, 1.20f, 1.20f, 1.f);
+			PostProcess->Settings.ColorContrast = FVector4(1.18f, 1.18f, 1.18f, 1.f);
+			PostProcess->Settings.ColorGain = FVector4(1.03f, 1.00f, 0.95f, 1.f);
+		}
 	}
 	if (CloudComp)
 	{

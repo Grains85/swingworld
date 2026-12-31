@@ -1,3 +1,4 @@
+import { buildVictoryDebrisBurst } from "./voxelHeroKit";
 // ============================================================================
 // Blockkaos Trilogy Mode — Story (15 stages), Bomb (20 levels), Range (5 modes)
 // Implements BOTH GameMode (Three.js InstancedMesh Web fallback) AND HqSource
@@ -22,15 +23,41 @@ import type { GameMode, ModeContext, ModeId, ShotStatsView } from "../../types";
 import {
   VOXEL_FLAG_DESTRUCTIBLE,
   VOXEL_FLAG_TNT,
-  VOXEL_PALETTE, VoxelMat,
+  VOXEL_PALETTE,
+  MobKind,
   type TrilogyModeId,
   type VoxelExplosionEvent,
   type VoxelMob,
   type VoxelSceneSpec,
 } from "./palette";
 import { encodeVoxelPacket } from "./voxelPacket";
-import { buildThreeChunkMeshes } from "./voxelChunkMesher";
+import { buildThreeChunkMeshes, getVoxelMicroTexture, type ChunkMeshStats } from "./voxelChunkMesher";
 import { STORY_STAGES, buildStoryStage } from "./storyStages";
+import {
+  REGION1_ID,
+  REGION2_ID,
+  REGION2_PLACES,
+  applyRegion2QuestHit,
+  isRegion2Stage,
+  isRegion2StageDone,
+  sampleRegion2CameraTravel,
+  REGION1_PLACES,
+  applyQuestHit,
+  completeRegion1StageByDestruction,
+  isRegion1Stage, isStageQuestDone,
+  isRegion1StageComplete,
+  loadStoryQuestProgress,
+  resetStoryQuestProgress,
+  resetRegion1StageObjectives,
+  sampleRegion1CameraTravel,
+  region1RingVisible,
+  BELL_HOIST_LIFT,
+  saveStoryQuestProgress,
+  type StoryQuestProgress,
+} from "./storyQuest";
+import { StoryQuestHud } from "./storyQuestHud";
+import { StoryChapterHud } from "./storyChapterHud";
+import { region1GroundY, cutRegion1BridgeGap, clearRegion1KingSurroundings, clearRegion1BridgeClutter } from "./storyRegion1World";
 import { BOMB_LEVELS, buildBombLevel } from "./bombLevels";
 import { applyBombTargetScale, assistKidsBombBall, bombTargetScale } from "./bombTargetScale";
 import { RANGE_MODES, buildRangeMode } from "./rangeModes";
@@ -66,7 +93,7 @@ const DUMMY = new THREE.Object3D();
 export class BlockkaosTrilogyMode implements GameMode, HqSource {
   readonly id: ModeId;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.2, 650);
+  readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.2, 1800);
 
   trilogyMode: TrilogyModeId;
   stageIndex = 0;
@@ -123,11 +150,33 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private readonly fxGroup = new THREE.Group();
   private skyDome: THREE.Mesh | null = null;
   private sunLight: THREE.DirectionalLight | null = null;
-  private voxelTex: THREE.CanvasTexture | null = null;
   private instancedByMat = new Map<number, { mesh: THREE.InstancedMesh; voxelToInst: Map<number, number> }>();
   private mobBodyMesh: THREE.InstancedMesh | null = null;
   private mobHeadMesh: THREE.InstancedMesh | null = null;
   private debrisMesh: THREE.InstancedMesh | null = null;
+  chunkStats: ChunkMeshStats | null = null;
+  private bridgeGapCut = false;
+  // Chapter hit reactions (real game reactions driven by quest progress changes)
+  private rxPrev: { bell: boolean; crown: number; boss: boolean } | null = null;
+  private bellSwingT = -1;
+  /** 0 = bell hanging in the gate, 1 = hoisted into the belfry (after the bell celebration). */
+  private bellHoist = 0;
+  private bellHoistT = -1;
+  private bellWebLifted = false;
+  private hqBellWasLifted = false;
+  private mkWebShown = new Map<number, boolean>();
+  private kingHitT = -1;
+  private kingBurstT = -1;
+  private rxShock: THREE.Mesh | null = null;
+  private rxCrown: THREE.Group | null = null;
+  private rxStars: THREE.Group | null = null;
+  private rxCubes: THREE.InstancedMesh | null = null;
+  private rxCubeVel: number[][] = [];
+  private rxBase = new Map<number, { x: number; y: number; z: number; sx: number; sy: number; sz: number }>();
+  private bridgeRebuiltShown = false;
+  private tureNpcs: THREE.Group[] = [];
+  private questBeacons: THREE.Object3D[] = [];
+  private worldChangesGroup: THREE.Group | null = null;
   private debris: DebrisParticle[] = [];
   private chargeRing: THREE.Mesh | null = null;
   private ballMesh: THREE.Object3D;
@@ -138,6 +187,23 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private unsubscribeProfile: (() => void) | null = null;
   private hudEl: HTMLDivElement | null = null;
   private hudDirty = true;
+  // Story Quest state, HUD & smooth camera travel along the valley road
+  storyQuestProgress: StoryQuestProgress = loadStoryQuestProgress();
+  private storyQuestHud = new StoryQuestHud();
+  private storyChapterHud = new StoryChapterHud();
+  private chapterHudTick = 0;
+  private cheerClock = 0;
+  private travelSkipHandler: ((ev: PointerEvent) => void) | null = null;
+  private cheerStart = [-100, -100, -100];
+  private shotSerial = 0;
+  private crownedShots = new Set<number>();
+  private bossImpactShot = -1;
+  travelFromStage = -1;
+  travelToStage = -1;
+  travelTimer = 0;
+  travelDuration = 0;
+  region1BannerTimer = 0;
+  camOverride: { pos: [number, number, number]; look: [number, number, number] } | null = null;
 
   // Camera tracking
   private camPos = new THREE.Vector3(0, 5.2, 11.5);
@@ -205,8 +271,23 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const bounce = new THREE.DirectionalLight(0x9be068, 0.16);
     bounce.position.set(0, -45, 25);
     this.scene.add(bounce);
-    const glRdr = this.ctx.renderer as { toneMappingExposure?: number } | undefined;
-    if (glRdr && typeof glRdr.toneMappingExposure === "number") glRdr.toneMappingExposure = 1.00;
+    const skyGeo = new THREE.SphereGeometry(1350, 28, 16);
+    const skyPos = skyGeo.attributes.position;
+    const skyCols = new Float32Array(skyPos.count * 3);
+    const cZenith = new THREE.Color(0x1368de);
+    const cMid = new THREE.Color(0x47b0ff);
+    const cHoriz = new THREE.Color(0xc8ecff);
+    const tmpC = new THREE.Color();
+    for (let i = 0; i < skyPos.count; i++) {
+      const ny = Math.max(0, skyPos.getY(i) / 1350);
+      if (ny < 0.25) tmpC.copy(cHoriz).lerp(cMid, ny / 0.25);
+      else tmpC.copy(cMid).lerp(cZenith, Math.pow((ny - 0.25) / 0.75, 0.8));
+      skyCols[i * 3] = tmpC.r; skyCols[i * 3 + 1] = tmpC.g; skyCols[i * 3 + 2] = tmpC.b;
+    }
+    skyGeo.setAttribute("color", new THREE.BufferAttribute(skyCols, 3));
+    const skyMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
+    this.skyDome = new THREE.Mesh(skyGeo, skyMat);
+    this.scene.add(this.skyDome);
 
     this.scene.add(this.worldGroup, this.mobGroup, this.fxGroup);
 
@@ -242,13 +323,50 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.loadStage(stageIdx);
   }
 
-  loadStage(index: number): void {
-    if (this.trilogyMode === "story") {
-      this.spec = buildStoryStage(index);
-    } else if (this.trilogyMode === "bomb") {
-      this.spec = applyBombTargetScale(buildBombLevel(index), bombTargetScale());
+  loadStage(index: number, forceRebuild = false): void {
+    const prevRegion = this.spec?.regionId;
+    const prevStage = this.stageIndex;
+    const normalizedStoryIdx = this.trilogyMode === "story" ? ((index % STORY_STAGES.length) + STORY_STAGES.length) % STORY_STAGES.length : index;
+    const seamlessRegion1 = !forceRebuild && this.trilogyMode === "story" && ((prevRegion === REGION1_ID && isRegion1Stage(normalizedStoryIdx) && isRegion1Stage(prevStage)) || (prevRegion === REGION2_ID && isRegion2Stage(normalizedStoryIdx) && isRegion2Stage(prevStage))) && prevStage !== normalizedStoryIdx;
+    if (seamlessRegion1) {
+      const place = isRegion2Stage(normalizedStoryIdx) ? REGION2_PLACES[normalizedStoryIdx - 3] : REGION1_PLACES[normalizedStoryIdx];
+      this.spec.stageId = place.stageId;
+      this.spec.stageIndex = normalizedStoryIdx;
+      this.spec.titleSv = place.title.sv;
+      this.spec.titleEn = place.title.en;
+      this.spec.subtitleSv = place.subtitle.sv;
+      this.spec.subtitleEn = place.subtitle.en;
+      this.spec.objectiveSv = place.dialogue.start.sv;
+      this.spec.objectiveEn = place.dialogue.start.en;
+      this.spec.teePos = [...place.teePos];
+      this.spec.targetPos = [...place.targetPos];
+      this.spec.parShots = normalizedStoryIdx === 2 ? 4 : 3;
+      this.spec.targetDestructionPct = normalizedStoryIdx === 0 ? 32 : normalizedStoryIdx === 1 ? 35 : 38;
+      this.spec.stageVoxelBounds = { zMin: place.zMin, zMax: place.zMax };
+      this.travelFromStage = prevStage;
+      this.travelToStage = normalizedStoryIdx;
+      this.travelTimer = 0;
+      this.travelDuration = prevStage === 0 && normalizedStoryIdx === 1 ? 4.5 : prevStage === 1 && normalizedStoryIdx === 2 ? 5.5 : 0;
     } else {
-      this.spec = buildRangeMode(index);
+      this.travelFromStage = -1;
+      this.travelToStage = -1;
+      this.travelTimer = 0;
+      this.travelDuration = (prevStage === 2 && normalizedStoryIdx === 3) ? 2.4 : 0; if (this.travelDuration > 0) { this.travelFromStage = 2; this.travelToStage = 3; this.travelTimer = 0; }
+      if (this.trilogyMode === "story") {
+        this.spec = buildStoryStage(index);
+      } else if (this.trilogyMode === "bomb") {
+        this.spec = applyBombTargetScale(buildBombLevel(index), bombTargetScale());
+      } else {
+        this.spec = buildRangeMode(index);
+      }
+    }
+    if (this.spec.regionId === REGION1_ID && this.spec.terrainChunks) {
+      // Same terrain edits for the browser and the Unreal packet: clear foliage around the king, cut the bridge gap while broken.
+      const r1c = this.storyQuestProgress.region1;
+      let ch = clearRegion1KingSurroundings(this.spec.terrainChunks);
+      if (!(r1c.tntLeft && r1c.tntRight)) ch = cutRegion1BridgeGap(ch);
+      else ch = clearRegion1BridgeClutter(ch);
+      this.spec.terrainChunks = ch;
     }
     this.stageIndex = this.spec.stageIndex;
     this.autoAdvanceTimer = -1; // any (manual) level load cancels a pending auto-advance
@@ -271,37 +389,42 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.debrisMesh) this.debrisMesh.count = 0;
     if (this.chargeRing) this.chargeRing.visible = false;
 
+    const bounds = this.spec.stageVoxelBounds;
     this.totalDestructible = Math.max(
       1,
-      this.spec.voxels.reduce((acc, v) => acc + ((v.flags & VOXEL_FLAG_DESTRUCTIBLE) ? 1 : 0), 0),
+      this.spec.voxels.reduce((acc, v) => {
+        if (!v.alive || !(v.flags & VOXEL_FLAG_DESTRUCTIBLE)) return acc;
+        if (bounds && (v.z < bounds.zMin || v.z > bounds.zMax)) return acc;
+        return acc + 1;
+      }, 0),
     );
 
-    // Apply vivid gradient sky & atmospheric depth fog for this stage (zero terrestrial fog in Space, rich blue depth in Sky Islands)
-    const isSpaceStage = this.spec.stageId === "bomb-18-500-tnt-globe";
-    const isSkyStage = this.spec.stageId === "bomb-09-sky-islands";
-    this.scene.background = new THREE.Color(this.spec.skyTopHex).lerp(new THREE.Color(this.spec.skyHorizonHex), isSpaceStage ? 0.15 : 0.35);
-    this.scene.fog = isSpaceStage
-      ? new THREE.Fog(0x030619, 420, 1150)
-      : isSkyStage
-        ? new THREE.Fog(0x2878c8, 195, 620)
-        : new THREE.Fog(this.spec.fogHex, this.spec.stageId === "bomb-01-cabin" ? 105 : this.spec.worldBuilt ? 185 : 165, this.spec.stageId === "bomb-01-cabin" ? 360 : this.spec.worldBuilt ? 560 : 480);
-    this.updateSkyDome(this.spec.skyTopHex, this.spec.skyHorizonHex);
+    // Apply vivid sky & fog for this stage (wider horizon for continuous Region 1 valley)
+    this.scene.background = new THREE.Color(this.spec.skyTopHex).lerp(new THREE.Color(this.spec.skyHorizonHex), 0.45);
+    if (this.sunLight) { const [tx, ty, tz] = this.spec.targetPos; this.sunLight.target.position.set(tx, ty, tz); this.sunLight.position.set(tx + 75, ty + 138, tz + 65); }
+    this.scene.fog = (this.spec.regionId === REGION1_ID || this.spec.regionId === REGION2_ID) ? new THREE.FogExp2(this.spec.regionId === REGION2_ID ? 0xa4daff : 0x9cd6ff, 0.00052) : new THREE.Fog(this.spec.fogHex, 150, 440);
 
-    this.rebuildWebMeshes();
-    const sm = (this.ctx.renderer as { shadowMap?: { needsUpdate?: boolean } } | undefined)?.shadowMap;
-    if (sm) sm.needsUpdate = true;
+    if (!seamlessRegion1) this.rebuildWebMeshes();
+    if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
+      this.storyQuestProgress.region1.activeStage = this.spec.stageId;
+      saveStoryQuestProgress(this.storyQuestProgress);
+    }
     this.resetBallToTee();
     this.aimAtTarget();
-    this.ctx.setHint(L(this.spec.objectiveSv, this.spec.objectiveEn));
+    this.ctx.setHint((this.spec.regionId === REGION1_ID || this.spec.regionId === REGION2_ID) ? "" : L(this.spec.objectiveSv, this.spec.objectiveEn));
     this.hudDirty = true;
     this.renderHud();
   }
 
   rebuild(): void {
-    this.loadStage(this.stageIndex);
+    if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
+      resetRegion1StageObjectives(this.storyQuestProgress, this.stageIndex);
+    }
+    this.loadStage(this.stageIndex, true);
   }
 
   nextStage(): void {
+    if (this.bellBlocksTravel()) return;
     this.loadStage(this.stageIndex + 1);
   }
 
@@ -337,7 +460,29 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (this.trilogyMode === "bomb") this.loadStage(this.stageIndex);
       else this.hudDirty = true;
     });
+    const gl = this.ctx.renderer as unknown as THREE.WebGLRenderer | undefined;
+    if (gl && gl.shadowMap) {
+      gl.shadowMap.enabled = true;
+      gl.shadowMap.type = THREE.PCFSoftShadowMap;
+      gl.toneMapping = THREE.ACESFilmicToneMapping;
+      gl.toneMappingExposure = 1.12;
+    }
     this.mountHud();
+    this.storyQuestHud.mount();
+    this.storyChapterHud.mount();
+    if (typeof window !== "undefined" && this.trilogyMode === "story") {
+      this.travelSkipHandler = (ev: PointerEvent) => {
+        const t = ev.target as HTMLElement | null;
+        if (t && t.closest && t.closest("button")) return;
+        if (this.travelDuration > 0 && this.travelTimer < this.travelDuration && this.travelTimer > 0.25) {
+          this.travelTimer = this.travelDuration;
+          this.hudDirty = true;
+        }
+      };
+      window.addEventListener("pointerdown", this.travelSkipHandler, true);
+    }
+    this.storyChapterHud.onRestart = () => { resetStoryQuestProgress(); this.storyQuestProgress = loadStoryQuestProgress(); this.loadStage(0, true); this.storyChapterHud.showIntro(); };
+    if (typeof window !== "undefined" && this.trilogyMode === "story") (window as unknown as Record<string, unknown>).__bkStory = this;
     this.loadStage(this.stageIndex);
     this.ctx.showStats(null);
   }
@@ -347,6 +492,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.unsubscribeProfile = null;
     this.autoAdvanceTimer = -1;
     this.unmountHud();
+    this.storyQuestHud.unmount();
+    this.storyChapterHud.unmount();
+    if (this.travelSkipHandler && typeof window !== "undefined") { window.removeEventListener("pointerdown", this.travelSkipHandler, true); this.travelSkipHandler = null; }
+    if (typeof window !== "undefined" && (window as unknown as Record<string, unknown>).__bkStory === this) delete (window as unknown as Record<string, unknown>).__bkStory;
     this.ctx.showStats(null);
   }
 
@@ -493,6 +642,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.phase !== "ready") return;
 
     this.shotsTaken++;
+    this.shotSerial++;
+    this.travelDuration = 0;
     this.lastShotHitSomething = false;
     this.flightTime = 0;
 
@@ -576,12 +727,37 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   update(dtRaw: number): void {
     const dt = Math.min(dtRaw, 0.05);
     this.elapsed += dt;
+    const sk = this.worldChangesGroup?.getObjectByName('slimeGloss');
+    if (sk && sk.visible) { const sq = 1 + Math.sin(this.elapsed * 2.6) * 0.035; sk.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq)); }
 
     if (this.calloutTimer > 0) {
       this.calloutTimer = Math.max(0, this.calloutTimer - dt);
       if (this.calloutTimer === 0) this.calloutText = "";
     }
     if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
+    if (this.region1BannerTimer > 0) {
+      this.region1BannerTimer = Math.max(0, this.region1BannerTimer - dt);
+      if (this.region1BannerTimer === 0) this.hudDirty = true;
+    }
+    if (this.trilogyMode === "story") { this.chapterHudTick += dt; if (this.chapterHudTick > 0.5) { this.chapterHudTick = 0; this.hudDirty = true; } }
+    this.cheerClock += dt;
+    this.updateChapterReactions(dt);
+    if (this.worldChangesGroup) {
+      ['villageCheer', 'bridgeCheer', 'castleCheer'].forEach((nm, ci) => {
+        const cg = this.worldChangesGroup!.getObjectByName(nm);
+        if (!cg || !cg.visible) return;
+        const t = this.cheerClock - this.cheerStart[ci];
+        cg.children.forEach((ch, vi) => {
+          if (ch.userData.baseY === undefined) return;
+          const jump = t < 3 ? Math.abs(Math.sin(t * 6 + vi * 0.9)) * 0.9 : 0;
+          ch.position.y = (ch.userData.baseY as number) + jump;
+        });
+      });
+    }
+    if (this.travelDuration > 0 && this.travelTimer < this.travelDuration) {
+      this.travelTimer = Math.min(this.travelDuration, this.travelTimer + dt);
+      if (this.travelTimer >= this.travelDuration) this.hudDirty = true;
+    }
 
     // 1. Update ball flight & collisions
     if (this.phase === "flight") {
@@ -609,6 +785,89 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
 
     // 5. Update camera (including dramatic zoom-out for 500-TNT Globe & 500-Mobs Blast!)
+    const animT = performance.now() * 0.003;
+    for (let i = 0; i < this.tureNpcs.length; i++) {
+      const npc = this.tureNpcs[i];
+      npc.scale.y = 1 + Math.sin(animT + i) * 0.025;
+      const ex = npc.getObjectByName('questEx');
+      const done = this.spec.regionId === REGION2_ID ? isRegion2StageDone(this.storyQuestProgress, i + 3) : isStageQuestDone(this.storyQuestProgress, i);
+      const qm = npc.getObjectByName('questDone');
+      if (ex) { ex.visible = !done; ex.position.y = 3.35 + Math.sin(animT * 1.6 + i) * 0.22; ex.rotation.y = animT * 0.8; }
+      if (qm) { qm.visible = done; qm.position.y = 3.35 + Math.sin(animT * 1.8 + i) * 0.24; qm.rotation.y = animT * 1.1; }
+    }
+    for (let i = 0; i < this.questBeacons.length; i++) {
+      const b = this.questBeacons[i]; const sc = 1 + Math.sin(animT * 1.8 + i) * 0.12; b.scale.set(sc, sc, 1);
+      const ar = b.getObjectByName('targetArrow'); if (ar) ar.position.y = (b.userData.arrowBase ??= ar.position.y) + Math.abs(Math.sin(animT * 2.2 + i)) * 1.1;
+    }
+    if (this.worldChangesGroup && this.spec.regionId === REGION2_ID) {
+      const r2 = this.storyQuestProgress.region2;
+      const oc = this.worldChangesGroup.getObjectByName('r2OreCart'); if (oc) oc.visible = r2.stage0Done;
+      const rb = this.worldChangesGroup.getObjectByName('r2ResBeams'); if (rb) rb.visible = r2.stage1Done;
+      const rv = this.worldChangesGroup.getObjectByName('r2Victory'); if (rv) rv.visible = r2.golemDefeated;
+      if (r2.golemDefeated) { for (let vi = 0; vi < this.spec.voxels.length; vi++) { const vx = this.spec.voxels[vi]; if (vx.alive && (vx.tag === 'r2-golem-body' || vx.tag === 'r2-golem-core' || vx.tag === 'r2-shoulder-left' || vx.tag === 'r2-shoulder-right')) { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); } } }
+    } else if (this.worldChangesGroup && this.spec.regionId === REGION1_ID) {
+      const r1 = this.storyQuestProgress.region1;
+      const br = this.worldChangesGroup.getObjectByName('rebuiltBridge');
+      const bridgeDone = r1.tntLeft && r1.tntRight;
+      if (br) br.visible = bridgeDone;
+      const bb = this.worldChangesGroup.getObjectByName('brokenBridge');
+      if (bb) bb.visible = !bridgeDone;
+      if (bridgeDone && this.bridgeGapCut && !this.bridgeRebuiltShown) {
+        this.bridgeRebuiltShown = true;
+        // terrain was built with the gap: lay the stone deck back under the golden planks
+        const stone = new THREE.Mesh(new THREE.BoxGeometry(10.8, 1.35, 5.2), new THREE.MeshStandardMaterial({ color: 0x9a8f7a, roughness: 0.85 }));
+        stone.position.set(-20, 7.45, -150); br?.add(stone);
+      }
+      const dbn = this.worldChangesGroup.getObjectByName('darkBanners');
+      if (dbn) dbn.visible = !r1.bossDefeated;
+      const cheerDone = [r1.bellRung, r1.tntLeft && r1.tntRight, r1.bossDefeated];
+      ['villageCheer', 'bridgeCheer', 'castleCheer'].forEach((nm, ci) => {
+        const cg = this.worldChangesGroup!.getObjectByName(nm);
+        if (!cg) return;
+        if (cheerDone[ci] && !cg.visible) this.cheerStart[ci] = this.cheerClock;
+        cg.visible = cheerDone[ci];
+      });
+      const hb = this.worldChangesGroup.getObjectByName('heroBanners');
+      if (hb) hb.visible = r1.bossDefeated;
+      const sg = this.worldChangesGroup.getObjectByName('slimeGloss');
+      if (sg) sg.visible = !r1.bossDefeated;
+      const cL = this.worldChangesGroup.getObjectByName('heroCrystalL');
+      if (cL) cL.visible = !r1.crystalLeft;
+      const cR = this.worldChangesGroup.getObjectByName('heroCrystalR');
+      if (cR) cR.visible = !r1.crystalRight;
+      const vd = this.worldChangesGroup.getObjectByName('victoryDebrisBurst');
+      if (vd) vd.visible = r1.bossDefeated;
+      if (this.questBeacons.length >= 6) {
+        const ringIds = ["bell", "tntLeft", "tntRight", "crystalLeft", "crystalRight", "crown"] as const;
+        for (let bi = 0; bi < ringIds.length; bi++) this.questBeacons[bi].visible = region1RingVisible(r1, ringIds[bi]);
+      }
+      {
+        // the rubble barricade is gone from the start: the broken bridge shows a clear gap instead
+        for (let vi = 0; vi < this.spec.voxels.length; vi++) {
+          const vx = this.spec.voxels[vi];
+          if (vx.alive && vx.tag === "p2-barricade" && !bridgeDone) { this.hideWebVoxel(vi, vx.mat); continue; }
+          if (vx.alive && ((bridgeDone && vx.tag === "p2-barricade") || (bridgeDone && (vx.tag === "quest-tnt-left" || vx.tag === "quest-tnt-right")))) { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); }
+        }
+      }
+      if (r1.bellRung) {
+        for (let vi = 0; vi < this.spec.voxels.length; vi++) {
+          const vx = this.spec.voxels[vi];
+          if (vx.alive && vx.tag === 'p1-gate') { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); }
+        }
+      }
+      if (r1.bossDefeated) {
+        for (let vi = 0; vi < this.spec.voxels.length; vi++) {
+          const vx = this.spec.voxels[vi];
+          if (vx.alive && (vx.tag === 'p3-boss' || vx.tag === 'quest-crown')) { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); }
+        }
+      }
+      if (r1.crystalLeft || r1.crystalRight) {
+        for (let vi = 0; vi < this.spec.voxels.length; vi++) {
+          const vx = this.spec.voxels[vi];
+          if (vx.alive && ((r1.crystalLeft && vx.tag === 'quest-crystal-left') || (r1.crystalRight && vx.tag === 'quest-crystal-right'))) { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); }
+        }
+      }
+    }
     this.updateCamera(dt);
 
     // 6. Sync Three.js ball visuals
@@ -642,8 +901,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       // Check mob collisions
       this.checkMobImpacts();
 
-      // Ground bounce / landing
-      if (this.ballState.y <= 0.22 && this.ballState.vy <= 0) {
+      // Ground bounce / landing (supports continuous elevated terrain)
+      const gY = this.spec.groundAt ? this.spec.groundAt(this.ballState.x, this.ballState.z) : 0;
+      if (this.ballState.y <= gY + 0.22 && this.ballState.vy <= 0) {
         if (this.lastCarryM === 0) {
           this.lastCarryM = Math.hypot(this.ballState.x - this.spec.teePos[0], this.ballState.z - this.spec.teePos[2]);
         }
@@ -655,7 +915,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
             return;
           }
         }
-        this.ballState.y = 0.22;
+        this.ballState.y = gY + 0.22;
         this.ballState.vy = -this.ballState.vy * 0.42;
         this.ballState.vx *= 0.72;
         this.ballState.vz *= 0.72;
@@ -663,8 +923,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
 
     const horizSpd = Math.hypot(this.ballState.vx, this.ballState.vz);
-    const outOfBounds = Math.abs(this.ballState.x) > 150 || this.ballState.z < -310 || this.ballState.z > 40;
-    if ((horizSpd < 1.2 && this.ballState.y <= 0.45 && this.flightTime > 0.5) || outOfBounds || this.flightTime > 9.5) {
+    const settleGroundY = this.spec.groundAt ? this.spec.groundAt(this.ballState.x, this.ballState.z) : 0;
+    const minZBound = Math.min(-310, this.spec.teePos[2] - 180);
+    const outOfBounds = Math.abs(this.ballState.x) > 150 || this.ballState.z < minZBound || this.ballState.z > 40;
+    if ((horizSpd < 1.2 && this.ballState.y <= settleGroundY + 0.45 && this.flightTime > 0.5) || outOfBounds || this.flightTime > 9.5) {
       this.finishShot();
     }
   }
@@ -680,6 +942,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (!v.alive || !(v.flags & VOXEL_FLAG_DESTRUCTIBLE)) continue;
       // L01 barrel is drawn at 65 %: keep its hit volume at least the old size (kids: at least the old radius).
       const tntPad = this.spec.stageId === "bomb-01-cabin" && (v.tag === "lodge-tnt" || v.tag === "lodge-tnt-pad") ? (isKidsMode() ? 1.35 : 0.9) : 0;
+      if (this.bossImpactShot === this.shotSerial && (v.tag === "p3-boss" || v.tag === "quest-crown")) continue;
       if (
         Math.abs(bx - v.x) <= v.sx * 0.5 + ballR + tntPad &&
         Math.abs(by - v.y) <= v.sy * 0.5 + ballR + tntPad &&
@@ -704,9 +967,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         }
         // Standard impact or TNT hit
         const isTnt = (v.flags & VOXEL_FLAG_TNT) !== 0;
-        const kidsBoost = isKidsMode() ? (this.missStreak >= 1 ? 3.1 : 2.75) : 1.0;
-        const adultBombScale = !isKidsMode() && this.spec.mode === "bomb" ? 2.15 : 1.0;
-        const radius = (isTnt ? 8.6 : this.spec.mechanic === "range-aerial" ? 4.4 : 5.2) * kidsBoost * adultBombScale * (this.spec.targetScale ?? 1);
+        const storyHelp = this.trilogyMode === "story" && this.missStreak >= (isKidsMode() ? 2 : 3);
+        const kidsBoost = (isKidsMode() && this.missStreak >= 2 ? 1.55 : 1.0) * (storyHelp && !isKidsMode() ? 1.35 : 1.0);
+        const radius = (isTnt ? 7.8 : this.spec.mechanic === "range-aerial" ? 4.4 : 4.8) * kidsBoost * (this.spec.targetScale ?? 1);
         this.detonateAt(v.x, v.y, v.z, radius, isTnt ? 28 : 16, isTnt ? "tnt" : this.spec.mechanic === "range-aerial" ? "shatter" : "bomb");
         if (this.spec.mechanic === "range-aerial") {
           this.combo++;
@@ -858,12 +1121,39 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           this.tntQueue.push({ voxelIdx: i, delay: 0.08 + Math.sqrt(d2) * 0.022 });
           continue;
         }
+        // Boss rule: the Slime King's body and crown stay solid until he is defeated, so every
+        // later shot still hits him (a fine 0.8 m shell would otherwise be tunnelled through by
+        // the first blast and the next shots would fly through the hole). Hits still count below.
+        const bossStaysSolid = this.trilogyMode === "story" && (v.tag === "p3-boss" || v.tag === "quest-crown") && !this.storyQuestProgress.region1.bossDefeated;
+        if (bossStaysSolid) {
+          // One boss impact per shot: the ball bounces off him instead of re-detonating every frame.
+          if (this.bossImpactShot === this.shotSerial) continue;
+          this.bossImpactShot = this.shotSerial;
+          if (this.stageIndex === 2 && this.storyQuestProgress.region1.crystalLeft && this.storyQuestProgress.region1.crystalRight) {
+            const qRes = applyQuestHit(this.storyQuestProgress, this.stageIndex, this.shotSerial, "p3-boss", [v.x, v.y, v.z], radius, this.crownedShots);
+            if (qRes.callout) this.showCallout(L(qRes.callout.sv, qRes.callout.en), 2.4);
+            if (qRes.changed) this.hudDirty = true;
+          }
+          this.ballState.vx *= 0.55;
+          this.ballState.vz *= -0.35;
+          this.ballState.vy = Math.max(2, Math.abs(this.ballState.vy) * 0.4);
+          return;
+        }
         v.alive = false;
         newlyDestroyed++;
         this.destroyedCount++;
         this.hqRemovedQueue.push(i);
         this.hideWebVoxel(i, v.mat);
         sampleColor = VOXEL_PALETTE[v.mat]?.hex ?? sampleColor;
+        if (this.trilogyMode === "story" && isRegion2Stage(this.stageIndex) && v.tag?.startsWith("r2-")) {
+          const r2Res = applyRegion2QuestHit(this.storyQuestProgress, this.stageIndex, v.tag, { x: v.x, y: v.y, z: v.z });
+          if (r2Res.eventTitle) this.showCallout(L(r2Res.eventTitle.sv, r2Res.eventTitle.en), 2.4);
+          if (r2Res.xpGained > 0 || r2Res.stageCompleted) { saveStoryQuestProgress(this.storyQuestProgress); this.hudDirty = true; }
+        } else if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex) && v.tag?.startsWith("quest-")) {
+          const qRes = applyQuestHit(this.storyQuestProgress, this.stageIndex, this.shotSerial, v.tag, [v.x, v.y, v.z], radius, this.crownedShots);
+          if (qRes.callout) this.showCallout(L(qRes.callout.sv, qRes.callout.en), 2.4);
+          if (qRes.changed) this.hudDirty = true;
+        }
       }
     }
 
@@ -877,6 +1167,15 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       }
     }
 
+    if (this.trilogyMode === "story" && isRegion2Stage(this.stageIndex)) {
+      const r2Res = applyRegion2QuestHit(this.storyQuestProgress, this.stageIndex, undefined, { x: cx, y: cy, z: cz });
+      if (r2Res.eventTitle) this.showCallout(L(r2Res.eventTitle.sv, r2Res.eventTitle.en), 2.4);
+      if (r2Res.xpGained > 0 || r2Res.stageCompleted) { saveStoryQuestProgress(this.storyQuestProgress); this.hudDirty = true; }
+    } else if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
+      const qRes = applyQuestHit(this.storyQuestProgress, this.stageIndex, this.shotSerial, undefined, [cx, cy, cz], radius, this.crownedShots);
+      if (qRes.callout) this.showCallout(L(qRes.callout.sv, qRes.callout.en), 2.4);
+      if (qRes.changed) this.hudDirty = true;
+    }
     if (newlyDestroyed > 0 || kind === "tnt") {
       this.score += newlyDestroyed * 20 + (kind === "tnt" ? 120 : 0);
       this.shakeTime = Math.max(this.shakeTime, kind === "tnt" ? 0.35 : 0.18);
@@ -1030,7 +1329,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     // Check stage clear for Story & Bomb
     const targetPct = this.spec.targetDestructionPct ?? 101;
-    if (this.trilogyMode !== "range" && this.destructionPct >= targetPct) {
+    const questStageCleared = this.trilogyMode === "story" && isRegion1Stage(this.stageIndex) && isRegion1StageComplete(this.storyQuestProgress, this.stageIndex);
+    if (this.trilogyMode !== "range" && (this.destructionPct >= targetPct || questStageCleared)) {
+      if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
+        completeRegion1StageByDestruction(this.storyQuestProgress, this.stageIndex);
+        if (this.stageIndex === 2) this.region1BannerTimer = 8.0;
+      }
       this.phase = "stageClear";
       this.starsEarned = this.shotsTaken <= this.spec.parShots ? 3 : this.shotsTaken <= this.spec.parShots + 2 ? 2 : 1;
       this.audio.cheer?.();
@@ -1059,6 +1363,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   /** Advance exactly once from a cleared stage (timer, ball-ready, key or shot); later triggers are ignored. */
   private advanceFromClear(): void {
     if (this.phase !== "stageClear") return;
+    if (this.bellBlocksTravel()) { this.autoAdvanceTimer = 0.1; return; }
     this.autoAdvanceTimer = -1;
     this.nextStage();
   }
@@ -1079,8 +1384,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.ballState.x = this.spec.teePos[0];
     this.ballState.y = this.spec.teePos[1];
     this.ballState.z = this.spec.teePos[2];
-    this.teeMesh.position.set(this.spec.teePos[0], 0.08, this.spec.teePos[2]);
-    this.readyRing.position.set(this.spec.teePos[0], 0.12, this.spec.teePos[2]);
+    this.teeMesh.position.set(this.spec.teePos[0], Math.max(0.08, this.spec.teePos[1] - 0.17), this.spec.teePos[2]);
+    this.readyRing.position.set(this.spec.teePos[0], Math.max(0.12, this.spec.teePos[1] - 0.13), this.spec.teePos[2]);
     this.readyRing.visible = true;
     this.ballMesh.position.set(this.ballState.x, this.ballState.y, this.ballState.z);
   }
@@ -1089,6 +1394,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const targetPos = new THREE.Vector3();
     const targetLook = new THREE.Vector3();
 
+    if (this.camOverride) {
+      this.camPos.set(this.camOverride.pos[0], this.camOverride.pos[1], this.camOverride.pos[2]);
+      this.camLook.set(this.camOverride.look[0], this.camOverride.look[1], this.camOverride.look[2]);
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(this.camLook);
+      return;
+    }
     if (this.epicCamActive && this.spec.epicCamPos && this.spec.epicCamLook) {
       this.epicCamBlend = Math.min(1, this.epicCamBlend + dt * 1.4);
       targetPos.set(this.spec.epicCamPos[0], this.spec.epicCamPos[1], this.spec.epicCamPos[2]);
@@ -1096,6 +1408,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     } else if (this.phase === "charging") {
       targetPos.set(this.chargePos[0] + 10, 14, this.chargePos[2] + 24);
       targetLook.set(this.chargePos[0], 3, this.chargePos[2]);
+    } else if (this.phase === "flight" && this.spec.regionId === REGION1_ID && (this.bellSwingT >= 0 || this.kingHitT >= 0 || (this.kingBurstT >= 0 && this.kingBurstT < 3.5))) {
+      // hold the tee view while a quest target reacts, so the hit reads clearly
+      const holdPlace = REGION1_PLACES[this.stageIndex];
+      targetPos.set(holdPlace.teeCamPos[0] - Math.sin(this.aimYaw) * 2.2, holdPlace.teeCamPos[1], holdPlace.teeCamPos[2]);
+      targetLook.set(holdPlace.teeCamLook[0] + Math.sin(this.aimYaw) * 14, holdPlace.teeCamLook[1], holdPlace.teeCamLook[2]);
     } else if (this.phase === "flight") {
       const chaseDist = this.spec.mechanic === "wrecking-ball" ? 13 : 16;
       const chaseHeight = this.spec.mechanic === "wrecking-ball" ? 5.5 : 7.0;
@@ -1103,21 +1420,34 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       targetLook.set(this.ballState.x, Math.max(2.0, this.ballState.y * 0.7), this.ballState.z - 28);
     } else {
       // Crisp elevated tee camera framing the voxel stage
-      const isMobsView = this.spec.mechanic === "mobs-blast-500";
-      const isPyrView = this.spec.stageId === "bomb-05-tnt-pyramid";
       const lookX = Math.sin(this.aimYaw) * 60;
       const lookZ = -Math.cos(this.aimYaw) * 60;
-      const teeCamY = this.spec.mechanic === "tnt-globe-500" ? 10.5 : isMobsView ? 14.5 : isPyrView ? 7.6 : this.spec.stageId === "bomb-01-cabin" ? 6.1 : 6.2;
-      const teeCamZ = this.spec.mechanic === "tnt-globe-500" ? 16.5 : isMobsView ? 16.0 : isPyrView ? 16.5 : this.spec.stageId === "bomb-01-cabin" ? 15.8 : 12.5;
-      const heroCamX = this.spec.stageId === "bomb-01-cabin" ? -7.8 : 0;
-      const heroCamZOff = this.spec.stageId === "bomb-01-cabin" ? -5.8 : 0;
-      if (this.spec.stageId === "bomb-01-cabin") {
-        // Closer hero framing: lodge ~50-55 % of frame width, less sky and foreground lawn.
-        targetPos.set(-2.6 - Math.sin(this.aimYaw) * 4.5, 3.9, -30.6);
+      const travelSample =
+        this.travelDuration > 0 && this.travelTimer < this.travelDuration
+          ? (this.spec.regionId === REGION2_ID ? sampleRegion2CameraTravel(this.travelFromStage, this.travelToStage, this.travelTimer / this.travelDuration) : sampleRegion1CameraTravel(this.travelFromStage, this.travelToStage, this.travelTimer / this.travelDuration))
+          : null;
+      if (travelSample) {
+        targetPos.set(travelSample.pos[0], travelSample.pos[1], travelSample.pos[2]);
+        targetLook.set(travelSample.look[0], travelSample.look[1], travelSample.look[2]);
       } else {
-        targetPos.set(this.spec.teePos[0] + heroCamX - Math.sin(this.aimYaw) * 4.5, teeCamY, this.spec.teePos[2] + teeCamZ + heroCamZOff);
+        const r1Place = this.spec.regionId === REGION1_ID ? REGION1_PLACES[this.stageIndex] : (this.spec.regionId === REGION2_ID ? REGION2_PLACES[Math.max(0, Math.min(2, this.stageIndex - 3))] : null);
+        if (r1Place) {
+          targetPos.set(r1Place.teeCamPos[0] - Math.sin(this.aimYaw) * 2.2, r1Place.teeCamPos[1], r1Place.teeCamPos[2]);
+          targetLook.set(r1Place.teeCamLook[0] + Math.sin(this.aimYaw) * 14, r1Place.teeCamLook[1], r1Place.teeCamLook[2]);
+        } else {
+          const teeCamY = this.spec.mechanic === "tnt-globe-500" ? 10.5 : isMobsView ? 14.5 : isPyrView ? 7.6 : this.spec.stageId === "bomb-01-cabin" ? 6.1 : 6.2;
+          const teeCamZ = this.spec.mechanic === "tnt-globe-500" ? 16.5 : isMobsView ? 16.0 : isPyrView ? 16.5 : this.spec.stageId === "bomb-01-cabin" ? 15.8 : 12.5;
+          const heroCamX = this.spec.stageId === "bomb-01-cabin" ? -7.8 : 0;
+          const heroCamZOff = this.spec.stageId === "bomb-01-cabin" ? -5.8 : 0;
+          if (this.spec.stageId === "bomb-01-cabin") {
+            // Closer hero framing: lodge ~50-55 % of frame width, less sky and foreground lawn.
+            targetPos.set(-2.6 - Math.sin(this.aimYaw) * 4.5, 3.9, -30.6);
+          } else {
+            targetPos.set(this.spec.teePos[0] + heroCamX - Math.sin(this.aimYaw) * 4.5, teeCamY, this.spec.teePos[2] + teeCamZ + heroCamZOff);
+          }
+          targetLook.set(lookX + (this.spec.stageId === "bomb-01-cabin" ? 0.8 : 0), this.spec.mechanic === "tnt-globe-500" ? 20 : isPyrView ? 11.0 : isMobsView ? 4.8 : this.spec.stageId === "bomb-01-cabin" ? 8.6 : 6.5, lookZ);
+        }
       }
-      targetLook.set(lookX + (this.spec.stageId === "bomb-01-cabin" ? 0.8 : 0), this.spec.mechanic === "tnt-globe-500" ? 20 : isPyrView ? 11.0 : isMobsView ? 4.8 : this.spec.stageId === "bomb-01-cabin" ? 8.6 : 6.5, lookZ);
     }
 
     const lerpRate = Math.min(1, dt * (this.epicCamActive ? 2.5 : 5.5));
@@ -1148,12 +1478,181 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     return "blockkaos/" + this.trilogyMode + "/" + this.spec.stageId + "/v" + this.rebuildSerial;
   }
 
+  /** Mark voxels of completed quest steps dead before the Unreal packet is encoded (restart/resume safe). */
+  private applyCompletedQuestRemovals(): void {
+    const V = this.spec.voxels;
+    if (this.spec.regionId === REGION1_ID) {
+      const r1 = this.storyQuestProgress.region1;
+      const bridgeDone = r1.tntLeft && r1.tntRight;
+      for (const vx of V) {
+        if (!vx.alive || !vx.tag) continue;
+        if ((r1.bellRung && vx.tag === "p1-gate")
+          || (bridgeDone && (vx.tag === "p2-barricade" || vx.tag === "quest-tnt-left" || vx.tag === "quest-tnt-right"))
+          || (r1.bossDefeated && (vx.tag === "p3-boss" || vx.tag === "quest-crown"))
+          || (r1.crystalLeft && vx.tag === "quest-crystal-left")
+          || (r1.crystalRight && vx.tag === "quest-crystal-right")) vx.alive = false;
+      }
+    } else if (this.spec.regionId === REGION2_ID && this.storyQuestProgress.region2?.golemDefeated) {
+      for (const vx of V) if (vx.alive && (vx.tag === "r2-golem-body" || vx.tag === "r2-golem-core" || vx.tag === "r2-shoulder-left" || vx.tag === "r2-shoulder-right")) vx.alive = false;
+    }
+  }
+
   hqHole(): ArrayBuffer {
+    this.applyCompletedQuestRemovals();
     return encodeVoxelPacket(this.hqKey()!, this.spec);
+  }
+
+  private hqMovedQueue: number[] = [];
+  private hqMovedLast = new Map<number, string>();
+  private hqMovedKey: string | null = null;
+  private hqHoleBuiltOnce = false;
+  private hqKingWasSquashed = false;
+  private hqCrownWasHidden = false;
+
+  /** Queue a voxel transform for Unreal if it changed since the last send. */
+  private hqMove(vi: number, x: number, y: number, z: number, rotZ: number, sx: number, sy: number, sz: number): void {
+    const key = [x, y, z, rotZ, sx, sy, sz].map((v) => v.toFixed(2)).join(",");
+    if (this.hqMovedLast.get(vi) === key) return;
+    this.hqMovedLast.set(vi, key);
+    this.hqMovedQueue.push(vi, +x.toFixed(2), +y.toFixed(2), +z.toFixed(2), +rotZ.toFixed(3), +sx.toFixed(3), +sy.toFixed(3), +sz.toFixed(3));
+  }
+
+  private hqPark(vi: number): void {
+    const v = this.spec.voxels[vi];
+    this.hqMove(vi, v.x, -300, v.z, 0, 1, 1, 1);
+  }
+
+  /** Mirror the chapter's Three.js-only props and reactions into voxel transforms Unreal applies. */
+  private syncCheerMobs(): void {
+    if (this.spec.regionId !== REGION1_ID) return;
+    const r1 = this.storyQuestProgress.region1;
+    const done = [r1.bellRung, r1.tntLeft && r1.tntRight, r1.bossDefeated];
+    const parked = this.spec.mobs.filter((m) => m.patrolR === 0 && m.kind === MobKind.VILLAGER);
+    const groups = [parked.slice(0, 6), parked.slice(6, 11), parked.slice(11, 16)];
+    groups.forEach((g, gi) => {
+      const t = this.cheerClock - this.cheerStart[gi];
+      g.forEach((m, vi) => {
+        if (!done[gi]) { m.y = -300; return; }
+        const jump = t >= 0 && t < 3 ? Math.abs(Math.sin(t * 6 + vi * 0.9)) * 0.9 : 0;
+        m.y = region1GroundY(m.x, m.z) + jump;
+      });
+    });
+  }
+
+  private syncChapterHq(): void {
+    if (this.spec.regionId !== REGION1_ID) return;
+    const r1 = this.storyQuestProgress.region1;
+    const bridgeDone = r1.tntLeft && r1.tntRight;
+    const t = typeof performance !== "undefined" ? performance.now() / 1000 : 0;
+    const V = this.spec.voxels;
+    for (let vi = 0; vi < V.length; vi++) {
+      const v = V[vi];
+      const tag = v.tag;
+      if (!tag) continue;
+      if (tag.startsWith('mk-')) {
+        const base = tag.replace('-arrow', '');
+        const ringId = base === 'mk-bell' ? 'bell' : base === 'mk-tnt-left' ? 'tntLeft' : base === 'mk-tnt-right' ? 'tntRight' : 'crown';
+        const done = !region1RingVisible(r1, ringId);
+        if (done) { this.hqPark(vi); continue; }
+        const pulse = 1 + Math.sin(t * 5.5) * 0.08;
+        const cx = base === 'mk-bell' ? 4 : base === 'mk-tnt-left' ? -24 : base === 'mk-tnt-right' ? -16 : 18;
+        const cy = base === 'mk-bell' ? 10.0 : base === 'mk-crown' ? 35.5 : 11.4;
+        const bounce = tag.endsWith('-arrow') ? Math.abs(Math.sin(t * 6.5)) * 1.1 : 0;
+        this.hqMove(vi, cx + (v.x - cx) * pulse, cy + (v.y - cy) * pulse + bounce, v.z, 0, 1, 1, 1);
+      } else if (tag === 'fx-shock') {
+        if (this.bellSwingT < 0 || this.bellSwingT > 1.4) { this.hqPark(vi); continue; }
+        const k = 1 + Math.min(1, this.bellSwingT / 1.4) * 9;
+        this.hqMove(vi, 4 + (v.x - 4) * k, 10 + (v.y + 300) * k, v.z, 0, 1, 1, 1);
+      } else if (tag === 'quest-bell') {
+        const lift = this.bellHoist * BELL_HOIST_LIFT;
+        if (this.bellSwingT < 0) {
+          if (lift > 0 || this.hqBellWasLifted) { this.hqBellWasLifted = lift > 0; this.hqMove(vi, v.x, v.y + lift, v.z, 0, 1, 1, 1); }
+          continue;
+        }
+        const bt = this.bellSwingT;
+        const ang = bt < 3.2 ? Math.sin(bt * 9) * 0.42 * Math.exp(-bt * 0.9) : 0;
+        const dy = v.y - 12.6;
+        this.hqMove(vi, v.x - dy * Math.sin(ang), 12.6 + dy * Math.cos(ang) + lift, v.z, ang, 1, 1, 1);
+      } else if (tag === 'p3-boss') {
+        if (r1.bossDefeated) continue;
+        // At rest the king keeps his authored transform: never spend the moved budget on ~8000 idle body voxels.
+        if (!(this.kingHitT >= 0 && this.kingHitT < 1.6) && !this.hqKingWasSquashed) continue;
+        this.hqKingWasSquashed = this.kingHitT >= 0 && this.kingHitT < 1.6;
+        const sq = this.kingHitT >= 0 && this.kingHitT < 1.6 ? Math.sin((this.kingHitT / 1.6) * Math.PI) : 0;
+        const fy = 1 - 0.32 * sq, fxz = 1 + 0.2 * sq;
+        this.hqMove(vi, 18 + (v.x - 18) * fxz, 21.6 + (v.y - 21.6) * fy, -281 + (v.z + 281) * fxz, 0, fxz, fy, fxz);
+      } else if (tag === 'quest-crown') {
+        if (r1.bossDefeated) continue;
+        const flying = this.kingHitT >= 0 && this.kingHitT < 2.2;
+        if (!flying && !this.hqCrownWasHidden) continue;
+        this.hqCrownWasHidden = flying;
+        if (flying) this.hqMove(vi, v.x, v.y, v.z, 0, 0.001, 0.001, 0.001);
+        else this.hqMove(vi, v.x, v.y, v.z, 0, 1, 1, 1);
+      } else if (tag === 'fx-crown') {
+        const flying = this.kingHitT >= 0 && this.kingHitT < 2.2 && !r1.bossDefeated;
+        if (!flying) { this.hqPark(vi); continue; }
+        const fly = Math.sin(Math.min(1, this.kingHitT / 2.2) * Math.PI);
+        this.hqMove(vi, v.x + fly * 3.5, 38.5 + (v.y + 300) + fly * 7.5, v.z, fly * 0.9, 1, 1, 1);
+      } else if (tag === 'fx-star') {
+        if (this.kingHitT < 0 || this.kingHitT > 1.8) { this.hqPark(vi); continue; }
+        const i = vi % 9;
+        const a = (i / 9) * Math.PI * 2 + this.kingHitT * 3;
+        const rr = 2 + this.kingHitT * 5;
+        this.hqMove(vi, 18 + Math.cos(a) * rr, 37 + Math.sin(a) * rr * 0.6 + this.kingHitT * 2, -277, 0, 1, 1, 1);
+      } else if (tag === 'rp-bridge') {
+        if (!bridgeDone) { this.hqPark(vi); continue; }
+        // parked layout: deck at y -300. Deck top sits flush with the stone deck (~8.2);
+        // rails and posts rise from the deck; lanterns sit on the posts.
+        const deck = v.sy <= 0.45 && v.sx >= 0.9;
+        const rail = v.sy <= 0.35 && v.sx < 0.4;
+        const post = v.sy > 1.2;
+        const y = deck ? 8.05 : rail ? 9.7 : post ? 8.95 : 8.6;
+        this.hqMove(vi, v.x, v.y + 300 + y, v.z, 0, 1, 1, 1);
+      } else if (bridgeDone && (tag === 'quest-tnt-left' || tag === 'quest-tnt-right' || tag === 'p2-barricade')) {
+        this.hqPark(vi);
+      } else if (tag === 'bk-plank') {
+        if (bridgeDone) this.hqPark(vi); else this.hqMove(vi, v.x, v.y, v.z, 0, 1, 1, 1);
+      } else if (tag === 'rp-bunting') {
+        if (!r1.bellRung) { this.hqPark(vi); continue; }
+        this.hqMove(vi, v.x, 12.0 - Math.sin(((v.x + 1.5) / 10.8) * Math.PI) * 1.2, v.z, 0, 1, 1, 1);
+      } else if (tag === 'bn-dark') {
+        if (r1.bossDefeated) this.hqPark(vi); else this.hqMove(vi, v.x, v.y, v.z, 0, 1, 1, 1);
+      } else if (tag === 'bn-bright') {
+        if (!r1.bossDefeated) { this.hqPark(vi); continue; }
+        const by = v.x === 18 ? 41 : v.z < -290 ? 34 : 29;
+        this.hqMove(vi, v.x, by - 5 + (v.y + 300), v.z, 0, 1, 1, 1);
+      }
+    }
+    // slime cubes burst
+    if (this.rxCubeVel.length > 0) {
+      let ci = 0;
+      for (let vi = 0; vi < V.length && ci < this.rxCubeVel.length; vi++) {
+        if (V[vi].tag !== 'fx-slime') continue;
+        const c = this.rxCubeVel[ci++];
+        if (this.kingBurstT < 0 || this.kingBurstT > 4.5) this.hqPark(vi);
+        else this.hqMove(vi, c[3], c[4], c[5], 0, c[6], c[6], c[6]);
+      }
+    }
   }
 
   hqFrame(): HqFrame {
     const removed = this.hqRemovedQueue.length > 0 ? this.hqRemovedQueue.splice(0, 600) : undefined;
+    // A new hole key makes Unreal rebuild every voxel instance, so re-send all chapter transforms.
+    const hqKeyNow = this.hqKey();
+    if (hqKeyNow !== this.hqMovedKey) {
+      this.hqMovedKey = hqKeyNow;
+      this.hqMovedLast.clear();
+      // A new hole key rebuilds every voxel instance from the packet, which still holds voxels
+      // destroyed or removed by completed quest steps (gate doors after the bell, bridge barricade,
+      // TNT charges, crystals, king). Re-send those removals so finished steps stay finished.
+      if (this.hqHoleBuiltOnce) {
+        const V = this.spec.voxels;
+        for (let vi = 0; vi < V.length; vi++) if (!V[vi].alive && !this.hqRemovedQueue.includes(vi)) this.hqRemovedQueue.push(vi);
+      }
+      this.hqHoleBuiltOnce = true;
+    }
+    this.syncChapterHq();
+    const moved = this.hqMovedQueue.length > 0 ? this.hqMovedQueue.splice(0, 8 * 12000) : undefined;
     const explosions =
       this.hqExplosionQueue.length > 0
         ? this.hqExplosionQueue.splice(0, 24).map((e) => ({
@@ -1173,6 +1672,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.spec.mobs.length > 0 && this.spec.mobs.length <= 64 && this.hqMobSyncAccum >= 0.08) {
       this.hqMobSyncAccum = 0;
       mobs = [];
+      this.syncCheerMobs();
       for (const m of this.spec.mobs) {
         mobs.push(m.id, +m.x.toFixed(2), +m.y.toFixed(2), +m.z.toFixed(2), +m.yaw.toFixed(2), m.alive ? 1 : 0);
       }
@@ -1216,11 +1716,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
             }
           : undefined,
       voxel:
-        removed || explosions || mobs || this.phase === "charging"
+        removed || explosions || moved || mobs || this.phase === "charging"
           ? {
               removed,
               explosions,
               kids: isKidsMode(),
+              moved,
               mobs,
               charge:
                 this.phase === "charging"
@@ -1235,196 +1736,60 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   // Three.js Web Fallback Instanced Voxel Renderer
   // --------------------------------------------------------------------------
 
-  private matTexCache = new Map<string, THREE.CanvasTexture>();
-
-  private getMaterialVoxelTexture(matId: number): THREE.CanvasTexture | null {
-    let kind = "bevel";
-    if (matId === VoxelMat.TNT || matId === VoxelMat.TNT_CORE) kind = "tnt";
-    else if (matId === VoxelMat.SHINGLE_RED || matId === VoxelMat.SHINGLE_DARK || matId === VoxelMat.BRICK_RED) kind = "shingle";
-    else if (matId === VoxelMat.WOOD || matId === VoxelMat.PLANKS || matId === VoxelMat.TIMBER_WARM || matId === VoxelMat.TIMBER_DARK) kind = "wood";
-    else if (matId === VoxelMat.STONE || matId === VoxelMat.STONE_DARK || matId === VoxelMat.COBBLE || matId === VoxelMat.GRANITE_LIGHT || matId === VoxelMat.GRASS_MOSS) kind = "stone";
-    else if (matId === VoxelMat.WINDOW_GLOW) kind = "window";
-    else if (matId === VoxelMat.SANDSTONE_WARM || matId === VoxelMat.SANDSTONE) kind = "plaster";
-
-    const cached = this.matTexCache.get(kind);
-    if (cached) return cached;
-    if (typeof document === "undefined") return this.getVoxelBevelTexture();
-
-    const c = document.createElement("canvas");
-    c.width = 64;
-    c.height = 64;
-    const g = c.getContext("2d");
-    if (!g) return this.getVoxelBevelTexture();
-
-    g.fillStyle = "#ffffff";
-    g.fillRect(0, 0, 64, 64);
-
-    if (kind === "stone") {
-      // Dressed ashlar masonry stone blocks with recessed mortar joints & mineral grain!
-      g.fillStyle = "#f2f2f2";
-      g.fillRect(0, 0, 64, 64);
-      g.fillStyle = "rgba(30,36,44,0.22)";
-      for (const y of [0, 21, 42, 62]) g.fillRect(0, y, 64, 2);
-      g.fillRect(30, 0, 2, 21);
-      g.fillRect(14, 21, 2, 21);
-      g.fillRect(46, 21, 2, 21);
-      g.fillRect(28, 42, 2, 22);
-      g.fillStyle = "rgba(255,255,255,0.24)";
-      for (const y of [2, 23, 44]) g.fillRect(0, y, 64, 2);
-      for (let i = 0; i < 90; i++) {
-        const px = (i * 37) % 64, py = (i * 53) % 64;
-        g.fillStyle = i % 2 === 0 ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.10)";
-        g.fillRect(px, py, 2, 2);
-      }
-    } else if (kind === "wood") {
-      // Warm horizontal plank seams & subtle longitudinal timber grain!
-      g.fillStyle = "#f6f3ee";
-      g.fillRect(0, 0, 64, 64);
-      for (let y = 0; y < 64; y += 2) {
-        g.fillStyle = (y % 4 === 0) ? "rgba(40,22,8,0.07)" : "rgba(255,248,235,0.07)";
-        g.fillRect(0, y, 64, 2);
-      }
-      g.fillStyle = "rgba(25,12,4,0.24)";
-      for (const y of [0, 16, 32, 48]) g.fillRect(0, y, 64, 2);
-      g.fillStyle = "rgba(255,255,255,0.16)";
-      for (const y of [2, 18, 34, 50]) g.fillRect(0, y, 64, 1);
-    } else if (kind === "shingle") {
-      // Layered clay roof-tile courses with crisp overlap shadow lips!
-      g.fillStyle = "#f8f4f0";
-      g.fillRect(0, 0, 64, 64);
-      for (let row = 0; row < 4; row++) {
-        const ry = row * 16;
-        const off = (row % 2) * 8;
-        g.fillStyle = row % 2 === 0 ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.06)";
-        g.fillRect(0, ry, 64, 14);
-        g.fillStyle = "rgba(20,8,6,0.30)";
-        g.fillRect(0, ry + 13, 64, 3);
-        for (let x = off; x < 64; x += 16) {
-          g.fillStyle = "rgba(20,8,6,0.20)";
-          g.fillRect(x, ry, 2, 14);
-        }
-      }
-    } else if (kind === "tnt") {
-      // Iconic crimson-stave powder keg with forged iron bands & bold high-contrast TNT label!
-      g.fillStyle = "#f4ece4";
-      g.fillRect(0, 0, 64, 64);
-      for (let x = 0; x < 64; x += 8) {
-        g.fillStyle = "rgba(0,0,0,0.18)";
-        g.fillRect(x, 0, 2, 64);
-      }
-      // Dark forged-iron barrel hoops
-      g.fillStyle = "#2b2f38";
-      g.fillRect(0, 6, 64, 6);
-      g.fillRect(0, 52, 64, 6);
-      // High-contrast cream warning band + bold TNT letters!
-      g.fillStyle = "#fff8e0";
-      g.fillRect(0, 20, 64, 24);
-      g.fillStyle = "#18181c";
-      g.font = "900 20px sans-serif";
-      g.textAlign = "center";
-      g.textBaseline = "middle";
-      g.fillText("TNT", 32, 33);
-    } else if (kind === "window") {
-      // Warm glowing leaded cottage window with golden interior gradient & dark iron mullions!
-      const grd = g.createRadialGradient(32, 32, 4, 32, 32, 36);
-      grd.addColorStop(0, "#ffffff");
-      grd.addColorStop(0.6, "#ffea98");
-      grd.addColorStop(1, "#e8a842");
-      g.fillStyle = grd;
-      g.fillRect(0, 0, 64, 64);
-      g.strokeStyle = "#3a281c";
-      g.lineWidth = 4;
-      g.strokeRect(2, 2, 60, 60);
-      g.fillStyle = "#3a281c";
-      g.fillRect(30, 0, 4, 64);
-      g.fillRect(0, 30, 64, 4);
-    } else if (kind === "plaster") {
-      // Hand-troweled warm cottage plaster with crisp timber-frame border!
-      g.fillStyle = "#fbf7ef";
-      g.fillRect(0, 0, 64, 64);
-      for (let i = 0; i < 80; i++) {
-        g.fillStyle = i % 2 === 0 ? "rgba(120,90,50,0.06)" : "rgba(255,255,255,0.12)";
-        g.fillRect((i * 29) % 64, (i * 43) % 64, 3, 2);
-      }
-      g.strokeStyle = "rgba(80,55,30,0.16)";
-      g.lineWidth = 3;
-      g.strokeRect(1.5, 1.5, 61, 61);
-    } else {
-      return this.getVoxelBevelTexture();
-    }
-
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.magFilter = THREE.LinearFilter;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.needsUpdate = true;
-    this.matTexCache.set(kind, t);
-    return t;
+  private spawnArticulatedTure(x: number, y: number, z: number, faceX: number, faceZ: number): THREE.Group {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = Math.atan2(faceX - x, faceZ - z);
+    const addPart = (px: number, py: number, pz: number, sx: number, sy: number, sz: number, hex: number, emissive = false) => {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(sx, sy, sz),
+        emissive ? new THREE.MeshBasicMaterial({ color: hex }) : new THREE.MeshStandardMaterial({ color: hex, roughness: 0.72, metalness: 0.05 })
+      );
+      m.position.set(px, py, pz); m.castShadow = !emissive; m.receiveShadow = !emissive; g.add(m); return m;
+    };
+    addPart(-0.32, 0.22, 0, 0.36, 0.44, 0.46, 0x3b2616);
+    addPart(0.32, 0.22, 0, 0.36, 0.44, 0.46, 0x3b2616);
+    addPart(-0.3, 0.68, 0, 0.38, 0.52, 0.42, 0x265cb8);
+    addPart(0.3, 0.68, 0, 0.38, 0.52, 0.42, 0x265cb8);
+    addPart(0, 1.32, 0, 1.18, 0.88, 0.68, 0xc83c28);
+    addPart(0, 1.18, 0.36, 0.84, 0.76, 0.1, 0x6b4322);
+    addPart(0, 1.0, 0.41, 0.3, 0.2, 0.08, 0xf2c63d);
+    addPart(-0.74, 1.35, 0.12, 0.32, 0.76, 0.34, 0xc83c28);
+    addPart(-0.74, 0.94, 0.22, 0.28, 0.26, 0.28, 0xf2c299);
+    addPart(0.76, 1.48, 0.22, 0.32, 0.72, 0.34, 0xc83c28);
+    addPart(0.78, 1.62, 0.44, 0.26, 0.26, 0.26, 0xf2c299);
+    addPart(0.78, 2.05, 0.48, 0.14, 1.15, 0.14, 0x7c4e24);
+    addPart(0.78, 2.55, 0.48, 0.56, 0.34, 0.32, 0x9aa4b2);
+    addPart(0, 2.18, 0, 0.96, 0.9, 0.88, 0xf4c79c);
+    addPart(0, 2.16, 0.48, 0.22, 0.18, 0.16, 0xe89878);
+    addPart(-0.22, 2.28, 0.45, 0.14, 0.16, 0.06, 0x1b2230);
+    addPart(0.22, 2.28, 0.45, 0.14, 0.16, 0.06, 0x1b2230);
+    addPart(-0.25, 2.32, 0.47, 0.06, 0.06, 0.04, 0xffffff, true);
+    addPart(0.19, 2.32, 0.47, 0.06, 0.06, 0.04, 0xffffff, true);
+    addPart(-0.23, 2.42, 0.47, 0.26, 0.1, 0.08, 0xd86b18);
+    addPart(0.23, 2.42, 0.47, 0.26, 0.1, 0.08, 0xd86b18);
+    addPart(0, 1.78, 0.42, 0.92, 0.62, 0.34, 0xe6761c);
+    addPart(0, 1.44, 0.44, 0.68, 0.36, 0.28, 0xd86814);
+    addPart(0, 1.22, 0.42, 0.42, 0.22, 0.22, 0xc85c10);
+    addPart(0, 2.72, 0, 1.08, 0.38, 1.02, 0xf2c230);
+    addPart(0, 2.58, 0.08, 1.18, 0.12, 1.12, 0xe0ae22);
+    addPart(0, 2.74, 0.54, 0.24, 0.22, 0.1, 0xfff0a0, true);
+    const ex = new THREE.Group(); ex.name = 'questEx'; ex.position.set(0, 3.35, 0);
+    const dot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial({ color: 0xffe44d }));
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.72, 0.24), new THREE.MeshBasicMaterial({ color: 0xffe44d }));
+    bar.position.set(0, 0.58, 0); ex.add(dot, bar); g.add(ex);
+    const qm = new THREE.Group(); qm.name = 'questDone'; qm.position.set(0, 3.35, 0); qm.visible = false;
+    const qMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
+    const qDot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), qMat);
+    const qStem = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.22), qMat); qStem.position.set(0, 0.38, 0);
+    const qRight = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.22), qMat); qRight.position.set(0.22, 0.62, 0);
+    const qTop = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.20, 0.22), qMat); qTop.position.set(0.06, 0.84, 0);
+    qm.add(qDot, qStem, qRight, qTop); g.add(qm);
+    return g;
   }
 
-  private getVoxelBevelTexture(): THREE.CanvasTexture | null {
-    if (this.voxelTex) return this.voxelTex;
-    if (typeof document === "undefined") return null;
-    const c = document.createElement("canvas");
-    c.width = 64;
-    c.height = 64;
-    const g = c.getContext("2d");
-    if (!g || typeof g.strokeRect !== "function") return null;
-    g.fillStyle = "#f4f4f4";
-    g.fillRect(0, 0, 64, 64);
-    for (let y = 0; y < 64; y += 4) {
-      for (let x = 0; x < 64; x += 4) {
-        const n = ((Math.sin(x * 12.7 + y * 31.3) * 43758.5) % 1 + 1) % 1;
-        const v = Math.round(234 + n * 18);
-        g.fillStyle = "rgb(" + v + "," + v + "," + v + ")";
-        g.fillRect(x, y, 4, 4);
-      }
-    }
-    g.strokeStyle = "rgba(255,252,240,0.14)";
-    g.lineWidth = 2;
-    g.strokeRect(1.5, 1.5, 61, 61);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    this.voxelTex = tex;
-    return tex;
-  }
 
-  private updateSkyDome(topHex: number, horizonHex: number): void {
-    if (typeof document === "undefined") return;
-    if (this.skyDome) {
-      this.scene.remove(this.skyDome);
-      this.skyDome.geometry.dispose();
-      const m = this.skyDome.material as THREE.MeshBasicMaterial;
-      m.map?.dispose();
-      m.dispose();
-      this.skyDome = null;
-    }
-    const c = document.createElement("canvas");
-    c.width = 16;
-    c.height = 256;
-    const g = c.getContext("2d");
-    if (!g) return;
-    const top = new THREE.Color(topHex);
-    const hor = new THREE.Color(horizonHex);
-    const mid = top.clone().lerp(hor, 0.45);
-    const abyss = hor.clone().lerp(top, 0.55);
-    const grad = typeof g.createLinearGradient === "function" ? g.createLinearGradient(0, 0, 0, 256) : null;
-    if (!grad || typeof grad.addColorStop !== "function") return;
-    grad.addColorStop(0.0, "#" + top.getHexString());
-    grad.addColorStop(0.34, "#" + mid.getHexString());
-    grad.addColorStop(0.50, "#" + hor.getHexString());
-    grad.addColorStop(0.68, "#" + abyss.getHexString());
-    grad.addColorStop(1.0, "#" + top.getHexString());
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 16, 256);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const geo = new THREE.SphereGeometry(720, 24, 16);
-    const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false });
-    this.skyDome = new THREE.Mesh(geo, mat);
-    this.skyDome.position.set(0, 0, -60);
-    this.scene.add(this.skyDome);
-  }
+
 
   private rebuildWebMeshes(): void {
     disposeObject3D(this.worldGroup);
@@ -1457,14 +1822,282 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       list.push(i);
     }
 
-    // material-specific PBR textures loaded per bucket
+    this.tureNpcs = [];
+    this.questBeacons = [];
+    if (this.spec.regionId === REGION1_ID) {
+      for (const pl of REGION1_PLACES) {
+        const npc = this.spawnArticulatedTure(pl.turePos[0], pl.turePos[1], pl.turePos[2], pl.teePos[0], pl.teePos[2] + 9);
+        this.worldGroup.add(npc); this.tureNpcs.push(npc);
+      }
+      for (const tgt of [
+        { x: 4, y: 10.0, z: -43, r: 4.6 },
+        { x: -24, y: 11.4, z: -146, r: 3.2 },
+        { x: -16, y: 11.4, z: -153, r: 3.2 },
+        { x: 8.5, y: 24.5, z: -269, r: 2.5 },
+        { x: 27.5, y: 24.5, z: -269, r: 2.5 },
+        { x: 18, y: 35.5, z: -280, r: 5.2 },
+      ]) {
+        // pulsing golden target ring + bouncing golden arrow, readable for a child who cannot read
+        const g = new THREE.Group();
+        const ring = new THREE.Mesh(new THREE.RingGeometry(tgt.r, tgt.r + 0.55, 44), new THREE.MeshBasicMaterial({ color: 0xffd21f, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthTest: false }));
+        ring.renderOrder = 5;
+        const halo = new THREE.Mesh(new THREE.RingGeometry(tgt.r + 0.55, tgt.r + 0.95, 44), new THREE.MeshBasicMaterial({ color: 0xfff4b0, side: THREE.DoubleSide, transparent: true, opacity: 0.7, depthTest: false }));
+        halo.renderOrder = 5;
+        g.add(ring, halo);
+        const arrow = new THREE.Group(); arrow.name = 'targetArrow';
+        const am = new THREE.MeshBasicMaterial({ color: 0xffc400, depthTest: false });
+        const outline = new THREE.MeshBasicMaterial({ color: 0x5a3200, depthTest: false });
+        const head = new THREE.Mesh(new THREE.ConeGeometry(1.25, 1.9, 4), am); head.rotation.y = Math.PI / 4; head.rotation.z = Math.PI; head.position.y = 0.95;
+        const shaft = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.8, 0.5), am); shaft.position.y = 2.7;
+        const headO = new THREE.Mesh(new THREE.ConeGeometry(1.5, 2.2, 4), outline); headO.rotation.y = Math.PI / 4; headO.rotation.z = Math.PI; headO.position.y = 0.95;
+        const shaftO = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.9, 0.4), outline); shaftO.position.y = 2.7;
+        for (const m of [headO, shaftO]) { m.renderOrder = 6; arrow.add(m); }
+        for (const m of [head, shaft]) { m.renderOrder = 7; arrow.add(m); }
+        arrow.position.set(0, tgt.r + 1.2, 0.3);
+        g.add(arrow);
+        g.position.set(tgt.x, tgt.y, tgt.z + 2.0); this.worldGroup.add(g); this.questBeacons.push(g);
+      }
+    }
+    if (this.spec.regionId === REGION1_ID) {
+      const wc = new THREE.Group();
+      const brDeck = new THREE.Group(); brDeck.name = 'rebuiltBridge'; brDeck.visible = false;
+      const goldWood = new THREE.MeshStandardMaterial({ color: 0xe8b04a, roughness: 0.6 });
+      const goldWoodDark = new THREE.MeshStandardMaterial({ color: 0xc98a2e, roughness: 0.65 });
+      // whole golden-wood deck across the bridge, with plank seams
+      const deckMesh = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.4, 28.6), goldWood);
+      deckMesh.position.set(-20, 8.3, -150); brDeck.add(deckMesh);
+      for (let pz = -163.6; pz <= -136.4; pz += 1.2) {
+        const seam = new THREE.Mesh(new THREE.BoxGeometry(8.82, 0.06, 0.12), goldWoodDark);
+        seam.position.set(-20, 8.52, pz); brDeck.add(seam);
+      }
+      // railings with posts and lit lanterns
+      for (const side of [-1, 1]) {
+        const rx = -20 + side * 4.55;
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 28.6), goldWoodDark);
+        rail.position.set(rx, 10.0, -150); brDeck.add(rail);
+        for (let pz = -164; pz <= -136; pz += 2.0) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.7, 0.36), goldWoodDark);
+          post.position.set(rx, 9.3, pz); brDeck.add(post);
+        }
+        for (const pz of [-162, -156, -150, -144, -138]) {
+          const lp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.2, 0.3), new THREE.MeshStandardMaterial({ color: 0x3b2a1a }));
+          lp.position.set(rx, 10.7, pz); brDeck.add(lp);
+          const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.9, 0.8), new THREE.MeshBasicMaterial({ color: 0xffe27a }));
+          lamp.position.set(rx, 11.6, pz); brDeck.add(lamp);
+        }
+      }
+      // the cart crossing the repaired bridge
+      const cart = new THREE.Group(); cart.name = 'bridgeCartAfter';
+      const cartBody = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 3.0), new THREE.MeshStandardMaterial({ color: 0xb5651d, roughness: 0.7 })); cartBody.position.y = 1.25; cart.add(cartBody);
+      const hay = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.8, 2.6), new THREE.MeshStandardMaterial({ color: 0xf2cf4a, roughness: 0.8 })); hay.position.y = 2.15; cart.add(hay);
+      for (const [wx, wz] of [[-1.2, -1.0], [1.2, -1.0], [-1.2, 1.0], [1.2, 1.0]]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.22, 12), new THREE.MeshStandardMaterial({ color: 0x4a2e16 }));
+        wheel.rotation.z = Math.PI / 2; wheel.position.set(wx, 0.62, wz); cart.add(wheel);
+      }
+      cart.position.set(-20, 8.5, -150); brDeck.add(cart);
+      const flagM = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
+      for (const fz of [-160, -150, -140]) {
+        for (const fx of [-24.6, -15.4]) {
+          const f = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.4, 1.0), flagM);
+          f.position.set(fx, 10.6, fz); brDeck.add(f);
+        }
+      }
+      wc.add(brDeck);
+      // before repair: broken planks hanging into the gap and a sad cart waiting at the near end
+      const broken = new THREE.Group(); broken.name = 'brokenBridge'; broken.visible = true;
+      const oldWood = new THREE.MeshStandardMaterial({ color: 0x8a6236, roughness: 0.85 });
+      for (let i = 0; i < 7; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const pl = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.22, 2.6), oldWood);
+        pl.position.set(-23.6 + i * 1.2, 7.6 - (i % 3) * 0.25, -150 + side * 2.9);
+        pl.rotation.x = side * (0.55 + (i % 3) * 0.18); pl.rotation.z = (i % 3 - 1) * 0.15;
+        broken.add(pl);
+      }
+      for (const side of [-1, 1]) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 2.2), oldWood);
+        beam.position.set(-20 + side * 3.6, 7.4, -150 + side * 3.0); beam.rotation.x = side * 0.7; broken.add(beam);
+      }
+      const sadCart = new THREE.Group();
+      const scBody = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 3.0), new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.8 })); scBody.position.y = 1.25; sadCart.add(scBody);
+      const scLoad = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.7, 2.4), new THREE.MeshStandardMaterial({ color: 0x9a8a5a, roughness: 0.9 })); scLoad.position.y = 2.1; sadCart.add(scLoad);
+      for (const [wx, wz] of [[-1.2, -1.0], [1.2, -1.0], [-1.2, 1.0], [1.2, 1.0]]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.22, 12), new THREE.MeshStandardMaterial({ color: 0x3e2a16 }));
+        wheel.rotation.z = Math.PI / 2; wheel.position.set(wx, 0.62, wz); sadCart.add(wheel);
+      }
+      // drooping sign board: a sad face drawn from blocks
+      const face = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 0.15), new THREE.MeshBasicMaterial({ color: 0xffe08a })); face.position.set(0, 3.3, 1.55); sadCart.add(face);
+      for (const ex of [-0.4, 0.4]) { const eye = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.3, 0.06), new THREE.MeshBasicMaterial({ color: 0x2a1c0a })); eye.position.set(ex, 3.5, 1.66); sadCart.add(eye); }
+      const frown = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.06), new THREE.MeshBasicMaterial({ color: 0x2a1c0a })); frown.position.set(0, 2.9, 1.66); sadCart.add(frown);
+      sadCart.position.set(-20, region1GroundY(-20, -131), -131);
+      broken.add(sadCart);
+      wc.add(broken);
+      // castle before: dark banners on the front towers; after victory the bright hero banners replace them
+      const darkBanners = new THREE.Group(); darkBanners.name = 'darkBanners';
+      const darkM = new THREE.MeshStandardMaterial({ color: 0x2b2633, roughness: 0.9 });
+      for (const [bx, by, bz] of [[-1, 29, -264.0], [37, 29, -264.0], [-1, 34, -293.0], [37, 34, -293.0], [18, 41, -298.2]]) {
+        const db = new THREE.Mesh(new THREE.BoxGeometry(3.4, 11.5, 0.55), darkM); db.position.set(bx, by, bz + 0.1); darkBanners.add(db);
+      }
+      wc.add(darkBanners);
+      const heroBanners = new THREE.Group(); heroBanners.name = 'heroBanners'; heroBanners.visible = false;
+      const emMat = new THREE.MeshBasicMaterial({ color: 0x22e58b });
+      const gdMat = new THREE.MeshBasicMaterial({ color: 0xffd84d });
+      for (const [bx, bz, by] of [[-1, -269, 30], [37, -269, 30], [-1, -298, 36], [37, -298, 36]]) {
+        const b1 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 8.5, 0.5), emMat); b1.position.set(bx, by, bz + 4.6);
+        const b2 = new THREE.Mesh(new THREE.BoxGeometry(1.0, 8.5, 0.55), gdMat); b2.position.set(bx, by, bz + 4.65);
+        heroBanners.add(b1, b2);
+      }
+      // Giant Emerald & Gold Hero Banners draped on all 4 front tower faces + Keep
+      const megaEm = new THREE.MeshBasicMaterial({ color: 0x1ee682 });
+      const megaGold = new THREE.MeshBasicMaterial({ color: 0xffe04d });
+      for (const [bx, by, bz] of [[-1, 29, -264.0], [37, 29, -264.0], [-1, 34, -293.0], [37, 34, -293.0], [18, 41, -298.2]]) {
+        const bMesh = new THREE.Mesh(new THREE.BoxGeometry(3.4, 11.5, 0.55), megaEm); bMesh.position.set(bx, by, bz); heroBanners.add(bMesh);
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.1, 0.65), megaGold); trim.position.set(bx, by + 5.4, bz); heroBanners.add(trim);
+        const star = new THREE.Mesh(new THREE.OctahedronGeometry(1.15), megaGold); star.position.set(bx, by + 0.8, bz + 0.45); heroBanners.add(star);
+      }
+      // Radiant Emerald Portal light pillar + golden halo ring
+      const beamMat = new THREE.MeshBasicMaterial({ color: 0x5ef7c8, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
+      const portalGlow = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.6, 36, 18, 1, true), beamMat);
+      portalGlow.position.set(18, 36, -293); heroBanners.add(portalGlow);
+      const haloRing = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.45, 10, 28), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.92, side: THREE.DoubleSide }));
+      haloRing.position.set(18, 27.0, -290); heroBanners.add(haloRing);
+      // Vibrant aerial fireworks bursts + celebration confetti in the sky above the freed castle
+      for (const [fwx, fwy, fwz, fCol] of [[3, 46, -270, 0xffd238], [33, 47, -270, 0x3bf09c], [18, 52, -278, 0xff5c8a], [10, 42, -264, 0x4de8ff], [26, 43, -264, 0xffe066]]) {
+        const core = new THREE.Mesh(new THREE.OctahedronGeometry(1.1), new THREE.MeshBasicMaterial({ color: 0xffffff })); core.position.set(fwx, fwy, fwz); heroBanners.add(core);
+        for (let ray = 0; ray < 14; ray++) {
+          const a = (ray / 14) * Math.PI * 2; const el = ((ray % 3) - 1) * 0.55; const r = 2.8 + (ray % 2) * 1.4;
+          const spk = new THREE.Mesh(new THREE.OctahedronGeometry(0.65), new THREE.MeshBasicMaterial({ color: fCol }));
+          spk.position.set(fwx + Math.cos(a) * r, fwy + Math.sin(el) * r, fwz + Math.sin(a) * r); heroBanners.add(spk);
+        }
+      }
+      const confCols = [0xffe066, 0x3bf09c, 0xff6b9d, 0x66d9ff, 0xffffff];
+      for (let sp = 0; sp < 40; sp++) {
+        const ang = (sp / 40) * Math.PI * 2; const rad = 3 + (sp % 5) * 3.6;
+        const sm = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.25), new THREE.MeshBasicMaterial({ color: confCols[sp % confCols.length] }));
+        sm.position.set(18 + Math.cos(ang) * rad, 24 + (sp % 7) * 3.2, -268 + Math.sin(ang) * 7);
+        sm.rotation.set(sp * 0.5, sp * 0.7, sp * 0.3); heroBanners.add(sm);
+      }
+      // Cheering villagers with raised arms standing right on the sunlit plaza in front of the open portal!
+      for (const [vx, vz, shirtCol] of [[9.5, -256, 0xe54848], [13.5, -254, 0x3b82f6], [17.8, -255, 0xffe048], [22.0, -254, 0xf59e0b], [26.0, -256, 0x10b981]]) {
+        const vg = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.5, 0.75), new THREE.MeshStandardMaterial({ color: shirtCol, roughness: 0.55 })); body.position.y = 1.2; vg.add(body);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.05, 1.05), new THREE.MeshStandardMaterial({ color: 0xf4c7a1, roughness: 0.55 })); head.position.y = 2.45; vg.add(head);
+        const armL = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.25, 0.36), new THREE.MeshStandardMaterial({ color: shirtCol, roughness: 0.55 })); armL.position.set(-0.82, 2.35, 0); armL.rotation.z = 0.52; vg.add(armL);
+        const armR = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.25, 0.36), new THREE.MeshStandardMaterial({ color: shirtCol, roughness: 0.55 })); armR.position.set(0.82, 2.35, 0); armR.rotation.z = -0.52; vg.add(armR);
+        vg.scale.setScalar(1.3); vg.position.set(vx, 19.6, vz); heroBanners.add(vg);
+      }
+      wc.add(heroBanners);
+      // Chapter rewards in the world: villagers cheer (raised arms, jumping) at the opened gate, the repaired bridge and the freed castle.
+      const cheerVillager = (vx: number, vy: number, vz: number, shirtCol: number, scale: number) => {
+        const vg = new THREE.Group();
+        const shirt = new THREE.MeshStandardMaterial({ color: shirtCol, roughness: 0.55 });
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.1, 0.55), shirt); body.position.y = 0.9; vg.add(body);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.75), new THREE.MeshStandardMaterial({ color: 0xf4c7a1, roughness: 0.55 })); head.position.y = 1.8; vg.add(head);
+        const hat = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.25, 0.85), new THREE.MeshStandardMaterial({ color: 0x6b4422, roughness: 0.7 })); hat.position.y = 2.25; vg.add(hat);
+        for (const side of [-1, 1]) {
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.95, 0.26), shirt);
+          arm.position.set(side * 0.6, 1.75, 0); arm.rotation.z = -side * 0.6; vg.add(arm);
+        }
+        for (const side of [-1, 1]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.4, 0.4), new THREE.MeshStandardMaterial({ color: 0x3b4a62, roughness: 0.7 }));
+          leg.position.set(side * 0.2, 0.2, 0); vg.add(leg);
+        }
+        vg.scale.setScalar(scale * 1.7); vg.position.set(vx, vy + 1.15, vz);
+        vg.userData.baseY = vy + 1.15;
+        return vg;
+      };
+      const mkCheer = (name: string, spots: Array<[number, number, number]>) => {
+        const g = new THREE.Group(); g.name = name; g.visible = false;
+        for (const [vx, vz, col] of spots) g.add(cheerVillager(vx, region1GroundY(vx, vz), vz, col, 1.3));
+        wc.add(g);
+        return g;
+      };
+      const vCheer = mkCheer('villageCheer', [[-1.2, -24, 0xe54848], [-3.4, -28, 0x3b82f6], [9.2, -24, 0xffe048], [11.4, -28, 0x10b981], [1.0, -21, 0xf59e0b], [7.2, -21, 0xa855f7]]);
+      for (let i = 0; i < 10; i++) {
+        const f = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.12), new THREE.MeshBasicMaterial({ color: [0xffd23a, 0xff5a7a, 0x4fc3ff, 0x7dff5a][i % 4] }));
+        f.position.set(-1.5 + i * 1.2, 12.0 - Math.sin((i / 9) * Math.PI) * 1.2, -40.2); vCheer.add(f);
+      }
+      mkCheer('bridgeCheer', [[-23, -143, 0xe54848], [-17, -145, 0x3b82f6], [-22.5, -156, 0xffe048], [-17.5, -158, 0x10b981], [-20, -140, 0xa855f7]]);
+      mkCheer('castleCheer', [[2, -236, 0xe54848], [7, -234, 0x3b82f6], [12, -236, 0xffe048], [-2, -238, 0x10b981], [16, -238, 0xa855f7]]);
+      // Reusable 16m Rounded Translucent Slime King + Faceted Crystal Clusters + Victory Debris Burst (voxelHeroKit.ts)
+      const slimeGloss = new THREE.Group(); // king is portable spec.voxels now
+      slimeGloss.name = 'slimeGloss';
+      const crysL = new THREE.Group(); crysL.name = 'heroCrystalL';
+      const crysR = new THREE.Group(); crysR.name = 'heroCrystalR';
+      const vDebris = buildVictoryDebrisBurst(18, 22.0, -282);
+      vDebris.visible = false;
+      wc.add(crysL, crysR, vDebris);
+      wc.add(slimeGloss);
+      this.worldGroup.add(wc);
+      this.worldChangesGroup = wc;
+    }
+    if (this.spec.regionId === REGION2_ID) {
+      for (let pi = 0; pi < REGION2_PLACES.length; pi++) {
+        const pl = REGION2_PLACES[pi];
+        const mg = new THREE.Group();
+        const jacket = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.45, 0.8), new THREE.MeshStandardMaterial({ color: 0xe68a2e, roughness: 0.55 })); jacket.position.y = 1.1; mg.add(jacket);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.05, 1.05), new THREE.MeshStandardMaterial({ color: 0xf6cba8, roughness: 0.55 })); head.position.y = 2.35; mg.add(head);
+        const hair = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.85, 1.15), new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.5 })); hair.position.set(0, 2.55, -0.15); mg.add(hair);
+        const helm = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.52, 1.32), new THREE.MeshStandardMaterial({ color: 0xffd238, metalness: 0.3, roughness: 0.35 })); helm.position.y = 3.0; mg.add(helm);
+        const gog = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.38, 0.25), new THREE.MeshBasicMaterial({ color: 0x38f2ff })); gog.position.set(0, 2.48, 0.52); mg.add(gog);
+        const ex = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.15, 0.32), new THREE.MeshBasicMaterial({ color: 0xffe048 })); ex.name = 'questEx'; ex.position.y = 4.2; mg.add(ex);
+        const qm = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), new THREE.MeshBasicMaterial({ color: 0x34f5a8 })); qm.name = 'questDone'; qm.position.y = 4.2; qm.visible = false; mg.add(qm);
+        mg.scale.setScalar(1.35); mg.position.set(pl.majaPos[0], pl.majaPos[1], pl.majaPos[2]);
+        this.worldGroup.add(mg); this.tureNpcs.push(mg);
+      }
+      // Region 2 dynamic world changes: rolling golden ore cart (P1), resonance light beams (P2), Sky Elevator + Hero Banners + Fireworks + Cheering Miners (P3)!
+      const wc2 = new THREE.Group(); wc2.name = 'region2WorldChanges';
+      const oreCart = new THREE.Group(); oreCart.name = 'r2OreCart'; oreCart.visible = false;
+      const cartBody = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.2, 2.8), new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.5, roughness: 0.4 })); cartBody.position.set(0, 8.8, -48); oreCart.add(cartBody);
+      const orePile = new THREE.Mesh(new THREE.DodecahedronGeometry(1.8), new THREE.MeshBasicMaterial({ color: 0x38f2ff })); orePile.position.set(0, 10.3, -48); oreCart.add(orePile);
+      wc2.add(oreCart);
+      const resBeams = new THREE.Group(); resBeams.name = 'r2ResBeams'; resBeams.visible = false;
+      for (const [px, col] of [[-16, 0x22e8ff], [0, 0xd478ff], [16, 0xffd84d]]) {
+        const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 36, 10), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55 }));
+        bm.position.set(px, 28, -174); resBeams.add(bm);
+      }
+      wc2.add(resBeams);
+      const r2Victory = new THREE.Group(); r2Victory.name = 'r2Victory'; r2Victory.visible = false;
+      const elevBeam = new THREE.Mesh(new THREE.CylinderGeometry(5.0, 6.8, 65, 18, 1, true), new THREE.MeshBasicMaterial({ color: 0x38f2ff, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
+      elevBeam.position.set(0, 44, -296); r2Victory.add(elevBeam);
+      const elevRing = new THREE.Mesh(new THREE.TorusGeometry(7.5, 0.55, 10, 28), new THREE.MeshBasicMaterial({ color: 0xffe066, side: THREE.DoubleSide }));
+      elevRing.position.set(0, 26, -293); r2Victory.add(elevRing);
+      for (const [fx, fy, fz, col] of [[-18, 46, -286, 0x22e8ff], [18, 48, -286, 0xd478ff], [0, 55, -292, 0xffe066], [-10, 42, -278, 0x3bf09c], [10, 43, -278, 0xff6b9d]]) {
+        for (let r = 0; r < 12; r++) {
+          const a = (r / 12) * Math.PI * 2;
+          const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.8), new THREE.MeshBasicMaterial({ color: col }));
+          sp.position.set(fx + Math.cos(a) * 3.8, fy + Math.sin(a) * 3.2, fz + Math.sin(a) * 2.5); r2Victory.add(sp);
+        }
+      }
+      for (const [vx, vz, col] of [[-12, -262, 0x38bdf8], [-6, -260, 0xa855f7], [0, -261, 0xffd238], [6, -260, 0x34d399], [12, -262, 0xf97316]]) {
+        const vg = new THREE.Group();
+        const bd = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.5, 0.8), new THREE.MeshStandardMaterial({ color: col, roughness: 0.55 })); bd.position.y = 1.2; vg.add(bd);
+        const hd = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.05, 1.05), new THREE.MeshStandardMaterial({ color: 0xf6cba8, roughness: 0.55 })); hd.position.y = 2.45; vg.add(hd);
+        const hm = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.45, 1.25), new THREE.MeshStandardMaterial({ color: 0xffd238 })); hm.position.y = 3.05; vg.add(hm);
+        const aL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.2, 0.35), new THREE.MeshStandardMaterial({ color: col })); aL.position.set(-0.8, 2.3, 0); aL.rotation.z = 0.55; vg.add(aL);
+        const aR = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.2, 0.35), new THREE.MeshStandardMaterial({ color: col })); aR.position.set(0.8, 2.3, 0); aR.rotation.z = -0.55; vg.add(aR);
+        vg.scale.setScalar(1.35); vg.position.set(vx, 16.5, vz); r2Victory.add(vg);
+      }
+      wc2.add(r2Victory);
+      this.worldGroup.add(wc2); this.worldChangesGroup = wc2;
+    }
+    if (this.spec.terrainChunks && this.spec.terrainChunks.length > 0) {
+      const r1p = this.storyQuestProgress.region1;
+      const bridgeBroken = this.spec.regionId === REGION1_ID && !(r1p.tntLeft && r1p.tntRight);
+      const baseChunks = this.spec.terrainChunks;
+      const built = buildThreeChunkMeshes(bridgeBroken ? cutRegion1BridgeGap(baseChunks) : baseChunks);
+      this.bridgeGapCut = bridgeBroken;
+      this.worldGroup.add(built.group);
+      this.chunkStats = built.stats;
+    } else {
+      this.chunkStats = null;
+    }
+    const voxelTex = getVoxelMicroTexture();
     const cubeGeo = new THREE.BoxGeometry(1, 1, 1);
     const tmpCol = new THREE.Color();
     for (const [matId, indices] of byMat) {
       const p = VOXEL_PALETTE[matId] ?? VOXEL_PALETTE[0];
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: this.getMaterialVoxelTexture(matId),
+      const mat = new THREE.MeshStandardMaterial({ map: p.emissive < 0.35 && voxelTex ? voxelTex : null,
+        color: p.hex,
         roughness: p.rough,
         metalness: p.metal,
         emissive: p.emissive > 0 ? p.hex : 0x000000,
@@ -1492,6 +2125,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         }
         map.set(vIdx, k);
       }
+      mesh.castShadow = p.emissive < 0.35;
+      mesh.receiveShadow = true;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       const isCloudOrGlow = p.emissive >= 0.4 || matId === 75 || matId === 76 || matId === 77;
@@ -1499,6 +2134,19 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       mesh.receiveShadow = !!this.spec.worldBuilt && !isCloudOrGlow;
       mesh.castShadow = true; mesh.receiveShadow = true; this.worldGroup.add(mesh);
       this.instancedByMat.set(matId, { mesh, voxelToInst: map });
+    }
+    // Browser tint: lighter lime body for the Slime King so he separates from green foliage.
+    const bossMesh = this.instancedByMat.get(1);
+    if (bossMesh) {
+      // instance colour multiplies the grass palette colour (0x5ad442); compensate so the body renders as lime (180,235,70)
+      const base = new THREE.Color(0x5ad442);
+      const want = new THREE.Color().setRGB(180 / 255, 235 / 255, 70 / 255, THREE.SRGBColorSpace);
+      const lime = new THREE.Color((want.r / base.r) * 1.25, (want.g / base.g) * 1.22, (want.b / base.b) * 1.2);
+      let tinted = false;
+      for (const [vIdx, k] of bossMesh.voxelToInst) {
+        if (this.spec.voxels[vIdx]?.tag === 'p3-boss') { bossMesh.mesh.setColorAt(k, lime); tinted = true; }
+      }
+      if (tinted && bossMesh.mesh.instanceColor) bossMesh.mesh.instanceColor.needsUpdate = true;
     }
     const rdrShadow = (this.ctx.renderer as { shadowMap?: { needsUpdate?: boolean } } | undefined)?.shadowMap;
     if (rdrShadow) rdrShadow.needsUpdate = true;
@@ -1581,6 +2229,194 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
   }
 
+  private rxSetVoxel(vi: number, px: number, py: number, pz: number, sx: number, sy: number, sz: number, rotZ = 0): void {
+    const v = this.spec.voxels[vi];
+    const bucket = this.instancedByMat.get(v.mat);
+    if (!bucket) return;
+    const k = bucket.voxelToInst.get(vi);
+    if (k === undefined) return;
+    DUMMY.position.set(px, py, pz);
+    DUMMY.rotation.set(0, 0, rotZ);
+    DUMMY.scale.set(sx, sy, sz);
+    DUMMY.updateMatrix();
+    bucket.mesh.setMatrixAt(k, DUMMY.matrix);
+    bucket.mesh.instanceMatrix.needsUpdate = true;
+    DUMMY.rotation.set(0, 0, 0);
+  }
+
+  private rxBaseOf(vi: number) {
+    let b = this.rxBase.get(vi);
+    if (!b) { const v = this.spec.voxels[vi]; b = { x: v.x, y: v.y, z: v.z, sx: v.sx, sy: v.sy, sz: v.sz }; this.rxBase.set(vi, b); }
+    return b;
+  }
+
+  /**
+   * After the bell is rung and its celebration (swing + shockwave) ends, hoist it up into the
+   * belfry above the gate roof over ~1 s so the road through the gate is free for the travel camera.
+   * A reload with bellRung already true starts with the bell raised.
+   */
+  private updateBellHoist(dt: number, bellRung: boolean, prev: { bell: boolean } | null): void {
+    if (!bellRung) { this.bellHoist = 0; this.bellHoistT = -1; this.bellWebLifted = false; return; }
+    if (this.bellHoist < 1 && this.bellHoistT < 0) {
+      if (prev === null) this.bellHoist = 1;
+      else if (this.bellSwingT < 0) this.bellHoistT = 0;
+    }
+    if (this.bellHoistT >= 0 && this.bellHoist < 1) {
+      this.bellHoistT += dt;
+      const k = Math.min(1, this.bellHoistT / 1.0);
+      this.bellHoist = k * k * (3 - 2 * k);
+      if (k >= 1) { this.bellHoist = 1; this.bellHoistT = -1; }
+    }
+    if (this.bellSwingT < 0 && (this.bellHoist > 0 || this.bellWebLifted)) {
+      this.bellWebLifted = this.bellHoist > 0;
+      for (let vi = 0; vi < this.spec.voxels.length; vi++) {
+        const v = this.spec.voxels[vi];
+        if (v.tag !== 'quest-bell' || !v.alive) continue;
+        const b = this.rxBaseOf(vi);
+        this.rxSetVoxel(vi, b.x, b.y + this.bellHoist * BELL_HOIST_LIFT, b.z, b.sx, b.sy, b.sz, 0);
+      }
+    }
+    const r1 = this.storyQuestProgress.region1;
+    for (let vi = 0; vi < this.spec.voxels.length; vi++) {
+      const v = this.spec.voxels[vi];
+      const tag = v.tag;
+      if (!tag || !tag.startsWith('mk-')) continue;
+      const base = tag.replace('-arrow', '');
+      const ringId = base === 'mk-bell' ? 'bell' : base === 'mk-tnt-left' ? 'tntLeft' : base === 'mk-tnt-right' ? 'tntRight' : 'crown';
+      const show = region1RingVisible(r1, ringId);
+      if (this.mkWebShown.get(vi) === show) continue;
+      this.mkWebShown.set(vi, show);
+      if (!show) this.hideWebVoxel(vi, v.mat);
+      else { const b = this.rxBaseOf(vi); this.rxSetVoxel(vi, b.x, b.y, b.z, b.sx, b.sy, b.sz, 0); }
+    }
+  }
+
+  /** Travel out of the village waits until the bell has been hoisted clear of the gate. */
+  private bellBlocksTravel(): boolean {
+    return this.spec.regionId === REGION1_ID && this.stageIndex === 0 && this.storyQuestProgress.region1.bellRung && this.bellHoist < 1;
+  }
+
+  private updateChapterReactions(dt: number): void {
+    if (this.spec.regionId !== REGION1_ID) return;
+    const r1 = this.storyQuestProgress.region1;
+    const prev = this.rxPrev;
+    if (prev) {
+      if (r1.bellRung && !prev.bell) this.bellSwingT = 0;
+      if (r1.crownHits > prev.crown && !r1.bossDefeated) this.kingHitT = 0;
+      if (r1.bossDefeated && !prev.boss) { this.kingBurstT = 0; this.kingHitT = -1; this.spawnSlimeBurst(); }
+    }
+    this.rxPrev = { bell: r1.bellRung, crown: r1.crownHits, boss: r1.bossDefeated };
+    this.updateBellHoist(dt, r1.bellRung, prev);
+    // Bell swings around its beam and sends out a golden shockwave ring
+    if (this.bellSwingT >= 0) {
+      this.bellSwingT += dt;
+      const t = this.bellSwingT;
+      const ang = t < 3.2 ? Math.sin(t * 9) * 0.42 * Math.exp(-t * 0.9) : 0;
+      const pivotY = 12.6;
+      for (let vi = 0; vi < this.spec.voxels.length; vi++) {
+        const v = this.spec.voxels[vi];
+        if (v.tag !== 'quest-bell' || !v.alive) continue;
+        const b = this.rxBaseOf(vi);
+        const dy = b.y - pivotY;
+        this.rxSetVoxel(vi, b.x - dy * Math.sin(ang) , pivotY + dy * Math.cos(ang) + this.bellHoist * BELL_HOIST_LIFT, b.z, b.sx, b.sy, b.sz, ang);
+      }
+      if (!this.rxShock) {
+        this.rxShock = new THREE.Mesh(new THREE.TorusGeometry(1, 0.16, 8, 40), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.95 }));
+        this.worldGroup.add(this.rxShock);
+      }
+      const st = Math.min(1, t / 1.4);
+      this.rxShock.visible = t < 1.4;
+      this.rxShock.position.set(4, 10, -41);
+      this.rxShock.scale.setScalar(1 + st * 9);
+      (this.rxShock.material as THREE.MeshBasicMaterial).opacity = 0.95 * (1 - st);
+      if (t > 3.2) { this.bellSwingT = -1; this.rxShock.visible = false; }
+    }
+    // King hit: squash, crown flies up and tumbles, stars
+    if (this.kingHitT >= 0 && !r1.bossDefeated) {
+      this.kingHitT += dt;
+      const t = this.kingHitT;
+      const sq = t < 1.6 ? Math.sin(Math.min(1, t / 1.6) * Math.PI) : 0;
+      const baseY = 21.6;
+      for (let vi = 0; vi < this.spec.voxels.length; vi++) {
+        const v = this.spec.voxels[vi];
+        if (!v.alive) continue;
+        if (v.tag === 'p3-boss') {
+          const b = this.rxBaseOf(vi);
+          const fy = 1 - 0.32 * sq, fxz = 1 + 0.2 * sq;
+          this.rxSetVoxel(vi, 18 + (b.x - 18) * fxz, baseY + (b.y - baseY) * fy, -281 + (b.z + 281) * fxz, b.sx * fxz, b.sy * fy, b.sz * fxz);
+        }
+      }
+      if (!this.rxCrown) {
+        this.rxCrown = new THREE.Group();
+        const gold = new THREE.MeshStandardMaterial({ color: 0xffd23a, roughness: 0.35, metalness: 0.3, emissive: 0x6a4a00 });
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 1.6, 12), gold); this.rxCrown.add(band);
+        for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; const pr = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.4, 4), gold); pr.position.set(Math.sin(a) * 2.9, 1.8, Math.cos(a) * 2.9); this.rxCrown.add(pr); }
+        this.worldGroup.add(this.rxCrown);
+        this.rxStars = new THREE.Group();
+        for (let i = 0; i < 9; i++) { const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xfff27a : 0xffffff })); this.rxStars.add(st); }
+        this.worldGroup.add(this.rxStars);
+      }
+      const active = t < 2.2;
+      // hide the real crown voxels while the flying crown is shown
+      for (let vi = 0; vi < this.spec.voxels.length; vi++) {
+        const v = this.spec.voxels[vi];
+        if (v.tag !== 'quest-crown' || !v.alive) continue;
+        const b = this.rxBaseOf(vi);
+        if (active) this.rxSetVoxel(vi, b.x, b.y, b.z, 0.001, 0.001, 0.001);
+        else this.rxSetVoxel(vi, b.x, b.y, b.z, b.sx, b.sy, b.sz);
+      }
+      this.rxCrown.visible = active;
+      const fly = Math.sin(Math.min(1, t / 2.2) * Math.PI);
+      this.rxCrown.position.set(18 + fly * 3.5, 38.5 + fly * 7.5, -280);
+      this.rxCrown.rotation.set(fly * 1.2, t * 4, fly * 0.9);
+      if (this.rxStars) {
+        this.rxStars.visible = t < 1.8;
+        this.rxStars.children.forEach((c, i) => {
+          const a = (i / 9) * Math.PI * 2 + t * 3;
+          const rr = 2 + t * 5;
+          c.position.set(18 + Math.cos(a) * rr, 37 + Math.sin(a) * rr * 0.6 + t * 2, -277);
+          c.rotation.z = t * 6;
+        });
+      }
+      if (t > 2.2) this.kingHitT = -1;
+    }
+    // final defeat: slime cubes burst outward and fall
+    if (this.kingBurstT >= 0 && this.rxCubes) {
+      this.kingBurstT += dt;
+      const t = this.kingBurstT;
+      for (let i = 0; i < this.rxCubeVel.length; i++) {
+        const c = this.rxCubeVel[i];
+        c[1] -= 14 * dt;
+        c[3] += c[0] * dt; c[4] += c[1] * dt; c[5] += c[2] * dt;
+        if (c[4] < 21.9) { c[4] = 21.9; c[1] = Math.abs(c[1]) * 0.35; }
+        DUMMY.position.set(c[3], c[4], c[5]);
+        DUMMY.rotation.set(t * 3 + i, t * 2, 0);
+        const sc = t < 3.5 ? 1 : Math.max(0.001, 1 - (t - 3.5));
+        DUMMY.scale.setScalar(sc * c[6]);
+        DUMMY.updateMatrix();
+        this.rxCubes.setMatrixAt(i, DUMMY.matrix);
+      }
+      DUMMY.rotation.set(0, 0, 0);
+      this.rxCubes.instanceMatrix.needsUpdate = true;
+      this.rxCubes.visible = t < 4.5;
+    }
+  }
+
+  private spawnSlimeBurst(): void {
+    const n = 70;
+    if (!this.rxCubes) {
+      this.rxCubes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xb4eb46, roughness: 0.35 }), n);
+      this.rxCubes.frustumCulled = false;
+      this.worldGroup.add(this.rxCubes);
+    }
+    this.rxCubeVel = [];
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 5 + Math.random() * 9;
+      this.rxCubeVel.push([Math.cos(a) * sp, 6 + Math.random() * 10, Math.sin(a) * sp * 0.7 + 2, 18 + (Math.random() - 0.5) * 6, 27 + Math.random() * 8, -281 + (Math.random() - 0.5) * 4, 1.0 + Math.random() * 0.9]);
+    }
+  }
+
   private stepDebris(dt: number): void {
     if (!this.debrisMesh) return;
     const col = new THREE.Color();
@@ -1633,7 +2469,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     document.body.append(el);
     this.hudEl = el;
     this.renderHud();
-    this.dockHint();
+    this.dockHint(); if (this.hintNode) this.hintNode.style.display = (this.spec?.regionId === REGION1_ID || this.spec?.regionId === REGION2_ID) ? "none" : "";
   }
 
   /**
@@ -1674,81 +2510,45 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (!this.hudEl || !this.spec) return;
     const isDebug = typeof location !== "undefined" && new URLSearchParams(location.search).get("debug") === "1";
     const kids = isKidsMode();
+    const isStory = this.trilogyMode === "story";
+    // Hide Launch Monitor waiting badge in play when menu is closed
+    if (typeof document !== "undefined") {
+      document.querySelectorAll<HTMLElement>("button[data-state], .hw-badge, #hw-badge").forEach((el) => {
+        if ((el.getAttribute("aria-label") || "").includes("Launch Monitor") || (el.textContent || "").includes("Launch Monitor")) {
+          el.style.display = (this.menuOpen || isDebug) ? "" : "none";
+        }
+      });
+    }
     const modePills: Array<{ id: TrilogyModeId; label: string }> = [
       { id: "story", label: "STORY (15)" },
       { id: "bomb", label: "BOMB (20)" },
       { id: "range", label: "RANGE (5)" },
     ];
-
-    const targetPct = Math.max(1, this.spec.targetDestructionPct ?? 40);
-    const starsEarned = this.destructionPct >= targetPct ? 3 : this.destructionPct >= targetPct * 0.55 ? 2 : this.destructionPct >= targetPct * 0.2 ? 1 : 0;
-    const starsHtml = [0, 1, 2].map((i) => "<span style='font-size:32px;line-height:1;filter:" + (i < starsEarned ? "drop-shadow(0 0 6px #ffd84d)" : "grayscale(1) opacity(0.38)") + ";'>⭐</span>").join("");
-
-    const clearBanner =
-      this.phase === "stageClear" && this.calloutText
-        ? "<div data-bk-clear style='padding:10px 22px;border-radius:14px;background:rgba(16,24,40,0.92);border:2px solid #ffd84d;color:#ffe066;font-weight:900;font-size:24px;text-shadow:0 2px 4px rgba(0,0,0,0.8);'>" + this.calloutText + "</div>"
-        : "";
-
-    const menuBtn = "<button data-bk-menu style='padding:5px 9px;border-radius:999px;border:1px solid rgba(255,255,255,0.24);background:rgba(255,255,255,0.08);color:#fff;font-weight:800;font-size:13px;cursor:pointer;'>" + (this.menuOpen ? "✕" : "⚙") + "</button>";
-
-    // Compact primary bar: Kids = one picture goal + stars (NO percentages, NO adult toolbar); Adult = sleek level pill + 1 menu button!
-    let topStrip = "";
-    if (kids) {
-      const shortGoal = this.trilogyMode === "bomb"
-        ? "💥 " + L("Träffa " + this.spec.titleSv + "!", "Hit " + this.spec.titleEn + "!")
-        : "🎯 " + L(this.spec.titleSv, this.spec.titleEn);
-      topStrip =
-        "<div style='display:flex;align-items:center;gap:12px;pointer-events:auto;background:rgba(14,26,46,0.86);padding:10px 22px;border-radius:999px;border:3px solid #ffd84d;box-shadow:0 4px 18px rgba(0,0,0,0.38);'>" +
-        "<span style='color:#fff;font-weight:900;font-size:24px;letter-spacing:0.01em;text-shadow:0 2px 4px rgba(0,0,0,0.6);'>" + shortGoal + "</span>" +
-        "<span style='display:inline-flex;gap:3px;'>" + starsHtml + "</span>" +
-        menuBtn +
-        "</div>";
-    } else {
-      topStrip =
-        "<div style='display:flex;align-items:center;gap:8px;pointer-events:auto;background:rgba(14,24,38,0.84);padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);box-shadow:0 4px 16px rgba(0,0,0,0.34);'>" +
+    const clearBanner = this.phase === "stageClear" && this.calloutText
+      ? "<div data-bk-clear style='padding:10px 22px;border-radius:14px;background:rgba(16,24,40,0.92);border:2px solid #ffd84d;color:#ffe066;font-weight:900;font-size:24px;text-shadow:0 2px 4px rgba(0,0,0,0.8);'>" + this.calloutText + "</div>"
+      : "";
+    const menuBtn = "<button data-bk-menu style='padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.86);color:#fff;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.34);'>☰ " + (this.menuOpen ? L("Stäng", "Close") : L("Meny", "Menu")) + "</button>";
+    const topStrip = isStory
+      ? ""
+      : "<div style='display:flex;align-items:center;gap:8px;pointer-events:auto;background:rgba(14,24,38,0.84);padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);'>" +
         "<button data-bk-prev style='padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;cursor:pointer;'>◀</button>" +
         "<span style='color:#fff;font-weight:800;font-size:13px;padding:0 4px;'>" + (this.stageIndex + 1) + "/" + this.spec.stageCount + " · " + L(this.spec.titleSv, this.spec.titleEn) + "</span>" +
         "<button data-bk-next style='padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;cursor:pointer;'>▶</button>" +
-        "<span style='color:#ffd84d;font-weight:800;font-size:12px;padding:0 4px;'>" + this.destructionPct + "%</span>" +
-        menuBtn +
-        "</div>";
-    }
-
-    // Drawer hidden behind the single menu button during play; dev/test shortcuts ONLY when ?debug=1!
+        menuBtn + "</div>";
     let drawerHtml = "";
     if (this.menuOpen || isDebug) {
-      const modeBar = modePills
-        .map(
-          (m) =>
-            "<button data-bk-mode='" + m.id + "' style='padding:5px 11px;border-radius:999px;border:1px solid rgba(255,255,255,0.28);cursor:pointer;font-weight:800;font-size:12px;" +
-            (m.id === this.trilogyMode ? "background:#38bdf8;color:#081222;" : "background:rgba(10,18,32,0.82);color:#dbeafe;") +
-            "'>" + m.label + "</button>",
-        )
-        .join("");
-      const devBtns = isDebug && this.trilogyMode === "bomb"
-        ? "<button data-bk-stage='1' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#ffd84d;font-weight:700;font-size:12px;cursor:pointer;'>Wrecking</button>" +
-          "<button data-bk-stage='18' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#6dff8b;font-weight:700;font-size:12px;cursor:pointer;'>500 Mobs</button>" +
-          "<button data-bk-stage='19' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(140,24,24,0.92);color:#fff;font-weight:800;font-size:12px;cursor:pointer;'>500 TNT Globe</button>"
-        : "";
-      const kidsNav = kids
-        ? "<button data-bk-prev style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>◀</button>" +
-          "<span style='color:#fff;font-weight:700;font-size:12px;'>" + (this.stageIndex + 1) + "/" + this.spec.stageCount + "</span>" +
-          "<button data-bk-next style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>▶</button>"
-        : "";
-      drawerHtml =
-        "<div style='display:flex;align-items:center;gap:6px;pointer-events:auto;flex-wrap:wrap;justify-content:center;background:rgba(14,24,38,0.92);padding:6px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);'>" +
-        modeBar +
-        (this.trilogyMode === "bomb" ? this.profileToggleHtml() : "") +
-        kidsNav +
-        "<button data-bk-rebuild style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.1);color:#fff;font-weight:700;font-size:12px;cursor:pointer;'>↻ " + L("Börja om", "Restart") + "</button>" +
-        devBtns +
-        "</div>";
+      const modeBar = modePills.map((m) => "<button data-bk-mode='" + m.id + "' style='padding:5px 11px;border-radius:999px;border:1px solid rgba(255,255,255,0.28);cursor:pointer;font-weight:800;font-size:12px;" + (m.id === this.trilogyMode ? "background:#38bdf8;color:#081222;" : "background:rgba(10,18,32,0.82);color:#dbeafe;") + "'>" + m.label + "</button>").join("");
+      const navHtml = "<button data-bk-prev style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>◀</button>" +
+        "<span style='color:#fff;font-weight:700;font-size:12px;'>" + (this.stageIndex + 1) + "/" + this.spec.stageCount + " · " + this.destructionPct + "%</span>" +
+        "<button data-bk-next style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>▶</button>";
+      drawerHtml = "<div style='display:flex;align-items:center;gap:6px;pointer-events:auto;flex-wrap:wrap;justify-content:center;background:rgba(14,24,38,0.92);padding:6px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);'>" +
+        modeBar + (this.trilogyMode === "bomb" ? this.profileToggleHtml() : "") + navHtml +
+        "<button data-bk-rebuild style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.1);color:#fff;font-weight:700;font-size:12px;cursor:pointer;'>↻ " + L("Börja om", "Restart") + "</button></div>";
     }
-
     this.hudEl.innerHTML = topStrip + drawerHtml + clearBanner;
-
     const menuToggle = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-menu]");
     if (menuToggle) menuToggle.onclick = () => { this.menuOpen = !this.menuOpen; this.renderHud(); };
+    void kids;
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-mode]").forEach((btn) => {
       btn.onclick = () => this.setTrilogyMode(btn.dataset.bkMode as TrilogyModeId, 0);
     });
@@ -1763,6 +2563,24 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (next) next.onclick = () => this.nextStage();
     const reb = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-rebuild]");
     if (reb) reb.onclick = () => this.rebuild();
+    if (this.hudEl) this.hudEl.style.visibility = this.storyChapterHud.introOpen ? "hidden" : "";
+    if (this.hintNode) this.hintNode.style.display = this.spec?.regionId === REGION1_ID ? "none" : "";
+    this.storyQuestHud.update(
+      this.storyQuestProgress,
+      this.trilogyMode === "story" ? this.stageIndex : -1,
+      this.shotsTaken,
+      this.travelDuration > 0 && this.travelTimer < this.travelDuration,
+      this.region1BannerTimer > 0,
+    );
+    this.storyChapterHud.update({
+      progress: this.storyQuestProgress,
+      stageIndex: this.trilogyMode === "story" ? this.stageIndex : -1,
+      shotsTaken: this.shotsTaken,
+      isTraveling: this.travelDuration > 0 && this.travelTimer < this.travelDuration,
+      missStreak: this.missStreak,
+      kids: isKidsMode(),
+      stageClear: this.phase === "stageClear",
+    });
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-profile]").forEach((btn) => {
       btn.onclick = () => setPlayerProfile(btn.dataset.bkProfile === "kids" ? "kids" : "adult");
     });

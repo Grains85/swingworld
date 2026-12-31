@@ -245,7 +245,16 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 
 	UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	UStaticMesh* SphereMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	UMaterialInterface* VoxelMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_VoxelBlock.M_VoxelBlock"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	const bool bStoryCalmPacket = Packet.Mode.Equals(TEXT("story"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/story/"));
+	UMaterialInterface* VoxelMat = nullptr;
+	if (bStoryCalmPacket)
+	{
+		VoxelMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_StoryVoxelCalm.M_StoryVoxelCalm"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+	if (!VoxelMat)
+	{
+		VoxelMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_VoxelBlock.M_VoxelBlock"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
 	UMaterialInterface* BasicMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	UMaterialInterface* GlowMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_VoxelEmissive.M_VoxelEmissive"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!GlowMat) GlowMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_MagicCrystal.M_MagicCrystal"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -350,6 +359,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	};
 
 	// 1. Group playable destructible voxel instances by palette material
+	const bool bIsStoryPacketForLog = Packet.Mode.Equals(TEXT("story"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/story/"));
 	const int32 VCount = Packet.Voxels.Num();
 	BuiltVoxels = Packet.Voxels;
 	StageId = Packet.StageId; MechanicName = Packet.Mechanic;
@@ -360,6 +370,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	VoxelMatByIndex.SetNum(VCount);
 	VoxelInstByIndex.SetNum(VCount);
 	VoxelAlive.Init(true, VCount);
+	VoxelScale.SetNum(VCount);
 
 	TMap<int32, TArray<FTransform>> Buckets;
 	TMap<int32, TArray<int32>> BucketVoxelIndices;
@@ -368,9 +379,19 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		const FHqVoxelItem& V = Packet.Voxels[I];
 		const int32 MatId = (int32)V.Mat;
 		VoxelMatByIndex[I] = MatId;
+		VoxelScale[I] = FVector(V.Sz, V.Sx, V.Sy);
 		const FVector PosU = Hq::ToUnreal(V.X, V.Y, V.Z);
-		const FVector ScaleU(V.Sz, V.Sx, V.Sy);
-		Buckets.FindOrAdd(MatId).Add(FTransform(FRotator::ZeroRotator, PosU, ScaleU));
+		FVector ScaleU(V.Sz, V.Sx, V.Sy);
+		FVector PlaceU = PosU;
+		// Story ch1: bit 15 = already removed before this scene was built (completed quest step).
+		const bool bGone = (V.Flags & 0x8000) != 0;
+		if (bGone)
+		{
+			VoxelAlive[I] = false;
+			PlaceU = FVector(0, 0, -100000.0);
+			ScaleU = FVector::ZeroVector;
+		}
+		Buckets.FindOrAdd(MatId).Add(FTransform(FRotator::ZeroRotator, PlaceU, ScaleU));
 		BucketVoxelIndices.FindOrAdd(MatId).Add(I);
 	}
 
@@ -384,6 +405,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				case 0: case 1: case 10: case 11: case 32: case 33: case 34: case 58: case 59: case 60: case 62: return 0.30f; // grass & foliage
 				case 8: case 9: case 61: case 67: case 68: return 0.52f; // wood, planks & timber
 				case 16: case 17: case 22: case 23: case 30: case 69: case 70: return 0.76f; // roof shingles, brick & TNT
+				case 78: return 0.30f; // lime slime: soft grass band, no stone strata
 				case 13: case 14: case 29: case 66: case 75: case 76: case 77: return 0.94f; // snow, ice & clouds
 				default: return 0.08f; // dressed stone, granite, cobble & sandstone
 			}
@@ -392,6 +414,11 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		UInstancedStaticMeshComponent* ISM = MakeISM(CubeMesh, DynMat, !bGlow);
 		ISM->AddInstances(Pair.Value, false, false);
 		MatISMs.Add(MatId, ISM);
+		if (bIsStoryPacketForLog)
+		{
+			const FLinearColor Got = DynMat ? DynMat->K2_GetVectorParameterValue(TEXT("Tint")) : FLinearColor::Black;
+			UE_LOG(LogTemp, Display, TEXT("HQKINGMAT mat=%d pal=(%.3f,%.3f,%.3f) emis=%.2f glow=%d tint=(%.3f,%.3f,%.3f) n=%d"), MatId, Pal.Color.R, Pal.Color.G, Pal.Color.B, Pal.Emissive, bGlow ? 1 : 0, Got.R, Got.G, Got.B, Pair.Value.Num());
+		}
 
 		const TArray<int32>& Indices = BucketVoxelIndices[MatId];
 		for (int32 K = 0; K < Indices.Num(); K++)
@@ -400,7 +427,22 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		}
 	}
 
+	if (bIsStoryPacketForLog)
+	{
+		int32 Logged = 0;
+		for (int32 I = 0; I < VCount && Logged < 20; I++)
+		{
+			const FHqVoxelItem& V = Packet.Voxels[I];
+			if (!(V.X > 5.f && V.X < 31.f && V.Z > -289.f && V.Z < -273.f && V.Y > 21.f && V.Y < 37.f)) continue;
+			if (V.Z < -276.f) continue;
+			const FHqVoxelPal P = Packet.Palette.IsValidIndex((int32)V.Mat) ? Packet.Palette[(int32)V.Mat] : FHqVoxelPal();
+			UE_LOG(LogTemp, Display, TEXT("HQKINGVOX i=%d mat=%d pos=(%.2f,%.2f,%.2f) size=(%.2f,%.2f,%.2f) pal=(%.3f,%.3f,%.3f) paletteNum=%d"), I, (int32)V.Mat, V.X, V.Y, V.Z, V.Sx, V.Sy, V.Sz, P.Color.R, P.Color.G, P.Color.B, Packet.Palette.Num());
+			Logged++;
+		}
+	}
+
 	// 1A. Build static chunked visible-face terrain/architecture meshes (BKVX v2)
+	const bool bStoryChunks = Packet.Mode.Equals(TEXT("story"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/story/"));
 	if (Packet.Chunks.Num() > 0)
 	{
 		static const float FaceBasis[6][9] = {
@@ -474,7 +516,8 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				FMath::Sqrt(FMath::Square(Q0.X - Packet.Tee.X) + FMath::Square(Q0.Z - Packet.Tee.Z)),
 				FMath::Sqrt(FMath::Square(QM.X - Packet.Tee.X) + FMath::Square(QM.Z - Packet.Tee.Z)));
 			const bool bIsFarOrCoarse = (Q0.Su >= 1.5f || Q0.Sv >= 1.5f || DistFromTee > 80.f);
-			const bool bCastChunkShadow = (!bIsFarOrCoarse && DistFromTee < 60.f);
+			// Story ch1: shadow pass cost ~30 ms GPU at the village tee (45 ms -> 12 ms with shadows off).
+			const bool bCastChunkShadow = !bStoryChunks && (!bIsFarOrCoarse && DistFromTee < 60.f);
 			PMC->SetCastShadow(bCastChunkShadow);
 			PMC->bAffectDistanceFieldLighting = false;
 			PMC->bUseAsyncCooking = false;
@@ -491,7 +534,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				const int32 Dir = FMath::Clamp((int32)(Q.DirFlags & 7), 0, 5);
 				const bool bIsGrassQuad = ((int32)Q.G > (int32)Q.R + 6 && (int32)Q.G > (int32)Q.B + 10);
 				const bool bIsPathQuad  = (!bIsGrassQuad && (int32)Q.R > 105 && (int32)Q.G > 85 && (int32)Q.R >= (int32)Q.G - 8 && ((int32)Q.R - (int32)Q.B) > 16);
-				const int32 Bucket = (Q.DirFlags & 16) ? 2 : ((Q.DirFlags & 8) ? 1 : ((Dir == 2 && !bIsFarOrCoarse && bIsGrassQuad) ? 3 : ((Dir == 2 && !bIsFarOrCoarse && bIsPathQuad) ? 4 : 0)));
+				int32 Bucket = (Q.DirFlags & 16) ? 2 : ((Q.DirFlags & 8) ? 1 : ((Dir == 2 && (!bIsFarOrCoarse || bStoryChunks) && bIsGrassQuad) ? 3 : ((Dir == 2 && !bIsFarOrCoarse && bIsPathQuad) ? 4 : 0)));
 
 				// Record meadow tops (tufts placed later in clustered patches) and path tops (0.4 m clearance)
 				if (Bucket == 3 && Dir == 2 && Q.Y >= Packet.Tee.Y - 0.5f && Q.Y <= Packet.Tee.Y + 4.5f)
@@ -518,10 +561,27 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 
 				// Astra Pass 2: dimensional directional shading (warm sunlit left/top vs cool blue-shaded right/back) + rich organic grass + crisp contact AO
 				const float Shade = (Dir == 2) ? 1.08f : (Dir == 3) ? 0.72f : (Dir == 1 || Dir == 4) ? 1.02f : 0.80f;
+				const bool bAct1Colours = bStoryChunks && (Packet.Key.Contains(TEXT("act1-village-gate")) || Packet.Key.Contains(TEXT("act1-waterfall-bridge")) || Packet.Key.Contains(TEXT("act1-village-keep")));
+				// Rich green on the village's wooded eastern hill and the open valley around the castle.
+				const bool bAct1RichGreen = bAct1Colours && ((Q.X > 40.f && Q.Z > -175.f && Q.Z < 40.f) || Q.Z < -240.f);
+				const bool bAct1Foliage = bAct1RichGreen && (Q.DirFlags & 32) != 0;
+				const bool bAct1Snow = bAct1Colours && Q.Z < -430.f && Q.Y > 65.f && Q.R >= 225 && Q.G >= 225 && Q.B >= 225;
+				if (bAct1Foliage && Bucket == 3) Bucket = 0;
 				const FLinearColor SkyTint = (Dir == 0 || Dir == 5) ? FLinearColor(0.95f, 0.98f, 1.02f, 1.f) : ((Dir == 3) ? FLinearColor(0.92f, 0.95f, 0.90f, 1.f) : FLinearColor(1.05f, 1.01f, 0.92f, 1.f));
 				FLinearColor RawCol = FLinearColor::FromSRGBColor(FColor(Q.R, Q.G, Q.B, 255));
-				// Warm, opaque, saturated natural greens — ZERO pale teal/blue shift on conifers or hills!
-				if ((int32)Q.G > (int32)Q.R + 8 && (int32)Q.G > (int32)Q.B + 12)
+				// Tame overly bright yellow-green grass into lush Bomb-Card emerald with multiscale organic meadow patches!
+				// Story ch1: the opposite direction — warm yellow-green / olive meadow instead of mint/cyan.
+				if (bStoryChunks && (int32)Q.G > (int32)Q.R + 10 && (int32)Q.G > (int32)Q.B + 16)
+				{
+					// Keep story greens green. The old warm boost (R*1.55, B*0.62) turned lawns and forest yellow.
+					const float Macro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.14f + FMath::Sin(Q.Z * 0.11f) * 1.8f);
+					const float Micro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.55f - Q.Z * 0.48f);
+					const float Var = FMath::Lerp(0.94f, 1.06f, Macro * 0.7f + Micro * 0.3f);
+					RawCol.R = RawCol.R * 0.92f * Var;
+					RawCol.G = RawCol.G * 1.00f * Var;
+					RawCol.B = RawCol.B * 0.95f * Var;
+				}
+				else if ((int32)Q.G > (int32)Q.R + 8 && (int32)Q.G > (int32)Q.B + 12)
 				{
 					const float Macro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.14f + FMath::Sin(Q.Z * 0.11f) * 1.8f);
 					const float Micro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.55f - Q.Z * 0.48f);
@@ -543,6 +603,35 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 						RawCol.B = RawCol.B * 0.58f * Var;
 					}
 				}
+				// Story lawn (M_VoxelLawn behaviour, vertex-colour material): fresh saturated green with
+				// low-frequency 3-8 m patches (+-5 %) and fine blade speckle. No per-block tone stamp.
+				const bool bStoryLawn = bStoryChunks && Bucket == 3 && Dir == 2;
+				if (bStoryLawn)
+				{
+					RawCol = FLinearColor::FromSRGBColor(FColor(104, 176, 38, 255));
+				}
+				if (bAct1RichGreen && (int32)Q.G > (int32)Q.R + 6 && (int32)Q.G > (int32)Q.B + 10
+					&& (bAct1Foliage || Q.X > 45.f || Q.Z < -300.f))
+				{
+					const float Macro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.14f + FMath::Sin(Q.Z * 0.11f) * 1.8f);
+					const float Var = FMath::Lerp(0.90f, 1.08f, Macro);
+					if (bAct1Foliage)
+					{
+						// Compensate for the warm story sunlight and retain each tree's tonal variation.
+						const FLinearColor Authored = FLinearColor::FromSRGBColor(FColor(Q.R, Q.G, Q.B, 255));
+						RawCol = FLinearColor(Authored.G * 0.10f * Var, Authored.G * 0.92f * Var, Authored.G * 0.16f * Var, 1.f);
+					}
+					else
+					{
+						RawCol = FLinearColor::FromSRGBColor(FColor(48, 158, 48, 255)) * Var;
+					}
+				}
+				if (bAct1Snow)
+				{
+					// Neutral white snow under the warm midday sun; side faces remain only slightly darker.
+					const float SnowShade = Q.R >= 250 ? 0.94f : 0.80f;
+					RawCol = FLinearColor(0.82f * SnowShade / SkyTint.R, 0.96f * SnowShade / SkyTint.G, 1.0f * SnowShade / SkyTint.B, 1.f);
+				}
 				const FLinearColor BaseCol = RawCol * Shade * SkyTint;
 				const float Aos[4] = { FMath::Lerp(0.46f, 1.f, Q.Ao0 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao1 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao2 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao3 / 255.f) };
 
@@ -556,7 +645,21 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 					else if ((int32)Q.G > (int32)Q.R + 12 && (int32)Q.G > (int32)Q.B + 12) QuadCh = 0.30f; // organic grass & foliage
 					else if ((int32)Q.R > (int32)Q.G + 35 && (int32)Q.R > (int32)Q.B + 35) QuadCh = 0.76f; // terracotta / clay roof tiles
 					else if ((int32)Q.R > (int32)Q.B + 28 && (int32)Q.G > (int32)Q.B + 14 && Q.R < 185) QuadCh = 0.52f; // wood / timber
-					FColor VC = FLinearColor(BaseCol.R * Aos[K], BaseCol.G * Aos[K], BaseCol.B * Aos[K], 1.f).ToFColor(true);
+					float LawnMul = 1.f;
+					if (bStoryLawn)
+					{
+						const FVector CP = (K == 0) ? P0 : (K == 1) ? P1 : (K == 2) ? P2 : P3;
+						const float WX = -(float)CP.X / 100.f; // Unreal cm, X = -game Z
+						const float WZ = -(float)CP.Y / 100.f;
+						const float N1 = FMath::Sin(WZ * 0.9f + FMath::Sin(WX * 0.7f) * 1.7f);
+						const float N2 = FMath::Sin(WX * 1.6f - WZ * 1.3f + 1.3f);
+						const float Speck = FMath::Frac(FMath::Sin(WX * 37.1f + WZ * 91.7f) * 43758.55f) - 0.5f;
+						LawnMul = 1.f + 0.05f * (0.65f * N1 + 0.35f * N2) + 0.035f * Speck;
+					}
+					// Lawn: block-edge darkening only where the corner AO says a height change is next to it.
+					const uint8 AoK = (K == 0) ? Q.Ao0 : (K == 1) ? Q.Ao1 : (K == 2) ? Q.Ao2 : Q.Ao3;
+					const float AoUse = bStoryLawn ? FMath::Lerp(0.86f, 1.f, AoK / 255.f) : Aos[K];
+					FColor VC = FLinearColor(BaseCol.R * AoUse * LawnMul, BaseCol.G * AoUse * LawnMul, BaseCol.B * AoUse * LawnMul, 1.f).ToFColor(true);
 					VC.A = (uint8)FMath::Clamp(FMath::RoundToInt(QuadCh * 255.f), 0, 255);
 					Colors[Bucket].Add(VC);
 				}
@@ -575,7 +678,28 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				}
 			}
 
-			UMaterialInterface* SecMats[5] = { (bIsFarOrCoarse && FarChunkMat) ? FarChunkMat : ChunkVtxMat, ChunkWaterMat, ChunkGlowMat, VoxelGrassMat, VoxelPathMat };
+			// Story ch1: M_Water is a near-black mirror lake shader that ignores vertex colour, so story
+			// water (waterfall, river, pool) rendered as a dark hole. Draw story water with its authored colours.
+			// M_VoxelGrass replaces vertex colour with emerald and stamps a +-9% per-0.5 m block tone (lawn grid);
+			// story lawns keep their own warm vertex colours on the soft-seam material instead.
+			UMaterialInterface* StoryWaterMat = bStoryChunks ? ChunkVtxMat : ChunkWaterMat;
+			// Story lawn uses the same M_VoxelGrass as the Bomb L01 lawn (saturated green). The soft-seam
+			// vertex material made it dull olive and showed the block grid more.
+			// Story lawn: vertex colours (no M_VoxelGrass per-block stamp). Bomb keeps M_VoxelGrass.
+			// Story lawn now uses M_VoxelGrass, the same lawn material as the Bomb L01 meadow.
+			UMaterialInterface* StoryGrassMat = VoxelGrassMat;
+			UMaterialInterface* StoryPathMat = VoxelPathMat;
+			if (bStoryChunks)
+			{
+				if (UMaterialInterface* CalmGrass = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_StoryGrassCalm.M_StoryGrassCalm"), nullptr, LOAD_NoWarn | LOAD_Quiet)) StoryGrassMat = CalmGrass;
+				if (UMaterialInterface* CalmPath = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_StoryPathCalm.M_StoryPathCalm"), nullptr, LOAD_NoWarn | LOAD_Quiet)) StoryPathMat = CalmPath;
+				if (UMaterialInterface* CalmBlock = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_StoryVoxelCalm.M_StoryVoxelCalm"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+				{
+					ChunkVtxMat = CalmBlock;
+					FarChunkMat = CalmBlock;
+				}
+			}
+			UMaterialInterface* SecMats[5] = { (bIsFarOrCoarse && FarChunkMat) ? FarChunkMat : ChunkVtxMat, StoryWaterMat, ChunkGlowMat, StoryGrassMat, StoryPathMat };
 			for (int32 B = 0; B < 5; B++)
 			{
 				if (Verts[B].Num() == 0) continue;
@@ -1120,6 +1244,12 @@ void FHqVoxelEngine::ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj)
 		RemoveVoxelIndices(Indices);
 	}
 
+	const TArray<TSharedPtr<FJsonValue>>* MovArr = nullptr;
+	if (VoxelObj->TryGetArrayField(TEXT("moved"), MovArr) && MovArr && MovArr->Num() >= 8)
+	{
+		MoveVoxels(*MovArr);
+	}
+
 	const TArray<TSharedPtr<FJsonValue>>* ExpArr = nullptr;
 	if (VoxelObj->TryGetArrayField(TEXT("explosions"), ExpArr) && ExpArr)
 	{
@@ -1161,6 +1291,30 @@ void FHqVoxelEngine::ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj)
 }
 
 static void HqHideVoxelInstance(TMap<int32, UInstancedStaticMeshComponent*>& MatISMs, const TArray<int32>& VoxelMatByIndex, const TArray<int32>& VoxelInstByIndex, int32 VIdx, TSet<UInstancedStaticMeshComponent*>& Dirty);
+// Story chapter animation channel: [idx, x, y, z, rotZ, sx, sy, sz] per voxel (game metres / radians / size multiplier).
+// rotZ turns around the game Z axis (screen-plane swing seen from the tee). Scale 0 hides the voxel.
+void FHqVoxelEngine::MoveVoxels(const TArray<TSharedPtr<FJsonValue>>& Arr)
+{
+	TSet<UInstancedStaticMeshComponent*> Dirty;
+	for (int32 I = 0; I + 7 < Arr.Num(); I += 8)
+	{
+		const int32 VIdx = (int32)Arr[I]->AsNumber();
+		if (!VoxelAlive.IsValidIndex(VIdx) || !VoxelAlive[VIdx]) continue;
+		const int32 MatId = VoxelMatByIndex[VIdx];
+		const int32 InstIdx = VoxelInstByIndex[VIdx];
+		UInstancedStaticMeshComponent** Found = MatISMs.Find(MatId);
+		if (!Found || !*Found) continue;
+		const FVector PosU = Hq::ToUnreal(Arr[I + 1]->AsNumber(), Arr[I + 2]->AsNumber(), Arr[I + 3]->AsNumber());
+		const float RotZ = (float)Arr[I + 4]->AsNumber();
+		const FVector Mul((float)Arr[I + 7]->AsNumber(), (float)Arr[I + 5]->AsNumber(), (float)Arr[I + 6]->AsNumber());
+		const FVector Sc = VoxelScale.IsValidIndex(VIdx) ? VoxelScale[VIdx] * Mul : Mul;
+		// Unreal X = -game Z, so a game rotZ maps to a roll around Unreal X (negated).
+		const FRotator Rot(0.f, 0.f, -FMath::RadiansToDegrees(RotZ));
+		(*Found)->UpdateInstanceTransform(InstIdx, FTransform(Rot, PosU, Sc), false, false, true);
+		Dirty.Add(*Found);
+	}
+	for (UInstancedStaticMeshComponent* ISM : Dirty) ISM->MarkRenderStateDirty();
+}
 
 void FHqVoxelEngine::RemoveVoxelIndices(const TArray<int32>& Indices)
 {

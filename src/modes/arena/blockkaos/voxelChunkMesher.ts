@@ -57,7 +57,7 @@ const FACE_BASIS: readonly [
   [0, 0, -1, -1, 0, 0, 0, 1, 0],
 ];
 
-const AO_LUT = [255, 214, 172, 134] as const;
+const AO_LUT = [255, 206, 164, 128] as const;
 
 export function hash3i(x: number, y: number, z: number, seed = 1337): number {
   let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483647) + Math.imul(seed, 1442695041);
@@ -492,8 +492,9 @@ export function getVoxelMicroTexture(): THREE.CanvasTexture | null {
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext("2d");
-  if (!ctx || typeof ctx.createImageData !== "function") return null;
-  const img = ctx.createImageData(size, size);
+  if (!ctx) return null;
+  const img = typeof ctx.createImageData === "function" ? ctx.createImageData(size, size) : null;
+  if (!img || !img.data) return null;
   const d = img.data;
   // 8x8 texels per block face, upscaled cleanly to 64x64
   for (let y = 0; y < size; y++) {
@@ -503,11 +504,11 @@ export function getVoxelMicroTexture(): THREE.CanvasTexture | null {
       const edge = tx === 0 || ty === 0 || tx === 7 || ty === 7;
       const hiEdge = tx === 0 || ty === 0;
       const loEdge = tx === 7 || ty === 7;
-      const n = (hash3i(tx, ty, 19, 773) - 0.5) * 20;
+      const n = (hash3i(tx, ty, 19, 773) - 0.5) * 10;
       let v = 244 + n;
-      if (hiEdge) v += 7;
-      else if (loEdge) v -= 14;
-      else if (edge) v -= 6;
+      if (hiEdge) v += 4;
+      else if (loEdge) v -= 7;
+      else if (edge) v -= 3;
       const c = Math.max(205, Math.min(255, Math.round(v)));
       const idx = (y * size + x) * 4;
       d[idx] = c;
@@ -556,15 +557,15 @@ export function buildThreeChunkMeshes(chunks: readonly VoxelChunkData[]): {
     vertexColors: true,
     roughness: 0.84,
     metalness: 0.03,
-    map: tex ?? undefined,
+    map: tex ?? null,
   });
 
   const waterMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
     roughness: 0.08,
-    metalness: 0.28,
-    map: tex ?? undefined,
+    metalness: 0.26,
+    map: tex ?? null,
     emissive: new THREE.Color(0x10648c),
     emissiveIntensity: 0.28,
   });
@@ -633,10 +634,15 @@ export function buildThreeChunkMeshes(chunks: readonly VoxelChunkData[]): {
       const vx = basis[6] * sv * 0.5, vy = basis[7] * sv * 0.5, vz = basis[8] * sv * 0.5;
 
       // Subtle directional face shading (keeps midday bright while giving crisp block edges)
-      const faceShade = dir === FACE_PY ? 1.06 : dir === FACE_NY ? 0.68 : (dir === FACE_PX || dir === FACE_PZ) ? 0.96 : 0.84;
-      const lr = srgbToLinear(r8) * faceShade;
-      const lg = srgbToLinear(g8) * faceShade;
-      const lb = srgbToLinear(b8) * faceShade;
+      const isFarMtn = chunk.id.startsWith("mountains") || chunk.id.startsWith("foothills");
+      const faceShade = isFarMtn
+        ? (dir === FACE_PY ? 0.94 : dir === FACE_NX ? 0.80 : dir === FACE_PX ? 0.91 : 0.87)
+        : (dir === FACE_PY ? 1.08 : dir === FACE_PX ? 1.06 : dir === FACE_PZ ? 1.03 : dir === FACE_NX ? 0.70 : dir === FACE_NZ ? 0.76 : 0.68);
+      const isCoolShade = !isFarMtn && (dir === FACE_NX || dir === FACE_NZ);
+      const isWarmSun = !isFarMtn && (dir === FACE_PY || dir === FACE_PX || dir === FACE_PZ);
+      const lr = srgbToLinear(r8) * faceShade * (isCoolShade ? 0.89 : isWarmSun ? 1.04 : 0.94);
+      const lg = srgbToLinear(g8) * faceShade * (isCoolShade ? 0.95 : isWarmSun ? 1.01 : 0.99);
+      const lb = srgbToLinear(b8) * faceShade * (isCoolShade ? 1.11 : isWarmSun ? 0.94 : 1.08);
 
       const q = cursors[bucket]++;
       const vBase = q * 4;
@@ -699,8 +705,12 @@ export function buildThreeChunkMeshes(chunks: readonly VoxelChunkData[]): {
       geo.setIndex(new THREE.BufferAttribute(idxArrs[b], 1));
       geo.computeBoundingSphere();
 
-      const mesh = new THREE.Mesh(geo, mats[b]);
-      mesh.castShadow = b === 0 && !chunk.id.includes("_far");
+      const isFarMtnMesh = b === 0 && (chunk.id.startsWith("mountains") || chunk.id.startsWith("foothills"));
+      const meshMat = isFarMtnMesh
+        ? new THREE.MeshBasicMaterial({ vertexColors: true, fog: true })
+        : mats[b];
+      const mesh = new THREE.Mesh(geo, meshMat);
+      mesh.castShadow = b === 0 && !chunk.id.includes("mountains") && !chunk.id.includes("horizon") && !chunk.id.includes("_far");
       mesh.receiveShadow = b !== 2;
       group.add(mesh);
       meshCount++;

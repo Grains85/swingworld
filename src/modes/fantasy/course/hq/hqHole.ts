@@ -738,6 +738,8 @@ export type HqFrame = {
   voxel?: {
     removed?: number[];
     kids?: boolean;
+    /** Story chapter animation: [idx, x, y, z, rotZ, sx, sy, sz] per voxel; Unreal moves that voxel instance. */
+    moved?: number[];
     explosions?: Array<{ x: number; y: number; z: number; r: number; p: number; kind: string; color?: number }>;
     mobs?: number[];
     charge?: { x: number; y: number; z: number; t: number } | null;
