@@ -462,7 +462,7 @@ try {
             ...frame, cam, look, t: t+=.04, flying, ball: [x,y+h*height,z+offset],
           }));
           const snap = async name => {
-            if (process.argv.includes("--tree-timing")) { await sleep(1500); return; }
+            if (process.argv.includes("--tree-timing") || process.argv.includes("--tree-timing="+job.course)) { await sleep(1500); return; }
             await sleep(1450);
             viewSock.send(JSON.stringify({type:"screenshot",file:outFile.replace(/\.png$/, "_"+name+".png")}));
             await sleep(800);

@@ -6,6 +6,9 @@
 // Two colours per hit. Reuse two banks so successive hits can overlap.
 void AHqWorld::InitChips()
 {
+	// Reuse the voxel shader already used by the scenery. No synchronous
+	// material load or new dynamic instance on the first trunk impact.
+	CutWoodMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/SW/M_VoxelBlock.M_VoxelBlock"));
 	auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
 	auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	if (!Cube || !Paint) return;

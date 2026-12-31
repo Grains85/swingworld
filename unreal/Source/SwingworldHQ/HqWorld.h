@@ -215,6 +215,7 @@ private:
 	void ProbeTree() const;
 	void CutTrees(const FVector& From, const FVector& To, bool Motion);
 	int32 TreeBursts = 0;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> CutWoodMaterial;
 	FChipCloud Chips[4];
 	int32 LastBurst = 0;
 	void InitChips();

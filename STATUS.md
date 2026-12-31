@@ -15,7 +15,12 @@ Block Kingdom on hole 1. Before the final cut-face colour pass, six
 focused impact windows on Autumn Ridge and Block Valley (1920x1080,
 adaptive resolution) averaged 79.7–80 FPS. One frame out of 627 took
 17.429 ms. Block Kingdom lost focus. This does not certify performance
-over full rounds. Independent review of the revised birch sequence gave
+over full rounds. A later first hit on Block Kingdom had a 160 ms render
+stall. After switching to a shared voxel wood material loaded with the
+course, all six focused windows on Block Kingdom and Block Valley held
+80 FPS, 1% lows 77.6 or higher, maximum 12.931 ms over 628 frames. This
+is a short synthetic contact sample, not a long-session guarantee.
+Independent review of the revised birch sequence gave
 7.5/10 overall (trunk 7.0, canopy 7.4). The cut needs better separation
 from distant trees. Not visually approved.
 

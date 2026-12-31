@@ -3,7 +3,6 @@
 #include "ProceduralMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "StaticMeshResources.h"
-#include "Materials/MaterialInstanceDynamic.h"
 
 namespace
 {
@@ -121,8 +120,10 @@ bool Bore(const TArray<FProcMeshSection>& Src,TArray<FProcMeshSection>& Out,
 	{
 		HadVolume=true;
 		const auto R=Pos(Q)-Centre;
-		const double Radius=Unit*(104.+(GetTypeHash(Q*193u)%48));
-		if ((R-Axis*R.Dot(Axis)).SizeSquared()<Radius*Radius) { Removed[Q]=true; Cells[Q]=-1; }
+		const FVector Across=R-Axis*R.Dot(Axis);
+		const double Notch=Across.Z>0 && Across.X<0 ? 32. : Across.Y>0 && Across.Z<0 ? 19. : 0.;
+		const double Radius=Unit*(104.+Notch+(GetTypeHash(Q*193u)%48));
+		if (Across.SizeSquared()<Radius*Radius) { Removed[Q]=true; Cells[Q]=-1; }
 	}
 	// Strip disconnected crumbs, preserving both the stump and canopy.
 	TBitArray<> Seen(false,Cells.Num());
@@ -163,12 +164,18 @@ bool Bore(const TArray<FProcMeshSection>& Src,TArray<FProcMeshSection>& Out,
 			const FVector Mid=Pos(Q)+N*(Step*.5);
 			// Only new cut faces expose pale heartwood. Keep bark on the sides.
 			const bool End=Grain>=0 && Other>=0 && Removed[Other] && F>=4;
+			const bool Rim=End && Skin[Q]>=0;
 			auto& S=Out[End ? Grain : Swatch.Section];
 			const uint32 Start=S.ProcVertexBuffer.Num();
 			for (int J=0;J<4;++J)
 			{
 				auto V=Swatch.Vertex;
 				V.Position=Mid+(U*(J<2 ? -1. : 1.)+R*((J==1||J==2) ? 1. : -1.))*(Step*.5);
+				if (End)
+				{
+					const bool Edge=Rim && (J==0 || J==3);
+					V.Color=Edge ? FColor(95,40,13,138) : FColor(231,154+Q%25,74,138);
+				}
 				V.Normal=N;
 				V.Tangent=FProcMeshTangent(U,false);
 				S.ProcVertexBuffer.Add(V);
@@ -316,7 +323,7 @@ void AHqWorld::CutTrees(const FVector& From,const FVector& To,bool Motion)
 		const int Count=Fresh ? L->Sections.Num() : Cut->GetNumSections();
 		const bool Wood=Hit.Z<Tree.Bounds.Min.Z+Tree.Bounds.GetSize().Z*.42;
 		const bool HasGrain=Cut->ComponentHasTag(TEXT("CutWood"));
-		const int Grain=Wood ? (HasGrain ? Count-1 : Count) : INDEX_NONE;
+		const int Grain=Wood && CutWoodMaterial ? (HasGrain ? Count-1 : Count) : INDEX_NONE;
 		TArray<FProcMeshSection> Raw,Out;
 		Raw.SetNum(Count);
 		for (int S=0;S<Count;++S)
@@ -338,12 +345,7 @@ void AHqWorld::CutTrees(const FVector& From,const FVector& To,bool Motion)
 		if (Grain==Count)
 		{
 			Cut->SetProcMeshSection(Grain,Out[Grain]);
-			auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-			if (auto* Mat=UMaterialInstanceDynamic::Create(Base,this))
-			{
-				Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor(.85,.46,.16));
-				Cut->SetMaterial(Grain,Mat);
-			}
+			Cut->SetMaterial(Grain,CutWoodMaterial);
 			Cut->ComponentTags.Add(TEXT("CutWood"));
 		}
 		if (Fresh)
