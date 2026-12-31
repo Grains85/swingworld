@@ -1696,7 +1696,7 @@ void AHqWorld::BuildHole()
 	SunLight->MarkRenderStateDirty();
 	if (SkyLight)
 	{
-		SkyLight->SetIntensity(SeasonalDay ? .91f : SkyBaseInt * (Hole.IsStylePilot() && Hole.bCartoon ? 1.30f : (Hole.IsStylePilot() ? 1.54f : 1.f)));
+		SkyLight->SetIntensity(SeasonalDay ? .91f : SkyBaseInt * (Hole.IsStylePilot() && Hole.bCartoon ? 1.30f : (Hole.IsStylePilot() ? 1.72f : 1.f)));
 		SkyLight->IndirectLightingIntensity = Hole.IsReferenceStand() ? 0.96f : 1.28f;
 		SkyLight->LowerHemisphereColor = Hole.bAutumn
 			? FLinearColor(0.18f, 0.15f, 0.10f, 1.f)
@@ -2439,7 +2439,13 @@ void AHqWorld::BuildGround()
 								SampleSand(IX,IZ+1),SampleSand(IX+1,IZ+1),GridX-IX,GridZ-IZ);
 							if (Radius<95.f) Pixel=FColor(211+Var,193+Var,143+Var);
 							else if (Radius<100.f) Pixel=FColor(180+Var,153+Var,104+Var);
-							else if (Radius<107.f || Bk<0.f) Pixel=FColor(63+Clust,94+Clust,45+Clust);
+							else if (Radius<104.f) Pixel=FColor(80+Clust,91+Clust,55+Clust);
+							else if (Radius<132.f || Bk<0.f)
+							{
+								const float Mix = FMath::SmoothStep(110.f,132.f,Radius);
+								Pixel = FColor(FMath::Lerp(71.f+Clust,float(Pixel.R),Mix),
+									FMath::Lerp(99.f+Clust,float(Pixel.G),Mix),FMath::Lerp(58.f+Clust,float(Pixel.B),Mix));
+							}
 						}
 						Px[O]=Pixel.B; Px[O+1]=Pixel.G; Px[O+2]=Pixel.R; Px[O+3]=255;
 					}
@@ -2538,6 +2544,11 @@ void AHqWorld::BuildGround()
 		Turf->SetScalarParameterValue(TEXT("Autumn"), Hole.bAutumn ? 1.f : 0.f);
 		Turf->SetScalarParameterValue(TEXT("Fringe"), Hole.FringeNorm);
 		Turf->SetScalarParameterValue(TEXT("Heading"), Hole.TeeHeading);
+		if (Hole.IsStylePilot() && Hole.bCartoon)
+		{
+			Turf->SetScalarParameterValue(TEXT("PinX"), Hole.Pin.X);
+			Turf->SetScalarParameterValue(TEXT("PinZ"), Hole.Pin.Z);
+		}
 		UE_LOG(LogHq, Display, TEXT("[HQ_TURF] %s"), *M->GetName());
 		Turf->SetScalarParameterValue(TEXT("FescueAmt"), Hole.Arch.FescueProminence);
 		const float BiomeVal = Hole.bCartoon ? 5.0f : GetHqWorldFrame(Hole.Course).GroundBiomeId;
@@ -3558,9 +3569,12 @@ void AHqWorld::BuildPlants()
 						const FVector CBase = Hq::ToUnreal(T[1], GroundY + TrunkH + CR * 0.36f, T[3]);
 						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase, bOrchard ? FVector(CR * (1.04f + .16f * (Hsh % 4)), CR * (1.08f + .15f * (Grove % 4)), CR * (0.94f + .21f * (Hsh % 5))) : FVector(CR * 1.25f, CR * 1.25f, CR * 0.98f)));
 						const float Ang1 = (Hsh % 360) * 0.017453f;
-						for (int32 lobe = 0; lobe < (bOrchard ? (Hsh % 3 == 0 ? 2 : 0) : 4); ++lobe)
+						// Distinct layered, forked and spreading crowns within each grove.
+						if (bOrchard && Hsh%5 == 1)
+							CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase + FVector(0,0,CR*59.), FVector(CR*.90,CR*.90,CR*.92)));
+						for (int32 lobe = 0; lobe < (bOrchard ? (Hsh%5 == 0 ? 3 : Hsh%5 == 2 ? 2 : 0) : 4); ++lobe)
 						{
-							const float LA = Ang1 + lobe * 1.5708f;
+							const float LA = Ang1 + lobe * (bOrchard ? (Hsh%5 == 0 ? 2.0944f : UE_PI) : 1.5708f);
 							const float ZOff = (lobe % 2 == 0) ? (-CR * 16.f) : (CR * 22.f);
 							const float LR = CR * ((lobe % 2 == 0) ? 0.92f : 0.80f);
 							const FVector LobeAt = CBase + FVector(FMath::Cos(LA) * CR * 54.f, FMath::Sin(LA) * CR * 54.f, ZOff);
@@ -4407,6 +4421,7 @@ void AHqWorld::BuildMarkers()
 		if (Hole.IsStylePilot())
 		{
 			PilotFlag = Flag;
+			Flag->SetCastShadow(true);
 			Flag->SetRelativeLocation(Pin + FVector(0,0,278));
 		}
 		Flag->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -4455,8 +4470,8 @@ void AHqWorld::BuildMarkers()
 		if (FlagMat) Flag->SetMaterial(0, FlagMat);
 		else if (UMaterialInterface* BaseFlag = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Flag.M_Flag"))) Flag->SetMaterial(0, BaseFlag);
 	}
-	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 0.3), FVector(0.122, 0.122, 0.004)));
-	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Cup"), Pin + FVector(0, 0, 0.5), FVector(0.106, 0.106, 0.005)));
+	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 0.3), Hole.IsStylePilot() ? FVector(.17,.17,.004) : FVector(0.122, 0.122, 0.004)));
+	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Cup"), Pin + FVector(0, 0, 0.5), Hole.IsStylePilot() ? FVector(.143,.143,.005) : FVector(0.106, 0.106, 0.005)));
 	PinTop = Pin + FVector(0, 0, 298);
 	if (Hole.IsReferenceStand() && Hole.bSummerStudy)
 	{
@@ -8705,19 +8720,25 @@ void AHqWorld::BuildCourseProps()
 					for (int32 J=0; J<5; ++J)
 						Part(Drum,Roof,{0,0,15.2+J},{9.-J*1.6,9.-J*1.6,1.05});
 				}
-				else Part(TEXT("Cone"),Roof,{0,0,17.1},{10,10,5.2});
+				else
+				{
+					Part(Round,Roof,{0,0,15.2},{9.5,9.5,6.8});
+					Part(Drum,Gold,{0,0,15.1},{9.6,9.6,.38});
+					Part(Drum,Wood,{0,0,18.9},{.65,.65,2.1});
+				}
 				Part(Round,Gold,{0,0,20},{1.4,1.4,1.4});
 				for (int32 I=0; I<4; ++I)
 				{
-					const float A = I*90.f + 31.f;
+					const float A = I*90.f + (Blocks ? 31.f : 17.f);
 					auto Wing = [&](UMaterialInterface* Mat, FVector Loc, FVector Dims)
 					{
 						Part(TEXT("Cube"),Mat,FVector(-5,0,13) + FRotator(0,0,A).RotateVector(Loc),Dims,A);
 					};
 					Wing(Wood,{0,0,4.6},{0.42,0.4,9.2});
-					Wing(Cream,{0,1.05,6.1},{0.28,1.85,6.2});
+					if (Blocks) Wing(Cream,{0,1.05,6.1},{0.28,1.85,6.2});
+					else Part(Round,Cream,FVector(-5,0,13) + FRotator(0,0,A).RotateVector(FVector(0,.84,5.8)),{.42,2.6,7.2},A);
 					Wing(Roof,{0,1.05,8.9},{0.32,1.94,0.75});
-					for (int32 J=0; J<3; ++J) Wing(Wood,{-0.18,1.05,3.2+J*2.},{0.14,2.,0.15});
+					if (Blocks) for (int32 J=0; J<3; ++J) Wing(Wood,{-0.18,1.05,3.2+J*2.},{0.14,2.,0.15});
 				}
 				Part(Round,Gold,{-5.3,0,13},{1.7,1.7,1.7});
 				Part(TEXT("Cube"),Wood,{-4,0,1.6},{0.4,2.1,4.4});
@@ -9554,7 +9575,7 @@ void AHqWorld::BuildCourseProps()
 				const FVector2D P = Tee2D + Dir * Dist;
 				const float SkylineMod = 0.72f + 0.48f * FMath::Abs(FMath::Sin(pi * 1.17f + Hole.Number * 0.7f));
 				// Open a low saddle in the direction of play and break the repeated alpine silhouette.
-				const float RidgeScale = Hole.IsStylePilot() ? (0.88f + 0.24f * FMath::SmoothStep(0.03f, 0.31f, FMath::Abs(Ang + 0.08f))) : 1.f;
+				const float RidgeScale = Hole.IsStylePilot() ? (0.78f + 0.26f * FMath::SmoothStep(0.03f, 0.31f, FMath::Abs(Ang + 0.08f))) : 1.f;
 				const float PeakH = RidgeScale * (bBackRidge ? 195.f : 132.f) * SkylineMod * MDice.FRandRange(0.85f, 1.20f);
 				const float BaseW = MDice.FRandRange(98.f, 152.f);
 				const float BaseD = MDice.FRandRange(88.f, 136.f);

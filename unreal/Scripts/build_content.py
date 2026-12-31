@@ -2844,14 +2844,18 @@ c = lerp(c,float3(.136,.36,.081)*(.95+.05*bands),1.-smoothstep(-.07,.08,tee));
 c = lerp(c,float3(.054,.198,.061),1.-smoothstep(1.055,1.073,green));
 float3 putting = lerp(float3(.158,.384,.095),float3(.176,.412,.101),bands);
 c = lerp(c,putting,1.-smoothstep(.989,1.005,green));
-c = lerp(c,float3(.042,.151,.041),1.-smoothstep(1.01,1.066,sand));
+c = lerp(c,float3(.065,.204,.059),1.-smoothstep(1.006,1.025,sand));
 c = lerp(c,lerp(float3(.81,.645,.357),float3(.55,.36,.175),smoothstep(.90,.975,sand)),1.-smoothstep(.983,1.0,sand));
 c = lerp(c,float3(.42,.32,.227),smoothstep(.2,.52,b.b)*smoothstep(.6,1.8,fair)*step(1.1,green)*step(1.1,sand)*step(.5,tee));
-return c*(1.+brush*.029);
+float cupDistance = length(p-float2(PinX,PinZ));
+float contact = (1.-smoothstep(.06,.32,cupDistance)) * (1.-smoothstep(.8,1.,green));
+return c*(1.+brush*.029)*(1.-.52*contact);
 """, {
         "Pos": (node(m, unreal.MaterialExpressionWorldPosition, -900, -310), ""),
         "Map": (node(m, unreal.MaterialExpressionTextureCoordinate, -900, -210, coordinate_index=1), ""),
         "Heading": (node(m, unreal.MaterialExpressionScalarParameter, -900, -110, parameter_name="Heading", default_value=0.), ""),
+        "PinX": (node(m, unreal.MaterialExpressionScalarParameter, -900, 200, parameter_name="PinX", default_value=0.), ""),
+        "PinZ": (node(m, unreal.MaterialExpressionScalarParameter, -900, 300, parameter_name="PinZ", default_value=0.), ""),
         "SurfaceA": (field("SurfaceA", 0), ""), "SurfaceB": (field("SurfaceB", 100), "")
     }, 3, -120)
     plug(colour, P.MP_BASE_COLOR)
