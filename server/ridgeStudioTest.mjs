@@ -18,6 +18,17 @@ for (const b of ridgeTraps) {
   assert.ok(study.sampleHeight(b.x, b.z) > study.waterLevel);
   assert.ok(!original.hole.bunkers.includes(b));
 }
+// The new peninsula is playable turf between two connected arms of sand.
+const left = ridgeTraps[0];
+function trapSample(u, v) {
+  const x = u * left.rx, z = v * left.rz;
+  const c = Math.cos(left.rot), s = Math.sin(left.rot);
+  return study.sampleSurface(left.x + c*x - s*z, left.z + s*x + c*z);
+}
+assert.notEqual(trapSample(0.13, -0.55), "bunker");
+assert.equal(trapSample(-0.49, -0.55), "bunker");
+assert.equal(trapSample(0.61, -0.55), "bunker");
+assert.equal(trapSample(0.13, 0.15), "bunker");
 for (const t of ridgeCanopy) {
   assert.ok(study.sampleHeight(t.x,t.z) > study.waterLevel);
   assert.ok(Math.hypot(t.x-22.78833,t.z+98.1854) > t.crownRadius+10);

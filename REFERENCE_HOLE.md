@@ -2027,3 +2027,30 @@ original scanned mountain. Its pale horizon and leaf coverage still fall
 short. The next structural experiment should validate an area-preserving
 leaf-cluster mesh in motion using the same pivot, crown extent and trunk.
 Use the same cameras to compare raster, shading and shadow pass cost.
+
+## Follow-up · 2026-12-31 · M on the study branch only
+
+The owner directed ongoing strategy changes beyond six trials. Retain the
+9/10 per view and total, minimum 8 in each category, native 60 FPS and
+functional requirements. G is frozen at 4957acc. The J local crown rebuild
+is opt-in only. It tied G in the same review. K changed lighting and two
+physical traps. Its first focused rerun was slower. L switched to selective
+sampling of scanned ground layers. M also replaces the decorative spruce
+stand with Baltic pines and uses a separate cool shader for the real hills.
+
+For M start with Woodland02 and run build_ridge_studio.py (now creates
+Studio02), build_ridge_surface.py (Studio03) and build_ridge_haze.py through
+the locked editor Python commandlet once if the respective local packages
+are absent. The opt-in J variant additionally needs build_ridge_crowns.py.
+Do not commit any output packages. Capture a fresh yellow summer packet
+from the game. Use G dimensions, timings and options with --selective
+--ridge-pines --compile-assets, without --canopy-cache or --ridge-crowns.
+The asset option only waits longer for first-time Nanite compilation.
+
+```sh
+'--exec=r.VolumetricCloud.ShadowMap 1,r.TSR.History.ScreenPercentage 100,r.TSR.History.UpdateQuality 3,r.VolumetricCloud.ViewRaySampleMaxCount 12,r.VolumetricRenderTarget.Mode 0,r.SSR.HalfResSceneColor 0,r.AmbientOcclusionLevels 2,r.ScreenPercentage 100,r.Shadow.Virtual.ResolutionLodBiasDirectional 0.5,r.TSR.History.R11G11B10 1,r.TSR.RejectionAntiAliasingQuality 1,r.TSR.ShadingRejection.Flickering 1,r.Shadow.Virtual.SMRT.RayCountDirectional 2,r.Shadow.Virtual.MaxPhysicalPages 4096,r.Shadow.Virtual.AllowScreenOverflowMessages 1,r.BloomQuality 1,r.AntiAliasingMethod 2,r.TemporalAA.Quality 2,r.SSR.Quality 0,r.Nanite.MaxPixelsPerEdge 2,r.VolumetricCloud.ReflectionRaySampleMaxCount 4,r.VSync 0,rhi.SyncInterval 0,r.TemporalAACurrentFrameWeight 0.035,r.TemporalAASamples 16,r.Shadow.Virtual.SMRT.SamplesPerRayDirectional 3,r.Shadow.Virtual.Cache 1,r.MotionBlurQuality 0,r.Shadow.Virtual.MarkCoarsePagesDirectional 0,r.Shadow.Virtual.MarkCoarsePagesLocal 0,t.MaxFPS 0'
+```
+
+M vs G tee scored 7.43 vs 7.10. Vegetation tied at 6.3. The near-threshold
+gain is for the bundle. Component attribution is not proven. The controls
+themselves varied by more than 0.3 across sessions. No release or rollout.

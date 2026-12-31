@@ -29,6 +29,9 @@ const warmMs = Number(process.argv.find((a) => a.startsWith("--warm="))?.split("
 // Exact bytes from the running game (getMode().hqHole()). Standalone
 // CourseField jobs have no renderer and use approximate surface maps.
 const gamePacket = process.argv.find(a => a.startsWith("--game-packet="))?.slice(14);
+// First use of a local assembly can compile several million triangles.
+// Only extend scene loading, never the focused sampling or warm-up window.
+const sceneTimeout = process.argv.includes("--compile-assets") ? 480000 : 60000;
 const doProfile = process.argv.includes("--profile");
 const settings = execCmds.split(",").filter(Boolean).map(cmd => cmd.trim().split(/\s+/)[0] + " =");
 // For profiling, pass --sample-ms=7000 --width=1920 --height=1080 and a fresh output directory.
@@ -251,6 +254,9 @@ try {
 const child = spawn(ueBin, [
   uproj, "-game", "-DisablePython",
   ...(process.argv.includes("--studio") ? ["-HqStudio"] : []),
+  ...(process.argv.includes("--ridge-pines") ? ["-RidgePines"] : []),
+  ...(process.argv.includes("--selective") ? ["-RidgeSelective"] : []),
+  ...(process.argv.includes("--canopy-cache") ? ["-RidgeCanopyCache"] : []),
   ...(process.argv.includes("--ridge-crowns") ? ["-RidgeCrowns"] : []),
   ...(ridgeDepth ? [
     "-RidgeDepth",
@@ -290,7 +296,7 @@ const makeReader = () => {
       }
       if (line.includes("[HQ_MAT_PARAMS]")) { console.log(line.slice(line.indexOf("[HQ_MAT_PARAMS]"))); }
       if (doProfile && (line.includes("ms ") || line.includes("ProfileGPU") || line.includes("Total Time"))) console.log("[GPU] " + line.trim());
-      if (line.includes("[HQ_LEAF]") || settings.some(name => line.includes(name)) || line.includes("[HQ_TURF]") || line.includes("[HQ_COLLECTION]") || line.includes("[HQ_STAND]") ||
+      if (line.includes("[RidgeCrown]") || line.includes("[HQ_LEAF]") || settings.some(name => line.includes(name)) || line.includes("[HQ_TURF]") || line.includes("[HQ_COLLECTION]") || line.includes("[HQ_STAND]") ||
           line.includes("missing usage flag") || line.includes("Failed to compile Material") || line.includes("Command not recognized")) {
         console.log(line.trim());
       }
@@ -346,7 +352,7 @@ try {
 
     const shownP = new Promise((res, rej) => {
       waitShownResolve = res;
-      setTimeout(() => rej(new Error(`Timed out waiting for shown: ${key}`)), 60000).unref();
+      setTimeout(() => rej(new Error(`Timed out waiting for shown: ${key}`)), sceneTimeout).unref();
     });
     viewSock.send(JSON.stringify({ type: "hole", key }));
     await shownP;

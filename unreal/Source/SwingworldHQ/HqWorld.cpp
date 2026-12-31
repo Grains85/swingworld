@@ -1121,9 +1121,9 @@ void AHqWorld::BuildHole()
 	}
 	{
 		// Bright high midday sun (60 deg realistic / 55 deg block) across ALL courses & styles so shadows stay short and never darken tees or fairways!
-		const float ElevRadMid = FMath::DegreesToRadians(bRidgeSide ? 23.f : bBlockCourse ? 55.0f : Hole.bSummerStudy ? 37.f : 60.0f);
+		const float ElevRadMid = FMath::DegreesToRadians(bRidgeSide ? 23.f : bBlockCourse ? 55.0f : Hole.bSummerStudy ? 39.f : 60.0f);
 		// Keep the midday elevation, but light the playing side of the tree belt.
-		const float AzMid = Hole.TeeHeading + (Hole.bSummerStudy ? 1.31f : Hole.IsReferenceStand() ? 2.18f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
+		const float AzMid = Hole.TeeHeading + (Hole.bSummerStudy ? 1.03f : Hole.IsReferenceStand() ? 2.18f : ((Hole.Number % 2 == 0) ? -0.52f : 0.52f));
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzMid) * FMath::Cos(ElevRadMid), FMath::Sin(ElevRadMid), -FMath::Cos(AzMid) * FMath::Cos(ElevRadMid))).GetSafeNormal();
 	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
@@ -1416,8 +1416,8 @@ void AHqWorld::BuildHole()
 	}
 	const float SunBaseInt = bSoftDay ? 9.8f : Hole.bSummerStudy ? 19.2f : 11.4f;
 	// Preserve bright open turf but give the canopy a shaded interior.
-	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.bSummerStudy ? (Hole.IsReferenceStand() ? 1.12f : 0.78f) : Hole.IsReferenceStand() ? 0.89f : 1.95f);
-	SunLight->Temperature = FMath::Max(SunBaseTemp, 5650.f);
+	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.bSummerStudy ? (Hole.IsReferenceStand() ? 0.91f : 0.78f) : Hole.IsReferenceStand() ? 0.89f : 1.95f);
+	SunLight->Temperature = Hole.bSummerStudy && Hole.IsReferenceStand() ? 5300.f : FMath::Max(SunBaseTemp, 5650.f);
 	SunLight->SetIntensity(bRidgeSide ? 18.f : SunBaseInt);
 	// The separate summer capture profile can enable volumetric shadow maps.
 	// Keep the ordinary project cvar off. Restore component defaults on hole changes.
@@ -1429,7 +1429,7 @@ void AHqWorld::BuildHole()
 	SunLight->CloudShadowRaySampleCountScale = bBrokenSky ? 0.6f : Defaults->CloudShadowRaySampleCountScale;
 	SunLight->CloudShadowOnSurfaceStrength = bBrokenSky ? 0.54f : Defaults->CloudShadowOnSurfaceStrength;
 	SunLight->CloudShadowOnAtmosphereStrength = bBrokenSky ? 0.24f : Defaults->CloudShadowOnAtmosphereStrength;
-	SunLight->LightSourceAngle = Hole.bSummerStudy ? 1.65f : bRidgeStudy ? 1.2f : bBrokenSky ? 0.83f : Hole.IsReferenceStand() ? 1.1f : 1.6f;
+	SunLight->LightSourceAngle = Hole.bSummerStudy ? 1.05f : bRidgeStudy ? 1.2f : bBrokenSky ? 0.83f : Hole.IsReferenceStand() ? 1.1f : 1.6f;
 	SunLight->MarkRenderStateDirty();
 	if (SkyLight)
 	{
@@ -2165,7 +2165,9 @@ void AHqWorld::BuildGround()
 	{
 		if (Hole.bSummerStudy && Hole.IsReferenceStand() && FParse::Param(FCommandLine::Get(), TEXT("HqStudio")))
 		{
-			if (auto* Studio = Asset<UMaterialInterface>(TEXT("/Game/RidgeNight/M_Studio01.M_Studio01")))
+			const bool Selective = FParse::Param(FCommandLine::Get(), TEXT("RidgeSelective"));
+			if (auto* Studio = Asset<UMaterialInterface>(Selective
+				? TEXT("/Game/RidgeNight/M_Studio03.M_Studio03") : TEXT("/Game/RidgeNight/M_Studio02.M_Studio02")))
 				M = Studio;
 		}
 		Turf = UMaterialInstanceDynamic::Create(M, this);
@@ -2354,6 +2356,8 @@ UInstancedSkinnedMeshComponent* AHqWorld::AddSkinnedPlants(USkeletalMesh* Mesh, 
 	C->SetupAttachment(RootComponent);
 	C->SetMobility(EComponentMobility::Static);
 	C->SetSkinnedAssetAndUpdate(Mesh);
+	if (Hole.bSummerStudy && Hole.IsReferenceStand() && FParse::Param(FCommandLine::Get(),TEXT("RidgeCanopyCache")))
+		C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->bEnableUpdateRateOptimizations = true;
 	// Bias LOD screen-size slightly so mid-distance trees keep crisp leaf clusters instead of dropping early to giant flat leaf-card LODs

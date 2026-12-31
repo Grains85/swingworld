@@ -1,4 +1,4 @@
-import { ridgeTraps, sculptRidge } from "./ridgeStudio";
+import { ridgeSandDistance, ridgeTraps, sculptRidge } from "./ridgeStudio";
 import { buildCourseBridge, courseBridgeSpan } from "./courseBridge";
 import { type FairwayShape, SEMI_WIDTH, widenHole } from "./courseFairway";
 import { bunkerReach, greenReach, waterReach } from "./courseGreen";
@@ -504,10 +504,10 @@ export class CourseField {
     const c = Math.cos(-(b.rot ?? 0));
     const s = Math.sin(-(b.rot ?? 0));
     const lx = dx * c - dz * s;
-    let lz = dx * s + dz * c;
+    const lz = dx * s + dz * c;
     // Bend the sand outline and the physical bowl in the same local coordinates.
     if (b === ridgeTraps[0]) {
-      lz -= b.rz * (0.49 * Math.exp(-(((lx - 3) / 5.9) ** 2)) - 0.18);
+      return ridgeSandDistance(lx / b.rx, lz / b.rz);
     }
     const ang = Math.atan2(lz, lx);
     const wobble = bunkerReach(ang, b);
@@ -734,10 +734,11 @@ export class CourseField {
       if (this.ridgeStudy && (b === ridgeTraps[0] || b === ridgeTraps[1])) {
         if (bn < 1.8) {
           const face = (b.z - z) / b.rz;
-          const bench = this.bunkerLevels[i] - 0.35 + face * 1.65;
+          const highSide = b === ridgeTraps[1];
+          const bench = this.bunkerLevels[i] + (highSide ? 0.6 : -0.5) + face * (highSide ? 2.8 : 1.32);
           h = lerp(h, bench, 1 - smoothstep(0.74, 1.8, bn));
           h -= (b.depth ?? 0.7) * (1 - smoothstep(0.47, 1.04, bn));
-          h += 0.24 * smoothstep(-0.25, 0.77, face) * (1 - smoothstep(0, 0.51, Math.abs(bn - 1.08)));
+          h += (0.4 + 0.16 * Math.cos(0.55 * (x - b.x))) * smoothstep(-0.25, 0.77, face) * (1 - smoothstep(0, 0.51, Math.abs(bn - 1.08)));
         }
         continue;
       }

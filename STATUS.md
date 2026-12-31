@@ -1,6 +1,18 @@
 # Status, 2026-12-31
 
-## Ridge Studio · 4957acc retained · blocked below both targets
+## Ridge Studio · M · further study needed
+
+In a matched tee comparison, M 7.43 vs G 7.10. Depth 7.9, light 7.3,
+vegetation 6.3, water 7.2, turf 7.4, gameplay 8.5. Other views ungraded.
+Focused five-second FPS (1% low) on the M4 Pro at native 1920×1080
+tee 39.93 (36.85), flight 55.78 (51.30), green 57.59 (43.26), rough
+56.05 (45.65). 4560 tall checks, zero corridor violations. Build, physics,
+252-hole HQ, peninsula and 5 shutdown tests passed. No approval.
+The first pine load timed out and recorded SIGSEGV at shutdown. Mac
+capture now waits for engine quit. M2 rejected for missing Nanite usage,
+corrected on a local material copy for M3. See REFERENCE_HOLE.md.
+
+## Earlier Ridge Studio · 4957acc control
 
 Independent tee score 7.58 vs paired baseline 6.67, vegetation 6.5,
 depth 8.0, gameplay clarity 8.5. Requested gpt-6.3-astra xhigh via Codex,

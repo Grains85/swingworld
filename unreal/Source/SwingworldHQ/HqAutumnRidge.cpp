@@ -241,6 +241,8 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		if (UStaticMesh* M = LoadSM(*Path)) BoulderMeshes.Add(M);
 	}
 
+	const bool bRidgePines = Hole.IsReferenceStand() && Hole.bSummerStudy &&
+		FParse::Param(FCommandLine::Get(),TEXT("RidgePines"));
 	const bool bWoodland = Hole.IsReferenceStand() && Hole.bSummerStudy &&
 		FParse::Param(FCommandLine::Get(),TEXT("HqBank"));
 	// Distance to the playable window from each tee, both to the pin and
@@ -432,8 +434,23 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			const FVector Foot(Extent.GetCenter().X,Extent.GetCenter().Y,Extent.Min.Z);
 			const FVector Origin = Hq::ToUnreal(Back.X,Hole.WaterLevel+88.f,Back.Y)-Facing.RotateVector(Foot*Scale);
 			const TArray<FTransform> Range = { FTransform(Facing,Origin,FVector(Scale)) };
+			// Give the continuous scanned ridge a cool, low-contrast wooded
+			// surface at kilometre range, keeping the real terrain silhouette.
+			UMaterialInstanceDynamic* FarMat = nullptr;
+			if (bRidgePines)
+			{
+				if (auto* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/RidgeNight/M_RidgeForest.M_RidgeForest"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+				{
+					FarMat = UMaterialInstanceDynamic::Create(Base, Owner);
+					FarMat->SetVectorParameterValue(TEXT("HazeTint"), FLinearColor(.025f,.058f,.082f));
+					FarMat->SetVectorParameterValue(TEXT("PeakTint"), FLinearColor(.020f,.048f,.063f));
+				}
+			}
 			for (UStaticMesh* Section : Sections)
-				PlaceScans(Owner,HoleParts,Section,Range,4200.f,false,true);
+			{
+				if (FarMat) MakeHISM(Owner,HoleParts,Section,4200.f,false,FarMat)->AddInstances(Range,false);
+				else PlaceScans(Owner,HoleParts,Section,Range,4200.f,false,true);
+			}
 			bGreenRange = true;
 			UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] green hills sections=%d box=%s"),Sections.Num(),*Size.ToString());
 		}
@@ -637,6 +654,9 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				if (TIdx == 0) TreePath = TEXT("/Game/Megaplant_Library/Tree_European_Beech/Tree_European_Beech_01/Tree_European_Beech_01_B.Tree_European_Beech_01_B");
 				if (TIdx == 2) TreePath = TEXT("/Game/Megaplant_Library/Tree_Hornbeam/Tree_Hornbeam_01/Tree_Hornbeam_01_A.Tree_Hornbeam_01_A");
 			}
+			// Only the decorative flank stand, outside the collision corridor.
+			if (bRidgePines && TIdx == 3)
+				TreePath = TEXT("/Game/Megaplant_Library/Tree_Baltic_Pine/Tree_Baltic_Pine_01/Tree_Baltic_Pine_01_A.Tree_Baltic_Pine_01_A");
 			USkeletalMesh* SK = LoadSK(TreePath);
 			if (!SK && TreePath != Trees[TIdx].Path) SK = LoadSK(Trees[TIdx].Path);
 			if (!SK) continue;
@@ -676,7 +696,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				// Do not consume the shared sequence for the newly active pilot trees.
 				FRandomStream TreeRng(3217 + TIdx * 71 + K);
 				FRandomStream& Crown = Hole.IsReferenceStand() ? TreeRng : Dice;
-				const float H = Crown.FRandRange(Trees[TIdx].MinH, Trees[TIdx].MaxH);
+				const float H = bRidgePines && TIdx == 3 ? Crown.FRandRange(16.f,24.f) : Crown.FRandRange(Trees[TIdx].MinH, Trees[TIdx].MaxH);
 				const float S = (H * 100.f) / MeshH;
 				if (Hole.IsReferenceStand())
 				{
@@ -699,7 +719,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				for (const FVector2D& Centre : Clusters)
 				for (int32 J=0; J<3; ++J)
 				{
-					const float Height = Stand.FRandRange(6.f,18.f);
+					const float Height = bRidgePines && TIdx == 3 ? Stand.FRandRange(15.f,23.f) : Stand.FRandRange(6.f,18.f);
 					const float S = 100.f*Height/MeshH;
 					const FVector Extent = SK->GetBounds().BoxExtent*S;
 					const float Radius = float(FMath::Max(Extent.X,Extent.Y)*0.01);

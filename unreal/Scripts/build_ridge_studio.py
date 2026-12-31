@@ -4,7 +4,7 @@ import unreal as u
 assets = u.EditorAssetLibrary
 edit = u.MaterialEditingLibrary
 source = "/Game/Megascans/Hostsjon_R2/M_Woodland02"
-target = "/Game/RidgeNight/M_Studio01"
+target = "/Game/RidgeNight/M_Studio02"
 if not assets.does_asset_exist(source):
     raise RuntimeError("The local Woodland02 scan graph is required")
 if assets.does_asset_exist(target):
@@ -23,10 +23,13 @@ float fadeStudio = (1.-smoothstep(.65,3.8,fwidth(laneStudio))) * (1.-smoothstep(
 float passStudio = (smoothstep(-.36,.36,stripeStudio)*2.-1.) * fadeStudio;
 float playableStudio = wFair*(1.-max(wGreen,max(wTee,wFringe)));
 float meadowStudio = (1.-max(max(wPath,wetEdge),max(gravel,wWood))) * offLine;
-colour *= lerp(float3(1.,1.,1.),float3(1.13,1.14,.94)*(1.+.118*passStudio*along),playableStudio);
+colour *= lerp(float3(1.,1.,1.),float3(1.13,1.14,.94)*(1.+.070*passStudio*along),playableStudio);
 colour *= 1.-.20*meadowStudio;
 float tuftStudio = clamp(shortScan.g*3.-.34,-.6,.6);
-colour *= 1.+wTee*(.26*tuftStudio+.25*grain-.075);
+float2 cellStudio = xz*float2(112.,154.);
+float mixStudio = frac(52.982*frac(dot(floor(cellStudio),float2(.06711,.005837))));
+float bladeStudio = (mixStudio-.5)*(1.-smoothstep(.42,1.55,length(fwidth(cellStudio))));
+colour *= 1.+wTee*(.37*tuftStudio+.38*grain+.36*bladeStudio-.085);
 return lerp(colour,sand,sandMask);
 """)
 node.set_editor_property("code", code)

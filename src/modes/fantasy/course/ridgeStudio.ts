@@ -2,7 +2,7 @@
 // The same heights feed the launch monitor's collision field and Unreal.
 export const ridgeTraps = [
   { x: -9, z: -199, rx: 14.6, rz: 6.7, rot: -0.15, depth: 0.64 },
-  { x: 87, z: -243, rx: 8.7, rz: 12.1, rot: 0.48, depth: 0.78 },
+  { x: 78, z: -232, rx: 10.1, rz: 10.7, rot: 0.32, depth: 0.78 },
 ];
 
 function ramp(t: number) {
@@ -30,6 +30,15 @@ export function sculptRidge(x: number, q: number, y: number, water: number) {
     + 1.16*hill(47,217,11,7) - .66*hill(30,226,11,6)
     + .84*hill(18,245,14,9) - 1.45*hill(24,266,38,33);
   return y + edge*(shore*shelves + ramp(height/2.1)*land);
+}
+
+// Smoothly cut a grassy finger into the back edge of the sand. The
+// height field and the playing surface both evaluate this contour.
+export function ridgeSandDistance(u: number, v: number) {
+  const lip = Math.hypot(u, v + 0.13 * Math.sin(3.2 * u)) - 1;
+  const finger = 1 - Math.hypot((u - 0.08 + 0.14 * v) / 0.32, (v + 1.04) / 0.78);
+  const overlap = Math.max(0, 0.32 - Math.abs(lip - finger));
+  return 1 + Math.max(lip, finger) + overlap * overlap / 1.28;
 }
 
 // A tee-side hornbeam and a birch at the inlet. Shared with the obstacle grid.
