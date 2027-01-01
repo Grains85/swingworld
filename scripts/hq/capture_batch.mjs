@@ -1,5 +1,6 @@
 // Single-editor-start Unreal HQ capture & [HQ_AUDIT] runner (uses fresh local port 18789, never touches 5173/8787).
 // Usage: node --experimental-strip-types scripts/hq/capture_batch.mjs --out=/tmp/swi163_shots --preset=ar1_host
+import { SKY_TEE_CAMERA } from "../../src/modes/fantasy/course/skyIslands.ts";
 import { createServer } from "node:http";
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, readFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
@@ -84,13 +85,13 @@ function makeViews(field, head) {
     const y = Math.max(field.sampleHeight(p.x, p.z), head.waterLevel + 0.5) + hAbove;
     return [p.x, y, p.z];
   };
-  const teeCam = field.hole.skyIslands ? pt(-14,0,9.2) : pt(-6.5, 0, 2.3);
+  const teeCam = field.hole.skyIslands ? pt(-SKY_TEE_CAMERA.back,0,SKY_TEE_CAMERA.up) : pt(-6.5, 0, 2.3);
   const teeLook = clPt(Math.min(0.45, 95 / Math.max(100, hd)), 1.5);
   // A raised deck can end before the benchmark camera, putting its eye
   // under the tee. Match the game's ball-relative sightline in that case.
   if (field.hole.skyIslands) {
-    teeCam[1] = ty + 9.2;
-    teeLook[1] = teeCam[1] - Math.hypot(teeLook[0]-teeCam[0],teeLook[2]-teeCam[2])*Math.tan(Math.atan2(9.2,14)-.285);
+    teeCam[1] = ty + SKY_TEE_CAMERA.up;
+    teeLook[1] = teeCam[1] - Math.hypot(teeLook[0]-teeCam[0],teeLook[2]-teeCam[2])*Math.tan(Math.atan2(SKY_TEE_CAMERA.up,SKY_TEE_CAMERA.back)-.285);
   } else if (teeCam[1] <= ty) {
     teeCam[1] = ty + 2.3;
     const pitch = Math.atan2(teeCam[1] - ty, 6.5) - 0.285;

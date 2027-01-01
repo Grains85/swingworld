@@ -1,4 +1,4 @@
-import { SKY_ROUTES, onRouteLabel } from "./skyIslands";
+import { SKY_TEE_CAMERA, SKY_ROUTES, onRouteLabel } from "./skyIslands";
 import { greenExit, juniorApproachSpeed, juniorPuttSpeed } from "./juniorPace";
 import { ridgeCanopy } from "./ridgeStudio";
 import { naturalStand } from "./nativeStand";
@@ -1203,7 +1203,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       const up = this.teeEyeM() - BALL_CARRY_M;
       // (an eye that is raised steps back by as much, so that it looks out over the hole and not down at the turf)
       const back = Math.min(this.onHighTee() ? HIGH_TEE_BACK_M : 6.2, this.teeBackM() * up / (TEE_EYE_M - BALL_CARRY_M));
-      presets[0] = this.field.hole.skyIslands ? { back: 14, up: 9.2, minGround: 1.5, lookMult: .38 } : { back, up, minGround: 1.5, lookMult: 0.38 };
+      presets[0] = this.field.hole.skyIslands ? { ...SKY_TEE_CAMERA, minGround: 1.5, lookMult: .38 } : { back, up, minGround: 1.5, lookMult: 0.38 };
     }
     let preset = presets[this.cameraPresetIdx % presets.length] ?? presets[0];
     // Under the trees the camera gets down below the crowns, close behind the ball: the view
@@ -3054,7 +3054,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       if (tag.hidden) return;
       const [gx,gz] = this.field.pinPos;
       const left = Math.round(Math.hypot(gx-x,gz-z));
-      const title = i ? L("GENVÄG","SHORTCUT") : L("BRED Ö","WIDE");
+      const title = i ? L("HÖG Ö","HIGH") : L("BRED Ö","WIDE");
       const label = title+"\n"+Math.round(Math.hypot(x,z))+" m\n"+left+L(" m kvar"," m left");
       if (tag.textContent !== label) tag.textContent = label;
       tag.style.transform = "translate("+(px-82*u)+"px,"+(py-142*u)+"px) scale("+u+")";

@@ -1598,7 +1598,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     // Use the same lens for mouse projection, the web view and HQ.
     const gate = this.spec.stageId === "act1-village-gate";
     const lens = this.epicCamActive ? 58 : this.camOverride || this.phase === "charging" ? 50
-      : gate ? 38 : 50;
+      : gate ? 31 : 50;
     if (this.camera.fov !== lens) {
       this.camera.fov = lens;
       this.camera.updateProjectionMatrix();
@@ -1635,8 +1635,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         const arena = this.spec.mechanic === "mobs-blast-500";
         const globe = this.spec.mechanic === "tnt-globe-500";
         const cabin = this.spec.stageId === "bomb-01-cabin";
-        const back = arena ? 28 : globe ? 23 : cabin ? 11 : this.spec.stageId === "aerial" ? 12 : 16;
-        const rise = arena ? 17 : globe ? 6 : cabin ? 2.8 : this.spec.stageId === "aerial" ? 2.9 : gate ? 3.9 : this.spec.regionId ? 5.7 : this.spec.stageId === "bomb-19-windmill" ? 4.2 : 5;
+        const back = arena ? 28 : globe ? 23 : cabin ? 11 : this.spec.stageId === "aerial" ? 12 : gate ? 13 : 16;
+        const rise = arena ? 17 : globe ? 6 : cabin ? 2.8 : this.spec.stageId === "aerial" ? 2.9 : gate ? 2.45 : this.spec.regionId ? 5.7 : this.spec.stageId === "bomb-19-windmill" ? 4.2 : 5;
         const pitch = Math.atan(Math.tan(.335) * Math.tan(lens * Math.PI / 360) / Math.tan(25 * Math.PI / 180)) - Math.atan2(rise, back);
         targetPos.set(x - dx * back, y + rise, z - dz * back);
         targetLook.set(targetPos.x + dx * 60, targetPos.y + Math.tan(pitch) * 60, targetPos.z + dz * 60);

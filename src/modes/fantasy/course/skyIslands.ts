@@ -1,17 +1,17 @@
 import type { GolfHoleSpec } from "./courseTypes";
 
 // The two middle shelves give the player a choice between a generous
-// landing to the left and a narrow high shortcut to the right.
+// landing to the left and a narrower elevated landing to the right.
 export const SKY_HOLES: GolfHoleSpec[] = [{
   holeNumber: 1, par: 4, nameSv: "Vindporten", nameEn: "Wind Gate",
-  tipSv: "Spela 150 meter till vänster eller ta genvägen över den höga ön till höger.",
-  tipEn: "Play 150 metres left or take the high island shortcut on the right.",
+  tipSv: "Välj den breda ön till vänster eller den höga ön till höger för ett kortare inspel.",
+  tipEn: "Choose the wide island on the left or the high island on the right for a shorter approach.",
   distanceM: 308, teePos: [0,0], greenPos: [0,-300],
   waypoints: [[0,0],[-10,-75],[-24,-150],[-10,-230],[0,-300]],
   teeElevation: 91, greenElevation: 52, hillAmplitude: 0, waterLevel: 0,
   greenRadius: 13, fairwayWidth: 42, features: [], skyIslands: true,
   waterHazards: [], bunkers: [
-    { x: -7, z: -164, rx: 5, rz: 8, rot: .45 },
+    { x: -13, z: -161, rx: 5, rz: 8, rot: .45 },
     { x: 74, z: -212, rx: 7, rz: 3, rot: .45 },
     { x: 14, z: -282, rx: 6, rz: 4, rot: -.35 },
     { x: -19, z: -304, rx: 4, rz: 7 },
@@ -19,9 +19,9 @@ export const SKY_HOLES: GolfHoleSpec[] = [{
 }];
 
 const islands = [
-  [0,6,24,17,91], [-55,-54,15,17,62], [-24,-150,39,55,53], [68,-195,24,33,66],
-  [0,-289,45,54,52], [-84,-85,16,19,73], [99,-102,19,24,69],
-  [-91,-237,25,32,63], [86,-295,25,27,83], [-61,-361,19,22,78],
+  [0,6,24,17,91], [-55,-54,15,17,62], [-30,-143,32,46,53], [68,-195,24,33,66],
+  [0,-297,39,42,52], [-84,-85,16,19,73], [99,-102,19,24,69],
+  [-91,-237,25,32,63], [111,-249,20,24,80], [-61,-361,19,22,78],
 ];
 
 // Plateau edges lose altitude sharply. Both the ball and the HQ mesh read
@@ -41,6 +41,8 @@ export function skyHeight(x: number, z: number) {
 }
 
 export function shelfSupports(x: number, z: number) {
+  // Keep the flag clear on approaches from both sides of the gap.
+  if (z < -254 && z > -337 && Math.abs(x) < 23) return false;
   // Keep the high route visible from the back tee.
   if (z < -40 && z > -208 && Math.abs(x + z * (68/195)) < 16) return false;
   return skyHeight(x,z) >= 48 && skyHeight(x-3,z)>=48 && skyHeight(x+3,z)>=48
@@ -48,6 +50,7 @@ export function shelfSupports(x: number, z: number) {
 }
 
 // Match the route callouts projected by AHqHud, in CSS pixels.
+export const SKY_TEE_CAMERA = { back: 17, up: 12.4 } as const;
 export const SKY_ROUTES = [[-24,53,-150],[68,66,-195]] as const;
 export function onRouteLabel(dx: number, dy: number, height: number) {
   const scale = height / 1080;

@@ -14,8 +14,31 @@ static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add)
         Add(TEXT("Cube"),M,Hq::ToUnreal(X,Y,Z),FVector(D,W,H),FRotator(0,0,Roll),false);
     };
 
+    // A close-mown collar follows the putting surface and visually separates
+    // the green from the landing fairway without adding collidable geometry.
+    auto* Collar = Paint(FLinearColor(.028f,.16f,.053f));
+    auto Edge = [&](float A) {
+        const float C=FMath::Cos(A), S=FMath::Sin(A);
+        FHqHole::FSurfaceSample Sample;
+        float R=0;
+        // Green is the radius divided by the authored reach at this angle.
+        for(int D=10;D<=16;D+=2) {
+            if(!Hole.SampleSurface(D*C,-300+D*S,Sample) || Sample.Green<.2f) return FVector::ZeroVector;
+            R+=D/Sample.Green*.25f;
+        }
+        const float X=(R+.6f)*C, Z=-300+(R+.6f)*S;
+        return Hq::ToUnreal(X,Hole.HeightAt(X,Z)-.045f,Z);
+    };
+    FVector Prev=Edge(0);
+    for(int I=1;I<=96;I++) {
+        const FVector Next=Edge(I*PI/48), Delta=Next-Prev;
+        if(!Prev.IsZero() && !Next.IsZero() && Delta.Size()<200)
+            Add(TEXT("Cube"),Collar,(Prev+Next)*.5,FVector(.001+Delta.Size()/100.,.75f,.11f),
+                Delta.Rotation(),false);
+        Prev=Next;
+    }
     // Rainbow falls spill over the actual island lip into spray.
-    for(const FVector2D& P : { FVector2D(-84,-85), FVector2D(86,-295), FVector2D(-91,-237) }) {
+    for(const FVector2D& P : { FVector2D(-84,-85), FVector2D(111,-249), FVector2D(-91,-237) }) {
         for(int i=-5;i<=5;i++) {
             const float X=P.X+i*.84f;
             float Z=P.Y;
@@ -34,6 +57,48 @@ static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add)
     // Keep an open channel below both shot paths and the green.
     auto* Cloud = Paint(FLinearColor(.97f,.92f,.84f));
     auto* Shade = Paint(FLinearColor(.54f,.68f,.9f));
+    // A broken amphitheatre of wind-carved spires, far beyond the finish.
+    // Recess the central arch behind the pin so it frames both approaches.
+    auto* Slate = Paint(FLinearColor(.07f,.115f,.245f));
+    auto* Haze = Paint(FLinearColor(.25f,.37f,.63f));
+    auto* Copper = Paint(Hole.bAutumn ? FLinearColor(1.f,.17f,.016f) : FLinearColor(.015f,.62f,.58f));
+    FRandomStream Crags(703);
+    for(int i=-16;i<=16;i++) {
+        if (FMath::Abs(i)<4) continue;
+        const float X=i*27.f, Z=-684.f+FMath::Abs(i)*5.f+Crags.FRandRange(-32,32);
+        const float H=Crags.FRandRange(64,144)+FMath::Abs(i)*2;
+        const float W=Crags.FRandRange(108,192);
+        if(Hole.bBlock) {
+            for(int j=0;j<10;j++) {
+                const float R=W*(1-j*.095f);
+                Box(X+j*1.6f,H*(j+.45f)/10.f,Z,R,H*.115f,R,j>=8?Cloud:i%3?Haze:Shade);
+            }
+        } else {
+            const FRotator Lean(Crags.FRandRange(-10,10),i*17.f,0);
+            Add(TEXT("Cone"),i%3?Haze:Shade,Hq::ToUnreal(X,H*.5f,Z),FVector(W,W,H),Lean,false);
+            const float Cap=Crags.FRandRange(.19,.36);
+            const FVector Tip=Hq::ToUnreal(X,H*.5f,Z)+Lean.RotateVector(FVector(0,0,H*50*(1-Cap)));
+            Add(TEXT("Cone"),Cloud,Tip,FVector(W*Cap*1.04,W*Cap*1.04,H*Cap),Lean,false);
+        }
+    }
+    for(int side : {-1,1}) {
+        for(int i=0;i<4;i++) {
+            const float X=side*(24+13*i), Z=-490+6*i;
+            const float Top=89-9*i;
+            Box(X,Top*.5f,Z,10,Top,13,Slate);
+            Box(X,Top*.5f,Z+7,4,Top,1,Copper);
+            for(int j=0;j<3;j++) Box(X,Top+2*j,Z,16-j*3,2,16-j*3,j==1?Gold:Cloud);
+            Box(X,Top+10,Z,2,9,2,Gold);
+            Box(X,Top+15,Z,3,3,3,Ice);
+        }
+        for(int j=0;j<6;j++) Box(side*(22-4*j),79+4*j-j*j*.34f,-490,5,5,8,Gold);
+    }
+    // Long cloud streaks behind the playable islands create separate depth planes.
+    for(int i=0;i<72;i++) {
+        const float X=Crags.FRandRange(-390,390), Y=Crags.FRandRange(28,66), Z=Crags.FRandRange(-600,-520);
+        Add(Hole.bBlock?TEXT("Cube"):TEXT("Sphere"),i%4?Cloud:Shade,Hq::ToUnreal(X,Y,Z),
+            FVector(65,Crags.FRandRange(54,130),Crags.FRandRange(14,32)),FRotator::ZeroRotator,false);
+    }
     FRandomStream Weather(307);
     for(int Side : {-1,1}) {
         for(int i=0;i<10;i++) {
@@ -49,7 +114,7 @@ static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add)
             }
         }
         // Wind temples on the outlying islands. Only the side shelves carry masonry.
-        const float X=Side<0?-91:86, Z=Side<0?-237:-295;
+        const float X=Side<0?-91:111, Z=Side<0?-237:-249;
         const float Y=Hole.HeightAt(X,Z);
         if(Y<45 || !Hole.IsClearOfPlayable(X,Z,26)) continue;
         for(int k=-1;k<=1;k++) {
@@ -62,7 +127,7 @@ static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add)
         Box(X,Y+11,Z,24,2,5,Ink);
         Box(X,Y+12,Z,24,.6f,5,Gold);
     }
-    for(int Side : {-1,1}) {
+    if (Hole.bBlock || Hole.bCartoon) for(int Side : {-1,1}) {
         const float X=Side*133, Y=Side<0?101:109, Z=Side<0?-224:-268;
         if(!Hole.IsClearOfPlayable(X,Z,26.f)) continue;
         for(int i=0;i<12;i++) {

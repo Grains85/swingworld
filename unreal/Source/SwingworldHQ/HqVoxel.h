@@ -231,6 +231,7 @@ private:
 	FVector BlastCentre = FVector::ZeroVector;
 	float AssemblyTime = -1.f;
 	TWeakObjectPtr<AActor> FlashOwner;
+	TWeakObjectPtr<UPointLightComponent> ObjectiveLight;
 	TWeakObjectPtr<UPointLightComponent> FlashLight;
 	FVector FlashPosU = FVector::ZeroVector;
 	int32 BuildingCluster = -1;

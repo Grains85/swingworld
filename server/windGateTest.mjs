@@ -43,3 +43,12 @@ for (const height of [720,1080,1440,2160]) {
   assert.ok(!onRouteLabel(84*u,-100*u,height));
   assert.ok(!onRouteLabel(0,0,height));
 }
+
+// A bunker must not spill over a shelf edge into the ocean.
+for (const {x,z,rx,rz,rot=0} of SKY_HOLES[0].bunkers) {
+  for (let i=0;i<96;i++) {
+    const u=rx*Math.cos(i*Math.PI/48), v=rz*Math.sin(i*Math.PI/48);
+    const px=x+u*Math.cos(rot)-v*Math.sin(rot), pz=z+u*Math.sin(rot)+v*Math.cos(rot);
+    assert.ok(field.sampleHeight(px,pz)>=48, "unsupported bunker at "+x+","+z);
+  }
+}

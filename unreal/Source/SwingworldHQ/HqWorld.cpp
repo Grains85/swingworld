@@ -1229,10 +1229,10 @@ void AHqWorld::BuildVoxelScene(FVoxelLoad& Load)
 	if (Water) { Water->SetVisibility(false); Water->SetHiddenInGame(true); }
 	if (SunLight && !bWarmSky)
 	{
-		SunLight->SetWorldRotation(FRotator(-39.f, -34.f, 0.f));
+		SunLight->SetWorldRotation(FRotator(-31.f, 42.f, 0.f));
 		SunLight->SetIntensity(9.0f);
 		SunLight->bUseTemperature = true;
-		SunLight->Temperature = 5350.f;
+		SunLight->Temperature = 4650.f;
 		SunLight->SetLightColor(FLinearColor(1.f, 1.f, 1.f));
 		SunLight->LightSourceAngle = 2.4f;
 		SunLight->DynamicShadowCascades = 2;
@@ -1261,7 +1261,7 @@ void AHqWorld::BuildVoxelScene(FVoxelLoad& Load)
 	if (SkyLight && !bWarmSky)
 	{
 		SkyLight->bLowerHemisphereIsBlack = true;
-		SkyLight->SetIntensity(.92f); // Rich warm-sun vs cool-shadow contrast without washing out!
+		SkyLight->SetIntensity(1.08f); // Rich warm-sun vs cool-shadow contrast without washing out!
 		SkyLight->IndirectLightingIntensity = 0.92f;
 		SkyLight->SetLightColor(FLinearColor(0.62f, 0.80f, 1.0f));
 		SkyLight->LowerHemisphereColor = FLinearColor(0.14f, 0.14f, 0.10f, 1.f);
@@ -1287,7 +1287,7 @@ void AHqWorld::BuildVoxelScene(FVoxelLoad& Load)
 		PostProcess->Settings.bOverride_ColorGain = true;
 		PostProcess->Settings.ColorGain = FVector4(1.f, 1.f, 1.f, 1.f);
 		PostProcess->Settings.bOverride_BloomIntensity = true;
-		PostProcess->Settings.BloomIntensity = 0.15f;
+		PostProcess->Settings.BloomIntensity = Packet.Mode == TEXT("range") ? .15f : .32f;
 		PostProcess->Settings.bOverride_AmbientOcclusionIntensity = true;
 		PostProcess->Settings.AmbientOcclusionIntensity = 0.95f;
 		PostProcess->Settings.bOverride_AmbientOcclusionRadius = true;
@@ -1524,7 +1524,7 @@ void AHqWorld::BuildHole()
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(Az)*FMath::Cos(Alt), FMath::Sin(Alt), -FMath::Cos(Az)*FMath::Cos(Alt))).GetSafeNormal();
 	}
 	const bool bSkyRoute = Hole.Key.StartsWith(TEXT("wind-gate/"));
-	if (bSkyRoute) SunDirUnreal = FVector(-.41, -.54, .74).GetSafeNormal();
+	if (bSkyRoute) SunDirUnreal = FVector(-.31, -.72, .62).GetSafeNormal();
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
 	// Pass 6: Keep Hole.Sun synced with actual midday SunDirUnreal so tee-box sun-ray shadow exclusions match real sun!
 	Hole.Sun = FVector3f((float)SunDirUnreal.Y, (float)SunDirUnreal.Z, (float)(-SunDirUnreal.X));
@@ -2824,7 +2824,8 @@ void AHqWorld::BuildGround()
 		if (auto* Mat = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Rock.M_Rock"))) Rock->SetMaterial(0,Mat);
 		Rock->SetCastShadow(true);
 	}
-	// the land beyond the edge
+	// The floating course has open ocean beyond the last shelf.
+	if (!bSkyShelves)
 	{
 		TArray<FVector> P, N;
 		TArray<FVector2D> Uv, Map;
@@ -4573,13 +4574,17 @@ void AHqWorld::BuildPlants()
 void AHqWorld::BuildMarkers()
 {
 	const FVector Pin = Hq::ToUnreal(Hole.Pin);
+	// The sky route is viewed from 39 m above the cup. Leave clearance for
+	// the scaled cloth even at its maximum drop (5 x 88 cm).
+	const bool bReadableFlag = Hole.IsStylizedGolf() || Hole.Key.StartsWith(TEXT("wind-gate/"));
+	const float Mast = Hole.Key.StartsWith(TEXT("wind-gate/")) ? 600.f : 280.f;
 	// High-readability segmented white/black championship flagstick + gold finial (visible from 150m+ on projector)
-	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 140), Hole.IsStylizedGolf() ? FVector(0.088,0.088,2.8) : FVector(0.048, 0.048, 2.80)));
-	for (int32 Seg = 0; Seg < 3; ++Seg)
+	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, Mast*.5f), bReadableFlag ? FVector(0.088,0.088,Mast*.01f) : FVector(0.048, 0.048, Mast*.01f)));
+	for (int32 Seg = 0; Seg < (Mast>280 ? 7 : 3); ++Seg)
 	{
-		HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_DarkTimber"), Pin + FVector(0, 0, 52.f + Seg * 86.f), Hole.IsStylizedGolf() ? FVector(0.092,0.092,0.42) : FVector(0.052, 0.052, 0.42)));
+		HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_DarkTimber"), Pin + FVector(0, 0, 52.f + Seg * 86.f), bReadableFlag ? FVector(0.092,0.092,0.42) : FVector(0.052, 0.052, 0.42)));
 	}
-	HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_TeeMarker"), Pin + FVector(0, 0, 282), FVector(0.072)));
+	HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_TeeMarker"), Pin + FVector(0, 0, Mast+2), FVector(0.072)));
 	// Numbered championship flag: two back-to-back cloth faces with clean UVs, so the hole number
 	// reads right-side-up and un-mirrored from both sides. UV0 = pole(0) -> fly end(1) for the flutter,
 	// UV1 = the flag texture (flipped on the back face).
@@ -4593,12 +4598,12 @@ void AHqWorld::BuildMarkers()
 		}
 		UProceduralMeshComponent* Flag = NewObject<UProceduralMeshComponent>(this);
 		Flag->SetupAttachment(RootComponent);
-		Flag->SetMobility(Hole.IsStylizedGolf() ? EComponentMobility::Movable : EComponentMobility::Static);
-		if (Hole.IsStylizedGolf())
+		Flag->SetMobility(bReadableFlag ? EComponentMobility::Movable : EComponentMobility::Static);
+		if (bReadableFlag)
 		{
 			PilotFlag = Flag;
 			Flag->SetCastShadow(true);
-			Flag->SetRelativeLocation(Pin + FVector(0,0,278));
+			Flag->SetRelativeLocation(Pin + FVector(0,0,Mast-2));
 		}
 		Flag->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Flag->bUseAsyncCooking = true;
@@ -4606,9 +4611,9 @@ void AHqWorld::BuildMarkers()
 		HoleParts.Add(Flag);
 
 		const float PoleY = 1.6f;   // cloth starts just beside the stick (+38% larger for projector readability)
-		const float FlyY = Hole.IsStylizedGolf() ? 136.f : 82.f;
-		const float TopZ = 278.0f;
-		const float BotZ = Hole.IsStylizedGolf() ? 190.f : 224.f;
+		const float FlyY = bReadableFlag ? 136.f : 82.f;
+		const float TopZ = Mast-2;
+		const float BotZ = TopZ - (bReadableFlag ? 88.f : 54.f);
 		const float Sep = 0.25f;
 		TArray<FVector> Verts, Norms;
 		TArray<FVector2D> Uv0, Uv1;
@@ -4641,7 +4646,7 @@ void AHqWorld::BuildMarkers()
 		const TArray<FVector2D> EmptyUv;
 		const TArray<FLinearColor> EmptyCol;
 		const TArray<FProcMeshTangent> EmptyTan;
-		if (PilotFlag) for (FVector& Corner : Verts) Corner -= Pin + FVector(0,0,278);
+		if (PilotFlag) for (FVector& Corner : Verts) Corner -= Pin + FVector(0,0,Mast-2);
 		Flag->CreateMeshSection_LinearColor(0, Verts, Tris, Norms, Uv0, Uv1, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
 		if (FlagMat) Flag->SetMaterial(0, FlagMat);
 		else if (UMaterialInterface* BaseFlag = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Flag.M_Flag"))) Flag->SetMaterial(0, BaseFlag);
@@ -4800,7 +4805,7 @@ void AHqWorld::BuildMarkers()
 		}
 	}
 
-	if (bBackMarkersOnly || (bPlayerPairs && (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("cliff-coast") ||
+	if (Hole.Key.StartsWith(TEXT("wind-gate/")) || bBackMarkersOnly || (bPlayerPairs && (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("cliff-coast") ||
 		Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath")))) return;
 
 	// Craggy, multi-faceted Nordic granite rock formations (flat fracture planes + sharp ridges + faceted normals)
@@ -8472,7 +8477,7 @@ void AHqWorld::BuildCourseProps()
 		// =====================================================================
 		// D2. MAGIC GOLF — Enchanted Woodland Kingdom (S1-S4 v3, ZERO spheres, ZERO smooth cylinders!)
 		// =====================================================================
-		else if (Hole.Course == TEXT("magic-golf"))
+		else if (Hole.Course == TEXT("magic-golf") && !Hole.Key.StartsWith(TEXT("wind-gate/")))
 		{
 			const TCHAR* TowerM  = TEXT("/Game/Fab/Castles/Medieval_Tower/SM_F16_Tower_Round_r400/StaticMeshes/SM_F16_Tower_Round_r400.SM_F16_Tower_Round_r400");
 			const TCHAR* RoofM   = TEXT("/Game/Fab/Castles/Medieval_Tower_Roof/SM_F16_Roof_Cone_Slate_r470/StaticMeshes/SM_F16_Roof_Cone_Slate_r470.SM_F16_Roof_Cone_Slate_r470");
@@ -8509,7 +8514,7 @@ void AHqWorld::BuildCourseProps()
 			//                   rising majestically ABOVE the distant treeline along the target sightline (ALL 18 holes!)
 			const float CastSide = (Hole.Number % 2 == 1) ? 1.f : -1.f;
 			const float CastDist = HoleDistM + 95.f;
-			const FVector2D CastP = Tee2 + Fwd2 * CastDist + Right2 * (CastSide * (Hole.Key.StartsWith(TEXT("wind-gate/")) ? 114.f : 42.f));
+			const FVector2D CastP = Tee2 + Fwd2 * CastDist + Right2 * (CastSide * 42.f);
 			{
 				const float GroundY = MinGround9(CastP.X, CastP.Y, 18.f);
 				const float CliffTopY = GroundY + 42.f;
@@ -12245,7 +12250,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 		const double Range = FVector::Distance(Camera->GetActorLocation(), PilotFlag->GetComponentLocation());
 		const double TanHalf = FMath::Tan(FMath::DegreesToRadians(Camera->GetCameraComponent()->FieldOfView * 0.5));
 		const bool bSkyPin = Hole.Key.StartsWith(TEXT("wind-gate/"));
-		const double Scale = FMath::Clamp(Range * TanHalf * 2. * (bSkyPin ? 30. : 17.) / (1920. * 134.), 1., bSkyPin ? 4. : 3.1);
+		const double Scale = FMath::Clamp(Range * TanHalf * 2. * (bSkyPin ? 44. : 17.) / (1920. * 134.), 1., bSkyPin ? 5. : 3.1);
 		// Do not invalidate shadow pages for subpixel changes to a
 		// distant flag which is enlarged purely for legibility.
 		if (Hole.bBlock)
@@ -13024,9 +13029,9 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 	Ball->SetWorldLocation(DrawnBall);
 	Ball->SetWorldScale3D(FVector(VisualRadius / 50.0));
 	// Thin camera-facing contrast disc behind the ball, independent of collision.
-	const bool bBombBall = VoxelEngine.IsActive() && VoxelEngine.UsesGolfBall();
-	BombBallBacking->SetVisibility(bBombBall);
-	if (bBombBall)
+	const bool bContrastBacking = (VoxelEngine.IsActive() && VoxelEngine.UsesGolfBall()) || Hole.Key.StartsWith(TEXT("wind-gate/"));
+	BombBallBacking->SetVisibility(bContrastBacking);
+	if (bContrastBacking)
 	{
 		const FVector Away = (DrawnBall - Cam).GetSafeNormal();
 		BombBallBacking->SetWorldLocationAndRotation(DrawnBall + Away * (VisualRadius * 1.1), Away.Rotation());

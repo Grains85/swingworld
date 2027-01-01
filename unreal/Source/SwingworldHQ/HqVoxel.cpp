@@ -252,6 +252,8 @@ void FHqVoxelEngine::Reset()
 		if (IsValid(Batch.Value)) Batch.Value->DestroyComponent();
 	if (FlashLight.IsValid()) FlashLight->DestroyComponent();
 	FlashLight.Reset();
+	if (ObjectiveLight.IsValid()) ObjectiveLight->DestroyComponent();
+	ObjectiveLight.Reset();
 	DebrisMatISMs.Reset();
 	BuiltVoxels.Reset();
 	LaunchedBlocks = 0;
@@ -347,6 +349,8 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 		if (Mat) C->SetMaterial(0, Mat);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetCastShadow(bCastShadow);
+		// Voxel materials have no vertex displacement. Keep pages until a transform changes.
+		if (bCastShadow) C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
 		C->bAffectDistanceFieldLighting = false;
 		C->bReceivesDecals = false;
 		C->SetCanEverAffectNavigation(false);
@@ -409,17 +413,18 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 
 	// Gather only the assets this particular environment actually references.
 	const bool bEaglePass = StageId.StartsWith(TEXT("act3-"));
+	const bool bStadium = Packet.Mechanic == TEXT("range-classic") || Packet.Mechanic == TEXT("range-aerial") || Packet.Mechanic == TEXT("range-greens");
 	TArray<FSoftObjectPath> Paths;
 	TArray<TFunction<void()>> Placements;
 	auto SpawnVoxelStatic = [&](const TCHAR* Mesh, float X,float Y,float Z,float H,float Yaw,float Sink=.15f,bool Shadows=true)
 	{
-		if (bEaglePass) return;
+		if (bEaglePass || bStadium) return;
 		Paths.AddUnique(FSoftObjectPath(Mesh));
 		Placements.Emplace([=, &PlaceStatic](){ PlaceStatic(Mesh,X,Y,Z,H,Yaw,Sink,Shadows); });
 	};
 	auto SpawnVoxelSkel = [&](const TCHAR* Mesh,const TCHAR* Anim,float X,float Y,float Z,float H,float Yaw,float Sink=.1f)
 	{
-		if (bEaglePass) return;
+		if (bEaglePass || bStadium) return;
 		Paths.AddUnique(FSoftObjectPath(Mesh));
 		if (Anim && *Anim) Paths.AddUnique(FSoftObjectPath(Anim));
 		Placements.Emplace([=, &PlaceSkel](){ PlaceSkel(Mesh,Anim,X,Y,Z,H,Yaw,Sink); });
@@ -582,6 +587,15 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 		UMaterialInterface* StoryWaterMat = bStoryChunks ? ChunkVtxMat : ChunkWaterMat;
 		for (auto* Material : {StoryGrassMat, StoryPathMat, ChunkVtxMat})
 			if (Material) Pins.Emplace(Material);
+		// CreateMeshSection copies its inputs. Keep one scratch set per load
+		// so dense valleys do not continually grow and free vertex buffers.
+		TArray<FVector> Verts[5];
+		TArray<int32> Tris[5];
+		TArray<FVector> Norms[5];
+		TArray<FVector2D> UVs[5];
+		TArray<FColor> Colors[5];
+		const TArray<FProcMeshTangent> EmptyTangents;
+
 		for (int32 CI = 0; CI < Packet.Chunks.Num(); CI++)
 		{
 			if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
@@ -621,12 +635,14 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 				PMC->bAffectDistanceFieldLighting = false;
 				PMC->bUseAsyncCooking = false;
 
-				TArray<FVector> Verts[5];
-				TArray<int32> Tris[5];
-				TArray<FVector> Norms[5];
-				TArray<FVector2D> UVs[5];
-				TArray<FColor> Colors[5];
-				const TArray<FProcMeshTangent> EmptyTangents;
+				for (int32 B=0; B<5; ++B)
+				{
+					Verts[B].Reset();
+					Tris[B].Reset();
+					Norms[B].Reset();
+					UVs[B].Reset();
+					Colors[B].Reset();
+				}
 
 				int32 QuadCursor = 0;
 				for (int32 Face = Begin; Face < End; ++Face)
@@ -807,9 +823,18 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 					PMC->CreateMeshSection(B, Verts[B], Tris[B], Norms[B], UVs[B], Colors[B], EmptyTangents, false);
 					PMC->SetMaterial(B, SecMats[B]);
 				}
+				if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
 				PMC->RegisterComponent();
 				OutParts.Add(PMC);
 			}
+		}
+		for (int32 B=0; B<5; ++B)
+		{
+			Verts[B].Empty();
+			Tris[B].Empty();
+			Norms[B].Empty();
+			UVs[B].Empty();
+			Colors[B].Empty();
 		}
 		// Pass 9 grass: clustered tufts of 3-5 thin tilted blades (0.03-0.04 m wide, 0.08-0.18 m tall),
 		// colour sampled from the ground below (+-8 %), lighter tips, dense patches with open meadow between,
@@ -1305,6 +1330,60 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 		Place(Copper,FColor(216,102,37),false);
 		Place(Beacons,FColor(255,190,53),true);
 	}
+	// The range uses the same resident block mesh as the targets. No first-use
+	// skeletal animations or imported material permutations at the handoff.
+	if (bStadium)
+	{
+		enum { Navy, Ivory, Ruby, Teal, Brass, Lamp, Count };
+		TArray<FTransform> Rows[Count];
+		auto Block = [&](int Tint, float X,float Y,float Z,float W,float H,float D)
+		{
+			Rows[Tint].Emplace(FRotator::ZeroRotator,Hq::ToUnreal(X,Y,Z),FVector(D,W,H));
+		};
+		FRandomStream Fans(387);
+		for(int Side : {-1,1})
+		{
+			const int Club = Side<0 ? Ruby : Teal;
+			for(int K=0;K<11;K++)
+			{
+				const float X=Side*(24+K*5), Z=-19-K*18, H=9+K*.9f;
+				for(int J=0;J<5;J++)
+				{
+					const float U=X+Side*J*2;
+					Block(J%2?Club:Navy,U,J*.85f,Z,2.1f,2+1.7f*J,17);
+					for(int N=0;N<9;N++)
+					{
+						const float V=Z-7+N*1.72f;
+						const int Shirt=Fans.RandRange(1,4);
+						Block(Shirt,U,1.52f+1.7f*J,V,.82f,1,1.13f);
+						Block(Fans.RandRange(0,1)?Brass:Ivory,U,2.3f+1.7f*J,V,.74f,.74f,.74f);
+					}
+				}
+				Block(Navy,X+Side*9,H*.5f,Z,1.4f,H,2);
+				Block(Club,X+Side*6,H+1,Z,11,.85f,17);
+				Block(Ivory,X+Side*.4f,H+1,Z,.65f,.85f,17);
+				Block(Brass,X+Side*7,H+4,Z,.28f,6,.28f);
+				Block(Club,X+Side*7,H+6,Z-2,.35f,2,4);
+				for(int J=-2;J<=2;J++) Block(Lamp,X+Side*.3f,H+.25f,Z+J*3,.5f,.56f,1.4f);
+			}
+			// Twin fluted victory cups at the entrance.
+			const float X=Side*15, Z=-13;
+			Block(Navy,X,2,Z,3,4,3);
+			Block(Ivory,X,4,Z,3.3f,.6f,3.3f);
+			Block(Brass,X,5,Z,1,2,1);
+			for(int J=0;J<4;J++) Block(Brass,X,6+J*.65f,Z,2+J*.6f,.68f,2+J*.6f);
+			for(int S : {-1,1}) {
+				Block(Brass,X+S*2.35f,7.36f,Z,.45f,1.75f,.6f);
+				Block(Brass,X+S*1.85f,6.6f,Z,1.35f,.48f,.6f);
+			}
+		}
+		const FColor Colours[Count] = {FColor(23,39,75),FColor(243,239,213),FColor(203,32,63),FColor(0,151,169),FColor(255,172,26),FColor(255,231,141)};
+		for(int I=0;I<Count;I++)
+		{
+			auto* Group = MakeISM(CubeMesh,MakeMat(FLinearColor::FromSRGBColor(Colours[I]),I==Lamp),false);
+			Group->AddInstances(Rows[I],false,false);
+		}
+	}
 	// 2. Instanced Voxel Mobs (500 mobs in 4 draw calls!)
 	if (Packet.Mobs.Num() > 0)
 	{
@@ -1337,7 +1416,7 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 	if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
 	AimRim = MakeISM(CubeMesh, MakeMat(FLinearColor(.006f,.009f,.02f), false, .08f, false), false);
 	const bool bBombAim = StageId.StartsWith(TEXT("bomb-"));
-	AimGold = MakeISM(CubeMesh, MakeMat(StageId == TEXT("bomb-01-cabin") ? FLinearColor(1.f,.31f,.012f) : bBombAim ? FLinearColor(.83f,.96f,1.f) : FLinearColor(1.f,.63f,.045f), true), false);
+	AimGold = MakeISM(CubeMesh, MakeMat(StageId == TEXT("bomb-01-cabin") ? FLinearColor(1.f,.82f,.16f) : bBombAim ? FLinearColor(.83f,.96f,1.f) : FLinearColor(1.f,.63f,.045f), true), false);
 	DebrisISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 178, 52)), false), false);
 	if (SphereMesh)
 	{
@@ -1410,6 +1489,26 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 void FHqVoxelEngine::UpdateAim(const FVector& Eye, const FVector& Look)
 {
 	if (!AimRim || !AimGold) return;
+	const bool bFuse = StageId == TEXT("bomb-01-cabin");
+	const bool bChime = StageId == TEXT("act1-village-gate");
+	if (bAimVisible && (bFuse || bChime) && FlashOwner.IsValid())
+	{
+		if (!ObjectiveLight.IsValid())
+		{
+			auto* Key = NewObject<UPointLightComponent>(FlashOwner.Get());
+			Key->SetupAttachment(FlashOwner->GetRootComponent());
+			Key->SetMobility(EComponentMobility::Movable);
+			Key->SetCastShadows(false);
+			Key->SetLightColor(bFuse ? FLinearColor(1,.17f,.018f) : FLinearColor(1,.55f,.08f));
+			Key->SetAttenuationRadius(bFuse ? 1180.f : 960.f);
+			Key->RegisterComponent();
+			ObjectiveLight = Key;
+		}
+		auto* Key = ObjectiveLight.Get();
+		Key->SetWorldLocation(AimPoint + FVector::UpVector*(bFuse ? 335. : 120.) + (Eye-AimPoint).GetSafeNormal()*280.);
+		Key->SetIntensity((bFuse ? 580000.f : 115000.f)*(1.f+.17f*FMath::Sin(5.*FPlatformTime::Seconds())));
+	}
+	else if (ObjectiveLight.IsValid()) ObjectiveLight->SetIntensity(0.f);
 	const FVector Ray = (AimPoint - Eye).GetSafeNormal();
 	const FVector Forward = (Look - Eye).GetSafeNormal();
 	if (!bAimVisible || FVector::DotProduct(Ray,Forward) < .55)
@@ -1442,12 +1541,22 @@ void FHqVoxelEngine::UpdateAim(const FVector& Eye, const FVector& Look)
 			// the same clock, without spawning particles or changing collision.
 			const bool bBell = StageId == TEXT("act1-village-gate");
 			const double Time = AimTime;
-			const double Radius = bBell ? 24. : 15. + 1.3 * FMath::Sin(Time * 3.);
+			const double Radius = bBell ? 28. : 21. + 1.3 * FMath::Sin(Time * 3.);
 			const double Width = Layer ? .88 : 1.45;
-			Pieces.Reserve(36);
+			Pieces.Reserve(48);
+			// A shower of rising embers over the fuse, or motes tracing the sides of the bell.
+			for(int32 J=0; J<(bFuse ? 16 : 8); ++J)
+			{
+				const double T = FMath::Frac(J*.618034 + AimTime*(bFuse ? 1.1 : .35));
+				const double X = (J%2?1.:-1.)*(bFuse ? 3.+T*J : 26.+J*.8);
+				const double Y = bFuse ? 22.+T*26. : -18.+T*49.;
+				const double Size = .2 + FMath::Sin(T*PI)*(Layer ? 1.45 : 2.);
+				Pieces.Emplace(Facing,Centre + Right*X + Up*Y - Forward*(Layer*.75),FVector(.005,Size*.01,Size*.016));
+			}
 			for (int32 I=0; I<32; ++I)
 			{
-				const double A = I*PI/16. + Time*.4;
+				if (bBell && (I%16 < 5 || I%16 > 11)) continue;
+				const double A = I*PI/16. + (bBell ? .06*FMath::Sin(Time*2.) : Time*.4);
 				const FQuat Turn(Forward,A);
 				const double R = I%4 ? Radius : Radius+3.1+FMath::Sin(2.*Time+I);
 				const FVector Pos = Centre + Turn.RotateVector(Up)*R - Forward*(Layer*.75);

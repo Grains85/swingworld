@@ -1,5 +1,42 @@
 # Status, 2027-01-01
 
+## Blockkaos arena and Wind Gate revisions, Jan 1
+
+The first Story camera now sits lower on the shot axis. The bell has
+open side arcs, the cabin fuse casts light and the ready ball has a
+pulsing locator without a size change. Range classic, aerial and greens
+use instanced stands and trophies in place of the meadow props and
+unrelated animated characters. The last three opening frames against
+the menu art scored 7.5 Story, 7 Bomb and 8.3 Range. Requested Astra
+through Codex, returned model unreported. This is still below target.
+
+Use scripts/hq/arcade_pacing.mjs per TESTING.md. An earlier timing
+window missed stalls between modes. The first two continuous runs
+after startup saw 5/6579 and 2/6501 frames over 16.67 ms. With shared
+mesh scratch arrays, 3/6504 missed, worst 44.68 ms. Browser testing
+overlapped the last Range stage in that run. The first load had five
+late frames in each run. A separate repeat without overlapping browser
+tests had 2/6431 late frames after startup, 79.95 FPS, p99 12.83 ms
+and scale 72–80%. The 27.451 ms Bomb 5 load included 25.854 ms in GC.
+The other miss was a 21.28 ms Bomb shot. Range classic entry stayed
+below 13.1 ms on all four passes. These are scripted standalone runs.
+Stable 60 FPS remains open.
+
+A benchmark-only trial with incremental reachability and gather
+(1.5 ms each) still missed 2/6448 frames, worst 54.218 ms. The two
+misses occurred during shots. No experimental GC settings shipped.
+
+Wind Gate now separates the islands with a wider gap, moves the temple
+away from the high line and uses a higher tee camera, distant peaks,
+a trimmed green border and a backed flag. All four style audits passed
+and standalone captures sampled 71.8–119.9 FPS, not a frame-time test.
+Both routes reached the green in two simulated web shots. The high
+island gives a shorter approach but a longer total route, so the HUD
+now says High instead of Shortcut. Tests sample all four bunker rims.
+The requested Astra review stayed at 7/10, with 6 for golf readability.
+Next address background contrast and the reward for the harder carry
+before extending beyond hole one.
+
 ## Route choices and arcade encounters, Jan 1
 
 Wind Gate is still a one-hole preview. Back tee players can aim by

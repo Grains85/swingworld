@@ -1269,14 +1269,14 @@ void AHqHud::DrawHUD()
 			const FVector P=Project(Hq::ToUnreal(X,Y,Z),false);
 			if(P.Z<=0 || P.X<88*U || P.X>W-88*U || P.Y<160*U) return;
 			const float Top=P.Y-142*U;
-			DrawRect(Tint,P.X-82*U,Top,164*U,104*U);
-			DrawRect(FLinearColor(.008f,.018f,.05f,.96f),P.X-78*U,Top+4*U,156*U,96*U);
-			Letter(Caption,P.X,Top+7*U,20*U,Tint,true);
-			Letter(FString::Printf(TEXT("%d m"),FMath::RoundToInt(FMath::Sqrt(X*X+Z*Z))),P.X,Top+29*U,36*U,FLinearColor::White,true);
+			DrawRect(Tint,P.X-69*U,Top+10*U,138*U,4*U);
+			DrawRect(FLinearColor(.004f,.012f,.026f,.8f),P.X-69*U,Top+14*U,138*U,83*U);
+			Letter(Caption,P.X,Top+16*U,18*U,Tint,true);
+			Letter(FString::Printf(TEXT("%d m"),FMath::RoundToInt(FMath::Sqrt(X*X+Z*Z))),P.X,Top+34*U,30*U,FLinearColor::White,true);
 			// Remaining horizontal approach from the centre of each landing zone.
 			const int32 Approach=FMath::RoundToInt(FMath::Sqrt(X*X+FMath::Square(Z+300.f)));
-			Letter(FString::Printf(TEXT("%d m %s"),Approach,World->bEnglish?TEXT("left"):TEXT("kvar")),P.X,Top+72*U,20*U,Tint,true);
-			DrawLine(P.X,Top+104*U,P.X,P.Y-7*U,Tint,3*U);
+			Letter(FString::Printf(TEXT("%d m %s"),Approach,World->bEnglish?TEXT("left"):TEXT("kvar")),P.X,Top+68*U,19*U,Tint,true);
+			DrawLine(P.X,Top+97*U,P.X,P.Y-7*U,Tint,3*U);
 			for(int i=0;i<36;i++) {
 				auto Ring = [&](int j) {
 					const float A=j*PI/18;
@@ -1288,7 +1288,7 @@ void AHqHud::DrawHUD()
 			}
 		};
 		Route(-24,53,-150,FLinearColor(.12f,1,.75f),World->bEnglish?TEXT("WIDE"):TEXT("BRED Ö"));
-		Route(68,66,-195,FLinearColor(1,.66f,.05f),World->bEnglish?TEXT("SHORTCUT"):TEXT("GENVÄG"));
+		Route(68,66,-195,FLinearColor(1,.66f,.05f),World->bEnglish?TEXT("HIGH"):TEXT("HÖG Ö"));
 	}
 
 	// 1. 3D overlays: Putt grid and Ball flight trail
@@ -1347,14 +1347,21 @@ void AHqHud::DrawHUD()
 			}
 			else if (World->ArcadeReady())
 			{
-				for (float Side : {-1.f,1.f})
+				// Twin arcs leave the original ball and its contact patch untouched.
+				const double Pulse = .5 + .5*FMath::Cos(FPlatformTime::Seconds()*3.);
+				const double R = Ring + (7.+4.*Pulse)*U;
+				for (int Side : {-1,1})
 				{
-					const float X = Tip.X + Side*19*U;
-					for (float Y : {-8.f,8.f})
+					for (int I=-5;I<5;I++)
 					{
-						DrawLine(X,Tip.Y,X+Side*10*U,Tip.Y+Y*U,Ink,8*U);
-						DrawLine(X,Tip.Y,X+Side*10*U,Tip.Y+Y*U,Gold,4*U);
+						const double A=I*.18, B=A+.18;
+						const double X=Tip.X+Side*R*FMath::Cos(A), Y=Tip.Y+R*FMath::Sin(A);
+						const double X2=Tip.X+Side*R*FMath::Cos(B), Y2=Tip.Y+R*FMath::Sin(B);
+						DrawLine(X,Y,X2,Y2,Ink,7*U);
+						DrawLine(X,Y,X2,Y2,Gold,3*U);
 					}
+					DrawLine(Tip.X+Side*(R+6*U),Tip.Y,Tip.X+Side*(R+17*U),Tip.Y,Ink,7*U);
+					DrawLine(Tip.X+Side*(R+6*U),Tip.Y,Tip.X+Side*(R+17*U),Tip.Y,FLinearColor::White,3*U);
 				}
 			}
 		}
