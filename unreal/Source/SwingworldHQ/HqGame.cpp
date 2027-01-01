@@ -1284,7 +1284,7 @@ void AHqHud::DrawHUD()
 			if (D < .5) continue;
 			const double Lo = FMath::Max(0., Ring-Length), Hi = FMath::Min(D, Extent-Length);
 			if (Hi > Lo)
-				Tail.Add(FStreak{Prev+Delta*(Lo/D), Prev+Delta*(Hi/D), float(1.-Length/Extent)});
+				Tail.Add(FStreak{Prev+Delta*(Lo/D), Prev+Delta*(Hi/D), float(1.-(Length+(Golf ? (Lo+Hi)*.5 : 0.))/Extent)});
 			Length += D;
 			Prev = Next;
 		}
@@ -1293,9 +1293,9 @@ void AHqHud::DrawHUD()
 			for (const FStreak& S : Tail)
 				DrawLine(S.A.X,S.A.Y,S.B.X,S.B.Y,Color.CopyWithNewOpacity(S.Weight),Width*U*S.Weight);
 		};
-		Layer(Ink, Golf ? 16.f : 15.f);
-		Layer(Golf ? FLinearColor(1.f,.60f,.025f) : FLinearColor(1.f,.34f,.015f), 11.f);
-		Layer(Golf ? FLinearColor::White : FLinearColor(1.f,.96f,.57f), 5.f);
+		Layer(Ink, Golf ? 13.f : 15.f);
+		if (!Golf) Layer(FLinearColor(1.f,.34f,.015f), 11.f);
+		Layer(Golf ? FLinearColor::White : FLinearColor(1.f,.96f,.57f), Golf ? 8.f : 5.f);
 	};
 	if (World->ArcadeActive())
 	{
@@ -1340,15 +1340,15 @@ void AHqHud::DrawHUD()
 			const FVector Hit = Project(World->TreeHitPosition, false);
 			if (Hit.Z > 0 && !Hit.ContainsNaN())
 			{
-				const float Alpha = 1. - FMath::SmoothStep(.46, 1., T);
+				const float Alpha = 1. - FMath::SmoothStep(.18, .78, T);
 				// Keep the burst close to the break. The 3D fragments
 				// carry the motion beyond this brief flash.
-				for (int I = 0; I < 10; ++I)
+				for (int I = 0; I < 6; ++I)
 				{
-					const double Angle = .16 + I * (PI / 5.);
+					const double Angle = (I>=3 ? PI+.25 : 0.) + (I%3-1)*.52;
 					const FVector2D Axis(FMath::Cos(Angle)*U, FMath::Sin(Angle)*U);
-					const FVector2D A = FVector2D(Hit.X, Hit.Y) + Axis * (14. + 22.*T);
-					const FVector2D B = A + Axis * ((I%2 ? 18. : 33.) * Alpha);
+					const FVector2D A = FVector2D(Hit.X, Hit.Y) + Axis * (42. + 48.*T);
+					const FVector2D B = A + Axis * ((I%2 ? 10. : 19.) * Alpha);
 					DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor(.34f,.075f,.003f,Alpha),7*U);
 					DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor(1.f,.94f,.45f,Alpha),4*U);
 				}
@@ -1369,7 +1369,7 @@ void AHqHud::DrawHUD()
 			const float Alpha = 1.f - FMath::SmoothStep(10., 18., Px / U);
 			const float R = FMath::Max(12.*U, Px + 2.*U);
 			const FLinearColor Ink(.003f,.009f,.023f,Alpha);
-			if (World->bBlockInFlight && World->bTrailTip) DrawFlightTail(Tip, R, 110*U, Ink, true);
+			if (World->bBlockInFlight && World->bTrailTip) DrawFlightTail(Tip, R, 11*R, Ink, true);
 			DrawCircleOutline(Tip.X, Tip.Y, R+U, 28, Ink, 2.5*U);
 			// Shade only the distant marker, fading back into the real mesh.
 			// Draw last so sparks cannot cover the centre of the ball.
@@ -1377,7 +1377,7 @@ void AHqHud::DrawHUD()
 			{
 				const double Y=(I-7.5)/8.;
 				const double X=R*FMath::Sqrt(1.-Y*Y);
-				const float Shade=FMath::SmoothStep(-.2,1.,Y);
+				const float Shade=FMath::SmoothStep(-.38,.95,Y);
 				DrawLine(Tip.X-X,Tip.Y+Y*R,Tip.X+X,Tip.Y+Y*R,
 					FLinearColor(1.f-.78f*Shade,1.f-.61f*Shade,1.f-.32f*Shade,Alpha),R/8.+.65);
 			}

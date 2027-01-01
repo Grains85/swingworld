@@ -213,16 +213,23 @@ bool FHqTreeVolume::Bore(TArray<FProcMeshSection>& Out,const FVector& Centre,con
 			const bool Branch=F>=4 && FMath::Abs(Q%W-W/2)<=2 && FMath::Abs(Q/W%H-H/2)<=2;
 			const bool End=Lip || (Inside && (Q/Plane < D*.43 || Branch));
 			const bool Rim=Lip && !(CutAt(Above)||CutAt(Below));
-			auto& S=Out[End ? Grain : Swatch.Section];
+			// A torn leaf has a bright edge beside a recessed, darker tunnel.
+			// Follow the permanent cut mask so a later hit preserves it.
+			const bool LeafEdge=Grain>=0 && !End && !Inside && Q/Plane>=D*.43 &&
+				(CutAt(Above) || CutAt(Below) || CutAt(Neighbor(Q,(F/2==0)?2:0)) ||
+				 CutAt(Neighbor(Q,(F/2==0)?3:1)));
+			auto& S=Out[(End || LeafEdge) ? Grain : Swatch.Section];
 			const uint32 Start=S.ProcVertexBuffer.Num();
 			for (int J=0;J<4;++J)
 			{
 				auto V=Swatch.Vertex;
 				V.Position=Mid+(U*(J<2 ? -1. : 1.)+R*((J==1||J==2) ? 1. : -1.))*(Step*.5);
-				if (End)
+				if (LeafEdge)
+					V.Color=((Q%W+Q/W%H+Q/Plane)/2)%3 ? FColor(146,223,40,138) : FColor(221,246,89,138);
+				else if (End)
 				{
 					const bool Edge=Rim && ((Q%W+Q/W%H)/3)%3==0;
-					V.Color=Edge ? FColor(156,68,16,138) : Rim ? FColor(245,125,23,138) : FColor(255,195,77,138);
+					V.Color=Edge ? FColor(156,68,16,138) : Rim ? FColor(245,125,23,138) : FColor(255,218,122,138);
 				}
 				else if (Inside)
 				{

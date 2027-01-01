@@ -150,18 +150,19 @@ void AHqWorld::UpdateChips(double Now)
 			{
 				// Four heavy blocks, twelve chips and sixteen fast splinters.
 				// Opposed fans clear the line of flight without camera shake.
-				const double Delay=N<4 ? 0. : .04+.008*(N%5);
+				const double Delay=N<16 ? 0. : .012+.005*(N%5);
 				const double Age=FMath::Max(0.,T-Delay);
 				const double Span=N<4 ? .74 : N<16 ? .61 : .49;
 				const double Kt=FMath::Min(1.,Age/Span);
 				const double Size=(N<4 ? .87 : N<16 ? .56 : .31)*FMath::SmoothStep(0.,.025,Age)
 					*(1.-FMath::SmoothStep(.62,1.,Kt));
 				const double Reach=(N<4 ? 470. : N<16 ? 590. : 690.)*(.74+.05*(N%7));
-				const double Travel=Reach*Kt*(1.55-.55*Kt);
+				// Fragments originate on the torn rim, outside the clear bore.
+				const double Travel=155.+Reach*Kt*(1.55-.55*Kt);
 				const double Lift=(N%4<2 ? 1. : -1.)*(.18+.09*(N%6));
 				// Kick fragments back off the entry face as well as through the breach.
 				const FVector Forward=Cloud.Fan.Cross(FVector::UpVector);
-				const double Depth=(N%3==0 ? .43 : N<16 ? -.45 : -.81)*(.6+.11*((N*7)%9));
+				const double Depth=(N%5==0 ? .43 : N<16 ? -.91 : -1.12)*(.6+.11*((N*7)%9));
 				const FVector P=Cloud.Origin+Forward*(Depth*Travel*Cloud.Power)+Cloud.Fan*(((N+I)%2 ? 1. : -1.)*Travel)
 					+FVector::UpVector*(Travel*Lift+145.*Age-490.*Age*Age);
 				const FRotator Turn(Kt*(120.+(N%4)*30.),N*41.,Kt*(N%2 ? 175. : -140.));

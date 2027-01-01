@@ -1,5 +1,15 @@
 # Status, 2027-01-01
 
+## Block golf, later Jan 1
+
+Independent impact review on the same three shots rose from 6.0 to 7.8
+(ball visibility 7.5, impact 8). Not visually accepted. No change to ball
+geometry or shot physics. At 1080p the 18-hole Horse Golf tee/flight sweep
+had 465 of 19,505 frames over 16.67 ms, 455 on hole 18 after focus losses
+on 16–17. The focused repeat on holes 6, 7, 9 and 15–18 had 5 of 10,647
+over budget (7 and 15), 79.93 FPS, 1% low 72.19, worst 39.78 ms. Neither
+run establishes hitch-free play. Keep long-session testing on the roadmap.
+
 ## Gameplay artwork, player assistance and Block golf, Jan 1
 
 Menu covers, loading curtains and the startup splash now use our gameplay captures.
