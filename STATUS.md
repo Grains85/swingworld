@@ -1,5 +1,16 @@
 # Status, 2027-01-02
 
+## Garden Defence targets, Jan 2
+
+One instanced mesh marks standing objectives. When bosses arrive, the
+arrows and target hint switch to them. Airborne defeated enemies lose
+their markers immediately. The bar shows completed/total plus the remaining
+objective. Build, 99 levels and 25 Garden War levels passed. Chrome checked
+the 10–11 transition with staged inputs. Same Astra prompt on 1080p and
+720p frames, 8 then 8.5/10 (readability 8.5, clarity 8). Hold visual approval. Next pass
+should distinguish remaining vs completed more clearly with “till” and
+better fill contrast. No FPS result from these staged captures.
+
 ## Garden Defence progress, Jan 2
 
 The shared bar shows the level, remaining targets and next milestone.
@@ -12,7 +23,7 @@ Astra requested via Codex, same scoped prompt, 8 / 8.5 / 8 / 8.
 Final readability 9, clarity 7, integration 8.5. The final version avoids
 player-health ambiguity. Distinguish active targets on the lawn next.
 No overall visual approval or FPS claim. Crystal Front lost its Chrome
-target during concurrent edits. Isolated kidsPlayableTest rerun started.
+target during concurrent edits. Isolated kidsPlayableTest rerun passed, including Crystal Front.
 
 ## Blockkaos turn handling, Jan 2
 

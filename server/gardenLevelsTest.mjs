@@ -70,6 +70,9 @@ const DT = 1 / 20;
 {
   const trial = new GardenDefenceMode(audio, ctx);
   trial.start();
+  const markers = () => trial.targets.update(trial.zombies, trial.bossOut, trial.camera);
+  assert.equal(markers().boss, null);
+  assert.equal(trial.targets.mesh.count, trial.alive(false).length);
   const target = kind => trial.powerUps.find(p => p.kind === kind && p.active);
   assert.ok(!target("tnt"));
   trial.triggerPowerUp(target("slime"));
@@ -90,9 +93,13 @@ const DT = 1 / 20;
   trial.enterLevel(10, true);
   trial.levelKnocked = ZOMBIES_PER_LEVEL;
   trial.carryOn();
+  assert.equal(markers(), null, "no markers below the lawn");
+  for (const z of trial.alive(true)) z.rise = 0;
+  assert.ok(markers().boss);
+  assert.equal(trial.targets.mesh.count, 3);
   const nodes = new Map();
   trial.hud.root = { querySelector(sel) {
-    if (!nodes.has(sel)) nodes.set(sel, { style: {}, classList: { toggle: noop }, setAttribute: noop });
+    if (!nodes.has(sel)) nodes.set(sel, { style: {}, dataset: {}, classList: { toggle: noop }, setAttribute: noop });
     return nodes.get(sel);
   } };
   trial.showLevel();
@@ -100,6 +107,9 @@ const DT = 1 / 20;
   for (const [index, boss] of trial.alive(true).entries()) {
     trial.shots++;
     trial.launchZombie(boss, boss.group.position.clone());
+    assert.equal(nodes.get(".gd-track").dataset.progress, (index + 1) + "/3");
+    markers();
+    assert.equal(trial.targets.mesh.count, 2 - index, "flying bosses lose markers immediately");
     assert.equal(nodes.get(".gd-track i").style.width, (100 * (index + 1) / 3) + "%");
   }
   assert.match(nodes.get(".gd-total").textContent, /^0 /);

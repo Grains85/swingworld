@@ -1,3 +1,4 @@
+import { GardenTargets } from "./garden/targets";
 import * as THREE from "three";
 import { L, getLocale } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
@@ -42,7 +43,7 @@ type Phase = "ready" | "shot" | "resolve" | "finale";
 export type ZombieKind = "moss" | "hat" | "flowerpot" | "birdhouse" | "boss";
 type Gait = "walk" | "hop" | "dance";
 
-type ZombieEntity = {
+export type ZombieEntity = {
   kind: ZombieKind;
   group: THREE.Group;
   limbs: ZombieLimbs;
@@ -139,6 +140,7 @@ export class GardenDefenceMode implements GameMode {
   private readonly clouds: THREE.Group[] = [];
   private readonly particles: Particle[] = [];
   private readonly blastRings: BlastRing[] = [];
+  private readonly targets = new GardenTargets(CROWD.full);
   private readonly zombieContainer = new THREE.Group();
   private readonly powerUpContainer = new THREE.Group();
   private readonly fxContainer = new THREE.Group();
@@ -216,7 +218,7 @@ export class GardenDefenceMode implements GameMode {
     this.buildGardenWorld();
     this.buildFindBoard();
     this.buildDefendingPlants();
-    this.scene.add(this.zombieContainer, this.powerUpContainer, this.fxContainer, this.fx.group, this.fireworks.points);
+    this.scene.add(this.targets.mesh, this.zombieContainer, this.powerUpContainer, this.fxContainer, this.fx.group, this.fireworks.points);
     this.fireworks.onLaunch = () => this.audio.spaceLaunch();
     this.fireworks.onBurst = (color, size) => {
       this.sky.glow(color, 0.28 * size);
@@ -1617,7 +1619,11 @@ export class GardenDefenceMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
-    { let best = null; let bd = Infinity; for (const z of this.zombies) { if (z.knocked) continue; const d = Math.hypot(z.x, z.z); if (d < bd) { bd = d; best = z; } } if (best) kidsTarget(new THREE.Vector3(best.x, 0.8, best.z), this.camera, undefined, renderer.domElement); }
+    this.targets.mesh.visible = this.phase !== "finale";
+    if (this.targets.mesh.visible) {
+      const best = this.targets.update(this.zombies, this.bossOut, this.camera);
+      if (best) kidsTarget(new THREE.Vector3(best.x, 0.8, best.z), this.camera, undefined, renderer.domElement);
+    }
     this.aaa.ensure(renderer);
     this.sky.beforeRender();
     renderer.render(this.scene, this.camera);
@@ -1640,6 +1646,7 @@ export class GardenDefenceMode implements GameMode {
     this.aaa.dispose();
     this.ctx.setChoice(null);
     this.ctx.showStats(null);
+    this.targets.mesh.dispose();
     this.hud.dispose();
     this.sky.dispose();
     this.fireworks.dispose();
