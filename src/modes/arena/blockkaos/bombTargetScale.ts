@@ -232,7 +232,10 @@ export function applyBombTargetScale(spec: VoxelSceneSpec, s: number, kids: bool
   // Cluster scaling can move a wall independently of the nominal camera target.
   // Anchor the shot to the actual front charge after translation for both profiles.
   const mill = spec.stageId === "bomb-19-windmill";
-  if (mill || spec.stageId === "bomb-02-wrecking-walls") {
+  if (spec.stageId === "bomb-03-domino-towers") {
+    const charge = spec.voxels.find(v => v.tag === "domino-2" && (v.flags & VOXEL_FLAG_TNT));
+    if (charge) spec.targetPos = [charge.x, charge.y, charge.z];
+  } else if (mill || spec.stageId === "bomb-02-wrecking-walls") {
     const charges = spec.voxels.filter(v => v.tag === (mill ? "mill" : "wall-0") && (v.flags & VOXEL_FLAG_TNT));
     const front = charges.sort((a, b) => b.z - a.z)[0];
     if (front) {

@@ -1134,6 +1134,9 @@ void AHqWorld::ClearHole()
 
 void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 {
+	// The sky, sun and exposure are shared across the arcade. Reusing the
+	// settled capture avoids two render-thread stalls on every level change.
+	const bool bWarmSky = VoxelEngine.IsActive() && bShownSent && bSkyRecaptured;
 	ClearHole();
 	Hole = FHqHole();
 	Hole.Key = Packet.Key;
@@ -1175,7 +1178,7 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 		SkyAtmo->AerialPespectiveViewDistanceScale = 0.0f; // ZERO cyan-gray veil over lodge & pines!
 		SkyAtmo->MarkRenderStateDirty();
 	}
-	if (SkyLight)
+	if (SkyLight && !bWarmSky)
 	{
 		SkyLight->bLowerHemisphereIsBlack = true;
 		SkyLight->SetIntensity(.79f); // Rich warm-sun vs cool-shadow contrast without washing out!
@@ -1235,9 +1238,12 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	FpsTime = 0.0;
 	FpsFrames = 0;
 	GHqFrameRingCount = GHqFrameRingIdx = 0;
-	LastFrameWallTime = 0;
-	SkyRecaptureAt = -1.0;
-	bSkyRecaptured = false;
+	// Preserve the boundary sample across a live arcade transition. Resetting
+	// here silently hid the slowest game-thread frame from HQ_TIMING.
+	if (!bWarmSky) LastFrameWallTime = 0;
+	SkyRecaptureAt = bWarmSky ? 0.0 : -1.0;
+	bSkyRecaptured = bWarmSky;
+	SkySettledFrame = 0;
 	SettleFrames = 0;
 	bShownSent = false;
 	if (FParse::Value(FCommandLine::Get(), TEXT("HqShot="), ShotFile)) { ShotDue = Now + 3.5; ShotFrames = 0; }

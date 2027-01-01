@@ -84,6 +84,14 @@ for (const [index, tag] of [[1, "wall-0"], [16, "mill"]]) {
   level.dispose();
 }
 
+const towers = stage("bomb", 2);
+const [tx, ty, tz] = towers.spec.targetPos;
+assert.ok(towers.spec.voxels.some(v => v.tag === "domino-2" && v.x === tx && v.y === ty && v.z === tz));
+towers.onShot({ speed: .7, direction: 0, loft: .16, landAt: {x: tx, y: ty, z: tz} });
+for (let frame = 0; frame < 120 && towers.phase === "flight"; frame++) towers.update(1 / 60);
+assert.equal(towers.phase, "stageClear", "front tower charge hit within two seconds");
+towers.dispose();
+
 const aerial = stage("range", 1);
 shoot(aerial, ...aerial.spec.targetPos);
 assert.ok(aerial.spec.voxels.some(v => v.tag === "banner-50-bull" && !v.alive));

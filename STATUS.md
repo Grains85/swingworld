@@ -1,5 +1,22 @@
 # Status, 2027-01-01
 
+## Bomb transition measurements, Jan 1
+
+Five consecutive aimed shots in the live Unreal client advanced from the cabin
+to the castle. A full scan of 14,242 path quads per grass candidate stalled
+market square for 10.55 seconds. A local spatial index preserves 2,800 tufts
+and 25,400 blades there. Reuse the settled arcade sky across consecutive
+scenes. Packet to ready now took 603–609 ms including the settle interval.
+A separate simulation confirmed the skyline shot hits a real front charge in
+52 frames at 60 Hz instead of 533. Re-run the journey regression for this.
+
+The timing clock now includes map rebuilding. Across five shots and five
+changes the 99th percentile stayed below 13 ms per segment. One shot frame
+took 19.2 ms and each synchronous map build cost a frame of 39–85 ms.
+These runs use the game socket and exclude embedded browser overhead.
+Stable 60 FPS across map changes remains open. Next stage static terrain
+construction across frames and measure the browser's scene generation too.
+
 ## Blockkaos impact (gameplay improvements, visual target still open)
 
 Story, Bomb and Range centre the tee ball and draw an objective in Unreal.

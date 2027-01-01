@@ -766,18 +766,40 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		// colour sampled from the ground below (+-8 %), lighter tips, dense patches with open meadow between,
 		// none within 0.4 m of the path. Grass material channel -> roughness 0.90, no shiny highlights.
 		{
+			// Only the 0.4, 0.45 and 1.6 m thresholds are queried. Bin each path
+			// rectangle with a 1.6 m margin so a tuft needs just one local lookup.
+			// Keep the exact distance calculation for candidates near a boundary.
+			constexpr float PathMargin = 1.6f;
+			constexpr int32 Side = 44; // 2 m bins, 42 m radius plus jitter
+			auto Bin = [](float Offset) { return FMath::FloorToInt(Offset * .5f) + Side / 2; };
+			TArray<TArray<FVector4f>> PathBins;
+			PathBins.SetNum(Side * Side);
+			if (!GrassTopQuads.IsEmpty()) for (const FVector4f& P : PathTopQuads)
+			{
+				const float Su = FMath::FloorToFloat(P.W / 1000.f + .0005f);
+				const float HalfX = Su * .5f, HalfZ = (P.W - Su * 1000.f) * .5f;
+				const float X = P.X - Packet.Tee.X, Z = P.Z - Packet.Tee.Z;
+				const int32 X0 = FMath::Max(0, Bin(X - HalfX - PathMargin));
+				const int32 X1 = FMath::Min(Side - 1, Bin(X + HalfX + PathMargin));
+				const int32 Z0 = FMath::Max(0, Bin(Z - HalfZ - PathMargin));
+				const int32 Z1 = FMath::Min(Side - 1, Bin(Z + HalfZ + PathMargin));
+				for (int32 IZ = Z0; IZ <= Z1; ++IZ)
+					for (int32 IX = X0; IX <= X1; ++IX)
+						PathBins[IZ * Side + IX].Emplace(P.X, HalfX, P.Z, HalfZ);
+			}
 			auto PathDist = [&](float X, float Z) -> float
 			{
-				float Best = 1e9f;
-				for (const FVector4f& P : PathTopQuads)
+				const int32 IX = Bin(X - Packet.Tee.X), IZ = Bin(Z - Packet.Tee.Z);
+				if (IX < 0 || IZ < 0 || IX >= Side || IZ >= Side) return PathMargin;
+				float BestSq = PathMargin * PathMargin;
+				for (const FVector4f& P : PathBins[IZ * Side + IX])
 				{
-					const float Su = FMath::FloorToFloat(P.W / 1000.f + 0.0005f);
-					const float Sv = P.W - Su * 1000.f;
-					const float DX = FMath::Max(0.f, FMath::Abs(X - P.X) - Su * 0.5f);
-					const float DZ = FMath::Max(0.f, FMath::Abs(Z - P.Z) - Sv * 0.5f);
-					Best = FMath::Min(Best, FMath::Sqrt(DX * DX + DZ * DZ));
+					const float DX = FMath::Max(0.f, FMath::Abs(X - P.X) - P.Y);
+					const float DZ = FMath::Max(0.f, FMath::Abs(Z - P.Z) - P.W);
+					BestSq = FMath::Min(BestSq, DX * DX + DZ * DZ);
+					if (BestSq == 0.f) break;
 				}
-				return Best;
+				return FMath::Sqrt(BestSq);
 			};
 			auto Hash01 = [](int32 X, int32 Z, int32 S) -> float
 			{
