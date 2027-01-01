@@ -1,4 +1,35 @@
-# Status, 2026-12-31
+# Status, 2027-01-01
+
+## Illustrated golf, 252 holes in Block and Tecknat
+
+Player tee pairs follow the starting aim with the ball 25 cm behind
+their centre line. The selected starts are separate from physical decks.
+Both styles use the same outlined ball. Course landmarks are checked
+part by part before placement. New silhouettes include the ranch pony,
+long-necked dinosaur, orbital rocket and crystal observatory.
+
+- All 504 yellow-tee poses passed the marker grid check. 502 used
+  2.15 m per side and two used 1.85 m. Other tee colours and every
+  multiplayer combination were not exhaustively tested.
+- All 504 focused 1080p tee captures cleared the corridor and backdrop
+  audits after scaling tall models. Five-second initial samples had six
+  1% lows below 60 FPS. During longer retests with browser tests also
+  running, nine Block Kingdom samples dipped below 60. Those nine
+  measured at least 66.2 FPS for 1% lows in individual 20-second repeats.
+  Latest samples (5–20 s) minimum average 68.49 FPS, minimum 1% low
+  60.1 FPS. Flight, impact and transitions are not certified.
+- Independent Astra request on hole 1 of all 14 courses, Block / Tecknat
+  7.7 / 7.6 baseline, 8.1 / 8.2 best pass, 7.8 / 7.7 on final review.
+  Hole 9 scored 7.6 / 8.0. Ball visibility 9.3 for both on hole 1 and
+  9.1 on hole 9. No overall visual acceptance. A trial aiming chevron
+  did not help reliably and was removed. Next work should address the
+  actual landing view over crests and repetitive horizons.
+- Robot Field adapts distant robot detail and postprocessing under
+  sustained slow rendering. The 7101 targets and original test time
+  limits remain. Branch checks passed at 70d5729.
+- Blockkaos environment rollout remains pending.
+
+## 2026-12-31
 
 ## Blockkaos Bomb player pilot
 
