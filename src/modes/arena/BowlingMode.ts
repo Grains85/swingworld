@@ -54,7 +54,7 @@ const GUTTER_X = LANE_HALF_W + 0.36;
 /** Where the ball meets the head pin. */
 const PIN_CONTACT_Z = PIN_HEAD_Z + 0.45;
 const HALL_HALF_W = 19.4;
-const HALL_CEIL_Y = 6.6;
+const HALL_CEIL_Y = 8.8;
 const LANE_PITCH = (LANE_HALF_W + 0.94) * 2;
 
 type PinState = {
@@ -327,6 +327,10 @@ export class BowlingMode implements GameMode, HqSource {
   private readonly followTracker = new FollowTracker(FOLLOW_PRESETS.bowling);
   private readonly camLook = new THREE.Vector3(0, 0.85, -14.5);
 
+  private sideRack?: THREE.InstancedMesh;
+  private sideHomes: THREE.Matrix4[] = [];
+  private sideHits: number[] = [];
+  private crossed = false;
   private challenge = new BowlingChallenge();
   private previousRoll = new THREE.Vector3();
   private level = -1;
@@ -726,6 +730,7 @@ export class BowlingMode implements GameMode, HqSource {
       for (let row = 0; row < 4; row++) {
         for (let col = 0; col <= row; col++) {
           m4.makeTranslation(x0 + (col - row / 2) * PIN_COL_STEP, 0, PIN_HEAD_Z - row * PIN_ROW_STEP);
+          this.sideHomes.push(m4.clone());
           pinMesh.setMatrixAt(pinIdx++, m4);
         }
       }
@@ -746,6 +751,7 @@ export class BowlingMode implements GameMode, HqSource {
       hall.add(screen);
     }
     pinMesh.instanceMatrix.needsUpdate = true;
+    this.sideRack=pinMesh;
     hall.add(pinMesh);
 
     // Kickback boards between the pin decks and a ball return on every second curb.
@@ -805,7 +811,7 @@ export class BowlingMode implements GameMode, HqSource {
     }
     const ceiling = new THREE.Mesh(
       new THREE.PlaneGeometry(HALL_HALF_W * 2, depth),
-      new THREE.MeshStandardMaterial({ color: 0x14121a, roughness: 0.9 }),
+      new THREE.MeshStandardMaterial({ color: 0x36324a, emissive: 0x14101f, roughness: 0.8 }),
     );
     ceiling.rotation.x = Math.PI / 2;
     ceiling.position.set(0, HALL_CEIL_Y, midZ);
@@ -824,6 +830,13 @@ export class BowlingMode implements GameMode, HqSource {
         hall.add(beam);
       }
     }
+    const cove = new THREE.MeshBasicMaterial({color:0xffbd73});
+    for (const k of [-1.5,-.5,.5,1.5]) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(.13,.08,depth),cove);
+      strip.position.set(k*LANE_PITCH,HALL_CEIL_Y-.41,midZ);
+      hall.add(strip);
+    }
+    hall.add(new THREE.HemisphereLight(0xffdfbf,0x645076,.42));
     this.scene.add(hall);
 
     this.trophies = buildFindBoard("trophies", { width: 1.9 });
@@ -1157,6 +1170,12 @@ export class BowlingMode implements GameMode, HqSource {
     this.tee.visible = false;
     this.readyRing.visible = true;
     this.trail.clear();
+    this.crossed=false;
+    if(this.sideRack && this.sideHits.length) {
+      for(const i of this.sideHits) this.sideRack.setMatrixAt(i,this.sideHomes[i]);
+      this.sideRack.instanceMatrix.needsUpdate=true;
+      this.sideHits=[];
+    }
     this.resetPins();
     this.camera.position.set(0, READY_CAM_Y, READY_CAM_Z);
     this.camLook.set(0, 0.85, -14.5);
@@ -1186,6 +1205,8 @@ export class BowlingMode implements GameMode, HqSource {
         spot.x = from.x + (spot.x - from.x) * k;
         spot.z = near;
       }
+      if (!isKidsMode() && !this.strikeRate && Math.abs(spot.x)>=LANE_PITCH-LANE_HALF_W && spot.z<-12)
+        return clampAlongShot(spot,from,{minX:-LANE_PITCH-LANE_HALF_W,maxX:LANE_PITCH+LANE_HALF_W,minZ:PIN_CONTACT_Z});
       // Stop at the first side bumper or at the pins, keeping the direction from the ball.
       return clampAlongShot(spot, from, { minX: -BUMPER_LIMIT_X, maxX: BUMPER_LIMIT_X, minZ: PIN_CONTACT_Z });
     }
@@ -1226,6 +1247,8 @@ export class BowlingMode implements GameMode, HqSource {
       const pace = 15;
       const time = -Math.log(1 - ((this.pos.z - event.landAt.z) * 0.08) / pace) / 0.08;
       this.vel.set((event.landAt.x - this.pos.x) / time, 0, -pace);
+      if (!isKidsMode() && !this.strikeRate && Math.abs(event.landAt.x)>=LANE_PITCH-LANE_HALF_W)
+        this.vel.y=7.2;
       this.sidespinAccel = 0;
       this.hookDecided = true;
     }
@@ -1340,7 +1363,16 @@ export class BowlingMode implements GameMode, HqSource {
     kidsResult(countToKnock > 0 ? (isStrike ? "super" : "hit") : "miss", kidsScreenOf(this.ball.position, this.camera), isStrike ? "STRIKE!" : undefined);
     this.totalPins += countToKnock;
 
-    if (isStrike) {
+    if (this.crossed && this.sideRack) {
+      for (let i=0;i<this.sideHomes.length;i++) {
+        const x=this.sideHomes[i].elements[12];
+        if(Math.abs(x-this.pos.x)<1.12) this.sideHits.push(i);
+      }
+      this.lastOutcome="pins";
+      if(this.sideHits.length) this.audio.collapse();
+      this.drawBanner(L("FEL BANA!", "WRONG LANE!"),L("Grannens käglor räknas inte","Those pins don't count"),false);
+      this.ctx.setHint(L("På grannbanan · 0 poäng","Next lane · 0 points"));
+    } else if (isStrike) {
       this.strikes += 1;
       this.score += 300;
       this.lastOutcome = "strike";
@@ -1500,7 +1532,7 @@ export class BowlingMode implements GameMode, HqSource {
       if (this.inGutter) {
         // In the gutter the ball just runs along it to the pit.
         this.vel.x = 0;
-        this.pos.x += (Math.sign(this.pos.x) * GUTTER_X - this.pos.x) * Math.min(1, stepDt * 14);
+        this.pos.x += (Math.sign(this.pos.x) * (this.crossed ? LANE_PITCH+GUTTER_X : GUTTER_X) - this.pos.x) * Math.min(1, stepDt * 14);
       } else if (this.hookTargetX !== null && timeToPins > 0.02) {
         // The one sideways push that brings the ball to the pocket exactly at the head pin.
         const need = (this.hookTargetX - this.pos.x - this.vel.x * timeToPins) * 2 / (timeToPins * timeToPins);
@@ -1544,7 +1576,12 @@ export class BowlingMode implements GameMode, HqSource {
 
       // Without help there are no bumpers: over the edge means the gutter.
       if (this.strikeRate === 0) {
-        if (!this.inGutter && Math.abs(this.pos.x) >= BUMPER_LIMIT_X + 0.1 && this.pos.z < -1.65) {
+        // An airborne adult shot must clear the divider. Ordinary ground
+        // balls still enter the gutter, as do short hops that land in it.
+        const airborne=!isKidsMode() && this.pos.y>BALL_RADIUS+.26;
+        if(!this.inGutter && airborne && Math.abs(this.pos.x)>LANE_PITCH-LANE_HALF_W) this.crossed=true;
+        const laneX=this.crossed ? Math.sign(this.pos.x)*LANE_PITCH : 0;
+        if (!airborne && !this.inGutter && Math.abs(this.pos.x-laneX) >= BUMPER_LIMIT_X + 0.1 && this.pos.z < -1.65) {
           this.inGutter = true;
           this.audio.gutterThud();
           this.ctx.setHint(L("I rännan!", "In the gutter!"));
@@ -1587,7 +1624,7 @@ export class BowlingMode implements GameMode, HqSource {
       const followBlend = this.followTracker.step(stepDt, distFromTee);
       const camZ = READY_CAM_Z - followBlend * 11.4;
       const camY = READY_CAM_Y - followBlend * 0.50;
-      const camX = this.pos.x * 0.22 * followBlend;
+      const camX = this.pos.x * (this.crossed ? .68 : .22) * followBlend;
       this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 1 - Math.exp(-5.5 * stepDt));
       this.camLook.lerp(
         new THREE.Vector3(this.pos.x * 0.4, Math.max(0.55, this.pos.y + 0.35), Math.min(this.pos.z - 6.5, PIN_HEAD_Z)),
@@ -1600,6 +1637,16 @@ export class BowlingMode implements GameMode, HqSource {
       }
     } else if (this.phase === "resolve") {
       this.timer += stepDt;
+      if(this.sideRack && this.sideHits.length) {
+        const mat=new THREE.Matrix4();
+        for(const i of this.sideHits) {
+          const h=this.sideHomes[i].elements;
+          const t=clamp((this.timer-(PIN_HEAD_Z-h[14])*.047)*3,0,1);
+          mat.makeRotationX(-1.5*t).setPosition(h[12]+(i%2?.32:-.32)*t,.15*t+.34*Math.sin(Math.PI*t),h[14]-.55*t);
+          this.sideRack.setMatrixAt(i,mat);
+        }
+        this.sideRack.instanceMatrix.needsUpdate=true;
+      }
 
       // Ball continues into pin pit and slows down
       if (this.pos.z > BACK_WALL_Z + 0.4) {

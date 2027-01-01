@@ -164,6 +164,36 @@ await check("fotboll", async () => new (await load("arena/FootballMode", "Footba
 await check("bandy", async () => new (await load("arena/BandyMode", "BandyMode"))(audio, ctx), { ...rests, ball: (m) => m.bandyBall.position, over: (m) => m.phase === "resolve", limit: 0.7, spots: [[0.4, 0.42], [0.6, 0.4], [0.5, 0.3], [0.45, 0.7], [0.6, 0.65]] });
 await check("hockey", async () => new (await load("arena/HockeyMode", "HockeyMode"))(audio, ctx), { ...rests, ball: (m) => m.puckGroup.position, over: (m) => m.phase === "resolve", limit: 0.7, spots: [[0.4, 0.42], [0.6, 0.4], [0.5, 0.3], [0.45, 0.7], [0.6, 0.65]] });
 await check("bowling", async () => new (await load("arena/BowlingMode", "BowlingMode"))(audio, ctx), { ready: isReady, ball: (m) => m.pos, over: (m, s) => m.pos.z <= s.z, limit: 0.4, spots: [[0.45, 0.45], [0.55, 0.5], [0.5, 0.6], [0.4, 0.4]] });
+{
+  const mode = new (await load("arena/BowlingMode","BowlingMode"))(audio,ctx);
+  mode.start();
+  mode.setStrikeRate(0);
+  for (const x of [-7.18,7.18,0]) {
+    const score=mode.score;
+    mode.onShot({speed:.6,direction:0,loft:0,landAt:{x,y:0,z:-16.95}});
+    for(let n=0;n<600&&mode.phase==="roll";n++) mode.update(1/60);
+    assert.equal(mode.phase,"resolve");
+    assert.equal(mode.sideHits.length>0, x!==0);
+    assert.equal(mode.score-score,x===0 ? 300 : 0);
+    for(let n=0;n<160;n++) mode.update(1/60);
+    assert.equal(mode.sideHits.length,0);
+  }
+  mode.level=0;
+  mode.showLane();
+  for(let i=0;i<10;i++) {
+    mode.onShot({speed:.6,direction:0,loft:0,landAt:{x:0,y:0,z:-17}});
+    let jumps=0;
+    for(let n=0;n<600&&mode.phase!=="ready";n++){
+      const before=mode.vel.y;
+      mode.update(1/60);
+      if(before<=4&&mode.vel.y>4) jumps++;
+    }
+    assert.equal(mode.level,(i+1)%10);
+    if(i===8) assert.equal(jumps,2);
+  }
+  mode.dispose();
+}
+
 await check("garden-3d", async () => new (await load("train/GardenDefenceMode", "GardenDefenceMode"))(audio, ctx), { ready: isReady, ball: (m) => m.ballGroup.position, over: (m) => m.phase !== "shot", limit: 1.05, spots: grass });
 await check("garden-adventure", async () => new (await load("train/GardenAdventureMode", "GardenAdventureMode"))(audio, ctx), { ready: isReady, ball: (m) => m.ball.position, over: (m) => m.phase !== "flight", limit: 0.5, spots: grass });
 await check("zombie", async () => new (await load("train/ZombieTrainMode", "ZombieTrainMode"))(audio, ctx), { ready: isReady, ball: (m) => m.ball.position, over: (m) => m.phase === "resolve", spots: grass });

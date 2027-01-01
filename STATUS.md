@@ -2,6 +2,12 @@
 
 ## Bowling challenge and route difficulty, Jan 1
 
+The first obstacle review scored 7 overall, before raising the ceiling
+and adding warm cove lights. In classic adult play with strike help off,
+lofted misses can clear the gutter. Chrome and clickShotTest verified
+both neighbours, no score, rack reset, a normal strike afterwards and
+two launches on the double ramp. No hardware playtest yet.
+
 Web bowling retains classic play. The challenge button starts a ten-roll
 loop with swinging barriers and jump ramps. A Chrome run at a simulated
 60 Hz completed every lane, jumped twice on lane nine and returned to
