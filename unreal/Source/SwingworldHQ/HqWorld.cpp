@@ -1146,6 +1146,7 @@ void AHqWorld::MountWebBrowser()
 
 void AHqWorld::ClearHole()
 {
+	TreeHitTime = -1.;
 	TreePrep.Reset();
 	BreakableTrees.Reset();
 	for (auto& Cloud : Chips) Cloud = FChipCloud{};
@@ -1385,6 +1386,7 @@ void AHqWorld::BuildHole()
 {
 	ArcadeLandmarks.Reset();
 	LastBurst=0;
+	TreeHitTime = -1.;
 	TreePrep.Reset();
 	BreakableTrees.Reset();
 	for (auto& Cloud : Chips) Cloud = FChipCloud{};
@@ -12219,22 +12221,34 @@ void AHqWorld::Tick(float DeltaSeconds)
 		const double Range = FVector::Distance(Camera->GetActorLocation(), PilotFlag->GetComponentLocation());
 		const double TanHalf = FMath::Tan(FMath::DegreesToRadians(Camera->GetCameraComponent()->FieldOfView * 0.5));
 		const double Scale = FMath::Clamp(Range * TanHalf * 2. * 17. / (1920. * 134.), 1., 3.1);
-		PilotFlag->SetRelativeScale3D(FVector(1.,Scale,Scale));
+		// Do not invalidate shadow pages for subpixel changes to a
+		// distant flag which is enlarged purely for legibility.
+		if (Hole.bBlock)
+		{
+			const bool CastClothShadow = Range < (PilotFlag->CastShadow ? 9500. : 8500.);
+			if (PilotFlag->CastShadow != CastClothShadow) PilotFlag->SetCastShadow(CastClothShadow);
+		}
+		if (!Hole.bBlock || FMath::Abs(PilotFlag->GetRelativeScale3D().Y - Scale) > .015)
+			PilotFlag->SetRelativeScale3D(FVector(1.,Scale,Scale));
 	}
+	// Read optional development overrides at most twice a second.
+	const double TweakTime = FPlatformTime::Seconds();
+	const bool PollTweaks = TweakTime >= NextTweakPoll;
+	if (PollTweaks) NextTweakPoll = TweakTime + .5;
 	// SWI-163: lock exposure on golf courses so material tweaks never move the whole picture.
 	// /tmp/swi163_exposure.txt (optional) = fixed EV; default 1.0. Absent override keeps the lock.
 	if (PostProcess)
 	{
 		static float LockEV = 0.34f;
 		FString ETxt;
-		if (FFileHelper::LoadFileToString(ETxt, TEXT("/tmp/swi163_exposure.txt"))) LockEV = FCString::Atof(*ETxt.TrimStartAndEnd());
+		if (PollTweaks && FFileHelper::LoadFileToString(ETxt, TEXT("/tmp/swi163_exposure.txt"))) LockEV = FCString::Atof(*ETxt.TrimStartAndEnd());
 		PostProcess->Settings.bOverride_AutoExposureMinBrightness = true;
 		PostProcess->Settings.bOverride_AutoExposureMaxBrightness = true;
 		PostProcess->Settings.AutoExposureMinBrightness = LockEV;
 		PostProcess->Settings.AutoExposureMaxBrightness = LockEV;
 	}
 	// SWI-163 step 1 hot tweak: /tmp/swi163_canopy.txt = "gain contrast relief"
-	if (GroundTurf)
+	if (GroundTurf && PollTweaks)
 	{
 		FString CTxt;
 		if (FFileHelper::LoadFileToString(CTxt, TEXT("/tmp/swi163_canopy.txt")))
@@ -12616,7 +12630,6 @@ void AHqWorld::ResetTrail()
 	Trail.Reset();
 	bTrailTip = false;
 	BlockMarkerRadius = 0.;
-	TreeHitTime = -1.;
 	TrailFade = 0.f;
 	bTrailShot = false;
 	bTrailSettled = false;

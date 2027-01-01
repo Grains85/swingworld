@@ -97,7 +97,7 @@ void AHqWorld::Burst(int32 Id,const FVector& At,const FString& Kind,float Speed,
 	const bool bSplash=Kind==TEXT("water");
 	uint32 Dark=0x37853B, Light=0xAEDD45;
 	if (Kind==TEXT("trunk")) { Dark=0xA45323; Light=0xFFDE68; }
-	else if (Kind==TEXT("branch")) { Dark=0xFFAE34; Light=0xEEFF42; }
+	else if (Kind==TEXT("branch")) { Dark=0x69BE27; Light=0xEEFF42; }
 	else if (Kind==TEXT("feature")) { Dark=0xF04D35; Light=0xFFDE44; }
 	else if (Kind==TEXT("sand")) { Dark=0xD69554; Light=0xFFE6A2; }
 	else if (bSplash) { Dark=0x199CD9; Light=0x91FFFF; }
@@ -136,7 +136,7 @@ void AHqWorld::UpdateChips(double Now)
 		if (!Mesh) continue;
 		const double T=FMath::Max(0.,Now-Cloud.Start);
 		const bool Tree=!Cloud.Fan.IsNearlyZero();
-		if (T>=(Tree ? .60 : 1.12))
+		if (T>=(Tree ? .75 : 1.12))
 		{
 			Mesh->SetVisibility(false);
 			Cloud.Start=-1.;
@@ -152,17 +152,17 @@ void AHqWorld::UpdateChips(double Now)
 				// Opposed fans clear the line of flight without camera shake.
 				const double Delay=N<4 ? 0. : .04+.008*(N%5);
 				const double Age=FMath::Max(0.,T-Delay);
-				const double Span=N<4 ? .59 : N<16 ? .47 : .32;
+				const double Span=N<4 ? .74 : N<16 ? .61 : .49;
 				const double Kt=FMath::Min(1.,Age/Span);
-				const double Size=(N<4 ? .82 : N<16 ? .47 : .19)*FMath::SmoothStep(0.,.025,Age)
+				const double Size=(N<4 ? .87 : N<16 ? .56 : .31)*FMath::SmoothStep(0.,.025,Age)
 					*(1.-FMath::SmoothStep(.62,1.,Kt));
-				const double Reach=(N<4 ? 310. : N<16 ? 390. : 460.)*(.74+.05*(N%7));
+				const double Reach=(N<4 ? 470. : N<16 ? 590. : 690.)*(.74+.05*(N%7));
 				const double Travel=Reach*Kt*(1.55-.55*Kt);
 				const double Lift=(N%4<2 ? 1. : -1.)*(.18+.09*(N%6));
-				// Carry splinters through the breach, heavier pieces drop near the trunk.
+				// Kick fragments back off the entry face as well as through the breach.
 				const FVector Forward=Cloud.Fan.Cross(FVector::UpVector);
-				const double Depth=(N<4 ? .12 : N<16 ? .34 : .68)*(.6+.11*((N*7)%9));
-				const FVector P=Cloud.Origin+Forward*(Depth*Travel*Cloud.Power)+Cloud.Fan*((N%2 ? 1. : -1.)*Travel)
+				const double Depth=(N%3==0 ? .43 : N<16 ? -.45 : -.81)*(.6+.11*((N*7)%9));
+				const FVector P=Cloud.Origin+Forward*(Depth*Travel*Cloud.Power)+Cloud.Fan*(((N+I)%2 ? 1. : -1.)*Travel)
 					+FVector::UpVector*(Travel*Lift+145.*Age-490.*Age*Age);
 				const FRotator Turn(Kt*(120.+(N%4)*30.),N*41.,Kt*(N%2 ? 175. : -140.));
 				Mesh->UpdateInstanceTransform(I,FTransform(Turn,P,N<16 ? FVector(Size) : FVector(1.65,.63,.63)*Size),true,I==15,true);

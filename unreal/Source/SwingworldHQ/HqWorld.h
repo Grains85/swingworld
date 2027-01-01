@@ -100,6 +100,7 @@ public:
 	bool bBlockInFlight = false;
 	FVector TreeHitPosition = FVector::ZeroVector;
 	double TreeHitTime = -1.;
+	double NextTweakPoll = 0.;
 	/** 1 while the ball flies and rolls, held a moment after it stops, then eased out to 0. */
 	float TrailFade = 0.f;
 	FVector PinTop = FVector::ZeroVector;
