@@ -77,4 +77,30 @@ assert.ok(P.getParty().active < 2 && P.getParty().players.length === 2);
 P.setPartyCount(9);
 assert.equal(P.getParty().count, 4);
 P.setPartyCount(1);
+// A player can drop out while the ball is still flying. Their points
+// must stay on that seat, including updates arriving with the next shot.
+for (const late of [false, true]) {
+  P.setPartyCount(2);
+  P.resetParty();
+  const credits = [];
+  const unsubscribe = P.onPartyPoints((seat, delta) => credits.push([seat, delta]));
+  P.partyShot();
+  P.partyShotDelivered();
+  P.partyScore("10");
+  P.partyShot();
+  P.partyShotDelivered();
+  P.setPartyCount(1);
+  assert.equal(P.getParty().shooter, 0, "visible shooter stays inside the roster");
+  if (late) P.partyShot();
+  P.partyScore("35");
+  if (!late) P.partyShot();
+  P.partyShotDelivered();
+  P.partyScore("40");
+  unsubscribe();
+  assert.deepEqual(credits, [[0, 10], [1, 25], [0, 5]], "updates belong to the original shooter");
+  P.setPartyCount(2);
+  assert.deepEqual(P.getParty().players.map(p => [p.shots, p.points]), [[2, 15], [1, 25]]);
+}
+P.setPartyCount(1);
+P.resetParty();
 console.log("partyTest OK: turns pass shot by shot, shots and points are tallied per player (result shown after the shot or with the next one), 1-4 players");

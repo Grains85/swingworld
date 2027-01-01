@@ -1,5 +1,18 @@
 # Status, 2027-01-02
 
+## Late scoring and browser regression coverage, Jan 2
+
+If a seat leaves during a shot, its late score stays with that seat.
+The regression reproduced 25 points going to player 1 instead of
+player 2. Both the immediate and next-shot updates now credit player 2.
+
+CI on ec1d20e failed because the shared HUD no longer fills the retired
+junior stars. The local browser test now checks each result and real
+progress. After a miss Garden Adventure reached stop 6, Crystal Front
+was ready after six shots, and Robot Field finished on shot five.
+The saved Garden run from stop 60 and the profile switches also passed.
+The original per-scenario time limits remain in force.
+
 ## Shared minigame player controls, Jan 2
 
 The roster editor used to be in the development toolbar. The shared

@@ -46,7 +46,9 @@ export function getParty(sv = true): PartyState {
   return {
     count,
     active,
-    shooter,
+    // Consumers index the visible players array. Internally the original
+    // seat still owns any points arriving after the roster shrinks.
+    shooter: shooter < count ? shooter : 0,
     scored,
     players: tallies.slice(0, count).map((t, i) => ({ name: nameOf(i, sv), color: setup.players[i]?.color ?? PLAYER_COLORS[i], assist: setup.players[i]?.assist ?? null, shots: t.shots, points: t.points })),
   };
@@ -66,7 +68,6 @@ export function resetParty(): void {
 export function setPartyCount(n: number): void {
   count = Math.max(1, Math.min(4, Math.round(n)));
   if (active >= count) active = 0;
-  if (shooter >= count) shooter = 0;
   try {
     if (typeof window !== "undefined" && window.localStorage) window.localStorage.setItem(STORAGE_KEY, String(count));
   } catch {
