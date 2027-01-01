@@ -54,7 +54,7 @@ const { robotEffect } = await import("../src/modes/train/robotEffect.ts");
 assert.deepEqual([0,.04999,.05,.24999,.25,.99999].map(robotEffect),
   ["tnt","tnt","bomb","bomb","normal","normal"]);
 const { trajectory } = await import("../src/modes/train/trajectory.ts");
-const { Vector3 } = await import("three");
+const { Vector3, PerspectiveCamera } = await import("three");
 const testLaunch={ballSpeedMs:42,launchAngle:.25,backspinRpm:3200,sidespinRpm:800,direction:0};
 const origin=new Vector3(0,.48,0);
 const flight=trajectory(testLaunch,origin);
@@ -89,13 +89,25 @@ for(const kind of ["ice","fire","spikes","water"]){
   swarm.setReducedDetail(false);
   assert.equal(swarm.distant.geometry.attributes.position.count,full);
   assert.equal(swarm.bots.count + swarm.distant.count,7101);
+  const camera = new PerspectiveCamera(35, 16/9, .1, 200);
+  swarm.prepareDraw(camera);
+  const visible = swarm.bots.count + swarm.distant.count;
+  assert(visible > 0 && visible < 7101);
+  camera.position.y = 500;
+  swarm.prepareDraw(camera);
+  assert.equal(swarm.bots.count + swarm.distant.count, 0);
+  assert.equal(swarm.size, 7101);
+  // Offscreen robots remain hittable, including during deferred draws.
   const target=new Vector3(0,.48,-6);
   const hits=swarm.sweep(origin,target,14);
   baseline??=hits;
   assert(hits>0);
   assert.equal(hits,baseline);
   assert.equal(swarm.sweep(origin,target,14),0);
-  swarm.update(1/60);
+  swarm.update(1/60, true);
+  assert.equal(swarm.bots.count + swarm.distant.count, 0);
+  swarm.prepareDraw();
+  assert(swarm.bots.count + swarm.distant.count > 0);
   if(kind==="ice"){
     assert.equal(effects.shells.count,hits);
     assert.equal(effects.shards.count,0);

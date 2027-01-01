@@ -465,12 +465,13 @@ export class Swarm {
     this.bomb.update(dt);
   }
 
-  update(dt: number) {
+  private readonly frustum = new THREE.Frustum();
+  private readonly clip = new THREE.Matrix4();
+  private readonly bounds = new THREE.Sphere(new THREE.Vector3(), 2);
+
+  update(dt: number, deferDraw = false) {
     if (this.kidsLayout) { this.updateKids(dt); return; }
-    const d = this.dummy;
-    let n = 0, far = 0;
     this.effects.shells.count = 0;
-    d.scale.setScalar(this.compact ? KIDS_SCALE : 1);
     for (let i = 0; i < this.size; i++) {
       const a = this.actors[i];
       if (a.life < 0) continue;
@@ -488,11 +489,32 @@ export class Swarm {
           a.life = -1;
           continue;
         }
-        if (ice) {
-          this.effects.freeze(a.pos, a.life);
-          d.rotation.set(0, a.spin, 0);
-        } else d.rotation.set(a.life * a.spin, a.spin, a.life * 8);
-      } else d.rotation.set(0, a.delay ? 0 : a.spin, 0);
+        if (ice) this.effects.freeze(a.pos, a.life);
+      }
+    }
+    if (!deferDraw) this.prepareDraw();
+    this.effects.update(dt);
+    this.bomb.update(dt);
+  }
+
+  // Slow renderers can advance multiple simulation ticks per draw. Keep
+  // all agents in the simulation, pack only visible instances once per draw.
+  prepareDraw(camera?: THREE.Camera) {
+    if (this.kidsLayout) return;
+    if (camera) {
+      camera.updateMatrixWorld();
+      this.frustum.setFromProjectionMatrix(this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    }
+    const d = this.dummy;
+    let n = 0, far = 0;
+    d.scale.setScalar(this.compact ? KIDS_SCALE : 1);
+    for (let i = 0; i < this.size; i++) {
+      const a = this.actors[i];
+      if (a.life < 0) continue;
+      if (camera && !this.frustum.intersectsSphere(this.bounds.set(a.pos, 2))) continue;
+      if (a.life > 0 && !a.delay && !(this.impact === "ice" && !a.blown))
+        d.rotation.set(a.life * a.spin, a.spin, a.life * 8);
+      else d.rotation.set(0, a.delay ? 0 : a.spin, 0);
       d.position.copy(a.pos);
       d.updateMatrix();
       if (!this.useTrainLayout && a.pos.distanceToSquared(this.eye) > this.detailRadius ** 2)
@@ -504,7 +526,5 @@ export class Swarm {
     this.distant.boundingSphere = this.bots.boundingSphere = null;
     this.bots.count = n;
     this.bots.instanceMatrix.needsUpdate = true;
-    this.effects.update(dt);
-    this.bomb.update(dt);
   }
 }

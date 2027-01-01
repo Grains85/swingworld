@@ -31,6 +31,12 @@ low 68.17, 3 of 4,611 frames over budget including a 69.27 ms Horse Golf
 flight frame. Intermediate golf263 lost focus on Horse Golf flight and had
 one 18.83 ms crown hit. Stable 60 throughout is still unverified.
 
+Robotfältet hit the existing 60 s browser test timeout in CI. The software
+renderer now packs visible robot instances once per render while simulating
+the full 7,101 actors on every step. Local SwiftShader passed five aimed
+hits, the deliberate miss, both profile changes and round completion.
+The flow suite also checks that offscreen robots remain hittable.
+
 ## Input calibration and frame pacing, Jan 1
 
 Hardware offset now corrects the shot. Dart uses the real lateral origin

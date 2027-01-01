@@ -229,7 +229,7 @@ export class TrainMode implements GameMode {
       this.phase === "resolve" ||
       this.phase === "results"
     )
-      w.swarm.update(dt);
+      w.swarm.update(dt, this.software && this.id === "robotfaltet");
     this.placeCamera(dt);
   }
 
@@ -269,6 +269,7 @@ export class TrainMode implements GameMode {
     this.aaa.ensure(this.rendererRef);
     this.bloom.strength = this.effect === "bomb" && this.blastAge >= 0 ? .065 : .22;
     this.drawBlast(this.blastAge, this.effect === "tnt", this.world.energy.position, this.world.swarm.waveRadius);
+    if (this.software && this.id === "robotfaltet") this.world.swarm.prepareDraw(this.camera);
     this.world.faceCharge(this.camera);
     this.composer.render();
   }
