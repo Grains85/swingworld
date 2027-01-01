@@ -1,0 +1,48 @@
+import type { GolfHoleSpec } from "./courseTypes";
+
+// The two middle shelves give the player a choice between a generous
+// landing to the left and a narrow high shortcut to the right.
+export const SKY_HOLES: GolfHoleSpec[] = [{
+  holeNumber: 1, par: 4, nameSv: "Vindporten", nameEn: "Wind Gate",
+  tipSv: "Spela 150 meter till vänster eller ta genvägen över den höga ön till höger.",
+  tipEn: "Play 150 metres left or take the high island shortcut on the right.",
+  distanceM: 308, teePos: [0,0], greenPos: [0,-300],
+  waypoints: [[0,0],[-10,-75],[-24,-150],[-10,-230],[0,-300]],
+  teeElevation: 72, greenElevation: 52, hillAmplitude: 0, waterLevel: 0,
+  greenRadius: 13, fairwayWidth: 42, features: [], skyIslands: true,
+  waterHazards: [], bunkers: [
+    { x: -7, z: -164, rx: 5, rz: 8, rot: .45 },
+    { x: 74, z: -212, rx: 7, rz: 3, rot: .45 },
+    { x: 14, z: -282, rx: 6, rz: 4, rot: -.35 },
+    { x: -19, z: -304, rx: 4, rz: 7 },
+  ],
+}];
+
+const islands = [
+  [0,0,26,22,72], [-55,-54,15,17,62], [-24,-150,39,55,53], [68,-195,24,33,66],
+  [0,-289,45,54,52], [-84,-85,16,19,73], [99,-102,19,24,69],
+  [-91,-237,25,32,63], [86,-295,25,27,83], [-61,-361,19,22,78],
+];
+
+// Plateau edges lose altitude sharply. Both the ball and the HQ mesh read
+// the same surface. Gaps are hazards regardless of the fairway centreline.
+export function skyHeight(x: number, z: number) {
+  let y = -8;
+  for (const [cx,cz,rx,rz,h] of islands) {
+    const u = (x-cx)/rx, v = (z-cz)/rz;
+    if (Math.abs(u)>1.2 || Math.abs(v)>1.2) continue;
+    const r = Math.hypot(u,v) + .038*Math.sin(x*.31)*Math.cos(z*.27) + .04*Math.sin(z*.12+x*.17);
+    if (r >= .96) continue;
+    const edge = Math.max(0, (r-.78)/.18);
+    const roll = Math.min(1, Math.max(0, (r-.35)*2)) * (1.1*Math.sin(x*.15)+.85*Math.cos(z*.16));
+    y = Math.max(y, h + roll - 2*edge*edge);
+  }
+  return y;
+}
+
+export function shelfSupports(x: number, z: number) {
+  // Keep the high route visible from the back tee.
+  if (z < -40 && z > -208 && Math.abs(x + z * (68/195)) < 16) return false;
+  return skyHeight(x,z) >= 48 && skyHeight(x-3,z)>=48 && skyHeight(x+3,z)>=48
+    && skyHeight(x,z-3)>=48 && skyHeight(x,z+3)>=48;
+}

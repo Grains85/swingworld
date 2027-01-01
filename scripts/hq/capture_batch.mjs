@@ -84,11 +84,14 @@ function makeViews(field, head) {
     const y = Math.max(field.sampleHeight(p.x, p.z), head.waterLevel + 0.5) + hAbove;
     return [p.x, y, p.z];
   };
-  const teeCam = pt(-6.5, 0, 2.3);
+  const teeCam = field.hole.skyIslands ? pt(-14,0,9.2) : pt(-6.5, 0, 2.3);
   const teeLook = clPt(Math.min(0.45, 95 / Math.max(100, hd)), 1.5);
   // A raised deck can end before the benchmark camera, putting its eye
   // under the tee. Match the game's ball-relative sightline in that case.
-  if (teeCam[1] <= ty) {
+  if (field.hole.skyIslands) {
+    teeCam[1] = ty + 9.2;
+    teeLook[1] = teeCam[1] - Math.hypot(teeLook[0]-teeCam[0],teeLook[2]-teeCam[2])*Math.tan(Math.atan2(9.2,14)-.285);
+  } else if (teeCam[1] <= ty) {
     teeCam[1] = ty + 2.3;
     const pitch = Math.atan2(teeCam[1] - ty, 6.5) - 0.285;
     teeLook[1] = teeCam[1] - Math.hypot(teeLook[0] - teeCam[0], teeLook[2] - teeCam[2]) * Math.tan(pitch);
@@ -97,6 +100,7 @@ function makeViews(field, head) {
     // Follow the selected forward tee used by this camera. The packet's
     // nominal tee can be over 100 m behind it. Keep the physical radius.
     { name: "tee", ball: yTee ? [tx, ty + 0.02135 + 0.004, tz] : head.tee, cam: teeCam, look: teeLook, fov: 56 },
+    ...(field.hole.skyIslands ? [{ name: "skyline", cam: [128, 117, 35], look: [-12, 45, -158], fov: 66 }] : []),
     { name: "fly1",  cam: clPt(0.25, 16),            look: clPt(0.60, 2.0),       fov: 56 },
     { name: "fly2",  cam: clPt(0.52, 14),            look: clPt(0.86, 2.0),       fov: 56 },
     { name: "fly3",  cam: clPt(0.76, 12),            look: clPt(1.00, 1.5),       fov: 56 },
@@ -349,12 +353,13 @@ try {
   console.log("Unreal connected on port", PORT);
 
   for (const job of jobs) {
-    const [file, expName] = COURSE_MAP[job.course];
+    const sky = job.course === "wind-gate";
+    const [file, expName] = sky ? ["skyIslands", "SKY_HOLES"] : COURSE_MAP[job.course];
     const holes = (await import(`../../src/modes/fantasy/course/${file}.ts`))[expName];
     const hole = holes.find((h) => h.holeNumber === job.holeNum);
     const variant = {host:"autumn", sommar:"summer", tecknat:"cartoon", block:"block"}[job.style];
     const packetPath = packetDir ? path.join(packetDir, job.course + (job.holeNum === 1 ? "" : "-h" + job.holeNum) + "-" + variant + ".bin") : gamePacket;
-    const field = new CourseField(hole, job.course, packetDir && ["host","sommar"].includes(job.style) ? "studio" : false);
+    const field = new CourseField(hole, sky ? "magic-golf" : job.course, packetDir && ["host","sommar"].includes(job.style) ? "studio" : false);
     let key = `${job.course}/${job.holeNum}/${job.style}`;
     const pkt = packetPath ? readFileSync(packetPath) : buildHqHole(field, key, {
       autumn: job.style === "host",

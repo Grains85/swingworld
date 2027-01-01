@@ -137,6 +137,7 @@ export type SignatureLandmarkKind =
   | "garden-birdbath";
 
 export type GolfHoleSpec = FantasyHoleMeta & {
+  skyIslands?: boolean;
   holeNumber: number; // 1..18
   par: 3 | 4 | 5;
   teePos: [number, number];

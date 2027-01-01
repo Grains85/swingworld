@@ -1202,7 +1202,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       const up = this.teeEyeM() - BALL_CARRY_M;
       // (an eye that is raised steps back by as much, so that it looks out over the hole and not down at the turf)
       const back = Math.min(this.onHighTee() ? HIGH_TEE_BACK_M : 6.2, this.teeBackM() * up / (TEE_EYE_M - BALL_CARRY_M));
-      presets[0] = { back, up, minGround: 1.5, lookMult: 0.38 };
+      presets[0] = this.field.hole.skyIslands ? { back: 14, up: 9.2, minGround: 1.5, lookMult: .38 } : { back, up, minGround: 1.5, lookMult: 0.38 };
     }
     let preset = presets[this.cameraPresetIdx % presets.length] ?? presets[0];
     // Under the trees the camera gets down below the crowns, close behind the ball: the view
@@ -4467,7 +4467,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const teeIds = this.playerLies.map((_, i) => this.teeOf(i).id).join(",");
     const season = getSeason(this.defaultSeason());
     const styleTag = isBlock ? "block" : isCartoon ? (season === "autumn" ? "cartoon-autumn" : "cartoon") : season;
-    return `${this.cfg.id}/${this.field.hole.holeNumber}/${styleTag}/${getRoundSetup().timeOfDay}/${teeIds}`;
+    return `${this.field.hole.skyIslands ? "wind-gate" : this.cfg.id}/${this.field.hole.holeNumber}/${styleTag}/${getRoundSetup().timeOfDay}/${teeIds}`;
   }
 
   hqHole(): ArrayBuffer {

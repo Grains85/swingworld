@@ -1,3 +1,4 @@
+import { shelfSupports } from "../skyIslands";
 import { seasonDesign } from "./seasonDesign";
 import { ridgeCanopy } from "../ridgeStudio";
 import { scanFamily } from "../nativeStand";
@@ -341,6 +342,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
   const collisionRadii: number[] = [];
   const plants: number[] = [];
   const add = (plant: (typeof HQ_PLANTS)[number], x: number, y: number, z: number, height: number, slim: number, rotY: number, lean: number, tint: Rgb, amount: number): void => {
+    if (hole.skyIslands && !shelfSupports(x,z)) return;
     const stem = fitted.get(x + "/" + z);
     if (stem) {
       plant = scanFamily(stem.crownRadius, stem.height, stem.conifer);

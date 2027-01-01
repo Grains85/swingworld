@@ -1,6 +1,7 @@
 #include "HqWorld.h"
 #include "HqCourseLandmark.h"
 #include "HqStoneMaterials.h"
+#include "HqSkyShelves.h"
 #include "Async/ParallelFor.h"
 #include "Async/Async.h"
 #include "Components/SceneCaptureComponentCube.h"
@@ -2717,6 +2718,9 @@ void AHqWorld::BuildGround()
 	const TArray<FProcMeshTangent> NoTangent;
 	int32 Section = 0;
 	int32 RefinedCells = 0;
+	const bool bSkyShelves = Hole.Key.StartsWith(TEXT("wind-gate/"));
+	FHqSkyShelves Shelves;
+	if (bSkyShelves) Shelves.Init(Hole.Nx-1,Hole.Nz-1,Height);
 	// The hole itself, in tiles so that what is out of the picture is not drawn.
 	// UV0 = metres (x, z); UV1 = the surface maps, x < -0.5 on the land beyond the edge
 	for (int32 J0 = 0; J0 < Hole.Nz - 1; J0 += TileQuads)
@@ -2751,7 +2755,13 @@ void AHqWorld::BuildGround()
 			{
 				for (int32 I = 0; I < W; I++)
 				{
-					if (HqCourseArch::RefineBank(Hole, I0 + I, J0 + J))
+					if (bSkyShelves)
+					{
+						if (!Shelves.Land(I0+I,J0+J)) continue;
+						const int32 V=J*(W+1)+I;
+						Shelves.Cell(I0+I,J0+J,P[V],P[V+1],P[V+W+1],P[V+W+2]);
+					}
+					else if (HqCourseArch::RefineBank(Hole, I0 + I, J0 + J))
 					{
 						// Replace this quad, never overlay another strip. Neighbouring
 						// coarse edges have zero relief across their entire length.
@@ -2791,6 +2801,7 @@ void AHqWorld::BuildGround()
 					Tri.Append({ A, C, A + 1, A + 1, C, C + 1 });
 				}
 			}
+			if (Tri.IsEmpty()) continue;
 			UProceduralMeshComponent* Piece = bIndependent ? NewTerrainPart() : Ground.Get();
 			const int32 Index = bIndependent ? 0 : Section;
 			Piece->CreateMeshSection_LinearColor(Index, P, Tri, N, Uv, Map, None, None, NoColour, NoTangent, false);
@@ -2801,6 +2812,13 @@ void AHqWorld::BuildGround()
 	if (Hole.IsReferenceStand())
 		UE_LOG(LogHq, Display, TEXT("[HQ_STAND] refined sand cells=%d chunks=%d independent=%d"),RefinedCells,Section,int32(bIndependent));
 	if (bIndependent) Section=0;
+	if (!Shelves.Tri.IsEmpty())
+	{
+		auto* Rock = NewTerrainPart();
+		Rock->CreateMeshSection_LinearColor(0,Shelves.P,Shelves.Tri,Shelves.N,Shelves.UV,None,None,None,NoColour,NoTangent,false);
+		if (auto* Mat = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Rock.M_Rock"))) Rock->SetMaterial(0,Mat);
+		Rock->SetCastShadow(true);
+	}
 	// the land beyond the edge
 	{
 		TArray<FVector> P, N;

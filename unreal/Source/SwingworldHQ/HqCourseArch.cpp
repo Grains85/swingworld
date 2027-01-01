@@ -1659,6 +1659,7 @@ namespace HqCourseArch
 
 	float SculptApronHeight(const FHqHole& Hole, float X, float Z, float RawY, int32 RingIdx)
 	{
+		if (Hole.Key.StartsWith(TEXT("wind-gate/"))) return Hole.WaterLevel - 16.f;
 		if (!IsEnabledFor(Hole) || RingIdx <= 0) return RawY;
 		// Keep Atlantic Ocean horizon open on Cliff Coast where apron is near sea level
 		if (Hole.Course == TEXT("cliff-coast") && RawY < Hole.WaterLevel + 2.2f)
@@ -1683,7 +1684,7 @@ namespace HqCourseArch
 		Ctx.Hole = &Hole;
 		Ctx.Parts = &HoleParts;
 
-		HqCourseArchDetail::BuildPath(Ctx);
+		if (!Hole.Key.StartsWith(TEXT("wind-gate/"))) HqCourseArchDetail::BuildPath(Ctx);
 		HqCourseArchDetail::BuildBunkers(Ctx);
 		HqCourseArchDetail::BuildShoreline(Ctx);
 		HqCourseArchDetail::BuildUndergrowth(Ctx);

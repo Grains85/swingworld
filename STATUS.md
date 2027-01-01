@@ -1,5 +1,19 @@
 # Status, 2027-01-01
 
+## Sky Islands pilot, Jan 1
+
+Branch-only preview via `?mode=magic-golf&course=wind-gate`. Wind Gate
+is one par 4, outside the 252-hole roster. Two simulated web shots per
+route reached the green via the 152 m or 207 m landing. Run
+`node --experimental-strip-types server/windGateTest.mjs` for tee,
+gap and landing checks. Physics, hole result tests and web and UE builds
+passed. Four styles captured in the standalone HQ renderer. Short samples
+70.9–79.9 FPS, no sustained performance claim. All three reviews gave
+7/10 overall and 5/10 for route clarity. Raising the camera and moving
+the shortcut did not lift scores. Next try explicit world-space distance
+markers and contrasting landing areas before extending the course.
+Blockkaos final tee reviews were 8.2 Range, 6.8 Bomb and 6.8 Story.
+
 ## Blockkaos targets, Jan 1
 
 Range opens on aerial targets, classic remains selectable. The first

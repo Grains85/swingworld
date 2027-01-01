@@ -1,3 +1,4 @@
+import { skyHeight } from "./skyIslands";
 import { ridgeSandDistance, ridgeTraps, sculptRidge } from "./ridgeStudio";
 import { buildCourseBridge, courseBridgeSpan } from "./courseBridge";
 import { type FairwayShape, SEMI_WIDTH, widenHole } from "./courseFairway";
@@ -126,7 +127,7 @@ export class CourseField {
     // reads those heights from the hole reads the shaped ones.
     // (the corridor first: three times the real fairway's width, and what stood beside it moved out with it)
     const seed = hole.holeNumber * 13.7 + (theme.charCodeAt(0) % 17);
-    const wide = widenHole(hole, seed);
+    const wide = hole.skyIslands ? null : widenHole(hole, seed);
     if (wide) hole = wide.hole;
     this.shape = wide ? wide.shape : null;
     if (this.ridgeStudy) {
@@ -141,11 +142,11 @@ export class CourseField {
         hole = { ...hole, bunkers: hole.bunkers.map(b => b === front ? trap : b) };
       }
     }
-    this.landform = isBlockTheme(theme) ? null : designLandform(hole, theme);
+    this.landform = hole.skyIslands || isBlockTheme(theme) ? null : designLandform(hole, theme);
     if (this.landform) hole = { ...hole, teeElevation: this.landform.teeY, greenElevation: this.landform.greenY };
     // A tee on top of something tall (a tree, a tower): the land is as it was, and the tee's pad
     // stands that much above it on a pillar of its own.
-    this.teeRise = isBlockTheme(theme) ? 0 : teeRiseOf(theme, hole.holeNumber);
+    this.teeRise = hole.skyIslands || isBlockTheme(theme) ? 0 : teeRiseOf(theme, hole.holeNumber);
     if (this.teeRise > 0) hole = { ...hole, teeElevation: hole.teeElevation + this.teeRise };
     if (this.ridgeStudio) hole = { ...hole, bunkers: [...hole.bunkers, ...ridgeTraps] };
     this.hole = hole;
@@ -194,7 +195,7 @@ export class CourseField {
       if (s.z > maxZ) maxZ = s.z;
     }
     // (room beside the corridor for the land that frames it)
-    const beside = Math.max(96, hole.fairwayWidth * 0.5 + 64);
+    const beside = Math.max(hole.skyIslands ? 138 : 96, hole.fairwayWidth * 0.5 + 64);
     const bounds = { minX: minX - beside, maxX: maxX + beside, minZ: minZ - 110, maxZ: maxZ + 44 };
     // a pond is whole, with its banks: never cut through by the edge of the land
     if (!isBlockTheme(theme)) {
@@ -580,6 +581,7 @@ export class CourseField {
 
   /** Classify the golf surface at (x, z). */
   sampleSurface(x: number, z: number): CourseSurface {
+    if (this.hole.skyIslands && skyHeight(x,z) < 48) return "water";
     if (this.isOnTeeBox(x, z)) return "tee";
 
     const gNorm = this.greenNormDist(x, z);
@@ -638,7 +640,10 @@ export class CourseField {
       const edgeWobble = 1.6 * Math.sin(cl.t * 14 + this.seed) + 0.9 * Math.cos(cl.t * 25 - this.seed);
       const teeFade = smoothstep(0.02, 0.11, cl.t);
       const greenFade = smoothstep(0.99, 0.88, cl.t);
-      return cl.dist - Math.max(5.5, (halfFw + edgeWobble) * (0.68 + 0.32 * teeFade * greenFade));
+      const main = cl.dist - Math.max(5.5, (halfFw + edgeWobble) * (0.68 + 0.32 * teeFade * greenFade));
+      if (!this.hole.skyIslands) return main;
+      const shortcut = Math.hypot(x - 68, .7 * (z + 195)) - 12;
+      return Math.min(main, shortcut);
     }
     let sd = this.openFairwaySd(x, z, cl);
     // collars of longer grass round the sand and the water the fairway passes
@@ -842,7 +847,7 @@ export class CourseField {
       }
     }
 
-    if (sculptEnabledForTheme(this.theme)) {
+    if (!this.hole.skyIslands && sculptEnabledForTheme(this.theme)) {
       h += sculptOffset(this.theme, this.hole.holeNumber, x, z, this.surfaceMetrics(x, z, this.sculptMetrics, true));
     }
     // Shape the shared collision and render surface before either is sampled.
@@ -883,6 +888,7 @@ export class CourseField {
 
   /** The land itself, before sand and water are cut into it. */
   private landHeight(x: number, z: number): number {
+    if (this.hole.skyIslands) return skyHeight(x,z);
     const cl = this.closestOnCenterline(x, z);
     const halfFw = this.hole.fairwayWidth * 0.5;
 
