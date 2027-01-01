@@ -67,3 +67,61 @@ const dispersion = SKY_ROUTES.map(([x,,z]) => {
   return safe/total;
 });
 assert.ok(dispersion[0] > dispersion[1]);
+
+// Exercise the actual turf and flight integrator, including rollout. These
+// are independent shots from fixed lies in still air without trees or aids.
+const { stepVelocity, spinFromLaunch, contactTurf, touchesGround } = await import("../src/physics/flight.ts");
+function landing(start, target, speed, error, loft, backspin) {
+  const rad = Math.PI / 180;
+  const [x,,z] = start;
+  const [gx,,gz] = target;
+  const aim = Math.atan2(gx-x,z-gz) + error*rad;
+  const horizontal = Math.cos(loft*rad)*speed;
+  const pos = { x, y:field.sampleHeight(x,z)+.15, z };
+  const vel = { x:Math.sin(aim)*horizontal, y:Math.sin(loft*rad)*speed, z:-Math.cos(aim)*horizontal };
+  const acc = {x:0,y:0,z:0};
+  const spin = spinFromLaunch(vel,backspin,0,{x:0,y:0,z:0});
+  const h = 1/240;
+  let touched = false;
+  for (let i=0; i<24*240; i++) {
+    stepVelocity(vel, spin, pos.y>field.sampleHeight(pos.x,pos.z)+.2, 9.81, h, acc);
+    pos.x += vel.x*h;
+    pos.y += vel.y*h;
+    pos.z += vel.z*h;
+    const ground = field.sampleHeight(pos.x,pos.z)+.15;
+    if (pos.y<=field.waterLevel+.16 && field.sampleSurface(pos.x,pos.z)==="water")
+      return { touched, safe:false, green:false };
+    if (pos.y>ground+.04) continue;
+    const normal = field.sampleNormal(pos.x,pos.z);
+    if (!touchesGround(pos.y-ground,vel,normal)) continue;
+    pos.y = ground;
+    const surface = field.sampleSurface(pos.x,pos.z);
+    touched = true;
+    if (contactTurf(vel,spin,normal,surface,9.81,h)==="rest")
+      return { touched, safe:Math.hypot(pos.x-gx,pos.z-gz)<55, green:surface==="green" };
+  }
+  assert.fail("Wind Gate shot did not settle");
+}
+
+const [wide, high] = SKY_ROUTES;
+const tee = [0,91,0], pin = [0,52,-300];
+const results = [];
+for (const [from,to,speed,loft,spin] of [
+  [tee,wide,43,21,5700], [tee,high,56,15,3400],
+  [wide,pin,52.5,21,5700], [high,pin,40.5,21,5700],
+]) {
+  const centre = landing(from,to,speed,0,loft,spin);
+  assert.ok(centre.safe && (to!==pin || centre.green));
+  const stats = { speed, total:0, touched:0, safe:0, green:0 };
+  for (let angle=-6; angle<=6; angle++) for (let delta=-10; delta<=10; delta+=2) {
+    const shot = landing(from,to,speed*(1+delta/100),angle,loft,spin);
+    stats.total++;
+    stats.touched += Number(shot.touched);
+    stats.safe += Number(shot.safe);
+    stats.green += Number(shot.green);
+  }
+  console.log("Wind Gate flight",stats);
+  results.push(stats);
+}
+assert.ok(results[0].safe > results[1].safe,"wide route must forgive more tee errors");
+assert.ok(results[3].green > results[2].green,"high route must reward a successful carry");

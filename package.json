@@ -21,7 +21,7 @@
     "test:blocks": "node server/blocksTest.mjs && node server/blocksMissionTest.mjs && node --experimental-strip-types server/blockkaosTrilogyTest.mjs && node --experimental-strip-types server/blockkaosJourneyTest.mjs && node --experimental-strip-types server/bombLodgeCollapseTest.mjs && node --experimental-strip-types server/blockkaosPlaythroughTest.mjs && node --experimental-strip-types server/storyRegion1RingTest.mjs && node --experimental-strip-types server/storyRegion1QuestTest.mjs && node --experimental-strip-types server/storyChapter1PlaythroughTest.mjs",
     "test:bubbles": "node --experimental-strip-types server/bubbleShooterTest.mjs",
     "test:minigolf": "node server/miniGolfTest.mjs",
-    "test:hq": "node --experimental-strip-types server/hqTest.mjs",
+    "test:hq": "node --experimental-strip-types server/hqTest.mjs && node --experimental-strip-types server/windGateTest.mjs",
     "hq": "node --experimental-strip-types scripts/hq/setup.mjs --watch",
     "hq:setup": "node --experimental-strip-types scripts/hq/setup.mjs",
     "hq:package": "node --experimental-strip-types scripts/hq/setup.mjs --package",

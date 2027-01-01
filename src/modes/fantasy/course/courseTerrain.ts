@@ -1255,6 +1255,16 @@ export class CourseField {
     const hR = this.sampleHeight(x + eps, z);
     const hD = this.sampleHeight(x, z - eps);
     const hU = this.sampleHeight(x, z + eps);
+    // The sea floor is not the slope of a floating island. At a cliff
+    // use the available one-sided derivative of the playing surface.
+    if (this.hole.skyIslands && Math.min(hL,hR,hD,hU) < 48) {
+      const centre = this.sampleHeight(x,z);
+      if (centre >= 48) {
+        const slope = (a:number,b:number) => a<48 ? (b<48 ? 0 : 2*(centre-b))
+          : b<48 ? 2*(a-centre) : a-b;
+        return out.set(slope(hL,hR),2*eps,slope(hD,hU)).normalize();
+      }
+    }
     out.set(hL - hR, 2 * eps, hD - hU).normalize();
     return out;
   }

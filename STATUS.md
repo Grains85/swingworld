@@ -1,5 +1,21 @@
 # Status, 2027-01-01
 
+## Wind Gate cliff contacts and timing diagnostics, Jan 1
+
+The old terrain normal mixed sea floor samples into cliff-top contacts.
+Twelve simulated shots out of 572 failed to settle within 30 seconds.
+With one-sided derivatives on island edges all 572 settled or reached
+water within 24 seconds. Under ±6 degrees aim and ±10% speed variations
+the wide island kept 143/143 drives and the high island 110/143. From
+the marked lies, 81/143 and 103/143 approaches ended on green. Each
+leg uses a separately calibrated speed, still air and no tree collisions
+or assistance. This is a route comparison, not a human success rate.
+
+The 14-stage timing run now logs focus gaps without aborting at the first
+one. The run failed as expected after two focus gaps covering 1882/6373
+post-load samples. Cold start still missed seven frames, worst 138.9 ms.
+Do not infer continuous frame stability from the focused phases alone.
+
 ## Bowling challenge and route difficulty, Jan 1
 
 The first obstacle review scored 7 overall, before raising the ceiling
