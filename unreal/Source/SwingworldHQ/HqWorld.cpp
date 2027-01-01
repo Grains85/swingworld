@@ -1265,7 +1265,7 @@ void AHqWorld::BuildVoxelScene(FVoxelLoad& Load)
 		SkyLight->IndirectLightingIntensity = 0.92f;
 		SkyLight->SetLightColor(FLinearColor(0.62f, 0.80f, 1.0f));
 		SkyLight->LowerHemisphereColor = FLinearColor(0.14f, 0.14f, 0.10f, 1.f);
-		SkyLight->RecaptureSky();
+		// Capture once after the first rendered frame has settled, below.
 	}
 	if (HeightFog && !bWarmSky)
 	{
@@ -1594,7 +1594,18 @@ void AHqWorld::BuildHole()
 	}
 	if (HeightFog)
 	{
-		if (bPirate)
+		if (bSkyRoute)
+		{
+			// Keep both landing zones crisp. Layer the arch, foothills and
+			// distant ridge with increasing aerial perspective beyond them.
+			HeightFog->FogDensity = .0028f;
+			HeightFog->FogHeightFalloff = .018f;
+			HeightFog->StartDistance = 21800.f;
+			HeightFog->FogMaxOpacity = .68f;
+			HeightFog->FogInscatteringLuminance = FLinearColor(.35f,.63f,.96f);
+			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.f,.74f,.46f);
+		}
+		else if (bPirate)
 		{
 			// Pirate Island: crystal-clear vivid course (0-380m) + soft blue atmospheric aerial perspective on distant mountains (1.1-1.7km)
 			HeightFog->FogDensity = 0.00060f;
@@ -12541,7 +12552,9 @@ void AHqWorld::Tick(float DeltaSeconds)
 	if (SkyRecaptureAt < 0.0 && SettleFrames >= 1)
 	{
 		// First capture with the new hole on screen; a second one a little later catches late sky/streaming changes.
-		if (SkyLight) SkyLight->RecaptureSky();
+		// Blockkaos uses a fixed sky without streamed clouds. Only the
+		// final capture is needed, before signalling the scene is lit.
+		if (SkyLight && !VoxelEngine.IsActive()) SkyLight->RecaptureSky();
 		SkyRecaptureAt = Now + 0.35;
 	}
 	// The first few frames can span the whole sky timer during streaming.

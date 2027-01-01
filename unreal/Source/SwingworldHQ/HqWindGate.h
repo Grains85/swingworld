@@ -65,9 +65,10 @@ static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add)
     FRandomStream Crags(703);
     for(int i=-16;i<=16;i++) {
         if (FMath::Abs(i)<4) continue;
-        const float X=i*27.f, Z=-684.f+FMath::Abs(i)*5.f+Crags.FRandRange(-32,32);
-        const float H=Crags.FRandRange(64,144)+FMath::Abs(i)*2;
-        const float W=Crags.FRandRange(108,192);
+        const bool Far = (i%3 != 0);
+        const float X=i*(Far?38.f:25.f), Z=(Far?-895.f:-633.f)+Crags.FRandRange(-54,54);
+        const float H=(Far?Crags.FRandRange(122,238):Crags.FRandRange(60,106))+FMath::Abs(i)*2;
+        const float W=Crags.FRandRange(170,286);
         if(Hole.bBlock) {
             for(int j=0;j<10;j++) {
                 const float R=W*(1-j*.095f);
@@ -76,7 +77,7 @@ static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add)
         } else {
             const FRotator Lean(Crags.FRandRange(-10,10),i*17.f,0);
             Add(TEXT("Cone"),i%3?Haze:Shade,Hq::ToUnreal(X,H*.5f,Z),FVector(W,W,H),Lean,false);
-            const float Cap=Crags.FRandRange(.19,.36);
+            const float Cap=Crags.FRandRange(.11,.23);
             const FVector Tip=Hq::ToUnreal(X,H*.5f,Z)+Lean.RotateVector(FVector(0,0,H*50*(1-Cap)));
             Add(TEXT("Cone"),Cloud,Tip,FVector(W*Cap*1.04,W*Cap*1.04,H*Cap),Lean,false);
         }
@@ -95,7 +96,7 @@ static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add)
     }
     // Long cloud streaks behind the playable islands create separate depth planes.
     for(int i=0;i<72;i++) {
-        const float X=Crags.FRandRange(-390,390), Y=Crags.FRandRange(28,66), Z=Crags.FRandRange(-600,-520);
+        const float X=Crags.FRandRange(-390,390), Y=Crags.FRandRange(13,38), Z=Crags.FRandRange(-600,-520);
         Add(Hole.bBlock?TEXT("Cube"):TEXT("Sphere"),i%4?Cloud:Shade,Hq::ToUnreal(X,Y,Z),
             FVector(65,Crags.FRandRange(54,130),Crags.FRandRange(14,32)),FRotator::ZeroRotator,false);
     }

@@ -34,6 +34,7 @@ import {
   MobKind,
   VOXEL_FLAG_DESTRUCTIBLE,
   VOXEL_FLAG_STRUCTURE,
+  VOXEL_FLAG_TREE,
   VOXEL_FLAG_GLOW,
   VOXEL_FLAG_TARGET,
   VOXEL_FLAG_TNT,
@@ -397,6 +398,15 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
       default:
         targetPos = buildHeroColosseum(b);
         break;
+    }
+  }
+
+  // Bit 6 already launches debris from the hit block in Unreal. Keep
+  // scenery independent of mission progress and structural collapse.
+  for (const v of b.voxels) {
+    if (!v.tag && !(v.flags & ~VOXEL_FLAG_GLOW) && v.y > .1 && Math.abs(v.x) > 3 && v.z < -4) {
+      v.flags |= VOXEL_FLAG_TREE;
+      v.tag = "scenery";
     }
   }
 

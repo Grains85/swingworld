@@ -1,5 +1,24 @@
 # Swingworld roadmap to a commercial release
 
+## Player controls and junior assistance — requested, pending verification
+
+- Keep the Players icon reachable throughout menus, rounds and mini-games.
+  Allow changes to player count and individual skill without restarting,
+  losing scores or changing the shared adult interface.
+- Test short, ordinary and strong shots for junior and adult profiles in
+  every mode with identical inputs. Verify meaningful distance assistance,
+  safe green limits and unchanged adult physics, including mixed parties.
+- Late joiners start with two Stableford points per completed hole they
+  missed. Keep these credits separate from strokes and played holes. Test
+  joining on holes 1, 5 and 18, resuming and changing players mid-round.
+
+## Match gameplay to menu illustrations
+
+Compare each mode's actual opening, action and payoff frames to its menu
+art. Carry over the landmarks, light, palette and sense of scale into
+playable environments. Ask Astra to identify and verify the largest gaps.
+Also check the full-size hover background against its card.
+
 ## After Blockkaos
 
 Design an original Floating Island Course for all play modes. Start with one

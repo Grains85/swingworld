@@ -612,7 +612,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const key = (x: number, y: number, z: number) => (Math.floor(x / CELL) * 2048 + Math.floor(y / CELL)) * 2048 + Math.floor(z / CELL);
     for (let i = 0; i < this.spec.voxels.length; i++) {
       const vx = this.spec.voxels[i];
-      if (!(vx.flags & VOXEL_FLAG_DESTRUCTIBLE) && vx.tag !== "tree") continue;
+      if (!(vx.flags & VOXEL_FLAG_DESTRUCTIBLE) && vx.tag !== "tree" && vx.tag !== "scenery") continue;
       const radius = ballR + this.contactPad(vx.tag);
       const ex = vx.sx * 0.5 + radius, ey = vx.sy * 0.5 + radius, ez = vx.sz * 0.5 + radius;
       for (let cx = Math.floor((vx.x - ex) / CELL); cx <= Math.floor((vx.x + ex) / CELL); cx++)
@@ -712,7 +712,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (Math.hypot(direct.vx, direct.vy, direct.vz) <= 80 && direct.vy >= 0) {
       // A trunk can sit behind several leaf tiles. Preserve the clicked ray
       // and break through the front layer instead of lofting over the canopy.
-      if (this.spec.voxels.some(v => v.alive && v.tag === "tree" &&
+      if (this.spec.voxels.some(v => v.alive && (v.tag === "tree" || v.tag === "scenery") &&
         Math.abs(target.x-v.x) <= v.sx/2+.02 && Math.abs(target.y-v.y) <= v.sy/2+.02 &&
         Math.abs(target.z-v.z) <= v.sz/2+.02)) return direct;
       const first = this.simulateClick(direct, target, index).impact;
@@ -1083,10 +1083,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         Math.abs(by - v.y) <= v.sy * 0.5 + ballR + tntPad &&
         Math.abs(bz - v.z) <= v.sz * 0.5 + ballR + tntPad
       ) {
-        if (v.tag === "tree") {
+        if (v.tag === "tree" || v.tag === "scenery") {
           // A local hole through the canopy. No quest credit or building collapse.
           for (const [j, part] of this.spec.voxels.entries()) {
-            if (!part.alive || part.tag !== "tree" || Math.hypot(part.x-v.x, part.y-v.y, part.z-v.z) > 2.45) continue;
+            if (!part.alive || part.tag !== v.tag || Math.hypot(part.x-v.x, part.y-v.y, part.z-v.z) > 2.45) continue;
             part.alive = false;
             this.hqRemovedQueue.push(j);
             this.hideWebVoxel(j, part.mat);

@@ -3050,7 +3050,8 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 		if (Shockwaves.Num() > 0)
 		{
 			TArray<FTransform> Tr;
-			Tr.Reserve(Shockwaves.Num() * 61);
+			const bool bBombWave = StageId.StartsWith(TEXT("bomb-"));
+			Tr.Reserve(Shockwaves.Num() * (bBombWave ? 151 : 61));
 			for (const FHqVoxelShockwave& Sw : Shockwaves)
 			{
 				const float T = FMath::Clamp(Sw.Life / Sw.MaxLife, 0.f, 1.f);
@@ -3058,6 +3059,29 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 				const float R = Sw.MaxRadiusCm * (1.f - Fade * Fade);
 				if (Sw.Life < .09f && (!SoftISM[0] || StageId != TEXT("bomb-01-cabin")))
 					Tr.Emplace(FRotator(0, 45, 45), Sw.Pos, FVector(.005f * Sw.MaxRadiusCm * (1.f - Sw.Life / .09f)));
+				// A staggered corona tracks the impact, even on a side breach.
+				// Reuse existing instancers. No per-fragment components or physics.
+				if (bBombWave)
+				{
+					for (int32 J=0; J<18; ++J)
+					{
+						const float Age = T - .025f*(J%5);
+						if (Age <= 0.f || Age >= .94f) continue;
+						const FVector Dir = FRotator(19+(J*29)%65, J*137.508f, 0).Vector();
+						const float Reach = Sw.MaxRadiusCm*(.93f+.13f*(J%4));
+						for (int32 K=0; K<5; ++K)
+						{
+							const float A = Age - K*.032f;
+							if (A <= 0.f) break;
+							const FVector P = Sw.Pos + Dir*(Reach*A*(2.f-A)) - FVector::UpVector*(Reach*.72f*A*A);
+							if (P.Z < 0.) continue;
+							const float Size = (.19f+.00054f*Reach)*(1.f-Age)* (1.f-.16f*K);
+							const FRotator Spin(J*27+340*A, J*45, K*52+A*217);
+							if (!K) FwTr[0].Emplace(Spin,P,FVector(Size));
+							else Tr.Emplace(Spin,P,FVector(Size));
+						}
+					}
+				}
 				// Leave the centre open as the pressure front races across the ground.
 				for (int32 I = 0; I < 36; ++I)
 				{

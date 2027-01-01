@@ -1,5 +1,20 @@
 # Status, 2027-01-01
 
+## Wind Gate depth and Bomb contact, Jan 1
+
+The four Wind Gate audits passed with two depth layers of peaks and
+distance fog. The Codex review requested Astra (returned model unknown)
+and rated it 7.5 overall, floating islands 9, Cartoon 9, Block 8 and
+Summer/Autumn 6 each. Show actual landing widths and elevation next.
+The cabin impact sequence scored 9 overall and 9 for drama vs 7 before,
+with readability down from 9 to 8. This does not rate all Bomb levels.
+
+Near props such as the cabin fence and quarry scaffolds now break into
+local debris without scoring building damage. Terrain and distant baked
+scenery are still static. Web and Unreal built, all nine test:blocks
+scripts passed including the 20-level adult and junior playthroughs.
+Focus loss invalidated timing trials, so stable 60 remains unverified.
+
 ## Blockkaos arena and Wind Gate revisions, Jan 1
 
 The first Story camera now sits lower on the shot axis. The bell has

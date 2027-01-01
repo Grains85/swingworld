@@ -82,6 +82,20 @@ function impact(mode, block) {
   Object.assign(mode.ballState, {x:block.x, y:block.y, z:block.z});
   mode.checkVoxelImpacts();
 }
+function hitProp(x, z) {
+  const prop = bomb.spec.voxels.find(v => v.tag === "scenery" && Math.abs(v.x-x)<.25 && Math.abs(v.z-z)<.25);
+  const score = bomb.score, count = bomb.destroyedCount;
+  const remote = bomb.spec.voxels.find(v=>v.alive && v.tag==="scenery" && Math.abs(v.x-x)>5);
+  impact(bomb,prop);
+  assert.equal(prop.alive,false);
+  assert.ok(bomb.hqRemovedQueue.includes(bomb.spec.voxels.indexOf(prop)));
+  assert.equal(remote?.alive,true);
+  assert.equal(bomb.score,score);
+  assert.equal(bomb.destroyedCount,count);
+  assert.equal(bomb.breached,false);
+  assert.equal(bomb.collapsed,false);
+}
+hitProp(-9.6,-31.2);
 const wall = bomb.spec.voxels.find(v => v.tag === "lodge-wall" && Math.abs(v.x)>6);
 impact(bomb,wall);
 assert.equal(bomb.breached,true);
@@ -90,6 +104,7 @@ impact(bomb,bomb.spec.voxels.find(v => v.alive && v.tag === "lodge-tnt" && v.y>1
 assert.equal(bomb.breachBonus,true);
 assert.equal(bomb.collapsed,true);
 bomb.loadStage(1);
+hitProp(-16,-20);
 assert.equal(bomb.breached,false);
 assert.equal(bomb.breachBonus,false);
 for (let i = 0; i < BOMB_LEVELS.length; i++) {

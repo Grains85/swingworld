@@ -5,7 +5,7 @@
 // ============================================================================
 
 import { VoxelBuilder } from "./builder";
-import { VOXEL_FLAG_GLOW, VOXEL_FLAG_STATIC_PROP, VoxelMat, type VoxelMatId } from "./palette";
+import { VOXEL_PALETTE, VOXEL_FLAG_TREE, VOXEL_FLAG_GLOW, VOXEL_FLAG_STATIC_PROP, VoxelMat, type VoxelMatId } from "./palette";
 import {
   CHUNK_MAT_EMISSIVE,
   CHUNK_MAT_FOLIAGE,
@@ -190,6 +190,19 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
   const near = new VoxelVolume(0.5);
   const far = new VoxelVolume(4.5);
 
+  // Keep the landscape baked. Split freestanding scenery into the same
+  // indexed blocks used for collision, rendering and local removal.
+  function prop(x: number,y: number,z: number,x1: number,y1: number,z1: number,hex: number,kind: number) {
+    const distance = (c: number) => ((c>>16)-(hex>>16))**2 +
+      ((c>>8&255)-(hex>>8&255))**2 + ((c&255)-(hex&255))**2;
+    const mat = VOXEL_PALETTE.reduce((a,c) => distance(c.hex)<distance(a.hex) ? c : a).id;
+    const nx=Math.ceil((x1-x)/1.6), ny=Math.ceil((y1-y)/1.6), nz=Math.ceil((z1-z)/1.6);
+    const dx=(x1-x)/nx, dy=(y1-y)/ny, dz=(z1-z)/nz;
+    const flags=VOXEL_FLAG_TREE | (kind===CHUNK_MAT_EMISSIVE ? VOXEL_FLAG_GLOW : 0);
+    for(let i=0;i<nx;i++) for(let j=0;j<ny;j++) for(let k=0;k<nz;k++)
+      b.add(x+(i+.5)*dx,y+(j+.5)*dy,z+(k+.5)*dz,dx,dy,dz,mat,flags,"scenery");
+  }
+
   switch (id) {
     case "bomb-02-wrecking-walls": {
       addTee(b, VoxelMat.SANDSTONE, VoxelMat.WOOD);
@@ -208,21 +221,21 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         if (x <= 16) return { hex: n > 0.55 ? 0xd8c494 : 0xcab482, vary: 12 };
         return { hex: y > 16 ? 0x62b83a : (Math.floor(y / 2.5) % 2 === 0 ? 0xe4cc94 : 0xc4a46c), vary: 12 };
       });
-      near.fillWorldBox(17, 0, -24, 19, 11, -22, 0x82542c, CHUNK_MAT_OPAQUE, 8, 3);
-      near.fillWorldBox(15, 10, -24, 24, 11.5, -22, 0x9c6838, CHUNK_MAT_OPAQUE, 8, 3);
-      near.fillWorldBox(20, 0, -16, 23, 2.5, -13, 0xd8c08a, CHUNK_MAT_OPAQUE, 8, 3);
+      prop(17, 0, -24, 19, 11, -22, 0x82542c, CHUNK_MAT_OPAQUE);
+      prop(15, 10, -24, 24, 11.5, -22, 0x9c6838, CHUNK_MAT_OPAQUE);
+      prop(20, 0, -16, 23, 2.5, -13, 0xd8c08a, CHUNK_MAT_OPAQUE);
       for (const [tx, tz] of [[-26, -54], [-34, -64], [26, -34], [32, -56], [28, -74]] as const) {
         b.addTree(tx, 12, tz, 11, VoxelMat.LEAVES, "pine");
       }
       // Timber scaffolding, quarry stone stacks & boulders breaking up both quarry walls
       for (const [sx, sz, sh] of [[-16, -20, 9], [-18, -42, 11], [17, -38, 12], [19, -56, 10]] as const) {
-        near.fillWorldBox(sx - 0.3, 0, sz - 0.3, sx + 0.3, sh, sz + 0.3, 0x7c4e26, CHUNK_MAT_OPAQUE, 6, 2);
-        near.fillWorldBox(sx + 2.7, 0, sz - 0.3, sx + 3.3, sh, sz + 0.3, 0x7c4e26, CHUNK_MAT_OPAQUE, 6, 2);
-        near.fillWorldBox(sx - 0.5, sh * 0.55, sz - 0.8, sx + 3.5, sh * 0.55 + 0.6, sz + 0.8, 0xa8763e, CHUNK_MAT_OPAQUE, 8, 3);
-        near.fillWorldBox(sx - 0.5, sh - 0.5, sz - 0.8, sx + 3.5, sh + 0.2, sz + 0.8, 0xa8763e, CHUNK_MAT_OPAQUE, 8, 3);
+        prop(sx - 0.3, 0, sz - 0.3, sx + 0.3, sh, sz + 0.3, 0x7c4e26, CHUNK_MAT_OPAQUE);
+        prop(sx + 2.7, 0, sz - 0.3, sx + 3.3, sh, sz + 0.3, 0x7c4e26, CHUNK_MAT_OPAQUE);
+        prop(sx - 0.5, sh * 0.55, sz - 0.8, sx + 3.5, sh * 0.55 + 0.6, sz + 0.8, 0xa8763e, CHUNK_MAT_OPAQUE);
+        prop(sx - 0.5, sh - 0.5, sz - 0.8, sx + 3.5, sh + 0.2, sz + 0.8, 0xa8763e, CHUNK_MAT_OPAQUE);
       }
       for (const [bx, bz, bw] of [[-14, -14, 2.2], [15, -18, 2.4], [14, -30, 1.8], [-15, -52, 2.5]] as const) {
-        near.fillWorldBox(bx - bw * 0.5, 0, bz - bw * 0.5, bx + bw * 0.5, bw * 0.8, bz + bw * 0.5, 0xd8c290, CHUNK_MAT_OPAQUE, 10, 3);
+        prop(bx - bw * 0.5, 0, bz - bw * 0.5, bx + bw * 0.5, bw * 0.8, bz + bw * 0.5, 0xd8c290, CHUNK_MAT_OPAQUE);
       }
       // Break up the horizon around the harbour gate with forested headlands.
       for (let i=-9; i<=9; i++) {
@@ -264,9 +277,9 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         return { hex: (Math.floor(x / 4) + Math.floor(z / 4)) % 2 === 0 ? 0x9aa0aa : 0x888f9a, vary: 8 };
       });
       for (let iy = 0; iy < 16; iy++) {
-        near.fillWorldBox(-36, 8 + iy * 1.2, -52, -31, 8 + (iy + 1) * 1.2, -47, iy % 2 === 0 ? 0xf6f6f4 : 0xd8382c, CHUNK_MAT_OPAQUE, 6, 2);
+        prop(-36, 8 + iy * 1.2, -52, -31, 8 + (iy + 1) * 1.2, -47, iy % 2 === 0 ? 0xf6f6f4 : 0xd8382c, CHUNK_MAT_OPAQUE);
       }
-      near.fillWorldBox(-35.5, 27.5, -51.5, -31.5, 30.0, -47.5, 0xffe478, CHUNK_MAT_EMISSIVE, 4, 2);
+      prop(-35.5, 27.5, -51.5, -31.5, 30.0, -47.5, 0xffe478, CHUNK_MAT_EMISSIVE);
       stampSailboat(near, -23, -0.5, -24, 0xffffff);
       stampSailboat(near, 26, -0.5, -32, 0xffd24a);
       stampSailboat(near, 34, -0.5, -58, 0xf25848);
@@ -274,13 +287,13 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         b.addTree(px, 0, pz, 8.5, VoxelMat.LEAVES, "palm");
       }
       // Colourful harbour shipping container stacks + red-and-yellow cargo cranes!
-      near.fillWorldBox(-15.5, 0, -24, -12.0, 2.5, -18, 0xd83c30, CHUNK_MAT_OPAQUE, 6, 2);
-      near.fillWorldBox(-15.5, 2.5, -23.5, -12.0, 5.0, -18.5, 0x2678dc, CHUNK_MAT_OPAQUE, 6, 2);
-      near.fillWorldBox(12.2, 0, -28, 15.6, 2.5, -22, 0xf2a824, CHUNK_MAT_OPAQUE, 6, 2);
-      near.fillWorldBox(12.2, 2.5, -27.5, 15.6, 5.0, -22.5, 0x32a852, CHUNK_MAT_OPAQUE, 6, 2);
+      prop(-15.5, 0, -24, -12.0, 2.5, -18, 0xd83c30, CHUNK_MAT_OPAQUE);
+      prop(-15.5, 2.5, -23.5, -12.0, 5.0, -18.5, 0x2678dc, CHUNK_MAT_OPAQUE);
+      prop(12.2, 0, -28, 15.6, 2.5, -22, 0xf2a824, CHUNK_MAT_OPAQUE);
+      prop(12.2, 2.5, -27.5, 15.6, 5.0, -22.5, 0x32a852, CHUNK_MAT_OPAQUE);
       // Tall harbour gantry crane on right pier
-      near.fillWorldBox(14.5, 0, -48, 16.0, 14.0, -46.5, 0xf2b824, CHUNK_MAT_OPAQUE, 6, 2);
-      near.fillWorldBox(10.0, 12.5, -48, 22.0, 14.0, -46.5, 0xd83c30, CHUNK_MAT_OPAQUE, 6, 2);
+      prop(14.5, 0, -48, 16.0, 14.0, -46.5, 0xf2b824, CHUNK_MAT_OPAQUE);
+      prop(10.0, 12.5, -48, 22.0, 14.0, -46.5, 0xd83c30, CHUNK_MAT_OPAQUE);
       // Layered sunlit waterfront skyline across the bay!
       for (let i = 0; i < 10; i++) {
         const sx = -150 + i * 33;
@@ -316,8 +329,8 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       for (const [cx, cz] of [[-24, -14], [-32, -32], [-18, -38], [26, -18], [34, -36], [22, -46]] as const) {
         b.addTree(cx, 1.0, cz, 10.0, VoxelMat.LEAVES, "pine");
       }
-      near.fillWorldBox(-14, 0, -18, -11, 1.8, -15, 0x945c2e, CHUNK_MAT_OPAQUE, 8, 3);
-      near.fillWorldBox(-14, 1.8, -18, -11, 2.4, -15, 0xd83c32, CHUNK_MAT_OPAQUE, 8, 3);
+      prop(-14, 0, -18, -11, 1.8, -15, 0x945c2e, CHUNK_MAT_OPAQUE);
+      prop(-14, 1.8, -18, -11, 2.4, -15, 0xd83c32, CHUNK_MAT_OPAQUE);
       stampFarMountainChain(far, -96, -290, 96, 0x74a846, 0x8698a6, 0xeef4ff, 0xb2e0f8, 404);
       stampClouds(far, [[-160, 96, -320, 44, 20], [10, 108, -360, 52, 22], [180, 94, -290, 40, 18]]);
       break;
@@ -341,8 +354,8 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       }
       for (const z of [-16, -34]) {
         for (const sx of [-12, 12]) {
-          near.fillWorldBox(sx - 1.2, 0, z - 1.2, sx + 1.2, 8.5, z + 1.2, 0xdcb46c, CHUNK_MAT_OPAQUE, 8, 4);
-          near.fillWorldBox(sx - 0.8, 8.5, z - 0.8, sx + 0.8, 10.0, z + 0.8, 0xffd242, CHUNK_MAT_EMISSIVE, 6, 2);
+          prop(sx - 1.2, 0, z - 1.2, sx + 1.2, 8.5, z + 1.2, 0xdcb46c, CHUNK_MAT_OPAQUE);
+          prop(sx - 0.8, 8.5, z - 0.8, sx + 0.8, 10.0, z + 0.8, 0xffd242, CHUNK_MAT_EMISSIVE);
         }
       }
       for (const [px, pz, ph] of [[-110, -250, 62], [118, -280, 54]] as const) {
@@ -515,9 +528,9 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         near.fillWorldBox(ix - ir, -1, iz - ir, ix + ir, ih * 0.5, iz + ir, 0x9cd8fa, CHUNK_MAT_OPAQUE, 8, 1);
         near.fillWorldBox(ix - ir * 0.65, ih * 0.5, iz - ir * 0.65, ix + ir * 0.65, ih, iz + ir * 0.65, 0xf6fbff, CHUNK_MAT_OPAQUE, 6, 1);
       }
-      near.fillWorldBox(-34, 4, -20, -27, 9, -14, 0x8a542e, CHUNK_MAT_OPAQUE, 8, 3);
-      near.fillWorldBox(-35, 9, -21, -26, 11, -13, 0xf4f9ff, CHUNK_MAT_OPAQUE, 4, 1);
-      near.fillWorldBox(-32, 6, -13.8, -29, 7.8, -13.6, 0xffd868, CHUNK_MAT_EMISSIVE, 4, 2);
+      prop(-34, 4, -20, -27, 9, -14, 0x8a542e, CHUNK_MAT_OPAQUE);
+      prop(-35, 9, -21, -26, 11, -13, 0xf4f9ff, CHUNK_MAT_OPAQUE);
+      prop(-32, 6, -13.8, -29, 7.8, -13.6, 0xffd868, CHUNK_MAT_EMISSIVE);
       for (const [tx, tz] of [[-32, -34], [-36, -54], [30, -18], [34, -44], [32, -66]] as const) {
         b.addTree(tx, 6, tz, 11, VoxelMat.LEAVES, "pine");
       }
@@ -551,8 +564,8 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         b.addTree(tx, 1, tz, th, cA > 0xaa0000 ? VoxelMat.LEAVES_GOLD : VoxelMat.BIRCH_LEAF, "broad");
       }
       for (const z of [-12, -26, -40]) for (const sx of [-6, 6]) {
-        near.fillWorldBox(sx - 0.5, 0, z - 0.5, sx + 0.5, 3.0, z + 0.5, 0x8e929a, CHUNK_MAT_OPAQUE, 8, 2);
-        near.fillWorldBox(sx - 0.4, 3.0, z - 0.4, sx + 0.4, 3.8, z + 0.4, 0xffd868, CHUNK_MAT_EMISSIVE, 4, 2);
+        prop(sx - 0.5, 0, z - 0.5, sx + 0.5, 3.0, z + 0.5, 0x8e929a, CHUNK_MAT_OPAQUE);
+        prop(sx - 0.4, 3.0, z - 0.4, sx + 0.4, 3.8, z + 0.4, 0xffd868, CHUNK_MAT_EMISSIVE);
       }
       stampFarMountainChain(far, 84, -285, 118, 0xc87434, 0x8e7c8a, 0xf8f6f2, 0xf0d2ae, 1212);
       stampClouds(far, [[-155, 98, -320, 44, 20], [20, 110, -365, 52, 22], [190, 96, -295, 38, 18]], 0xfff8ec, 0xf0d6bc);
@@ -582,8 +595,8 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       near.fillWorldBox(26, -2.0, -34, 38, -1.3, -10, 0xff6018, CHUNK_MAT_EMISSIVE, 6, 2);
       // Monumental obsidian fire braziers flanking the broken volcanic causeway + dark conifers for massive scale!
       for (const [rx, rz] of [[-12, -16], [10, -16], [-16, -38], [16, -38]] as const) {
-        near.fillWorldBox(rx - 1.3, 0, rz - 1.3, rx + 1.3, 2.8, rz + 1.3, 0x202a41, CHUNK_MAT_OPAQUE, 8, 2);
-        near.fillWorldBox(rx - 0.8, 2.8, rz - 0.8, rx + 0.8, 3.8, rz + 0.8, 0xff6e1a, CHUNK_MAT_EMISSIVE, 6, 2);
+        prop(rx - 1.3, 0, rz - 1.3, rx + 1.3, 2.8, rz + 1.3, 0x202a41, CHUNK_MAT_OPAQUE);
+        prop(rx - 0.8, 2.8, rz - 0.8, rx + 0.8, 3.8, rz + 0.8, 0xff6e1a, CHUNK_MAT_EMISSIVE);
       }
       for (const [tx, tz] of [[-30, -48], [-35, -70], [30, -46], [35, -68]] as const) {
         b.addTree(tx, 0, tz, 9.5, VoxelMat.LEAVES, "pine");
@@ -610,11 +623,11 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         const band = Math.floor(y / 3.5) % 3;
         return { hex: y < 1 ? 0xdca064 : band === 0 ? 0xc85c34 : band === 1 ? 0xe07e44 : 0xa84228, vary: 12, warm: 6 };
       });
-      near.fillWorldBox(-18, 0, -20, -14, 2.2, -16, 0x8a542c, CHUNK_MAT_OPAQUE, 8, 3);
-      near.fillWorldBox(-17.5, 2.2, -19.5, -14.5, 3.6, -16.5, 0xf2e8d4, CHUNK_MAT_OPAQUE, 6, 2);
+      prop(-18, 0, -20, -14, 2.2, -16, 0x8a542c, CHUNK_MAT_OPAQUE);
+      prop(-17.5, 2.2, -19.5, -14.5, 3.6, -16.5, 0xf2e8d4, CHUNK_MAT_OPAQUE);
       for (const [cx, cz] of [[16, -14], [19, -28], [-20, -34], [22, -46]] as const) {
-        near.fillWorldBox(cx - 0.5, 0, cz - 0.5, cx + 0.5, 4.5, cz + 0.5, 0x3b8c38, CHUNK_MAT_FOLIAGE, 8, 2);
-        near.fillWorldBox(cx + 0.5, 2.0, cz - 0.4, cx + 1.6, 3.5, cz + 0.4, 0x3b8c38, CHUNK_MAT_FOLIAGE, 8, 2);
+        prop(cx - 0.5, 0, cz - 0.5, cx + 0.5, 4.5, cz + 0.5, 0x3b8c38, CHUNK_MAT_FOLIAGE);
+        prop(cx + 0.5, 2.0, cz - 0.4, cx + 1.6, 3.5, cz + 0.4, 0x3b8c38, CHUNK_MAT_FOLIAGE);
       }
       far.fillWorldBox(-340, -6, -380, 340, -1, -88, 0xd8985c, CHUNK_MAT_OPAQUE, 10, 4);
       stampFarMountainChain(far, 25, -270, 128, 0x8a341e, 0xc85c34, 0xe89c52, 0xd8884c, 1515, 0xd8985c, false);
@@ -640,9 +653,9 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       stampSailboat(near, -32, -0.5, -46, 0xffd24a);
       // Asymmetric ruined Roman colonnade ONLY on right hillside + scattered Tuscan cypresses!
       for (let z = -14; z >= -46; z -= 10) {
-        near.fillWorldBox(16, 0, z - 0.9, 17.8, 7.5, z + 0.9, 0xeee2cc, CHUNK_MAT_OPAQUE, 6, 2);
+        prop(16, 0, z - 0.9, 17.8, 7.5, z + 0.9, 0xeee2cc, CHUNK_MAT_OPAQUE);
       }
-      near.fillWorldBox(15.6, 7.5, -47, 18.2, 8.8, -13, 0xe4d6bc, CHUNK_MAT_OPAQUE, 6, 2);
+      prop(15.6, 7.5, -47, 18.2, 8.8, -13, 0xe4d6bc, CHUNK_MAT_OPAQUE);
       for (const [cx, cz] of [[24, -14], [30, -28], [22, -38], [34, -48], [-12, -14]] as const) {
         b.addTree(cx, 1, cz, 11.5, VoxelMat.LEAVES, "pine");
       }
@@ -678,7 +691,7 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         }
         return { hex: 0x58b838, vary: 14 };
       });
-      near.fillWorldBox(12, 0.5, -28, 24, 1.3, -23, 0x946032, CHUNK_MAT_OPAQUE, 8, 3);
+      prop(12, 0.5, -28, 24, 1.3, -23, 0x946032, CHUNK_MAT_OPAQUE);
       stampSailboat(near, 18, -0.4, -44, 0xf8f4e8);
       for (const [wx, wz] of [[-95, -210], [110, -230]] as const) {
         far.fillWorldBox(wx - 7, 0, wz - 7, wx + 7, 26, wz + 7, 0xe8dcc4, CHUNK_MAT_OPAQUE, 8, 2);
@@ -706,8 +719,8 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       for (const [px, pz] of [[-20, -8, 1.5], [-26, -14, 1.8], [20, -8, -1.5], [26, -14, -1.8], [32, -34, -1.4]] as const) {
         b.addTree(px, pz < -20 ? 7 : 0, pz, 9.5, VoxelMat.LEAVES, "palm");
       }
-      near.fillWorldBox(-14, 0, -14, -11, 1.8, -11, 0x824c22, CHUNK_MAT_OPAQUE, 8, 3);
-      near.fillWorldBox(-13.8, 1.6, -13.8, -11.2, 2.2, -11.2, 0xffd832, CHUNK_MAT_EMISSIVE, 6, 2);
+      prop(-14, 0, -14, -11, 1.8, -11, 0x824c22, CHUNK_MAT_OPAQUE);
+      prop(-13.8, 1.6, -13.8, -11.2, 2.2, -11.2, 0xffd832, CHUNK_MAT_EMISSIVE);
       stampSailboat(near, 24, -0.5, -48, 0xfef8ec);
       stampFarMountainChain(far, 108, -285, 102, 0x38a248, 0x4c8a62, 0x74a498, 0x98e8f8, 1818, 0x10a8d8, true);
       stampClouds(far, [[-155, 96, -320, 44, 20], [25, 108, -360, 52, 22], [190, 94, -290, 38, 18]]);
@@ -759,8 +772,8 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         [-24, 4, -26, 4.5, 0x7a8298], [26, 8, -32, 5.0, 0x8c7e98],
         [-34, 18, -58, 6.0, 0x68728c], [34, 14, -64, 5.5, 0x867a94],
       ] as const) {
-        near.fillWorldBox(ax - ar, ay - ar * 0.7, az - ar, ax + ar, ay + ar * 0.7, az + ar, col, CHUNK_MAT_OPAQUE, 14, 3);
-        near.fillWorldBox(ax - ar * 0.4, ay + ar * 0.5, az - ar * 0.4, ax + ar * 0.4, ay + ar * 1.1, az + ar * 0.4, 0x38f2ff, CHUNK_MAT_EMISSIVE, 6, 2);
+        prop(ax - ar, ay - ar * 0.7, az - ar, ax + ar, ay + ar * 0.7, az + ar, col, CHUNK_MAT_OPAQUE);
+        prop(ax - ar * 0.4, ay + ar * 0.5, az - ar * 0.4, ax + ar * 0.4, ay + ar * 1.1, az + ar * 0.4, 0x38f2ff, CHUNK_MAT_EMISSIVE);
       }
       // RINGED GAS GIANT PLANET in upper-left space!
       far.fillWorldBox(-165, 52, -260, -95, 118, -195, 0xe89844, CHUNK_MAT_OPAQUE, 12, 4);
