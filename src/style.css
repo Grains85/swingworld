@@ -3034,50 +3034,29 @@ body[data-profile="adult"] .gsp-detail-hero img {
 }
 
 /* how many are playing: in the frame itself, where everyone can reach it */
-.gf-count {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  min-width: 228px;
-  box-sizing: border-box;
-  padding: 3px 3px 3px 9px;
-  background: rgba(14, 23, 32, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 2px;
-}
-
-.gf-count span {
-  flex: 1;
-  font-size: 9.5px;
+.gf-frame .gf-count {
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  margin-top: 6px;
+  background: #104c86;
+  border: 1px solid rgba(160, 206, 255, 0.5);
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: clamp(18px, 2.05vh, 23px);
   font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: #94a3b8;
-}
-
-.gf-count button {
-  all: unset;
-  pointer-events: auto;
+  color: white;
   cursor: pointer;
-  width: 28px;
-  height: 20px;
-  text-align: center;
-  line-height: 20px;
-  font-size: 11.5px;
-  font-weight: 800;
-  color: #cbd5e1;
-  border: 1px solid transparent;
-  border-radius: 2px;
 }
-
-.gf-count button:hover {
-  background: rgba(255, 255, 255, 0.1);
+.gf-frame .gf-count::after {
+  content: "";
+  width: 1em;
+  height: 1em;
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='white' stroke-width='2' fill='none' stroke-linejoin='round'%3E%3Cpath d='M4 15L16 3l5 5L9 20l-6 1zM13 6l5 5'/%3E%3C/svg%3E");
 }
-
-.gf-count button.active {
-  background: #1e88e5;
-  border-color: #60a5fa;
-  color: #ffffff;
+.gf-frame .gf-count:hover, .gf-frame .gf-count:focus-visible {
+  background: #125694;
+  outline: 2px solid #9bd4ff;
 }
 
 .gf-players {
@@ -3088,41 +3067,41 @@ body[data-profile="adult"] .gsp-detail-hero img {
 }
 
 .gf-player {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 7px;
-  padding: 4px 9px;
-  background: rgba(22, 34, 46, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 2px;
-  font-size: 12px;
-  color: #cbd5e1;
+  gap: 2px 6px;
+  padding: 5px 9px;
+  color: #dce8f4;
+  background: rgba(13, 26, 42, .94);
+  border: 3px solid transparent;
+  border-radius: 6px;
+  font-size: clamp(15px, 2vh, 22px);
 }
-
-.gf-player i {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  flex: none;
-}
-
 .gf-player b {
-  font-weight: 700;
-  color: #ffffff;
-  flex: 1;
+  border-left: 5px solid;
+  padding-left: 7px;
+  font-size: clamp(18px, 2.05vh, 23px);
+  color: white;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
+.gf-player:not(.on) b { grid-column: 1 / -1; }
 .gf-player span {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-
-.gf-player.on {
-  border-color: rgba(30, 136, 229, 0.85);
-  background: rgba(20, 42, 68, 0.9);
+.gf-player.on { border-color: #ffda55; background: #103459; }
+.gf-player strong {
+  background: #ffda55;
+  color: #102139;
+  padding: 1px 6px;
+  text-align: center;
+  border-radius: 4px;
 }
 
 /* alone, keep 1P mode completely unobtrusive */
@@ -3136,7 +3115,11 @@ body[data-profile="adult"] .gsp-detail-hero img {
   cursor: pointer;
   padding: 1px 6px;
   border-radius: 2px;
-  font-size: 9.5px;
+  font-size: clamp(14px, 1.9vh, 21px);
+  text-align: center;
+  min-width: 46px;
+  justify-self: end;
+  min-height: 22px;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -3159,7 +3142,7 @@ body[data-profile="adult"] .gsp-detail-hero img {
 }
 
 .gf-frame {
-  width: 236px;
+  width: clamp(236px, 16.8vw, 332px);
 }
 .gf-card {
   width: 100%;
@@ -3169,7 +3152,7 @@ body[data-profile="adult"] .gsp-detail-hero img {
   flex: 1;
   min-width: 0;
 }
-.gf-count,
+.gf-frame .gf-count,
 .gf-players {
   width: 100%;
   min-width: 0;

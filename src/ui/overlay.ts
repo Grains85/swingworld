@@ -1,6 +1,5 @@
 import { chooseAssist } from "./assistPicker";
 import { editParty, partyLabel } from "./partySetup";
-import { setGolfLaunchOptions } from "../modes/fantasy/course/golfLaunchOptions";
 import {
   BALL_METRICS,
   ballDataSettingsHtml,
@@ -13,7 +12,7 @@ import {
   wireBallDataSettings,
   type BallMetricId,
 } from "./ballDataPrefs";
-import { getParty, partyScore, partyShot, partyShotDelivered, resetParty, setPartyCount } from "../core/party";
+import { getParty, partyScore, partyShot, partyShotDelivered, resetParty } from "../core/party";
 import { playerAssistLevel, setRoundPlayer } from "../modes/fantasy/course/roundSetup";
 import type { AssistLevel } from "../modes/fantasy/course/ballDynamics";
 import { L, getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
@@ -131,7 +130,6 @@ export class Overlay {
           <button data-back>Meny</button>
           <button data-restart>Börja om</button>
           <button data-full>Helskärm</button>
-          <button type="button" data-edit-party aria-haspopup="dialog"></button>
           <div class="gs-lang-switch topbar-lang-switch" data-overlay-lang-switch role="group" aria-label="Language">
             <button class="gs-lang-btn" data-overlay-lang="sv" type="button">SV</button>
             <button class="gs-lang-btn" data-overlay-lang="en" type="button">EN</button>
@@ -143,14 +141,13 @@ export class Overlay {
             <div class="gf-card-mark" data-gf-mark></div>
             <div class="gf-card-meta"><div class="gf-card-title" data-gf-title></div><div class="gf-card-sub" data-gf-sub></div></div>
           </div>
-          <div class="gf-count" data-party-switch role="group" aria-label="Players">
-            <span data-gf-count-label>Spelare</span>
-            <button data-party-count="1" type="button">1</button>
-            <button data-party-count="2" type="button">2</button>
-            <button data-party-count="3" type="button">3</button>
-            <button data-party-count="4" type="button">4</button>
-          </div>
+          <button class="gf-count" type="button" data-edit-party aria-haspopup="dialog"></button>
           <div class="gf-players" data-gf-players></div>
+          <div class="robot-profile" data-profile-switch role="group">
+            <span data-robot-seat></span>
+            <button data-overlay-profile="kids" type="button">Barn</button>
+            <button data-overlay-profile="adult" type="button">Vuxen</button>
+          </div>
           <div class="shot-stats hidden" data-shot-stats></div>
         </div>
         <div class="gf-turn" data-gf-turn></div>
@@ -179,11 +176,6 @@ export class Overlay {
         <p class="choice-prompt world-prompt" data-prompt>Slå åt vänster eller höger</p>
       </section>
         <p class="results-line hidden" data-results-text></p>
-        <div class="robot-profile" data-profile-switch role="group">
-          <span data-robot-seat></span>
-          <button data-overlay-profile="kids" type="button">Barn</button>
-          <button data-overlay-profile="adult" type="button">Vuxen</button>
-        </div>
         <button class="game-back gs-game-back hidden" data-game-back type="button">
           <span class="gs-btn-icon" aria-hidden="true">←</span>
           <span class="sign-label" data-game-back-label>Meny</span>
@@ -233,20 +225,13 @@ export class Overlay {
     this.statsEl = this.q("[data-shot-stats]");
 
     const startPlayers = this.root.querySelector<HTMLButtonElement>("[data-start-players]")!;
-    const gamePlayers = this.root.querySelector<HTMLButtonElement>("[data-edit-party]")!;
+    const gamePlayers = this.root.querySelector<HTMLButtonElement>("[data-hud] [data-edit-party]")!;
     gamePlayers.onclick = () => editParty(gamePlayers, () => this.renderParty());
     startPlayers.onclick = () => editParty(startPlayers);
     this.q("[data-start-btn]").addEventListener("click", handlers.onStart);
     this.root.querySelectorAll("[data-full]").forEach((el) => el.addEventListener("click", handlers.onFullscreen));
     this.root.querySelectorAll("[data-back]").forEach((el) => el.addEventListener("click", handlers.onWorld));
-    this.root.querySelectorAll<HTMLElement>("[data-party-count]").forEach((el) =>
-      el.addEventListener("click", (e) => {
-        e.stopPropagation();
-        setPartyCount(Number(el.dataset.partyCount));
-        setGolfLaunchOptions({ playerCount: getParty().count });
-        this.renderParty();
-      }),
-    );
+    gamePlayers.addEventListener("pointerdown", (event) => event.stopPropagation());
     this.q("[data-gf-players]").addEventListener("click", (e) => {
       const btn = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-party-assist]");
       if (!btn) return;
@@ -325,7 +310,7 @@ export class Overlay {
   private applyLocale(): void {
     const loc = getLocale();
     this.q("[data-start-players]").textContent = partyLabel();
-    this.q("[data-edit-party]").textContent = partyLabel();
+    this.renderParty();
     this.q("[data-start-eyebrow]").textContent = t("start.eyebrow");
     this.q("[data-start-lead]").textContent = t("start.lead");
     this.q("[data-start-btn-label]").textContent = t("start.btn");
@@ -352,7 +337,6 @@ export class Overlay {
       btn.setAttribute("aria-pressed", active ? "true" : "false");
     });
     this.applyProfile();
-    this.syncRobotAssist();
     if (this.lastStats) {
       this.showStats(this.lastStats);
     }
@@ -645,7 +629,13 @@ export class Overlay {
     this.frame = frame;
     const el = this.q("[data-game-frame]");
     el.classList.toggle("hidden", !frame);
-    if (!frame) return;
+    // Keep the full roster editor available without the developer toolbar.
+    const players = this.q("[data-hud] [data-edit-party]");
+    if (!frame) {
+      this.topbarEl.prepend(players);
+      return;
+    }
+    el.insertBefore(players, this.q("[data-gf-players]"));
     resetParty();
     this.q("[data-gf-title]").textContent = frame.title;
     this.q("[data-gf-sub]").textContent = frame.sub;
@@ -693,11 +683,9 @@ export class Overlay {
   }
 
   private renderParty(): void {
-    this.q("[data-edit-party]").textContent = partyLabel();
+    this.q("[data-hud] [data-edit-party]").textContent = partyLabel() + L(" · Ändra", " · Edit");
     const host = this.q("[data-gf-players]");
     const party = getParty(getLocale() === "sv");
-    this.q("[data-gf-count-label]").textContent = getLocale() === "sv" ? "Spelare" : "Players";
-    this.root.querySelectorAll<HTMLElement>("[data-party-count]").forEach((b) => b.classList.toggle("active", Number(b.dataset.partyCount) === party.count));
     const sv = getLocale() === "sv";
     const assistShort = (lvl: AssistLevel): string =>
       lvl === 1 ? "Pro" : lvl === 2 ? (sv ? "Klubb" : "Club") : lvl === 3 ? (sv ? "Barn" : "Family") : lvl === 4 ? "Super" : "Magnet";
@@ -705,9 +693,9 @@ export class Overlay {
       .map((p, i) => {
         const on = i === party.active;
         const eff = p.assist ?? playerAssistLevel(i);
-        const tally = (sv ? "Slag " : "Shots ") + p.shots + (party.scored ? " · " + (Math.round(p.points * 10) / 10) + " p" : "");
+        const tally = p.shots + (sv ? " slag" : p.shots === 1 ? " shot" : " shots") + (party.scored ? " · " + (Math.round(p.points * 10) / 10) + " p" : "");
         const badge = `<button class="gf-assist-pill${p.assist !== null ? " custom" : ""}" data-party-assist="${i}" type="button" title="${sv ? "Byt svårighetsnivå för spelaren" : "Choose player assistance"}">${assistShort(eff)}</button>`;
-        return `<div class="gf-player${on ? " on" : ""}"><i style="background:${p.color}"></i><b>${escapeHtml(p.name)}</b>${badge}<span>${tally}</span></div>`;
+        return `<div class="gf-player${on ? " on" : ""}"><b style="border-color:${p.color}">${escapeHtml(p.name)}</b>${on ? '<strong>' + (sv ? 'Spelar nu' : 'Playing') + '</strong>' : ''}<span>${tally}</span>${badge}</div>`;
       })
       .join("");
     host.classList.toggle("single", party.count < 2);

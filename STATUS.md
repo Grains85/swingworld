@@ -1,4 +1,19 @@
-# Status, 2027-01-01
+# Status, 2027-01-02
+
+## Shared minigame player controls, Jan 2
+
+The roster editor used to be in the development toolbar. The shared
+game frame now opens it directly in normal play in place of the old
+number strip. The current seat is marked with a yellow border and
+"Spelar nu". Robot Field keeps the quick switch for solo play only.
+Games with a dedicated HUD are outside this change.
+
+Chrome without dev controls: opened and saved the player dialog in Goal
+Shots, Garden Defence 3D, Bowling and Robot Field at 1080p. Also verified
+four seats in Garden and Robot Field at 720p. Build, party, menu and
+16-mode flow passed. Player-control review on three games went from
+7 to 8.5/10. Larger typography scored 8 and was dropped. Still below
+visual acceptance. No new FPS measurement.
 
 ## Mixed groups in Goal Shots and Bowling, Jan 1
 

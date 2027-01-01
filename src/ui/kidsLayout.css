@@ -1718,10 +1718,8 @@ body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-fron
 .robot-profile { display: none; }
 body[data-mode="robotfaltet"] .robot-profile {
   display: flex;
-  position: fixed;
-  top: 16vh;
-  right: max(1.6vw, 12px);
-  z-index: 120;
+  align-self: stretch;
+  justify-content: center;
   pointer-events: auto;
   padding: 4px;
   background: #10233eef;
@@ -1741,7 +1739,9 @@ body[data-mode="robotfaltet"] .robot-profile {
 }
 .robot-profile button[aria-pressed="true"] { background: #ffce52; color: #10233e; }
 .robot-profile button:focus-visible { outline: 3px solid white; }
-.robot-profile span:not(:empty) { align-self: center; padding: 0 12px; color: white; font: bold 16px system-ui; }
+/* Multiple seats already expose a level button on each row. */
+body[data-mode="robotfaltet"] .gf-players:not(.single) + .robot-profile,
+.robot-profile span { display: none; }
 .party-setup { width: min(580px, 85vw); background: #10233e; color: white; font: 600 18px system-ui; padding: 26px; border: 1px solid #ffffff50; border-radius: 24px; }
 .party-setup::backdrop { background: #08142cb0; backdrop-filter: blur(6px); }
 .party-setup h2 { margin: 0 0 20px; }
