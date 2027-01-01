@@ -209,7 +209,7 @@ void AHqWorld::BeginPlay()
 
 	// Fallback SkyDome kept hidden while real SkyAtmosphere + VolumetricCloud renders the sky
 	SkyDome = AddShape(TEXT("Sphere"), TEXT("M_SkyDome"), FVector(0, 0, 0), FVector(12000.0));
-	SkyDome->SetMobility(EComponentMobility::Static);
+	SkyDome->SetMobility(EComponentMobility::Movable);
 	SkyDome->SetCastShadow(false);
 	SkyDome->bReceivesDecals = false;
 	SkyDome->SetVisibility(false);
@@ -778,7 +778,8 @@ void AHqWorld::StepVoxelScene()
 	}
 	const int32 First = Load.Parts.Num();
 	const double Start = FPlatformTime::Seconds();
-	Load.Deadline = Start + .0035;
+	// Leave room for the previous world while the new instance buffers upload.
+	Load.Deadline = Start + (bShownSent ? .0022 : .0035);
 	const bool Done = Load.Steps.Advance();
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
 	{
@@ -1146,7 +1147,7 @@ void AHqWorld::MountWebBrowser()
 	UE_LOG(LogHq, Display, TEXT("Mounted embedded Swingworld Web UI: %s"), *WebUrl);
 }
 
-void AHqWorld::ClearHole()
+void AHqWorld::ClearHole(bool bKeepArcadeBudget)
 {
 	bShowSkyRoutes = false;
 	TreeHitTime = -1.;
@@ -1159,7 +1160,7 @@ void AHqWorld::ClearHole()
 	if (Water && WaterMat) Water->SetMaterial(0, WaterMat);
 	RestoreFlyoverViewFade();
 	SetFlyoverPerf(false);
-	SetCourseBudget(false);
+	if (!bKeepArcadeBudget) SetCourseBudget(false);
 	bFlyoverActive = false;
 	VoxelEngine.Reset();
 	HqMiniGames::Clear();
@@ -1216,24 +1217,24 @@ void AHqWorld::BuildVoxelScene(FVoxelLoad& Load)
 	// The sky, sun and exposure are shared across the arcade. Reusing the
 	// settled capture avoids two render-thread stalls on every level change.
 	const bool bWarmSky = VoxelEngine.IsActive() && bShownSent && bSkyRecaptured;
-	ClearHole();
+	ClearHole(bWarmSky);
 	Hole = FHqHole();
 	Hole.Key = Packet.Key;
 	Hole.Course = TEXT("blockkaos");
 	Hole.Tee = Packet.Tee;
 	Hole.Pin = Packet.Target;
 
-	SetCourseBudget(true);
+	if (!bWarmSky) SetCourseBudget(true);
 	// A neutral shared grade keeps sunlit voxels and warm blast highlights distinct.
 	if (Water) { Water->SetVisibility(false); Water->SetHiddenInGame(true); }
-	if (SunLight)
+	if (SunLight && !bWarmSky)
 	{
-		SunLight->SetWorldRotation(FRotator(-48.f, 50.f, 0.f));
+		SunLight->SetWorldRotation(FRotator(-39.f, -34.f, 0.f));
 		SunLight->SetIntensity(9.0f);
 		SunLight->bUseTemperature = true;
-		SunLight->Temperature = 6000.f;
+		SunLight->Temperature = 5350.f;
 		SunLight->SetLightColor(FLinearColor(1.f, 1.f, 1.f));
-		SunLight->LightSourceAngle = 0.85f;
+		SunLight->LightSourceAngle = 2.4f;
 		SunLight->DynamicShadowCascades = 2;
 		SunLight->DynamicShadowDistanceMovableLight = 12000.f;
 		SunLight->ContactShadowLength = 0.105f;
@@ -1248,7 +1249,7 @@ void AHqWorld::BuildVoxelScene(FVoxelLoad& Load)
 		SkyDome->SetVisibility(true);
 		SkyDome->SetHiddenInGame(false);
 	}
-	if (SkyAtmo)
+	if (SkyAtmo && !bWarmSky)
 	{
 		SkyAtmo->RayleighScattering = FLinearColor(0.16f, 0.46f, 1.0f, 1.f);
 		SkyAtmo->RayleighScatteringScale = 0.028f;
@@ -1260,13 +1261,13 @@ void AHqWorld::BuildVoxelScene(FVoxelLoad& Load)
 	if (SkyLight && !bWarmSky)
 	{
 		SkyLight->bLowerHemisphereIsBlack = true;
-		SkyLight->SetIntensity(.79f); // Rich warm-sun vs cool-shadow contrast without washing out!
+		SkyLight->SetIntensity(.92f); // Rich warm-sun vs cool-shadow contrast without washing out!
 		SkyLight->IndirectLightingIntensity = 0.92f;
 		SkyLight->SetLightColor(FLinearColor(0.62f, 0.80f, 1.0f));
 		SkyLight->LowerHemisphereColor = FLinearColor(0.14f, 0.14f, 0.10f, 1.f);
 		SkyLight->RecaptureSky();
 	}
-	if (HeightFog)
+	if (HeightFog && !bWarmSky)
 	{
 		HeightFog->FogDensity = 0.00003f;
 		HeightFog->FogHeightFalloff = 0.16f;
@@ -1286,7 +1287,7 @@ void AHqWorld::BuildVoxelScene(FVoxelLoad& Load)
 		PostProcess->Settings.bOverride_ColorGain = true;
 		PostProcess->Settings.ColorGain = FVector4(1.f, 1.f, 1.f, 1.f);
 		PostProcess->Settings.bOverride_BloomIntensity = true;
-		PostProcess->Settings.BloomIntensity = 0.105f;
+		PostProcess->Settings.BloomIntensity = 0.15f;
 		PostProcess->Settings.bOverride_AmbientOcclusionIntensity = true;
 		PostProcess->Settings.AmbientOcclusionIntensity = 0.95f;
 		PostProcess->Settings.bOverride_AmbientOcclusionRadius = true;
@@ -1522,6 +1523,8 @@ void AHqWorld::BuildHole()
 		const float Az = Hole.TeeHeading + Season.Bearing;
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(Az)*FMath::Cos(Alt), FMath::Sin(Alt), -FMath::Cos(Az)*FMath::Cos(Alt))).GetSafeNormal();
 	}
+	const bool bSkyRoute = Hole.Key.StartsWith(TEXT("wind-gate/"));
+	if (bSkyRoute) SunDirUnreal = FVector(-.41, -.54, .74).GetSafeNormal();
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
 	// Pass 6: Keep Hole.Sun synced with actual midday SunDirUnreal so tee-box sun-ray shadow exclusions match real sun!
 	Hole.Sun = FVector3f((float)SunDirUnreal.Y, (float)SunDirUnreal.Z, (float)(-SunDirUnreal.X));
@@ -1813,7 +1816,7 @@ void AHqWorld::BuildHole()
 	const float SunBaseInt = bSoftDay ? 9.8f : Hole.bSummerStudy ? 19.2f : 11.4f;
 	// Preserve bright open turf but give the canopy a shaded interior.
 	const float SkyBaseInt = bSoftDay ? 2.15f : (Hole.bSummerStudy ? (Hole.IsReferenceStand() ? 0.91f : 0.78f) : Hole.IsReferenceStand() ? 0.89f : 1.95f);
-	SunLight->Temperature = SeasonalDay ? Season.Kelvin : Hole.bSummerStudy && Hole.IsReferenceStand() ? 5300.f : FMath::Max(SunBaseTemp, 5650.f);
+	SunLight->Temperature = bSkyRoute ? (Hole.bAutumn ? 4700.f : 5600.f) : SeasonalDay ? Season.Kelvin : Hole.bSummerStudy && Hole.IsReferenceStand() ? 5300.f : FMath::Max(SunBaseTemp, 5650.f);
 	SunLight->SetIntensity(bRidgeKey ? 22.8f : bRidgeSide ? 18.f : SeasonalDay ? 12.08f / FMath::Sin(FMath::DegreesToRadians(Season.Elevation)) : SunBaseInt);
 	// The separate summer capture profile can enable volumetric shadow maps.
 	// Keep the ordinary project cvar off. Restore component defaults on hole changes.
@@ -1825,11 +1828,11 @@ void AHqWorld::BuildHole()
 	SunLight->CloudShadowRaySampleCountScale = bBrokenSky ? 0.6f : Defaults->CloudShadowRaySampleCountScale;
 	SunLight->CloudShadowOnSurfaceStrength = bBrokenSky ? 0.54f : Defaults->CloudShadowOnSurfaceStrength;
 	SunLight->CloudShadowOnAtmosphereStrength = bBrokenSky ? 0.24f : Defaults->CloudShadowOnAtmosphereStrength;
-	SunLight->LightSourceAngle = (Season.Active || Hole.bSummerStudy) ? 1.05f : bRidgeStudy ? 1.2f : bBrokenSky ? 0.83f : Hole.IsReferenceStand() ? 1.1f : 1.6f;
+	SunLight->LightSourceAngle = bSkyRoute ? 3.2f : (Season.Active || Hole.bSummerStudy) ? 1.05f : bRidgeStudy ? 1.2f : bBrokenSky ? 0.83f : Hole.IsReferenceStand() ? 1.1f : 1.6f;
 	SunLight->MarkRenderStateDirty();
 	if (SkyLight)
 	{
-		SkyLight->SetIntensity(SeasonalDay ? .91f : SkyBaseInt * (Hole.IsStylizedGolf() && Hole.bCartoon ? 1.30f : (Hole.IsStylizedGolf() ? 1.05f : 1.f)));
+		SkyLight->SetIntensity(bSkyRoute ? 1.34f : SeasonalDay ? .91f : SkyBaseInt * (Hole.IsStylizedGolf() && Hole.bCartoon ? 1.30f : (Hole.IsStylizedGolf() ? 1.05f : 1.f)));
 		SkyLight->IndirectLightingIntensity = Hole.IsReferenceStand() ? 0.96f : 1.28f;
 		SkyLight->LowerHemisphereColor = Hole.bAutumn
 			? FLinearColor(0.18f, 0.15f, 0.10f, 1.f)
@@ -3588,7 +3591,7 @@ void AHqWorld::BuildPlants()
 	{
 		HqCliffCoast::Build(this, Hole, HoleParts, CliffCoastViews);
 	}
-	if (Hole.Course == TEXT("magic-golf"))
+	if (Hole.Course == TEXT("magic-golf") && !Hole.Key.StartsWith(TEXT("wind-gate/")))
 	{
 		HqMagicGolf::Build(this, Hole, HoleParts, MagicGolfViews);
 	}
@@ -8506,7 +8509,7 @@ void AHqWorld::BuildCourseProps()
 			//                   rising majestically ABOVE the distant treeline along the target sightline (ALL 18 holes!)
 			const float CastSide = (Hole.Number % 2 == 1) ? 1.f : -1.f;
 			const float CastDist = HoleDistM + 95.f;
-			const FVector2D CastP = Tee2 + Fwd2 * CastDist + Right2 * (CastSide * 42.f);
+			const FVector2D CastP = Tee2 + Fwd2 * CastDist + Right2 * (CastSide * (Hole.Key.StartsWith(TEXT("wind-gate/")) ? 114.f : 42.f));
 			{
 				const float GroundY = MinGround9(CastP.X, CastP.Y, 18.f);
 				const float CliffTopY = GroundY + 42.f;

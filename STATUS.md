@@ -1,5 +1,24 @@
 # Status, 2027-01-01
 
+## Route choices and arcade encounters, Jan 1
+
+Wind Gate is still a one-hole preview. Back tee players can aim by
+clicking a landing label. Shift-click plays the shot. Each guide now
+shows the carry and remaining approach. Both simulated routes reached
+the green in two shots. The higher tee, cloud banks, temples and side
+lighting passed the corridor/backdrop audit in four styles. Standalone
+HQ samples ranged from 71.8 to 105.9 FPS. These are capture samples.
+
+Blockkaos now rewards a breach before TNT and distinct aerial targets
+in one shot. Eagle Bridge has its own snow peaks and beacons. Warm
+swaps retain the lighting and render budget. Two scripted runs over
+11 selected transitions each, before enlarging the cabin barrel, had
+3/2917 and 1/2904 frames over 16.67 ms respectively. Worst frames
+were 199.7 ms at Waterfall Bridge and 70.6 ms at Eagle Bridge. Trace
+first-visible GPU work next. Stable 60 FPS and visual approval remain
+open. Browser menu hover/focus now uses matching cover art. Five
+choices were checked at 720p and 1080p.
+
 ## Wind Gate and Blockkaos follow-up, Jan 1
 
 Wind Gate remains an opt-in one-hole preview via

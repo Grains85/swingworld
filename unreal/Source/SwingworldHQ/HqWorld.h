@@ -174,7 +174,7 @@ private:
 	void DismissSplash();
 	void MountWebBrowser();
 	void ApplyWebInputMode(bool bActivateWindow);
-	void ClearHole();
+	void ClearHole(bool bKeepArcadeBudget = false);
 	void BuildHole();
 	struct FVoxelLoad;
 	TSharedPtr<FVoxelLoad> PendingVoxel;

@@ -8,7 +8,7 @@ export const SKY_HOLES: GolfHoleSpec[] = [{
   tipEn: "Play 150 metres left or take the high island shortcut on the right.",
   distanceM: 308, teePos: [0,0], greenPos: [0,-300],
   waypoints: [[0,0],[-10,-75],[-24,-150],[-10,-230],[0,-300]],
-  teeElevation: 72, greenElevation: 52, hillAmplitude: 0, waterLevel: 0,
+  teeElevation: 91, greenElevation: 52, hillAmplitude: 0, waterLevel: 0,
   greenRadius: 13, fairwayWidth: 42, features: [], skyIslands: true,
   waterHazards: [], bunkers: [
     { x: -7, z: -164, rx: 5, rz: 8, rot: .45 },
@@ -19,7 +19,7 @@ export const SKY_HOLES: GolfHoleSpec[] = [{
 }];
 
 const islands = [
-  [0,0,26,22,72], [-55,-54,15,17,62], [-24,-150,39,55,53], [68,-195,24,33,66],
+  [0,6,24,17,91], [-55,-54,15,17,62], [-24,-150,39,55,53], [68,-195,24,33,66],
   [0,-289,45,54,52], [-84,-85,16,19,73], [99,-102,19,24,69],
   [-91,-237,25,32,63], [86,-295,25,27,83], [-61,-361,19,22,78],
 ];
@@ -45,4 +45,11 @@ export function shelfSupports(x: number, z: number) {
   if (z < -40 && z > -208 && Math.abs(x + z * (68/195)) < 16) return false;
   return skyHeight(x,z) >= 48 && skyHeight(x-3,z)>=48 && skyHeight(x+3,z)>=48
     && skyHeight(x,z-3)>=48 && skyHeight(x,z+3)>=48;
+}
+
+// Match the route callouts projected by AHqHud, in CSS pixels.
+export const SKY_ROUTES = [[-24,53,-150],[68,66,-195]] as const;
+export function onRouteLabel(dx: number, dy: number, height: number) {
+  const scale = height / 1080;
+  return Math.abs(dx) <= 82*scale && dy >= -142*scale && dy <= -38*scale;
 }

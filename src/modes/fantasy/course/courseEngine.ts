@@ -1,3 +1,4 @@
+import { SKY_ROUTES, onRouteLabel } from "./skyIslands";
 import { greenExit, juniorApproachSpeed, juniorPuttSpeed } from "./juniorPace";
 import { ridgeCanopy } from "./ridgeStudio";
 import { naturalStand } from "./nativeStand";
@@ -2661,11 +2662,25 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const distToPin = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
     let aimedPoint: THREE.Vector3 | null = null;
 
+    if (this.showSkyRoutes()) {
+      for (const [x,y,z] of SKY_ROUTES) {
+        const pos = new THREE.Vector3(x,y,z);
+        const point = pos.clone().project(this.camera);
+        const px = (point.x+1)*vw/2, py = (1-point.y)*vh/2;
+        const u = vh/1080;
+        if (Math.abs(point.z) <= 1 && px >= 88*u && px <= vw-88*u && py >= 160*u
+            && onRouteLabel(event.clientX-px, event.clientY-py, vh)) {
+          aimedPoint = pos;
+          break;
+        }
+      }
+    }
+
     // 1. Check if the click is on or right beside the flagstick/pin first: clicking a tall flag
     //    on a horizon ridge otherwise shoots a ray over the green onto a far hill or into the sky.
     const pinBaseNdc = new THREE.Vector3(pinX, pinY, pinZ).project(this.camera);
     const pinTopNdc = new THREE.Vector3(pinX, pinY + 3.4, pinZ).project(this.camera);
-    if (pinBaseNdc.z >= -1 && pinBaseNdc.z <= 1 && pinTopNdc.z >= -1 && pinTopNdc.z <= 1) {
+    if (!aimedPoint && pinBaseNdc.z >= -1 && pinBaseNdc.z <= 1 && pinTopNdc.z >= -1 && pinTopNdc.z <= 1) {
       const ax = (pinBaseNdc.x * 0.5 + 0.5) * vw;
       const ay = (-pinBaseNdc.y * 0.5 + 0.5) * vh;
       const bx = (pinTopNdc.x * 0.5 + 0.5) * vw;
@@ -3000,9 +3015,50 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.camera.position.sub(sh);
     this.applyZoomCamera(clampedDt);
     this.updatePinBeaconOverlay();
+    if (this.field?.hole.skyIslands || this.routeTags.length) this.updateSkyRoutes();
     this.updateAimClickMarker();
     this.hqPuttGrid.update(clampedDt, this.elapsed, this.putting && this.greenGridOn && !this.flyover && !this.session.roundFinished, this.field, this.drawnBall(), this.camera, this.greenSurvey);
     this.hqTracer.update(clampedDt, this.ballPos, this.inFlight, this.camera, this.field ? this.field.sampleHeight(this.ballPos.x, this.ballPos.z) : this.ballPos.y, !!this.flyover || this.session.roundFinished);
+  }
+
+  private readonly routeTags: HTMLDivElement[] = [];
+
+  private showSkyRoutes(): boolean {
+    return !!this.field?.hole.skyIslands && !this.inFlight && !this.flyover && !this.session.roundFinished
+      && this.standingOnTee() && Math.abs(this.ballPos.z) < 6
+      && Math.hypot(this.camera.position.x, this.camera.position.z) < 30;
+  }
+
+  private updateSkyRoutes(): void {
+    if (typeof document === "undefined") return;
+    if (!this.showSkyRoutes() || this.hqDrawsMarkers()) {
+      for (const tag of this.routeTags.splice(0)) tag.remove();
+      return;
+    }
+    const w = window.innerWidth, h = window.innerHeight, u = h/1080;
+    this.camera.aspect = w/h;
+    this.camera.updateProjectionMatrix();
+    this.camera.updateWorldMatrix(true, false);
+    SKY_ROUTES.forEach(([x,y,z],i) => {
+      let tag = this.routeTags[i];
+      if (!tag) {
+        tag = this.routeTags[i] = document.createElement("div");
+        tag.className = "sky-route";
+        tag.style.cssText = "position:fixed;left:0;top:0;z-index:3;pointer-events:none;transform-origin:top left;width:164px;height:104px;box-sizing:border-box;border:4px solid;background:#09152cf5;text-align:center;font:700 20px/30px system-ui;white-space:pre";
+        tag.style.color = i ? "#ffcd48" : "#62ffd3";
+        document.body.append(tag);
+      }
+      const p = new THREE.Vector3(x,y,z).project(this.camera);
+      const px = (p.x+1)*w/2, py = (1-p.y)*h/2;
+      tag.hidden = Math.abs(p.z)>1 || px<88*u || px>w-88*u || py<160*u;
+      if (tag.hidden) return;
+      const [gx,gz] = this.field.pinPos;
+      const left = Math.round(Math.hypot(gx-x,gz-z));
+      const title = i ? L("GENVÄG","SHORTCUT") : L("BRED Ö","WIDE");
+      const label = title+"\n"+Math.round(Math.hypot(x,z))+" m\n"+left+L(" m kvar"," m left");
+      if (tag.textContent !== label) tag.textContent = label;
+      tag.style.transform = "translate("+(px-82*u)+"px,"+(py-142*u)+"px) scale("+u+")";
+    });
   }
 
   private pinMarkerShown(): boolean {
@@ -4306,6 +4362,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       this.flyoverHide.update(this.builtFoliage?.group ?? null, this.camera, dt, 16 / 9, this.flySight, (x, z) => ((x - gx) * dx + (z - gz) * dz) / dl > 0);
     }
     this.updatePinBeaconOverlay();
+    if (this.field?.hole.skyIslands || this.routeTags.length) this.updateSkyRoutes();
   }
 
   // ---------------------------------------------------------------------------
@@ -4621,6 +4678,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   render(renderer: THREE.WebGLRenderer): void {
     this.hud.setFlyoverFade(this.hqDrawsMarkers() ? 0 : this.currentFade());
     this.updatePinBeaconOverlay();
+    if (this.field?.hole.skyIslands || this.routeTags.length) this.updateSkyRoutes();
     this.horizonPanorama.position.copy(this.camera.position);
     this.horizonPanorama.position.y += 96 * this.horizonPanorama.scale.y;
     const ballRadius = this.placeBallMesh(renderer.domElement?.height);
@@ -4695,6 +4753,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.puttGrid.dispose();
     this.minimap.dispose();
     this.aimClick.dispose();
+    for (const tag of this.routeTags) tag.remove();
     this.tracer.dispose();
     this.hqTracer.dispose();
     this.hqPuttGrid.dispose();

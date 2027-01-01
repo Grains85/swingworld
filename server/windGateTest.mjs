@@ -5,7 +5,7 @@ registerHooks({
     return next(id.startsWith(".") && !/\.\w+$/.test(id) ? id + ".ts" : id, context);
   },
 });
-const { SKY_HOLES, shelfSupports } = await import("../src/modes/fantasy/course/skyIslands.ts");
+const { SKY_HOLES, shelfSupports, SKY_ROUTES, onRouteLabel } = await import("../src/modes/fantasy/course/skyIslands.ts");
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { teeSpot, TEE_IDS } = await import("../src/modes/fantasy/course/courseTees.ts");
 const field = new CourseField(SKY_HOLES[0], "magic-golf");
@@ -30,3 +30,16 @@ for (let z=field.bounds.minZ; z<=field.bounds.maxZ; z++) {
     assert.ok(field.sampleHeight(x,z)<0, "an island intersects the outer skirt");
 }
 for (let z = -41; z >= -195; z--) assert.equal(shelfSupports(-(68/195)*z,z), false);
+
+for (const [x,y,z] of SKY_ROUTES) {
+  assert.equal(field.sampleHeight(x,z),y);
+  assert.equal(field.sampleSurface(x,z),"fairway");
+}
+for (const height of [720,1080,1440,2160]) {
+  const u = height/1080;
+  assert.ok(onRouteLabel(0,-45*u,height));
+  assert.ok(!onRouteLabel(0,-37*u,height));
+  assert.ok(onRouteLabel(80*u,-100*u,height));
+  assert.ok(!onRouteLabel(84*u,-100*u,height));
+  assert.ok(!onRouteLabel(0,0,height));
+}

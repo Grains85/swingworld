@@ -1269,11 +1269,14 @@ void AHqHud::DrawHUD()
 			const FVector P=Project(Hq::ToUnreal(X,Y,Z),false);
 			if(P.Z<=0 || P.X<88*U || P.X>W-88*U || P.Y<160*U) return;
 			const float Top=P.Y-142*U;
-			DrawRect(Tint,P.X-82*U,Top,164*U,78*U);
-			DrawRect(FLinearColor(.008f,.018f,.05f,.96f),P.X-78*U,Top+4*U,156*U,70*U);
+			DrawRect(Tint,P.X-82*U,Top,164*U,104*U);
+			DrawRect(FLinearColor(.008f,.018f,.05f,.96f),P.X-78*U,Top+4*U,156*U,96*U);
 			Letter(Caption,P.X,Top+7*U,20*U,Tint,true);
 			Letter(FString::Printf(TEXT("%d m"),FMath::RoundToInt(FMath::Sqrt(X*X+Z*Z))),P.X,Top+29*U,36*U,FLinearColor::White,true);
-			DrawLine(P.X,Top+78*U,P.X,P.Y-7*U,Tint,3*U);
+			// Remaining horizontal approach from the centre of each landing zone.
+			const int32 Approach=FMath::RoundToInt(FMath::Sqrt(X*X+FMath::Square(Z+300.f)));
+			Letter(FString::Printf(TEXT("%d m %s"),Approach,World->bEnglish?TEXT("left"):TEXT("kvar")),P.X,Top+72*U,20*U,Tint,true);
+			DrawLine(P.X,Top+104*U,P.X,P.Y-7*U,Tint,3*U);
 			for(int i=0;i<36;i++) {
 				auto Ring = [&](int j) {
 					const float A=j*PI/18;

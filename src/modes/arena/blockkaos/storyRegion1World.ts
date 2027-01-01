@@ -1894,14 +1894,20 @@ function buildDestructibleTargetsAndBoss(b: VoxelBuilder): void {
     [-1.6, 3.1, 0.3],
   ];
   for (const [oy, hw2, hh] of bellRows) {
-    b.add(bell.x, bell.y + oy, bell.z + .75, hw2 * 2.8, hh * 2, Math.min(5.2, hw2 * 2), oy === .8 || oy === -1.6 ? VoxelMat.LEAVES_GOLD : VoxelMat.GOLD, BF | (oy === .2 ? VOXEL_FLAG_GLOW : 0), bell.tag);
+    // Tapered bronze shell with a raised sunlit ridge on the front,
+    // a darker lip and a visible clapper under the mouth.
+    const depth = Math.min(5.2, hw2 * 2);
+    const metal = oy === .8 || oy === -1.6 ? VoxelMat.LEAVES_GOLD : VoxelMat.GOLD;
+    b.add(bell.x, bell.y + oy, bell.z + .75, hw2 * 2.8, hh * 2, depth, metal, BF, bell.tag);
+    b.add(bell.x, bell.y + oy, bell.z + .75 + depth/2, hw2*1.85, hh*2, .42, VoxelMat.BANNER_GOLD, BF, bell.tag);
+    b.add(bell.x-hw2*.51, bell.y + oy, bell.z + 1 + depth/2, .36, hh*2, .12, VoxelMat.WINDOW_GLOW, BF, bell.tag);
   }
   // darker rim lip under the skirt
   b.add(bell.x, bell.y - 2.05, bell.z + .75, 9.2, 0.55, 5.6, VoxelMat.LEAVES_GOLD, BF, bell.tag);
   // dark mouth under the rim so the skirt reads as a hollow bell
   b.add(bell.x, bell.y - 2.32, bell.z + .75, 8.3, 0.18, 5.3, VoxelMat.METAL_DARK, BF, bell.tag);
   // clapper
-  b.add(bell.x, bell.y - 2.6, bell.z + 1.7, 1.6, 1.25, 1.6, VoxelMat.GOLD, BF, bell.tag);
+  b.add(bell.x, bell.y - 2.95, bell.z + 2.4, 1.8, 1.65, 1.8, VoxelMat.GOLD, BF, bell.tag);
 
   // Destructible wooden gate doors & village crates/barrels around Place 1
   for (let gx = -1.5; gx <= 9.5; gx += 1.0) {

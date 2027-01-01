@@ -1009,15 +1009,15 @@ export function buildLevel01TimberCabinTarget(b: VoxelBuilder): [number, number,
   b.add(1.32, 7.02, kz + 0.25, 0.34, 0.34, 0.34, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
   b.add(0.95, 7.27, kz + 0.55, 0.26, 0.26, 0.26, VoxelMat.LAVA,        VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
 
-  // L01 framing: the barrel is shrunk to 65 % and moved back toward the porch steps so it no longer hides the entrance.
+  // Keep the charge, plinth, shot aim and collision together in front of the porch.
+  const barrelScale = .91, barrelZ = cz + 12.8;
   {
-    const S = 0.65;
-    const nkz = cz + 10.6;
+    const S = barrelScale;
     for (const v of b.voxels) {
       if (v.tag !== "lodge-tnt" && v.tag !== "lodge-tnt-pad") continue;
       v.x = v.x * S;
       v.y = v.y * S;
-      v.z = nkz + (v.z - kz) * S;
+      v.z = barrelZ + (v.z - kz) * S;
       v.sx *= S; v.sy *= S; v.sz *= S;
     }
   }
@@ -1110,7 +1110,7 @@ export function buildLevel01TimberCabinTarget(b: VoxelBuilder): [number, number,
     b.add(mx, y0 + 0.7 * ms, mz, 0.36 * ms, 0.12 * ms, 0.36 * ms, VoxelMat.BRICK_RED, VOXEL_FLAG_STATIC_PROP);
   }
 
-  return [0, 3.2 * 0.65, cz + 10.6];
+  return [0, 3.2 * barrelScale, barrelZ];
 }
 
 // ============================================================================

@@ -109,6 +109,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   shotsTaken = 0;
   score = 0;
   combo = 0;
+  private breached = false;
+  private breachBonus = false;
+  private readonly shotBanners = new Set<string>();
   destroyedCount = 0;
   totalDestructible = 1;
   mobsBlasted = 0;
@@ -412,6 +415,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.phase = "ready";
     this.shotsTaken = 0;
     this.combo = 0;
+    this.breached = false;
+    this.breachBonus = false;
+    this.shotBanners.clear();
     this.destroyedCount = 0;
     this.collapsed = false;
     this.mobsBlasted = 0;
@@ -760,6 +766,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.shotSerial++;
     this.travelDuration = 0;
     this.lastShotHitSomething = false;
+    this.shotBanners.clear();
     this.flightTime = 0;
 
     // Launch golf ball physics (calibrated for 50-250 m simulator swings)
@@ -1111,6 +1118,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           const y = clamp(by, v.y - v.sy / 2, v.y + v.sy / 2);
           const z = clamp(bz, v.z - v.sz / 2, v.z + v.sz / 2);
           this.detonateAt(x, y, z, radius * scale, charge ? 28 : 17, charge ? "tnt" : "breach");
+          if (charge && this.breached) {
+            this.score += 500;
+            this.breachBonus = true;
+          } else if (!charge && !this.breached) {
+            this.breached = true;
+            this.showCallout(L("TRÄFFA TNT FÖR +500", "HIT TNT FOR +500"), 2);
+          }
           this.collapsed = charge || this.destructionPct >= (this.spec.targetDestructionPct ?? 100);
           this.finishShot();
           return;
@@ -1122,10 +1136,19 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         const radius = (isTnt ? 7.8 : this.spec.mechanic === "range-aerial" ? 4.4 : 4.8) * storyBoost * (this.spec.targetScale ?? 1);
         this.detonateAt(v.x, v.y, v.z, radius, isTnt ? 28 : 16, isTnt ? "tnt" : this.spec.mechanic === "range-aerial" ? "shatter" : "bomb");
         if (this.spec.mechanic === "range-aerial") {
-          this.combo++;
-          const bull = v.tag?.endsWith("-bull");
-          this.score += (bull ? 300 : 150) * this.combo;
-          this.showCallout(bull ? L("MITT I PRICK! +", "BULLSEYE! +") + 300 * this.combo : this.combo > 1 ? L("KOMBO " + this.combo + "×!", "COMBO " + this.combo + "×!") : L("KROSSAD!", "SHATTERED!"), 1.6);
+          // One scoring contact per board per shot. A clean line through
+          // two different boards earns a chain bonus, never two adjacent cubes.
+          const board = v.tag?.replace(/-bull$/, "");
+          if (board?.startsWith("banner-") && !this.shotBanners.has(board)) {
+            this.shotBanners.add(board);
+            if (this.shotBanners.size === 1) this.combo++;
+            const bull = v.tag?.endsWith("-bull");
+            const chain = this.shotBanners.size > 1;
+            const points = (bull ? 300 : 150) * this.combo + (chain ? 500 : 0);
+            this.score += points;
+            const label = chain ? L("KEDJETRÄFF", "CHAIN HIT") : bull ? L("MITT I PRICK!", "BULLSEYE!") : L("TRÄFF", "HIT");
+            this.showCallout(label + " ×" + this.combo + "  +" + points, 1.8);
+          }
         } else {
           // Deflect ball slightly on non-wrecking hits
           this.ballState.vx *= 0.55;
@@ -1455,6 +1478,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.lastTotalM = Math.hypot(this.ballState.x - this.spec.teePos[0], this.ballState.z - this.spec.teePos[2]);
     if (this.lastCarryM === 0) this.lastCarryM = this.lastTotalM;
 
+    if (this.spec.mechanic === "range-aerial" && !this.shotBanners.size) this.combo = 0;
     if (!this.lastShotHitSomething) this.missStreak++;
     else this.missStreak = 0;
 
@@ -1518,7 +1542,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         ? L("ALLA NIVÅER KLARA! " + stars + " · Börjar om: " + nextTitle.sv, "ALL LEVELS CLEARED! " + stars + " · Starting over: " + nextTitle.en)
         : L("NIVÅ KLAR! " + stars + " · Nästa: " + nextTitle.sv, "LEVEL CLEARED! " + stars + " · Next: " + nextTitle.en);
       this.autoAdvanceTimer = finale ? 5.5 : 4.0;
-      this.showCallout(msg, this.autoAdvanceTimer + 0.5);
+      this.showCallout((this.breachBonus ? L("GENOMBROTT +500 · ", "BREACH BONUS +500 · ") : "") + msg, this.autoAdvanceTimer + 0.5);
       this.ctx.setHint(msg);
     } else {
       this.resetBallToTee();

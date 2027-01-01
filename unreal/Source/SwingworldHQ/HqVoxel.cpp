@@ -408,15 +408,18 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 	};
 
 	// Gather only the assets this particular environment actually references.
+	const bool bEaglePass = StageId.StartsWith(TEXT("act3-"));
 	TArray<FSoftObjectPath> Paths;
 	TArray<TFunction<void()>> Placements;
 	auto SpawnVoxelStatic = [&](const TCHAR* Mesh, float X,float Y,float Z,float H,float Yaw,float Sink=.15f,bool Shadows=true)
 	{
+		if (bEaglePass) return;
 		Paths.AddUnique(FSoftObjectPath(Mesh));
 		Placements.Emplace([=, &PlaceStatic](){ PlaceStatic(Mesh,X,Y,Z,H,Yaw,Sink,Shadows); });
 	};
 	auto SpawnVoxelSkel = [&](const TCHAR* Mesh,const TCHAR* Anim,float X,float Y,float Z,float H,float Yaw,float Sink=.1f)
 	{
+		if (bEaglePass) return;
 		Paths.AddUnique(FSoftObjectPath(Mesh));
 		if (Anim && *Anim) Paths.AddUnique(FSoftObjectPath(Anim));
 		Placements.Emplace([=, &PlaceSkel](){ PlaceSkel(Mesh,Anim,X,Y,Z,H,Yaw,Sink); });
@@ -1260,6 +1263,48 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 	}
 
 	if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
+	// Chapter three has its own wind-scoured ridge instead of importing
+	// the meadow cottages, farm props and pets on the first bridge frame.
+	if (bEaglePass)
+	{
+		TArray<FTransform> Basalt, Snow, Beacons, Copper;
+		auto Rock = [&](TArray<FTransform>& Pieces, float X,float Y,float Z,float W,float H,float D)
+		{
+			Pieces.Emplace(FRotator::ZeroRotator,Hq::ToUnreal(X,Y,Z),FVector(D,W,H));
+		};
+		FRandomStream Peaks(1709);
+		for(int Side : {-1,1})
+		{
+			for(int K=0;K<26;K++)
+			{
+				const float X=Side*Peaks.FRandRange(44,76), Z=8-K*7;
+				const float H=Peaks.FRandRange(8,20)+K*.75f;
+				Rock(Basalt,X,H/2-2,Z,12,H+4,18);
+				Rock(Snow,X,H,Z,12.5f,1.3f,18.5f);
+				Rock(Basalt,X,H+2,Z,8,4,10);
+				Rock(Snow,X,H+4,Z,8.5f,1.25f,10.5f);
+			}
+			for(int K=0;K<7;K++)
+			{
+				const float X=Side*(18+K*4), Z=-8-K*20,H=5+K*1.5f;
+				Rock(Basalt,X,H/2,Z,1.6f,H,1.6f);
+				Rock(Copper,X,H,Z,2.4f,.7f,2.4f);
+				Rock(Beacons,X,H+1,Z,1.45f,1.6f,1.45f);
+				Rock(Copper,X,H+2,Z,2,.55f,2);
+				for(int J=1;J<=4;J++)
+					Rock(Copper,X+Side*J,H-1.6f+.42f*J,Z,1.2f,2.4f-J*.38f,.4f);
+			}
+		}
+		auto Place = [&](TArray<FTransform>& Pieces, FColor Tint, bool Glow)
+		{
+			auto* Instances=MakeISM(CubeMesh,MakeMat(FLinearColor::FromSRGBColor(Tint),Glow),false);
+			Instances->AddInstances(Pieces,false,false);
+		};
+		Place(Basalt,FColor(61,77,112),false);
+		Place(Snow,FColor(215,239,255),false);
+		Place(Copper,FColor(216,102,37),false);
+		Place(Beacons,FColor(255,190,53),true);
+	}
 	// 2. Instanced Voxel Mobs (500 mobs in 4 draw calls!)
 	if (Packet.Mobs.Num() > 0)
 	{
@@ -1292,7 +1337,7 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 	if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
 	AimRim = MakeISM(CubeMesh, MakeMat(FLinearColor(.006f,.009f,.02f), false, .08f, false), false);
 	const bool bBombAim = StageId.StartsWith(TEXT("bomb-"));
-	AimGold = MakeISM(CubeMesh, MakeMat(bBombAim ? FLinearColor(.83f,.96f,1.f) : FLinearColor(1.f,.63f,.045f), true), false);
+	AimGold = MakeISM(CubeMesh, MakeMat(StageId == TEXT("bomb-01-cabin") ? FLinearColor(1.f,.31f,.012f) : bBombAim ? FLinearColor(.83f,.96f,1.f) : FLinearColor(1.f,.63f,.045f), true), false);
 	DebrisISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 178, 52)), false), false);
 	if (SphereMesh)
 	{
@@ -1376,6 +1421,7 @@ void FHqVoxelEngine::UpdateAim(const FVector& Eye, const FVector& Look)
 	const FRotator Facing = Forward.Rotation();
 	const FVector Right = FRotationMatrix(Facing).GetUnitAxis(EAxis::Y);
 	const FVector Up = FRotationMatrix(Facing).GetUnitAxis(EAxis::Z);
+	const double AimTime = FMath::Fmod(FPlatformTime::Seconds(), 20. * PI);
 	const FVector Centre = Eye + Ray * (240. / FVector::DotProduct(Ray,Forward));
 	for (int32 Layer = 0; Layer < 2; ++Layer)
 	{
@@ -1390,7 +1436,26 @@ void FHqVoxelEngine::UpdateAim(const FVector& Eye, const FVector& Look)
 		};
 		// In Bomb, frame the charge with a broken white octagon. Keep the
 		// centre clear so the player sees the fuse right up to impact.
-		if (bRangeSight && StageId != TEXT("aerial"))
+		if (StageId == TEXT("act1-village-gate") || StageId == TEXT("bomb-01-cabin"))
+		{
+			// Orbiting sparks flank the objective. Animate both layers from
+			// the same clock, without spawning particles or changing collision.
+			const bool bBell = StageId == TEXT("act1-village-gate");
+			const double Time = AimTime;
+			const double Radius = bBell ? 24. : 15. + 1.3 * FMath::Sin(Time * 3.);
+			const double Width = Layer ? .88 : 1.45;
+			Pieces.Reserve(36);
+			for (int32 I=0; I<32; ++I)
+			{
+				const double A = I*PI/16. + Time*.4;
+				const FQuat Turn(Forward,A);
+				const double R = I%4 ? Radius : Radius+3.1+FMath::Sin(2.*Time+I);
+				const FVector Pos = Centre + Turn.RotateVector(Up)*R - Forward*(Layer*.75);
+				const double Length = I%4 ? Radius*.19 : 1.6;
+				Pieces.Emplace(Turn*Facing.Quaternion(),Pos,FVector(.006,(Length+Width*.5)*.01,Width*.01));
+			}
+		}
+		else if (bRangeSight && StageId != TEXT("aerial"))
 		{
 			// A perspective landing ring with a downward chevron, visible over foliage.
 			for (int32 I=0; I<24; ++I)
@@ -1418,7 +1483,7 @@ void FHqVoxelEngine::UpdateAim(const FVector& Eye, const FVector& Look)
 			Bar(X*(Edge-1.7), Y*Edge, 3.4, 0.);
 			Bar(X*Edge, Y*(Edge-1.7), 0., 3.4);
 		}
-		if (StageId != TEXT("aerial") && StageId != TEXT("act1-village-gate") && StageId != TEXT("bomb-02-wrecking-walls")) Bar(0.,0.,1.4,1.4);
+		if (StageId != TEXT("bomb-01-cabin") && StageId != TEXT("aerial") && StageId != TEXT("act1-village-gate") && StageId != TEXT("bomb-02-wrecking-walls")) Bar(0.,0.,1.4,1.4);
 		if (!Mesh->GetInstanceCount()) Mesh->AddInstances(Pieces,false,false);
 		else Mesh->BatchUpdateInstancesTransforms(0,Pieces,false,true,true);
 	}
