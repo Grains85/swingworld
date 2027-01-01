@@ -1,7 +1,7 @@
 // Trädgårdsförsvar 3D: the little that is written on the screen. One bar (which level, how far; the boss's hearts
 // while there is a boss), a big word that sweeps past without stopping anything, and the end credits.
 import { L } from "../../../i18n/index";
-import { ZOMBIES_PER_LEVEL, BOSS_NAMES, LAST_LEVEL, LOOKS, type BossKind, type GardenProgress } from "./levels";
+import { ZOMBIES_PER_LEVEL, BOSS_NAMES, LAST_LEVEL, LOOKS, type BossKind, type LevelPlan, type GardenProgress } from "./levels";
 
 export class GardenHud {
   private readonly root: HTMLElement | null;
@@ -12,7 +12,9 @@ export class GardenHud {
     if (!this.root) return;
     this.root.className = "gd-hud";
     this.root.innerHTML =
-      '<div class="gd-bar"><strong></strong><span class="gd-track"><i></i></span><span class="gd-hearts"></span><span class="gd-total"></span></div>' +
+      '<div class="gd-bar"><strong></strong><span class="gd-goal"></span>' +
+      '<span class="gd-track" role="progressbar"><i></i></span>' +
+      '<span class="gd-total"></span><span class="gd-next"></span></div>' +
       '<div class="gd-call"></div><div class="gd-credits"></div><div class="gd-again"></div>';
     document.body.append(this.root);
   }
@@ -21,22 +23,34 @@ export class GardenHud {
     return this.root?.querySelector<HTMLElement>(sel) ?? null;
   }
 
-  /** The bar at the top. With bosses out it is theirs: a name and hearts. */
-  level(level: number, done: number, bosses: readonly { kind: BossKind; hearts: number; full: number }[]): void {
+  /** Null means the boss has not arrived. Zero stays visible until level advancement. */
+  level(plan: Pick<LevelPlan, "level" | "hearts" | "bosses">, knocked: number, hearts: number | null, quota = ZOMBIES_PER_LEVEL, last = LAST_LEVEL): void {
     if (!this.root) return;
-    const names = bosses.length === 1 ? L(BOSS_NAMES[bosses[0].kind].sv, BOSS_NAMES[bosses[0].kind].en) : L("Bossvåg", "Boss wave");
-    const title = bosses.length ? names : L("Nivå ", "Level ") + level;
-    const hearts = bosses.map((b) => "♥".repeat(b.hearts) + "♡".repeat(Math.max(0, b.full - b.hearts))).join("");
-    const key = [title, hearts, done].join("|");
+    const label = L("Nivå ", "Level ");
+    const boss = hearts !== null;
+    const wave = plan.bosses.length > 1;
+    const count = Math.min(knocked, quota);
+    const key = [label, plan.level, count, hearts].join("|");
     if (key === this.shown) return;
     this.shown = key;
-    const bar = this.q(".gd-bar");
-    if (!bar) return;
-    bar.classList.toggle("boss", bosses.length > 0);
-    bar.children[0].textContent = title;
-    (this.q(".gd-track i") as HTMLElement).style.width = (Math.max(0, Math.min(1, done)) * 100).toFixed(1) + "%";
-    bar.children[2].textContent = hearts;
-    bar.children[3].textContent = bosses.length ? "" : Math.min(Math.round(done * ZOMBIES_PER_LEVEL), ZOMBIES_PER_LEVEL) + " / " + ZOMBIES_PER_LEVEL;
+    const bar = this.q(".gd-bar")!;
+    bar.classList.toggle("boss", boss);
+    this.q(".gd-bar strong")!.textContent = label + plan.level;
+    const goal = boss ? (wave ? L("Träffa bossarna", "Hit the bosses") : L("Träffa bossen", "Hit the boss")) : L("Träffa zombier", "Hit zombies");
+    this.q(".gd-goal")!.textContent = boss && !wave ? L("Träffa bossen", "Hit the boss") : "";
+    const track = this.q(".gd-track")!;
+    const remaining = hearts ?? (quota - count);
+    const total = boss ? plan.hearts * plan.bosses.length : quota;
+    const done = total - remaining;
+    track.setAttribute("aria-label", goal);
+    track.setAttribute("aria-valuemax", String(total));
+    track.setAttribute("aria-valuenow", String(done));
+    this.q(".gd-track i")!.style.width = (100 * done / total) + "%";
+    const unit = !boss ? L("zombie", "zombie") : wave ? L("boss", "boss") : L("träff", "hit");
+    const plural = !boss ? L("zombier", "zombies") : wave ? L("bossar", "bosses") : L("träffar", "hits");
+    this.q(".gd-total")!.textContent = remaining + " " + (remaining === 1 ? unit : plural) + L(" kvar", " left");
+    const next = plan.level === last ? L("Mål", "Finish") : label + (plan.level + 1);
+    this.q(".gd-next")!.textContent = "→ " + (boss ? next : wave ? L("Bossvåg", "Boss wave") : "Boss");
   }
 
   /** A word across the sky for a couple of seconds; the game goes on under it. */

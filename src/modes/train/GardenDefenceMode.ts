@@ -761,8 +761,8 @@ export class GardenDefenceMode implements GameMode {
   // ---- the levels: they carry on into each other while the ball is being played
 
   private showLevel(): void {
-    const bosses = this.alive(true).map((z) => ({ kind: z.boss!.kind, hearts: z.boss!.hearts, full: z.boss!.full }));
-    this.hud.level(this.plan.level, this.levelKnocked / ZOMBIES_PER_LEVEL, bosses);
+    const hearts = this.bossOut ? this.alive(true).reduce((sum, z) => sum + z.boss!.hearts, 0) : null;
+    this.hud.level(this.plan, this.levelKnocked, hearts);
   }
 
   private bossEnters(): void {

@@ -1,5 +1,19 @@
 # Status, 2027-01-02
 
+## Garden Defence progress, Jan 2
+
+The shared bar shows the level, remaining targets and next milestone.
+A three-boss wave retains its original denominator after each defeat.
+Single bosses count hits. Garden War uses its own quota and stays endless.
+Build, 99-level simulation, Adventure and 25 Garden War levels passed.
+Chrome at 1080p and 720p with an injected level 10 wave showed 12 zombies
+remaining, then 3, 2 and 0 bosses and level 11 with 40 zombies.
+Astra requested via Codex, same scoped prompt, 8 / 8.5 / 8 / 8.
+Final readability 9, clarity 7, integration 8.5. The final version avoids
+player-health ambiguity. Distinguish active targets on the lawn next.
+No overall visual approval or FPS claim. Crystal Front lost its Chrome
+target during concurrent edits. Isolated kidsPlayableTest rerun started.
+
 ## Blockkaos turn handling, Jan 2
 
 Story, Bomb and Range track misses by seat. Two players missing once

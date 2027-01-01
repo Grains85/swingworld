@@ -337,7 +337,10 @@ export class GardenWarMode implements GameMode {
 
   private showLevel(): void {
     const b = this.war.boss;
-    this.hud.level(this.war.level, this.war.done / quotaOf(this.war.level), b ? [{ kind: this.bossKind(), hearts: b.hearts, full: b.full }] : []);
+    this.hud.level(
+      { level: this.war.level, bosses: [this.bossKind()], hearts: b?.full ?? 0 },
+      this.war.done, b?.hearts ?? null, quotaOf(this.war.level), Infinity,
+    );
   }
 
   private tee(): void {

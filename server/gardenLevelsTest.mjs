@@ -86,10 +86,30 @@ const DT = 1 / 20;
   trial.detonateBall(target("tnt").group.position.clone());
   assert.equal(trial.lastPowerUp, "tnt");
   assert.ok(trial.zombies.every(z => z.knocked));
+  // A defeated boss must advance progress, not shrink the wave total.
+  trial.enterLevel(10, true);
+  trial.levelKnocked = ZOMBIES_PER_LEVEL;
+  trial.carryOn();
+  const nodes = new Map();
+  trial.hud.root = { querySelector(sel) {
+    if (!nodes.has(sel)) nodes.set(sel, { style: {}, classList: { toggle: noop }, setAttribute: noop });
+    return nodes.get(sel);
+  } };
+  trial.showLevel();
+  assert.equal(nodes.get(".gd-track i").style.width, "0%");
+  for (const [index, boss] of trial.alive(true).entries()) {
+    trial.shots++;
+    trial.launchZombie(boss, boss.group.position.clone());
+    assert.equal(nodes.get(".gd-track i").style.width, (100 * (index + 1) / 3) + "%");
+  }
+  assert.match(nodes.get(".gd-total").textContent, /^0 /);
+  trial.hud.root = null;
   trial.dispose();
+  disk.clear();
 }
 const mode = new GardenDefenceMode(audio, ctx);
 mode.start();
+assert.equal(mode.plan.level, 1);
 
 /** Plays one ball and waits for the tee to be free again; hands back the longest the player had to wait. */
 function swing(speed, direction) {
