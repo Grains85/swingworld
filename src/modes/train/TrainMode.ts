@@ -87,7 +87,12 @@ export class TrainMode implements GameMode {
     this.id = id;
     this.audio = audio;
     this.hud = hud;
-    this.world = new TrainWorld();
+    if (id === "robotfaltet") {
+      const gl = renderer.getContext?.();
+      const info = gl?.getExtension?.("WEBGL_debug_renderer_info");
+      this.software = !!info && /SwiftShader|llvmpipe|softpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    }
+    this.world = new TrainWorld(this.software);
     this.world.swarm.useTrainLayout = id === "train";
     this.scene = this.world.scene;
     this.rendererRef = renderer;
@@ -102,12 +107,7 @@ export class TrainMode implements GameMode {
     // when the composer's intermediate buffers have been downscaled.
     this.blit.enabled = false;
     this.composer.addPass(this.blit);
-    if (id === "robotfaltet") {
-      const gl = renderer.getContext?.();
-      const info = gl?.getExtension?.("WEBGL_debug_renderer_info");
-      this.software = !!info && /SwiftShader|llvmpipe|softpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
-      if (this.software) this.setReduced(true);
-    }
+    if (this.software) this.setReduced(true);
   }
 
   start(): void {

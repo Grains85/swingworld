@@ -24,7 +24,7 @@ export type TrainSceneryHandle = {
  *   blinking railroad crossing posts, warm lamp poles & wooden tee fences
  * - Stylized floating clouds & glowing moon
  */
-export function buildTrainWorldScenery(): TrainSceneryHandle {
+export function buildTrainWorldScenery(software = false): TrainSceneryHandle {
   const group = new THREE.Group();
   const rng = makeRng(20261221);
   const dummy = new THREE.Object3D();
@@ -140,6 +140,43 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
   group.add(glowStrip);
 
   // 3-5. Organic multi-canopy Nordic spruces & twilight deciduous trees along station flanks & valley edges
+  // Keep the same station layout on CPU rasterizers without constructing
+  // thousands of branches or issuing separate draws for them.
+  const forest = software ? {
+    trunks: new THREE.InstancedMesh(new THREE.CylinderGeometry(.16,.27,4,6), new THREE.MeshLambertMaterial({color:0x5c4337}),80),
+    crowns: new THREE.InstancedMesh(new THREE.ConeGeometry(1.9,4.6,7), new THREE.MeshLambertMaterial(),160),
+  } : null;
+  let index = 0;
+  if (forest) {
+    forest.trunks.name = forest.crowns.name = "train-trees";
+    group.add(forest.trunks, forest.crowns);
+  }
+  function plant(x: number, z: number, scale: number, spruce: boolean) {
+    const yaw = rng() * Math.PI * 2;
+    if (!forest) {
+      const tree = spruce ? buildNordicSpruce(treeSeed++) : buildOrganicDeciduousTree("birch", treeSeed++).group;
+      tree.name = "train-trees";
+      tree.position.set(x, 0, z);
+      tree.scale.setScalar(scale);
+      tree.rotation.y = yaw;
+      group.add(tree);
+      return;
+    }
+    const tree = new THREE.Object3D();
+    tree.position.set(x, 2 * scale, z);
+    tree.scale.setScalar(scale);
+    tree.rotation.y = yaw;
+    tree.updateMatrix();
+    forest.trunks.setMatrixAt(index,tree.matrix);
+    for (let layer = 0; layer < 2; layer++) {
+      tree.position.y = (3.4 + layer * 1.8) * scale;
+      tree.scale.setScalar(scale * (layer ? .78 : 1));
+      tree.updateMatrix();
+      forest.crowns.setMatrixAt(index*2+layer,tree.matrix);
+      forest.crowns.setColorAt(index*2+layer,new THREE.Color(spruce ? 0x22624e : 0x68a456).multiplyScalar(layer ? 1.2 : .85));
+    }
+    index++;
+  }
   let treeSeed = 101;
   for (let st = 0; st < 5; st++) {
     const zTee = -st * 100 - 8;
@@ -149,27 +186,14 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
         const x = side * (22 + rng() * 34);
         const tz = zTee - 6 + rng() * 28;
         const scale = 1.05 + rng() * 0.75;
-        const tree =
-          rng() > 0.32
-            ? buildNordicSpruce(treeSeed++)
-            : buildOrganicDeciduousTree("birch", treeSeed++).group;
-        tree.name = "train-trees";
-        tree.position.set(x, 0, tz);
-        tree.scale.setScalar(scale);
-        tree.rotation.y = rng() * Math.PI * 2;
-        group.add(tree);
+        plant(x, tz, scale, rng() > 0.32);
       }
       // Mid-corridor outer ridge pines along the valley flanks
       for (let k = 0; k < 3; k++) {
         const x = side * (52 + rng() * 38);
         const tz = zTee - 22 - k * 28 + (rng() - 0.5) * 12;
         const scale = 1.35 + rng() * 0.9;
-        const tree = buildNordicSpruce(treeSeed++);
-        tree.name = "train-trees";
-        tree.position.set(x, 0, tz);
-        tree.scale.setScalar(scale);
-        tree.rotation.y = rng() * Math.PI * 2;
-        group.add(tree);
+        plant(x, tz, scale, true);
       }
     }
   }

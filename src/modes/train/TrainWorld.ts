@@ -67,7 +67,7 @@ export class TrainWorld {
   private readonly dummy = new THREE.Object3D();
   private readonly delta = new THREE.Vector3();
 
-  constructor() {
+  constructor(software = false) {
     this.atmosphere = createAtmosphere(this.scene, "industrial-dusk", { radius: 440, centerZ: -40 });
     // Gentle atmospheric depth fog that reveals mountains & pine hills without hiding the train or ball.
     this.scene.fog = new THREE.FogExp2(0x1e2b3e, 0.0021);
@@ -77,7 +77,7 @@ export class TrainWorld {
     const warmFill = new THREE.DirectionalLight(0xffa95e, 1.05);
     warmFill.position.set(38, 22, -45);
 
-    this.scenery = buildTrainWorldScenery();
+    this.scenery = buildTrainWorldScenery(software);
     this.scene.add(
       // atmosphere attached via createAtmosphere
       moon,
