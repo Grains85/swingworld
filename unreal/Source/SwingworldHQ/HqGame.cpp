@@ -1261,6 +1261,33 @@ void AHqHud::DrawHUD()
 	}
 	if (!World->bShown) return;
 
+	// World-anchored route guides. The same projection works for mouse aim and yaw.
+	if (World->bShowSkyRoutes)
+	{
+		auto Route = [&](float X,float Y,float Z,const FLinearColor& Tint,const TCHAR* Caption)
+		{
+			const FVector P=Project(Hq::ToUnreal(X,Y,Z),false);
+			if(P.Z<=0 || P.X<88*U || P.X>W-88*U || P.Y<160*U) return;
+			const float Top=P.Y-142*U;
+			DrawRect(Tint,P.X-82*U,Top,164*U,78*U);
+			DrawRect(FLinearColor(.008f,.018f,.05f,.96f),P.X-78*U,Top+4*U,156*U,70*U);
+			Letter(Caption,P.X,Top+7*U,20*U,Tint,true);
+			Letter(FString::Printf(TEXT("%d m"),FMath::RoundToInt(FMath::Sqrt(X*X+Z*Z))),P.X,Top+29*U,36*U,FLinearColor::White,true);
+			DrawLine(P.X,Top+78*U,P.X,P.Y-7*U,Tint,3*U);
+			for(int i=0;i<36;i++) {
+				auto Ring = [&](int j) {
+					const float A=j*PI/18;
+					return Project(Hq::ToUnreal(X+11*FMath::Sin(A),Y+.6f,Z+11*FMath::Cos(A)),false);
+				};
+				const FVector A=Ring(i), B=Ring(i+1);
+				DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor(.01f,.03f,.06f,.7f),8*U);
+				DrawLine(A.X,A.Y,B.X,B.Y,Tint,4*U);
+			}
+		};
+		Route(-24,53,-150,FLinearColor(.12f,1,.75f),World->bEnglish?TEXT("WIDE"):TEXT("BRED Ö"));
+		Route(68,66,-195,FLinearColor(1,.66f,.05f),World->bEnglish?TEXT("SHORTCUT"):TEXT("GENVÄG"));
+	}
+
 	// 1. 3D overlays: Putt grid and Ball flight trail
 	// (the embedded web UI draws the Retina grid with animated slope beads and its own putt bar;
 	//  keep the canvas grid and putting banner for -HqNoWeb)

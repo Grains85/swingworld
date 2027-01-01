@@ -1,5 +1,21 @@
 # Status, 2027-01-01
 
+## Wind Gate and Blockkaos follow-up, Jan 1
+
+Wind Gate remains an opt-in one-hole preview via
+`?mode=magic-golf&course=wind-gate`. Back tee route guides show the
+152 m and 207 m options only before the shot. Use the same tee, fly2
+and skyline views in capture_batch. Four styles had zero corridor or
+backdrop conflicts after relocating the falls. Route clarity rose 5 to
+7, overall 7 (the 7.5 trial had physical signs in the corridor).
+Standalone HQ samples 72–110 FPS. The shortcut depth, seasonal shadows
+and flag separation still need work.
+
+Story gate retained the tighter lens (7 vs 6.8). Cabin and aerial
+returned to their earlier framing (6.8 and 8.2) after testing 6.5
+and 8. The opening camera test passed again on the final combination.
+No acceptance or stable 60 FPS claim.
+
 ## Opening cameras and impact timing, Jan 1
 
 Story gate, Bomb cabin and Range aerial use a closer lens with matched
@@ -12,7 +28,7 @@ test stage transitions, cold start or sustained play. No 9/10 sign-off.
 
 ## Sky Islands pilot, Jan 1
 
-Branch-only preview via `?mode=magic-golf&course=wind-gate`. Wind Gate
+Initial preview via `?mode=magic-golf&course=wind-gate`. Wind Gate
 is one par 4, outside the 252-hole roster. Two simulated web shots per
 route reached the green via the 152 m or 207 m landing. Run
 `node --experimental-strip-types server/windGateTest.mjs` for tee,

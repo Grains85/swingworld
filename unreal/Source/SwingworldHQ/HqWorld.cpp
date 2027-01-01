@@ -2,6 +2,7 @@
 #include "HqCourseLandmark.h"
 #include "HqStoneMaterials.h"
 #include "HqSkyShelves.h"
+#include "HqWindGate.h"
 #include "Async/ParallelFor.h"
 #include "Async/Async.h"
 #include "Components/SceneCaptureComponentCube.h"
@@ -1147,6 +1148,7 @@ void AHqWorld::MountWebBrowser()
 
 void AHqWorld::ClearHole()
 {
+	bShowSkyRoutes = false;
 	TreeHitTime = -1.;
 	TreePrep.Reset();
 	BreakableTrees.Reset();
@@ -7257,6 +7259,7 @@ void AHqWorld::BuildCourseProps()
 			B.Transforms.Add(FTransform(Rot, PosU, ScaleU));
 		};
 
+		if (Hole.Key.StartsWith(TEXT("wind-gate/"))) BuildWindGate(Hole, MakeColorMat, AddMatShape);
 		auto IsSafeSpot = [&](float X, float Z, float MarginM) -> bool
 		{
 			if (FVector2D::Distance(FVector2D(X, Z), Tee2) < 16.f + MarginM) return false;
@@ -12238,7 +12241,8 @@ void AHqWorld::Tick(float DeltaSeconds)
 	{
 		const double Range = FVector::Distance(Camera->GetActorLocation(), PilotFlag->GetComponentLocation());
 		const double TanHalf = FMath::Tan(FMath::DegreesToRadians(Camera->GetCameraComponent()->FieldOfView * 0.5));
-		const double Scale = FMath::Clamp(Range * TanHalf * 2. * 17. / (1920. * 134.), 1., 3.1);
+		const bool bSkyPin = Hole.Key.StartsWith(TEXT("wind-gate/"));
+		const double Scale = FMath::Clamp(Range * TanHalf * 2. * (bSkyPin ? 30. : 17.) / (1920. * 134.), 1., bSkyPin ? 4. : 3.1);
 		// Do not invalidate shadow pages for subpixel changes to a
 		// distant flag which is enlarged purely for legibility.
 		if (Hole.bBlock)
@@ -12952,6 +12956,9 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 		if (Kick <= 0.f) LastKickLog = -1.f;
 	}
 	Camera->SetActorLocationAndRotation(Cam, ViewRot);
+	bShowSkyRoutes = !B.bFlying && Hole.Key.StartsWith(TEXT("wind-gate/")) && FMath::Abs(Hole.Tee.Z)<10.f
+		&& FVector::Dist2D(Cam,Hq::ToUnreal(Hole.Tee)) < 3000.
+		&& FVector::Dist2D(BallAt,Hq::ToUnreal(Hole.Tee)) < 600.;
 
 	// the game measures its view from top to bottom, Unreal from side to side
 	FVector2D Size(1920, 1080);
