@@ -375,7 +375,11 @@ void Build(const FHqHole& Hole, FVector2D Origin, FVector2D Axis, PaintFn Paint,
 				const FVector2D View = (P-Origin).GetSafeNormal();
 				const FRotator Yaw(0,FMath::RadiansToDegrees(FMath::Atan2(View.X,-View.Y)),0);
 				const double DistanceScale = FMath::Clamp(FVector2D::Distance(P,Origin)/156.,.76,1.28) * (.95 + .035*(N%4));
-				const double Scale = C==TEXT("pirate-island") ? FMath::Min(1.,DistanceScale) : DistanceScale;
+				// Keep even distant spires, stems and standing stones at a
+				// human-readable scale. Shrink the complete model, never individual parts.
+				double Scale = C==TEXT("pirate-island") ? FMath::Min(1.,DistanceScale) : DistanceScale;
+				for (const FPiece& Piece : Pieces)
+					Scale = FMath::Min(Scale,32./Piece.Size.Z);
 				const double Flip = Mirror ? Side : 1.;
 				double BaseHeight = FMath::Max(Hole.WaterLevel, Hole.HeightAt(P.X,P.Y));
 				// For airborne subjects, clear the actual skyline seen from the tee.

@@ -2,6 +2,8 @@ import { getParty } from "../../core/party";
 import * as THREE from "three";
 import { L } from "../../i18n/index";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { CopyShader } from "three/addons/shaders/CopyShader.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import type { GameAudio } from "../../core/audio";
@@ -96,6 +98,10 @@ export class TrainMode implements GameMode {
     this.drawBlast = robotBlast(this.scene);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1280, 720), 0.22, 0.28, 0.98);
     this.composer.addPass(this.bloom);
+    // Without a final pass, RenderPass draws at canvas resolution even
+    // when the composer's intermediate buffers have been downscaled.
+    this.blit.enabled = false;
+    this.composer.addPass(this.blit);
   }
 
   start(): void {
@@ -221,7 +227,29 @@ export class TrainMode implements GameMode {
     this.placeCamera(dt);
   }
 
+  private readonly blit = new ShaderPass(CopyShader);
+  private lastDraw = 0;
+  private slowFrames = 0;
+  private fastFrames = 0;
+  private reduced = false;
+
   render(): void {
+    // Measure real frame intervals. The simulation delta is capped at 50 ms.
+    // Avoid switching on a single load stall or immediately switching back.
+    if (this.id === "robotfaltet") {
+      const now = performance.now();
+      const elapsed = now - this.lastDraw;
+      this.lastDraw = now;
+      this.slowFrames = elapsed > 90 ? this.slowFrames + 1 : 0;
+      this.fastFrames = elapsed < 21 ? this.fastFrames + 1 : 0;
+      if ((!this.reduced && this.slowFrames >= 4) || (this.reduced && this.fastFrames >= 180)) {
+        this.reduced = !this.reduced;
+        this.bloom.enabled = !this.reduced;
+        this.blit.enabled = this.reduced;
+        this.world.swarm.setReducedDetail(this.reduced);
+        this.composer.setPixelRatio(this.rendererRef.getPixelRatio() * (this.reduced ? .55 : 1));
+      }
+    }
     if (isKidsMode() && (this.phase === "wait" || this.phase === "ready")) {
       const centre = this.world.energy.position.clone();
       centre.z -= 20;

@@ -45,6 +45,13 @@ for(const kind of ["ice","fire","spikes","water"]){
   swarm.reset(0,kind);
   assert.equal(swarm.bots.count + swarm.distant.count,7101);
   assert(swarm.bots.count>0 && swarm.distant.count>swarm.bots.count);
+  const full = swarm.distant.geometry.attributes.position.count;
+  swarm.setReducedDetail(true);
+  assert.equal(swarm.bots.count + swarm.distant.count,7101);
+  assert(swarm.distant.geometry.attributes.position.count < full);
+  swarm.setReducedDetail(false);
+  assert.equal(swarm.distant.geometry.attributes.position.count,full);
+  assert.equal(swarm.bots.count + swarm.distant.count,7101);
   const target=new Vector3(0,.48,-6);
   const hits=swarm.sweep(origin,target,14);
   baseline??=hits;

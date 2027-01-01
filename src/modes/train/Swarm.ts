@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { BombBlast } from "../shared/bombBlast";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-function robotGeometry(distant = false) {
+function robotGeometry(distant = false, reduced = false) {
   const parts: THREE.BufferGeometry[] = [];
   function addPart(
     rawGeo: THREE.BufferGeometry,
@@ -31,6 +31,13 @@ function robotGeometry(distant = false) {
 
   // Keep the helmets, glowing visors and orange shoulders readable at
   // distance without drawing thousands of articulated near-field meshes.
+  if (reduced) {
+    // At very low frame rates keep every distant robot, its visor and shoulders.
+    addPart(new THREE.BoxGeometry(.8, 1.4, .58).translate(0, -.12, 0), 0x375273);
+    addPart(new THREE.BoxGeometry(1.23, .23, .53).translate(0, .04, 0), 0xff8e2b);
+    addPart(new THREE.BoxGeometry(.63, .14, .12).translate(0, .38, .3), 0x19d8ff, 2.1);
+    return mergeGeometries(parts, false);
+  }
   if (distant) {
     addPart(new THREE.SphereGeometry(.38, 6, 4).scale(1, .84, 1).translate(0, .42, 0), 0x5f7da3);
     addPart(new THREE.BoxGeometry(.56, .11, .12).translate(0, .35, .34), 0x19d8ff, 2.1);
@@ -82,6 +89,16 @@ export class Swarm {
     return batch(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.62, roughness: 0.34 }), 7600);
   })();
   readonly distant = batch(robotGeometry(true), this.bots.material, 7600);
+  private detailRadius = 36;
+  setReducedDetail(reduced: boolean) {
+    const radius = reduced ? 12 : 36;
+    if (this.useTrainLayout || this.detailRadius === radius) return;
+    this.detailRadius = radius;
+    const previous = this.distant.geometry;
+    this.distant.geometry = robotGeometry(true, reduced);
+    previous.dispose();
+    this.update(0);
+  }
   readonly eye = new THREE.Vector3();
   readonly effects = new Impacts();
   readonly bomb = new BombBlast();
@@ -477,7 +494,7 @@ export class Swarm {
       } else d.rotation.set(0, a.delay ? 0 : a.spin, 0);
       d.position.copy(a.pos);
       d.updateMatrix();
-      if (!this.useTrainLayout && a.pos.distanceToSquared(this.eye) > 36 ** 2)
+      if (!this.useTrainLayout && a.pos.distanceToSquared(this.eye) > this.detailRadius ** 2)
         this.distant.setMatrixAt(far++, d.matrix);
       else this.bots.setMatrixAt(n++, d.matrix);
     }
