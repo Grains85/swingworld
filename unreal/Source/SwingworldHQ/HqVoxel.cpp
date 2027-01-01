@@ -299,7 +299,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		return M;
 	};
 
-	auto MakeISM = [&](UStaticMesh* Mesh, UMaterialInterface* Mat, bool bCastShadow) -> UInstancedStaticMeshComponent*
+	auto MakeISM = [&](UStaticMesh* Mesh, UMaterialInterface* Mat, bool bCastShadow, bool bDebris = false) -> UInstancedStaticMeshComponent*
 	{
 		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(World);
 		C->SetupAttachment(World->GetRootComponent());
@@ -312,7 +312,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		C->bReceivesDecals = false;
 		C->SetCanEverAffectNavigation(false);
 		C->RegisterComponent();
-		OutParts.Add(C);
+		if (!bDebris) OutParts.Add(C);
 		return C;
 	};
 
@@ -438,6 +438,16 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		UInstancedStaticMeshComponent* ISM = MakeISM(CubeMesh, DynMat, !bGlow);
 		ISM->AddInstances(Pair.Value, false, false);
 		MatISMs.Add(MatId, ISM);
+		// Prepare separate rubble materials before the shot. Lift the shaded
+		// timbers and slate without bleaching the standing building or the TNT.
+		if (StageId.StartsWith(TEXT("bomb-")) && !MechanicName.Contains(TEXT("500")) &&
+			BucketVoxelIndices[MatId].ContainsByPredicate([&](int32 I) { return (BuiltVoxels[I].Flags & 128) != 0; }))
+		{
+			const FLinearColor Lift = bGlow ? Tint : (Tint * 1.48f + FLinearColor(.025f,.019f,.012f,0.f)).GetClamped();
+			auto* Pieces = MakeISM(CubeMesh, MakeMat(Lift, bGlow, MatChannelForId(MatId), false), false, true);
+			// Reset owns all debris batches, including these prewarmed ones.
+			DebrisMatISMs.Add(MatId, Pieces);
+		}
 		if (bIsStoryPacketForLog)
 		{
 			const FLinearColor Got = DynMat ? DynMat->K2_GetVectorParameterValue(TEXT("Tint")) : FLinearColor::Black;
@@ -658,6 +668,8 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				}
 				if (RawCol.G > 1.3f * FMath::Max(RawCol.R, RawCol.B) && Bucket != 2)
 					RawCol = RawCol.Desaturate(.18f) * .91f;
+				if (MechanicName == TEXT("mobs-blast-500") && RawCol.G > FMath::Max(RawCol.R, RawCol.B))
+					RawCol = RawCol.Desaturate(.22f) * .78f;
 				if (bMine && Q.Z < -300.f) RawCol *= .75f;
 				if (bMine && Bucket == 2) RawCol *= .52f;
 				if (Bucket == 0)
@@ -1298,10 +1310,11 @@ void FHqVoxelEngine::UpdateAim(const FVector& Eye, const FVector& Look)
 		}
 		else for (int32 X : {-1,1}) for (int32 Y : {-1,1})
 		{
-			Bar(X*5.3, Y*7., 3.4, 0.);
-			Bar(X*7., Y*5.3, 0., 3.4);
+			const double Edge = StageId == TEXT("aerial") ? 16. : 7.;
+			Bar(X*(Edge-1.7), Y*Edge, 3.4, 0.);
+			Bar(X*Edge, Y*(Edge-1.7), 0., 3.4);
 		}
-		Bar(0.,0.,1.4,1.4);
+		if (StageId != TEXT("aerial") && StageId != TEXT("bomb-02-wrecking-walls")) Bar(0.,0.,1.4,1.4);
 		if (!Mesh->GetInstanceCount()) Mesh->AddInstances(Pieces,false,false);
 		else Mesh->BatchUpdateInstancesTransforms(0,Pieces,false,true,true);
 	}
@@ -3075,7 +3088,7 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 			for (int32 I = 4; I < 7; I++)
 				if (SoftISM[I]) if (UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(SoftISM[I]->GetMaterial(0)))
 				{
-					const float Op = T < 0.27f ? 0.f : (T < 1.2f ? 0.46f : FMath::Lerp(0.46f, 0.17f, Sm((T - 1.2f) / 0.8f)));
+					const float Op = T < 0.27f ? 0.f : (T < 1.2f ? 0.35f : FMath::Lerp(0.35f, 0.13f, Sm((T - 1.2f) / 0.8f)));
 					M->SetScalarParameterValue(TEXT("Opacity"), Op * .33f);
 				}
 		}

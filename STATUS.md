@@ -11,14 +11,18 @@ curtain but still require a new packet. Full map transitions can still hitch.
 Block golf has its own lighting reset and reduced fill.
 
 Local build and block suite pass, including all 20 Bomb levels in both profiles.
-In pre-merge Unreal captures the independent review went 7.9, 7.8, 8.0 overall.
-The last of those rated explosion drama 9, hit surfaces and collapse readability
-7 each. Follow-up changes use explicit BKVX structure membership, a contrasting
-Bomb sight and less confetti. Review via Codex requests gpt-6.3-astra, without
-independent model attestation. Six short 1080p output runs averaged 79.5–80
-FPS at dynamic internal resolution, including an isolated 89.5 ms GPU stall
-in the village. This is not a continuous 60 FPS guarantee or visual sign-off.
-Next verify long runs with the browser overlay and sample full chapter changes.
+Six same-prompt Unreal reviews scored 7.9, 7.8, 8.0, 8.1, 8.2 and 7.8.
+Retained the fifth version with explicit structure membership, illuminated
+rubble and separated aiming cues. Hit surfaces and readable destruction
+remain at 7.5 each. The sixth version lost clarity with fewer chips and
+different shoulder markings. Block golf scored 8.4 vs 7.9 on four views.
+The Codex reviewer requests gpt-6.3-astra without model attestation.
+Six short 1080p output runs of the retained version averaged 80 FPS each at
+75–80% internal resolution. Worst frame was 13.02 ms across 5,326 samples.
+An earlier build showed an 89.5 ms GPU stall. Full chapter transitions and
+extended play with embedded UI remain unverified. Visual approval is blocked.
+Next test objective-specific silhouettes and a staged roof fracture on
+a motion sequence before spending further reviews on still-frame changes.
 
 ## Blockkaos journey (playable, visual target still open)
 

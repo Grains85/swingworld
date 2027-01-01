@@ -96,7 +96,7 @@ export function buildHeroHarbourFortress(b: VoxelBuilder): [number, number, numb
         if (isArch) continue;
         const isTnt = y === 3 && (ix === Math.floor(cols / 2) || ix === Math.floor(cols / 2) - 1);
         const isTrim = y === 0 || y === rows - 1 || ix === 0 || ix === cols - 1;
-        const mat = isTnt ? VoxelMat.TNT : isTrim ? VoxelMat.TIMBER_DARK : w % 2 === 0 ? VoxelMat.BRICK_RED : VoxelMat.SANDSTONE;
+        const mat = isTnt ? (w === 0 ? VoxelMat.TNT_CORE : VoxelMat.TNT) : isTrim ? VoxelMat.TIMBER_DARK : w % 2 === 0 ? VoxelMat.BRICK_RED : VoxelMat.SANDSTONE;
         b.add(-half + ix * bs, (y + 0.5) * bs, z, bs * 0.96, bs * 0.96, bs * 0.96, mat, isTnt ? DT : D, "wall-" + w);
       }
     }

@@ -1550,7 +1550,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         const globe = this.spec.mechanic === "tnt-globe-500";
         const cabin = this.spec.stageId === "bomb-01-cabin";
         const back = arena ? 28 : globe ? 23 : cabin ? 18 : 16;
-        const rise = arena ? 14 : globe ? 6 : cabin ? 3.9 : this.spec.regionId ? 5.7 : this.spec.stageId === "bomb-19-windmill" ? 4.2 : 5;
+        const rise = arena ? 17 : globe ? 6 : cabin ? 3.9 : this.spec.regionId ? 5.7 : this.spec.stageId === "bomb-19-windmill" ? 4.2 : 5;
         const pitch = .335 - Math.atan2(rise, back);
         targetPos.set(x - dx * back, y + rise, z - dz * back);
         targetLook.set(targetPos.x + dx * 60, targetPos.y + Math.tan(pitch) * 60, targetPos.z + dz * 60);
