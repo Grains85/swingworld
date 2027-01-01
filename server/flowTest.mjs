@@ -10,8 +10,18 @@ import { launchFromPath } from "../src/physics/launch.ts";
 registerHooks({resolve(id, context, next) {
   return next(id.startsWith(".") && !/\.\w+$/.test(id) ? id + ".ts" : id, context);
 }});
-const { getPlayerProfile, setPlayerProfile } = await import("../src/core/playerProfile.ts");
+const { getPlayerProfile, setPlayerProfile, syncProfileDom } = await import("../src/core/playerProfile.ts");
 assert.equal(getPlayerProfile(), "kids", "Global default player profile must be kids");
+// A saved junior profile must not move menu controls or change the course HUD.
+globalThis.document = {body:{dataset:{}}, documentElement:{dataset:{}}};
+for (const modeKind of ["menu", "golf", "minigame"]) {
+  document.body.dataset.modeKind = modeKind;
+  syncProfileDom();
+  assert.equal(document.body.dataset.profile, modeKind === "minigame" ? "kids" : "adult");
+  assert.equal(document.documentElement.dataset.profile, document.body.dataset.profile);
+  assert.equal(getPlayerProfile(), "kids");
+}
+delete globalThis.document;
 setPlayerProfile("adult");
 const { getCardArtUrl, getLoadingArtUrl, getBackdropUrl } = await import("../src/ui/menuArtwork.ts");
 const { ACTIVE_GAME_IDS } = await import("../src/catalog/games.ts");

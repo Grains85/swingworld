@@ -94,7 +94,9 @@ public:
 	/** Where the ball is drawn now: the trail's tip always reaches it, so the line never jumps from point to point. */
 	FVector TrailTip = FVector::ZeroVector;
 	bool bTrailTip = false;
-	double BlockFlightRadius = 0.;
+	FVector BlockBallCentre = FVector::ZeroVector;
+	double BlockMarkerRadius = 0.;
+	bool bBlockInFlight = false;
 	FVector TreeHitPosition = FVector::ZeroVector;
 	double TreeHitTime = -1.;
 	/** 1 while the ball flies and rolls, held a moment after it stops, then eased out to 0. */

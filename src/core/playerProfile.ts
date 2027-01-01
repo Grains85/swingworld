@@ -46,14 +46,17 @@ function detectInitialProfile(): PlayerProfile {
 let currentProfile: PlayerProfile = detectInitialProfile();
 const listeners = new Set<(profile: PlayerProfile) => void>();
 
-function syncProfileDom(profile: PlayerProfile): void {
+export function syncProfileDom(profile: PlayerProfile = currentProfile): void {
+  // Menu and course controls stay in the same places for every seat.
+  const kind = typeof document !== "undefined" ? document.body?.dataset?.modeKind : undefined;
+  if (kind === "menu" || kind === "golf") profile = "adult";
   if (typeof document === "undefined") return;
   if (document.documentElement?.dataset) document.documentElement.dataset.profile = profile;
   if (document.body?.dataset) {
     document.body.dataset.profile = profile;
   } else if (typeof document.addEventListener === "function") {
     document.addEventListener("DOMContentLoaded", () => {
-      if (document.body?.dataset) document.body.dataset.profile = currentProfile;
+      if (document.body?.dataset) syncProfileDom();
     }, { once: true });
   }
 }

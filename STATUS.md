@@ -14,6 +14,14 @@ and a contact flash on new cuts. The tree probe covers Autumn Ridge 1,
 Old Heath 9 and Horse Golf 18. These samples do not certify every hole at
 60 FPS. Visual acceptance remains open.
 
+A follow-up removed the second root menu layout for saved junior profiles.
+Sports and Robots & Zombies now show multiple games. Block golf uses the
+same screen-space tail as Blockkaos with a neutral core. The marker stays
+visible at distance after landing without scaling the ball. Latest independent
+still review (review261) scored navigation and recognition 8, assistance 9,
+ball 6 and impact 7. The same tree sheet scored 7 and 7 in review259.
+Visibility against busy trees and unsupported crowns remain open.
+
 ## Input calibration and frame pacing, Jan 1
 
 Hardware offset now corrects the shot. Dart uses the real lateral origin

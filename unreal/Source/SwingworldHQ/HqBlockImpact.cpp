@@ -154,7 +154,7 @@ void AHqWorld::UpdateChips(double Now)
 				const double Age=FMath::Max(0.,T-Delay);
 				const double Span=N<4 ? .59 : N<16 ? .47 : .32;
 				const double Kt=FMath::Min(1.,Age/Span);
-				const double Size=(N<4 ? .69 : N<16 ? .38 : .165)*FMath::SmoothStep(0.,.025,Age)
+				const double Size=(N<4 ? .82 : N<16 ? .47 : .19)*FMath::SmoothStep(0.,.025,Age)
 					*(1.-FMath::SmoothStep(.62,1.,Kt));
 				const double Reach=(N<4 ? 310. : N<16 ? 390. : 460.)*(.74+.05*(N%7));
 				const double Travel=Reach*Kt*(1.55-.55*Kt);

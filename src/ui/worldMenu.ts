@@ -3,23 +3,9 @@ import { setGolfLaunchOptions } from "../modes/fantasy/course/golfLaunchOptions"
 import { editParty, partyLabel } from "./partySetup";
 import type { MenuChoice, MenuView, PlayableModeId } from "../catalog/types";
 import { getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
-import { getPlayerProfile, onPlayerProfileChange } from "../core/playerProfile";
 import { getBackdropUrl, getCardArtUrl, getFallbackArtUrl, getThemeMeta } from "./menuArtwork";
 import { MenuBallFlight, type MenuFlightSide, type MenuShotInput } from "./menuBallFlight";
 import { GolfCourseSelector } from "./golfCourseSelector";
-
-const KIDS_SHORT_LABELS_SV: Record<string, string> = {
-  "fantasy-golf": "Golf", "pony-world": "Häst", "sports": "Sport", "blocks": "Blockkaos", "robot-zombie": "Robotar",
-  "horse-walk": "Skogsritt", "bullseye": "Pricka mitten", "bubble-shooter": "Bubblor",
-  "blockkaos-story": "Äventyr", "blockkaos-bomb": "Bomba", "blockkaos-range": "Träna",
-  "boss-battle": "Bossen", "train": "Robottåget", "robotfaltet": "Robotar", "zombietaget": "Zombier",
-  "tradgardskriget": "Trädgården", "garden-3d": "Försvara", "garden-adventure": "Äventyret",
-  "crystal-front": "Kristaller", "desert-marksman": "Rävarna",
-};
-const KIDS_VIEW_TITLES_SV: Record<string, string> = {
-  "root": "VÄLJ VÄRLD!", "pony-world": "VÄLJ HÄSTLEK!", "sports": "VÄLJ SPORTLEK!",
-  "blocks": "BLOCKKAOS!", "robot-zombie": "ROBOTAR & ZOMBIES!",
-};
 
 export type WorldMenuCallbacks = {
   onSelectChoice?: (index: number) => void;
@@ -46,7 +32,6 @@ export class WorldMenu {
   private readonly fullBtn: HTMLElement;
   private readonly langBtns: HTMLButtonElement[];
   private readonly unsubLocale: () => void;
-  private readonly unsubProfile: () => void;
   private readonly flight: MenuBallFlight;
   private readonly golfSelector: GolfCourseSelector;
 
@@ -145,7 +130,6 @@ export class WorldMenu {
     this.applyLocale();
     this.applyProfile();
     this.unsubLocale = onLocaleChange(() => this.applyLocale());
-    this.unsubProfile = onPlayerProfileChange(() => this.applyProfile());
 
     const flightCanvas = this.q("[data-flight]") as HTMLCanvasElement;
     this.flight = new MenuBallFlight(
@@ -263,24 +247,7 @@ export class WorldMenu {
   }
 
   private applyProfile(): void {
-    const profile = getPlayerProfile();
-    this.root.dataset.profile = profile;
-    document.body.dataset.profile = profile;
-    for (const card of this.cardEls) {
-      const id = card.dataset.choiceId;
-      if (!id) continue;
-      const img = card.querySelector<HTMLImageElement>(".gs-card-art");
-      if (img) {
-        const nextUrl = getCardArtUrl(id, profile);
-        if (img.getAttribute("src") !== nextUrl) {
-          img.onerror = () => {
-            img.onerror = null;
-            img.src = getFallbackArtUrl(id);
-          };
-          img.src = nextUrl;
-        }
-      }
-    }
+    this.root.dataset.profile = "adult";
     if (this.currentView && this.visible) {
       this.renderCards(this.currentView);
       this.applyViewHero(this.currentView);
@@ -403,7 +370,6 @@ export class WorldMenu {
 
   dispose(): void {
     this.unsubLocale();
-    this.unsubProfile();
     window.removeEventListener("keydown", this.onKeyDown);
     this.clearTransitionTimers();
     this.golfSelector.dispose();
@@ -418,10 +384,9 @@ export class WorldMenu {
     btn.dataset.choiceId = choice.id;
     btn.dataset.choiceIndex = String(index);
 
-    const profile = getPlayerProfile();
-    const artUrl = getCardArtUrl(choice.id, profile);
+    const artUrl = getCardArtUrl(choice.id);
     const fallbackUrl = getFallbackArtUrl(choice.id);
-    const displayName = (profile === "kids" && getLocale() === "sv" && KIDS_SHORT_LABELS_SV[choice.id]) ? KIDS_SHORT_LABELS_SV[choice.id] : choice.name;
+    const displayName = choice.name;
 
     if (featured) {
       btn.innerHTML = [
@@ -439,6 +404,23 @@ export class WorldMenu {
         `  <span class="gs-card-title${displayName.length > 15 ? " long" : ""}">${displayName.toUpperCase()}</span>`,
         '</div>',
       ].join("");
+    }
+
+    if (choice.id === "sports" || choice.id === "robot-zombie") {
+      const centre = btn.querySelector(".gs-card-art")!;
+      const strip = document.createElement("div");
+      strip.className = "gs-group-strip";
+      centre.replaceWith(strip);
+      const side = (game: string) => {
+        const image = new Image();
+        image.alt = "";
+        image.draggable = false;
+        image.onerror = () => strip.replaceWith(centre);
+        image.src = getCardArtUrl(game);
+        return image;
+      };
+      if (choice.id === "sports") strip.append(side("goal-shots"), centre, side("dart"));
+      else strip.append(centre, side("zombietaget"));
     }
 
     btn.addEventListener("pointerenter", () => {
@@ -461,21 +443,6 @@ export class WorldMenu {
     this.cardsEl.dataset.count = String(view.choices.length);
     this.cardEls = new Array(view.choices.length);
 
-    if (view.isRoot && getPlayerProfile() === "kids") {
-      this.cardsEl.classList.remove("gs-cards-home");
-      this.cardsEl.classList.add("gs-cards-kids-root");
-      const order = ["fantasy-golf", "pony-world", "sports", "blocks", "robot-zombie"];
-      const sorted = view.choices.map((choice, index) => ({ choice, index })).sort((a, b) => {
-        const ai = order.indexOf(a.choice.id); const bi = order.indexOf(b.choice.id);
-        return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
-      });
-      for (const { choice, index } of sorted) {
-        const btn = this.createCardButton(choice, index, false);
-        this.cardsEl.append(btn); this.cardEls[index] = btn;
-      }
-      return;
-    }
-    this.cardsEl.classList.remove("gs-cards-kids-root");
     if (view.isRoot && view.choices.length >= 2 && view.choices[0].id === "fantasy-golf") {
       this.cardsEl.classList.add("gs-cards-home");
 
@@ -533,8 +500,7 @@ export class WorldMenu {
       this.heroKicker.classList.remove("hidden");
       this.heroKicker.textContent = "SWINGWORLD";
     }
-    const kidsTitle = getPlayerProfile() === "kids" && getLocale() === "sv" ? (view.isRoot ? KIDS_VIEW_TITLES_SV["root"] : KIDS_VIEW_TITLES_SV[view.groupId]) : undefined;
-    this.heroTitle.textContent = (kidsTitle ?? view.name).toUpperCase();
+    this.heroTitle.textContent = view.name.toUpperCase();
     this.heroSub.textContent = view.tagline ?? "";
   }
 
@@ -546,7 +512,7 @@ export class WorldMenu {
       this.heroKicker.classList.remove("hidden");
       this.heroKicker.textContent = view.name.toUpperCase();
     }
-    if (getPlayerProfile() !== "kids") this.heroTitle.textContent = choice.name.toUpperCase();
+    this.heroTitle.textContent = choice.name.toUpperCase();
     this.heroSub.textContent = choice.tagline ?? view.tagline ?? "";
   }
 

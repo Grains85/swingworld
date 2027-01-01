@@ -18,7 +18,7 @@ import { getParty, partyScore, partyShot, partyShotDelivered, resetParty, setPar
 import { playerAssistLevel, setRoundPlayer } from "../modes/fantasy/course/roundSetup";
 import type { AssistLevel } from "../modes/fantasy/course/ballDynamics";
 import { L, getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
-import { getPlayerProfile, onPlayerProfileChange, setPlayerProfile, type PlayerProfile } from "../core/playerProfile";
+import { getPlayerProfile, onPlayerProfileChange, setPlayerProfile, syncProfileDom, type PlayerProfile } from "../core/playerProfile";
 import { TrainPanel } from "./trainPanel";
 import type { MenuView, PlayableModeId } from "../catalog/types";
 import type { ShotStatsView } from "../modes/types";
@@ -896,6 +896,7 @@ export class Overlay {
         : new Set(["autumn-ridge","cliff-coast","old-heath","block-kingdom","magic-golf","robot-golf","block-valley","zombie-garden","giant-garden","horse-golf","dino-safari","pirate-island","space-hop","candy-land"]).has(mId) ? "golf"
         : new Set(["blockkaos-story","blockkaos-bomb","blockkaos-range"]).has(mId) ? "blockkaos"
         : "minigame";
+      syncProfileDom();
       if (isKidsMode()) {
         this.statsExpanded = false;
         this.statsSettingsOpen = false;

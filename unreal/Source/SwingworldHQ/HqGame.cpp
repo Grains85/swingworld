@@ -1267,6 +1267,36 @@ void AHqHud::DrawHUD()
 	if (!World->IsWebUiActive()) DrawPuttGrid(W, H, U);
 
 	// (the embedded web UI draws the anti-aliased Retina tracer itself; keep the canvas line for -HqNoWeb)
+	auto DrawFlightTail = [&](const FVector& Tip, double Ring, double Extent, FLinearColor Ink, bool Golf)
+	{
+		// Accumulate the visible tail in pixels, independent of shot speed.
+		// Draw complete layers in order so the outline never cuts the core.
+		struct FStreak { FVector2D A, B; float Weight; };
+		TArray<FStreak,TInlineAllocator<32>> Tail;
+		FVector2D Prev(Tip.X, Tip.Y);
+		double Length = 0;
+		for (int32 I=World->Trail.Num()-1; I>=0 && Length<Extent; --I)
+		{
+			const FVector P = Project(World->Trail[I], false);
+			if (P.Z <= 0 || P.ContainsNaN()) break;
+			const FVector2D Next(P.X,P.Y), Delta = Next - Prev;
+			const double D = Delta.Size();
+			if (D < .5) continue;
+			const double Lo = FMath::Max(0., Ring-Length), Hi = FMath::Min(D, Extent-Length);
+			if (Hi > Lo)
+				Tail.Add(FStreak{Prev+Delta*(Lo/D), Prev+Delta*(Hi/D), float(1.-Length/Extent)});
+			Length += D;
+			Prev = Next;
+		}
+		auto Layer = [&](FLinearColor Color, float Width)
+		{
+			for (const FStreak& S : Tail)
+				DrawLine(S.A.X,S.A.Y,S.B.X,S.B.Y,Color.CopyWithNewOpacity(S.Weight),Width*U*S.Weight);
+		};
+		Layer(Ink, Golf ? 11.f : 15.f);
+		if (!Golf) Layer(FLinearColor(1.f,.34f,.015f), 11.f);
+		Layer(Golf ? FLinearColor::White : FLinearColor(1.f,.96f,.57f), 5.f);
+	};
 	if (World->ArcadeActive())
 	{
 		// Project in the same frame as the mesh. Keep its silhouette unobstructed.
@@ -1281,34 +1311,7 @@ void AHqHud::DrawHUD()
 			DrawCircleOutline(Tip.X,Tip.Y,Px+1.5*U,24,Ink,2*U);
 			if (World->bTrailTip)
 			{
-				// Accumulate the visible tail in pixels, independent of shot speed.
-				// Draw complete layers in order so the outline never cuts the core.
-				struct FStreak { FVector2D A, B; float Weight; };
-				TArray<FStreak,TInlineAllocator<32>> Tail;
-				FVector2D Prev(Tip.X, Tip.Y);
-				const double Extent = 168*U;
-				double Length = 0;
-				for (int32 I=World->Trail.Num()-1; I>=0 && Length<Extent; --I)
-				{
-					const FVector P = Project(World->Trail[I], false);
-					if (P.Z <= 0 || P.ContainsNaN()) break;
-					const FVector2D Next(P.X,P.Y), Delta = Next - Prev;
-					const double D = Delta.Size();
-					if (D < .5) continue;
-					const double Lo = FMath::Max(0., Ring-Length), Hi = FMath::Min(D, Extent-Length);
-					if (Hi > Lo)
-						Tail.Add(FStreak{Prev+Delta*(Lo/D), Prev+Delta*(Hi/D), float(1.-Length/Extent)});
-					Length += D;
-					Prev = Next;
-				}
-				auto Layer = [&](FLinearColor Color, float Width)
-				{
-					for (const FStreak& S : Tail)
-						DrawLine(S.A.X,S.A.Y,S.B.X,S.B.Y,Color.CopyWithNewOpacity(S.Weight),Width*U*S.Weight);
-				};
-				Layer(Ink, 15.f);
-				Layer(FLinearColor(1.f,.34f,.015f), 11.f);
-				Layer(FLinearColor(1.f,.96f,.57f), 5.f);
+				DrawFlightTail(Tip, Ring, 168*U, Ink, false);
 				DrawCircleOutline(Tip.X,Tip.Y,Ring,24,Ink,6*U);
 				DrawCircleOutline(Tip.X,Tip.Y,Ring,24,FLinearColor::White,3*U);
 			}
@@ -1331,7 +1334,7 @@ void AHqHud::DrawHUD()
 	// One short burst per cut. Keep the centre clear so the ball stays visible.
 	if (World->TreeHitTime >= 0. && !World->IsFlyoverActive())
 	{
-		const double T = (FPlatformTime::Seconds() - World->TreeHitTime) / .24;
+		const double T = (FPlatformTime::Seconds() - World->TreeHitTime) / .32;
 		if (T >= 0. && T < 1.)
 		{
 			const FVector Hit = Project(World->TreeHitPosition, false);
@@ -1353,19 +1356,21 @@ void AHqHud::DrawHUD()
 
 	// Golf keeps its full shot tracer. Use the Blockkaos contrast ring only
 	// when the actual ball is small enough to disappear against distant scenery.
-	if (!World->ArcadeActive() && World->BlockFlightRadius > 0. && World->bTrailTip &&
+	if (!World->ArcadeActive() && World->BlockMarkerRadius > 0. &&
 		!World->IsFlyoverActive() && PlayerOwner && PlayerOwner->PlayerCameraManager)
 	{
-		const FVector Tip = Project(World->TrailTip, false);
+		const FVector Tip = Project(World->BlockBallCentre, false);
 		const FVector Right = FRotationMatrix(PlayerOwner->PlayerCameraManager->GetCameraRotation()).GetUnitAxis(EAxis::Y);
-		const FVector Edge = Project(World->TrailTip + Right * World->BlockFlightRadius, false);
+		const FVector Edge = Project(World->BlockBallCentre + Right * World->BlockMarkerRadius, false);
 		if (Tip.Z > 0 && Edge.Z > 0 && !Tip.ContainsNaN() && !Edge.ContainsNaN())
 		{
 			const double Px = FVector2D::Distance(FVector2D(Edge.X, Edge.Y), FVector2D(Tip.X, Tip.Y));
-			const float Alpha = 1.f - FMath::SmoothStep(7., 13., Px / U);
-			const float Ring = FMath::Max(12.*U, Px + 5.*U);
+			const float Alpha = 1.f - FMath::SmoothStep(10., 18., Px / U);
+			const float Ring = FMath::Max(19.*U, Px + 8.*U);
+			if (World->bBlockInFlight && World->bTrailTip) DrawFlightTail(Tip, Ring, 104*U, FLinearColor(.008f,.016f,.035f,1.f), true);
+			DrawCircleOutline(Tip.X, Tip.Y, Px+1.5*U, 24, FLinearColor(.004f,.008f,.017f,Alpha), 3*U);
 			DrawCircleOutline(Tip.X, Tip.Y, Ring, 24, FLinearColor(.008f,.016f,.035f,Alpha), 7*U);
-			DrawCircleOutline(Tip.X, Tip.Y, Ring, 24, FLinearColor(1.f,.92f,.54f,Alpha), 3*U);
+			DrawCircleOutline(Tip.X, Tip.Y, Ring, 24, FLinearColor(1.f,1.f,1.f,Alpha), 3*U);
 		}
 	}
 
