@@ -10,7 +10,8 @@ export function partyLabel() {
   return count + (getLocale() === "sv" ? " spelare" : count === 1 ? " player" : " players");
 }
 
-export function editParty(button: HTMLButtonElement, onSave?: () => void) {
+export function editParty(button: HTMLButtonElement, onSave?: (count: number) => void,
+  round?: { count: number; canSave: (count: number) => boolean }) {
   const sv = getLocale() === "sv";
   const dialog = document.createElement("dialog");
   dialog.className = "party-setup";
@@ -24,7 +25,7 @@ export function editParty(button: HTMLButtonElement, onSave?: () => void) {
     <footer><button value="cancel" formnovalidate>${sv ? "Avbryt" : "Cancel"}</button>
     <button value="save">${sv ? "Klar" : "Done"}</button></footer>
   </form>`;
-  let count = getParty().count;
+  let count = round?.count ?? getParty().count;
   const seats = getRoundSetup().players.map((player, i) => {
     const row = document.createElement("div");
     const number = document.createElement("button");
@@ -74,13 +75,13 @@ export function editParty(button: HTMLButtonElement, onSave?: () => void) {
     }
   });
   dialog.onclose = () => {
-    if (dialog.returnValue === "save") {
+    if (dialog.returnValue === "save" && (!round || round.canSave(count))) {
       seats.slice(0, count).forEach(({ name, level, hcp }, i) =>
         setRoundPlayer(i, { name: name.value.trim(), hcp: Number(hcp.value), assist: Number(level.value) as AssistLevel }));
       setPartyCount(count);
       setGolfLaunchOptions({ playerCount: count });
-      button.textContent = partyLabel();
-      onSave?.();
+      if (!round) button.textContent = partyLabel();
+      onSave?.(count);
     }
     dialog.remove();
     button.focus();

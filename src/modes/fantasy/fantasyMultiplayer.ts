@@ -3,6 +3,9 @@ import { L } from "../../i18n/index";
 export type FantasyPlayer = {
   hcp?: number;
   received?: number[];
+  /** A missed hole is worth two points, never a fake stroke result. */
+  missedHoles?: number[];
+  joinedOn?: number;
   id: number;
   name: string;
   avatar: string;
@@ -18,6 +21,7 @@ export type FantasyPlayer = {
 
 export type FantasySession = {
   indexes?: number[];
+  inactiveSeats?: Record<number, FantasyPlayer>;
   holesWon?: number[];
   players: FantasyPlayer[];
   activePlayerIndex: number;
@@ -104,6 +108,7 @@ export function recordGolfHoleScore(
   bonusPoints = 0,
 ): GolfScoreInfo {
   const player = getActivePlayer(session);
+  if (player.missedHoles) player.missedHoles = player.missedHoles.filter(i => i !== session.currentHole);
   const info = getGolfScoreName(strokes, par);
   const prev = player.strokesByHole[session.currentHole] ?? 0;
   if (prev === 0 || strokes < prev) {
@@ -225,8 +230,29 @@ export function setFantasyPlayerCount(
   session: FantasySession,
   newCount: number,
 ): FantasySession {
-  const names = session.players.map((p) => p.name);
-  return createFantasySession(newCount, session.totalHoles, names);
+  const seats = createFantasySession(newCount, session.totalHoles).players;
+  if (session.players.length === seats.length) return session;
+  const parked = session.inactiveSeats ??= {};
+  const completed = seats[0].strokesByHole.map((_, i) => i).filter(i =>
+    session.players.every(p => p.strokesByHole[i] > 0 || p.missedHoles?.includes(i)));
+  for (const p of session.players.slice(seats.length)) parked[p.id] = p;
+  session.players = seats.map((seat, i) => {
+    if (session.players[i]) return session.players[i];
+    const player = parked[i] ?? seat;
+    if (!parked[i]) player.joinedOn = session.currentHole;
+    delete parked[i];
+    player.missedHoles = completed.filter(h => !player.strokesByHole[h]);
+    return player;
+  });
+  if (session.activePlayerIndex >= seats.length) session.activePlayerIndex = 0;
+  return session;
+}
+
+export function stablefordPoints(player: FantasyPlayer, pars: number[]): number {
+  return player.strokesByHole.reduce((sum, gross, i) => {
+    if (!gross) return sum + (player.missedHoles?.includes(i) ? 2 : 0);
+    return sum + Math.max(0, 2 + (pars[i] ?? 4) + (player.received?.[i] ?? 0) - gross);
+  }, 0);
 }
 
 export function getBestStarsForHole(session: FantasySession, holeIndex: number): number {
@@ -238,10 +264,12 @@ export function getBestStarsForHole(session: FantasySession, holeIndex: number):
   return best;
 }
 
-export function getFantasyPodium(session: FantasySession): PodiumEntry[] {
+export function getFantasyPodium(session: FantasySession, pars?: number[]): PodiumEntry[] {
+  const mixed = pars && session.players.some(p => p.missedHoles?.length);
   const handicapped = session.players.some(p => p.hcp);
   const compare = (a: FantasyPlayer, b: FantasyPlayer) => {
     if (session.holesWon) return session.holesWon[b.id] - session.holesWon[a.id];
+    if (mixed) return stablefordPoints(b, pars) - stablefordPoints(a, pars);
     if (handicapped) return netStrokes(a) - netStrokes(b);
     if (b.totalStars !== a.totalStars) return b.totalStars - a.totalStars;
     return b.score - a.score;
@@ -256,7 +284,7 @@ export function getFantasyPodium(session: FantasySession): PodiumEntry[] {
   ];
 
   return sorted.map((player, idx) => {
-    const place = handicapped || session.holesWon ? sorted.findIndex(p => compare(p, player) === 0) : idx;
+    const place = mixed || handicapped || session.holesWon ? sorted.findIndex(p => compare(p, player) === 0) : idx;
     return { rank: place + 1, player, awardSv: awards[place][0], awardEn: awards[place][1] };
   });
 }

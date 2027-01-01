@@ -1,5 +1,21 @@
 # Status, 2027-01-01
 
+## In-round players, Jan 1
+
+Use the players icon in the golf toolbar to edit the roster between
+shots. Changing the count no longer restarts the round. Returning seats
+recover scores and their current lie in the same live session. Each
+completed hole missed is worth two Stableford points, separate from
+strokes and arcade rewards. Mixed-start stroke rounds use Stableford for
+the podium. Match and skins retain their wins. No new disk save format.
+
+Checked the player dialog and scorecard in Chrome on Cliff Coast with
+seeded results. Joining on 5 and 18 gave 8 and 34 points. Removing and
+restoring seat two kept the original ball positions and strokes. Real
+launch monitor and Unreal presentation still need verification.
+The latest independent scorecard review was 7.8/10. Improve the
+summary of awarded versus earned points before visual acceptance.
+
 ## Garden targets and player access, Jan 1
 
 Slime slows nearby regular zombies to quarter speed for nine unfrozen

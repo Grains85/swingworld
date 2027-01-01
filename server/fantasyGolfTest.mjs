@@ -36,7 +36,7 @@ const {
   advanceToNextPlayer,
   selectFantasyHole,
   advanceFantasyHole,
-  setFantasyPlayerCount,
+  setFantasyPlayerCount, stablefordPoints,
   getFantasyPodium,
 } = await import("../src/modes/fantasy/fantasyMultiplayer.ts");
 const {
@@ -303,6 +303,49 @@ assert(podium.every((e) => e.awardSv.length > 0 && e.awardEn.length > 0));
 
 session = setFantasyPlayerCount(session, 4);
 assert.equal(session.players.length, 4);
+
+// A late arrival earns neutral credit only for holes the group finished.
+for (const hole of [0, 4, 17]) {
+  const round = createFantasySession(1,18);
+  const pars = Array(18).fill(4);
+  const first = round.players[0];
+  for (let i=0; i<hole; i++) {
+    selectFantasyHole(round,i);
+    recordGolfHoleScore(round,4,4);
+  }
+  selectFantasyHole(round,hole);
+  round.shotsOnCurrentHole = 2;
+  setFantasyPlayerCount(round,2);
+  assert.equal(round.currentHole,hole);
+  assert.equal(round.shotsOnCurrentHole,2);
+  assert.equal(round.players[0],first);
+  const late = round.players[1];
+  assert.equal(getPlayerTotalStrokes(late),0);
+  assert.equal(late.shotsTaken + late.score + late.totalStars,0);
+  assert.equal(stablefordPoints(late,pars),2*hole);
+  round.activePlayerIndex = 1;
+  late.received = Array(18).fill(1);
+  recordGolfHoleScore(round,4,4);
+  assert.equal(stablefordPoints(late,pars),2*hole+3);
+  setFantasyPlayerCount(round,1);
+  assert.equal(round.activePlayerIndex,0);
+  setFantasyPlayerCount(round,2);
+  assert.equal(round.players[1],late);
+  assert.equal(stablefordPoints(late,pars),2*hole+3);
+  if (hole) {
+    round.activePlayerIndex=1;
+    selectFantasyHole(round,0);
+    recordGolfHoleScore(round,7,4);
+    assert.equal(stablefordPoints(late,pars),2*hole+1);
+  }
+}
+{
+  const skipped = createFantasySession(2,18);
+  selectFantasyHole(skipped, 13);
+  recordGolfHoleScore(skipped,4,4);
+  setFantasyPlayerCount(skipped,3);
+  assert.deepEqual(skipped.players[2].missedHoles, [], "no points for skipped or unfinished holes");
+}
 
 // 4. Verify world-specific interactive fantasy physics
 const mBall = createFantasyBall({ x: 0, y: 0.5, z: -15 }, 14, 0.1, 0);

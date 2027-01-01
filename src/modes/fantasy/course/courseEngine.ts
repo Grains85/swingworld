@@ -1,3 +1,4 @@
+import { setPartyCount } from "../../../core/party";
 import { SKY_TEE_CAMERA, SKY_ROUTES, onRouteLabel } from "./skyIslands";
 import { greenExit, juniorRecovery, juniorApproachSpeed, juniorPuttSpeed } from "./juniorPace";
 import { ridgeCanopy } from "./ridgeStudio";
@@ -295,6 +296,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private shotStuck = false;
 
   private playerLies: PlayerLie[] = [];
+  private readonly parkedLies = new Map<number, PlayerLie>();
+  private readonly parkedWins = new Map<number, number>();
   private ballPos = new THREE.Vector3();
   private ballVel = new THREE.Vector3();
   private rescue: { from: THREE.Vector3; to: THREE.Vector3; elapsed: number; duration: number } | null = null;
@@ -483,11 +486,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
       holeLengthM: (idx) => this.holeLengthM(idx),
       onSelectHole: (idx) => this.loadHole(idx),
       onNextHole: () => this.goToNextHole(),
+      canEditPlayers: count => this.canEditPlayers(count),
       onSetPlayerCount: (count) => {
-        this.session = setFantasyPlayerCount(this.session, count);
-        this.applyRoster();
-        this.loadHole(this.session.currentHole);
-        this.hud.showTurnBanner(this.session);
+        this.resizeRound(count);
       },
       onNextPlayer: () => {
         advanceToNextPlayer(this.session);
@@ -546,6 +547,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.hud.setSeason(getSeason(this.defaultSeason()));
     this.hud.setRoundOptions(this.roundOptions());
     this.applyEnvironmentForVisualStyle();
+    this.parkedWins.clear();
     this.session = createFantasySession(launchOpts.playerCount, this.cfg.holes.length);
     this.applyRoster();
     const startIdx = Math.max(0, Math.min(this.cfg.holes.length - 1, launchOpts.startHole - 1));
@@ -559,6 +561,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.hud.hidePreviousHoleResults();
     this.hud.hideHoleOutBanner();
     const count = this.session.players.length;
+    this.parkedWins.clear();
     this.session = createFantasySession(count, this.cfg.holes.length);
     this.applyRoster();
     this.roundStats.reset();
@@ -862,6 +865,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.realisticSky.mesh.position.set(midX, 0, midZ);
 
     // Every player starts at their tee: the tee box, or the forward tee for those on the family rules
+    this.parkedLies.clear();
     this.playerLies = this.session.players.map((_p, i) => ({
       pos: this.teeSpotFor(i),
       strokes: 0,
@@ -4029,6 +4033,53 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   /** Names and colours from Round Settings onto the players of this round. */
+  private canEditPlayers(count: number): boolean {
+    if (this.inFlight || this.nextHoleTimer > 0 || this.session.roundFinished || this.shotOptions?.pending ||
+        (count < this.playerLies.length && this.playerLies.slice(0, count).every(lie => lie.holed))) {
+      this.hud.showCallout("Byt spelare inför nästa slag", "Change players before the next shot");
+      return false;
+    }
+    return true;
+  }
+
+  private resizeRound(count: number): void {
+    if (!this.canEditPlayers(count)) return;
+    setPartyCount(count);
+    setGolfLaunchOptions({playerCount: count});
+    const previous = this.session.activePlayerIndex;
+    for (let i=count; i<this.playerLies.length; i++) this.parkedLies.set(i, this.playerLies[i]);
+    setFantasyPlayerCount(this.session, count);
+    this.applyRoster();
+    this.playerLies = this.session.players.map((_, i) =>
+      this.playerLies[i] ?? this.parkedLies.get(i) ?? {
+        pos: this.teeSpotFor(i), strokes: 0, holed: false, bonusPoints: 0,
+      });
+    // A changed assistance level may move a tee, never a ball already played.
+    this.playerLies.forEach((lie, i) => {
+      if (!lie.strokes && !lie.holed) lie.pos.copy(this.teeSpotFor(i));
+    });
+    if (this.formatOf === this.session && this.formatState) {
+      const state = this.formatState;
+      state.won.forEach((value,i) => { if (i >= count) this.parkedWins.set(i,value); });
+      state.won = this.session.players.map((_,i) => state.won[i] ?? this.parkedWins.get(i) ?? 0);
+      if (count > 1) state.format = getRoundSetup().format;
+      if (this.session.holesWon) this.session.holesWon = state.won;
+    }
+    if (this.getActiveLie().holed) this.session.activePlayerIndex = this.playerLies.findIndex(lie => !lie.holed);
+    if (previous !== this.session.activePlayerIndex || (this.shotOptions && this.shotOptions.player >= count)) {
+      this.shotOptions = null;
+      this.mulligan = null;
+      this.hud.closeShotOptions();
+      this.hud.setShotOptions(false);
+    }
+    this.placeForwardMarkers();
+    if (previous !== this.session.activePlayerIndex || !this.getActiveLie().strokes) this.syncBallToActivePlayer(true);
+    else this.updateTelemetry();
+    this.hud.sync(this.session);
+    this.hud.showTurnBanner(this.session);
+    this.renderRoundStats();
+  }
+
   private applyRoster(): void {
     const roster = getRoundSetup().players;
     const indexes = this.ctx.strokeIndexes?.(this.cfg.id) ?? [];

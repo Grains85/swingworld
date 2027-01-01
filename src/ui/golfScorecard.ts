@@ -1,10 +1,19 @@
-import { netStrokes } from "../modes/fantasy/fantasyMultiplayer";
+import { netStrokes, stablefordPoints } from "../modes/fantasy/fantasyMultiplayer";
 import { L } from "../i18n/index";
 import type { FantasyHoleMeta } from "../modes/fantasy/fantasyHud";
 import type { FantasySession } from "../modes/fantasy/fantasyMultiplayer";
 
 const STYLE_ID = "swingworld-pga-scorecard-style";
 const SCORECARD_CSS = [
+  ".pga-sc-table.mixed{table-layout:fixed;min-width:880px;}",
+  ".pga-sc-table.mixed td.pga-name{white-space:normal;overflow-wrap:anywhere;}",
+  ".pga-sc-table.mixed col.current{background:#11354b;}",
+  ".pga-sc-table.mixed :is(td,th){padding-inline:3px;}",
+  ".pga-sc-table .pga-credit{background:#153145;color:#7ddfff;font-weight:800;white-space:nowrap;}",
+  ".pga-sc-table th.pga-points,.pga-sc-table td.pga-points{background:#123d3c;color:#8cffcb;font-weight:900;}",
+  ".pga-sc-table td.pga-points{font-size:1.2em;}",
+  ".pga-sc-credit{color:#adebff;font-weight:650;font-size:16px;}",
+
   ".pga-sc-backdrop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(4,9,18,0.78);backdrop-filter:blur(10px);z-index:45;pointer-events:auto;font-family:'SF Pro Display','Segoe UI',system-ui,sans-serif;color:#f8fafc;}",
   ".pga-sc-backdrop.open{display:flex;}",
   ".pga-sc-modal{width:min(1120px,95vw);max-height:88vh;overflow:auto;padding:22px 26px;border-radius:22px;background:linear-gradient(160deg,#0c1526,#09101d);border:1.5px solid rgba(56,189,248,0.38);box-shadow:0 28px 80px rgba(0,0,0,0.72);display:flex;flex-direction:column;gap:16px;}",
@@ -111,6 +120,8 @@ export class GolfScorecardModal {
       ? Array.from({ length: totalHoles - 9 }, (_, i) => parOf(9 + i)).reduce((a, b) => a + b, 0)
       : 0;
     const parTot = parOut + parIn;
+    const mixed = session.players.some(p => p.missedHoles?.length);
+    const pars = Array.from({length: totalHoles}, (_, i) => parOf(i));
     const useHcp = session.players.some(p => p.hcp);
 
     const outLabel = L("UT", "OUT");
@@ -123,8 +134,10 @@ export class GolfScorecardModal {
         th += "<th" + cls + ">" + (i + 1) + "</th>";
       }
       th += "<th>" + sumLabel + "</th>";
-      if (includeTot) th += "<th>TOT</th><th>+/-</th>";
+      if (includeTot) th += "<th>" + L("SLAG", "GROSS") + "</th><th>+/-</th>";
       if (includeTot && useHcp) th += "<th>" + L("NETTO", "NET") + "</th>";
+      if (includeTot && mixed) th += '<th class="pga-points">' + L("POÄNG", "PTS") + "</th>";
+      if (mixed && !includeTot) th += '<th colspan="' + (useHcp ? 4 : 3) + '">' + L("Första nio", "Front nine") + '</th>';
       th += "</tr>";
 
       let parRow = "<tr class=\"pga-par-row\"><td class=\"pga-name\">PAR</td>";
@@ -132,11 +145,12 @@ export class GolfScorecardModal {
       parRow += "<td class=\"pga-tot\">" + parSum + "</td>";
       if (includeTot) parRow += "<td class=\"pga-tot\">" + parTot + "</td><td class=\"pga-tot\">E</td>";
       if (includeTot && useHcp) parRow += "<td></td>";
+      if (includeTot && mixed) parRow += "<td></td>";
       parRow += "</tr>";
       if (useHcp) {
         parRow += '<tr class="pga-par-row"><td class="pga-name">INDEX</td>';
         for (let i=start; i<end; i++) parRow += "<td>" + (session.indexes?.[i] ?? "—") + "</td>";
-        parRow += '<td colspan="' + (includeTot ? 4 : 1) + '"></td></tr>';
+        parRow += '<td colspan="' + (includeTot ? (mixed ? 5 : 4) : 1) + '"></td></tr>';
       }
 
       let rows = "";
@@ -154,8 +168,10 @@ export class GolfScorecardModal {
             sectionPlayed++;
             const mc = scoreMarkClass(st, parOf(i));
             r += "<td><span class=\"pga-mark " + mc + "\">" + st + "</span>" + dots + "</td>";
+          } else if (p.missedHoles?.includes(i)) {
+            r += '<td class="pga-credit">2p*</td>';
           } else {
-            r += "<td style=\"color:#475569\">—" + dots + "</td>";
+            r += "<td style=\"color: #8596ae\">—" + dots + "</td>";
           }
         }
         r += "<td class=\"pga-tot\">" + (sectionPlayed > 0 ? sectionSum : "—") + "</td>";
@@ -167,13 +183,17 @@ export class GolfScorecardModal {
             if (st > 0) { tot += st; parPlayed += parOf(i); }
           }
           r += "<td class=\"pga-tot\">" + (tot > 0 ? tot : "—") + "</td>";
-          r += "<td class=\"pga-tot\">" + (tot > 0 ? formatToPar(tot - parPlayed) : "E") + "</td>";
+          r += "<td class=\"pga-tot\">" + (tot > 0 ? formatToPar(tot - parPlayed) : "—") + "</td>";
           if (useHcp) r += '<td class="pga-tot">' + (tot ? netStrokes(p) : "—") + "</td>";
         }
+        if (includeTot && mixed) r += '<td class="pga-points">' + stablefordPoints(p,pars) + '</td>';
         r += "</tr>";
         rows += r;
       }
-      return "<table class=\"pga-sc-table\"><thead>" + th + "</thead><tbody>" + parRow + rows + "</tbody></table>";
+      const columns = mixed ? '<colgroup><col style="width:22%">' +
+        Array.from({length: end-start}, (_,i) => start+i===session.currentHole ? '<col class="current">' : '<col>').join("") +
+        '<col><col><col>' + (useHcp ? '<col style="width:8%">' : '') + '<col style="width:9%"></colgroup>' : "";
+      return '<table class="pga-sc-table' + (mixed ? ' mixed' : '') + '">' + columns + "<thead>" + th + "</thead><tbody>" + parRow + rows + "</tbody></table>";
     };
 
     const frontTable = buildSection(0, frontCount, outLabel, parOut, !hasBack9);
@@ -184,13 +204,22 @@ export class GolfScorecardModal {
       '  <div>',
       '    <div class="pga-sc-title">📋 ' + courseTitle + ' — ' + L("SCOREKORT", "SCORECARD") + '</div>',
       '    <div class="pga-sc-sub">' + totalHoles + " " + L("HÅL", "HOLES") + " · PAR " + parTot +
-        (useHcp ? L(" · • = ett extraslag · TOT = brutto", " · • = one stroke received · TOT = gross") : "") + '</div>',
+        (useHcp ? L(" · • = ett extraslag · SLAG = brutto", " · • = one stroke received · GROSS = total strokes") : "") + '</div>',
       '  </div>',
       '  <button class="pga-sc-close" data-pga-sc-close type="button">✕ ' + L("Stäng", "Close") + '</button>',
       '</div>',
+      mixed ? '<div class="pga-sc-credit">' + L("Poängbogey · * Sen start ger 2 poäng per missat hål.", "Stableford · * Late arrivals receive 2 points per missed hole.") + "</div>" : "",
       frontTable,
       backTable,
+      ...session.players.filter(p => p.missedHoles?.length).map(p => {
+        const n = p.missedHoles!.length;
+        const name = p.name.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+        return '<div class="pga-sc-credit">' + name + L(
+          ` · Start på hål ${(p.joinedOn ?? 0)+1} · ${n*2} startpoäng`,
+          ` · Joined on hole ${(p.joinedOn ?? 0)+1} · ${n*2} starting points`) + "</div>";
+      }),
       '<div class="pga-sc-legend">',
+      mixed ? '<span class="pga-sc-credit">2p* ' + L("Startpoäng", "Starting points") + '</span>' : "",
       '  <span class="pga-sc-legend-item"><span class="pga-mark eagle">2</span> Eagle / Albatross</span>',
       '  <span class="pga-sc-legend-item"><span class="pga-mark birdie">3</span> Birdie</span>',
       '  <span class="pga-sc-legend-item"><span class="pga-mark par">4</span> Par</span>',

@@ -1,3 +1,4 @@
+import { editParty } from "../../ui/partySetup";
 import { playerAssistLevel } from "./course/roundSetup";
 import { L, onLocaleChange, getLocale, setLocale } from "../../i18n/index";
 import {
@@ -25,7 +26,7 @@ import type { CommentaryMode } from "./course/commentator";
 import type { Season, VisualStyle } from "./course/golfLaunchOptions";
 import {
   getActivePlayer,
-  getFantasyPodium,
+  getFantasyPodium, stablefordPoints,
   getPlayerToPar,
   getPlayerTotalStrokes,
   netStrokes,
@@ -122,6 +123,7 @@ export type FantasyHudCallbacks = {
   holeLengthM?: (holeIndex: number) => number;
   onNextHole: () => void;
   onSetPlayerCount: (count: number) => void;
+  canEditPlayers: (count: number) => boolean;
   onNextPlayer: () => void;
   onRestart: () => void;
   onExitMenu: () => void;
@@ -1025,9 +1027,16 @@ export class FantasyHud {
     tbStyle.dataset.fgQuickStyle = "1";
     this.tbQuickStyleBtn = tbStyle;
 
-    // Clean top-left bar: only ← (back) and BYT STIL stay out while debugging; every other
-    // tool lives in the in-round menu under "Snabbverktyg" (see below).
-    topLeft.append(tbBack);
+    const players = mkTb(ICO_USERS, L("Spelare", "Players"), () => {
+      if (!this.lastSession) return;
+      editParty(players, this.callbacks.onSetPlayerCount, {
+        count: this.lastSession.players.length,
+        canSave: this.callbacks.canEditPlayers,
+      });
+    });
+    players.dataset.fgPlayers = "1";
+    players.setAttribute("aria-haspopup", "dialog");
+    topLeft.append(tbBack, players);
     // (a course with one look only — the Block World — has no style to change)
     if (this.callbacks.onSetVisualStyle) topLeft.append(tbStyle);
     this.quickTools = [
@@ -2966,8 +2975,9 @@ export class FantasyHud {
 
   openPodium(session: FantasySession): void {
     if (!this.podiumBackdrop || !this.podiumCard) return;
-    const podium = getFantasyPodium(session);
     const pars = this.holes.map((h) => h.par ?? 4);
+    const podium = getFantasyPodium(session, pars);
+    const mixed = !session.holesWon && session.players.some(p => p.missedHoles?.length);
     const medals = ["🥇", "🥈", "🥉", "🏅"];
 
     const rows = podium
@@ -2975,7 +2985,7 @@ export class FantasyHud {
         const total = getPlayerTotalStrokes(entry.player);
         const toPar = getPlayerToPar(entry.player, pars);
         const toParTxt = toPar === 0 ? "E" : toPar > 0 ? `+${toPar}` : `${toPar}`;
-        const scoreStr = session.players.some(p=>p.hcp)
+        const scoreStr = mixed ? stablefordPoints(entry.player, pars) + " p" : session.players.some(p=>p.hcp)
           ? L(`Brutto ${total} · Netto ${netStrokes(entry.player)}`, `Gross ${total} · Net ${netStrokes(entry.player)}`)
           : total > 0 ? `${total} (${toParTxt})` : `${entry.player.score} p`;
         return `
