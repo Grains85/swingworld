@@ -30,7 +30,6 @@ import { createRealisticSkyDome, type RealisticSkyDomeHandle } from "./realistic
 import { RealisticSceneController } from "./realistic/sceneController";
 import { classifyShotShape, RoundStats } from "../golfAnalytics";
 import { L, getLocale, setLocale } from "../../../i18n/index";
-import { applyBallOffsetToCamera, ballOffsetCmOnDefaultScreen } from "../../../core/ballOffset";
 import { realisticView } from "./realistic/viewState";
 import { FOLLOW_PRESETS, FollowTracker } from "../../../core/followCamera";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
@@ -2653,7 +2652,6 @@ export class FantasyCourseMode implements GameMode, HqSource {
     // refreshes the camera's world matrix and applies the lateral ball offset (setViewOffset) to
     // its projection. Always sync aspect + offset + matrices before projecting or raycasting.
     this.camera.aspect = vw / vh;
-    applyBallOffsetToCamera(this.camera);
     this.camera.updateProjectionMatrix();
     this.camera.updateWorldMatrix(true, false);
     this.builtTerrain.terrainMesh.updateWorldMatrix(true, false);
@@ -2790,7 +2788,6 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const vh = Math.max(1, window.innerHeight);
     this.aimClick.update((w) => {
       this.camera.aspect = vw / vh;
-      applyBallOffsetToCamera(this.camera);
       this.camera.updateProjectionMatrix();
       this.camera.updateWorldMatrix(true, false);
       const ndc = new THREE.Vector3(w.x, w.y, w.z).project(this.camera);
@@ -3037,7 +3034,6 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const vw = Math.max(1, window.innerWidth);
     const vh = Math.max(1, window.innerHeight);
     this.camera.aspect = vw / vh;
-    applyBallOffsetToCamera(this.camera);
     this.camera.updateProjectionMatrix();
     this.camera.updateWorldMatrix(true, false);
     this.pinViewProjection.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
@@ -4554,7 +4550,6 @@ export class FantasyCourseMode implements GameMode, HqSource {
       blockBurst: this.visualStyle === "block" && this.elapsed - this.burstAt < .24 ? this.blockBurst : undefined,
       blockArrival: this.visualStyle === "block" && strokes === 0 && !this.inFlight && !this.flyover &&
         !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
-      ballOffsetCm: ballOffsetCmOnDefaultScreen(),
       wind: [this.wind.dirRad, this.wind.speedMs],
       title: `${L("HÅL", "HOLE")} ${hole.holeNumber}  ·  PAR ${hole.par}`,
       info: `${player.name}  ·  ${L("slag", "stroke")} ${this.inFlight ? strokes : strokes + 1}`,

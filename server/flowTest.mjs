@@ -898,6 +898,34 @@ assert.equal(dart.match.remaining, 501);
 await simShot({ speed: 0.45, direction: 0, loft: 0.5 });
 until(() => dart.phase === "ready" && dart.match.totalDarts === 1);
 assert.equal(dart.match.totalDarts, 1, "Dart ska registrera träffen efter bollflykt");
+// Calibrate in physical metres. Project the actual flight target back through
+// the game camera so an equal translation of board and pin cannot pass.
+{
+  const { setBallOffsetCm, setScreenWidthM, calibratedShot } = await import("../src/core/ballOffset.ts");
+  const { BOARD_CENTER_Y, BOARD_Z } = await import("../src/modes/dart/dartboard.ts");
+  for (const width of [4, 3.2]) {
+    setScreenWidthM(width);
+    for (const cm of [0, 20, -20]) {
+      setBallOffsetCm(cm);
+      for (const direction of [0, Math.atan2(-cm / 100, 3.4)]) {
+        const input = {source:"hardware", direction, speed:.5, loft:.5, launchAngle:.4,
+          ballSpeedMs:35, backspinRpm:0, sidespinRpm:0};
+        const expected = cm / 100 + 3.4 * Math.tan(direction);
+        assert.ok(Math.abs(3.4 * Math.tan(calibratedShot(input).direction) - expected) < 1e-8);
+        assert.equal(calibratedShot({...input,source:"keyboard"}).direction, direction);
+        await simShot(input);
+        dart.camera.updateMatrixWorld();
+        const centre = new Vector3(0,BOARD_CENTER_Y,BOARD_Z).project(dart.camera);
+        const pin = new Vector3(dart.flightTargetLocalX,BOARD_CENTER_Y+dart.flightTargetLocalY,BOARD_Z).project(dart.camera);
+        assert.ok(Math.abs(centre.x)<1e-6 && Math.abs(centre.y)<1e-6, "bull must stay centred");
+        assert.ok(Math.abs(pin.x*width/2-expected)<.001, "Dart impact metres "+[width,cm,direction,pin.x*width/2,expected]);
+        until(() => dart.phase === "ready");
+      }
+    }
+  }
+  setBallOffsetCm(0);
+  setScreenWidthM(4);
+}
 game.enterWorld();
 assert.equal(game.mode.id, "menu");
 

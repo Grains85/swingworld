@@ -210,8 +210,8 @@ export const TRANSLATIONS = {
   "hw.offsetRight": { sv: "+{cm} cm höger", en: "+{cm} cm right" },
   "hw.offsetLeft": { sv: "-{cm} cm vänster", en: "-{cm} cm left" },
   "hw.offsetHint": {
-    sv: "Skjuter bildens mitt i sidled så att siktlinje och mål hamnar rakt framför bollen.",
-    en: "Shifts the center of the picture sideways so the target line and target sit straight in front of your ball.",
+    sv: "Flyttar uppmätta träffar på duken. Plus åt höger, minus åt vänster. Kalibrera med Dart utan slaghjälp.",
+    en: "Adjusts measured impacts on the screen. Positive moves right, negative moves left. Calibrate in Darts without assistance.",
   },
   "hw.screenWidth": { sv: "Bildens bredd på duken", en: "Picture width on the screen" },
   "hw.offsetLeftShort": { sv: "V", en: "L" },

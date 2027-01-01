@@ -10,7 +10,6 @@ import * as THREE from "three";
 import type { GameAudio } from "../../../core/audio";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
 import { clamp } from "../../../core/events";
-import { getBallOffsetCm } from "../../../core/ballOffset";
 import { isKidsMode } from "../../../core/playerProfile";
 import { L, getLocale } from "../../../i18n/index";
 import {
@@ -393,6 +392,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.spec = buildRangeMode(index);
       }
       dressStage(this.spec);
+      this.collisionGrid = null;
     }
     if (this.spec.regionId === REGION1_ID && this.spec.terrainChunks) {
       // Same terrain edits for the browser and the Unreal packet: clear foliage around the king, cut the bridge gap while broken.
@@ -591,31 +591,39 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       ? 0.9 : 0;
   }
 
-  // Every candidate for a single click sees the same blocks. Rebuild only on the next click.
+  // Static hit volumes share a grid between the solver and live substeps.
+  // Destruction only changes alive, so preserve insertion order and filter on lookup.
+  private collisionGrid: ReturnType<BlockkaosTrilogyMode["buildCollisionGrid"]> | null = null;
+
   private clickGrid() {
+    return this.collisionGrid ??= this.buildCollisionGrid();
+  }
+
+  private buildCollisionGrid() {
     const ballR = this.spec.mechanic === "wrecking-ball" ? 2.1 : 1.05;
     const CELL = 4;
     const grid = new Map<number, number[]>();
-    const key = (cx: number, cz: number) => (cx + 4096) * 8192 + (cz + 4096);
+    const key = (x: number, y: number, z: number) => (Math.floor(x / CELL) * 2048 + Math.floor(y / CELL)) * 2048 + Math.floor(z / CELL);
     for (let i = 0; i < this.spec.voxels.length; i++) {
       const vx = this.spec.voxels[i];
-      if (!vx.alive || (!(vx.flags & VOXEL_FLAG_DESTRUCTIBLE) && vx.tag !== "tree")) continue;
+      if (!(vx.flags & VOXEL_FLAG_DESTRUCTIBLE) && vx.tag !== "tree") continue;
       const radius = ballR + this.contactPad(vx.tag);
-      const ex = vx.sx * 0.5 + radius, ez = vx.sz * 0.5 + radius;
+      const ex = vx.sx * 0.5 + radius, ey = vx.sy * 0.5 + radius, ez = vx.sz * 0.5 + radius;
       for (let cx = Math.floor((vx.x - ex) / CELL); cx <= Math.floor((vx.x + ex) / CELL); cx++)
-        for (let cz = Math.floor((vx.z - ez) / CELL); cz <= Math.floor((vx.z + ez) / CELL); cz++) {
-          const k = key(cx, cz);
-          let list = grid.get(k);
-          if (!list) grid.set(k, (list = []));
-          list.push(i);
-        }
+        for (let cy = Math.floor((vx.y - ey) / CELL); cy <= Math.floor((vx.y + ey) / CELL); cy++)
+          for (let cz = Math.floor((vx.z - ez) / CELL); cz <= Math.floor((vx.z + ez) / CELL); cz++) {
+            const k = key(cx * CELL, cy * CELL, cz * CELL);
+            let list = grid.get(k);
+            if (!list) grid.set(k, (list = []));
+            list.push(i);
+          }
     }
-    return { grid, key, CELL };
+    return { grid, key };
   }
 
   /** ClickTrace ends at first impact. Later bounces and broken blocks cannot change its result. */
-  private simulateClick(v: ClickLaunch, target: { x: number; y: number; z: number }, index = this.clickGrid()): ClickTrace {
-    const { grid, key, CELL } = index;
+  private simulateClick(v: ClickLaunch, target: { x: number; y: number; z: number }, index = this.clickGrid(), bestMiss = Infinity): ClickTrace {
+    const { grid, key } = index;
     const b = { x: this.spec.teePos[0], y: this.spec.teePos[1] + 0.1, z: this.spec.teePos[2], vx: v.vx, vy: v.vy, vz: v.vz };
     const ballR = this.spec.mechanic === "wrecking-ball" ? 2.1 : 1.05;
     const dt = 1 / 60;
@@ -633,16 +641,24 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         b.x += b.vx * subDt;
         b.y += b.vy * subDt;
         b.z += b.vz * subDt;
-        const near = grid.get(key(Math.floor(b.x / CELL), Math.floor(b.z / CELL)));
+        // Drag never reverses horizontal travel. Once receding beyond the
+        // best error, neither this impact nor a later one can win the search.
+        // Preserve the closest earlier sample for targets above the ground.
+        const dx = b.x - target.x, dz = b.z - target.z;
+        if (dx * b.vx + dz * b.vz >= 0 && dx * dx + dz * dz > bestMiss * bestMiss) {
+          return { impact: { x: b.x, y: b.y, z: b.z }, closest, closestDist };
+        }
+        const near = grid.get(key(b.x, b.y, b.z));
         for (let q = 0; near && q < near.length; q++) {
           const i = near[q]!;
           const vx = this.spec.voxels[i];
+          if (!vx.alive) continue;
           const radius = ballR + this.contactPad(vx.tag);
           if (Math.abs(b.x - vx.x) <= vx.sx * 0.5 + radius && Math.abs(b.y - vx.y) <= vx.sy * 0.5 + radius && Math.abs(b.z - vx.z) <= vx.sz * 0.5 + radius) {
             return { impact: { x: b.x, y: b.y, z: b.z }, closest, closestDist };
           }
         }
-        if (b.y <= (this.spec.groundAt?.(b.x, b.z) ?? 0) + 0.22 && b.vy <= 0) {
+        if (b.vy <= 0 && b.y <= (this.spec.groundAt?.(b.x, b.z) ?? 0) + 0.22) {
           return { impact: { x: b.x, y: b.y, z: b.z }, closest, closestDist };
         }
         const d = Math.hypot(b.x - target.x, b.y - target.y, b.z - target.z);
@@ -696,7 +712,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const first = this.simulateClick(direct, target, index).impact;
       if (first && Math.hypot(first.x - target.x, first.y - target.y, first.z - target.z) <= (through ? 2.6 : 0.3)) return direct;
     }
-    const r = solveClickLaunch(from, target, (v, t) => this.simulateClick(v, t, index), { through, minSpeed: 3, maxSpeed: 80, maxLoft: 1.2 });
+    const r = solveClickLaunch(from, target, (v, t, bestMiss) => this.simulateClick(v, t, index, bestMiss), { through, minSpeed: 3, maxSpeed: 80, maxLoft: 1.2 });
     return r.launch;
   }
 
@@ -1046,9 +1062,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const bz = this.ballState.z;
     const ballR = this.spec.mechanic === "wrecking-ball" ? 2.1 : 1.05;
 
-    for (let i = 0; i < this.spec.voxels.length; i++) {
+    const { grid, key } = this.clickGrid();
+    const nearby = grid.get(key(bx, by, bz));
+    if (!nearby) return;
+    for (const i of nearby) {
       const v = this.spec.voxels[i];
-      if (!v.alive || (!(v.flags & VOXEL_FLAG_DESTRUCTIBLE) && v.tag !== "tree")) continue;
+      if (!v.alive) continue;
       // L01 barrel is drawn at 65 %: keep its hit volume at least the old size.
       const tntPad = this.contactPad(v.tag);
       if (this.bossImpactShot === this.shotSerial && (v.tag === "r2-golem-core" || v.tag === "p3-boss" || v.tag === "quest-crown")) continue;
@@ -1872,7 +1891,6 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       cam: [this.camera.position.x, this.camera.position.y, this.camera.position.z],
       look: [this.camLook.x, this.camLook.y, this.camLook.z],
       fov: this.epicCamActive ? 58 : 50,
-      ballOffsetCm: getBallOffsetCm(),
       wind: [0, 0],
       title: L(this.spec.titleSv, this.spec.titleEn),
       info: L(this.spec.subtitleSv, this.spec.subtitleEn) + " · " + this.destructionPct + "%",

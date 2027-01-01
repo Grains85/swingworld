@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { ballOffsetNdcX } from "../../core/ballOffset";
 
 type Area = { l: number; t: number; r: number; b: number };
 type Zone = {
@@ -19,9 +18,8 @@ export class BossFraming {
   private ox = 0;
   private oy = 0;
   private snapped = false;
-  private lateral = 0;
 
-  /** Keep custom framing when the game re-applies the player's lateral ball offset. */
+  /** Keep custom framing across projection updates. */
   install(camera: THREE.PerspectiveCamera): void {
     const base = camera.updateProjectionMatrix.bind(camera);
     camera.updateProjectionMatrix = (): void => {
@@ -159,14 +157,13 @@ export class BossFraming {
         const overlaps = (a: Area): boolean =>
           panels.some((p) => a.l < p.r + gx && a.r > p.l - gx && a.t < p.b + gy && a.b > p.t - gy);
 
-        this.lateral = ballOffsetNdcX() / 2;
         let area = full;
         // Prefer the full area when the fitted boss naturally clears the side panels.
         const tFull = required(full);
         const w = (u1 - u0) / (tFull * aspect) / 2;
         const h = (v1 - v0) / tFull / 2;
         const centered: Area = {
-          l: 0.5 + this.lateral - w / 2, r: 0.5 + this.lateral + w / 2,
+          l: 0.5 - w / 2, r: 0.5 + w / 2,
           t: (top + bottom) / 2 - h / 2, b: (top + bottom) / 2 + h / 2,
         };
         if (overlaps(centered)) {
@@ -199,7 +196,7 @@ export class BossFraming {
         const sy = 1 / this.tan;
         const xl = area.l * 2 - 1, xr = area.r * 2 - 1;
         const yt = 1 - area.t * 2, yb = 1 - area.b * 2;
-        const wantX = (xl + xr) / 2 + this.lateral * 2 - ((u0 + u1) / 2) * sx;
+        const wantX = (xl + xr) / 2 - ((u0 + u1) / 2) * sx;
         const wantY = (yt + yb) / 2 - ((v0 + v1) / 2) * sy;
         const move = snap ? 1 : 1 - Math.exp(-6 * dt);
         this.ox += (wantX - this.ox) * move;

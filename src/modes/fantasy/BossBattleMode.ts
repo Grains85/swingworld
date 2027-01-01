@@ -5,7 +5,6 @@ import { BossFraming } from "./bossFraming";
 import { resolveBossSweep, type BossSweepState } from "./bossHit";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { getProfileForgiveness, isKidsMode, onPlayerProfileChange } from "../../core/playerProfile";
-import { ballOffsetNdcX } from "../../core/ballOffset";
 import { getLocale, L, onLocaleChange } from "../../i18n/index";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
@@ -2403,7 +2402,7 @@ export class BossBattleMode implements GameMode, HqSource {
 
   onCanvasPointer(event: PointerEvent): boolean {
     if (this.inFlight || this.bossDefeated) return true;
-    const nx = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1 - ballOffsetNdcX();
+    const nx = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
     this.aimHeading = Math.max(-0.45, Math.min(0.45, nx * 0.38));
     if (event.shiftKey) {
       this.onShot({

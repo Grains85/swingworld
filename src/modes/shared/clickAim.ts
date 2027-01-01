@@ -125,7 +125,7 @@ export type SolveResult = { launch: ClickLaunch; miss: number; heading: number; 
 export function solveClickLaunch(
   from: ClickSpot,
   target: ClickSpot,
-  simulate: (launch: ClickLaunch, target: ClickSpot) => ClickTrace,
+  simulate: (launch: ClickLaunch, target: ClickSpot, bestMiss: number) => ClickTrace,
   opts: SolveOptions = {},
 ): SolveResult {
   const { through = false, minSpeed = 2, maxSpeed = 90, minLoft = 0.02, maxLoft = 1.25, tolerance = 0.15 } = opts;
@@ -137,7 +137,7 @@ export function solveClickLaunch(
   });
   const evaluate = (speed: number, loft: number, heading: number) => {
     const launch = make(speed, loft, heading);
-    const tr = simulate(launch, target);
+    const tr = simulate(launch, target, best?.miss ?? Infinity);
     let miss: number;
     if (through) {
       miss = tr.closestDist ?? (tr.closest ? Math.hypot(tr.closest.x - target.x, tr.closest.y - target.y, tr.closest.z - target.z) : Infinity);

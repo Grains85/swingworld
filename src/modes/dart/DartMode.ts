@@ -1,8 +1,8 @@
+import { ballOffsetMeters, getScreenWidthM } from "../../core/ballOffset";
 import * as THREE from "three";
 import { L, onLocaleChange } from "../../i18n/index";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { clamp, damp } from "../../core/events";
-import { applyBallOffsetToCamera, ballOffsetCmOnDefaultScreen } from "../../core/ballOffset";
 import { isKidsMode } from "../../core/playerProfile";
 import { GRAVITY } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
@@ -121,7 +121,7 @@ export class DartMode implements GameMode, HqSource {
   private readonly hitPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -BOARD_Z);
 
   private readonly baseCamPos = new THREE.Vector3(0, 3.62, 10.75);
-  private readonly baseCamLook = new THREE.Vector3(0, BOARD_CENTER_Y - 0.03, BOARD_Z);
+  private readonly baseCamLook = new THREE.Vector3(0, BOARD_CENTER_Y, BOARD_Z);
 
   match: DartMatchState = createDartMatch("501", true);
   phase: "ready" | "flying" = "ready";
@@ -286,7 +286,6 @@ export class DartMode implements GameMode, HqSource {
   }
 
   private projectScreenNdcToBoard(ndcX: number, ndcY: number): { localX: number; localY: number } {
-    applyBallOffsetToCamera(this.camera);
     this.camera.updateMatrixWorld();
     this.camera.updateProjectionMatrix();
     this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
@@ -304,7 +303,7 @@ export class DartMode implements GameMode, HqSource {
     }
 
     const launch = launchFromShot(event);
-    // Exact 1:1 physical calibration: tee 3.4 m from a 4.0 m × 3.0 m impact screen.
+    // Exact 1:1 physical calibration: use the real picture width for both origin and angled shots.
     // Wherever the real golf ball strikes the physical screen is mapped directly to that exact
     // pixel on the projected 3D dartboard.
     const impact = simulatePhysicalScreenImpact(
@@ -314,9 +313,9 @@ export class DartMode implements GameMode, HqSource {
       launch.backspinRpm,
       launch.sidespinRpm,
       undefined,
+      getScreenWidthM(),
       undefined,
-      undefined,
-      ballOffsetCmOnDefaultScreen() / 100,
+      event.source === "hardware" && !event.landAt ? ballOffsetMeters() : 0,
     );
     const boardPt = this.projectScreenNdcToBoard(impact.ndcX, impact.ndcY);
     const duration = clamp(impact.flightTimeSec * 1.45, VISUAL_FLIGHT_MIN_SEC, VISUAL_FLIGHT_MAX_SEC);
@@ -382,7 +381,6 @@ export class DartMode implements GameMode, HqSource {
 
     const ndcX = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     const ndcY = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-    applyBallOffsetToCamera(this.camera);
     this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
 
     const pt = new THREE.Vector3();

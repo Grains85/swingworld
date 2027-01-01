@@ -294,7 +294,6 @@ void AHqWorld::BeginPlay()
 	TeePeg = AddShape(TEXT("Cylinder"), TEXT("M_Timber"), FVector(0, 0, -100000), FVector(0.011, 0.011, 0.068));
 	TeePeg->SetMobility(EComponentMobility::Movable);
 	FParse::Value(FCommandLine::Get(), TEXT("HqView="), ViewMode);
-	FParse::Value(FCommandLine::Get(), TEXT("HqBallOffsetCm="), BallOffsetCm);
 	Water = AddShape(TEXT("Plane"), TEXT("M_Water"), FVector(0, 0, -100000), FVector(6000, 6000, 1));
 	Water->SetMobility(EComponentMobility::Movable);
 	Water->SetCastShadow(false);
@@ -589,7 +588,6 @@ void AHqWorld::Hear(const FString& Text)
 		if (O->TryGetNumberField(TEXT("elevM"), NumTmp)) ElevM = (float)NumTmp;
 		if (O->TryGetNumberField(TEXT("aimHeading"), NumTmp)) AimHeading = (float)NumTmp;
 		if (O->TryGetNumberField(TEXT("aimOffsetDeg"), NumTmp)) AimOffsetDeg = (float)NumTmp;
-		if (O->TryGetNumberField(TEXT("ballOffsetCm"), NumTmp)) BallOffsetCm = (float)NumTmp;
 		bool BoolTmp = false;
 		if (O->TryGetBoolField(TEXT("putting"), BoolTmp)) bPutting = BoolTmp;
 		if (O->TryGetBoolField(TEXT("greenGrid"), BoolTmp)) bGreenGrid = BoolTmp;
@@ -12598,14 +12596,7 @@ void AHqWorld::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 	{
 		Super::CalcCamera(DeltaTime, OutResult);
 	}
-	// simulator-style lateral ball offset on a 4.0 m wide impact screen:
-	// +cm right shifts the virtual optical center right by ndcX = +(cm / 100) / (4.0 * 0.5) = +cm / 200.
-	// In UE5, ProjectionMatrix.M[2][0] = -OffCenterProjectionOffset.X, so ndcX = -OffCenterProjectionOffset.X.
-	const float ClampedCm = FMath::Clamp(BallOffsetCm, -60.f, 60.f);
-	if (!FMath::IsNearlyZero(ClampedCm))
-	{
-		OutResult.OffCenterProjectionOffset.X = -ClampedCm / 200.f;
-	}
+
 }
 
 double AHqWorld::ArcadeRadius() const

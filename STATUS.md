@@ -1,5 +1,18 @@
 # Status, 2027-01-01
 
+## Input calibration and frame pacing, Jan 1
+
+Hardware offset now corrects the shot. Dart uses the real lateral origin
+and configured image width, with a centred board. Other gameplay converts
+the displacement at 3.4 m to an angle. Mouse targets and raw readings stay
+unchanged. Use an unassisted seat when checking physical calibration.
+
+On f51ed7d the 1080p HQ diagnostic sampled 17,839 frames across 40 shots
+and 37 warm swaps. Range had no frames over 16.67 ms, Story had six and
+Bomb four. Worst swaps were 13.24, 29.72 and 35.85 ms respectively.
+This forced-level run excludes initial loads. The later click solver changes
+reduced the worst local Story click from 329 to 154 ms. All 36 click results across the trilogy and Dart matched apart from time.
+
 ## Blockkaos level changes, Jan 1
 
 HQ stages terrain in bounded sections and streams scenery before revealing

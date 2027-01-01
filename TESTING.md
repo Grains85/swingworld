@@ -1,5 +1,16 @@
 # Testing
 
+## Lateral calibration
+
+Run `npm run test:flow` for the live Dart camera projection with simulated
+hardware inputs at 0 and ±20 cm, physical widths 3.2 and 4 m, and both
+straight and compensating launch angles. The unassisted pin must project
+within 1 mm of the computed screen position. The older projection helper
+in ballOffsetTest exercises legacy geometry, not current camera behaviour.
+For installation checks measure the projected image width, use the 3.4 m
+tee distance and an unassisted player. Compare several hits at centre and
+on both sides against the physical screen before changing the correction.
+
 ## Blockkaos staged handoff
 
 Run `npm run test:blocks`. The journey test holds back the HQ acknowledgement

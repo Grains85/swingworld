@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { isKidsMode } from "../../core/playerProfile";
-import { ballOffsetNdcX } from "../../core/ballOffset";
 import { getLocale, L, onLocaleChange } from "../../i18n/index";
 import { BALL_RADIUS, createBallState, type BallState } from "../../physics/golfBall";
 import { groundNormal, RANGE_GRAVITY, stepRangeBall } from "../../physics/rangeFlight";
@@ -1813,7 +1812,7 @@ export class DrivingRangeMode implements GameMode, HqSource {
 
   onCanvasPointer(event: PointerEvent): boolean {
     if (this.inFlight) return true;
-    const nx = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1 - ballOffsetNdcX();
+    const nx = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
     this.aimHeading = Math.max(-0.42, Math.min(0.42, nx * 0.35));
     this.syncWindUi();
     if (event.shiftKey) {

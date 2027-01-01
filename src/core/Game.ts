@@ -17,7 +17,7 @@ import { Overlay } from "../ui/overlay";
 import { loadHorseAssets, type HorseAssets } from "./assets";
 import { GameAudio } from "./audio";
 import { sideFromShot, SwingBus, type ShotEvent, type ShotImpactEvent } from "./events";
-import { applyBallOffsetToCamera, getBallOffsetCm, setBallOffsetCm, type OffsettableCamera } from "./ballOffset";
+import { calibratedShot, getBallOffsetCm, setBallOffsetCm } from "./ballOffset";
 import { applyPlayerProfileToShot, getPlayerProfile, onPlayerProfileChange, setPlayerProfile, type PlayerProfile } from "./playerProfile";
 import { HardwareLink } from "./hardware";
 import { HqLink, hqDraws, isHqHost, toggleHqFullscreen } from "./hq";
@@ -146,9 +146,6 @@ export class Game {
           !this.inWorldMenu &&
           Boolean(this.mode) &&
           this.mode?.id !== "menu";
-        if (isMainGameplayRender) {
-          applyBallOffsetToCamera(camera as unknown as OffsettableCamera);
-        }
         if (
           !isMainGameplayRender ||
           !this.post ||
@@ -659,6 +656,9 @@ export class Game {
     }
     // With the Barn profile on, a player whose swing has been measured is played by their own
     // yardstick: their usual swing goes as far as the hardest hitter's at the screen (core/players.ts).
+    const measured = event;
+    // Dart integrates the real lateral origin directly, including spin and drag.
+    if (this.mode?.id !== "dart" && !this.inWorldMenu && !this.choice) event = calibratedShot(event);
     const { seat, count } = this.seats();
     const seatAssist = playerAssistLevel(seat);
     const seatProfile: PlayerProfile = seatAssist >= 3 ? "kids" : "adult";
@@ -677,7 +677,7 @@ export class Game {
       : scaled;
     // Club data is shown the same way in every game: the overlay gets the swing first, so whatever
     // stats panel the mode shows carries it; a mode with no panel of its own gets the plain one.
-    this.overlay.setShotData?.(event);
+    this.overlay.setShotData?.(measured);
     const shownBefore = this.overlay.statsShown ?? 0;
     this.overlay.notePartyShot?.();
     // The range and Bullseye play the measured swing, so carry and total match the launch monitor.

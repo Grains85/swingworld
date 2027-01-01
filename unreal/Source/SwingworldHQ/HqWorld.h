@@ -105,7 +105,6 @@ public:
 	float PlaysLike = 0.f, ElevM = 0.f;
 	float WindDirRad = 0.f, WindSpeedMs = 0.f;
 	float AimHeading = 0.f, AimOffsetDeg = 0.f;
-	float BallOffsetCm = 0.f;
 	bool bPutting = false, bGreenGrid = true, bHasPuttAim = false;
 	float PuttAimOffsetM = 0.f;
 	bool bShowScorecard = false;

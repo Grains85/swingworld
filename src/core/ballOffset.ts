@@ -1,16 +1,18 @@
-/**
- * lateral ball / hitting-position offset (in cm).
- *
- * When a launch monitor / hitting mat sits off-center relative to the physical
- * impact screen (e.g. ProTee VX mounted 20 cm to the right of screen center),
- * shifting the camera's horizontal view offset aligns the virtual center line
- * (fairway, bullseye, goal, pin) directly with the player's physical ball.
- *
- * Sign convention:
- *   +cm = ball / hitting position is to the RIGHT of screen center
- *   -cm = ball / hitting position is to the LEFT of screen center
- *    0  = centered
+import { sideFromShot, type ShotEvent } from "./events";
+
+/** Physical impact displacement at the screen. Positive is right of centre.
+ * The camera, mouse and measured shot statistics stay in their own coordinates.
  */
+export const SCREEN_DISTANCE_M = 3.4;
+
+export function calibratedShot(shot: ShotEvent): ShotEvent {
+  if (shot.source !== "hardware" || shot.landAt || !currentOffsetCm || shot.side === "unknown") return shot;
+  // Convert the measured ray to lateral metres at the impact plane and back.
+  // Never apply the offset again to a camera or a rendered frame.
+  const x = SCREEN_DISTANCE_M * Math.tan(shot.direction) + ballOffsetMeters();
+  const direction = Math.atan2(x, SCREEN_DISTANCE_M);
+  return { ...shot, direction, side: sideFromShot(direction) };
+}
 
 export const BALL_OFFSET_STORAGE_KEY = "swingworld.ballOffsetCm";
 export const BALL_OFFSET_MIN_CM = -60;
@@ -147,8 +149,7 @@ export function setScreenWidthM(nextM: number): number {
 }
 
 /**
- * The offset as it would be on a screen of the default width: the same share of the picture. For those who
- * reckon with that width themselves (the Unreal picture, the dartboard's impact).
+ * Legacy projection conversion for comparison with older recordings.
  */
 export function ballOffsetCmOnDefaultScreen(): number {
   return (currentOffsetCm * DEFAULT_SCREEN_WIDTH_M) / currentScreenWidthM;
@@ -198,7 +199,8 @@ export function cameraViewOffsetX(
 }
 
 /**
- * Applies the current lateral ball offset to any Three.js PerspectiveCamera or
+ * Legacy projection helper for calibration comparisons only. Gameplay keeps
+ * the view fixed. Applies a lateral offset to a Three.js PerspectiveCamera or
  * OrthographicCamera via `setViewOffset` / `clearViewOffset`.
  * Idempotent: skips `updateProjectionMatrix` when the camera already matches.
  */

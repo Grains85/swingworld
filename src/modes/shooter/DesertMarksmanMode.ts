@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { L, onLocaleChange, t } from "../../i18n/index";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { clamp, damp } from "../../core/events";
-import { applyBallOffsetToCamera, ballOffsetNdcX, onBallOffsetChange } from "../../core/ballOffset";
 import { getProfileForgiveness, isKidsMode } from "../../core/playerProfile";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
@@ -114,8 +113,6 @@ export class DesertMarksmanMode implements GameMode {
   // Optional DOM HUD (only created in browser, null in headless Node tests)
   private hudRoot: HTMLDivElement | null = null;
   private unsubLocale: (() => void) | null = null;
-  private unsubBallOffset: (() => void) | null = null;
-  private lastBallOffsetNdcX = ballOffsetNdcX();
   private sightEl: HTMLDivElement | null = null;
   private markEl: HTMLDivElement | null = null;
   private placeEl: HTMLDivElement | null = null;
@@ -228,7 +225,6 @@ export class DesertMarksmanMode implements GameMode {
     const alive = this.getActiveFoxes().filter((b) => b.alive);
     if (alive.length === 0) return null;
 
-    applyBallOffsetToCamera(this.camera);
     this.camera.updateMatrixWorld(true);
     let best: { fox: TinFox; ndcX: number; ndcY: number; onTheHead: boolean; distSq: number } | null = null;
     for (const fox of alive) {
@@ -297,11 +293,9 @@ export class DesertMarksmanMode implements GameMode {
     this.clearTimer = 0;
     this.railTimer = 0;
     this.railCurve = null;
-    const centerNdcX = ballOffsetNdcX();
-    this.lastBallOffsetNdcX = centerNdcX;
-    this.aimOffsetX = centerNdcX;
+    this.aimOffsetX = 0;
     this.aimOffsetY = 0;
-    this.aimTargetX = centerNdcX;
+    this.aimTargetX = 0;
     this.aimTargetY = 0;
 
     const sec = this.getCurrentSector();
@@ -417,7 +411,6 @@ export class DesertMarksmanMode implements GameMode {
     this.scene.updateMatrixWorld(true);
     this.shotsFired += 1;
 
-    applyBallOffsetToCamera(this.camera);
     this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
     const ray = this.raycaster.ray;
 
@@ -648,8 +641,7 @@ export class DesertMarksmanMode implements GameMode {
     this.railToFov = nextSec.fov;
     this.railTimer = 0;
     this.phase = "rail-moving";
-    this.lastBallOffsetNdcX = ballOffsetNdcX();
-    this.aimTargetX = this.lastBallOffsetNdcX;
+    this.aimTargetX = 0;
     this.aimTargetY = 0;
 
     // Pre-spawn next sector foxes so they are already peeking as you arrive!
@@ -787,13 +779,7 @@ export class DesertMarksmanMode implements GameMode {
       this.toggleAutoAim();
     });
     this.unsubLocale = onLocaleChange(() => this.refreshHud());
-    this.unsubBallOffset = onBallOffsetChange(() => {
-      const nextNdc = ballOffsetNdcX();
-      const delta = nextNdc - this.lastBallOffsetNdcX;
-      this.lastBallOffsetNdcX = nextNdc;
-      this.aimOffsetX = clamp(this.aimOffsetX + delta, -0.78, 0.78);
-      this.aimTargetX = clamp(this.aimTargetX + delta, -0.78, 0.78);
-    });
+
   }
 
   private showBanner(text: string, kind: "hit" | "clear" | "miss", durationSec: number): void {
@@ -838,8 +824,6 @@ export class DesertMarksmanMode implements GameMode {
     this.atmosphere.dispose();
     this.unsubLocale?.();
     this.unsubLocale = null;
-    this.unsubBallOffset?.();
-    this.unsubBallOffset = null;
     if (this.hudRoot) {
       this.hudRoot.remove();
       this.hudRoot = null;

@@ -1,3 +1,4 @@
+import { SCREEN_DISTANCE_M } from "../../core/ballOffset";
 import { createBallState, stepBall } from "../../physics/golfBall";
 
 /**
@@ -473,7 +474,7 @@ export function getMeanDispersionRatio(state: DartMatchState): number {
 
 
 /** Physical simulator impact screen calibration (default: 3.4 m ball-to-screen, 4.0 m × 3.0 m screen). */
-export const SIM_SCREEN_DISTANCE_M = 3.4;
+export const SIM_SCREEN_DISTANCE_M = SCREEN_DISTANCE_M;
 export const SIM_SCREEN_WIDTH_M = 4.0;
 export const SIM_SCREEN_HEIGHT_M = 3.0;
 export const SIM_TEE_HEIGHT_M = 0.04;

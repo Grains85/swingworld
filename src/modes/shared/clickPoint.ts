@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { applyBallOffsetToCamera } from "../../core/ballOffset";
 import { spotUnderClick } from "./clickAim";
 import { cachedAnimals, firstClickSurface, pickSolids, visibleRest } from "./clickSurface";
 
@@ -15,7 +14,6 @@ export function pointerRay(event: PointerEvent, camera: THREE.Camera): THREE.Ray
   const rect = el?.getBoundingClientRect?.() ?? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
   ndc.set(((event.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1, 1 - ((event.clientY - rect.top) / Math.max(1, rect.height)) * 2);
   camera.updateMatrixWorld();
-  applyBallOffsetToCamera(camera as THREE.PerspectiveCamera);
   caster.setFromCamera(ndc, camera);
   return caster;
 }
