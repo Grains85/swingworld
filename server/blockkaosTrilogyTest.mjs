@@ -41,8 +41,23 @@ function stepUntil(mode, pred, maxFrames = 900) {
 
 // 1. Blockkaos Story — all 15 chapters (~30 min adventure)
 assert.equal(STORY_STAGES.length, 15, "Story must have 15 chapters");
+function checkOpeningView(mode) {
+  mode.resize(1920,1080);
+  for (let i=0; i<240; ++i) mode.update(1/60);
+  const camera = mode.camera;
+  camera.updateMatrixWorld();
+  const frame = mode.hqFrame();
+  assert.equal(frame.fov, camera.fov, "HQ and input must use the same lens");
+  const project = xyz => camera.position.clone().set(...xyz).project(camera);
+  const ball = project(mode.spec.teePos);
+  const target = project(mode.spec.targetPos);
+  assert.ok(Math.abs(ball.x)<.04 && ball.y>-.95 && ball.y<-.4, "keep tee centred and visible");
+  assert.ok(Math.abs(target.x)<.5 && Math.abs(target.y)<.8 && target.z<1, "keep the target in view");
+}
+
 const story = new BlockkaosTrilogyMode(audio, ctx, "story", "blockkaos-story");
 story.start();
+checkOpeningView(story);
 for (let i = 0; i < STORY_STAGES.length; i++) {
   story.loadStage(i);
   assert(story.spec.voxels.length > 80, "Story stage " + i + " must have rich voxels");
@@ -61,6 +76,7 @@ assert(lastStats !== null, "Unified ball-data stats should be emitted");
 assert.equal(BOMB_LEVELS.length, 20, "Bomb must have 20 escalating levels");
 const bomb = new BlockkaosTrilogyMode(audio, ctx, "bomb", "blockkaos-bomb");
 bomb.start();
+checkOpeningView(bomb);
 for (let i = 0; i < BOMB_LEVELS.length; i++) {
   bomb.loadStage(i);
   assert(bomb.spec.voxels.length > 60, "Bomb level " + (i + 1) + " must have voxels");
@@ -134,6 +150,7 @@ assert(bomb.destroyedCount >= 400, "500-TNT Globe cascade should destroy >= 400 
 assert.equal(RANGE_MODES.length, 5, "Range must have 5 switchable modes");
 const range = new BlockkaosTrilogyMode(audio, ctx, "range", "blockkaos-range");
 range.start();
+checkOpeningView(range);
 assert.equal(range.spec.mechanic, "range-aerial");
 range.loadStage(0);
 assert.equal(range.spec.mechanic, "range-classic");

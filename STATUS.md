@@ -1,5 +1,15 @@
 # Status, 2027-01-01
 
+## Opening cameras and impact timing, Jan 1
+
+Story gate, Bomb cabin and Range aerial use a closer lens with matched
+web aiming and HQ framing. All nine Block scripts passed, including a
+separate rerun with the new opening camera checks. On a warmed Mac,
+one scripted shot each from tee through 36 ticks after first impact
+without screenshots measured 643/76/126 wall intervals respectively,
+none above 16.67 ms (peak 12.9 ms, dynamic resolution). This does not
+test stage transitions, cold start or sustained play. No 9/10 sign-off.
+
 ## Sky Islands pilot, Jan 1
 
 Branch-only preview via `?mode=magic-golf&course=wind-gate`. Wind Gate
