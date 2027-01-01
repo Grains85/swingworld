@@ -66,6 +66,7 @@ export class TrainMode implements GameMode {
   private hits = 0;
   /** What the ball itself ran over, before it blew up: that is what the praise is for. */
   private swept = 0;
+  private readonly vortexDuration = 1.4;
   private effect: RobotEffect = "normal";
   private fuse = 0;
   private blastAge = -1;
@@ -100,7 +101,7 @@ export class TrainMode implements GameMode {
     this.camera = new THREE.PerspectiveCamera(56, 1, 0.1, 1250);
     this.composer = new EffectComposer(renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.drawBlast = robotBlast(this.scene);
+    this.drawBlast = robotBlast(this.scene, renderer);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1280, 720), 0.22, 0.28, 0.98);
     this.composer.addPass(this.bloom);
     // Without a final pass, RenderPass draws at canvas resolution even
@@ -137,6 +138,7 @@ export class TrainMode implements GameMode {
 
   private prompt() {
     this.hud.setHint(this.effect === "tnt" ? L("TNT · Hela fältet!", "TNT · Entire field!")
+      : this.effect === "vortex" ? L("Svart hål · Sikta mitt i gruppen!", "Black hole · Aim into the crowd!")
       : this.effect === "bomb" ? L("Bomb · Träffa en grupp!", "Bomb · Hit a group!")
       : L("Träffa robotarna!", "Hit the robots!"));
   }
@@ -215,7 +217,13 @@ export class TrainMode implements GameMode {
           kidsResult(this.hits > 0 ? "hit" : "miss", kidsScreenOf(w.energy.position, this.camera));
       }
       if (this.fuse > 0) {
+        const before = this.fuse;
         this.fuse = Math.max(0, this.fuse - dt);
+        if (this.effect === "vortex") {
+          const t = 1 - this.fuse / this.vortexDuration;
+          w.swarm.pullIntoVortex(w.energy.position, 1 - before / this.vortexDuration, t);
+          w.vortex.scale.setScalar(1 + 6 * Math.sin(Math.PI * t));
+        }
         if (!this.fuse) this.finishShot();
       } else this.timer -= dt;
       if (this.timer <= 0) {
@@ -274,9 +282,9 @@ export class TrainMode implements GameMode {
     } else kidsClearTarget();
     this.aaa.ensure(this.rendererRef);
     this.bloom.strength = this.effect === "bomb" && this.blastAge >= 0 ? .065 : this.id === "robotfaltet" ? .105 : .22;
-    this.drawBlast(this.blastAge, this.effect === "tnt", this.world.energy.position, this.world.swarm.waveRadius);
+    this.drawBlast(this.blastAge, this.effect === "tnt", this.world.energy.position, this.world.swarm.waveRadius, this.effect === "vortex");
     if (this.software) this.world.swarm.prepareDraw(this.camera);
-    this.world.faceCharge(this.camera);
+    this.world.faceCharge(this.camera, this.effect === "vortex" ? this.blastAge : -1);
     this.composer.render();
   }
 
@@ -313,11 +321,11 @@ export class TrainMode implements GameMode {
     this.element = Math.floor(Math.random() * elements.length);
     this.hud.station(
       this.shots + 1,
-      this.effect === "normal" ? elements[this.element].name : this.effect === "bomb" ? "Bomb" : "TNT",
-      this.effect === "normal" ? elements[this.element].color : this.effect === "bomb" ? 0xffb52c : 0xff3838,
+      this.effect === "normal" ? elements[this.element].name : this.effect === "bomb" ? "Bomb" : this.effect === "vortex" ? L("Svart hål", "Black hole") : "TNT",
+      this.effect === "normal" ? elements[this.element].color : this.effect === "bomb" ? 0xffb52c : this.effect === "vortex" ? 0xc36aff : 0xff3838,
     );
     this.world.swarm.eye.set(0, 2, -this.shots * 100 - 2);
-    this.world.prepare(this.element, -this.shots * 100 - 8, this.effect === "tnt");
+    this.world.prepare(this.element, -this.shots * 100 - 8, this.effect === "tnt", this.effect === "vortex");
     this.hud.setHint(L("Tåget rullar vidare", "The train rolls on"));
   }
 
@@ -357,11 +365,11 @@ export class TrainMode implements GameMode {
       this.swept = this.hits + hits;
       this.phase = "resolve";
       this.timer = 1.65;
-      if (this.effect === "tnt") {
-        this.fuse = .8;
+      if (this.effect === "tnt" || this.effect === "vortex") {
+        this.fuse = this.effect === "vortex" ? this.vortexDuration : .8;
         this.pullFrom.copy(this.camera.position);
         this.camera.getWorldDirection(this.lookFrom).multiplyScalar(15).add(this.pullFrom);
-        this.hud.setHint("TNT!");
+        this.hud.setHint(this.effect === "vortex" ? L("Svart hål!", "Black hole!") : "TNT!");
       }
     } else if (hits && this.soundCooldown <= 0) {
       this.audio.robotImpact(type.impact);
@@ -380,7 +388,7 @@ export class TrainMode implements GameMode {
     const ball = w.energy.position;
     const tnt = this.effect === "tnt";
     const detonate = this.effect !== "normal";
-    const extra = detonate ? w.swarm.blast(ball, this.camera.position, tnt ? Infinity : 11) : 0;
+    const extra = detonate ? w.swarm.blast(ball, this.camera.position, tnt ? Infinity : 11, this.effect === "vortex") : 0;
     this.hits = this.swept + extra;
     this.knockedTotal += extra;
     this.hud.score(this.hits, this.knockedTotal, this.cursor - 1);
@@ -404,7 +412,11 @@ export class TrainMode implements GameMode {
   private placeCamera(dt: number) {
     const w = this.world;
     const ball = w.energy.position;
-    if (this.phase === "resolve" && this.effect === "tnt") {
+    if (this.phase === "resolve" && this.effect === "vortex") {
+      const t = THREE.MathUtils.smoothstep(1 - this.fuse / this.vortexDuration, 0, .66);
+      this.camera.position.lerpVectors(this.pullFrom, new THREE.Vector3(ball.x, ball.y+24, ball.z+32), t);
+      this.camera.lookAt(new THREE.Vector3(ball.x, ball.y+4, ball.z).lerp(this.lookFrom, 1-t));
+    } else if (this.phase === "resolve" && this.effect === "tnt") {
       const t = THREE.MathUtils.smoothstep(1 - this.fuse / .8, 0, 1);
       const z = -(this.shots - 1) * 100 - 8;
       const distance = 115 / (Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.min(this.camera.aspect, 1.8));

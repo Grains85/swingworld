@@ -1,5 +1,16 @@
 # Status, 2027-01-01
 
+## Paddock and Robotfältet, Jan 1
+
+Paddock camera and meadow tile scored 7.2 vs 6.2 in a paired comparison.
+A second lighting trial lost against this version, with different horse poses.
+Robotfältet rolls 75% ordinary, 20% bomb, 4% black hole and 1% TNT per
+shot. A controlled browser shot at 44 m scored 92 along the flight and
+1,185 on detonation. The next station retained 1,277. First visual review
+8/10. Keeping the point light registered through the blast removed a
+66.7 ms hitch in one repeat (184 intervals, 60.0 Hz, max 16.8 ms).
+These are short browser samples, not sustained FPS or visual sign-off.
+
 ## Matching gameplay to the illustrated covers, Jan 1
 
 44 pairs reviewed, first pass on robots, garden defenders and pony games.
@@ -251,7 +262,7 @@ games, Garden finales, Duck Pond, Bubble Shooter, Mini Golf and Crystal
 Front conquest. Manual menu exit remains available. Golf is unchanged.
 The kids Robotfältet browser test played five shots and returned to wait
 with zero shots and zero filled HUD slots. Normal shots have no blast.
-Bomb (20%) affects a local group, TNT (5%) pulls back for 0.8 s and
+At that checkpoint Bomb (20%) affected a local group, TNT (then 5%) pulls back for 0.8 s and
 launches the field. The former kids layout required a hit and used five
 robots on stage. Earlier independent image assessment 8.5/10, pending
 better TNT composition. Loading now counts completed stages, including

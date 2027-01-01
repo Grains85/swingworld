@@ -57,11 +57,13 @@ export class TrainWorld {
   private readonly fx = new AaaFxSystem(90);
   /** The robots the players have rescued, riding on the roof. */
   readonly crew = new RescuedCrew();
+  private cosmicTime = 0;
   private steamClock = 0;
   private readonly core = new THREE.Mesh(
     golfGeometry(),
     new THREE.MeshStandardMaterial({ roughness: 0.44, vertexColors: true }),
   );
+  readonly vortex = new THREE.Group();
   private readonly tnt = new THREE.Group();
   private tntLabel?: THREE.CanvasTexture;
   private readonly lamp = new THREE.PointLight(0xffffff, 24, 8);
@@ -98,7 +100,19 @@ export class TrainWorld {
     this.train.add(this.crew.group);
     this.trail.frustumCulled = false;
     this.energy.scale.setScalar(0.52);
-    this.energy.add(this.core, this.lamp, ...this.forms, this.tnt);
+    this.scene.add(this.lamp);
+    this.energy.add(this.core, ...this.forms, this.tnt);
+    this.energy.add(this.vortex);
+    this.vortex.visible = false;
+    this.vortex.add(new THREE.Mesh(new THREE.SphereGeometry(.74, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0x060219 })));
+    for (let i = 0; i < 3; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(.78 + .19*i, .055 - .011*i, 8, 64),
+        new THREE.MeshBasicMaterial({ color: [0xffe6ff,0xa336ff,0x44edff][i] }));
+      ring.material.color.multiplyScalar(3);
+      if (i) ring.rotation.set(1.05, 0, i === 1 ? .45 : -.45, "ZXY");
+      this.vortex.add(ring);
+    }
     this.tnt.visible = false;
     this.tnt.name = "TNT";
     const shell = new THREE.Mesh(this.core.geometry, new THREE.MeshStandardMaterial({
@@ -217,6 +231,7 @@ export class TrainWorld {
     this.atmosphere.update(dt);
     this.fx.update(dt);
     this.crew.update(dt);
+    if (this.vortex.visible) this.discRotation.setFromAxisAngle(this.axisZ, this.cosmicTime += dt * 2.4);
     this.steamClock += dt;
     if (this.steamClock >= 0.14) {
       this.steamClock = 0;
@@ -238,18 +253,34 @@ export class TrainWorld {
     this.core.rotateOnWorldAxis(axis, distance / (0.74 * this.energy.scale.x));
   }
 
-  faceCharge(camera: THREE.Camera) {
+  private readonly discRotation = new THREE.Quaternion();
+  private readonly axisZ = new THREE.Vector3(0,0,1);
+  faceCharge(camera: THREE.Camera, flashAge = -1) {
+    // Removing a light changes shader variants on every lit mesh. Keep
+    // the same light count through impact and fade its intensity instead.
+    this.lamp.position.copy(this.energy.position);
+    const flash = flashAge >= 0 && flashAge < .34;
+    this.lamp.distance = flash ? 32 : 8;
+    this.lamp.intensity = this.energy.visible ? 24 : 0;
+    if (flash) {
+      this.lamp.position.y += 4;
+      this.lamp.color.setHex(0xe4baff);
+      this.lamp.intensity = 1400 * (1 - flashAge / .34) ** 2;
+    }
+    if (this.vortex.visible) this.vortex.quaternion.copy(camera.quaternion).multiply(this.discRotation);
     if (this.tnt.visible) this.tnt.quaternion.copy(camera.quaternion);
   }
 
-  prepare(index: number, z: number, tnt = false) {
+  prepare(index: number, z: number, tnt = false, vortex = false) {
     const { color } = elements[index];
     this.tnt.visible = tnt;
-    this.core.visible = !tnt;
-    this.forms.forEach((form, i) => (form.visible = !tnt && i === index));
+    this.vortex.visible = vortex;
+    this.vortex.scale.setScalar(1);
+    this.core.visible = !tnt && !vortex;
+    this.forms.forEach((form, i) => (form.visible = !tnt && !vortex && i === index));
 
-    this.lamp.color.setHex(tnt ? 0xff3721 : color);
-    this.trail.material.color.setHex(tnt ? 0xff3721 : color).multiplyScalar(1.75);
+    this.lamp.color.setHex(vortex ? 0xad44ff : tnt ? 0xff3721 : color);
+    this.trail.material.color.setHex(vortex ? 0xad44ff : tnt ? 0xff3721 : color).multiplyScalar(1.75);
     this.trail.count = 0;
     this.energy.visible = true;
     this.energy.position.set(0, 0.48, z);

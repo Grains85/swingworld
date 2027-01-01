@@ -9,7 +9,7 @@ function canvasTex(w: number, h: number, draw: (x: CanvasRenderingContext2D) => 
   return t;
 }
 
-export function robotBlast(scene: THREE.Scene) {
+export function robotBlast(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   const shocks = [false, true].map(tnt => {
     // Bake one transparent plane per effect, shared across all five shots.
     const map = canvasTex(768, 768, c => {
@@ -53,6 +53,7 @@ export function robotBlast(scene: THREE.Scene) {
         c.fillStyle=gold; c.fill(); c.restore();
       }
     });
+    renderer.initTexture?.(map);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1,1),
       new THREE.MeshBasicMaterial({map, transparent:true, depthTest:true, depthWrite:false}));
     mesh.userData.ownGeometry = mesh.material.userData.own = true;
@@ -62,14 +63,15 @@ export function robotBlast(scene: THREE.Scene) {
     return mesh;
   });
   scene.add(...shocks);
-  return (age: number, tnt: boolean, at: THREE.Vector3, radius: number) => {
+  return (age: number, tnt: boolean, at: THREE.Vector3, radius: number, vortex = false) => {
     shocks.forEach((plane, i) => {
       plane.visible = age >= 0 && age < (tnt ? 1.1 : .95) && i === Number(tnt);
       if (!plane.visible) return;
+      plane.material.color.setRGB(1, vortex ? .75 : 1, vortex ? 4 : 1);
       plane.material.opacity = 1 - THREE.MathUtils.smoothstep(age, tnt ? .9 : .48, tnt ? 1.1 : .95);
       plane.position.set(at.x, .26, at.z);
       // Outer ring radius is 268/768 of the plane width.
-      plane.scale.setScalar(tnt ? radius * 768 / 268 * Math.min(age / .9, 1) : 31 * (1 - (1 - age) ** 3));
+      plane.scale.setScalar(tnt ? radius * 768 / 268 * Math.min(age / .9, 1) : (vortex ? 62 : 31) * (1 - (1 - age) ** 3));
     });
   };
 }

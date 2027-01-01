@@ -54,8 +54,8 @@ for (const url of art) {
   assert.equal(data.toString("ascii", 8, 12), "WEBP", url);
 }
 const { robotEffect } = await import("../src/modes/train/robotEffect.ts");
-assert.deepEqual([0,.04999,.05,.24999,.25,.99999].map(robotEffect),
-  ["tnt","tnt","bomb","bomb","normal","normal"]);
+assert.deepEqual([0,.00999,.01,.04999,.05,.24999,.25,.99999].map(robotEffect),
+  ["tnt","tnt","vortex","vortex","bomb","bomb","normal","normal"]);
 const { trajectory } = await import("../src/modes/train/trajectory.ts");
 const { Vector3 } = await import("three");
 const testLaunch={ballSpeedMs:42,launchAngle:.25,backspinRpm:3200,sidespinRpm:800,direction:0};
@@ -80,6 +80,15 @@ assert(Math.abs(rolling.stats.distance-6.4)<.1);
 const { Swarm } = await import("../src/modes/train/Swarm.ts");
 const swarm=new Swarm();
 const effects=swarm.effects;
+{
+  const centre=new Vector3(0,.48,-45);
+  swarm.reset(0,"fire");
+  const expected=swarm.actors.slice(0,swarm.size).filter(a=>Math.hypot(a.pos.x,a.pos.z+45)<=26).length;
+  assert(expected>100 && expected<swarm.size);
+  for(let i=0;i<28;i++) swarm.pullIntoVortex(centre,i/28,(i+1)/28);
+  assert.equal(swarm.blast(centre,new Vector3(0,20,0),11,true),expected);
+  assert.equal(swarm.blast(centre,new Vector3(0,20,0),11,true),0);
+}
 let baseline;
 for(const kind of ["ice","fire","spikes","water"]){
   swarm.reset(0,kind);

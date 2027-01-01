@@ -356,7 +356,24 @@ export class Swarm {
       return 0;
   }
 
-  blast(at: THREE.Vector3, eye: THREE.Vector3, radius = 11) {
+  // Contract and rotate only unscored targets. Using ratios of the
+  // easing curve keeps the final radius independent of the frame rate.
+  pullIntoVortex(at: THREE.Vector3, from: number, to: number) {
+    const radius = (t: number) => 1 - .92 * t * t;
+    const scale = radius(to) / radius(from);
+    const angle = 5 * (to * to - from * from);
+    const c = Math.cos(angle) * scale, s = Math.sin(angle) * scale;
+    for (let i = 0; i < this.size; i++) {
+      const a = this.actors[i];
+      if (a.life !== 0) continue;
+      const x = a.pos.x - at.x, z = a.pos.z - at.z;
+      if (x*x + z*z > 26*26) continue;
+      a.pos.set(at.x + c*x - s*z, .82 + (2 + i%7) * Math.sin(Math.PI*to), at.z + s*x + c*z);
+      a.spin += angle;
+    }
+  }
+
+  blast(at: THREE.Vector3, eye: THREE.Vector3, radius = 11, vortex = false) {
     if (this.kidsLayout) {
       // Child formations are screen-spaced, so take the nearest two
       // neighbours for a local blast and the whole visible rank for TNT.
@@ -366,7 +383,7 @@ export class Swarm {
       for (const a of targets) this.knockKids(a);
       return targets.length;
     }
-    this.bomb.explode(new THREE.Vector3(at.x, Math.max(0.8, at.y), at.z), Number.isFinite(radius) ? .75 : 4);
+    this.bomb.explode(new THREE.Vector3(at.x, Math.max(0.8, at.y), at.z), vortex ? 1.65 : Number.isFinite(radius) ? .75 : 4);
     this.effects.debris(at);
     // Score the shot once. Let the ring pick up each rank in turn.
     this.waveRadius = 0;
@@ -391,12 +408,13 @@ export class Swarm {
       }
       hits++;
       const near = 1 - d / radius;
-      const out = 9 + near * 13 + Math.random() * 5;
+      const out = vortex ? 12 + Math.random() * 26 : 9 + near * 13 + Math.random() * 5;
       a.blown = true;
       a.delay = this.waveRadius ? .9 * d / this.waveRadius : 0;
       a.life = this.waveRadius ? .48 + Math.random() * .24 : inTheWay ? -1 : .9 + Math.random() * .6;
       a.spin = (Math.random() > 0.5 ? 1 : -1) * (5 + Math.random() * 8);
-      a.vel.set((dx / (d || 1)) * out, 9 + near * 13 + Math.random() * 5, (dz / (d || 1)) * out * (dz > 0 ? 0.25 : 1));
+      const lift = vortex ? 8 + Math.random() * 24 : 9 + near * 13 + Math.random() * 5;
+      a.vel.set((dx / (d || 1)) * out, lift, (dz / (d || 1)) * out * (dz > 0 ? 0.25 : 1));
     }
     return hits;
   }
