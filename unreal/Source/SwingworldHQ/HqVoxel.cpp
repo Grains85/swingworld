@@ -247,11 +247,33 @@ void FHqVoxelEngine::Reset()
 	Wave1.Reset(); Wave2.Reset(); Wave3.Reset(); BlastClock = -1.f; WaveBudget = 220; WaveLaunched = 0; BarrelDebrisSpawned = 0; LodgeDebrisSpawned = 0; NextTrackId = 0; TrackIds[0] = TrackIds[1] = TrackIds[2] = -1; Fx.Reset(); bLodgeFxSpawned = false; PendingLodge.Reset(); Clusters.Reset(); Heap.Reset(); bHeapBuilt = false; Column.Reset(); bColumnFall = false;
 }
 
-void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray<TObjectPtr<UActorComponent>>& OutParts)
+// Only value data on the worker. Never load assets or touch the old world here.
+void FHqVoxelEngine::Prepare(const FHqVoxelPacket& Packet)
+{
+	const int32 VCount = Packet.Voxels.Num();
+	BuiltVoxels = Packet.Voxels;
+	StageId = Packet.StageId; MechanicName = Packet.Mechanic;
+	Column.Reset(); bColumnFall = false;
+	VoxelAlive.Init(true, VCount);
+	BlastTarget = Packet.Target;
+	// Never reuse a previous scene's mask just because its block count matches.
+	// Resolve connected parts at load, outside the impact frame. Story and
+	// range have individual hits and must never defer blocks to lodge waves.
+	AssemblyTime = -1.f;
+	if (StageId.StartsWith(TEXT("bomb-")) && !MechanicName.Contains(TEXT("500")))
+	{
+		ClassifyLodge();
+		PrepareColumnFall();
+		AssemblyTime = 0.f;
+	}
+	else
+		LodgeMask.Init(0, VCount);
+}
+
+FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray<TObjectPtr<UActorComponent>>& OutParts, const double& Deadline)
 {
 	FlashOwner = World;
-	Reset();
-	if (!World) return;
+	if (!World) co_return;
 
 	UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	UStaticMesh* SphereMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -269,7 +291,10 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	UMaterialInterface* BasicMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	UMaterialInterface* GlowMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_VoxelEmissive.M_VoxelEmissive"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!GlowMat) GlowMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_MagicCrystal.M_MagicCrystal"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	if (!CubeMesh) return;
+	if (!CubeMesh) co_return;
+	TArray<TStrongObjectPtr<UObject>> Pins;
+	for (UObject* Asset : TArray<UObject*>{CubeMesh, SphereMesh, VoxelMat, BasicMat, GlowMat})
+		if (Asset) Pins.Emplace(Asset);
 
 	TMap<uint64, UMaterialInstanceDynamic*> MatCache;
 	auto MakeMat = [&](const FLinearColor& Col, bool bGlow, float MatChannel = 0.08f, bool bBoost = true) -> UMaterialInstanceDynamic*
@@ -296,7 +321,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 			M = UMaterialInstanceDynamic::Create(BasicMat, World);
 			M->SetVectorParameterValue(TEXT("Color"), Vivid);
 		}
-		if (M) MatCache.Add(Key, M);
+		if (M) { MatCache.Add(Key, M); Pins.Emplace(M); }
 		return M;
 	};
 
@@ -372,23 +397,6 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	// 1. Group playable destructible voxel instances by palette material
 	const bool bIsStoryPacketForLog = Packet.Mode.Equals(TEXT("story"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/story/"));
 	const int32 VCount = Packet.Voxels.Num();
-	BuiltVoxels = Packet.Voxels;
-	StageId = Packet.StageId; MechanicName = Packet.Mechanic;
-	Column.Reset(); bColumnFall = false;
-	VoxelAlive.Init(true, VCount);
-	BlastTarget = Packet.Target;
-	// Never reuse a previous scene's mask just because its block count matches.
-	// Resolve connected parts at load, outside the impact frame. Story and
-	// range have individual hits and must never defer blocks to lodge waves.
-	AssemblyTime = -1.f;
-	if (StageId.StartsWith(TEXT("bomb-")) && !MechanicName.Contains(TEXT("500")))
-	{
-		ClassifyLodge();
-		PrepareColumnFall();
-		AssemblyTime = 0.f;
-	}
-	else
-		LodgeMask.Init(0, VCount);
 	DebrisCubeMesh = CubeMesh;
 	OwnerWorld = World;
 	VoxelMatByIndex.SetNum(VCount);
@@ -420,6 +428,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 
 	for (auto& Pair : Buckets)
 	{
+		if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
 		const int32 MatId = Pair.Key;
 		const FHqVoxelPal Pal = Packet.Palette.IsValidIndex(MatId) ? Packet.Palette[MatId] : FHqVoxelPal();
 		const bool bGlow = Pal.Emissive >= 0.45f;
@@ -516,6 +525,8 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		if (!VoxelPathMat) VoxelPathMat = FarChunkMat ? FarChunkMat : ChunkVtxMat;
 
 		// Instanced voxel grass tufts (0.10-0.22m) & wildflowers — dense near tee, ZERO on path!
+		for (UMaterialInterface* Material : {ChunkVtxMat, FarChunkMat, ChunkWaterMat, VoxelGrassMat, VoxelPathMat})
+			if (Material) Pins.Emplace(Material);
 		TArray<FTransform> GrassBladesDark, GrassBladesLight, WildflowerYellow, WildflowerPink;
 		TArray<FVector4f> GrassTopQuads;
 		TArray<FColor> GrassTopCols;
@@ -527,9 +538,11 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 
 		for (int32 CI = 0; CI < Packet.Chunks.Num(); CI++)
 		{
+			if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
 			const FHqVoxelChunk& Chunk = Packet.Chunks[CI];
 			if (Chunk.Quads.Num() == 0) continue;
 			UProceduralMeshComponent* PMC = NewObject<UProceduralMeshComponent>(World);
+			TStrongObjectPtr<UProceduralMeshComponent> PendingMesh(PMC);
 			PMC->SetupAttachment(World->GetRootComponent());
 			PMC->SetMobility(EComponentMobility::Static);
 			PMC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -564,8 +577,10 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 			TArray<FColor> Colors[5];
 			const TArray<FProcMeshTangent> EmptyTangents;
 
+			int32 QuadCursor = 0;
 			for (const FHqVoxelQuad& Q : Chunk.Quads)
 			{
+				if ((++QuadCursor & 511) == 0 && FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
 				const int32 Dir = FMath::Clamp((int32)(Q.DirFlags & 7), 0, 5);
 				const bool bIsGrassQuad = ((int32)Q.G > (int32)Q.R + 6 && (int32)Q.G > (int32)Q.B + 10);
 				const bool bIsPathQuad  = (!bIsGrassQuad && (int32)Q.R > 105 && (int32)Q.G > 85 && (int32)Q.R >= (int32)Q.G - 8 && ((int32)Q.R - (int32)Q.B) > 16);
@@ -756,6 +771,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 			UMaterialInterface* SecMats[5] = { (bIsFarOrCoarse && FarChunkMat) ? FarChunkMat : ChunkVtxMat, StoryWaterMat, ChunkGlowMat, StoryGrassMat, StoryPathMat };
 			for (int32 B = 0; B < 5; B++)
 			{
+				if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
 				if (Verts[B].Num() == 0) continue;
 				PMC->CreateMeshSection(B, Verts[B], Tris[B], Norms[B], UVs[B], Colors[B], EmptyTangents, false);
 				PMC->SetMaterial(B, SecMats[B]);
@@ -830,6 +846,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 			}
 			for (int32 QI = 0; QI < GrassTopQuads.Num() && !bNoGrass && TuftCount < 2800; QI++)
 			{
+				if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
 				const FVector4f& Q = GrassTopQuads[QI];
 				const FColor GC = GrassTopCols[QI];
 				const float Su = FMath::FloorToFloat(Q.W / 1000.f + 0.0005f);
@@ -838,6 +855,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				const int32 NZ = FMath::Max(1, FMath::CeilToInt(Sv / 0.5f));
 				for (int32 IX = 0; IX < NX && TuftCount < 2800; IX++)
 				{
+					if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
 					for (int32 IZ = 0; IZ < NZ && TuftCount < 2800; IZ++)
 					{
 						const float CX = Q.X - Su * 0.5f + (IX + 0.5f) * Su / NX;
@@ -887,6 +905,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 			{
 				for (TPair<uint32, TArray<FTransform>>& G : BladeGroups)
 				{
+					if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
 					const FColor Col((uint8)FMath::Min(255u, (G.Key & 0xFF) * 7), (uint8)FMath::Min(255u, ((G.Key >> 8) & 0xFF) * 7), (uint8)FMath::Min(255u, ((G.Key >> 16) & 0xFF) * 7), 255);
 					UInstancedStaticMeshComponent* ISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(Col), false, 0.90f, false), false);
 					ISM->SetCastShadow(false);

@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "HqHole.h"
 #include "HqVoxelCollapse.h"
+#include <coroutine>
 
 class AHqWorld;
 class UInstancedStaticMeshComponent;
@@ -141,6 +142,25 @@ struct FHqVoxelMobRuntime
 	bool bBlasted = false;
 };
 
+// Game-thread-only build. Locals (including partially filled geometry)
+ // survive until the next frame, or are released if a newer request wins.
+struct FHqVoxelSteps
+{
+	struct promise_type
+	{
+		FHqVoxelSteps get_return_object() { return FHqVoxelSteps(std::coroutine_handle<promise_type>::from_promise(*this)); }
+		std::suspend_always initial_suspend() noexcept { return {}; }
+		std::suspend_always final_suspend() noexcept { return {}; }
+		void return_void() {}
+		void unhandled_exception() { UE_LOG(LogTemp, Fatal, TEXT("Voxel build failed")); }
+	};
+	std::coroutine_handle<> Handle;
+	explicit FHqVoxelSteps(std::coroutine_handle<> In) : Handle(In) {}
+	FHqVoxelSteps(const FHqVoxelSteps&) = delete;
+	~FHqVoxelSteps() { Handle.destroy(); }
+	bool Advance() { Handle.resume(); return Handle.done(); }
+};
+
 /**
  * Open-source Instanced PBR Voxel Engine for Blockkaos Trilogy in Unreal HQ.
  * Combines UInstancedStaticMeshComponent destructible voxel batches with real imported
@@ -151,7 +171,8 @@ class FHqVoxelEngine
 {
 public:
 	void Reset();
-	void Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray<TObjectPtr<UActorComponent>>& OutParts);
+	void Prepare(const FHqVoxelPacket& Packet);
+	FHqVoxelSteps Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray<TObjectPtr<UActorComponent>>& OutParts, const double& Deadline);
 	void ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj);
 	void Tick(float DeltaSeconds);
 	bool IsActive() const { return bActive; }

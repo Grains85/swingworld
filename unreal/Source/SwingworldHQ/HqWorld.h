@@ -165,7 +165,12 @@ private:
 	void ApplyWebInputMode(bool bActivateWindow);
 	void ClearHole();
 	void BuildHole();
-	void BuildVoxelScene(const FHqVoxelPacket& Packet);
+	struct FVoxelLoad;
+	TSharedPtr<FVoxelLoad> PendingVoxel;
+	uint64 VoxelRequest = 0;
+	void StepVoxelScene();
+	void CancelVoxelScene();
+	void BuildVoxelScene(FVoxelLoad& Load);
 	void BuildMinimap();
 	void BuildGround();
 	void BakeCourseCover();

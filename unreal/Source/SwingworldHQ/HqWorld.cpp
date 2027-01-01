@@ -2,6 +2,7 @@
 #include "HqCourseLandmark.h"
 #include "HqStoneMaterials.h"
 #include "Async/ParallelFor.h"
+#include "Async/Async.h"
 #include "Components/SceneCaptureComponentCube.h"
 #include "Engine/TextureRenderTargetCube.h"
 #include "Misc/FileHelper.h"
@@ -332,6 +333,7 @@ void AHqWorld::BeginPlay()
 
 void AHqWorld::EndPlay(const EEndPlayReason::Type Reason)
 {
+	CancelVoxelScene();
 	if (TraceGcStart.IsValid()) FCoreUObjectDelegates::GetPreGarbageCollectDelegate().Remove(TraceGcStart);
 	if (TraceGcEnd.IsValid()) FCoreUObjectDelegates::GetPostGarbageCollect().Remove(TraceGcEnd);
 	if (WebOverlay.IsValid() && GEngine && GEngine->GameViewport)
@@ -733,27 +735,84 @@ void AHqWorld::Hear(const FString& Text)
 	}
 }
 
+// Keep the previous scene live. Register the incoming components in small
+// batches, hidden only from the player, then switch the view atomically.
+struct AHqWorld::FVoxelLoad
+{
+	FHqVoxelPacket Packet;
+	FHqVoxelEngine Engine;
+	TArray<TObjectPtr<UActorComponent>> Parts;
+	TSet<TWeakObjectPtr<UPrimitiveComponent>> Hidden;
+	double Deadline = 0;
+	FHqVoxelSteps Steps;
+	explicit FVoxelLoad(AHqWorld* World) : Steps(Engine.Build(World, Packet, Parts, Deadline)) {}
+};
+
+void AHqWorld::CancelVoxelScene()
+{
+	++VoxelRequest;
+	if (!PendingVoxel) return;
+	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+		PC->HiddenPrimitiveComponents.RemoveAll([&](const auto& C){ return PendingVoxel->Hidden.Contains(C); });
+	for (UActorComponent* Part : PendingVoxel->Parts)
+		if (IsValid(Part)) Part->DestroyComponent();
+	PendingVoxel.Reset();
+}
+
+void AHqWorld::StepVoxelScene()
+{
+	if (!PendingVoxel) return;
+	FVoxelLoad& Load = *PendingVoxel;
+	const int32 First = Load.Parts.Num();
+	const double Start = FPlatformTime::Seconds();
+	Load.Deadline = Start + .0035;
+	const bool Done = Load.Steps.Advance();
+	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	{
+		for (int32 I = First; I < Load.Parts.Num(); ++I)
+			if (auto* C = Cast<UPrimitiveComponent>(Load.Parts[I]))
+			{
+				Load.Hidden.Add(C);
+				PC->HiddenPrimitiveComponents.Add(C);
+			}
+	}
+	if (Done)
+	{
+		if (Load.Engine.IsActive()) BuildVoxelScene(Load);
+		CancelVoxelScene();
+	}
+	const double Ms = (FPlatformTime::Seconds() - Start) * 1000.;
+	if (Ms > 6. || Done) UE_LOG(LogHq, Display, TEXT("VOXEL_SLICE ms=%.2f final=%d"), Ms, int32(Done));
+}
+
 void AHqWorld::FetchHole(const FString& Key)
 {
+	CancelVoxelScene();
+	const uint64 Serial = VoxelRequest;
 	WantedKey = Key;
 	const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
 	Request->SetURL(FString::Printf(TEXT("http://127.0.0.1:%d/hq/hole"), Port));
 	Request->SetVerb(TEXT("GET"));
 	TWeakObjectPtr<AHqWorld> Me(this);
-	Request->OnProcessRequestComplete().BindLambda([Me, Key](FHttpRequestPtr, FHttpResponsePtr Response, bool bOk)
+	Request->OnProcessRequestComplete().BindLambda([Me, Key, Serial](FHttpRequestPtr, FHttpResponsePtr Response, bool bOk)
 	{
-		if (!Me.IsValid() || Me->WantedKey != Key) return;
+		if (!Me.IsValid() || Me->WantedKey != Key || Me->VoxelRequest != Serial) return;
 		FString Error = TEXT("no answer");
 		if (bOk && Response.IsValid() && Response->GetResponseCode() == 200 && FHqVoxelPacket::IsVoxelPacket(Response->GetContent()))
 		{
-			FHqVoxelPacket VoxelPkt;
-			if (VoxelPkt.Read(Response->GetContent(), Error))
+			auto Load = MakeShared<FVoxelLoad>(Me.Get());
+			Async(EAsyncExecution::ThreadPool, [Load, Response, Me, Key, Serial]()
 			{
-				if (VoxelPkt.Key != Key) return;
-				Me->BuildVoxelScene(VoxelPkt);
-				return;
-			}
-			UE_LOG(LogHq, Error, TEXT("Voxel scene could not be read: %s"), *Error);
+				FString Reason;
+				const bool Valid = Load->Packet.Read(Response->GetContent(), Reason) && Load->Packet.Key == Key;
+				if (Valid) Load->Engine.Prepare(Load->Packet);
+				AsyncTask(ENamedThreads::GameThread, [Load, Me, Serial, Valid, Reason]()
+				{
+					if (!Me.IsValid() || Me->VoxelRequest != Serial) return;
+					if (Valid) Me->PendingVoxel = Load;
+					else UE_LOG(LogHq, Error, TEXT("Voxel scene could not be read: %s"), *Reason);
+				});
+			});
 			return;
 		}
 		FHqHole Next;
@@ -1137,8 +1196,9 @@ void AHqWorld::ClearHole()
 	UE_LOG(LogHq, Display, TEXT("Cleared HQ hole (returning to menu)"));
 }
 
-void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
+void AHqWorld::BuildVoxelScene(FVoxelLoad& Load)
 {
+	const FHqVoxelPacket& Packet = Load.Packet;
 	// The sky, sun and exposure are shared across the arcade. Reusing the
 	// settled capture avoids two render-thread stalls on every level change.
 	const bool bWarmSky = VoxelEngine.IsActive() && bShownSent && bSkyRecaptured;
@@ -1224,7 +1284,8 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 		CloudComp->SetHiddenInGame(true);
 	}
 	Status.Reset();
-	VoxelEngine.Build(this, Packet, HoleParts);
+	VoxelEngine = MoveTemp(Load.Engine);
+	HoleParts = MoveTemp(Load.Parts);
 
 	// Place ball on tee
 	if (Ball) Ball->SetWorldLocation(Hq::ToUnreal(Packet.Tee));
@@ -12369,6 +12430,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 	}
 	if (DeltaSeconds > 0.0005f && DeltaSeconds < 0.25f) GHqFrameMsEma = GHqFrameMsEma * 0.90f + (DeltaSeconds * 1000.f) * 0.10f;
 	Super::Tick(DeltaSeconds);
+	StepVoxelScene();
 	const double Now = FPlatformTime::Seconds();
 	UpdateSplash(Now);
 	if (bWebUiActive && bWebLoaded)

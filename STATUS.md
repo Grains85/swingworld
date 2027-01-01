@@ -1,5 +1,14 @@
 # Status, 2027-01-01
 
+## Streaming Blockkaos scenes, Jan 1
+
+Decode the next packet and prepare collapse data on a worker. Assemble scene
+components in resumable game-thread slices behind the current view. In five
+consecutive Bomb transitions at 1080p, the worst wall frame fell from 134.87
+to 16.37 ms. Packet-to-ready took 701–902 ms. Two frames during the fourth
+shot exceeded 16.67 ms (worst 20.99 ms). This is not a guarantee of 60 FPS
+across the trilogy or on cold starts.
+
 ## Bomb local impacts, Jan 1
 
 An off-centre shot now opens a hole and returns control. The marked charge
