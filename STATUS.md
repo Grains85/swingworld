@@ -1,5 +1,21 @@
 # Status, 2027-01-01
 
+## Garden targets and player access, Jan 1
+
+Slime slows nearby regular zombies to quarter speed for nine unfrozen
+seconds. TNT appears for every fifth shot and clears regular enemies.
+Bosses retain the one-heart-per-shot limit. The top bar opens player
+settings in place of the old global switch. Verified the dialog opens
+with a junior profile in Garden Defence. Check remaining modes separately.
+
+Build, flow, menu and 99-level simulation passed. Chrome aimed shots
+at slime, ice, rockets, local bomb and TNT in sequence. All triggered.
+Two independent Codex reviews requesting Astra (model unreported)
+scored 8/10 overall and 9/10 for impact, including after moving TNT
+and increasing icon sizes. Captures used an injected fifth turn and
+blast. No visual acceptance or FPS claim. Next address crowded targets,
+level objectives and matching the menu enemies.
+
 ## Shared mini-game controls, Jan 1
 
 The shared layout now stays on adult across all modes, independently of

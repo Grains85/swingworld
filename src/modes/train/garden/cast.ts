@@ -230,8 +230,8 @@ export function buildFriend(kind: FriendKind): { group: THREE.Group; head: THREE
 
 // ---------------------------------------------------------------------------------------------- tactical blast wards
 
-export type BombKind = "rocket" | "ice" | "tomato";
-export const BOMB_COLOR: Record<BombKind, number> = { rocket: 0xffa21e, ice: 0x38e8ff, tomato: 0xff4326 };
+export type BombKind = "slime" | "tnt" | "rocket" | "ice" | "tomato";
+export const BOMB_COLOR: Record<BombKind, number> = { slime: 0x99ff22, tnt: 0xff172c, rocket: 0xffa21e, ice: 0x38e8ff, tomato: 0xff4326 };
 
 /** Tactical ordnance on the battlefield: brass mortar pod, crystalline frost core, or magma blast orb. */
 export function buildBomb(kind: BombKind): THREE.Group {
@@ -239,7 +239,31 @@ export function buildBomb(kind: BombKind): THREE.Group {
   const g = new THREE.Group();
   const darkIron = k.mat(0x232a32, 0.38, 0.78);
   const bronze = k.mat(0xc29038, 0.28, 0.84);
-  if (kind === "rocket") {
+  if (kind === "slime") {
+    const gel = k.mat(0x7cee12, 0.13, 0, 0.32);
+    k.ball(g, 0.76, gel, [0, 0, 0]);
+    for (const x of [-0.28, 0.28]) {
+      k.ball(g, 0.22, k.mat(0xffffff), [x, 0.1, 0.59]);
+      k.ball(g, 0.13, darkIron, [x, 0.09, 0.76]);
+      k.ball(g, 0.25, gel, [x * 1.8, -0.46, 0.32]);
+    }
+    k.ball(g, 0.19, gel, [-0.25, 0.91, 0]);
+    k.ball(g, 0.12, gel, [0.21, 1.14, 0]);
+  } else if (kind === "tnt") {
+    const red = k.mat(0xe31620, 0.48, 0, 0.16);
+    for (const x of [-0.66, 0, 0.66]) k.tube(g, 0.34, 0.34, 1.84, red, [x, 0, 0]);
+    for (const y of [-0.63, 0.63]) k.box(g, 2.08, 0.15, 0.78, darkIron, [0, y, 0]);
+    k.box(g, 2.22, 1.04, 0.79, k.mat(0xffad00, 0.32, 0, 0.65), [0, 0, 0]);
+    k.box(g, 2.1, 0.88, 0.8, k.mat(0xfff6d5), [0, 0, 0]);
+    for (const x of [-0.64, 0.64]) {
+      k.box(g, 0.52, 0.14, 0.06, darkIron, [x, 0.26, 0.42]);
+      k.box(g, 0.15, 0.6, 0.06, darkIron, [x, -0.04, 0.42]);
+    }
+    for (const x of [-0.21, 0.21]) k.box(g, 0.13, 0.66, 0.06, darkIron, [x, 0, 0.42]);
+    k.box(g, 0.13, 0.72, 0.06, darkIron, [0, 0, 0.42], [0, 0, 0.58]);
+    k.tube(g, 0.06, 0.06, 0.55, darkIron, [0, 1.14, 0]);
+    k.ball(g, 0.18, k.mat(0xffb400, 0.3, 0, 1.6), [0, 1.44, 0]);
+  } else if (kind === "rocket") {
     k.tube(g, 0.54, 0.58, 0.46, darkIron, [0, -0.4, 0], [0, 0, 0], 12);
     k.tube(g, 0.56, 0.56, 0.1, bronze, [0, -0.32, 0], [0, 0, 0], 16);
     [[-0.22, 0.1, 0.14], [0.22, 0.06, -0.14], [0, -0.2, 0], [0.02, 0.22, 0]].forEach(([x, z, lean]) => {
@@ -265,7 +289,7 @@ export function buildBomb(kind: BombKind): THREE.Group {
       k.ball(g, 0.16, k.mat(0xff4218, 0.15, 0.1, 1.4), [Math.cos(a) * 0.48, 0, Math.sin(a) * 0.48]);
     }
     k.tube(g, 0.1, 0.14, 0.22, bronze, [0, 0.56, 0], [0, 0, 0], 10);
-    k.ball(g, 0.13, k.mat(0xffc838, 0.15, 0.1, 1.5), [0, 0.72, 0]);
+    k.ball(g, 0.21, k.mat(0xffc838, 0.15, 0.1, 1.9), [0, 0.72, 0]);
   }
   weld(g);
   castShadows(g);

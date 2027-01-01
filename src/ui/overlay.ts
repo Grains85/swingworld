@@ -131,10 +131,7 @@ export class Overlay {
           <button data-back>Meny</button>
           <button data-restart>Börja om</button>
           <button data-full>Helskärm</button>
-          <div class="gs-lang-switch gs-profile-switch topbar-lang-switch" data-profile-switch role="group" aria-label="Player profile">
-            <button class="gs-lang-btn gs-profile-btn" data-overlay-profile="kids" type="button">Barn</button>
-            <button class="gs-lang-btn gs-profile-btn" data-overlay-profile="adult" type="button">Vuxen</button>
-          </div>
+          <button type="button" data-edit-party aria-haspopup="dialog"></button>
           <div class="gs-lang-switch topbar-lang-switch" data-overlay-lang-switch role="group" aria-label="Language">
             <button class="gs-lang-btn" data-overlay-lang="sv" type="button">SV</button>
             <button class="gs-lang-btn" data-overlay-lang="en" type="button">EN</button>
@@ -236,6 +233,8 @@ export class Overlay {
     this.statsEl = this.q("[data-shot-stats]");
 
     const startPlayers = this.root.querySelector<HTMLButtonElement>("[data-start-players]")!;
+    const gamePlayers = this.root.querySelector<HTMLButtonElement>("[data-edit-party]")!;
+    gamePlayers.onclick = () => editParty(gamePlayers, () => this.renderParty());
     startPlayers.onclick = () => editParty(startPlayers);
     this.q("[data-start-btn]").addEventListener("click", handlers.onStart);
     this.root.querySelectorAll("[data-full]").forEach((el) => el.addEventListener("click", handlers.onFullscreen));
@@ -326,6 +325,7 @@ export class Overlay {
   private applyLocale(): void {
     const loc = getLocale();
     this.q("[data-start-players]").textContent = partyLabel();
+    this.q("[data-edit-party]").textContent = partyLabel();
     this.q("[data-start-eyebrow]").textContent = t("start.eyebrow");
     this.q("[data-start-lead]").textContent = t("start.lead");
     this.q("[data-start-btn-label]").textContent = t("start.btn");
@@ -693,6 +693,7 @@ export class Overlay {
   }
 
   private renderParty(): void {
+    this.q("[data-edit-party]").textContent = partyLabel();
     const host = this.q("[data-gf-players]");
     const party = getParty(getLocale() === "sv");
     this.q("[data-gf-count-label]").textContent = getLocale() === "sv" ? "Spelare" : "Players";

@@ -55,7 +55,7 @@ for (const hat of [...LOOKS.map((l) => l.hat), "moss", "flowerpot", "birdhouse"]
   for (const part of ["head", "hat", "leftArm", "rightArm", "leftLeg", "rightLeg"]) assert.ok(z.getObjectByName(part), `${hat}: the zombie has its ${part}`);
 }
 for (const kind of ["sunflower", "can", "hedgehog"]) assert.ok(buildFriend(kind).group.children.length > 3, kind);
-for (const kind of ["rocket", "ice", "tomato"]) assert.ok(buildBomb(kind).children.length > 2, kind);
+for (const kind of ["rocket", "ice", "tomato", "slime", "tnt"]) assert.ok(buildBomb(kind).children.length > 2, kind);
 
 // ---- the way from level 1 to 99
 const asked = [];
@@ -67,6 +67,27 @@ const ctx = {
   onPonyReward: noop, onPonySelect: noop, onTrainResults: noop,
 };
 const DT = 1 / 20;
+{
+  const trial = new GardenDefenceMode(audio, ctx);
+  trial.start();
+  const target = kind => trial.powerUps.find(p => p.kind === kind && p.active);
+  assert.ok(!target("tnt"));
+  trial.triggerPowerUp(target("slime"));
+  const slowed = trial.zombies.find(z => z.slimeTimer > 0);
+  assert.ok(slowed && !slowed.knocked);
+  const before = slowed.z;
+  trial.update(0.02);
+  assert.ok(Math.abs(slowed.z - before - slowed.speed * 0.02 * 0.25) < 1e-6);
+  for (let shot = 1; shot <= 9; shot++) {
+    trial.shots = shot;
+    trial.layBombs();
+    assert.equal(!!target("tnt"), shot === 4 || shot === 9);
+  }
+  trial.detonateBall(target("tnt").group.position.clone());
+  assert.equal(trial.lastPowerUp, "tnt");
+  assert.ok(trial.zombies.every(z => z.knocked));
+  trial.dispose();
+}
 const mode = new GardenDefenceMode(audio, ctx);
 mode.start();
 

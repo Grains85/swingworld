@@ -10,7 +10,7 @@ export function partyLabel() {
   return count + (getLocale() === "sv" ? " spelare" : count === 1 ? " player" : " players");
 }
 
-export function editParty(button: HTMLButtonElement) {
+export function editParty(button: HTMLButtonElement, onSave?: () => void) {
   const sv = getLocale() === "sv";
   const dialog = document.createElement("dialog");
   dialog.className = "party-setup";
@@ -80,6 +80,7 @@ export function editParty(button: HTMLButtonElement) {
       setPartyCount(count);
       setGolfLaunchOptions({ playerCount: count });
       button.textContent = partyLabel();
+      onSave?.();
     }
     dialog.remove();
     button.focus();

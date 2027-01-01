@@ -4415,7 +4415,7 @@ body:has(.sw-selector:not(.hidden)) .sim-popover {
   background: rgba(16, 27, 38, 0.9); border: 1px solid rgba(255, 255, 255, 0.18);
   font-size: clamp(1.1rem, 1.6vw, 2rem); font-weight: 800; white-space: nowrap;
 }
-.gd-track { width: clamp(140px, 15vw, 320px); height: 0.6em; border-radius: 1em; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+.gd-track { width: clamp(140px, 15vw, 320px); height: 0.6em; border-radius: 1em; background: rgba(255, 255, 255, 0.32); overflow: hidden; }
 .gd-track i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #7be04a, #d8ff66); transition: width 0.5s ease-out; }
 .gd-hearts { display: none; color: #ff5470; letter-spacing: 0.08em; font-size: 1.25em; line-height: 0.9; }
 .gd-bar.boss { border-color: rgba(255, 196, 64, 0.75); }

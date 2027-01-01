@@ -53,6 +53,7 @@ type ZombieEntity = {
   baseY: number;
   speed: number;
   wobblePhase: number;
+  slimeTimer: number;
   frozenTimer: number;
   knocked: boolean;
   flyTimer: number;
@@ -608,6 +609,7 @@ export class GardenDefenceMode implements GameMode {
       baseY: 0,
       speed,
       wobblePhase: index * 1.15,
+      slimeTimer: 0,
       frozenTimer: 0,
       knocked: false,
       flyTimer: 0,
@@ -655,7 +657,8 @@ export class GardenDefenceMode implements GameMode {
     group.add(ring);
 
     const icon = buildBomb(kind);
-    icon.position.y = 1.05;
+    icon.scale.setScalar(({tnt: 1.2, tomato: 1.32, ice: 1.15, rocket: 1.18, slime: 1})[kind]);
+    icon.position.y = 1.26;
     group.add(icon);
     this.moulds.set(kind, group);
     return group;
@@ -700,7 +703,7 @@ export class GardenDefenceMode implements GameMode {
   private fillLawn(): void {
     const crowd = this.bossOut ? CROWD_WITH_BOSS : CROWD;
     const there = this.alive(false).length;
-    if (there > crowd.low) return;
+    if (there > crowd.low) return this.layBombs();
     for (let n = there; n < crowd.full; n++) {
       let x = 0;
       let z = 0;
@@ -720,7 +723,29 @@ export class GardenDefenceMode implements GameMode {
       ["rocket", -6.2, -26],
       ["ice", 0.0, -23],
       ["tomato", 6.2, -28],
+      ["slime", -3.8, -15],
     ];
+    // One chance every five swings, never an unused TNT carried into the next turn.
+    const previous = this.powerUps.findIndex(p => p.kind === "tnt");
+    if (previous >= 0) this.powerUpContainer.remove(this.powerUps.splice(previous, 1)[0].group);
+    if (this.shots % 5 === 4) {
+      // Maximise horizontal separation in the tee camera, not world metres.
+      // Keep the selected spot fixed for the entire shot.
+      const depth = 11.5;
+      const gap = (x: number) => {
+        const slope = x / (depth + 6.6);
+        let nearest = Math.abs(slope); // keep the central ice lane open
+        for (const z of this.zombies) {
+          if (!z.knocked) nearest = Math.min(nearest, Math.abs(slope - z.x / (6.6 - z.z)));
+        }
+        for (const p of this.powerUps) {
+          if (p.active) nearest = Math.min(nearest, Math.abs(slope - p.x / (6.6 - p.z)));
+        }
+        return nearest;
+      };
+      const x = [1.4, 1.8, 2.2, 2.6, 3, 3.4, 3.8, 4.2, 4.6].reduce((a,b) => gap(a) >= gap(b) ? a : b);
+      layout.push(["tnt", x, -depth]);
+    }
     layout.forEach(([kind, px, pz], i) => {
       const old = this.powerUps.findIndex((p) => p.kind === kind);
       if (old >= 0) {
@@ -728,8 +753,8 @@ export class GardenDefenceMode implements GameMode {
         this.powerUpContainer.remove(this.powerUps[old].group);
         this.powerUps.splice(old, 1);
       }
-      const shift = (((this.spawned + i) % 3) - 1) * 1.2;
-      this.powerUps.push(this.createPowerUp(kind, clamp(px + shift, -9.5, 9.5), pz - (this.spawned % 2) * 2.5, i));
+      const shift = kind === "slime" || kind === "tnt" ? 0 : (((this.spawned + i) % 3) - 1) * 1.2;
+      this.powerUps.push(this.createPowerUp(kind, clamp(px + shift, -9.5, 9.5), kind === "tnt" ? pz : pz - (this.spawned % 2) * 2.5, i));
     });
   }
 
@@ -1024,7 +1049,23 @@ export class GardenDefenceMode implements GameMode {
     this.lastPowerUp = p.kind;
     const center = new THREE.Vector3(p.x, 0.8, p.z);
 
-    if (p.kind === "rocket") {
+    if (p.kind === "tnt") {
+      this.audio.tnt();
+      this.spawnBlastRing(center, 0xff4a16, 36);
+      this.fx.spawnShockwave(center, 0xffbe28, 32);
+      this.spawnBurst(center, [0xff3108, 0xffac20, 0xfff5ac], 48, 17);
+      this.camShake.kick(0.85);
+      for (const z of this.zombies) if (!z.knocked) this.launchZombie(z, center, 1.6);
+    } else if (p.kind === "slime") {
+      this.audio.sparkle();
+      this.spawnBlastRing(center, 0xaaff16, 24);
+      this.spawnBurst(center, [0x93f021, 0x1aba55, 0xd7ff34], 40, 11);
+      for (const z of this.zombies) {
+        if (z.knocked || z.boss || Math.hypot(z.x-p.x, z.z-p.z) > 24) continue;
+        z.slimeTimer = 9;
+        this.spawnBurst(z.group.position.clone(), [0x93f021, 0x1aba55], 5, 3);
+      }
+    } else if (p.kind === "rocket") {
       this.audio.tnt();
       this.spawnBlastRing(center, 0xff4d1a, 14);
       this.spawnBurst(center, [0xff2a00, 0xff8800, 0xffe45e], 34, 12.5);
@@ -1125,12 +1166,16 @@ export class GardenDefenceMode implements GameMode {
       const name = L(BOSS_NAMES[this.bossHit].sv, BOSS_NAMES[this.bossHit].en);
       const down = !this.alive(true).some((z) => z.boss!.kind === this.bossHit);
       banner = down ? name + L(" flög! 💥", " went flying! 💥") : L("Träff på ", "You hit ") + name + "! 💥";
+    } else if (this.lastPowerUp === "slime") {
+      banner = L("SLIME! Zombierna saktar ner!", "SLIME! Zombies slowed!");
+    } else if (this.lastPowerUp === "tnt") {
+      banner = L("TNT! Hela fältet sprängdes!", "TNT! Field cleared!");
     } else if (this.lastPowerUp === "rocket") {
       banner = L("FYRVERKERI! 🎆 ", "FIREWORKS! 🎆 ") + this.lastShotKnocked + L(" zombies flög i luften!", " zombies launched sky-high!");
     } else if (this.lastPowerUp === "ice") {
-      banner = L("ISGLASS! ❄️ ", "ICE LOLLY! ❄️ ") + this.lastShotKnocked + L(" nedslagna & resten frusna!", " knocked out & the rest frozen!");
+      banner = L("ISSTORM! ❄️ ", "ICE STORM! ❄️ ") + this.lastShotKnocked + L(" nedslagna & resten frusna!", " knocked out & the rest frozen!");
     } else if (this.lastPowerUp === "tomato") {
-      banner = L("JÄTTETOMAT! 🍅 ", "GIANT TOMATO! 🍅 ") + this.lastShotKnocked + L(" zombies flög!", " zombies sent flying!");
+      banner = L("BOMB! 💥 ", "BOMB! 💥 ") + this.lastShotKnocked + L(" zombies flög!", " zombies sent flying!");
     } else if (this.lastShotKnocked >= 4) {
       banner = L("SUPERBOLL! ", "SUPER BALL! ") + this.lastShotKnocked + L(" zombies flög! 🌟", " zombies sent flying! 🌟");
     } else if (this.lastShotKnocked > 0) {
@@ -1330,8 +1375,9 @@ export class GardenDefenceMode implements GameMode {
     // Animate power-ups
     for (const p of this.powerUps) {
       if (!p.active) continue;
-      p.group.children[1].position.y = 1.05 + Math.sin(this.clock * 3.6 + p.bobPhase) * 0.18;
-      p.group.children[1].rotation.y += step * 1.8;
+      p.group.children[1].position.y = 1.26 + Math.sin(this.clock * 3.6 + p.bobPhase) * 0.18;
+      if (p.kind === "slime" || p.kind === "tnt") p.group.children[1].rotation.y = Math.sin(this.clock * 2) * 0.28;
+      else p.group.children[1].rotation.y += step * 1.8;
       const s = 1 + Math.sin(this.clock * 4.2 + p.bobPhase) * 0.09;
       p.ring.scale.set(s, s, 1);
     }
@@ -1393,8 +1439,10 @@ export class GardenDefenceMode implements GameMode {
 
       // They shuffle toward the garden fence (only while actively playing)
       if (this.phase === "ready" || this.phase === "shot") {
-        z.z += z.speed * step;
-        z.x = clamp(z.x + Math.sin(this.clock * 1.4 + z.wobblePhase) * 0.22 * step, -LAWN_HALF_W + 1, LAWN_HALF_W - 1);
+        const stride = step * (z.slimeTimer > 0 ? 0.25 : 1);
+        z.slimeTimer = Math.max(0, z.slimeTimer - step);
+        z.z += z.speed * stride;
+        z.x = clamp(z.x + Math.sin(this.clock * 1.4 + z.wobblePhase) * 0.22 * stride, -LAWN_HALF_W + 1, LAWN_HALF_W - 1);
       }
 
       // Zero-frustration Sunflower Shield Puff if a zombie reaches the garden fence!
