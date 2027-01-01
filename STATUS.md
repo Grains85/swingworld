@@ -1,5 +1,14 @@
 # Status, 2027-01-01
 
+## Junior hazard recovery, Jan 1
+
+Junior shots now arc back to dry ground from water, missed islands and
+out of bounds. Count one shot without a penalty. Build, physics, HQ and
+course flight checks passed. Sampled recovery positions on 252 holes and
+Wind Gate. Chrome with injected misses on Wind Gate and Cliff Coast
+confirmed junior recovery and the adult water choice. Hardware play and
+the visual path of every possible miss remain unverified.
+
 ## Wind Gate landing guides, Jan 1
 
 The Unreal tee guide now follows fairway and bunker edges, with a

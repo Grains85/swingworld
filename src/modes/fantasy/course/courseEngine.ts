@@ -1,5 +1,5 @@
 import { SKY_TEE_CAMERA, SKY_ROUTES, onRouteLabel } from "./skyIslands";
-import { greenExit, juniorApproachSpeed, juniorPuttSpeed } from "./juniorPace";
+import { greenExit, juniorRecovery, juniorApproachSpeed, juniorPuttSpeed } from "./juniorPace";
 import { ridgeCanopy } from "./ridgeStudio";
 import { naturalStand } from "./nativeStand";
 import { describeLandform } from "./courseLandform";
@@ -297,6 +297,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private playerLies: PlayerLie[] = [];
   private ballPos = new THREE.Vector3();
   private ballVel = new THREE.Vector3();
+  private rescue: { from: THREE.Vector3; to: THREE.Vector3; elapsed: number; duration: number } | null = null;
   private safeDropPos = new THREE.Vector3();
   private inFlight = false;
   private flightTime = 0;
@@ -874,6 +875,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.clearTrail();
     this.shotOptions = null;
     this.shotHazard = null;
+    this.rescue = null;
     this.hud.setShotOptions(false);
 
     this.placeFindBoard();
@@ -2474,6 +2476,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.shotStartPos.copy(this.ballPos);
     this.shotStartSurface = currentSurf;
     this.shotHazard = null;
+    this.rescue = null;
     this.shotPutt = prep.putt;
     this.shotDropped = false;
     this.hud.hideCommentary();
@@ -3121,7 +3124,31 @@ export class FantasyCourseMode implements GameMode, HqSource {
     ]);
   }
 
+  private rescueJunior(): void {
+    const {x,z} = juniorRecovery(this.field, this.ballPos, this.safeDropPos);
+    const to = new THREE.Vector3(x, this.field.sampleHeight(x,z)+.15, z);
+    this.rescue = {from:this.ballPos.clone(), to, elapsed:0,
+      duration:THREE.MathUtils.clamp(this.ballPos.distanceTo(to)/42,.45,1.35)};
+    this.ballVel.set(0,0,0);
+    this.ballSpin.x = this.ballSpin.y = this.ballSpin.z = 0;
+    this.shotDropped = true;
+    this.hud.showCallout("Räddad! Inga pliktslag", "Saved! No penalty");
+  }
+
   private stepFlight(dt: number): void {
+    if (this.rescue) {
+      const r = this.rescue;
+      r.elapsed += dt;
+      const t = Math.min(1,r.elapsed/r.duration);
+      this.ballPos.lerpVectors(r.from,r.to,t*t*(3-2*t));
+      this.ballPos.y += 4*t*(1-t)*Math.min(15,2+r.from.distanceTo(r.to)*.2);
+      this.ballMesh.position.copy(this.ballPos);
+      if (t===1) {
+        this.rescue=null;
+        this.finishShot();
+      }
+      return;
+    }
     const gravity = BASE_GRAVITY * (this.cfg.gravityScale ?? 1.0) * GRAVITY_SCALE[getBallDynamics().gravity] * (this.shotBall?.gravityScale ?? 1);
     // The ball is moved in steps of one length whatever the frame rate (four to a frame at 60 Hz, as
     // before): a shot flies and runs the same on any screen, and a shot tried out beforehand
@@ -3178,6 +3205,14 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
       // Check water surface
       const surf = this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
+      // Once below all floating shelves a descending ball cannot reach
+      // another island. Intercept before the long drop to the ocean.
+      if (this.shotAssist.kidsRules && surf === "water" &&
+          (this.ballPos.y <= this.field.waterLevel + .16 ||
+           (this.field.hole.skyIslands && this.ballVel.y <= 0 && this.ballPos.y <= 48))) {
+        this.rescueJunior();
+        return;
+      }
       if (surf === "water" && this.ballPos.y <= this.field.waterLevel + 0.16) {
         this.burst("water");
         const horizSpeed = Math.hypot(this.ballVel.x, this.ballVel.z);
@@ -3293,6 +3328,10 @@ export class FantasyCourseMode implements GameMode, HqSource {
         // (a drive flies seven seconds and runs six more; under weak gravity everything takes longer)
         this.flightTime > (this.shotAssist.magnet > 0 ? 40 : 24) / Math.min(1, gravity / BASE_GRAVITY)
       ) {
+        if (this.shotAssist.kidsRules) {
+          this.rescueJunior();
+          return;
+        }
         this.ballPos.copy(this.safeDropPos);
         this.ballVel.set(0, 0, 0);
         this.shotHazard = "ob";
@@ -3317,6 +3356,10 @@ export class FantasyCourseMode implements GameMode, HqSource {
     if (this.ballVel.length() < 0.45 && this.flightTime > 0.45) {
       this.settleTimer += dt;
       if (this.settleTimer > 0.55) {
+        if (this.shotAssist.kidsRules && this.field.sampleSurface(this.ballPos.x,this.ballPos.z)==="water") {
+          this.rescueJunior();
+          return;
+        }
         this.finishShot();
       }
     } else {
@@ -3974,6 +4017,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.hud.closeShotOptions();
     this.shotOptions = null;
     this.shotHazard = null;
+    this.rescue = null;
     this.hud.setShotOptions(false);
     this.mulligan = null;
     this.nextHoleTimer = 0;

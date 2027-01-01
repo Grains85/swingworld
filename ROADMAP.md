@@ -1,5 +1,19 @@
 # Swingworld roadmap to a commercial release
 
+## Quick wins first across the backlog
+
+1. Restore one shared interface in all games. Verify Garden Defence 3D
+   shows level and progress to the next level even on a junior profile.
+   Check player access, shot help, tee alignment and hover artwork.
+2. Garden Defence 3D — give the enemies the character of the menu art.
+   Distinguish targets by silhouette and effect. Local blast, rare large
+   TNT clearing the field, temporary ice freeze and slowing slime.
+3. Check Bomb scenery collisions and Robot Field TNT frequency before
+   larger black hole, story, obstacle bowling and stable sequences.
+4. Save the full weakest-hole pass for last. Give Cartoon playful animals
+   and Block destructible villages with residents, distinct from seasonal
+   courses. Prototype a tiger retrieving the ball in casual play.
+
 ## Player controls and junior assistance — requested, pending verification
 
 - Keep the Players icon reachable throughout menus, rounds and mini-games.

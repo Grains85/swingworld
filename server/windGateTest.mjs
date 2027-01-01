@@ -9,6 +9,14 @@ const { SKY_HOLES, shelfSupports, SKY_ROUTES, onRouteLabel } = await import("../
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { teeSpot, TEE_IDS } = await import("../src/modes/fantasy/course/courseTees.ts");
 const field = new CourseField(SKY_HOLES[0], "magic-golf");
+const { juniorRecovery } = await import("../src/modes/fantasy/course/juniorPace.ts");
+for (const [x,z] of [[0,-81],[0,-223],[-140,-150],[field.bounds.maxX+10,-195]]) {
+  const lie = juniorRecovery(field, {x,z}, teeSpot(field, "white"));
+  assert.ok(field.sampleHeight(lie.x,lie.z)>48);
+  assert.ok(["tee","fairway","semi","fringe"].includes(field.sampleSurface(lie.x,lie.z)));
+  assert.ok(lie.x >= field.bounds.minX && lie.x <= field.bounds.maxX &&
+            lie.z >= field.bounds.minZ && lie.z <= field.bounds.maxZ);
+}
 for (const id of TEE_IDS) {
   const {x,z} = teeSpot(field, id);
   console.log(id, x,z,field.sampleHeight(x,z),field.sampleSurface(x,z));

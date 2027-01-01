@@ -17,6 +17,7 @@ const { buildHqHole, HQ_PLANTS, HQ_PLANT_FLOATS } = await import("../src/modes/f
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { planTrees } = await import("../src/modes/fantasy/course/treePlan.ts");
 
+const { juniorRecovery } = await import("../src/modes/fantasy/course/juniorPace.ts");
 // ---- the hole ----
 const sun = { x: 0.5, y: 0.6, z: 0.4 };
 for (const [file, name, id] of [
@@ -39,6 +40,15 @@ for (const [file, name, id] of [
   for (const hole of holes) {
     const field = new CourseField(hole, id);
     const at = `${id} ${hole.holeNumber}`;
+    const start = {x:hole.teePos[0],z:hole.teePos[1]};
+    for (const miss of [{x:field.bounds.maxX,z:start.z}, {x:start.x,z:field.bounds.minZ},
+      ...(hole.waterHazards ?? [])]) {
+      const safe = juniorRecovery(field,miss,start);
+      assert.ok(Number.isFinite(safe.x+safe.z),at);
+      assert.notEqual(field.sampleSurface(safe.x,safe.z),"water",at+" junior recovery");
+      assert.ok(safe.x>field.bounds.minX+4 && safe.x<field.bounds.maxX-4 &&
+        safe.z>field.bounds.minZ+4 && safe.z<field.bounds.maxZ-4,at+" junior recovery bounds");
+    }
     const packet = buildHqHole(field, `${at}/å`, { autumn: true, timeOfDay: "day", sun, surfaceRes: 128 });
     if (id === "autumn-ridge" && hole.holeNumber === 1) {
       // The collision forest continues past the grid. An independent
