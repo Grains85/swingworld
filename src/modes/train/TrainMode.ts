@@ -103,8 +103,8 @@ export class TrainMode implements GameMode {
     this.blit.enabled = false;
     this.composer.addPass(this.blit);
     if (id === "robotfaltet") {
-      const gl = renderer.getContext();
-      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      const gl = renderer.getContext?.();
+      const info = gl?.getExtension?.("WEBGL_debug_renderer_info");
       this.software = !!info && /SwiftShader|llvmpipe|softpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
       if (this.software) this.setReduced(true);
     }
