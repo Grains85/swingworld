@@ -46,7 +46,7 @@ export class TrainWorld {
   readonly scene = new THREE.Scene();
   readonly train = new THREE.Group();
   readonly atmosphere: AtmosphereHandle;
-  readonly swarm = new Swarm();
+  readonly swarm: Swarm;
   readonly energy = new THREE.Group();
   readonly trail = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.056, 0.056, 1, 8),
@@ -70,6 +70,7 @@ export class TrainWorld {
   private readonly delta = new THREE.Vector3();
 
   constructor(software = false) {
+    this.swarm = new Swarm(software);
     this.atmosphere = createAtmosphere(this.scene, "industrial-dusk", { radius: 440, centerZ: -40 });
     // Gentle atmospheric depth fog that reveals mountains & pine hills without hiding the train or ball.
     this.scene.fog = new THREE.FogExp2(0x1e2b3e, 0.0021);

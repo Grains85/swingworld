@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { BombBlast } from "../shared/bombBlast";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-function robotGeometry(distant = false, reduced = false) {
+function robotGeometry(distant = false, reduced = false, face = false) {
   const parts: THREE.BufferGeometry[] = [];
   function addPart(
     rawGeo: THREE.BufferGeometry,
@@ -41,7 +41,11 @@ function robotGeometry(distant = false, reduced = false) {
   }
   if (distant) {
     addPart(new THREE.SphereGeometry(.38, 6, 4).scale(1, .84, 1).translate(0, .42, 0), 0x5f7da3);
-    addPart(new THREE.BoxGeometry(.56, .11, .12).translate(0, .35, .34), 0xffc33a, 2.4);
+    if (face) {
+      addPart(new THREE.PlaneGeometry(.58,.2).translate(0,.39,.38), 0x071325);
+      for (const side of [-1, 1])
+        addPart(new THREE.PlaneGeometry(.17,.082).rotateZ(side*.36).translate(side*.14,.39,.39), 0xffb028,3);
+    } else addPart(new THREE.BoxGeometry(.56, .11, .12).translate(0, .35, .34), 0xffc33a, 2.4);
     addPart(new THREE.BoxGeometry(.72, .64, .62).translate(0, -.16, 0), 0x2a4263);
     addPart(new THREE.BoxGeometry(.22, .21, .1).translate(0, -.12, .32), 0xff6e1a, 2);
     for (const side of [-1, 1]) {
@@ -89,15 +93,16 @@ function robotGeometry(distant = false, reduced = false) {
 const KIDS_SCALE = 2.1;
 
 export class Swarm {
-  readonly bots = (() => {
-    const geometry = robotGeometry();
+  private makeBody(software: boolean) {
+    const geometry = robotGeometry(software, false, software);
     geometry.setAttribute("kidsSide", new THREE.InstancedBufferAttribute(new Float32Array(7600), 1));
     return batch(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.38, roughness: 0.39 }), 7600);
-  })();
-  readonly distant = batch(robotGeometry(true), this.bots.material, 7600);
+  }
+  readonly bots: ReturnType<Swarm["makeBody"]>;
+  readonly distant: Swarm["bots"];
   private detailRadius = 36;
   setReducedDetail(reduced: boolean) {
-    const radius = reduced ? 14 : 36;
+    const radius = reduced ? 12 : 36;
     if (this.useTrainLayout || this.detailRadius === radius) return;
     this.detailRadius = radius;
     const previous = this.distant.geometry;
@@ -194,7 +199,9 @@ export class Swarm {
     return this.kidsVisible().map((a) => ({ pos: a.pos, scale: a.ks }));
   }
 
-  constructor() {
+  constructor(software = false) {
+    this.bots = this.makeBody(software);
+    this.distant = batch(robotGeometry(true), this.bots.material, 7600);
     // robots collide with the ball: they are game targets, not scenery without collision
     this.bots.userData.clickTarget = true;
     this.distant.userData.clickTarget = true;
@@ -470,12 +477,13 @@ export class Swarm {
     this.bomb.update(dt);
   }
 
-  update(dt: number) {
+  private readonly frustum = new THREE.Frustum();
+  private readonly clip = new THREE.Matrix4();
+  private readonly bounds = new THREE.Sphere(new THREE.Vector3(), 2);
+
+  update(dt: number, deferDraw = false) {
     if (this.kidsLayout) { this.updateKids(dt); return; }
-    const d = this.dummy;
-    let n = 0, far = 0;
     this.effects.shells.count = 0;
-    d.scale.setScalar(this.compact ? KIDS_SCALE : 1);
     for (let i = 0; i < this.size; i++) {
       const a = this.actors[i];
       if (a.life < 0) continue;
@@ -493,11 +501,32 @@ export class Swarm {
           a.life = -1;
           continue;
         }
-        if (ice) {
-          this.effects.freeze(a.pos, a.life);
-          d.rotation.set(0, a.spin, 0);
-        } else d.rotation.set(a.life * a.spin, a.spin, a.life * 8);
-      } else d.rotation.set(0, a.delay ? 0 : a.spin, 0);
+        if (ice) this.effects.freeze(a.pos, a.life);
+      }
+    }
+    if (!deferDraw) this.prepareDraw();
+    this.effects.update(dt);
+    this.bomb.update(dt);
+  }
+
+  // Slow renderers can advance multiple simulation ticks per draw. Keep
+  // all agents in the simulation, pack only visible instances once per draw.
+  prepareDraw(camera?: THREE.Camera) {
+    if (this.kidsLayout) return;
+    if (camera) {
+      camera.updateMatrixWorld();
+      this.frustum.setFromProjectionMatrix(this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    }
+    const d = this.dummy;
+    let n = 0, far = 0;
+    d.scale.setScalar(this.compact ? KIDS_SCALE : 1);
+    for (let i = 0; i < this.size; i++) {
+      const a = this.actors[i];
+      if (a.life < 0) continue;
+      if (camera && !this.frustum.intersectsSphere(this.bounds.set(a.pos, this.compact ? 3 : 2))) continue;
+      if (a.life > 0 && !a.delay && !(this.impact === "ice" && !a.blown))
+        d.rotation.set(a.life * a.spin, a.spin, a.life * 8);
+      else d.rotation.set(0, a.delay ? 0 : a.spin, 0);
       d.position.copy(a.pos);
       d.updateMatrix();
       if (!this.useTrainLayout && a.pos.distanceToSquared(this.eye) > this.detailRadius ** 2)
@@ -509,7 +538,5 @@ export class Swarm {
     this.distant.boundingSphere = this.bots.boundingSphere = null;
     this.bots.count = n;
     this.bots.instanceMatrix.needsUpdate = true;
-    this.effects.update(dt);
-    this.bomb.update(dt);
   }
 }
