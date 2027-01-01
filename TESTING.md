@@ -251,3 +251,20 @@ Check audits.jsonl for corridor and both backdrop counts. Discard timing
 if focused is false. Report FPS and 1% low separately, including the
 render scale range from rows[][5]. A stationary tee sample cannot establish
 a minimum over a round. Check flight separately before claiming that.
+
+## Continuous Blockkaos timing
+
+On Mac with the editor closed, run from the project root (UE_BIN can
+override the local 5.9 binary path).
+
+```sh
+tools/agents/unreal_lock.sh arcade-timing node --experimental-strip-types scripts/hq/arcade_pacing.mjs
+```
+
+This standalone test sends a simulated shot on each of 14 stages and
+records the renderer continuously, including both mode switches. It
+forces stage loads rather than waiting for objectives to complete.
+Report the first load separately. The continuous window starts after
+the first load and includes every subsequent load and shot. Any loss
+of focus invalidates the run. The test does not measure browser UI or
+the time before Unreal emits its first timing sample.
