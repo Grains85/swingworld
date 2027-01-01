@@ -33,7 +33,7 @@ import {
   type BossKind, type GardenLook, type GardenProgress, type LevelPlan,
 } from "./garden/levels";
 import { Fireworks, GardenSky } from "./garden/sky";
-import { buildCartoonZombie as buildZombie } from "./garden/cartoonZombie";
+import { gardenGremlin } from "./garden/gardenGremlin";
 import { modelZombies, shamble, zombieLimbs, type ZombieLimbs } from "./garden/zombie";
 import { kidsRoundStarted, kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 import { kidsTarget } from "../../ui/kidsResult";
@@ -154,12 +154,12 @@ export class GardenDefenceMode implements GameMode {
   /** One of each zombie and bomb is modelled; the ones on the lawn are copies that share its shapes and colours. */
   private readonly moulds = new Map<string, THREE.Group>();
 
-  private readonly camPos = new THREE.Vector3(0, 3.6, 6.6);
+  private readonly camPos = new THREE.Vector3(0, 6.1, 10.1);
   private readonly camLook = new THREE.Vector3(0, 1.5, -24);
-  private readonly camTargetPos = new THREE.Vector3(0, 3.6, 6.6);
+  private readonly camTargetPos = new THREE.Vector3(0, 6.1, 10.1);
   private readonly camTargetLook = new THREE.Vector3(0, 1.5, -24);
   private readonly followTracker = new FollowTracker(FOLLOW_PRESETS.midRange);
-  private readonly teeCamPos = new THREE.Vector3(0, 3.6, 6.6);
+  private readonly teeCamPos = new THREE.Vector3(0, 6.1, 10.1);
   private readonly chaseCamTarget = new THREE.Vector3();
   private readonly teeLookTarget = new THREE.Vector3();
   private readonly chaseLookTarget = new THREE.Vector3();
@@ -540,18 +540,17 @@ export class GardenDefenceMode implements GameMode {
       const { group, head } = buildFriend(kind);
       group.position.set(x, 0, z);
       group.rotation.y = turn;
+      group.scale.multiplyScalar(.87);
       this.plants.push({ group, head, baseY: 0, phase, cheerTimer: 0 });
     }
     for (const p of this.plants) this.scene.add(p.group);
   }
 
-  private zombieMould(kind: Exclude<ZombieKind, "boss">, variant: number, look: GardenLook): THREE.Group {
-    // (a flowerpot or a birdhouse is worn with the same clothes all year round)
-    const key = kind === "flowerpot" || kind === "birdhouse" ? [kind, variant].join() : [kind, variant, look.hat, look.weather].join();
+  private zombieMould(variant: number): THREE.Group {
+    const key = "gremlin-" + variant;
     const made = this.moulds.get(key);
     if (made) return made;
-    const colour = kind === "birdhouse" ? 0xb8793a : kind === "flowerpot" ? 0x5a8f4a : look.jackets[variant % 2];
-    const group = buildZombie(kind === "hat" ? look.hat : kind, colour, variant);
+    const group = gardenGremlin(variant);
 
     // Translucent ice cube (visible only when frozen by Is-ärta)
     const iceBlock = new THREE.Mesh(
@@ -575,8 +574,8 @@ export class GardenDefenceMode implements GameMode {
     return group;
   }
 
-  private createZombie(kind: Exclude<ZombieKind, "boss">, x: number, z: number, index: number, look = this.plan.look): ZombieEntity {
-    const group = this.zombieMould(kind, index % 6, look).clone(true);
+  private createZombie(kind: Exclude<ZombieKind, "boss">, x: number, z: number, index: number): ZombieEntity {
+    const group = this.zombieMould(index % 6).clone(true);
     // (a few hop and a few are small and quick, from the second level on: just for the look of it)
     const later = this.plan.level > 1;
     const small = later && index % 7 === 5;
@@ -657,7 +656,7 @@ export class GardenDefenceMode implements GameMode {
     group.add(ring);
 
     const icon = buildBomb(kind);
-    icon.scale.setScalar(({tnt: 1.2, tomato: 1.32, ice: 1.15, rocket: 1.18, slime: 1})[kind]);
+    icon.scale.setScalar(({tnt: 1.2, tomato: 1.65, ice: 1.15, rocket: 1.18, slime: 1})[kind]);
     icon.position.y = 1.26;
     group.add(icon);
     this.moulds.set(kind, group);
@@ -720,32 +719,15 @@ export class GardenDefenceMode implements GameMode {
 
   private layBombs(): void {
     const layout: Array<[BombKind, number, number]> = [
-      ["rocket", -6.2, -26],
-      ["ice", 0.0, -23],
-      ["tomato", 6.2, -28],
-      ["slime", -3.8, -15],
+      ["rocket", -7.6, -16.3],
+      ["ice", 0, -18.5],
+      ["tomato", 7.6, -16.3],
+      ["slime", -3.2, -11.5],
     ];
     // One chance every five swings, never an unused TNT carried into the next turn.
     const previous = this.powerUps.findIndex(p => p.kind === "tnt");
     if (previous >= 0) this.powerUpContainer.remove(this.powerUps.splice(previous, 1)[0].group);
-    if (this.shots % 5 === 4) {
-      // Maximise horizontal separation in the tee camera, not world metres.
-      // Keep the selected spot fixed for the entire shot.
-      const depth = 11.5;
-      const gap = (x: number) => {
-        const slope = x / (depth + 6.6);
-        let nearest = Math.abs(slope); // keep the central ice lane open
-        for (const z of this.zombies) {
-          if (!z.knocked) nearest = Math.min(nearest, Math.abs(slope - z.x / (6.6 - z.z)));
-        }
-        for (const p of this.powerUps) {
-          if (p.active) nearest = Math.min(nearest, Math.abs(slope - p.x / (6.6 - p.z)));
-        }
-        return nearest;
-      };
-      const x = [1.4, 1.8, 2.2, 2.6, 3, 3.4, 3.8, 4.2, 4.6].reduce((a,b) => gap(a) >= gap(b) ? a : b);
-      layout.push(["tnt", x, -depth]);
-    }
+    if (this.shots % 5 === 4) layout.push(["tnt", 3.2, -11.5]);
     layout.forEach(([kind, px, pz], i) => {
       const old = this.powerUps.findIndex((p) => p.kind === kind);
       if (old >= 0) {
@@ -753,8 +735,9 @@ export class GardenDefenceMode implements GameMode {
         this.powerUpContainer.remove(this.powerUps[old].group);
         this.powerUps.splice(old, 1);
       }
-      const shift = kind === "slime" || kind === "tnt" ? 0 : (((this.spawned + i) % 3) - 1) * 1.2;
-      this.powerUps.push(this.createPowerUp(kind, clamp(px + shift, -9.5, 9.5), kind === "tnt" ? pz : pz - (this.spawned % 2) * 2.5, i));
+      // Stagger the targets between the fence and first wave. Centres
+      // stay more than one splash trigger apart, even on TNT turns.
+      this.powerUps.push(this.createPowerUp(kind, px, pz, i));
     });
   }
 
@@ -832,9 +815,8 @@ export class GardenDefenceMode implements GameMode {
     this.trail.clear();
     // every kind of zombie comes out to dance, and behind them the ten bosses take their bow
     for (let i = 0; i < 12; i++) {
-      const look = LOOKS[i % LOOKS.length];
       const row = i % 2;
-      const z = this.createZombie(i === 10 ? "flowerpot" : i === 11 ? "birdhouse" : "hat", -11 + i * 2, -14.5 - row * 3, i, look);
+      const z = this.createZombie(i === 10 ? "flowerpot" : i === 11 ? "birdhouse" : "hat", -11 + i * 2, -14.5 - row * 3, i);
       z.gait = "dance";
       this.climbOut(z, 0.8 + i * 0.14);
     }
@@ -1073,7 +1055,7 @@ export class GardenDefenceMode implements GameMode {
       this.fx.burstSparks(center, 0xff6a00, 30);
       this.camShake.kick(0.65);
       for (const z of this.zombies) {
-        if (!z.knocked && Math.abs(z.x - p.x) <= 5.8 && Math.abs(z.z - p.z) <= 18) {
+        if (!z.knocked && Math.abs(z.x - p.x) <= 5.8 && z.z >= p.z - 29 && z.z <= p.z + 18) {
           this.launchZombie(z, center, 1.35);
         }
       }
@@ -1087,9 +1069,9 @@ export class GardenDefenceMode implements GameMode {
       for (const z of this.zombies) {
         if (z.knocked) continue;
         const d = Math.hypot(z.x - p.x, z.z - p.z);
-        if (d <= 7.5) {
+        if (d <= 10) {
           this.launchZombie(z, center, 1.1);
-        } else if (d <= 16.0 && !z.boss) {
+        } else if (d <= 21 && !z.boss) {
           z.frozenTimer = 6.5;
           z.iceBlock.visible = true;
         }
@@ -1101,10 +1083,10 @@ export class GardenDefenceMode implements GameMode {
       this.spawnBurst(center, [0xff2e63, 0xffe45e, 0xff8a2b, 0xffffff], 38, 13.0);
       this.fx.spawnShockwave(center, 0xff2e63, 13.0);
       this.fx.burstSparks(center, 0xff3d6b, 32);
-      this.fx.burstConfetti(center, 22);
+      this.fx.burstConfetti(center, 16);
       this.camShake.kick(0.75);
       for (const z of this.zombies) {
-        if (!z.knocked && Math.hypot(z.x - p.x, z.z - p.z) <= 14.0) {
+        if (!z.knocked && Math.hypot(z.x - p.x, z.z - p.z) <= 18.0) {
           this.launchZombie(z, center, 1.4);
         }
       }
@@ -1218,7 +1200,7 @@ export class GardenDefenceMode implements GameMode {
     this.ballGroup.position.copy(TEE_POS);
     this.readyRing.visible = true;
     this.trail.clear();
-    this.camTargetPos.set(0, 3.6, 6.6);
+    this.camTargetPos.set(0, 6.1, 10.1);
     this.camTargetLook.set(0, 1.5, -24);
   }
 
@@ -1377,6 +1359,7 @@ export class GardenDefenceMode implements GameMode {
       if (!p.active) continue;
       p.group.children[1].position.y = 1.26 + Math.sin(this.clock * 3.6 + p.bobPhase) * 0.18;
       if (p.kind === "slime" || p.kind === "tnt") p.group.children[1].rotation.y = Math.sin(this.clock * 2) * 0.28;
+      else if (p.kind === "tomato") p.group.children[1].rotation.y = Math.sin(this.clock * 2) * 0.45;
       else p.group.children[1].rotation.y += step * 1.8;
       const s = 1 + Math.sin(this.clock * 4.2 + p.bobPhase) * 0.09;
       p.ring.scale.set(s, s, 1);
@@ -1517,7 +1500,7 @@ export class GardenDefenceMode implements GameMode {
       );
       this.camTargetPos.lerpVectors(this.teeCamPos, this.chaseCamTarget, followBlend);
       this.camTargetPos.y += Math.sin(followBlend * Math.PI) * 0.85;
-      this.teeLookTarget.set(ballPos.x * 0.65, Math.max(1.2, ballPos.y * 0.85), Math.min(-12, ballPos.z - 4));
+      this.teeLookTarget.set(ballPos.x * 0.65, Math.max(1.5, ballPos.y * 0.85), Math.min(-24, ballPos.z - 4));
       this.chaseLookTarget.set(ballPos.x * 0.85, Math.max(1.1, ballPos.y * 0.5), ballPos.z - 8);
       this.camTargetLook.lerpVectors(this.teeLookTarget, this.chaseLookTarget, followBlend);
 

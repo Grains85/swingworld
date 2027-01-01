@@ -72,6 +72,14 @@ const DT = 1 / 20;
   trial.start();
   const target = kind => trial.powerUps.find(p => p.kind === kind && p.active);
   assert.ok(!target("tnt"));
+  for (const z of trial.zombies) {
+    for (const name of ["head","leftArm","rightArm","leftLeg","rightLeg","hat","ice"]) {
+      assert.ok(z.group.getObjectByName(name), "animated garden raider missing " + name);
+    }
+  }
+  const positions = trial.powerUps.map(p => [p.x,p.z]);
+  trial.layBombs();
+  assert.deepEqual(trial.powerUps.map(p => [p.x,p.z]), positions, "unspent targets stay put");
   trial.triggerPowerUp(target("slime"));
   const slowed = trial.zombies.find(z => z.slimeTimer > 0);
   assert.ok(slowed && !slowed.knocked);
@@ -82,6 +90,12 @@ const DT = 1 / 20;
     trial.shots = shot;
     trial.layBombs();
     assert.equal(!!target("tnt"), shot === 4 || shot === 9);
+    for (const p of trial.powerUps) for (const q of trial.powerUps) {
+      if (p !== q) assert.ok(Math.hypot(p.x-q.x,p.z-q.z) > 6.2, "direct hit only activates intended target");
+    }
+  }
+  for (const p of trial.powerUps) {
+    assert.ok(Math.abs(Math.atan2(p.x,-p.z)) <= .44, p.kind + " within launch angle");
   }
   trial.detonateBall(target("tnt").group.position.clone());
   assert.equal(trial.lastPowerUp, "tnt");

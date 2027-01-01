@@ -289,7 +289,15 @@ export function buildBomb(kind: BombKind): THREE.Group {
       k.ball(g, 0.16, k.mat(0xff4218, 0.15, 0.1, 1.4), [Math.cos(a) * 0.48, 0, Math.sin(a) * 0.48]);
     }
     k.tube(g, 0.1, 0.14, 0.22, bronze, [0, 0.56, 0], [0, 0, 0], 10);
-    k.ball(g, 0.21, k.mat(0xffc838, 0.15, 0.1, 1.9), [0, 0.72, 0]);
+    const wick = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0,.64,0),
+      new THREE.Vector3(.12,1.27,0), new THREE.Vector3(.62,.85,0));
+    k.add(g, new THREE.TubeGeometry(wick, 8, .065, 6), darkIron);
+    const spark = k.mat(0xffb215, .15, .1, 2);
+    k.ball(g, .16, spark, [.62,.85,0]);
+    for (let i=0; i<7; i++) {
+      const a=i*Math.PI*2/7;
+      k.box(g,.045,.18,.045,spark,[.62+.26*Math.cos(a),.85+.26*Math.sin(a),0],[0,0,a-Math.PI/2]);
+    }
   }
   weld(g);
   castShadows(g);

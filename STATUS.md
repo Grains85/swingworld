@@ -1,5 +1,16 @@
 # Status, 2027-01-01
 
+## Garden raiders experiment, Jan 1
+
+Hold this branch out of main. New round monsters, stronger fuse,
+raised tee camera and staggered power-ups. Reviews requested Astra via
+Codex (returned model unreported). 7.6, then 8.3, then 7.4 overall.
+The 8.3 layout could trigger slime on an ice shot. The final spacing
+passed five aimed shots at 60 browser callbacks/s in headless Chrome,
+not evidence of presented frames or hardware play. After extending
+effect reach, two 99-level tests averaged 20.6 and 20.2 swings per level.
+Try the new characters separately from the changed layout next.
+
 ## Garden targets and player access, Jan 1
 
 Slime slows nearby regular zombies to quarter speed for nine unfrozen
