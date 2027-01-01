@@ -159,6 +159,8 @@ Passing: aimClickRemaining, audio, ballOffset, clickAim, clickShot, courseArchit
 
 ## Historical failures on main at 6c9005d
 
+Retested 2026-12-29: test:players passes including 583 forward tees across 14 courses. Gate placement now checks the span as well as both supports. clickCap passed five consecutive runs (worst 268 ms). Previously the first click holed out on hole 7, so the second click advanced the hole and the remaining points tested hole 8. Each measurement now starts on the requested tee.
+
 Retested 2026-12-29: ballDynamics passes with retired morning values defaulting to day and all three supported selections round-tripping. i18n passes after adding English Blockkaos group and trilogy entries (107 UI keys, 45 games, 6 groups).
 
 Direct horse picks now intersect the animated mesh. The old proxy sometimes intercepted
