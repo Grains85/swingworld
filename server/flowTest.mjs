@@ -638,7 +638,7 @@ assert(fbHigh.maxY > fbLow.maxY + 0.6, "Högt slag ska ha högre bollbana (" + f
 
 // 8c. Forgiven short shot: visibly bounces forward into goal (no teleport!)
 // Reset luck so next non-ideal shot is forgiven (first) and the one after is natural
-fb.luckFlip = false;
+fb.assistance.reset();
 await simShot({ speed: 0.05, direction: 0, loft: 0.02 });
 const fbShort = sampleFlight(fb, () => fb.ball.position);
 until(() => fb.phase === "ready");
@@ -712,7 +712,7 @@ assert(bd.gatesPassedTotal >= 2, "Bandy ska registrera portpassager");
 assert.equal(bd.goals, 1, "Bandymål ska räknas exakt en gång");
 
 // Forgiven short Bandy shot visibly hops across the ice into goal
-bd.luckFlip = false;
+bd.assistance.reset();
 await simShot({ speed: 0.04, direction: 0, loft: 0.02 });
 const bdGoalsBeforeShort = bd.goals;
 const bdShort = sampleFlight(bd, () => bd.bandyBall.position);
@@ -723,7 +723,7 @@ assert(bdShort.yBounces >= 2, "Bandy kort slag ska studsa framåt (fick " + bdSh
 assert(bdShort.maxJump < 0.9, "Bandy: ingen teleportering på kort slag");
 
 // Forgiven crooked Bandy shot launches outward then curves in
-bd.luckFlip = false;
+bd.assistance.reset();
 await simShot({ speed: 0.65, direction: 0.95, loft: 0.04 });
 const bdGoalsBeforeCurve = bd.goals;
 const bdCurve = sampleFlight(bd, () => bd.bandyBall.position);
@@ -758,7 +758,7 @@ assert(hk.boardBounces > 0, "Hockey ska registrera sargstuds");
 assert.equal(hk.bankGoals, 1, "Sargstuds i mål ska räknas exakt en gång");
 
 // Forgiven short Hockey shot visibly hops across the ice into goal
-hk.luckFlip = false;
+hk.assistance.reset();
 await simShot({ speed: 0.02, direction: 0, loft: 0.02 });
 const hkGoalsBeforeShort = hk.goals;
 const hkShort = sampleFlight(hk, () => hk.puckGroup.position);
@@ -769,7 +769,7 @@ assert(hkShort.yBounces >= 2, "Hockey kort skott ska studsa framåt (fick " + hk
 assert(hkShort.maxJump < 0.9, "Hockey: ingen teleportering på kort skott");
 
 // Forgiven crooked non-bank Hockey shot glides outward then curves in
-hk.luckFlip = false;
+hk.assistance.reset();
 await simShot({ speed: 0.65, direction: 0.48, loft: 0.02 });
 const hkGoalsBeforeCurve = hk.goals;
 const hkCurve = sampleFlight(hk, () => hk.puckGroup.position);
@@ -799,7 +799,7 @@ const bw = game.mode;
 assert.equal(bw.strikeRate, 50, "Bowling ska börja i 50%-läge");
 
 // 11a. Angled shot genuinely bounces off the side bumpers and reaches pins
-bw.luckFlip = false;
+bw.assistance.reset();
 await simShot({ speed: 0.65, direction: 0.58, loft: 0.04 });
 const bwBounces = [];
 for (let i = 0; i < 900 && bw.phase === "roll"; i++) {
@@ -812,7 +812,7 @@ assert(firstShotBounces >= 1, "Snett bowingslag ska studsa på sidkanterna (fick
 assert(bw.totalPins >= 6, "Bowlingklotet ska nå fram och välta käglor");
 
 // 11b. 50% strike mode over 4 angled shots scores >= 2 strikes (at least ~50%, not 0%)
-bw.luckFlip = false;
+bw.assistance.reset();
 const strikesBefore50 = bw.strikes;
 for (let i = 0; i < 4; i++) {
   await simShot({ speed: 0.62, direction: i % 2 === 0 ? 0.56 : -0.56, loft: 0.05 });
@@ -872,6 +872,29 @@ assert(offPins >= 1 && offPins <= 9, "Klot vid sidan av mitten ska ge 1-9 käglo
   const P = await import("../src/core/party.ts");
   const R = await import("../src/modes/fantasy/course/roundSetup.ts");
   const previous = R.getRoundSetup().players;
+  // With shared counters in a two-player match, one adult got every
+  // correction and the other none. Exercise all four seats and both rates.
+  const { ShotAssistance } = await import("../src/modes/arena/shotAssistance.ts");
+  const help = new ShotAssistance();
+  P.setPartyCount(4);
+  P.resetParty();
+  for (let seat = 0; seat < 4; seat++) R.setRoundPlayer(seat, { assist: seat < 2 ? 1 : 3 });
+  for (let round = 0; round < 7; round++) {
+    for (let seat = 0; seat < 4; seat++) {
+      P.partyShot();
+      help.beginShot();
+      P.partyShotDelivered();
+      assert.equal(help.junior, seat >= 2);
+      assert.equal(help.correctMiss(), seat < 2 ? round % 2 === 0 : round % 4 < 3);
+    }
+  }
+  help.reset();
+  for (let seat = 0; seat < 4; seat++) {
+    P.partyShot();
+    help.beginShot();
+    P.partyShotDelivered();
+    assert.equal(help.correctMiss(), true);
+  }
   P.setPartyCount(2);
   P.resetParty();
   R.setRoundPlayer(0,{assist:1});
@@ -884,7 +907,7 @@ assert(offPins >= 1 && offPins <= 9, "Klot vid sidan av mitten ska ge 1-9 käglo
     assert.equal(bw.vel.y > 0,seat===0);
     R.setRoundPlayer(seat,{assist:seat===0?3:1});
     until(() => bw.phase === "ready");
-    assert.equal(bw.juniorRoll,seat===1);
+    assert.equal(bw.assistance.junior,seat===1);
   }
   previous.forEach((p,i)=>R.setRoundPlayer(i,p));
   P.setPartyCount(1);

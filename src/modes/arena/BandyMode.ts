@@ -4,7 +4,7 @@ import { L } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
-import { isKidsMode } from "../../core/playerProfile";
+import { ShotAssistance } from "./shotAssistance";
 import { launchFromShot } from "../../physics/launch";
 import { RollToRest } from "../../physics/clickShot";
 import { goalOrGroundUnderPointer, type ClickSpot } from "../shared/clickPoint";
@@ -87,17 +87,7 @@ export class BandyMode implements GameMode {
   private pos = new THREE.Vector3();
   private vel = new THREE.Vector3();
   private shotResolved = false;
-  /** Deterministic 50% luck for non-ideal shots (alternates: first one goes in). */
-  private luckFlip = false;
-  private kidsLuckCount = 0;
-  private lucky(): boolean {
-    if (isKidsMode()) {
-      this.kidsLuckCount += 1;
-      return this.kidsLuckCount % 4 !== 0;
-    }
-    this.luckFlip = !this.luckFlip;
-    return this.luckFlip;
-  }
+  private readonly assistance = new ShotAssistance();
   private assist: "none" | "bounce" | "curve" = "none";
   private assistTargetX = 0;
   private assistHint: string | null = null;
@@ -342,7 +332,7 @@ export class BandyMode implements GameMode {
 
   restart(): void {
     this.shots = 0;
-    this.luckFlip = false;
+    this.assistance.reset();
     this.goals = 0;
     this.gatesPassedTotal = 0;
     this.score = 0;
@@ -403,6 +393,7 @@ export class BandyMode implements GameMode {
 
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
+    this.assistance.beginShot();
     this.followTracker.reset();
     this.shots += 1;
     this.shotResolved = false;
@@ -447,13 +438,13 @@ export class BandyMode implements GameMode {
     if (at) {
       // it goes where the mouse was, with no help and no luck
     } else if (isShort) {
-      if (this.lucky()) {
+      if (this.assistance.correctMiss()) {
         this.assist = "bounce";
         this.assistTargetX = clamp(predictedX, -GOAL_HALF_W * 0.6, GOAL_HALF_W * 0.6);
         this.assistHint = L("MÅÅÅL! Den studsade hela vägen in!", "GOAAAL! It bounced all the way in!");
       }
     } else if (isWide && Math.abs(predictedX) <= GOAL_HALF_W + 12) {
-      if (this.lucky()) {
+      if (this.assistance.correctMiss()) {
         this.assist = "curve";
         this.assistTargetX = Math.sign(dir || 1) * (GOAL_HALF_W * 0.5);
         this.assistHint = L("MÅÅÅL! Vilken skruv in i mål!", "GOAAAL! What a curler into the net!");

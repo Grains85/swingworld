@@ -1,5 +1,15 @@
 # Status, 2027-01-01
 
+## Mixed groups in Goal Shots and Bowling, Jan 1
+
+Football, bandy, hockey and bowling now track eligible corrections per
+seat. Previously two alternating players could consume each other's help.
+Each seat retains its own sequence (one in two standard, three in four
+junior). The football cup and scoreboard use one ruleset for everyone.
+Build, 16-mode flow, click shots, football cup and HUD tests passed.
+Checked four seats over seven rotations plus reset, and checked scoreboard
+visibility in Chrome with a junior profile. No frame-time claim.
+
 ## Bowling, Jan 1
 
 Bowling reads the active seat when aiming and keeps the shooter's

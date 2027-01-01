@@ -13,7 +13,7 @@ import { buildFindBoard, type FindBoard } from "../shared/findBoard";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
-import { isKidsMode } from "../../core/playerProfile";
+import { ShotAssistance } from "./shotAssistance";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
 import { planThrough, planToRest, type RollToRest } from "../../physics/clickShot";
@@ -80,17 +80,7 @@ export class FootballMode implements GameMode {
   private ballState: BallState | null = null;
   private roll: RollToRest | null = null;
   private shotResolved = false;
-  /** Deterministic 50% luck for non-ideal shots (alternates: first one goes in). */
-  private luckFlip = false;
-  private kidsLuckCount = 0;
-  private lucky(): boolean {
-    if (isKidsMode()) {
-      this.kidsLuckCount += 1;
-      return this.kidsLuckCount % 4 !== 0;
-    }
-    this.luckFlip = !this.luckFlip;
-    return this.luckFlip;
-  }
+  private readonly assistance = new ShotAssistance();
   private assist: "none" | "bounce" | "curve" | "dip" | "keeper-miss" = "none";
   private assistTargetX = 0;
   private assistHint: string | null = null;
@@ -284,15 +274,15 @@ export class FootballMode implements GameMode {
     this.saves = 0;
     this.misses = 0;
     this.lastOutcome = null;
-    this.luckFlip = false;
+    this.assistance.reset();
     this.cup.newCup();
     this.scoreboard.show(this.cup);
-    this.scoreboard.group.visible = !isKidsMode(); // kids: no adult tournament scoreboard
+    this.scoreboard.group.visible = true;
     this.resetKick();
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.ctx.setHint(isKidsMode() ? L(`⚽ Gör mål! ${this.cup.kickNumber}/5`, `⚽ Score! ${this.cup.kickNumber}/5`) : L("Fotbollscupen · ", "The Football Cup · ") + this.cup.line(getLocale() === "sv"));
+    this.ctx.setHint(L("Fotbollscupen · ", "The Football Cup · ") + this.cup.line(getLocale() === "sv"));
   }
 
   private resetKick(): void {
@@ -348,6 +338,7 @@ export class FootballMode implements GameMode {
 
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
+    this.assistance.beginShot();
     this.followTracker.reset();
     this.kicks += 1;
     this.shotResolved = false;
@@ -395,25 +386,25 @@ export class FootballMode implements GameMode {
     if (at) {
       // it goes where the mouse was, with no help and no luck
     } else if (isShort) {
-      if (this.lucky()) {
+      if (this.assistance.correctMiss()) {
         this.assist = "bounce";
         this.assistTargetX = clamp(predictedX, -GOAL_HALF_W * 0.6, GOAL_HALF_W * 0.6);
         this.assistHint = L("MÅÅÅL! Den studsade hela vägen in!", "GOAAAL! It bounced all the way in!");
       }
     } else if (isWide && Math.abs(predictedX) <= GOAL_HALF_W + 7.0) {
-      if (this.lucky()) {
+      if (this.assistance.correctMiss()) {
         this.assist = "curve";
         this.assistTargetX = Math.sign(dir || 1) * (GOAL_HALF_W * 0.52);
         this.assistHint = L("MÅÅÅL! Vilken skruv in i mål!", "GOAAAL! What a curler into the net!");
       }
     } else if (isHigh) {
-      if (this.lucky()) {
+      if (this.assistance.correctMiss()) {
         this.assist = "dip";
         this.assistTargetX = clamp(predictedX, -GOAL_HALF_W * 0.7, GOAL_HALF_W * 0.7);
         this.assistHint = L("MÅÅÅL! Den dök rakt in under ribban!", "GOAAAL! Dipped right under the bar!");
       }
     } else if (isCenter) {
-      if (this.lucky()) {
+      if (this.assistance.correctMiss()) {
         this.assist = "keeper-miss";
         this.assistHint = L("MÅÅÅL! Målvakten slängde sig åt fel håll!", "GOAAAL! Sent the keeper the wrong way!");
       }
@@ -522,9 +513,9 @@ export class FootballMode implements GameMode {
       this.ctx.showStats(this.lastStats);
     }
     // The penalty counts in the cup, and the other team takes theirs; a match won pays coins, the cup more
-    const cup = this.cup.kick(outcome === "goal", isKidsMode());
+    const cup = this.cup.kick(outcome === "goal");
     this.scoreboard.show(this.cup);
-    this.scoreboard.group.visible = !isKidsMode();
+    this.scoreboard.group.visible = true;
     if (cup.kind === "match-won") this.ctx.reward?.({ coins: 3 });
     else if (cup.kind === "champion") {
       this.ctx.reward?.({ coins: 10 });
@@ -645,7 +636,7 @@ export class FootballMode implements GameMode {
       if (this.timer >= 1.1) {
         this.resetKick();
         if (this.kicks % CHEER_EVERY === 0) this.audio.cheer();
-        this.ctx.setHint(isKidsMode() ? L(`⚽ Gör mål! ${this.cup.kickNumber}/5`, `⚽ Score! ${this.cup.kickNumber}/5`) : this.cup.line(getLocale() === "sv"));
+        this.ctx.setHint(this.cup.line(getLocale() === "sv"));
       }
     }
   }
