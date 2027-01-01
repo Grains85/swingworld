@@ -250,6 +250,8 @@ private:
 
 	// Pooled tumbling voxel debris, glowing shockwave rings, and native emissive fireworks sparks
 	UInstancedStaticMeshComponent* DebrisISM = nullptr;
+	UInstancedStaticMeshComponent* MobInkISM = nullptr;
+	UInstancedStaticMeshComponent* MobTrimISM = nullptr;
 	UInstancedStaticMeshComponent* ShockwaveISM = nullptr;
 	UInstancedStaticMeshComponent* FireworkISM[3] = { nullptr, nullptr, nullptr };
 	TArray<FHqVoxelDebris> Debris;

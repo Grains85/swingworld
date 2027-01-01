@@ -766,8 +766,8 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 				if (C.bKeep) continue;
 				if (IsRoof(C)) RoofC.Add(I); else WallC.Add(I);
 			}
-			// Roof groups: [0] tower roof, [1..3] gable pieces, [4..7] four roof slabs split across the width.
-			TArray<TArray<int32>> Groups; Groups.SetNum(8);
+			// Roof groups: [0] tower roof, [1..3] gable pieces, [4..9] six roof slabs split across the width.
+			TArray<TArray<int32>> Groups; Groups.SetNum(10);
 			{
 				TArray<int32> Rest;
 				for (int32 I : RoofC)
@@ -783,11 +783,11 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 				}
 				float MinX = 1e9f, MaxX = -1e9f;
 				for (int32 I : Rest) { MinX = FMath::Min(MinX, (float)Cubes[I].Start.X); MaxX = FMath::Max(MaxX, (float)Cubes[I].Start.X); }
-				const float Fr[3] = { 0.27f, 0.52f, 0.76f };
+				const float Fr[5] = { .16f, .34f, .51f, .68f, .84f };
 				for (int32 I : Rest)
 				{
 					int32 Band = 0;
-					while (Band < 3 && Cubes[I].Start.X > MinX + (MaxX - MinX) * Fr[Band]) Band++;
+					while (Band < 5 && Cubes[I].Start.X > MinX + (MaxX - MinX) * Fr[Band]) Band++;
 					Groups[4 + Band].Add(I);
 				}
 			}
@@ -861,10 +861,10 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 						K.LandQ = FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(54.f + Extra[S % 4])) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(Yaw[S % 4]));
 						// outer left/right slabs: tip 23 deg further outward so they lean on the pile instead of standing on edge
 						if (S == 0) K.LandQ = FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(-30.f)) * FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(50.f)) * K.LandQ;
-						if (S == 3) K.LandQ = FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(-45.f)) * K.LandQ;
-						const float SX[4] = { -14.5f, -10.0f, 10.5f, 14.8f };
-						const float SZ[4] = { -57.5f, -54.8f, -55.2f, -58.0f };
-						TX = SX[S % 4]; TZ = SZ[S % 4]; Sup = 0.5f;
+						if (S == 5) K.LandQ = FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(-45.f)) * K.LandQ;
+						const float SX[6] = { -15.f, -11.f, -7.f, 7.f, 11.f, 15.f };
+						const float SZ[6] = { -58.f, -54.f, -60.f, -60.f, -54.f, -58.f };
+						TX = SX[S % 6]; TZ = SZ[S % 6]; Sup = 0.5f;
 					}
 					FVector Cen = FVector::ZeroVector;
 					for (int32 I : K.Members) Cen += K.LandQ.RotateVector(Cubes[I].ChunkLocal);
@@ -909,7 +909,7 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 				if (K.bRoof)
 				{
 					K.Release = W.FRandRange(0.18f, 0.32f);
-					const float Spd = W.FRandRange(1.2f, 3.2f);
+					const float Spd = W.FRandRange(2.4f, 4.8f);
 					K.Vel = Out * Spd * 0.8f + FVector(0, W.FRandRange(-0.6f, 0.2f), 0);
 					K.AngVel = W.FRandRange(35.f, 80.f) * (W.FRand() < 0.5f ? -1.f : 1.f);
 					K.Axis = FVector(W.FRandRange(-0.4f, 0.4f), W.FRandRange(-0.3f, 0.3f), 1.f).GetSafeNormal();

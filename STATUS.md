@@ -1,5 +1,26 @@
 # Status, 2027-01-01
 
+## Blockkaos journey (playable, visual target still open)
+
+Story, Bomb and Range share the menu's voxel festival style, scarf-wearing
+guides and spectator framing. Chapter 1 and the quarry have travel sequences.
+Later map changes use short arrivals. Raised greens, seven breakable archery
+targets, TNT fuses, switches, pillars and separate golem hits have gameplay
+coverage. Old roof debris is cleared across worlds.
+
+Web and Mac editor builds and npm run test:blocks passed. Six 1080p Unreal
+shot samples (640 simulation ticks each, warmed, no HUD or audio, adaptive
+70–80% internal resolution) averaged 79.9–80 fps. One of 5,321 frames exceeded
+16.67 ms (cabin 24.54 ms). Skipping lodge classification in Story reduced the
+village maximum from 83.35 to 14.45 ms in the repeat. This does not certify
+locked 60 fps across every level, map loading or real launch-monitor play.
+
+Independent still reviews requested gpt-6.3-astra xhigh via Codex (served
+model unconfirmed). Overall 7.3, 7.8, 7.8, 7.8, 8.3, 8.1. Final framing 8,
+blast 8.5, playfulness 9, color separation 7, targets 7.5. Below acceptance.
+Next address windmill door and crystal boss contrast with dark voxel surrounds,
+reserve clearance for the sails and profile the first cabin collapse.
+
 ## Illustrated golf, 252 holes in Block and Tecknat
 
 Player tee pairs follow the starting aim with the ball 25 cm behind

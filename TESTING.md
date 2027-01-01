@@ -1,5 +1,26 @@
 # Testing
 
+## Blockkaos journey
+
+Run `npm run test:blocks` including `server/blockkaosJourneyTest.mjs`.
+The journey test uses the game's click launch and simulation to verify all
+12 raised greens, a gold bullseye, the spectator camera, the two switches,
+three pillars, golem armour and core, and three stage transitions.
+Use the separate region-one playthrough for adult and child shots.
+
+Rebuild SwingworldHQEditor after C++ changes. On a prepared local project
+regenerate the four Blockkaos materials (grass, path, sky and soft blast)
+from the repository root with the editor closed. Keep generated content local.
+
+```sh
+tools/agents/unreal_lock.sh block-materials "/Users/Shared/Epic Games/UE_5.9/Engine/Binaries/Mac/UnrealEditor-Cmd" "$PWD/unreal/SwingworldHQ.uproject" -run=pythonscript -script="$PWD/unreal/Scripts/build_content.py" -HqBlockkaos -unattended -nop4 -nosplash -AllowCommandletRendering -stdout
+```
+
+Check cabin impact, collapse and then a range in the same process for stale
+roof pieces. Capture takeoff, hits and aftermath separately from frame timing.
+Measure through detonation in the 500-mob arena. A four-second sample can
+end while the ball is still airborne.
+
 ## Illustrated tee regression
 
 Export the game packet and its frame at the initial aim after loading

@@ -219,6 +219,8 @@ void FHqVoxelEngine::Reset()
 	VoxelInstByIndex.Reset();
 	VoxelAlive.Reset();
 	MobHeadISM = nullptr;
+	MobInkISM = nullptr;
+	MobTrimISM = nullptr;
 	MobTorsoISM = nullptr;
 	MobLegsISM = nullptr;
 	MobArmsISM = nullptr;
@@ -230,6 +232,11 @@ void FHqVoxelEngine::Reset()
 	Debris.Reset();
 	Shockwaves.Reset();
 	Fireworks.Reset();
+	// These batches are created during a hit, outside the level's HoleParts list.
+	for (const auto& Batch : DebrisMatISMs)
+		if (IsValid(Batch.Value)) Batch.Value->DestroyComponent();
+	if (FlashLight.IsValid()) FlashLight->DestroyComponent();
+	FlashLight.Reset();
 	DebrisMatISMs.Reset();
 	BuiltVoxels.Reset();
 	LaunchedBlocks = 0;
@@ -245,6 +252,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 
 	UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	UStaticMesh* SphereMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	const bool bMine = Packet.Key.Contains(TEXT("act2-"));
 	const bool bStoryCalmPacket = Packet.Mode.Equals(TEXT("story"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/story/"));
 	UMaterialInterface* VoxelMat = nullptr;
 	if (bStoryCalmPacket)
@@ -365,6 +373,13 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	StageId = Packet.StageId; MechanicName = Packet.Mechanic;
 	Column.Reset(); bColumnFall = false;
 	BlastTarget = Packet.Target;
+	// Never reuse a previous scene's mask just because its block count matches.
+	// Resolve connected parts at load, outside the impact frame. Story and
+	// range have individual hits and must never defer blocks to lodge waves.
+	if (StageId.StartsWith(TEXT("bomb-")) && !MechanicName.Contains(TEXT("500")))
+		ClassifyLodge();
+	else
+		LodgeMask.Init(0, VCount);
 	DebrisCubeMesh = CubeMesh;
 	OwnerWorld = World;
 	VoxelMatByIndex.SetNum(VCount);
@@ -410,7 +425,9 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				default: return 0.08f; // dressed stone, granite, cobble & sandstone
 			}
 		};
-		UMaterialInstanceDynamic* DynMat = MakeMat(Pal.Color, bGlow, MatChannelForId(MatId), false);
+		// Keep the quarry lights chromatic instead of clipping to pastel white.
+		const FLinearColor Tint = bMine && bGlow ? Pal.Color.Desaturate(-.18f).GetClamped() * .52f : Pal.Color;
+		UMaterialInstanceDynamic* DynMat = MakeMat(Tint, bGlow, MatChannelForId(MatId), false);
 		UInstancedStaticMeshComponent* ISM = MakeISM(CubeMesh, DynMat, !bGlow);
 		ISM->AddInstances(Pair.Value, false, false);
 		MatISMs.Add(MatId, ISM);
@@ -632,6 +649,15 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 					const float SnowShade = Q.R >= 250 ? 0.94f : 0.80f;
 					RawCol = FLinearColor(0.82f * SnowShade / SkyTint.R, 0.96f * SnowShade / SkyTint.G, 1.0f * SnowShade / SkyTint.B, 1.f);
 				}
+				if (bMine && Q.Z < -300.f) RawCol *= .75f;
+				if (bMine && Bucket == 2) RawCol *= .65f;
+				if ((bMine || StageId == TEXT("bomb-19-windmill")) && Bucket != 2)
+				{
+					const float Behind = FMath::Abs(Q.Z - Packet.Tee.Z) - FMath::Abs(Packet.Target.Z - Packet.Tee.Z);
+					RawCol *= 1.f - .22f * FMath::Clamp((Behind - 12.f) / 40.f, 0.f, 1.f);
+				}
+				if (bMine && Bucket == 0)
+					RawCol *= Dir == 2 ? FLinearColor(.78f, .82f, .90f) : FLinearColor(.42f, .54f, .72f);
 				const FLinearColor BaseCol = RawCol * Shade * SkyTint;
 				const float Aos[4] = { FMath::Lerp(0.46f, 1.f, Q.Ao0 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao1 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao2 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao3 / 255.f) };
 
@@ -1137,6 +1163,8 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	// 2. Instanced Voxel Mobs (500 mobs in 4 draw calls!)
 	if (Packet.Mobs.Num() > 0)
 	{
+		MobInkISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(23, 24, 55)), false), false);
+		MobTrimISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 197, 50)), false), false);
 		MobHeadISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(88, 198, 72)), false), true);
 		MobTorsoISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(38, 148, 184)), false), true);
 		MobLegsISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(58, 66, 128)), false), true);
@@ -1164,7 +1192,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	DebrisISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 178, 52)), false), false);
 	if (SphereMesh)
 	{
-		ShockwaveISM = MakeISM(SphereMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 244, 190)), true), false);
+		ShockwaveISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 152, 39)), true), false);
 	}
 	FireworkISM[0] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 224, 64)), true), false);  // Gold
 	FireworkISM[1] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(48, 240, 255)), true), false);  // Cyan
@@ -1182,7 +1210,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	FlameISM[3] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(0x5A, 0x50, 0x48)), true), false);
 	{
 		UMaterialInterface* Soft = SphereMesh ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_BlastSoft.M_BlastSoft"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
-		const FColor SoftColors[7] = { FColor(0xFF, 0xF8, 0xDF), FColor(0xFF, 0xD0, 0x52), FColor(0xFF, 0x81, 0x26), FColor(0xDB, 0x49, 0x20), FColor(0xD9, 0xC6, 0xA0), FColor(0xA2, 0x8B, 0x70), FColor(0x82, 0x75, 0x67) };
+		const FColor SoftColors[7] = { FColor(0xFF, 0xDA, 0x93), FColor(0xFF, 0xD0, 0x52), FColor(0xFF, 0x81, 0x26), FColor(0xDB, 0x49, 0x20), FColor(0xD9, 0xC6, 0xA0), FColor(0xA2, 0x8B, 0x70), FColor(0x82, 0x75, 0x67) };
 		for (int32 I = 0; I < 7; I++)
 		{
 			SoftISM[I] = nullptr;
@@ -1511,7 +1539,7 @@ bool FHqVoxelEngine::IsLodgeVoxel(int32 I) const
 // distance from the barrel (0.05 s nearest, 0.25 s middle, 0.5 s farthest), so nothing is left hanging.
 void FHqVoxelEngine::ClassifyLodge()
 {
-const int32 N = BuiltVoxels.Num();
+	const int32 N = BuiltVoxels.Num();
 	LodgeMask.Init(0, N);
 	TArray<int32> Parent;
 	Parent.SetNum(N);
@@ -1988,12 +2016,12 @@ void FHqVoxelEngine::BuildAuthoredHeap()
 void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Power, const FString& Kind)
 {
 	const bool bLodgeBlast = bCollapseDone || Kind == TEXT("tnt");
-	if (!bLodgeBlast)
+	if (Shockwaves.Num() < 3)
 	{
 		FHqVoxelShockwave Sw;
 		Sw.Pos = PosU;
-		Sw.MaxRadiusCm = 170.f;
-		Sw.MaxLife = 0.15f;
+		Sw.MaxRadiusCm = bLodgeBlast ? 1080.f : FMath::Clamp(RadiusM * 105.f, 440.f, 950.f);
+		Sw.MaxLife = bLodgeBlast ? .85f : .65f;
 		Shockwaves.Add(Sw);
 	}
 	if (Kind == TEXT("tnt") && !bLodgeFxSpawned)
@@ -2425,8 +2453,11 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 
 void FHqVoxelEngine::SyncMobsISM()
 {
-	if (!MobHeadISM || !MobTorsoISM || !MobLegsISM || !MobArmsISM) return;
+	if (!MobInkISM || !MobTrimISM || !MobHeadISM || !MobTorsoISM || !MobLegsISM || !MobArmsISM) return;
 	MobHeadISM->ClearInstances();
+	MobInkISM->ClearInstances();
+	MobTrimISM->ClearInstances();
+	TArray<FTransform> Ink, Trim;
 	MobTorsoISM->ClearInstances();
 	MobLegsISM->ClearInstances();
 	MobArmsISM->ClearInstances();
@@ -2442,6 +2473,24 @@ void FHqVoxelEngine::SyncMobsISM()
 		if (!M.bAlive) continue;
 		const float S = M.Scale;
 		const FRotator R(M.PitchDeg, M.YawDeg, M.RollDeg);
+		// Amber goggles, dark lenses and three silhouettes on the same batched rig.
+		const FVector Head = M.Pos + FVector(0, 0, 182.f * S);
+		auto Detail = [&](TArray<FTransform>& Batch, FVector Offset, FVector Size)
+		{
+			Batch.Emplace(R, Head + R.RotateVector(Offset * S), Size * S);
+		};
+		Detail(Trim, FVector(-35, 0, 3), FVector(.08, .76, .28));
+		for (int32 Side : {-1, 1})
+		{
+			Detail(Ink, FVector(-40, Side * 16, 3), FVector(.05, .17, .18));
+			switch (M.Id % 3)
+			{
+			case 0: Detail(Trim, FVector(0, Side * 25, 43), FVector(.24, .14, .24)); break;
+			case 1: Detail(Ink, FVector(0, Side * 38, 1), FVector(.32, .12, .36)); break;
+			default: Detail(Trim, FVector(0, Side * 43, 18), FVector(.15, .24, .14)); break;
+			}
+		}
+		if (M.Id % 3 == 1) Detail(Trim, FVector(0, 0, 44), FVector(.64, .12, .2));
 		Legs.Add(FTransform(R, M.Pos + FVector(0, 0, 38.f * S), FVector(0.45f * S, 0.72f * S, 0.76f * S)));
 		Torsos.Add(FTransform(R, M.Pos + FVector(0, 0, 108.f * S), FVector(0.48f * S, 0.85f * S, 0.82f * S)));
 		Heads.Add(FTransform(R, M.Pos + FVector(0, 0, 182.f * S), FVector(0.68f * S, 0.68f * S, 0.68f * S)));
@@ -2449,6 +2498,8 @@ void FHqVoxelEngine::SyncMobsISM()
 	}
 	MobLegsISM->AddInstances(Legs, false, false);
 	MobTorsoISM->AddInstances(Torsos, false, false);
+	MobInkISM->AddInstances(Ink, false, false);
+	MobTrimISM->AddInstances(Trim, false, false);
 	MobHeadISM->AddInstances(Heads, false, false);
 	MobArmsISM->AddInstances(Arms, false, false);
 }
@@ -2562,23 +2613,43 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 			if (TArray<FTransform>* L = ByMat.Find(P.Key)) P.Value->AddInstances(*L, false, false);
 		}
 	}
+	TArray<FTransform> FwTr[3];
 	if (ShockwaveISM)
 	{
 		ShockwaveISM->ClearInstances();
 		if (Shockwaves.Num() > 0)
 		{
 			TArray<FTransform> Tr;
-			Tr.Reserve(Shockwaves.Num());
+			Tr.Reserve(Shockwaves.Num() * 61);
 			for (const FHqVoxelShockwave& Sw : Shockwaves)
 			{
 				const float T = FMath::Clamp(Sw.Life / Sw.MaxLife, 0.f, 1.f);
-				const float R = (Sw.MaxRadiusCm * FMath::Sqrt(T)) / 50.f;
-				Tr.Add(FTransform(FRotator::ZeroRotator, Sw.Pos, FVector(R, R, R * (1.f - T * 0.6f))));
+				const float Fade = 1.f - T;
+				const float R = Sw.MaxRadiusCm * (1.f - Fade * Fade);
+				if (Sw.Life < .09f && (!SoftISM[0] || StageId != TEXT("bomb-01-cabin")))
+					Tr.Emplace(FRotator(0, 45, 45), Sw.Pos, FVector(.005f * Sw.MaxRadiusCm * (1.f - Sw.Life / .09f)));
+				// Leave the centre open as the pressure front races across the ground.
+				for (int32 I = 0; I < 36; ++I)
+				{
+					const FRotator Yaw(0, I * 10.f, 0);
+					Tr.Emplace(Yaw, Sw.Pos + Yaw.Vector() * R, FVector(.30f * Fade, R * .0015f * Fade, .22f * Fade));
+				}
+				for (int32 I = 0; I < 24; ++I)
+				{
+					const FVector Ray = FRotator(12 + (I * 31) % 70, I * 137.5f, 0).Vector();
+					const FVector Offset = Ray * R * (1.f + .19f * (I % 4)) - FVector(0, 0, Sw.MaxRadiusCm * T * T);
+					if (Sw.Life < .35f)
+						Tr.Emplace(Offset.Rotation(), Sw.Pos + Offset, FVector(1.32f, .26f, .26f) * Fade);
+					// Scatter bright voxel chips in a fan, leaving a clear line through the centre.
+					const FRotator Spin(I * 31 + T * 480, T * 290, I * 43);
+					const float Width = FMath::Min(1.05f, Sw.MaxRadiusCm * .0011f) * Fade;
+					const float Chip = Width * FMath::Max(0.f, 1.f - Sw.Life * 3.5f);
+					if (Chip > .03f) FwTr[I % 3].Emplace(Spin, Sw.Pos + Offset * .84f, FVector(Chip));
+				}
 			}
 			ShockwaveISM->AddInstances(Tr, false, false);
 		}
 	}
-	TArray<FTransform> FwTr[3];
 	for (const FHqVoxelFirework& Fw : Fireworks)
 	{
 		const float Fade = 1.f - FMath::Clamp(Fw.Life / Fw.MaxLife, 0.f, 1.f);
@@ -2770,23 +2841,23 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 	{
 		// L01 r1: phased detonation (flash, three lobes) and warm dust, pure functions of BlastClock.
 		TArray<FTransform> Soft[7];
-		if (StageId == TEXT("bomb-01-cabin") && T >= 0.f && SoftISM[0] && FlashPosU.X > 1.0e9f) // soft flash/lobes off
+		if (StageId == TEXT("bomb-01-cabin") && T >= 0.f && SoftISM[0])
 		{
 			auto Sm = [](float X) { X = FMath::Clamp(X, 0.f, 1.f); return X * X * (3.f - 2.f * X); };
-			const float FireScale = 2.4f * 1.8f; // r1g fire 1.8x larger
+			const float FireScale = 1.55f;
 			// FlashPosU = unreal (-(bombZ+1), bombX, bombY)
 			const FVector BC(FlashPosU.Y / 100.f, FlashPosU.Z / 100.f, -FlashPosU.X / 100.f - 1.0f);
-			// white-hot flash 0-0.045 s, radius 0.25 -> 1.4 m (scaled)
-			if (T < 0.075f)
+			// white-hot flash 0-0.095 s, radius 0.25 -> 1.4 m (scaled)
+			if (T < 0.095f)
 			{
 				const float K = FMath::Clamp(T / 0.045f, 0.f, 1.f);
 				const float Rad = FMath::Lerp(0.25f, 1.4f, FMath::Sqrt(K)) * FireScale * 1.15f;
-				const float Fade = T < 0.045f ? 1.f : 1.f - (T - 0.045f) / 0.03f;
+				const float Fade = T < 0.045f ? 1.f : 1.f - (T - 0.045f) / 0.05f;
 				Soft[0].Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(BC.X, BC.Y + 0.3f, BC.Z + 0.6f), FVector(Rad * 2.f * FMath::Max(0.05f, Fade))));
 				if (UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(SoftISM[0]->GetMaterial(0)))
 					M->SetScalarParameterValue(TEXT("Opacity"), 0.95f * FMath::Max(0.f, Fade));
 			}
-			// three overlapping irregular lobes 0.03-0.32 s (central fire gone by 0.32 s)
+			// three overlapping irregular lobes 0.03-0.40 s
 			if (T >= 0.03f && T < 0.40f)
 			{
 				const float K = FMath::Clamp((T - 0.03f) / 0.12f, 0.f, 1.f);
@@ -2903,8 +2974,8 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 			for (int32 I = 4; I < 7; I++)
 				if (SoftISM[I]) if (UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(SoftISM[I]->GetMaterial(0)))
 				{
-					const float Op = T < 0.15f ? 0.f : (T < 1.2f ? 0.68f : FMath::Lerp(0.68f, 0.25f, Sm((T - 1.2f) / 0.8f)));
-					M->SetScalarParameterValue(TEXT("Opacity"), Op);
+					const float Op = T < 0.27f ? 0.f : (T < 1.2f ? 0.68f : FMath::Lerp(0.68f, 0.25f, Sm((T - 1.2f) / 0.8f)));
+					M->SetScalarParameterValue(TEXT("Opacity"), Op * .70f);
 				}
 		}
 		for (int32 I = 0; I < 7; I++)
@@ -2946,11 +3017,11 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 					M1->SetVectorParameterValue(TEXT("Tint"), FLinearColor::FromSRGBColor(FColor(0xFF, 0xD3, 0x65)));
 				const FVector BC(FlashPosU.Y / 100.f, FlashPosU.Z / 100.f, -FlashPosU.X / 100.f - 1.0f);
 				const FVector Core = BC + FVector(0.f, 1.2f, 0.8f);
-				if (T < 0.075f)
+				if (T < 0.095f)
 				{
 					const float K = FMath::Sqrt(FMath::Clamp(T / 0.055f, 0.f, 1.f));
 					const float Rad = FMath::Lerp(0.25f, 1.65f, K);
-					const float Fade = T < 0.055f ? 1.f : 1.f - (T - 0.055f) / 0.02f;
+					const float Fade = T < 0.055f ? 1.f : 1.f - (T - 0.055f) / 0.04f;
 					const float D = Rad * 2.f * FMath::Max(0.02f, Fade);
 					FL[1].Add(FTransform(FRotator(15.f, 30.f, 10.f), Hq::ToUnreal(Core.X, Core.Y, Core.Z), FVector(D * 1.12f)));
 					FL[0].Add(FTransform(FRotator(35.f, 10.f, 25.f), Hq::ToUnreal(Core.X, Core.Y, Core.Z + 0.05f), FVector(D * 0.82f)));

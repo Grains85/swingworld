@@ -3024,7 +3024,11 @@ def preview_needle():
     say("NEEDLE PREVIEW COMPLETE")
 
 
-if "-HqRidgeStory" in unreal.SystemLibrary.get_command_line().split():
+if "-HqBlockkaos" in unreal.SystemLibrary.get_command_line().split():
+    voxel_ground_and_sky_materials()
+    blast_soft_material()
+    say("BLOCKKAOS MATERIALS COMPLETE")
+elif "-HqRidgeStory" in unreal.SystemLibrary.get_command_line().split():
     block_turf({"T_oak_2_A": unreal.load_asset(SW + "/Textures/T_oak_2_A")})
     ridge_storybook({"T_surface_none": unreal.load_asset(SW + "/Textures/T_surface_none")})
     say("RIDGE STORY COMPLETE")

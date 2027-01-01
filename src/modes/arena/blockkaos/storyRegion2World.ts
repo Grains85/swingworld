@@ -271,10 +271,10 @@ function buildPlace2ResonanceHall(vol: VoxelVolume): void {
   }
 
   // 3. Grand Cathedral Resonance Vault Archway behind the pillars (z = -194) framing the distant 68m Crystal Spire!
-  vol.fillMasonryBox(-22, 10.0, -197, -14, 34.0, -191, PAL_SLATE, 10);
-  vol.fillMasonryBox(14, 10.0, -197, 22, 34.0, -191, PAL_SLATE, 10);
-  vol.fillMasonryBox(-24, 32.0, -198, 24, 37.0, -190, PAL_SANDSTONE, 10);
-  vol.fillWorldBox(-14, 33.5, -194.8, 14, 35.5, -193.2, 0x22e8ff, CHUNK_MAT_EMISSIVE, 6);
+  vol.fillMasonryBox(-22, 10.0, -197, -14, 43.0, -191, PAL_SLATE, 10);
+  vol.fillMasonryBox(14, 10.0, -197, 22, 43.0, -191, PAL_SLATE, 10);
+  vol.fillMasonryBox(-24, 41.0, -198, 24, 46.0, -190, PAL_SANDSTONE, 10);
+  vol.fillWorldBox(-14, 42.5, -194.8, 14, 44.5, -193.2, 0x22e8ff, CHUNK_MAT_EMISSIVE, 6);
 
   // 4. Stepped stone boardwalk along Tee 5 amphitheater lip + glowing crystal stepping stones across the lagoon!
   vol.fillMasonryBox(-12, 7.0, -124, 12, 8.2, -112, PAL_SANDSTONE, 8);
@@ -465,17 +465,17 @@ function buildRegion2Destructibles(b: VoxelBuilder): void {
   b.add(0, 29.8, gz + 2.0, 9.6, 1.4, 1.4, VoxelMat.GOLD, BFG, "r2-golem-body");
   for (let dx = -1; dx <= 1; dx++) {
     for (let dy = -1; dy <= 1; dy++) {
-      b.add(gc.x + dx * 1.55, 33.4 + dy * 1.55, gz + 1.8, 1.6, 1.6, 2.4, VoxelMat.CRYSTAL_CYAN, BFG | VOXEL_FLAG_TARGET, gc.tag);
+      b.add(gc.x + dx * 1.55, gc.y + dy * 1.55, gc.z, 1.6, 1.6, 2.4, VoxelMat.CRYSTAL_CYAN, BFG | VOXEL_FLAG_TARGET, gc.tag);
     }
   }
   // 4. 17m SHOULDER SPAN + TOWERING AMETHYST CRYSTAL PAULDRONS (Phase 1 Targets!)
   b.add(-8.6, 35.6, gz, 3.8, 4.4, 4.8, VoxelMat.OBSIDIAN, BF, "r2-golem-body");
   b.add(8.6, 35.6, gz, 3.8, 4.4, 4.8, VoxelMat.OBSIDIAN, BF, "r2-golem-body");
   for (const sh of [sl, sr]) {
-    const sx = sh.x < 0 ? -9.0 : 9.0;
+    const sx = sh.x;
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = 0; dy <= 2; dy++) {
-        b.add(sx + dx * 1.35, 38.0 + dy * 1.45, gz, 1.45, 1.5, 3.8, dy === 2 ? VoxelMat.GOLD : VoxelMat.CRYSTAL_MAGENTA, BFG | VOXEL_FLAG_TARGET, sh.tag);
+        b.add(sx + dx * 1.35, sh.y + (dy - 1) * 1.45, sh.z, 1.45, 1.5, 3.8, dy === 2 ? VoxelMat.GOLD : VoxelMat.CRYSTAL_MAGENTA, BFG | VOXEL_FLAG_TARGET, sh.tag);
       }
     }
   }
@@ -532,7 +532,8 @@ export function buildRegion2StoryStage(stageIndex: number): VoxelSceneSpec {
     parShots: local === 2 ? 4 : 3,
     targetDestructionPct: 35,
     regionId: REGION2_ID,
-    groundAt: region2GroundY,
+    // A unit cell placed at y occupies [y, y+1]. Use its top for shots.
+    groundAt: (x, z) => Math.round(region2GroundY(Math.floor(x), Math.floor(z))) + 1,
     stageVoxelBounds: { zMin: place.zMin, zMax: place.zMax },
     voxels: b.voxels,
     mobs: b.mobs,

@@ -1002,12 +1002,12 @@ export function buildLevel01TimberCabinTarget(b: VoxelBuilder): [number, number,
   b.add(0.72,  3.10, kz + 2.38, 0.42, 0.62, 0.14, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
   // Curved braided rope fuse + blazing orange-gold burning spark & flying embers!
   b.add(0.0,  5.90, kz,       0.24, 0.52, 0.24, VoxelMat.TIMBER_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
-  b.add(0.22, 6.26, kz + 0.14, 0.22, 0.38, 0.22, VoxelMat.TIMBER_WARM, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
-  b.add(0.52, 6.52, kz + 0.32, 0.22, 0.26, 0.22, VoxelMat.TIMBER_WARM, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
+  b.add(0.22, 6.26, kz + 0.14, 0.34, 0.38, 0.26, VoxelMat.TIMBER_WARM, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
+  b.add(0.52, 6.52, kz + 0.32, 0.32, 0.30, 0.26, VoxelMat.TIMBER_WARM, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
   b.add(0.78, 6.72, kz + 0.42, 0.95, 0.95, 0.95, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
   b.add(0.25, 7.15, kz + 0.60, 0.36, 0.36, 0.36, VoxelMat.LAVA,        VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
   b.add(1.32, 7.02, kz + 0.25, 0.34, 0.34, 0.34, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
-  b.add(0.95, 7.45, kz + 0.55, 0.26, 0.26, 0.26, VoxelMat.LAVA,        VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
+  b.add(0.95, 7.27, kz + 0.55, 0.26, 0.26, 0.26, VoxelMat.LAVA,        VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
 
   // L01 framing: the barrel is shrunk to 65 % and moved back toward the porch steps so it no longer hides the entrance.
   {
@@ -1110,7 +1110,7 @@ export function buildLevel01TimberCabinTarget(b: VoxelBuilder): [number, number,
     b.add(mx, y0 + 0.7 * ms, mz, 0.36 * ms, 0.12 * ms, 0.36 * ms, VoxelMat.BRICK_RED, VOXEL_FLAG_STATIC_PROP);
   }
 
-  return [0, 3.2, kz];
+  return [0, 3.2 * 0.65, cz + 10.6];
 }
 
 // ============================================================================

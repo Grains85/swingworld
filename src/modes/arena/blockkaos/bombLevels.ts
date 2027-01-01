@@ -183,7 +183,10 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
     b.add(ax, 0.35, az, 6, 0.5, 6, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
     const kinds = [MobKind.ZOMBIE, MobKind.CREEPER, MobKind.SKELETON, MobKind.SLIME, MobKind.VILLAGER];
     for (let i = 0; i < 500; i++) {
-      const goldenAngle = i * 2.3999632;
+      // Leave eight sight lines through the crowd to the central charge.
+      const sector = Math.PI / 4;
+      const angle = i * 2.3999632;
+      const goldenAngle = angle + (sector / 2 - (angle % sector)) * 0.15;
       const r = 3.2 + Math.sqrt((i + 0.5) / 500) * (arenaR - 5.0);
       const mx = ax + Math.cos(goldenAngle) * r;
       const mz = az + Math.sin(goldenAngle) * r;
@@ -191,7 +194,7 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
       b.addMob(kind, mx, 0, mz, {
         scale: 0.95 + (i % 4) * 0.08,
         speed: 1.0 + (i % 5) * 0.25,
-        patrolR: 3.5,
+        patrolR: 0.65,
       });
     }
     targetPos = [ax, 2.5, az];

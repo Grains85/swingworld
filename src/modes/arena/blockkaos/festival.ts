@@ -1,0 +1,83 @@
+import { VoxelBuilder } from "./builder";
+import { VoxelMat as M, type VoxelSceneSpec, type VoxelMatId } from "./palette";
+
+// A small trail guide with leaf ears, a copper bell and a scarf. Built in the
+// scene packet so browser and Unreal agree on scale and position.
+function guide(b: VoxelBuilder, x: number, y: number, z: number, coat: VoxelMatId, scarf: VoxelMatId) {
+  b.add(x, y + 1.15, z, 2.05, 1.85, 1.7, coat);
+  b.add(x, y + .57, z, 2.16, .32, 1.82, scarf);
+  b.add(x + .63, y + .32, z + .95, .34, .4, .21, M.GOLD);
+  for (const sign of [-1, 1]) {
+    const sx = x + sign * .54;
+    b.add(sx, y + .16, z + .22, .58, .34, 1.45, M.TIMBER_DARK);
+    b.add(sx, y + 1.34, z + .88, .33, .48, .13, M.OBSIDIAN);
+    b.add(sx - .06, y + 1.47, z + .96, .12, .13, .06, M.SNOW);
+    b.add(x + sign * .78, y + 2.23, z, .45, .55, .55, coat);
+    b.add(x + sign * .92, y + 2.58, z, .28, .23, .42, M.BIRCH_LEAF);
+    b.add(x + sign * .82, y + 1.06, z + .86, .25, .16, .06, M.FLOWER_PINK);
+  }
+  b.add(x, y + 1, z + .89, .38, .15, .12, M.OBSIDIAN);
+}
+
+const flags = [M.BANNER_RED, M.BANNER_GOLD, M.BANNER_BLUE, M.FLOWER_PINK];
+
+export function dressStage(spec: VoxelSceneSpec) {
+  const b = new VoxelBuilder();
+  if (spec.mode === "range") {
+    const lava = spec.stageId === "volcano";
+    for (const side of [-1, 1]) {
+      // Pennants on both sidelines, well outside the line of play.
+      for (let i = 0; i <= 5; i++) {
+        const x = side * (19 + i * 7), z = -17 - i * 23;
+        b.add(x, 6, z, .38, 12, .38, M.TIMBER_DARK);
+        b.add(x, 12, z, .8, .8, .8, lava ? M.TNT_CORE : M.BANNER_GOLD);
+        if (i === 5) continue;
+        for (let j = 0; j < 11; j++) {
+          const t = (j + .5) / 11, h = 11.6 - 6 * t * (1 - t);
+          const px = x + side * t * 7, pz = z - t * 23;
+          b.add(px, h, pz, .82, .15, 2.14, M.TIMBER_DARK);
+          if (j % 2) continue;
+          const color = lava ? M.TARGET_RED : flags[(i + j / 2) % flags.length];
+          b.add(px, h - .64, pz, .26, 1.3, 1.65, color);
+          b.add(px, h - 1.58, pz, .26, .6, .84, color);
+        }
+      }
+      if (!lava) for (let j = 0; j < 3; j++) {
+        const x = side * (25 + 10 * j), z = -55 - j * 47, h = 19 + 6 * j + side * 2;
+        const color = flags[(j + 1 + side) % flags.length];
+        b.add(x, h, z, 6, 6, 6, color);
+        b.add(x, h, z, 6.5, 1.1, 6.5, M.SNOW);
+        b.add(x, h + 3.4, z, 4, .85, 4, color);
+        b.add(x, h - 3.6, z, 4, 1.3, 4, color);
+        for (const d of [-1, 1]) b.add(x + d, h - 5, z, .13, 2, .13, M.TIMBER_DARK);
+        b.add(x, h - 6.25, z, 2.3, 1.55, 2.3, M.TIMBER_WARM);
+      }
+    }
+    if (!lava && spec.stageId !== "zombie") guide(b, -8, 0, -3, M.GRASS_SUNLIT, M.BANNER_RED);
+  } else if (spec.mode === "story") {
+    if (spec.regionId) {
+      // Both regions persist through three quests. Place a single welcoming guide on entry.
+      const quarry = spec.stageId.startsWith("act2-");
+      const x = quarry ? -7 : 6;
+      const y = spec.groundAt?.(x, -6) ?? 0;
+      guide(b, x, y, -6, M.GRASS_SUNLIT, quarry ? M.BANNER_GOLD : M.BANNER_RED);
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 9; i++) {
+          const px = side * (7 + b.rand() * 3);
+          const z = -9 - b.rand() * 5;
+          const base = spec.groundAt?.(px, z) ?? 0;
+          const h = .35 + b.rand() * .63;
+          if (quarry) {
+            b.add(px, base + h / 2, z, .37, h, .37, i % 2 ? M.CRYSTAL_CYAN : M.CRYSTAL_MAGENTA);
+          } else {
+            b.add(px, base + h / 2, z, .14, h, .14, M.GRASS_DEEP);
+            b.add(px, base + h, z, .46, .32, .46, i % 2 ? M.FLOWER_PINK : M.FLOWER_YELLOW);
+          }
+        }
+      }
+    } else {
+      guide(b, -8, 0, -2, spec.stageIndex < 9 ? M.FLOWER_BLUE : M.GRASS_SUNLIT, M.BANNER_GOLD);
+    }
+  }
+  spec.voxels.push(...b.voxels);
+}

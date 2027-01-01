@@ -1,7 +1,7 @@
 // ============================================================================
 // Blockkaos Range — 5 Switchable Adult-Friendly Voxel Driving Ranges
 //   1. Classic Voxel Range (50–250 m markers, target greens, elevation tiers)
-//   2. Aerial Block & Banner Targets (floating blocks, rings & giant banners)
+//   2. Sky Targets (floating blocks, rings & giant banners)
 //   3. Zombie Range (Walking-Dead style advancing voxel zombies + waves!)
 //   4. Scattered Greens & Flags (7 distinct canyon/island/ledge pin targets)
 //   5. Volcano / Castle Siege Range (destructible fortress & lava carries)
@@ -51,14 +51,14 @@ export const RANGE_MODES: readonly RangeModeMeta[] = [
   {
     id: "aerial",
     index: 1,
-    titleSv: "Aerial Block & Banners",
-    titleEn: "Aerial Block & Banner Targets",
-    shortSv: "Aerial",
+    titleSv: "Prickskytte i luften",
+    titleEn: "Sky Targets",
+    shortSv: "Prickskytte",
     shortEn: "Aerial",
-    subtitleSv: "Svävande mål, ringar & hängande banderoller",
-    subtitleEn: "Floating blocks, rings & giant hanging banners",
-    objectiveSv: "Krossa svävande block och banderoller för kombo-multiplikator!",
-    objectiveEn: "Shatter floating voxel blocks & banners for combo multipliers!",
+    subtitleSv: "Svävande måltavlor och TNT",
+    subtitleEn: "Floating bullseyes and TNT",
+    objectiveSv: "Träffa guld i mitten för dubbla poäng. Krossa flera mål i samma slag!",
+    objectiveEn: "Hit the gold centre for double points. Break multiple targets with one shot!",
     mechanic: "range-aerial",
   },
   {
@@ -150,19 +150,19 @@ export function buildRangeMode(index: number): VoxelSceneSpec {
       b.addTargetGreen(gx, gy, -d, rad, colors[i], "green-" + d);
       greens.push({ name: d + " m", x: gx, y: gy, z: -d, radius: rad, distM: d });
     }
-    targetPos = [0, 4, -100];
+    targetPos = [greens[1].x, greens[1].y + 0.66, greens[1].z];
   } else if (meta.id === "aerial") {
-    const bannerSpecs: Array<[number, number, number, number, number, typeof VoxelMat[keyof typeof VoxelMat], string]> = [
-      [0, 10, -48, 8, 6, VoxelMat.BANNER_RED, "banner-50"],
-      [-18, 13, -72, 9, 7, VoxelMat.BANNER_BLUE, "banner-75"],
-      [18, 15, -88, 9, 7, VoxelMat.BANNER_GOLD, "banner-90"],
-      [0, 18, -112, 11, 8, VoxelMat.CRYSTAL_CYAN, "banner-115"],
-      [-24, 21, -138, 11, 8, VoxelMat.BANNER_RED, "banner-140"],
-      [24, 23, -158, 12, 9, VoxelMat.CRYSTAL_MAGENTA, "banner-160"],
-      [0, 26, -190, 14, 10, VoxelMat.GOLD, "banner-190"],
+    const bannerSpecs: Array<[number, number, number, number, typeof VoxelMat[keyof typeof VoxelMat], string]> = [
+      [0, 10, -48, 8, VoxelMat.BANNER_RED, "banner-50"],
+      [-18, 13, -72, 9, VoxelMat.BANNER_BLUE, "banner-75"],
+      [18, 15, -88, 9, VoxelMat.BANNER_GOLD, "banner-90"],
+      [0, 34, -112, 11, VoxelMat.CRYSTAL_CYAN, "banner-115"],
+      [-24, 39, -138, 11, VoxelMat.BANNER_RED, "banner-140"],
+      [24, 44, -158, 12, VoxelMat.CRYSTAL_MAGENTA, "banner-160"],
+      [54, 53, -190, 14, VoxelMat.GOLD, "banner-190"],
     ];
-    for (const [x, y, z, w, h, mat, tag] of bannerSpecs) {
-      b.addAerialBanner(x, y, z, w, h, mat, tag);
+    for (const [x, y, z, w, mat, tag] of bannerSpecs) {
+      b.addBullseye(x, y, z, w, mat, tag);
       b.add(x - w * 0.85, y - 1.5, z + 3, 2.4, 2.4, 2.4, VoxelMat.TNT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, tag);
       b.add(x + w * 0.85, y - 1.5, z + 3, 2.4, 2.4, 2.4, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, tag);
     }
@@ -170,7 +170,7 @@ export function buildRangeMode(index: number): VoxelSceneSpec {
       b.addDistanceMarker(-42, 0, -d, VoxelMat.BANNER_BLUE);
       b.addDistanceMarker(42, 0, -d, VoxelMat.BANNER_BLUE);
     }
-    targetPos = [0, 14, -95];
+    targetPos = [0, 10, -48];
   } else if (meta.id === "zombie") {
     b.add(0, 0.08, -110, 20, 0.16, 210, VoxelMat.STONE_DARK, 0);
     for (let d = 20; d <= 200; d += 14) {
@@ -211,7 +211,7 @@ export function buildRangeMode(index: number): VoxelSceneSpec {
       b.addTargetGreen(s.x, s.y, s.z, s.r, s.flag, s.name);
       greens.push({ name: s.name, x: s.x, y: s.y, z: s.z, radius: s.r, distM: Math.round(Math.hypot(s.x, s.z)) });
     }
-    targetPos = [-18, 3, -83];
+    targetPos = [-18, 1.46, -83];
   } else {
     b.add(0, 0.1, -78, 120, 0.4, 24, VoxelMat.LAVA, VOXEL_FLAG_GLOW);
     b.addBridge(0, 0, -78, 22, 6, VoxelMat.OBSIDIAN, VoxelMat.LAVA, "drawbridge");
@@ -249,6 +249,16 @@ export function buildRangeMode(index: number): VoxelSceneSpec {
     voxels: b.voxels,
     mobs: b.mobs,
     greens,
+    // Same square footprints and top faces as VoxelBuilder.addTargetGreen.
+    groundAt: greens.length ? (x, z) => {
+      for (const g of greens) {
+        const d = Math.max(Math.abs(x - g.x), Math.abs(z - g.z));
+        if (d <= g.radius * 1.05) {
+          return g.y + (d <= Math.max(1.3, g.radius * 0.24) ? 0.66 : d <= g.radius * 0.875 ? 0.595 : 0.425);
+        }
+      }
+      return 0;
+    } : undefined,
   };
 }
 

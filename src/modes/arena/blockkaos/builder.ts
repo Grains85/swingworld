@@ -309,29 +309,20 @@ export class VoxelBuilder {
     }
   }
 
-  /** Floating aerial voxel target banner or ring (for Range Aerial mode). */
-  addAerialBanner(cx: number, cy: number, cz: number, width: number, height: number, bannerMat: VoxelMatId, tag?: string): void {
-    const bs = 1.6;
-    const cols = Math.max(3, Math.round(width / bs));
-    const rows = Math.max(3, Math.round(height / bs));
-    const startX = cx - ((cols - 1) * bs) * 0.5;
-    const startY = cy - ((rows - 1) * bs) * 0.5;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const isBorder = r === 0 || r === rows - 1 || c === 0 || c === cols - 1;
-        const isCenter = Math.abs(c - (cols - 1) * 0.5) <= 0.7 && Math.abs(r - (rows - 1) * 0.5) <= 0.7;
-        const mat = isCenter ? VoxelMat.GOLD : isBorder ? VoxelMat.TARGET_WHITE : bannerMat;
-        this.add(
-          startX + c * bs,
-          startY + r * bs,
-          cz,
-          bs * 0.96,
-          bs * 0.96,
-          bs * 0.85,
-          mat,
-          VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TARGET | VOXEL_FLAG_BANNER | (isCenter ? VOXEL_FLAG_GLOW : 0),
-          tag,
-        );
+  /** Stepped rings with an actual breakable centre, not a painted backdrop. */
+  addBullseye(cx: number, cy: number, cz: number, width: number, rim: VoxelMatId, tag: string): void {
+    const cell = width / 8;
+    for (let row = -4; row <= 4; row++) {
+      for (let col = -4; col <= 4; col++) {
+        const d = Math.hypot(row, col);
+        if (d > 4.5) continue;
+        const center = d <= 1;
+        const mat = center ? VoxelMat.BANNER_GOLD : d <= 2.2 ? VoxelMat.TARGET_RED
+          : d <= 3.3 ? VoxelMat.TARGET_WHITE : rim;
+        this.add(cx + col * cell, cy + row * cell, cz + (center ? .55 : 0),
+          cell * .98, cell * .98, cell * .8, mat,
+          VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TARGET | VOXEL_FLAG_BANNER,
+          center ? tag + "-bull" : tag);
       }
     }
   }

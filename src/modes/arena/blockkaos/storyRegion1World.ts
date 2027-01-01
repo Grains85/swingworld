@@ -1912,7 +1912,14 @@ function buildDestructibleTargetsAndBoss(b: VoxelBuilder): void {
   const tL = REGION1_QUEST_TARGETS.tntLeft;
   const tR = REGION1_QUEST_TARGETS.tntRight;
   for (const tnt of [tL, tR]) {
-    // Big bright readable TNT cluster (3x3x3 fine destructible blocks)
+    // A tall fuse with a bright live tip above the barricade. Its visible blocks
+    // also catch higher shots from the raised tee.
+    for (let k = 5; k <= 7; k++) {
+      const spark = k === 7;
+      b.add(tnt.x, tnt.y + k * .95, tnt.z, spark ? 1.65 : .7, 1, spark ? 1.65 : .7,
+        spark ? VoxelMat.TNT_CORE : VoxelMat.TIMBER_DARK,
+        VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT | VOXEL_FLAG_TARGET, tnt.tag);
+    }
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -2; dy <= 4; dy++) {
         for (let dz = -1; dz <= 1; dz++) {
@@ -2298,7 +2305,8 @@ export function buildRegion1StoryStage(stageIndex: number): VoxelSceneSpec {
     parShots: idx === 2 ? 4 : 3,
     targetDestructionPct: idx === 0 ? 32 : idx === 1 ? 35 : 38,
     regionId: REGION1_ID,
-    groundAt: region1GroundY,
+    // A unit cell placed at y occupies [y, y+1]. Use its top for shots.
+    groundAt: (x, z) => Math.round(region1GroundY(Math.floor(x), Math.floor(z))) + 1,
     stageVoxelBounds: { zMin: place.zMin, zMax: place.zMax },
     voxels: b.voxels,
     mobs: b.mobs,

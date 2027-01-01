@@ -39,6 +39,7 @@ import {
   REGION1_ID,
   REGION2_ID,
   REGION2_PLACES,
+  REGION2_QUEST_TARGETS,
   applyRegion2QuestHit,
   isRegion2Stage,
   isRegion2StageDone,
@@ -62,6 +63,7 @@ import { StoryChapterHud } from "./storyChapterHud";
 import { region1GroundY, cutRegion1BridgeGap, clearRegion1KingSurroundings, clearRegion1BridgeClutter } from "./storyRegion1World";
 import { BOMB_LEVELS, buildBombLevel } from "./bombLevels";
 import { applyBombTargetScale, assistKidsBombBall, bombTargetScale } from "./bombTargetScale";
+import { dressStage } from "./festival";
 import { RANGE_MODES, buildRangeMode } from "./rangeModes";
 import { spotUnderClick, solveClickLaunch, type ClickLaunch, type ClickTrace } from "../../shared/clickAim";
 
@@ -355,12 +357,18 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.travelFromStage = prevStage;
       this.travelToStage = normalizedStoryIdx;
       this.travelTimer = 0;
-      this.travelDuration = prevStage === 0 && normalizedStoryIdx === 1 ? 4.5 : prevStage === 1 && normalizedStoryIdx === 2 ? 5.5 : 0;
+      this.travelDuration = normalizedStoryIdx === prevStage + 1
+        ? (isRegion2Stage(prevStage) ? 4.8 : prevStage === 0 ? 4.5 : 5.5) : 0;
     } else {
       this.travelFromStage = -1;
       this.travelToStage = -1;
       this.travelTimer = 0;
-      this.travelDuration = (prevStage === 2 && normalizedStoryIdx === 3) ? 2.4 : 0; if (this.travelDuration > 0) { this.travelFromStage = 2; this.travelToStage = 3; this.travelTimer = 0; }
+      const forward = !forceRebuild && this.spec?.mode === "story" && this.trilogyMode === "story" && normalizedStoryIdx === prevStage + 1;
+      this.travelDuration = forward ? 2.4 : 0;
+      if (forward) {
+        this.travelFromStage = prevStage;
+        this.travelToStage = normalizedStoryIdx;
+      }
       if (this.trilogyMode === "story") {
         this.spec = buildStoryStage(index);
       } else if (this.trilogyMode === "bomb") {
@@ -368,6 +376,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       } else {
         this.spec = buildRangeMode(index);
       }
+      dressStage(this.spec);
     }
     if (this.spec.regionId === REGION1_ID && this.spec.terrainChunks) {
       // Same terrain edits for the browser and the Unreal packet: clear foliage around the king, cut the bridge gap while broken.
@@ -376,6 +385,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (!(r1c.tntLeft && r1c.tntRight)) ch = cutRegion1BridgeGap(ch);
       else ch = clearRegion1BridgeClutter(ch);
       this.spec.terrainChunks = ch;
+    }
+    if (this.spec.regionId && this.spec.groundAt) {
+      const tee = this.spec.teePos;
+      tee[1] = this.spec.groundAt(tee[0], tee[2]) + .25;
     }
     this.stageIndex = this.spec.stageIndex;
     this.autoAdvanceTimer = -1; // any (manual) level load cancels a pending auto-advance
@@ -429,6 +442,15 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
       resetRegion1StageObjectives(this.storyQuestProgress, this.stageIndex);
     }
+    if (this.spec.regionId === REGION2_ID) {
+      const r = this.storyQuestProgress.region2;
+      if (this.stageIndex === 3) r.switchLeft = r.switchRight = r.stage0Done = false;
+      if (this.stageIndex === 4) r.pillarCyan = r.pillarMagenta = r.pillarGold = r.stage1Done = false;
+      if (this.stageIndex === 5) {
+        r.shoulderLeft = r.shoulderRight = r.golemDefeated = r.stage2Done = r.regionComplete = false;
+        r.golemCoreHits = 0;
+      }
+    }
     this.loadStage(this.stageIndex, true);
   }
 
@@ -455,6 +477,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   private aimAtTarget(): void {
+    if (this.spec.regionId === REGION2_ID) {
+      const q = REGION2_QUEST_TARGETS;
+      const r = this.storyQuestProgress.region2;
+      const goal = this.stageIndex === 3 ? (r.switchLeft ? q.switchRight : q.switchLeft)
+        : this.stageIndex === 4 ? (!r.pillarMagenta ? q.pillarMagenta : !r.pillarCyan ? q.pillarCyan : q.pillarGold)
+        : !r.shoulderLeft ? q.shoulderLeft : !r.shoulderRight ? q.shoulderRight : q.golemCore;
+      this.spec.targetPos = [goal.x, goal.y, goal.z];
+    }
     this.aimAtWorldPoint(this.spec.targetPos[0], this.spec.targetPos[2]);
   }
 
@@ -513,15 +543,19 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.phase !== "ready") return null;
     const spot = spotUnderClick(event, this.camera, {
       surfaces: [this.worldGroup, this.mobGroup],
-      ground: 0,
+      ground: this.spec.groundAt ?? 0,
       ball: { x: this.spec.teePos[0], z: this.spec.teePos[2] },
       reach: 290,
     });
     return { x: spot.x, y: spot.y, z: spot.z };
   }
 
-  // Every candidate for a single click sees the same blocks. Rebuild on
-  // the next click, after the world may have changed, never per trajectory.
+  private contactPad(tag?: string): number {
+    return this.spec.stageId === "bomb-01-cabin" && (tag === "lodge-tnt" || tag === "lodge-tnt-pad")
+      ? (this.shotKids ? 1.35 : 0.9) : 0;
+  }
+
+  // Every candidate for a single click sees the same blocks. Rebuild only on the next click.
   private clickGrid() {
     const ballR = this.spec.mechanic === "wrecking-ball" ? 2.1 : 1.05;
     const CELL = 4;
@@ -530,7 +564,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     for (let i = 0; i < this.spec.voxels.length; i++) {
       const vx = this.spec.voxels[i];
       if (!vx.alive || !(vx.flags & VOXEL_FLAG_DESTRUCTIBLE)) continue;
-      const ex = vx.sx * 0.5 + ballR, ez = vx.sz * 0.5 + ballR;
+      const radius = ballR + this.contactPad(vx.tag);
+      const ex = vx.sx * 0.5 + radius, ez = vx.sz * 0.5 + radius;
       for (let cx = Math.floor((vx.x - ex) / CELL); cx <= Math.floor((vx.x + ex) / CELL); cx++)
         for (let cz = Math.floor((vx.z - ez) / CELL); cz <= Math.floor((vx.z + ez) / CELL); cz++) {
           const k = key(cx, cz);
@@ -566,11 +601,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         for (let q = 0; near && q < near.length; q++) {
           const i = near[q]!;
           const vx = this.spec.voxels[i];
-          if (Math.abs(b.x - vx.x) <= vx.sx * 0.5 + ballR && Math.abs(b.y - vx.y) <= vx.sy * 0.5 + ballR && Math.abs(b.z - vx.z) <= vx.sz * 0.5 + ballR) {
+          const radius = ballR + this.contactPad(vx.tag);
+          if (Math.abs(b.x - vx.x) <= vx.sx * 0.5 + radius && Math.abs(b.y - vx.y) <= vx.sy * 0.5 + radius && Math.abs(b.z - vx.z) <= vx.sz * 0.5 + radius) {
             return { impact: { x: b.x, y: b.y, z: b.z }, closest, closestDist };
           }
         }
-        if (b.y <= 0.22 && b.vy <= 0) {
+        if (b.y <= (this.spec.groundAt?.(b.x, b.z) ?? 0) + 0.22 && b.vy <= 0) {
           return { impact: { x: b.x, y: b.y, z: b.z }, closest, closestDist };
         }
         const d = Math.hypot(b.x - target.x, b.y - target.y, b.z - target.z);
@@ -580,7 +616,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         }
       }
       const horiz = Math.hypot(b.vx, b.vz);
-      if ((horiz < 1.2 && b.y <= 0.45 && flightTime > 0.5) || Math.abs(b.x) > 150 || b.z < -310 || b.z > 40 || flightTime > 9.5) break;
+      if ((horiz < 1.2 && b.y <= (this.spec.groundAt?.(b.x, b.z) ?? 0) + 0.45 && flightTime > 0.5) || Math.abs(b.x) > 150 || b.z < Math.min(-310, this.spec.teePos[2] - 180) || b.z > 40 || flightTime > 9.5) break;
     }
     const impact = { x: b.x, y: b.y, z: b.z };
     return { impact, closest, closestDist };
@@ -600,8 +636,25 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   private clickVelocity(target: { x: number; y: number; z: number }): ClickLaunch {
     const from = { x: this.spec.teePos[0], y: this.spec.teePos[1] + 0.1, z: this.spec.teePos[2] };
-    const through = target.y > 1.6;
+    const through = target.y > (this.spec.groundAt?.(target.x, target.z) ?? 0) + 1.6;
     const index = this.clickGrid();
+    // Try a low, quick arc first. Invert the same 180 Hz drag and gravity steps as stepFlight,
+    // then verify first contact before accepting it. Obstructions still need the search solver.
+    const distance = Math.hypot(target.x - from.x, target.z - from.z);
+    const step = 1 / 180;
+    const drag = Math.exp(-0.14 * step);
+    const ticks = Math.ceil(Math.max(0.6, distance / 49) / step);
+    const time = ticks * step;
+    const travel = step * drag * (1 - drag ** ticks) / (1 - drag);
+    const direct = {
+      vx: (target.x - from.x) / travel,
+      vz: (target.z - from.z) / travel,
+      vy: (target.y - from.y + (through ? 0 : 0.21)) / time + 9.81 * (time + step) / 2,
+    };
+    if (Math.hypot(direct.vx, direct.vy, direct.vz) <= 80 && direct.vy >= 0) {
+      const first = this.simulateClick(direct, target, index).impact;
+      if (first && Math.hypot(first.x - target.x, first.y - target.y, first.z - target.z) <= (through ? 2.6 : 0.3)) return direct;
+    }
     const r = solveClickLaunch(from, target, (v, t) => this.simulateClick(v, t, index), { through, minSpeed: 3, maxSpeed: 80, maxLoft: 1.2 });
     return r.launch;
   }
@@ -877,7 +930,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   private stepFlight(dt: number): void {
     this.flightTime += dt;
-    const subSteps = 3;
+    const subSteps = Math.max(3, Math.ceil(dt * 180));
     const subDt = dt / subSteps;
 
     for (let s = 0; s < subSteps; s++) {
@@ -885,7 +938,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const drag = Math.exp(-0.14 * subDt);
       this.ballState.vx *= drag;
       this.ballState.vz *= drag;
-      if (this.spec.mode === "bomb" && this.shotKids && !this.lastShotHitSomething) assistKidsBombBall(this.spec, this.ballState, this.flightTime, subDt, this.shotKids);
+      if (this.spec.mode === "bomb" && this.shotKids && !this.clickFlight && !this.lastShotHitSomething) assistKidsBombBall(this.spec, this.ballState, this.flightTime, subDt, this.shotKids);
       this.ballState.x += this.ballState.vx * subDt;
       this.ballState.y += this.ballState.vy * subDt;
       this.ballState.z += this.ballState.vz * subDt;
@@ -912,6 +965,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           }
         }
         this.ballState.y = gY + 0.22;
+        // A raised practice green catches the shot at its visible surface.
+        if (this.spec.greens?.length && gY > 0) {
+          this.lastShotHitSomething = true;
+          this.finishShot();
+          return;
+        }
         this.ballState.vy = -this.ballState.vy * 0.42;
         this.ballState.vx *= 0.72;
         this.ballState.vz *= 0.72;
@@ -937,8 +996,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const v = this.spec.voxels[i];
       if (!v.alive || !(v.flags & VOXEL_FLAG_DESTRUCTIBLE)) continue;
       // L01 barrel is drawn at 65 %: keep its hit volume at least the old size (kids: at least the old radius).
-      const tntPad = this.spec.stageId === "bomb-01-cabin" && (v.tag === "lodge-tnt" || v.tag === "lodge-tnt-pad") ? (this.shotKids ? 1.35 : 0.9) : 0;
-      if (this.bossImpactShot === this.shotSerial && (v.tag === "p3-boss" || v.tag === "quest-crown")) continue;
+      const tntPad = this.contactPad(v.tag);
+      if (this.bossImpactShot === this.shotSerial && (v.tag === "r2-golem-core" || v.tag === "p3-boss" || v.tag === "quest-crown")) continue;
       if (
         Math.abs(bx - v.x) <= v.sx * 0.5 + ballR + tntPad &&
         Math.abs(by - v.y) <= v.sy * 0.5 + ballR + tntPad &&
@@ -969,8 +1028,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.detonateAt(v.x, v.y, v.z, radius, isTnt ? 28 : 16, isTnt ? "tnt" : this.spec.mechanic === "range-aerial" ? "shatter" : "bomb");
         if (this.spec.mechanic === "range-aerial") {
           this.combo++;
-          this.score += 150 * this.combo;
-          this.showCallout(this.combo > 1 ? L("KOMBO " + this.combo + "×!", "COMBO " + this.combo + "×!") : L("KROSSAD!", "SHATTERED!"), 1.6);
+          const bull = v.tag?.endsWith("-bull");
+          this.score += (bull ? 300 : 150) * this.combo;
+          this.showCallout(bull ? L("MITT I PRICK! +", "BULLSEYE! +") + 300 * this.combo : this.combo > 1 ? L("KOMBO " + this.combo + "×!", "COMBO " + this.combo + "×!") : L("KROSSAD!", "SHATTERED!"), 1.6);
         } else {
           // Deflect ball slightly on non-wrecking hits
           this.ballState.vx *= 0.55;
@@ -1117,6 +1177,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           this.tntQueue.push({ voxelIdx: i, delay: 0.08 + Math.sqrt(d2) * 0.022 });
           continue;
         }
+        // The nine heart blocks form one reusable target. Count the blast centre only once.
+        if (v.tag === "r2-golem-core") continue;
         // Boss rule: the Slime King's body and crown stay solid until he is defeated, so every
         // later shot still hits him (a fine 0.8 m shell would otherwise be tunnelled through by
         // the first blast and the next shots would fly through the hole). Hits still count below.
@@ -1141,7 +1203,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.hqRemovedQueue.push(i);
         this.hideWebVoxel(i, v.mat);
         sampleColor = VOXEL_PALETTE[v.mat]?.hex ?? sampleColor;
-        if (this.trilogyMode === "story" && isRegion2Stage(this.stageIndex) && v.tag?.startsWith("r2-")) {
+        if (this.trilogyMode === "story" && isRegion2Stage(this.stageIndex) && v.tag?.startsWith("r2-") && v.tag !== "r2-golem-body") {
           const r2Res = applyRegion2QuestHit(this.storyQuestProgress, this.stageIndex, v.tag, { x: v.x, y: v.y, z: v.z });
           if (r2Res.eventTitle) this.showCallout(L(r2Res.eventTitle.sv, r2Res.eventTitle.en), 2.4);
           if (r2Res.xpGained > 0 || r2Res.stageCompleted) { saveStoryQuestProgress(this.storyQuestProgress); this.hudDirty = true; }
@@ -1164,15 +1226,23 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
 
     if (this.trilogyMode === "story" && isRegion2Stage(this.stageIndex)) {
-      const r2Res = applyRegion2QuestHit(this.storyQuestProgress, this.stageIndex, undefined, { x: cx, y: cy, z: cz });
-      if (r2Res.eventTitle) this.showCallout(L(r2Res.eventTitle.sv, r2Res.eventTitle.en), 2.4);
-      if (r2Res.xpGained > 0 || r2Res.stageCompleted) { saveStoryQuestProgress(this.storyQuestProgress); this.hudDirty = true; }
+      const heart = REGION2_QUEST_TARGETS.golemCore;
+      const coreContact = this.stageIndex === 5 && Math.hypot(cx - heart.x, cy - heart.y, cz - heart.z) <= heart.radius;
+      if (!coreContact || this.bossImpactShot !== this.shotSerial) {
+        if (coreContact) this.bossImpactShot = this.shotSerial;
+        const result = applyRegion2QuestHit(this.storyQuestProgress, this.stageIndex, undefined, { x: cx, y: cy, z: cz });
+        if (result.eventTitle) this.showCallout(L(result.eventTitle.sv, result.eventTitle.en), 2.4);
+        if (result.xpGained > 0 || result.stageCompleted) {
+          saveStoryQuestProgress(this.storyQuestProgress);
+          this.hudDirty = true;
+        }
+      }
     } else if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
       const qRes = applyQuestHit(this.storyQuestProgress, this.stageIndex, this.shotSerial, undefined, [cx, cy, cz], radius, this.crownedShots);
       if (qRes.callout) this.showCallout(L(qRes.callout.sv, qRes.callout.en), 2.4);
       if (qRes.changed) this.hudDirty = true;
     }
-    if (newlyDestroyed > 0 || kind === "tnt") {
+    if (newlyDestroyed > 0 || kind === "tnt" || this.bossImpactShot === this.shotSerial) {
       this.score += newlyDestroyed * 20 + (kind === "tnt" ? 120 : 0);
       this.shakeTime = Math.max(this.shakeTime, kind === "tnt" ? 0.35 : 0.18);
       this.shakeMag = Math.max(this.shakeMag, kind === "tnt" ? 0.85 : 0.35);
@@ -1325,8 +1395,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     // Check stage clear for Story & Bomb
     const targetPct = this.spec.targetDestructionPct ?? 101;
-    const questStageCleared = this.trilogyMode === "story" && isRegion1Stage(this.stageIndex) && isRegion1StageComplete(this.storyQuestProgress, this.stageIndex);
-    if (this.trilogyMode !== "range" && (this.destructionPct >= targetPct || questStageCleared)) {
+    const questStageCleared = this.trilogyMode === "story" && (
+      (isRegion1Stage(this.stageIndex) && isRegion1StageComplete(this.storyQuestProgress, this.stageIndex)) ||
+      (isRegion2Stage(this.stageIndex) && isRegion2StageDone(this.storyQuestProgress, this.stageIndex))
+    );
+    // One switch accounts for almost half the quarry. Travel only after its quest is complete.
+    const clearedByDamage = this.spec.regionId !== REGION2_ID && this.destructionPct >= targetPct;
+    if (this.trilogyMode !== "range" && (clearedByDamage || questStageCleared)) {
       if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
         completeRegion1StageByDestruction(this.storyQuestProgress, this.stageIndex);
         if (this.stageIndex === 2) this.region1BannerTimer = 8.0;
@@ -1345,6 +1420,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.ctx.setHint(msg);
     } else {
       this.resetBallToTee();
+      if (this.spec.regionId === REGION2_ID) this.aimAtTarget();
     }
 
     // Auto-respawn Aerial Range banners if >85% shattered
@@ -1404,22 +1480,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     } else if (this.phase === "charging") {
       targetPos.set(this.chargePos[0] + 10, 14, this.chargePos[2] + 24);
       targetLook.set(this.chargePos[0], 3, this.chargePos[2]);
-    } else if (this.phase === "flight" && this.spec.regionId === REGION1_ID && (this.bellSwingT >= 0 || this.kingHitT >= 0 || (this.kingBurstT >= 0 && this.kingBurstT < 3.5))) {
-      // hold the tee view while a quest target reacts, so the hit reads clearly
-      const holdPlace = REGION1_PLACES[this.stageIndex];
-      targetPos.set(holdPlace.teeCamPos[0] - Math.sin(this.aimYaw) * 2.2, holdPlace.teeCamPos[1], holdPlace.teeCamPos[2]);
-      targetLook.set(holdPlace.teeCamLook[0] + Math.sin(this.aimYaw) * 14, holdPlace.teeCamLook[1], holdPlace.teeCamLook[2]);
-    } else if (this.phase === "flight") {
-      const chaseDist = this.spec.mechanic === "wrecking-ball" ? 13 : 16;
-      const chaseHeight = this.spec.mechanic === "wrecking-ball" ? 5.5 : 7.0;
-      targetPos.set(this.ballState.x * 0.65, Math.max(4.5, this.ballState.y + chaseHeight), this.ballState.z + chaseDist);
-      targetLook.set(this.ballState.x, Math.max(2.0, this.ballState.y * 0.7), this.ballState.z - 28);
     } else {
-      // Crisp elevated tee camera framing the voxel stage
+      // Keep the entire breakable target in frame, even when the ball punches through.
       const lookX = Math.sin(this.aimYaw) * 60;
       const lookZ = -Math.cos(this.aimYaw) * 60;
+      const traveling = this.travelDuration > 0 && this.travelTimer < this.travelDuration;
       const travelSample =
-        this.travelDuration > 0 && this.travelTimer < this.travelDuration
+        traveling && (this.spec.regionId === REGION1_ID || this.spec.regionId === REGION2_ID)
           ? (this.spec.regionId === REGION2_ID ? sampleRegion2CameraTravel(this.travelFromStage, this.travelToStage, this.travelTimer / this.travelDuration) : sampleRegion1CameraTravel(this.travelFromStage, this.travelToStage, this.travelTimer / this.travelDuration))
           : null;
       if (travelSample) {
@@ -1433,21 +1500,27 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         } else {
           const isMobsView = this.spec.mechanic === "mobs-blast-500";
           const isPyrView = this.spec.stageId === "bomb-05-tnt-pyramid";
-          const teeCamY = this.spec.mechanic === "tnt-globe-500" ? 10.5 : isMobsView ? 14.5 : isPyrView ? 7.6 : this.spec.stageId === "bomb-01-cabin" ? 6.1 : 6.2;
-          const teeCamZ = this.spec.mechanic === "tnt-globe-500" ? 16.5 : isMobsView ? 16.0 : isPyrView ? 16.5 : this.spec.stageId === "bomb-01-cabin" ? 15.8 : 12.5;
-          const heroCamX = this.spec.stageId === "bomb-01-cabin" ? -7.8 : 0;
-          const heroCamZOff = this.spec.stageId === "bomb-01-cabin" ? -5.8 : 0;
+          const teeCamY = this.spec.mechanic === "tnt-globe-500" ? 10.5 : isMobsView ? 14.5 : isPyrView ? 7.6 : 6.2;
+          const teeCamZ = this.spec.mechanic === "tnt-globe-500" ? 16.5 : isMobsView ? 16.0 : isPyrView ? 16.5 : 16.0;
           if (this.spec.stageId === "bomb-01-cabin") {
-            // Closer hero framing: lodge ~50-55 % of frame width, less sky and foreground lawn.
-            targetPos.set(-2.6 - Math.sin(this.aimYaw) * 4.5, 3.9, -30.6);
+            // Room for the roof to lift and the debris to land.
+            targetPos.set(-3.6 - Math.sin(this.aimYaw) * 4.5, 7.5, -6.5);
           } else {
-            targetPos.set(this.spec.teePos[0] + heroCamX - Math.sin(this.aimYaw) * 4.5, teeCamY, this.spec.teePos[2] + teeCamZ + heroCamZOff);
+            targetPos.set(this.spec.teePos[0] - Math.sin(this.aimYaw) * 4.5, teeCamY, this.spec.teePos[2] + teeCamZ);
           }
-          targetLook.set(lookX + (this.spec.stageId === "bomb-01-cabin" ? 0.8 : 0), this.spec.mechanic === "tnt-globe-500" ? 20 : isPyrView ? 11.0 : isMobsView ? 4.8 : this.spec.stageId === "bomb-01-cabin" ? 8.6 : 6.5, lookZ);
+          targetLook.set(lookX + (this.spec.stageId === "bomb-01-cabin" ? 0.8 : 0), this.spec.mechanic === "tnt-globe-500" ? 20 : isPyrView ? 11.0 : isMobsView ? 4.8 : this.spec.stageId === "bomb-01-cabin" ? 11.6 : 5.2, lookZ);
         }
       }
     }
 
+    // Later chapters change maps. Ease down into the next tee from a short fly-in.
+    if (this.travelTimer < this.travelDuration && !this.spec.regionId && !this.epicCamActive) {
+      const t = 1 - this.travelTimer / this.travelDuration;
+      const approach = t * t * (3 - 2 * t);
+      targetPos.z += 12 * approach;
+      targetPos.y += 5 * approach;
+      targetPos.x -= 4 * approach;
+    }
     const lerpRate = Math.min(1, dt * (this.epicCamActive ? 2.5 : 5.5));
     this.camPos.lerp(targetPos, lerpRate);
     this.camLook.lerp(targetLook, lerpRate);
@@ -2522,7 +2595,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       { id: "bomb", label: "BOMB (20)" },
       { id: "range", label: "RANGE (5)" },
     ];
-    const clearBanner = this.phase === "stageClear" && this.calloutText
+    const traveling = this.travelDuration > this.travelTimer && this.stageIndex >= 3;
+    const journey = this.stageIndex === 4 ? L("Följ malmvagnen", "Follow the minecart")
+      : this.stageIndex === 5 ? L("Följ kristallernas ljus", "Follow the crystal light")
+      : L("Vidare till", "Onward to");
+    const clearBanner = traveling
+      ? "<div style='padding:10px 22px;border-radius:14px;background:#101828ed;color:#ffe066;font-weight:900;font-size:22px;'>" + journey + "  →  " + L(this.spec.titleSv, this.spec.titleEn) + "</div>"
+      : this.phase === "stageClear" && this.calloutText
       ? "<div data-bk-clear style='padding:10px 22px;border-radius:14px;background:rgba(16,24,40,0.92);border:2px solid #ffd84d;color:#ffe066;font-weight:900;font-size:24px;text-shadow:0 2px 4px rgba(0,0,0,0.8);'>" + this.calloutText + "</div>"
       : "";
     const menuBtn = "<button data-bk-menu style='padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.86);color:#fff;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.34);'>☰ " + (this.menuOpen ? L("Stäng", "Close") : L("Meny", "Menu")) + "</button>";

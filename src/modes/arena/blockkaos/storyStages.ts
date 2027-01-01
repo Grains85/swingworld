@@ -174,7 +174,7 @@ export function buildStoryStage(index: number): VoxelSceneSpec {
       b.addTower(16, 0, -72, 4, 9, 1.8, VoxelMat.STONE, VoxelMat.CRYSTAL_CYAN, true, "twin");
       b.addWaterfall(0, 0, -104, 34, 14);
       for (let i = 0; i < 10; i++) b.addMob(MobKind.SKELETON, -18 + i * 4, 0, -48);
-      targetPos = [0, 9, -72];
+      targetPos = [-16, 9, -72];
       break;
 
     case "act3-snow-fortress":

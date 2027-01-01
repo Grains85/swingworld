@@ -1141,15 +1141,16 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	Hole.Tee = Packet.Tee;
 	Hole.Pin = Packet.Target;
 
-	// Midday Projector-Ready Lighting (Pass 6): zero cyan-gray veil, rich warm golden sun (5150K, -54 deg midday), crisp cool shadows, blooming TNT spark!
+	SetCourseBudget(true);
+	// A neutral shared grade keeps sunlit voxels and warm blast highlights distinct.
 	if (Water) { Water->SetVisibility(false); Water->SetHiddenInGame(true); }
 	if (SunLight)
 	{
 		SunLight->SetWorldRotation(FRotator(-48.f, 50.f, 0.f));
-		SunLight->SetIntensity(16.8f);
+		SunLight->SetIntensity(9.0f);
 		SunLight->bUseTemperature = true;
-		SunLight->Temperature = 5150.f;
-		SunLight->SetLightColor(FLinearColor(1.0f, 0.95f, 0.86f));
+		SunLight->Temperature = 6000.f;
+		SunLight->SetLightColor(FLinearColor(1.f, 1.f, 1.f));
 		SunLight->LightSourceAngle = 0.85f;
 		SunLight->DynamicShadowCascades = 2;
 		SunLight->DynamicShadowDistanceMovableLight = 12000.f;
@@ -1176,7 +1177,7 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	}
 	if (SkyLight)
 	{
-		SkyLight->SetIntensity(0.56f); // Rich warm-sun vs cool-shadow contrast without washing out!
+		SkyLight->SetIntensity(0.70f); // Rich warm-sun vs cool-shadow contrast without washing out!
 		SkyLight->IndirectLightingIntensity = 0.92f;
 		SkyLight->SetLightColor(FLinearColor(0.62f, 0.80f, 1.0f));
 		SkyLight->LowerHemisphereColor = FLinearColor(0.14f, 0.14f, 0.10f, 1.f);
@@ -1184,7 +1185,7 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	}
 	if (HeightFog)
 	{
-		HeightFog->FogDensity = 0.00008f;
+		HeightFog->FogDensity = 0.00005f;
 		HeightFog->FogHeightFalloff = 0.16f;
 		HeightFog->StartDistance = 16000.f; // 150m: ONLY distant alpine peaks, lodge & pines stay razor sharp!
 		HeightFog->FogMaxOpacity = 0.14f;
@@ -1194,56 +1195,19 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	if (PostProcess)
 	{
 		PostProcess->Settings.bOverride_AutoExposureBias = true;
-		PostProcess->Settings.AutoExposureBias = 0.26f;
+		PostProcess->Settings.AutoExposureBias = Packet.Key.Contains(TEXT("act2-")) ? -1.10f : Packet.Mode == TEXT("story") ? -.88f : -.58f;
 		PostProcess->Settings.bOverride_ColorSaturation = true;
-		PostProcess->Settings.ColorSaturation = FVector4(1.20f, 1.20f, 1.20f, 1.f);
+		PostProcess->Settings.ColorSaturation = FVector4(1.06f, 1.06f, 1.06f, 1.f);
 		PostProcess->Settings.bOverride_ColorContrast = true;
-		PostProcess->Settings.ColorContrast = FVector4(1.18f, 1.18f, 1.18f, 1.f);
+		PostProcess->Settings.ColorContrast = FVector4(1.10f, 1.10f, 1.10f, 1.f);
 		PostProcess->Settings.bOverride_ColorGain = true;
-		PostProcess->Settings.ColorGain = FVector4(1.03f, 1.00f, 0.95f, 1.f);
+		PostProcess->Settings.ColorGain = FVector4(1.f, 1.f, 1.f, 1.f);
 		PostProcess->Settings.bOverride_BloomIntensity = true;
 		PostProcess->Settings.BloomIntensity = 0.22f;
 		PostProcess->Settings.bOverride_AmbientOcclusionIntensity = true;
 		PostProcess->Settings.AmbientOcclusionIntensity = 0.95f;
 		PostProcess->Settings.bOverride_AmbientOcclusionRadius = true;
 		PostProcess->Settings.AmbientOcclusionRadius = 135.f;
-		// Story ch1: the shared voxel grade still read milky mint/cyan. Warm the sun, pull blue out of
-		// the sky fill, and separate sunlit faces from cool shadows. Other voxel modes unchanged.
-		if (Packet.Mode.Equals(TEXT("story"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/story/")))
-		{
-			// Same lighting and grade as the Bomb voxel world (swi-165), so the story belongs to that world.
-			if (SunLight)
-			{
-				SunLight->SetWorldRotation(FRotator(-48.f, 50.f, 0.f));
-				SunLight->SetIntensity(16.8f);
-				SunLight->bUseTemperature = true;
-				SunLight->Temperature = 5150.f;
-				SunLight->SetLightColor(FLinearColor(1.0f, 0.95f, 0.86f));
-			}
-			if (SkyLight)
-			{
-				SkyLight->SetIntensity(0.56f);
-				SkyLight->SetLightColor(FLinearColor(0.62f, 0.80f, 1.0f));
-				SkyLight->LowerHemisphereColor = FLinearColor(0.14f, 0.14f, 0.10f, 1.f);
-				SkyLight->RecaptureSky();
-			}
-			if (SkyAtmo)
-			{
-				SkyAtmo->SkyLuminanceFactor = FLinearColor(1.05f, 1.45f, 2.15f, 1.f);
-				SkyAtmo->MarkRenderStateDirty();
-			}
-			if (HeightFog)
-			{
-				HeightFog->FogDensity = 0.00008f;
-				HeightFog->StartDistance = 30000.f; // no fog on anything nearer than ~300 m
-				HeightFog->FogMaxOpacity = 0.14f;
-				HeightFog->MarkRenderStateDirty();
-			}
-			PostProcess->Settings.AutoExposureBias = 0.26f;
-			PostProcess->Settings.ColorSaturation = FVector4(1.20f, 1.20f, 1.20f, 1.f);
-			PostProcess->Settings.ColorContrast = FVector4(1.18f, 1.18f, 1.18f, 1.f);
-			PostProcess->Settings.ColorGain = FVector4(1.03f, 1.00f, 0.95f, 1.f);
-		}
 	}
 	if (CloudComp)
 	{
@@ -1288,7 +1252,8 @@ void AHqWorld::SetCourseBudget(bool Active)
 	CourseCVarSaved.Reset();
 	StyleBudget.Reset(0);
 	if (!Active || FParse::Param(FCommandLine::Get(),TEXT("HqNativeBudget"))) return;
-	if (!Hole.IsStylizedGolf() && !Hole.Season.Active) return;
+	const bool bChaos = Hole.Course == TEXT("blockkaos");
+	if (!bChaos && !Hole.IsStylizedGolf() && !Hole.Season.Active) return;
 	auto Set = [this](const TCHAR* Name, float Value)
 	{
 		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Name))
@@ -1297,18 +1262,19 @@ void AHqWorld::SetCourseBudget(bool Active)
 			Var->SetWithCurrentPriority(Value);
 		}
 	};
-	if (Hole.IsStylizedGolf()) StyleBudget.Reset(Hole.bBlock ? 85 : 78);
+	if (bChaos) StyleBudget.Reset(80);
+	else if (Hole.IsStylizedGolf()) StyleBudget.Reset(Hole.bBlock ? 85 : 78);
 	Set(TEXT("r.ScreenPercentage"), StyleBudget.Ceiling ? float(StyleBudget.Percentage) : (Hole.IsReferenceStand() ? 55.f : 60.f));
 	Set(TEXT("r.TSR.History.ScreenPercentage"), 100.f);
 	Set(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), (Hole.IsReferenceStand() || Hole.IsStylizedGolf()) ? 1.5f : 1.f);
 	Set(TEXT("r.SSR.Quality"), 0.f);
-	if (Hole.IsStylizedGolf())
+	if (bChaos || Hole.IsStylizedGolf())
 	{
 		Set(TEXT("r.VolumetricCloud"), 0.f);
 		// Avoid saturating the render queue on light views. Preserve headroom
 		// for traversal and the HUD without changing simulation time.
-		Set(TEXT("t.MaxFPS"), Hole.bBlock ? 80.f : 72.f);
-		if (!Hole.bBlock)
+		Set(TEXT("t.MaxFPS"), (bChaos || Hole.bBlock) ? 80.f : 72.f);
+		if (!Hole.bBlock && !bChaos)
 		{
 			Set(TEXT("r.TSR.RejectionAntiAliasingQuality"), 1.f);
 			Set(TEXT("r.AmbientOcclusionLevels"), 1.f);
@@ -12888,7 +12854,10 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 	const bool StyledShot=Hole.IsStylizedGolf();
 	const bool BlockShot=StyledShot && Hole.bBlock;
 	const double ViewDistance=FVector::Dist(Cam,BallAt);
-	const double VisualRadius = StyledShot
+	// Blockkaos uses a fixed spectator camera. Keep the shot readable as it flies away.
+	const double VisualRadius = VoxelEngine.IsActive()
+		? FMath::Max(double(B.BallR), FMath::Min(60., ViewDistance * .0105))
+		: StyledShot
 		? FMath::Max(double(B.BallR),FMath::Min(26.,ViewDistance*.012)) : B.BallR;
 	if (!B.bFlying) DrawnBall.Z += VisualRadius - B.BallR;
 	Ball->SetWorldLocation(DrawnBall);
