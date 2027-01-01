@@ -243,6 +243,50 @@ export function applyBombTargetScale(spec: VoxelSceneSpec, s: number, kids: bool
       spec.targetPos = [x, front.y, front.z];
     }
   }
+  // Several older levels aimed into empty space behind the facade. Mount a
+  // charge on the first solid face in the central lane, after profile scaling.
+  if (!spec.mechanic.includes("500") && !mill && spec.stageIndex > 2) {
+    const [tx, , tz] = spec.teePos;
+    const [gx, , gz] = spec.targetPos;
+    const slope = (gx - tx) / Math.min(-1, gz - tz);
+    const y = 2.8 * effective;
+    let wall: VoxelBlock | undefined;
+    let best = Infinity;
+    for (const v of spec.voxels) {
+      if (!(v.flags & VOXEL_FLAG_DESTRUCTIBLE) || v.y + v.sy / 2 < 1.5 || v.z >= tz - 6) continue;
+      const front = v.z + v.sz / 2;
+      const dx = Math.max(0, Math.abs(v.x - tx - slope * (front - tz)) - v.sx / 2);
+      const dy = Math.max(0, Math.abs(v.y - y) - v.sy / 2);
+      const cost = tz - front + 6 * dx + 4 * dy;
+      if (cost < best) { best = cost; wall = v; }
+    }
+    if (wall) {
+      const z = wall.z + wall.sz / 2 + .55 * effective;
+      const x = wall.x + Math.max(-wall.sx / 2, Math.min(wall.sx / 2, tx + slope * (z - tz) - wall.x));
+      const cy = Math.max(1.6 * effective, wall.y + Math.max(-wall.sy / 2, Math.min(wall.sy / 2, y - wall.y)));
+      const size = 2.4 * effective;
+      spec.voxels.push(block(x, cy, z, size, size, effective, VoxelMat.TNT_CORE, "primary-charge", VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW));
+      spec.targetPos = [x, cy, z];
+    }
+  }
+  // Split long structural spans after scaling so a breach cannot remove
+  // an entire floor or balcony. Keep the same exterior and charge positions.
+  if (!spec.mechanic.includes("500")) {
+    const count = spec.voxels.length;
+    for (let i = 0; i < count; i++) {
+      const v = spec.voxels[i];
+      if (!(v.flags & VOXEL_FLAG_DESTRUCTIBLE) || (v.flags & VOXEL_FLAG_TNT) || v.tag === "tree") continue;
+      const spans = (size: number) => size > 4 * effective ? Math.min(12, Math.ceil(size / (2 * effective))) : 1;
+      const nx = spans(v.sx), nz = spans(v.sz);
+      if (nx * nz === 1) continue;
+      const sx = v.sx / nx, sz = v.sz / nz;
+      for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) {
+        const part = { ...v, sx, sz, x: v.x + (a - (nx - 1) / 2) * sx, z: v.z + (b - (nz - 1) / 2) * sz };
+        if (a === 0 && b === 0) spec.voxels[i] = part;
+        else spec.voxels.push(part);
+      }
+    }
+  }
   return spec;
 }
 

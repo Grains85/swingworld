@@ -155,6 +155,7 @@ public:
 	void ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj);
 	void Tick(float DeltaSeconds);
 	bool IsActive() const { return bActive; }
+	bool UsesGolfBall() const { return StageId.StartsWith(TEXT("bomb-")); }
 	float GetCameraKick() const
 	{
 		if (!bActive || !bColumnFall || Column.Cubes.Num() == 0 || StageId != TEXT("bomb-01-cabin")) return 0.f;
@@ -175,7 +176,7 @@ public:
 	FVector GetDefaultCamLook() const { return DefaultCamLook; }
 
 private:
-	void RemoveVoxelIndices(const TArray<int32>& Indices);
+	void RemoveVoxelIndices(const TArray<int32>& Indices, const FVector* Impact);
 	void MoveVoxels(const TArray<TSharedPtr<FJsonValue>>& Arr);
 	void SpawnExplosion(const FVector& PosU, float RadiusM, float Power, const FString& Kind);
 	void SyncMobsISM();
@@ -228,6 +229,7 @@ private:
 	int32 LaunchedBlocks = 0;
 	FVector3f BlastTarget = FVector3f(0.f, 3.2f, -46.2f);
 	bool bCollapseDone = false;
+	bool bBreached = false;
 	int32 NextTrackId = 0;
 	int32 TrackIds[3] = { -1, -1, -1 };
 	FVector LodgeCenterU = FVector::ZeroVector;

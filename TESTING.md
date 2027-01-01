@@ -1,5 +1,14 @@
 # Testing
 
+## Bomb side damage
+
+The journey regression shoots a tree, hits the left balcony, waits past the
+normal four-second advance and then hits the main charge. Check the damage
+packet, surviving opposite wing, golf ball radius and stage change. In Unreal,
+repeat from a fresh start to exercise block lifetime initialization before
+the cached collapse wave. Verify that the missing wing stays absent when the
+remaining structure falls. The two 500-target challenges retain their rules.
+
 ## Blockkaos impact and aim
 
 Run `npm run build` and `npm run test:blocks`. The journey test checks the

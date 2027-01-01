@@ -1,5 +1,18 @@
 # Status, 2027-01-01
 
+## Bomb local impacts, Jan 1
+
+An off-centre shot now opens a hole and returns control. The marked charge
+or enough accumulated destruction clears the building. Bomb uses the shared
+golf ball with a thin contrast edge in Unreal. On a cold start, initialize
+block lifetimes before caching the collapse wave to avoid an array assertion.
+In the recorded left balcony shot, damage fell from 5% to 3% after dividing
+large spans. The right side and centre stayed intact until the second shot.
+Independent review of that sequence (Astra requested via Codex) went from
+8 to 8.5 overall, 9.5 for local damage and 9 for impact, but ball visibility
+was 5.5. This is a functional improvement, still below visual acceptance.
+Floating Island Course is queued after Blockkaos.
+
 ## Bomb transition measurements, Jan 1
 
 Five consecutive aimed shots in the live Unreal client advanced from the cabin

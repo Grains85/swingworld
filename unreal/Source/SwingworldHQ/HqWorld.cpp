@@ -286,6 +286,10 @@ void AHqWorld::BeginPlay()
 
 	Ball = AddShape(TEXT("Sphere"), TEXT("M_GolfBall"), FVector(0, 0, -100000), FVector(0.048));
 	Ball->SetMobility(EComponentMobility::Movable);
+	BombBallBacking = AddShape(TEXT("Sphere"), TEXT("M_DarkTimber"), FVector(0, 0, -100000), FVector(0.01));
+	BombBallBacking->SetMobility(EComponentMobility::Movable);
+	BombBallBacking->SetCastShadow(false);
+	BombBallBacking->SetVisibility(false);
 	TeePeg = AddShape(TEXT("Cylinder"), TEXT("M_Timber"), FVector(0, 0, -100000), FVector(0.011, 0.011, 0.068));
 	TeePeg->SetMobility(EComponentMobility::Movable);
 	FParse::Value(FCommandLine::Get(), TEXT("HqView="), ViewMode);
@@ -1126,6 +1130,7 @@ void AHqWorld::ClearHole()
 	bShownSent = false;
 	SandContactRadius = -1;
 	GrassAt = GrassBall = GrassBallSeen = FVector(1e9, 1e9, 1e9);
+	if (BombBallBacking) BombBallBacking->SetVisibility(false);
 	if (Ball) Ball->SetWorldLocation(FVector(0, 0, -100000));
 	if (TeePeg) TeePeg->SetWorldLocation(FVector(0, 0, -100000));
 	if (Water) Water->SetWorldLocation(FVector(0, 0, -100000));
@@ -12889,13 +12894,23 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 	const bool BlockShot=StyledShot && Hole.bBlock;
 	const double ViewDistance=FVector::Dist(Cam,BallAt);
 	// Blockkaos uses a fixed spectator camera. Keep the shot readable as it flies away.
-	const double VisualRadius = VoxelEngine.IsActive()
+	const double VisualRadius = VoxelEngine.IsActive() && VoxelEngine.UsesGolfBall() ? double(B.BallR)
+		: VoxelEngine.IsActive()
 		? FMath::Max(double(B.BallR), FMath::Min(60., ViewDistance * .0105))
 		: StyledShot
 		? FMath::Max(double(B.BallR),FMath::Min(26.,ViewDistance*.012)) : B.BallR;
 	if (!B.bFlying) DrawnBall.Z += VisualRadius - B.BallR;
 	Ball->SetWorldLocation(DrawnBall);
 	Ball->SetWorldScale3D(FVector(VisualRadius / 50.0));
+	// Thin camera-facing contrast disc behind the ball, independent of collision.
+	const bool bBombBall = VoxelEngine.IsActive() && VoxelEngine.UsesGolfBall();
+	BombBallBacking->SetVisibility(bBombBall);
+	if (bBombBall)
+	{
+		const FVector Away = (DrawnBall - Cam).GetSafeNormal();
+		BombBallBacking->SetWorldLocationAndRotation(DrawnBall + Away * (VisualRadius * 1.1), Away.Rotation());
+		BombBallBacking->SetWorldScale3D(FVector(.04, 1.26, 1.26) * (VisualRadius / 50.));
+	}
 	if (Hole.IsStylizedGolf() && GroundTurf)
 	{
 		const FLinearColor Contact = B.bFlying ? FLinearColor::Transparent :

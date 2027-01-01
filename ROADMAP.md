@@ -1,5 +1,14 @@
 # Swingworld roadmap to a commercial release
 
+## After Blockkaos
+
+Design an original Floating Island Course for all play modes. Start with one
+playable hole in Summer, Autumn, Block and Cartoon. Use Bomb level 9 as a
+reference for floating terrain. Frame clear landing zones across the clouds,
+with waterfalls, layered islands and distinct silhouettes in each style.
+Verify ball recovery, assisted play, camera sightlines and performance before
+expanding the course.
+
 ## Course style sequence
 
 1. Finish summer and autumn for 252 holes, preserving course identity.

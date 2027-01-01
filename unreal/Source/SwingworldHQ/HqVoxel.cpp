@@ -243,6 +243,7 @@ void FHqVoxelEngine::Reset()
 	BuiltVoxels.Reset();
 	LaunchedBlocks = 0;
 	bCollapseDone = false;
+	bBreached = false;
 	Wave1.Reset(); Wave2.Reset(); Wave3.Reset(); BlastClock = -1.f; WaveBudget = 220; WaveLaunched = 0; BarrelDebrisSpawned = 0; LodgeDebrisSpawned = 0; NextTrackId = 0; TrackIds[0] = TrackIds[1] = TrackIds[2] = -1; Fx.Reset(); bLodgeFxSpawned = false; PendingLodge.Reset(); Clusters.Reset(); Heap.Reset(); bHeapBuilt = false; Column.Reset(); bColumnFall = false;
 }
 
@@ -374,6 +375,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	BuiltVoxels = Packet.Voxels;
 	StageId = Packet.StageId; MechanicName = Packet.Mechanic;
 	Column.Reset(); bColumnFall = false;
+	VoxelAlive.Init(true, VCount);
 	BlastTarget = Packet.Target;
 	// Never reuse a previous scene's mask just because its block count matches.
 	// Resolve connected parts at load, outside the impact frame. Story and
@@ -391,7 +393,6 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	OwnerWorld = World;
 	VoxelMatByIndex.SetNum(VCount);
 	VoxelInstByIndex.SetNum(VCount);
-	VoxelAlive.Init(true, VCount);
 	VoxelScale.SetNum(VCount);
 
 	TMap<int32, TArray<FTransform>> Buckets;
@@ -1351,6 +1352,25 @@ void FHqVoxelEngine::ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj)
 	bool bKidsValue = false;
 	if (VoxelObj->TryGetBoolField(TEXT("kids"), bKidsValue)) bKidsBlast = bKidsValue;
 
+	// Only the primary charge or accumulated damage releases the structure.
+	// Older recordings did not send a collapse decision.
+	bool bCollapse = true;
+	VoxelObj->TryGetBoolField(TEXT("collapse"), bCollapse);
+	const bool bLocalHit = !bCollapse && UsesGolfBall() && !MechanicName.Contains(TEXT("500"));
+	const TArray<TSharedPtr<FJsonValue>>* ExpArr = nullptr;
+	VoxelObj->TryGetArrayField(TEXT("explosions"), ExpArr);
+	FVector Impact = FVector::ZeroVector;
+	if (bLocalHit && ExpArr && ExpArr->Num())
+	{
+		const auto& First = (*ExpArr)[0]->AsObject();
+		if (First) Impact = Hq::ToUnreal(First->GetNumberField(TEXT("x")), First->GetNumberField(TEXT("y")), First->GetNumberField(TEXT("z")));
+	}
+	if (bCollapse && bBreached && !bCollapseDone)
+	{
+		// Rebuild only after prior damage. Missing wall sections must stay missing.
+		PrepareColumnFall();
+		bBreached = false;
+	}
 	const TArray<TSharedPtr<FJsonValue>>* RemArr = nullptr;
 	if (VoxelObj->TryGetArrayField(TEXT("removed"), RemArr) && RemArr && RemArr->Num() > 0)
 	{
@@ -1361,7 +1381,7 @@ void FHqVoxelEngine::ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj)
 			if (V.IsValid()) Indices.Add((int32)V->AsNumber());
 		}
 		if (LodgeMask.Num() != BuiltVoxels.Num()) ClassifyLodge();
-		RemoveVoxelIndices(Indices);
+		RemoveVoxelIndices(Indices, bLocalHit && ExpArr && ExpArr->Num() ? &Impact : nullptr);
 	}
 
 	const TArray<TSharedPtr<FJsonValue>>* MovArr = nullptr;
@@ -1370,8 +1390,7 @@ void FHqVoxelEngine::ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj)
 		MoveVoxels(*MovArr);
 	}
 
-	const TArray<TSharedPtr<FJsonValue>>* ExpArr = nullptr;
-	if (VoxelObj->TryGetArrayField(TEXT("explosions"), ExpArr) && ExpArr)
+	if (ExpArr)
 	{
 		for (const TSharedPtr<FJsonValue>& EV : *ExpArr)
 		{
@@ -1384,7 +1403,7 @@ void FHqVoxelEngine::ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj)
 			(*EO)->TryGetStringField(TEXT("kind"), Kind);
 			SpawnExplosion(PosU, RadiusM, Power, Kind);
 		}
-		if (ExpArr->Num() > 0) CollapseUnsupported();
+		if (!bLocalHit && ExpArr->Num() > 0) CollapseUnsupported();
 	}
 
 	const TArray<TSharedPtr<FJsonValue>>* MobArr = nullptr;
@@ -1436,7 +1455,7 @@ void FHqVoxelEngine::MoveVoxels(const TArray<TSharedPtr<FJsonValue>>& Arr)
 	for (UInstancedStaticMeshComponent* ISM : Dirty) ISM->MarkRenderStateDirty();
 }
 
-void FHqVoxelEngine::RemoveVoxelIndices(const TArray<int32>& Indices)
+void FHqVoxelEngine::RemoveVoxelIndices(const TArray<int32>& Indices, const FVector* Impact)
 {
 	TSet<UInstancedStaticMeshComponent*> Dirty;
 	const FTransform Hidden(FRotator::ZeroRotator, FVector(0, 0, -100000.0), FVector::ZeroVector);
@@ -1451,14 +1470,15 @@ void FHqVoxelEngine::RemoveVoxelIndices(const TArray<int32>& Indices)
 			HqHideVoxelInstance(MatISMs, VoxelMatByIndex, VoxelInstByIndex, VIdx, Dirty);
 			continue;
 		}
-		if (IsLodgeVoxel(VIdx) && BuiltVoxels[VIdx].Y - BuiltVoxels[VIdx].Sy * 0.5f > 1.9f)
+		if (!Impact && IsLodgeVoxel(VIdx) && BuiltVoxels[VIdx].Y - BuiltVoxels[VIdx].Sy * 0.5f > 1.9f)
 		{
 			// Staged collapse: lodge blocks removed by the blast stay standing until their cluster is released.
 			PendingLodge.AddUnique(VIdx);
 			continue;
 		}
 		const auto& Hit = BuiltVoxels[VIdx];
-		LaunchBlock(VIdx, (Hit.Flags & 64) ? Hq::ToUnreal(Hit.X, Hit.Y, Hit.Z) : Hq::ToUnreal(BlastTarget.X, BlastTarget.Y, BlastTarget.Z), false);
+		if (Impact && IsLodgeVoxel(VIdx)) bBreached = true;
+		LaunchBlock(VIdx, Impact ? *Impact : (Hit.Flags & 64) ? Hq::ToUnreal(Hit.X, Hit.Y, Hit.Z) : Hq::ToUnreal(BlastTarget.X, BlastTarget.Y, BlastTarget.Z), false);
 		const int32 MatId = VoxelMatByIndex[VIdx];
 		const int32 InstIdx = VoxelInstByIndex[VIdx];
 		if (UInstancedStaticMeshComponent** Found = MatISMs.Find(MatId))
@@ -1687,7 +1707,7 @@ void FHqVoxelEngine::PrepareColumnFall()
 	TArray<int32> LodgeIdx;
 	for (int32 I = 0; I < BuiltVoxels.Num(); I++)
 	{
-		if (!IsLodgeVoxel(I)) continue;
+		if (!IsLodgeVoxel(I) || !VoxelAlive[I]) continue;
 		const FHqVoxelItem& V = BuiltVoxels[I];
 		FHqCollapseBlock B; B.C = FVector(V.X, V.Y, V.Z); B.S = FVector(V.Sx, V.Sy, V.Sz); B.Mat = (int32)V.Mat;
 		Blocks.Add(B);
@@ -2123,7 +2143,7 @@ void FHqVoxelEngine::BuildAuthoredHeap()
 
 void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Power, const FString& Kind)
 {
-	const bool bStructure = StageId.StartsWith(TEXT("bomb-")) && !MechanicName.Contains(TEXT("500"));
+	const bool bStructure = UsesGolfBall() && !MechanicName.Contains(TEXT("500")) && Kind != TEXT("breach");
 	const bool bLodgeBlast = bStructure || bCollapseDone || Kind == TEXT("tnt");
 	if (Shockwaves.Num() < 3)
 	{

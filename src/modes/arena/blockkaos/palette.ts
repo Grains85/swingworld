@@ -273,7 +273,7 @@ export type VoxelExplosionEvent = {
   z: number;
   radius: number;
   power: number;
-  kind: "tnt" | "bomb" | "mob" | "wreck" | "shatter";
+  kind: "breach" | "tnt" | "bomb" | "mob" | "wreck" | "shatter";
   colorHex?: number;
 };
 

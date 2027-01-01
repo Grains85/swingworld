@@ -751,6 +751,7 @@ export type HqFrame = {
   /** Optional real-time voxel deltas & explosions for Blockkaos Trilogy in Unreal HQ. */
   voxel?: {
     aim?: number[];
+    collapse?: boolean;
     removed?: number[];
     kids?: boolean;
     /** Story chapter animation: [idx, x, y, z, rotZ, sx, sy, sz] per voxel; Unreal moves that voxel instance. */

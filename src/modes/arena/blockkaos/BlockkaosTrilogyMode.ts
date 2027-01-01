@@ -16,6 +16,8 @@ import { isKidsMode, onPlayerProfileChange, setPlayerProfile } from "../../../co
 import { L, getLocale } from "../../../i18n/index";
 import {
   createGolfBall,
+  createRealGolfBall,
+  fitGolfBallToView,
   createGolfTee,
   createReadyRing,
   disposeObject3D,
@@ -195,7 +197,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private worldChangesGroup: THREE.Group | null = null;
   private debris: DebrisParticle[] = [];
   private chargeRing: THREE.Mesh | null = null;
-  private ballMesh: THREE.Object3D;
+  private ballMesh: THREE.Mesh;
   private teeMesh: THREE.Object3D;
   private readyRing: THREE.Object3D;
 
@@ -307,7 +309,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     this.scene.add(this.worldGroup, this.mobGroup, this.fxGroup);
 
-    this.ballMesh = createGolfBall();
+    this.ballMesh = initialMode === "bomb" ? createRealGolfBall() : createGolfBall();
     this.teeMesh = createGolfTee();
     this.readyRing = createReadyRing();
     this.scene.add(this.ballMesh, this.teeMesh, this.readyRing);
@@ -335,6 +337,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   // --------------------------------------------------------------------------
 
   setTrilogyMode(next: TrilogyModeId, stageIdx = 0): void {
+    if ((next === "bomb") !== (this.trilogyMode === "bomb")) {
+      this.scene.remove(this.ballMesh);
+      disposeObject3D(this.ballMesh);
+      this.ballMesh = next === "bomb" ? createRealGolfBall() : createGolfBall();
+      this.scene.add(this.ballMesh);
+    }
     this.trilogyMode = next;
     this.loadStage(stageIdx);
   }
@@ -847,9 +855,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     // 2. Process queued TNT chain-reaction waves
     this.stepTntQueue(dt);
-    // The HQ column solver drops the whole structure on the first structural blast.
-    // End the shot now instead of waiting for a ball rolling through the rubble.
-    if (this.collapsed && this.phase === "flight") this.finishShot();
+
 
     // 3. Update roaming / blasted voxel mobs
     this.stepMobs(dt);
@@ -952,6 +958,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     // 6. Sync Three.js ball visuals
     this.ballMesh.position.set(this.ballState.x, Math.max(0.18, this.ballState.y), this.ballState.z);
+    if (this.spec.mode === "bomb") fitGolfBallToView(this.ballMesh, this.camera, this.ballMesh.position);
 
     if (this.hudDirty) {
       this.hudDirty = false;
@@ -977,6 +984,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
       // Check voxel collisions
       this.checkVoxelImpacts();
+      if (this.phase !== "flight") return;
 
       // Check mob collisions
       this.checkMobImpacts();
@@ -1057,12 +1065,20 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           this.beginMobsCharge(this.spec.targetPos[0], 0.4, this.spec.targetPos[2]);
           return;
         }
-        if (this.spec.mechanic === "wrecking-ball") {
-          // Wrecking-ball rips straight through layers keeping 94% momentum!
-          this.detonateAt(v.x, v.y, v.z, (this.shotKids ? 9.5 : 8.2) * (this.spec.targetScale ?? 1), 24, "wreck");
-          this.ballState.vx *= 0.94;
-          this.ballState.vz *= 0.94;
-          this.ballState.vy *= 0.95;
+        if (this.spec.mode === "bomb" && !this.spec.mechanic.includes("500")) {
+          // A side hit cuts one opening at the point of contact. The shot ends
+          // there, so subsequent substeps cannot tunnel into the main charge.
+          const scale = this.spec.targetScale ?? 1;
+          const [tx, ty, tz] = this.spec.targetPos;
+          const charge = v.tag === "lodge-tnt" || v.tag === "primary-charge" ||
+            (Math.hypot(bx - tx, by - ty) <= 2.65 * scale && Math.abs(bz - tz) < 6 * scale);
+          const radius = charge ? 7.8 : this.spec.mechanic === "wrecking-ball" ? 4.1 : 3.2;
+          const x = clamp(bx, v.x - v.sx / 2, v.x + v.sx / 2);
+          const y = clamp(by, v.y - v.sy / 2, v.y + v.sy / 2);
+          const z = clamp(bz, v.z - v.sz / 2, v.z + v.sz / 2);
+          this.detonateAt(x, y, z, radius * scale, charge ? 28 : 17, charge ? "tnt" : "breach");
+          this.collapsed = charge || this.destructionPct >= (this.spec.targetDestructionPct ?? 100);
+          this.finishShot();
           return;
         }
         // Standard impact or TNT hit
@@ -1216,8 +1232,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const dy = v.y - cy;
       const dz = v.z - cz;
       const d2 = dx * dx + dy * dy + dz * dz;
-      if (d2 <= r2) {
-        if ((v.flags & VOXEL_FLAG_TNT) && !this.tntQueuedSet.has(i) && d2 > 2.2) {
+      const local = kind === "breach";
+      const inBlast = local ? Math.max(0, Math.abs(dx) - v.sx / 2) ** 2 +
+        Math.max(0, Math.abs(dy) - v.sy / 2) ** 2 + Math.max(0, Math.abs(dz) - v.sz / 2) ** 2 <= r2 : d2 <= r2;
+      if (inBlast) {
+        if (local && (v.tag?.startsWith("lodge-tnt") || v.tag === "primary-charge")) continue;
+        if (!local && (v.flags & VOXEL_FLAG_TNT) && !this.tntQueuedSet.has(i) && d2 > 2.2) {
           this.tntQueuedSet.add(i);
           this.tntQueue.push({ voxelIdx: i, delay: 0.08 + Math.sqrt(d2) * 0.022 });
           continue;
@@ -1246,7 +1266,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         if (v.tag !== "tree") {
           newlyDestroyed++;
           this.destroyedCount++;
-          if (this.spec.mode === "bomb" && !this.spec.mechanic.includes("500")) this.collapsed = true;
+
         }
         this.hqRemovedQueue.push(i);
         this.hideWebVoxel(i, v.mat);
@@ -1829,7 +1849,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     return {
       t: performance.now() / 1000,
       ball: [this.ballState.x, Math.max(0.18, this.ballState.y), this.ballState.z],
-      ballR: this.spec.mechanic === "wrecking-ball" ? 0.28 : 0.14,
+      ballR: this.spec.mode === "bomb" ? fitGolfBallToView(this.ballMesh, this.camera, this.ballMesh.position) : 0.14,
       flying: this.phase === "flight",
       cam: [this.camera.position.x, this.camera.position.y, this.camera.position.z],
       look: [this.camLook.x, this.camLook.y, this.camLook.z],
@@ -1861,6 +1881,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           : undefined,
       voxel: {
         aim: this.markerTarget() ?? [],
+        collapse: this.collapsed,
         removed,
         explosions,
         kids: isKidsMode(),

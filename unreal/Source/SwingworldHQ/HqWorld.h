@@ -240,6 +240,7 @@ private:
 	UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> HeightFog;
 	UPROPERTY() TObjectPtr<UPostProcessComponent> PostProcess;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Ball;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> BombBallBacking;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> TeePeg;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Water;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> WaterMat;
