@@ -109,6 +109,7 @@ export function recordGolfHoleScore(
 ): GolfScoreInfo {
   const player = getActivePlayer(session);
   if (player.missedHoles) player.missedHoles = player.missedHoles.filter(i => i !== session.currentHole);
+  player.joinedOn ??= session.currentHole;
   const info = getGolfScoreName(strokes, par);
   const prev = player.strokesByHole[session.currentHole] ?? 0;
   if (prev === 0 || strokes < prev) {

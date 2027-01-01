@@ -323,6 +323,8 @@ for (const hole of [0, 4, 17]) {
   assert.equal(getPlayerTotalStrokes(late),0);
   assert.equal(late.shotsTaken + late.score + late.totalStars,0);
   assert.equal(stablefordPoints(late,pars),2*hole);
+  assert.equal(late.joinedOn,hole);
+  assert.equal(first.joinedOn,hole ? 0 : undefined);
   round.activePlayerIndex = 1;
   late.received = Array(18).fill(1);
   recordGolfHoleScore(round,4,4);

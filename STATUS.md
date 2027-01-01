@@ -13,8 +13,10 @@ Checked the player dialog and scorecard in Chrome on Cliff Coast with
 seeded results. Joining on 5 and 18 gave 8 and 34 points. Removing and
 restoring seat two kept the original ball positions and strokes. Real
 launch monitor and Unreal presentation still need verification.
-The latest independent scorecard review was 7.8/10. Improve the
-summary of awarded versus earned points before visual acceptance.
+The scorecard separates holes played, points earned and starting credit.
+The two-player table scored 8.3/10, up from 7.8. Extra subtotal notes
+scored 7.5 and were dropped. The compact four-player layout fit at
+1920x1080 with handicap rows. No visual acceptance yet.
 
 ## Garden targets and player access, Jan 1
 
