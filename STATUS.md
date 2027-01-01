@@ -1,5 +1,12 @@
 # Status, 2027-01-01
 
+## Bowling, Jan 1
+
+Bowling reads the active seat when aiming and keeps the shooter's
+assist level for the whole roll. The two-player flow test targets the
+adjacent lane with assistance levels 1 and 3 and switches the level
+during each roll. The lane and the strike-rate setting remain shared.
+
 ## In-round players, Jan 1
 
 Use the players icon in the golf toolbar to edit the roster between

@@ -11,7 +11,9 @@ import { createContactShadow, loadArenaTexture } from "./proArenaAssets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
-import { getProfileForgiveness, isKidsMode } from "../../core/playerProfile";
+import { getProfileForgiveness } from "../../core/playerProfile";
+import { getParty } from "../../core/party";
+import { playerAssistLevel } from "../fantasy/course/roundSetup";
 import { launchFromShot } from "../../physics/launch";
 import { clampAlongShot, pointerRay, type ClickSpot } from "../shared/clickPoint";
 import {
@@ -415,8 +417,11 @@ export class BowlingMode implements GameMode, HqSource {
     this.drawBanner("BUMPER BOWLING", L("Slå bollen — studsa på sidkanterna!", "Hit the ball — bounce off the bumpers!"), false);
   }
 
+  // The turn advances before delivery. Retain the shooter's level through pin contact.
+  private juniorRoll = false;
+
   private pocketHalfWidth(): number {
-    return this.strikeRate === 0 ? POCKET_HALF_W * 0.75 : POCKET_HALF_W * getProfileForgiveness().hitRadiusScale;
+    return this.strikeRate === 0 ? POCKET_HALF_W * 0.75 : POCKET_HALF_W * getProfileForgiveness(this.juniorRoll ? "kids" : "adult").hitRadiusScale;
   }
 
   /** Where the ball would cross the head pin if left alone (same stepping as the roll: friction and bumper bounces included). */
@@ -456,7 +461,7 @@ export class BowlingMode implements GameMode, HqSource {
 
   private kidsLuckCount = 0;
   private lucky(): boolean {
-    if (isKidsMode()) {
+    if (this.juniorRoll) {
       this.kidsLuckCount += 1;
       return this.kidsLuckCount % 4 !== 0;
     }
@@ -1205,7 +1210,7 @@ export class BowlingMode implements GameMode, HqSource {
         spot.x = from.x + (spot.x - from.x) * k;
         spot.z = near;
       }
-      if (!isKidsMode() && !this.strikeRate && Math.abs(spot.x)>=LANE_PITCH-LANE_HALF_W && spot.z<-12)
+      if (playerAssistLevel(getParty().active) < 3 && !this.strikeRate && Math.abs(spot.x)>=LANE_PITCH-LANE_HALF_W && spot.z<-12)
         return clampAlongShot(spot,from,{minX:-LANE_PITCH-LANE_HALF_W,maxX:LANE_PITCH+LANE_HALF_W,minZ:PIN_CONTACT_Z});
       // Stop at the first side bumper or at the pins, keeping the direction from the ball.
       return clampAlongShot(spot, from, { minX: -BUMPER_LIMIT_X, maxX: BUMPER_LIMIT_X, minZ: PIN_CONTACT_Z });
@@ -1219,6 +1224,7 @@ export class BowlingMode implements GameMode, HqSource {
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
     this.followTracker.reset();
+    this.juniorRoll = playerAssistLevel(getParty().shooter) >= 3;
     this.phase = "roll";
     this.shots += 1;
     this.shotResolved = false;
@@ -1247,7 +1253,7 @@ export class BowlingMode implements GameMode, HqSource {
       const pace = 15;
       const time = -Math.log(1 - ((this.pos.z - event.landAt.z) * 0.08) / pace) / 0.08;
       this.vel.set((event.landAt.x - this.pos.x) / time, 0, -pace);
-      if (!isKidsMode() && !this.strikeRate && Math.abs(event.landAt.x)>=LANE_PITCH-LANE_HALF_W)
+      if (!this.juniorRoll && !this.strikeRate && Math.abs(event.landAt.x)>=LANE_PITCH-LANE_HALF_W)
         this.vel.y=7.2;
       this.sidespinAccel = 0;
       this.hookDecided = true;
@@ -1319,7 +1325,7 @@ export class BowlingMode implements GameMode, HqSource {
     // The result comes from where the ball actually meets the pins — no strikes from the edge.
     // Help never changes the count: it bends the ball into the pocket on the way down the lane.
     const isStrike = !this.inGutter && Math.abs(this.pos.x) <= this.pocketHalfWidth();
-    const reach = this.strikeRate === 0 ? PIN_REACH - 0.15 : isKidsMode() ? PIN_REACH + 0.2 : PIN_REACH;
+    const reach = this.strikeRate === 0 ? PIN_REACH - 0.15 : this.juniorRoll ? PIN_REACH + 0.2 : PIN_REACH;
 
     // Sort pins by distance from ball impact point for realistic chain-reaction wave
     const ranked = this.pins
@@ -1578,7 +1584,7 @@ export class BowlingMode implements GameMode, HqSource {
       if (this.strikeRate === 0) {
         // An airborne adult shot must clear the divider. Ordinary ground
         // balls still enter the gutter, as do short hops that land in it.
-        const airborne=!isKidsMode() && this.pos.y>BALL_RADIUS+.26;
+        const airborne=!this.juniorRoll && this.pos.y>BALL_RADIUS+.26;
         if(!this.inGutter && airborne && Math.abs(this.pos.x)>LANE_PITCH-LANE_HALF_W) this.crossed=true;
         const laneX=this.crossed ? Math.sign(this.pos.x)*LANE_PITCH : 0;
         if (!airborne && !this.inGutter && Math.abs(this.pos.x-laneX) >= BUMPER_LIMIT_X + 0.1 && this.pos.z < -1.65) {

@@ -866,6 +866,30 @@ await simShot({ speed: 0.6, direction: 0.075, loft: 0.03 });
 until(() => bw.phase === "ready");
 const offPins = bw.totalPins - pinsBeforeOff;
 assert(offPins >= 1 && offPins <= 9, "Klot vid sidan av mitten ska ge 1-9 käglor, inte strike (fick " + offPins + ")");
+// Shared alley, separate assistance. Even a profile change during flight
+// must not switch which player's ball is allowed to jump to the next lane.
+{
+  const P = await import("../src/core/party.ts");
+  const R = await import("../src/modes/fantasy/course/roundSetup.ts");
+  const previous = R.getRoundSetup().players;
+  P.setPartyCount(2);
+  P.resetParty();
+  R.setRoundPlayer(0,{assist:1});
+  R.setRoundPlayer(1,{assist:3});
+  for (const seat of [0,1]) {
+    P.partyShot();
+    assert.equal(P.getParty().shooter, seat);
+    bw.onShot({source:"test",speed:.6,direction:0,loft:0,landAt:{x:8,y:0,z:-19}});
+    P.partyShotDelivered();
+    assert.equal(bw.vel.y > 0,seat===0);
+    R.setRoundPlayer(seat,{assist:seat===0?3:1});
+    until(() => bw.phase === "ready");
+    assert.equal(bw.juniorRoll,seat===1);
+  }
+  previous.forEach((p,i)=>R.setRoundPlayer(i,p));
+  P.setPartyCount(1);
+  P.resetParty();
+}
 bw.setStrikeRate(50);
 bw.ctx.enterWorld();
 await new Promise((r) => setTimeout(r, 0));
