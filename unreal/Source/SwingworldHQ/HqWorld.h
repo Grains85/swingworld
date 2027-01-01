@@ -92,6 +92,7 @@ public:
 	float FlyoverFade = 0.f;
 	bool bShown = false;
 	bool bShowSkyRoutes = false;
+	TArray<FVector> SkyLandingEdges[2];
 	TArray<FVector> Trail;
 	/** Where the ball is drawn now: the trail's tip always reaches it, so the line never jumps from point to point. */
 	FVector TrailTip = FVector::ZeroVector;

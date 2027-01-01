@@ -1271,20 +1271,29 @@ void AHqHud::DrawHUD()
 			const float Top=P.Y-142*U;
 			DrawRect(Tint,P.X-69*U,Top+10*U,138*U,4*U);
 			DrawRect(FLinearColor(.004f,.012f,.026f,.8f),P.X-69*U,Top+14*U,138*U,83*U);
-			Letter(Caption,P.X,Top+16*U,18*U,Tint,true);
+			const int32 Drop=FMath::RoundToInt(World->GetHole().Tee.Y-Y);
+			Letter(FString::Printf(TEXT("%s  -%d m"),Caption,Drop),P.X,Top+16*U,16*U,Tint,true);
 			Letter(FString::Printf(TEXT("%d m"),FMath::RoundToInt(FMath::Sqrt(X*X+Z*Z))),P.X,Top+34*U,30*U,FLinearColor::White,true);
 			// Remaining horizontal approach from the centre of each landing zone.
 			const int32 Approach=FMath::RoundToInt(FMath::Sqrt(X*X+FMath::Square(Z+300.f)));
 			Letter(FString::Printf(TEXT("%d m %s"),Approach,World->bEnglish?TEXT("left"):TEXT("kvar")),P.X,Top+68*U,19*U,Tint,true);
 			DrawLine(P.X,Top+97*U,P.X,P.Y-7*U,Tint,3*U);
-			for(int i=0;i<36;i++) {
-				auto Ring = [&](int j) {
-					const float A=j*PI/18;
-					return Project(Hq::ToUnreal(X+11*FMath::Sin(A),Y+.6f,Z+11*FMath::Cos(A)),false);
-				};
-				const FVector A=Ring(i), B=Ring(i+1);
-				DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor(.01f,.03f,.06f,.7f),8*U);
-				DrawLine(A.X,A.Y,B.X,B.Y,Tint,4*U);
+			const auto& Edge=World->SkyLandingEdges[X>0 ? 1 : 0];
+			if (Edge.IsEmpty()) return;
+			// Paint the entire outline first. Interleaving the two strokes
+			// would cover the end of each coloured segment with the next border.
+			TArray<FVector,TInlineAllocator<64>> Points;
+			for (const FVector& Point : Edge) Points.Add(Project(Point,false));
+			for (int Pass=0; Pass<2; ++Pass)
+			{
+				const FLinearColor Color=Pass ? Tint : FLinearColor(.01f,.03f,.06f,.72f);
+				const float Width=(Pass ? 3.f : 5.f)*U;
+				FVector A=Points.Last();
+				for (const FVector& B : Points)
+				{
+					if (A.Z>0 && B.Z>0) DrawLine(A.X,A.Y,B.X,B.Y,Color,Width);
+					A=B;
+				}
 			}
 		};
 		Route(-24,53,-150,FLinearColor(.12f,1,.75f),World->bEnglish?TEXT("WIDE"):TEXT("BRED Ö"));

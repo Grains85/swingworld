@@ -2736,7 +2736,34 @@ void AHqWorld::BuildGround()
 	int32 RefinedCells = 0;
 	const bool bSkyShelves = Hole.Key.StartsWith(TEXT("wind-gate/"));
 	FHqSkyShelves Shelves;
-	if (bSkyShelves) Shelves.Init(Hole.Nx-1,Hole.Nz-1,Height);
+	for (auto& Edge : SkyLandingEdges) Edge.Reset();
+	if (bSkyShelves)
+	{
+		Shelves.Init(Hole.Nx-1,Hole.Nz-1,Height);
+		// Cache a conservative landing outline. Stop at rough, bunker or
+		// cliff, whichever comes first, and leave room for a short roll.
+		for (int32 Route=0; Route<2; ++Route)
+		{
+			const float X=Route ? 68.f : -24.f, Z=Route ? -195.f : -150.f;
+			auto& Edge=SkyLandingEdges[Route];
+			Edge.Reserve(64);
+			for (int32 J=0; J<64; ++J)
+			{
+				const float A=J*UE_TWO_PI/64.f, DX=FMath::Sin(A), DZ=FMath::Cos(A);
+				float R=0;
+				for (; R<40.f; R+=.5f)
+				{
+					const float U=X+DX*R, V=Z+DZ*R;
+					FHqHole::FSurfaceSample S;
+					if (Hole.HeightAt(U,V)<48 || !Hole.SampleSurface(U,V,S) ||
+						S.Fairway>0.f || S.Bunker<1.08f) break;
+				}
+				R=FMath::Max(0.f,R-2.5f);
+				const float U=X+DX*R, V=Z+DZ*R;
+				Edge.Add(Hq::ToUnreal(U,Hole.HeightAt(U,V)+.2f,V));
+			}
+		}
+	}
 	// The hole itself, in tiles so that what is out of the picture is not drawn.
 	// UV0 = metres (x, z); UV1 = the surface maps, x < -0.5 on the land beyond the edge
 	for (int32 J0 = 0; J0 < Hole.Nz - 1; J0 += TileQuads)

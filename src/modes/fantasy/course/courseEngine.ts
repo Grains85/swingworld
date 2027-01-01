@@ -3055,7 +3055,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       const [gx,gz] = this.field.pinPos;
       const left = Math.round(Math.hypot(gx-x,gz-z));
       const title = i ? L("HÖG Ö","HIGH") : L("BRED Ö","WIDE");
-      const label = title+"\n"+Math.round(Math.hypot(x,z))+" m\n"+left+L(" m kvar"," m left");
+      const label = title+"  -"+Math.round(this.ballPos.y-y)+" m\n"+Math.round(Math.hypot(x,z))+" m\n"+left+L(" m kvar"," m left");
       if (tag.textContent !== label) tag.textContent = label;
       tag.style.transform = "translate("+(px-82*u)+"px,"+(py-142*u)+"px) scale("+u+")";
     });

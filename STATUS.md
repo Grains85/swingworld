@@ -1,5 +1,16 @@
 # Status, 2027-01-01
 
+## Wind Gate landing guides, Jan 1
+
+The Unreal tee guide now follows fairway and bunker edges, with a
+2.5 m inset from the first boundary or a 40 m search limit. It is an
+aiming aid, not a guarantee of safe rollout. Both renderers show the
+drop to each marker (38 m left, 25 m right). Web clicks reached the
+left fairway and green, the labels fit and all four Unreal audits passed.
+Two requested Astra reviews remained at 7.5 overall and 7 for route
+clarity. The signs occlude some turf. Next reduce their footprint and
+address junior hazard protection. No 60 FPS claim from these captures.
+
 ## Wind Gate cliff contacts and timing diagnostics, Jan 1
 
 The old terrain normal mixed sea floor samples into cliff-top contacts.

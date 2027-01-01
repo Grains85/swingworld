@@ -5,6 +5,12 @@
 - Keep the Players icon reachable throughout menus, rounds and mini-games.
   Allow changes to player count and individual skill without restarting,
   losing scores or changing the shared adult interface.
+- Protect junior golfers from water, falling off islands and going out
+  of bounds across Wind Gate and every regular course, in all styles.
+  Prefer a visible, gentle correction towards a safe lie before landing.
+  Recover to playable ground without penalty if a bounce or roll escapes.
+  Test short carries, long shots, wide misses, rollouts and mixed rounds.
+  Apply protection per player only. Preserve adult hazards and scoring.
 - Test short, ordinary and strong shots for junior and adult profiles in
   every mode with identical inputs. Verify meaningful distance assistance,
   safe green limits and unchanged adult physics, including mixed parties.
@@ -319,6 +325,24 @@ Unreal build and pictures, packaged app, Windows, frame rate on `main`, real lau
 3. No major area has reached 9/10 in independent review.
 4. The largest unproven risks are the Windows package, real launch monitors, and rights to third-party assets.
 5. Installer, landing page and trailer do not exist in the repo; public release needs the owner's approval.
+
+## Living courses in Cartoon and Block
+
+Give these two styles their own playful course events and populations,
+independent of the player's assistance profile. Keep Summer and Autumn
+realistic. Prototype on one hole in each style before extending the idea.
+
+- Cartoon: curious animals track the ball. A tiger can steal it after it
+  stops and carry it back towards the tee in a clearly signalled playful
+  challenge. Make interactions legible without reading and avoid surprise
+  score penalties in regular matches.
+- Block: a village street crosses the fairway. Villagers open shutters,
+  ring a bell and cheer from protected balconies as the player opens a
+  route through breakable gates and market stalls. Leave an alternate
+  line around town. Show the resulting passage on the next shot.
+- Use local animals, characters and landmarks that fit each course.
+  Check camera visibility, multiplayer fairness, collisions, recovery
+  and frame times during arrivals, impacts and transitions.
 
 ## Last major task — review all courses and holes
 
