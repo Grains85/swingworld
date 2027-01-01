@@ -127,13 +127,27 @@ async function waitReady(mode) {
     return { timeout: true };
   })()`);
 }
-const finalState = "(()=>{const m=window.__swingworld.getMode();return {phase:m.phase,shots:m.shots,filled:window.__kph&&window.__kph.filled()};})()";
+// The shared HUD no longer fills the five stars from the retired kids HUD.
+// Require actual game progression and readiness for the next shot instead.
+const finalState = `(()=>{
+  const m = window.__swingworld.getMode();
+  return { phase: m.phase, shots: m.journey?.shots ?? m.totalShots ?? m.shots,
+    stop: m.journey?.stop, kills: m.totalKills, ready: m.gates().shot };
+})()`;
+
+function completed(mode, state, shots, startStop) {
+  if (state?.shots !== shots) return false;
+  if (mode === "robotfaltet") return state.phase === "results";
+  if (!state.ready || state.phase !== "ready") return false;
+  if (mode === "garden-adventure") return state.stop === startStop + shots;
+  return mode === "crystal-front" && state.kills > 0;
+}
 
 async function run(mode, bad, savedStop = null) {
   const generation = ++currentRun;
   await load(mode, savedStop);
   const outcomes = [];
-  const n = bad ? 6 : 5;
+  const n = bad && mode !== "robotfaltet" ? 6 : 5;
   for (let i = 0; i < n; i++) {
     const r = await waitReady(mode);
     if (generation !== currentRun || r.timeout || r.phase === "results") break;
@@ -169,15 +183,14 @@ async function run(mode, bad, savedStop = null) {
       }
       return window.__res;
     })()`);
-    outcomes.push(Array.isArray(res) && res.length ? res[res.length - 1] : "none");
+    outcomes.push(Array.isArray(res) && res.length === 1 ? res[0] : "missing or duplicate result");
     // Robot and garden both publish readiness and a stable target before the next click.
     if (mode === "crystal-front") await delay(400);
   }
-  // Score events may precede the HUD. Wait for the actual score instead of
-  // spending four seconds idle after every round.
-  const end = Date.now() + 4000;
+  // The final hit starts travel or impact. Keep the existing per-game
+  // deadline and wait for the real transition rather than a fixed sleep.
   let final = await ev(finalState);
-  while (generation === currentRun && final.phase !== "results" && !(final.filled >= 5) && Date.now() < end) {
+  while (generation === currentRun && !completed(mode, final, n, savedStop ?? 0)) {
     await delay(150);
     final = await ev(finalState);
   }
@@ -198,7 +211,8 @@ for (const mode of ["garden-adventure", "robotfaltet", "crystal-front"]) {
   const aimed = b.outcomes.filter((o, i) => i !== 1);
   check(b.outcomes[1] === "miss", mode + ": bad shot misses " + JSON.stringify(b.outcomes));
   check(aimed.length >= 4 && aimed.every(o => o === "hit"), mode + ": aimed shots around the bad one hit");
-  check(b.final && (b.final.phase === "results" || b.final.filled >= 4), mode + ": round finishes after the bad shot " + JSON.stringify(b.final));
+  const expected = mode === "robotfaltet" ? 5 : 6;
+  check(b.outcomes.length === expected && completed(mode, b.final, expected, 0), mode + ": round finishes after the bad shot " + JSON.stringify(b.final));
  } catch (e) { ++currentRun; check(false, mode + ": " + (e && e.message ? e.message : e)); }
 }
 
