@@ -1,7 +1,7 @@
 // Trädgårdsförsvar 3D: the little that is written on the screen. One bar (which level, how far; the boss's hearts
 // while there is a boss), a big word that sweeps past without stopping anything, and the end credits.
 import { L } from "../../../i18n/index";
-import { BOSS_NAMES, LAST_LEVEL, LOOKS, type BossKind, type GardenProgress } from "./levels";
+import { ZOMBIES_PER_LEVEL, BOSS_NAMES, LAST_LEVEL, LOOKS, type BossKind, type GardenProgress } from "./levels";
 
 export class GardenHud {
   private readonly root: HTMLElement | null;
@@ -12,7 +12,7 @@ export class GardenHud {
     if (!this.root) return;
     this.root.className = "gd-hud";
     this.root.innerHTML =
-      '<div class="gd-bar"><strong></strong><span class="gd-track"><i></i></span><span class="gd-hearts"></span></div>' +
+      '<div class="gd-bar"><strong></strong><span class="gd-track"><i></i></span><span class="gd-hearts"></span><span class="gd-total"></span></div>' +
       '<div class="gd-call"></div><div class="gd-credits"></div><div class="gd-again"></div>';
     document.body.append(this.root);
   }
@@ -27,7 +27,7 @@ export class GardenHud {
     const names = bosses.length === 1 ? L(BOSS_NAMES[bosses[0].kind].sv, BOSS_NAMES[bosses[0].kind].en) : L("Bossvåg", "Boss wave");
     const title = bosses.length ? names : L("Nivå ", "Level ") + level;
     const hearts = bosses.map((b) => "♥".repeat(b.hearts) + "♡".repeat(Math.max(0, b.full - b.hearts))).join("");
-    const key = [title, hearts, done.toFixed(3)].join("|");
+    const key = [title, hearts, done].join("|");
     if (key === this.shown) return;
     this.shown = key;
     const bar = this.q(".gd-bar");
@@ -36,6 +36,7 @@ export class GardenHud {
     bar.children[0].textContent = title;
     (this.q(".gd-track i") as HTMLElement).style.width = (Math.max(0, Math.min(1, done)) * 100).toFixed(1) + "%";
     bar.children[2].textContent = hearts;
+    bar.children[3].textContent = bosses.length ? "" : Math.min(Math.round(done * ZOMBIES_PER_LEVEL), ZOMBIES_PER_LEVEL) + " / " + ZOMBIES_PER_LEVEL;
   }
 
   /** A word across the sky for a couple of seconds; the game goes on under it. */

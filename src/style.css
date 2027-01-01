@@ -4416,11 +4416,14 @@ body:has(.sw-selector:not(.hidden)) .sim-popover {
   font-size: clamp(1.1rem, 1.6vw, 2rem); font-weight: 800; white-space: nowrap;
 }
 .gd-track { width: clamp(140px, 15vw, 320px); height: 0.6em; border-radius: 1em; background: rgba(255, 255, 255, 0.32); overflow: hidden; }
-.gd-track i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #7be04a, #d8ff66); transition: width 0.5s ease-out; }
+.gd-track i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #7be04a, #d8ff66); }
 .gd-hearts { display: none; color: #ff5470; letter-spacing: 0.08em; font-size: 1.25em; line-height: 0.9; }
 .gd-bar.boss { border-color: rgba(255, 196, 64, 0.75); }
 .gd-bar.boss strong { color: #ffd65a; }
-.gd-bar.boss .gd-track { display: none; }
+.gd-total { color: #d7ff94; font-variant-numeric: tabular-nums; font-size: .85em; }
+[data-mode="garden-3d"] .controls { left: auto; right: 12px; transform: none; max-width: 39vw; justify-content: flex-end; flex-wrap: wrap; }
+[data-mode="garden-3d"] .controls span { white-space: normal; }
+.gd-bar.boss .gd-total, .gd-bar.boss .gd-track { display: none; }
 .gd-bar.boss .gd-hearts { display: block; }
 [data-mode="garden-3d"] .hint, [data-mode="garden-adventure"] .hint,
 [data-theme=train][data-dev="1"]:is([data-mode="garden-3d"], [data-mode="garden-adventure"]) .hint { bottom: auto; top: calc(34px + clamp(2.1rem, 3vw, 3.7rem)); }
