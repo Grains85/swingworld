@@ -229,20 +229,23 @@ export class FootballMode implements GameMode {
     });
     this.scene.add(this.crowd.group);
 
-    // Sleek, subtle translucent broadcast-style corner target rings (not flat yellow donuts)
-    const cornerMat = new THREE.MeshBasicMaterial({
-      color: 0xfef3c7,
-      transparent: true,
-      opacity: 0.36,
-      side: THREE.DoubleSide,
-      depthWrite: false,
+    // Place aim guides just inside the goal mouth, in front of the net.
+    // The keeper and the ball still occlude them.
+    const outline = new THREE.MeshBasicMaterial({ color: 0x052237, toneMapped: false });
+    const cyan = new THREE.MeshBasicMaterial({ color: 0x28f5ff, toneMapped: false });
+    const wash = new THREE.MeshBasicMaterial({
+      color: 0x28f5ff, transparent: true, opacity: 0.2, depthWrite: false, toneMapped: false,
     });
     for (const sx of [-1, 1]) {
-      const outer = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.465, 36), cornerMat);
-      outer.position.set(sx * 2.58, 1.92, GOAL_Z - 1.15);
-      const inner = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.265, 28), cornerMat);
-      inner.position.set(sx * 2.58, 1.92, GOAL_Z - 1.15);
-      this.scene.add(outer, inner);
+      const guide = new THREE.Group();
+      guide.position.set(sx * 2.58, 1.87, GOAL_Z + 0.08);
+      guide.add(
+        new THREE.Mesh(new THREE.CircleGeometry(0.39, 48), wash),
+        new THREE.Mesh(new THREE.RingGeometry(0.39, 0.42, 48), outline),
+        new THREE.Mesh(new THREE.RingGeometry(0.42, 0.48, 48), cyan),
+        new THREE.Mesh(new THREE.RingGeometry(0.48, 0.51, 48), outline),
+      );
+      this.scene.add(guide);
     }
 
     // Hide golf tee & make readyRing ultra-subtle around the penalty spot
