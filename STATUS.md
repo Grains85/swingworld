@@ -1,5 +1,17 @@
 # Status, 2027-01-01
 
+## Bowling challenge and route difficulty, Jan 1
+
+Web bowling retains classic play. The challenge button starts a ten-roll
+loop with swinging barriers and jump ramps. A Chrome run at a simulated
+60 Hz completed every lane, jumped twice on lane nine and returned to
+classic. Physical launch monitor and projector play still need checking.
+
+On Wind Gate a 17 x 17 grid of carry errors (±16%) and angle errors
+(±8 degrees) landed on dry ground 283/289 left and 156/289 right. These
+are geometric samples, not player success rates or simulated rollouts.
+The centre lines first reach dry land at 103 and 177 m respectively.
+
 ## Wind Gate depth and Bomb contact, Jan 1
 
 The four Wind Gate audits passed with two depth layers of peaks and

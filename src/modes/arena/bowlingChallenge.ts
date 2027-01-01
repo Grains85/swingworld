@@ -1,0 +1,100 @@
+import * as THREE from "three";
+
+type Gate = { x:number; z:number; width:number; travel:number; ramp:boolean; height:number };
+const rail = (x:number,z:number,width:number,travel=0,height=.76):Gate =>
+  ({x,z,width,travel,height,ramp:false});
+const jump = (x:number,z:number,width:number):Gate =>
+  ({x,z,width,travel:0,height:.34,ramp:true});
+
+export const lanes = [
+  ["Porten","The gate", [rail(-1.96,-7,1.3), rail(1.96,-7,1.3)]],
+  ["Håll vänster","Stay left", [rail(1,-8,3)]],
+  ["Håll höger","Stay right", [rail(-1,-9,3)]],
+  ["Luftsprånget","First flight", [jump(0,-5,2.1), rail(0,-7.3,4.9,0,.49)]],
+  ["Pendeln","Pendulum", [rail(0,-9,1.18,1.72)]],
+  ["Slalom","Slalom", [rail(1.55,-4,2.1),rail(-1.55,-11,2.1)]],
+  ["Tvillingramper","Twin jumps", [jump(-1.42,-6,1.55),jump(1.42,-6,1.55),rail(0,-8.4,5.2,0,.55)]],
+  ["Rörlig port","Moving gate", [rail(-1.68,-7,1.4,.74),rail(1.68,-7,1.4,.74)]],
+  ["Dubbelsprång","Double jump", [jump(0,-1.7,2),rail(0,-3.7,5,0,.45),jump(0,-13,1.6),rail(0,-15,5,0,.45)]],
+  ["Finalen","Finale", [rail(0,-4,1.1,1.65),jump(0,-9,1.9),rail(0,-11.3,5,0,.54),rail(-2,-14,1.1),rail(2,-14,1.1)]],
+] as const;
+
+export class BowlingChallenge {
+  readonly root = new THREE.Group();
+  private pieces: {gate:Gate; model:THREE.Group}[] = [];
+  private box = new THREE.BoxGeometry(1,1,1);
+  private coral = new THREE.MeshStandardMaterial({color:0xe4395b, roughness:.36});
+  private sea = new THREE.MeshStandardMaterial({color:0x07718c, roughness:.3});
+  private light = new THREE.MeshBasicMaterial({color:0x62ffef});
+  private amber = new THREE.MeshBasicMaterial({color:0xffe98a});
+
+  build(index:number) {
+    this.root.clear();
+    this.pieces = [];
+    if (index < 0) return;
+    for (const gate of lanes[index][2]) {
+      const model = new THREE.Group();
+      const {width:w, height:h, ramp} = gate;
+      const add = (mat:THREE.Material,x:number,y:number,z:number,sx:number,sy:number,sz:number) => {
+        const part = new THREE.Mesh(this.box,mat);
+        part.position.set(x,y,z);
+        part.scale.set(sx,sy,sz);
+        model.add(part);
+        return part;
+      };
+      if (ramp) {
+        const angle = Math.atan(h/1.6);
+        add(this.sea,0,h/2-.035,.8,w,.08,Math.hypot(1.6,h)).rotation.x = angle;
+        for (const sign of [-1,1]) {
+          add(this.light,sign*(w/2-.04),h/2+.02,.8,.065,.045,1.62).rotation.x = angle;
+          for (const z of [.48,1.04]) {
+            const stripe=add(this.light,sign*.15,h*(1-z/1.6)+.024,z,.37,.025,.07);
+            stripe.rotation.set(angle,-sign*.55,0);
+          }
+        }
+      } else {
+        add(this.coral,0,h/2,0,w,h,.32);
+        add(this.amber,0,h-.05,0,w+.02,.068,.34);
+        const count=Math.floor(w/.43);
+        for(let i=0;i<count;i++)
+          add(this.amber,(i-(count-1)/2)*.43,h*.44,.166,.12,h*.55,.02).rotation.z=-.48;
+      }
+      model.position.set(gate.x,0,gate.z);
+      this.root.add(model);
+      this.pieces.push({gate,model});
+    }
+  }
+
+  update(time:number) {
+    for(const {gate,model} of this.pieces)
+      if(gate.travel) model.position.x=gate.x+gate.travel*Math.sin(time*1.65);
+  }
+
+  // Sweep the lane planes so even the fastest permitted shot cannot skip a rail.
+  roll(from:THREE.Vector3,to:THREE.Vector3,velocity:THREE.Vector3,radius:number) {
+    for(const {gate:g,model} of this.pieces) {
+      const plane=g.z+(g.ramp?0:radius+.16);
+      if(from.z<=plane || to.z>plane) continue;
+      const t=(from.z-plane)/(from.z-to.z);
+      const dx=from.x+(to.x-from.x)*t-model.position.x;
+      const bottom=from.y+(to.y-from.y)*t-radius;
+      if(Math.abs(dx)>g.width/2+(g.ramp?0:radius) || bottom>g.height) continue;
+      if(g.ramp) {
+        to.y=radius+g.height;
+        velocity.y=Math.max(velocity.y,4.6,-velocity.z*.24);
+      } else {
+        to.y=Math.max(to.y,g.height+radius);
+        velocity.x=(dx<0?-1:1)*Math.max(3.5,Math.abs(velocity.z)*.46);
+        velocity.z*=.68;
+        velocity.y=2.2;
+      }
+      return g.ramp?"jump":"rail";
+    }
+    return null;
+  }
+
+  dispose() {
+    this.root.clear();
+    for(const item of [this.box,this.coral,this.sea,this.light,this.amber]) item.dispose();
+  }
+}

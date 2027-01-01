@@ -1,3 +1,4 @@
+import { BowlingChallenge, lanes } from "./bowlingChallenge";
 import type { HqFrame, HqMgProp, HqSource } from "../fantasy/course/hq/hqHole";
 import { buildMiniGameHqHole } from "../shared/hqMiniGame";
 import * as THREE from "three";
@@ -325,6 +326,28 @@ export class BowlingMode implements GameMode, HqSource {
   private readonly shake = new CameraShake();
   private readonly followTracker = new FollowTracker(FOLLOW_PRESETS.bowling);
   private readonly camLook = new THREE.Vector3(0, 0.85, -14.5);
+
+  private challenge = new BowlingChallenge();
+  private previousRoll = new THREE.Vector3();
+  private level = -1;
+  private laneButton: HTMLButtonElement | null = null;
+
+  private showLane() {
+    this.challenge.build(this.level);
+    if (!this.laneButton) return;
+    this.laneButton.textContent = this.level<0 ? L("Hinderbana · 10 nivåer","Challenge · 10 lanes") : L("Vanlig bowling","Classic bowling");
+    if (this.level<0) {
+      this.drawBanner(this.modeTitle(), this.modeLine(), false);
+      this.ctx.setHint(L("Fäll käglorna!","Knock down the pins!"));
+      return;
+    }
+    const [sv,en,gates]=lanes[this.level];
+    const label=(this.level+1)+"/"+lanes.length+" · "+L(sv,en);
+    const hint=gates.some(g=>g.ramp) ? L("Sikta på den turkosa rampen","Aim for the turquoise ramp") :
+      L("Rulla förbi de röda hindren","Roll past the red barriers");
+    this.drawBanner(label,hint,false);
+    this.ctx.setHint(label+" · "+hint);
+  }
 
   private hudBtn: HTMLButtonElement | null = null;
   private unsubLocale: (() => void) | null = null;
@@ -957,6 +980,18 @@ export class BowlingMode implements GameMode, HqSource {
       btn.addEventListener("click", (e) => { e.stopPropagation(); this.toggleStrikeRate(); });
       document.body.appendChild(btn);
       this.hudBtn = btn;
+      const lane=document.createElement("button");
+      lane.type="button";
+      lane.style.cssText="position:fixed;right:12px;bottom:116px;z-index:30;background:#082a42;color:#8effeb;border:2px solid #35e0d1;border-radius:12px;padding:12px 18px;font:800 15px system-ui;cursor:pointer";
+      lane.addEventListener("pointerdown",e=>e.stopPropagation());
+      lane.onclick=e=>{
+        e.stopPropagation();
+        if(this.phase!=="ready") return;
+        this.level=this.level<0 ? 0 : -1;
+        this.showLane();
+      };
+      this.laneButton=lane;
+      document.body.appendChild(lane);
       this.unsubLocale = onLocaleChange(() => this.updateHudButton());
     }
     this.updateHudButton();
@@ -974,6 +1009,8 @@ export class BowlingMode implements GameMode, HqSource {
   }
 
   private unmountHud(): void {
+    this.laneButton?.remove();
+    this.laneButton=null;
     this.unsubLocale?.();
     this.unsubLocale = null;
     if (this.hudBtn) {
@@ -1050,6 +1087,7 @@ export class BowlingMode implements GameMode, HqSource {
     this.lastOutcome = null;
     this.luckFlip = false;
     this.lastStats = null;
+    this.scene.add(this.challenge.root);
     this.mountHud();
     this.resetRoll();
     this.ctx.setChoice(null);
@@ -1061,6 +1099,8 @@ export class BowlingMode implements GameMode, HqSource {
       this.modeLine(),
       false,
     );
+    if(this.level>=0) this.level=0;
+    this.showLane();
   }
 
   restart(): void {
@@ -1442,6 +1482,8 @@ export class BowlingMode implements GameMode, HqSource {
     this.shake.update(dt);
     const stepDt = Math.min(dt, 0.05);
     this.updateLights(stepDt);
+    if(this.laneButton) this.laneButton.hidden=this.phase!=="ready";
+    this.challenge.update(this.clock);
     this.updateParticles(stepDt);
     this.updatePins(stepDt);
 
@@ -1476,7 +1518,17 @@ export class BowlingMode implements GameMode, HqSource {
       // Gentle lane friction with forgiving forward momentum so ball always reaches pins
       this.vel.z = Math.min(this.vel.z * (1 - stepDt * 0.08), -5.4);
 
+      this.previousRoll.copy(this.pos);
       this.pos.addScaledVector(this.vel, stepDt);
+      if(this.level>=0 && !this.inGutter) {
+        const contact=this.challenge.roll(this.previousRoll,this.pos,this.vel,BALL_RADIUS);
+        if(contact==="jump") this.audio.whoosh();
+        if(contact==="rail") {
+          this.audio.boardBounce();
+          this.spawnSparks(this.pos.x,this.pos.y,this.pos.z,this.vel.x<0?-1:1);
+          this.shake.kick(.16);
+        }
+      }
 
       // Vertical floor bounce
       const floorY = this.inGutter ? BALL_RADIUS - 0.1 : BALL_RADIUS;
@@ -1564,6 +1616,12 @@ export class BowlingMode implements GameMode, HqSource {
       const waitDuration = this.lastOutcome === "strike" ? 1.55 : 1.15;
       if (this.timer >= waitDuration) {
         this.resetRoll();
+        if(this.level>=0) {
+          this.level=(this.level+1)%lanes.length;
+          if(!this.level) this.audio.cheer();
+          this.showLane();
+          return;
+        }
         if (this.shots % CHEER_EVERY === 0) this.audio.cheer();
         this.drawBanner(
           this.modeTitle(),
@@ -1595,6 +1653,7 @@ export class BowlingMode implements GameMode, HqSource {
     this.atmosphere?.dispose();
     this.atmosphere = null;
     this.unmountHud();
+    this.challenge.dispose();
     this.trail.dispose();
     this.bannerTexture.dispose();
     this.trophies?.dispose();

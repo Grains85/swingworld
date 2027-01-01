@@ -52,3 +52,18 @@ for (const {x,z,rx,rz,rot=0} of SKY_HOLES[0].bunkers) {
     assert.ok(field.sampleHeight(px,pz)>=48, "unsupported bunker at "+x+","+z);
   }
 }
+
+// Deterministic dispersion envelope, not a probability model. The same
+// angular and relative carry errors should reward taking the wide route.
+const dispersion = SKY_ROUTES.map(([x,,z]) => {
+  let safe = 0, total = 0;
+  for (let angle=-8;angle<=8;angle++) for (let error=-16;error<=16;error+=2) {
+    const a=angle*Math.PI/180, k=1+error/100;
+    const px=k*(x*Math.cos(a)-z*Math.sin(a)), pz=k*(z*Math.cos(a)+x*Math.sin(a));
+    if (field.sampleSurface(px,pz)!=="water") safe++;
+    total++;
+  }
+  console.log("Landing envelope",x,z,safe,total);
+  return safe/total;
+});
+assert.ok(dispersion[0] > dispersion[1]);

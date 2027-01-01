@@ -19,6 +19,14 @@ art. Carry over the landmarks, light, palette and sense of scale into
 playable environments. Ask Astra to identify and verify the largest gaps.
 Also check the full-size hover background against its card.
 
+## A day at the stable
+
+Connect pasture play, washing, grooming, trotting and competition in
+one optional horse-day journey. Keep the same horse and rider, carry
+visible progress between moments and move straight to the next activity
+with short in-world transitions. Keep individual activities available.
+Review the horse visuals, motion, clarity and frame times at each handoff.
+
 ## After Blockkaos
 
 Design an original Floating Island Course for all play modes. Start with one
