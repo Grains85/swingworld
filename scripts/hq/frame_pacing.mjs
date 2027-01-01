@@ -23,3 +23,17 @@ export function framePacing(frames) {
         p99Ms: sorted[Math.ceil(sorted.length * .99) - 1],
     };
 }
+
+// Keep diagnostic boundaries even when focus invalidates the entire run.
+// Never feed a filtered subset of such a run into the acceptance metrics.
+export function focusLoss(frames) {
+    let count = 0, first = -1, last = -1, episodes = 0;
+    for (let i = 0; i < frames.length; ++i) {
+        if (frames[i][2] === 1) continue;
+        if (first === -1) first = i;
+        if (last < 0 || last !== i - 1) episodes++;
+        last = i;
+        count++;
+    }
+    return count ? { count, first, last, episodes } : null;
+}

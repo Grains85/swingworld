@@ -268,3 +268,7 @@ Report the first load separately. The continuous window starts after
 the first load and includes every subsequent load and shot. Any loss
 of focus invalidates the run. The test does not measure browser UI or
 the time before Unreal emits its first timing sample.
+If focus is lost, the harness completes the route for diagnosis and exits
+with an error. It logs the first affected phase and the frame span and
+episode count per affected window. Never combine unaffected phases from
+different runs to claim a pass.

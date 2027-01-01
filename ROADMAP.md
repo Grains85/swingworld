@@ -19,6 +19,20 @@ art. Carry over the landmarks, light, palette and sense of scale into
 playable environments. Ask Astra to identify and verify the largest gaps.
 Also check the full-size hover background against its card.
 
+## Show Blockkaos Story objectives through action
+
+Build a skippable 5–10 second in-world sequence into each new objective.
+Start with Sunlit Village Gate through Waterfall Bridge and Village Keep.
+Show who needs help, what blocks the way and which object the player can
+hit. For a climb, start at the foot of the mountain and reveal the summit
+and route. Return smoothly behind the ball with the first target visible.
+After the hit, show the character escaping or crossing the repaired path
+and carry that motion into the next quest using the existing travel camera.
+Avoid separate loading screens, repeated intros on retries and mandatory
+reading. Keep optional accessible captions. Verify with sound muted and
+captions hidden that a new player can identify the goal, first shot and
+outcome. Check skip, hardware shot readiness and frame times at transitions.
+
 ## A day at the stable
 
 Connect pasture play, washing, grooming, trotting and competition in
@@ -305,3 +319,11 @@ Unreal build and pictures, packaged app, Windows, frame rate on `main`, real lau
 3. No major area has reached 9/10 in independent review.
 4. The largest unproven risks are the Windows package, real launch monitors, and rights to third-party assets.
 5. Installer, landing page and trailer do not exist in the repo; public release needs the owner's approval.
+
+## Last major task — review all courses and holes
+
+After the current game and player work, rank the weakest holes across
+all 252 holes and all four styles. Compare real tee, approach and green
+views, route difficulty, shot visibility and frame pacing. Improve the
+weakest first, rebuilding layouts where needed. Preserve each course's
+identity and verify the result independently before wider adoption.

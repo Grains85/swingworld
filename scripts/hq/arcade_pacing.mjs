@@ -8,7 +8,7 @@ import { createInterface } from "node:readline";
 import { once } from "node:events";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { framePacing } from "./frame_pacing.mjs";
+import { framePacing, focusLoss } from "./frame_pacing.mjs";
 import { captureShutdown } from "./stop_capture.mjs";
 
 registerHooks({
@@ -56,6 +56,7 @@ child.on("exit", () => { failed = "Unreal exited"; });
 const shutdown = captureShutdown(child, () => socket);
 const frames = [];
 let phase = "startup";
+let lostFocus = false;
 for (const input of [child.stdout,child.stderr]) {
   createInterface({input}).on("line", line => {
     if (line.includes("[HQ_COLLECTION]") || line.includes("VOXEL_COMMIT")) console.log(phase, line);
@@ -65,8 +66,12 @@ for (const input of [child.stdout,child.stderr]) {
       return;
     }
     const [,wall,gpu,game,render,focus,scale] = m.map(Number);
+    if (!focus && !lostFocus) {
+      console.error(JSON.stringify({event:"focus-lost",phase,frame:frames.length}));
+      lostFocus = true;
+    }
     frames.push([wall,gpu,focus,scale,game,render]);
-    if (wall>1000/60) console.log({phase,wall,gpu,game,render,scale});
+    if (wall>1000/60) console.log({phase,wall,gpu,game,render,scale,focus});
   });
 }
 async function waitFor(test) {
@@ -80,6 +85,12 @@ async function waitFor(test) {
 function report(name, start) {
   if (failed) throw Error(failed);
   const rows = frames.slice(start);
+  const loss = focusLoss(rows);
+  if (loss || (lostFocus && name === "continuous-after-first-load")) {
+    console.error(JSON.stringify({name, valid:false, frames:rows.length, focusLoss:loss,
+      reason:"Focus lost during run"}));
+    return;
+  }
   const scales = rows.map(r => r[3]);
   const walls = rows.map(r => r[0]);
   console.log(JSON.stringify({name, frames:rows.length, ...framePacing(rows),
@@ -124,6 +135,7 @@ try {
     mode.dispose();
   }
   report("continuous-after-first-load",live);
+  if (lostFocus) throw Error("Invalid timing or focus: repeat the full run in the foreground");
 } finally {
   await shutdown();
   server.close();
