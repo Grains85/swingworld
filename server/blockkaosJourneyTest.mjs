@@ -88,6 +88,23 @@ for (const n of [0, 3]) {
   }
   range.dispose();
 }
+// A normal pointer rotates the spectator view, keeps the ball on tee and
+// sends a straight hardware shot down the chosen line. Shift stays with Game.
+const aimed = stage("range", 0);
+aimed.resize(1920,1080);
+const ev = {button:0, clientX:1260, clientY:604, currentTarget:{getBoundingClientRect:()=>({left:0,top:0,width:1920,height:1080})}};
+assert.equal(aimed.onCanvasPointer({...ev,shiftKey:true}), false);
+assert.equal(aimed.onCanvasPointer(ev), true);
+const axis = aimed.aimYaw;
+assert.ok(axis > .01);
+for(let f=0;f<90;f++) aimed.update(1/60);
+assertCentred(aimed);
+assert.equal(aimed.shotsTaken,0);
+assert.deepEqual(aimed.hqFrame().voxel.aim,aimed.rangeAim);
+aimed.onShot({speed:.67,loft:.12,direction:0});
+assert.ok(Math.abs(Math.atan2(aimed.ballState.vx,-aimed.ballState.vz)-axis)<1e-6);
+aimed.dispose();
+
 const zombies = stage("range", 2);
 const [zx, zy, zz] = zombies.hqFrame().voxel.aim;
 assert.ok(zombies.spec.mobs.some(m => m.alive && !m.blasted && m.x === zx && m.z === zz && zy === m.y + 1.1 * m.scale));

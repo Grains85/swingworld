@@ -143,6 +143,9 @@ public:
 	FVector2D WorldToMinimapUV(float X, float Z) const;
 	const FHqHole& GetHole() const { return Hole; }
 	void RequestMenu();
+	bool ArcadeActive() const { return VoxelEngine.IsActive(); }
+	bool ArcadeReady() const { return VoxelEngine.HasObjective(); }
+	FVector ArcadeBall() const;
 	bool IsWebUiActive() const { return bWebUiActive; }
 	bool IsFlyoverActive() const { return bFlyoverActive; }
 

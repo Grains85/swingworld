@@ -143,7 +143,7 @@ struct FHqVoxelMobRuntime
 };
 
 // Game-thread-only build. Locals (including partially filled geometry)
- // survive until the next frame, or are released if a newer request wins.
+// survive until the next frame, or are released if a newer request wins.
 struct FHqVoxelSteps
 {
 	struct promise_type
@@ -176,6 +176,7 @@ public:
 	void ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj);
 	void Tick(float DeltaSeconds);
 	bool IsActive() const { return bActive; }
+	bool HasObjective() const { return bAimVisible; }
 	bool UsesGolfBall() const { return StageId.StartsWith(TEXT("bomb-")); }
 	float GetCameraKick() const
 	{

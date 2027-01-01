@@ -1,5 +1,4 @@
 import { getParty } from "../../../core/party";
-import { setRoundPlayer } from "../../fantasy/course/roundSetup";
 import { buildVictoryDebrisBurst } from "./voxelHeroKit";
 // ============================================================================
 // Blockkaos Trilogy Mode — Story (15 stages), Bomb (20 levels), Range (5 modes)
@@ -12,7 +11,7 @@ import type { GameAudio } from "../../../core/audio";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
 import { clamp } from "../../../core/events";
 import { getBallOffsetCm } from "../../../core/ballOffset";
-import { isKidsMode, onPlayerProfileChange, setPlayerProfile } from "../../../core/playerProfile";
+import { isKidsMode } from "../../../core/playerProfile";
 import { L, getLocale } from "../../../i18n/index";
 import {
   createGolfBall,
@@ -118,9 +117,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   missStreak = 0;
   private shotKids = false;
 
-  private bombAssist(shooter: boolean): boolean {
+  private shooterUsesAssist(): boolean {
     const party = getParty();
-    const assist = party.players[shooter ? party.shooter : party.active].assist;
+    const assist = party.players[party.shooter].assist;
     return assist == null ? isKidsMode() : assist >= 3;
   }
   starsEarned = 0;
@@ -202,7 +201,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private readyRing: THREE.Object3D;
 
   // Compact HUD bar
-  private unsubscribeProfile: (() => void) | null = null;
+  private rangeAim: [number, number, number] | null = null;
   private hudEl: HTMLDivElement | null = null;
   private hudDirty = true;
   // Story Quest state, HUD & smooth camera travel along the valley road
@@ -389,7 +388,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (this.trilogyMode === "story") {
         this.spec = buildStoryStage(index);
       } else if (this.trilogyMode === "bomb") {
-        this.spec = applyBombTargetScale(buildBombLevel(index), bombTargetScale());
+        this.spec = applyBombTargetScale(buildBombLevel(index), bombTargetScale(false), false);
       } else {
         this.spec = buildRangeMode(index);
       }
@@ -499,6 +498,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   private aimAtTarget(): void {
+    this.rangeAim = null;
     if (this.spec.regionId === REGION1_ID) {
       const q = REGION1_QUEST_TARGETS;
       const r = this.storyQuestProgress.region1;
@@ -523,11 +523,6 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   // --------------------------------------------------------------------------
 
   start(): void {
-    this.unsubscribeProfile?.();
-    this.unsubscribeProfile = onPlayerProfileChange(() => {
-      // Keep damage, score and queued TNT. Target geometry belongs to the stage.
-      this.hudDirty = true;
-    });
     const gl = this.ctx.renderer as unknown as THREE.WebGLRenderer | undefined;
     if (gl && gl.shadowMap) {
       gl.shadowMap.enabled = true;
@@ -556,8 +551,6 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   stop(): void {
-    this.unsubscribeProfile?.();
-    this.unsubscribeProfile = null;
     this.autoAdvanceTimer = -1;
     this.unmountHud();
     this.storyQuestHud.unmount();
@@ -567,6 +560,19 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.ctx.showStats(null);
   }
 
+
+  // Plain click turns the spectator camera and the actual launch axis together.
+  onCanvasPointer(event: PointerEvent): boolean {
+    if (this.trilogyMode !== "range" || event.shiftKey || event.button !== 0) return false;
+    if (this.phase !== "ready" || this.travelTimer < this.travelDuration) return true;
+    const spot = this.clickTarget(event);
+    if (!spot) return true;
+    const [, , tz] = this.spec.teePos;
+    if (spot.z >= tz - 1 || !Number.isFinite(spot.x + spot.y + spot.z)) return true;
+    this.rangeAim = [spot.x, spot.y, spot.z];
+    this.aimAtWorldPoint(spot.x, spot.z);
+    return true;
+  }
 
   // ---- Shift + click: the ball goes to the clicked spot (shared clickAim) ----
   clickTarget(event: PointerEvent): { x: number; y: number; z: number } | null {
@@ -582,7 +588,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   private contactPad(tag?: string): number {
     return this.spec.stageId === "bomb-01-cabin" && (tag === "lodge-tnt" || tag === "lodge-tnt-pad")
-      ? (this.shotKids ? 1.35 : 0.9) : 0;
+      ? 0.9 : 0;
   }
 
   // Every candidate for a single click sees the same blocks. Rebuild only on the next click.
@@ -724,7 +730,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.phase !== "ready") return;
 
     // The party cursor already points at the following player.
-    this.shotKids = this.trilogyMode === "bomb" ? this.bombAssist(true) : isKidsMode();
+    this.shotKids = this.shooterUsesAssist();
     this.shotsTaken++;
     this.shotSerial++;
     this.travelDuration = 0;
@@ -737,7 +743,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     // Apply aimYaw (plus forgiving Kids-mode nudge on 2+ miss streak!)
     let yaw = this.aimYaw + (event.direction ?? 0) * 0.45;
-    if (this.shotKids && this.missStreak >= 2) {
+    if (this.shotKids && !this.rangeAim && this.missStreak >= 2) {
       const targetYaw = Math.atan2(this.spec.targetPos[0] - this.spec.teePos[0], -(this.spec.targetPos[2] - this.spec.teePos[2]));
       yaw = yaw * 0.25 + targetYaw * 0.75;
     }
@@ -998,7 +1004,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         // Signature Level 17: 500 Mobs Blast Arena — ball lands, stops, charges up & EXPLODES!
         if (this.spec.mechanic === "mobs-blast-500" && this.flightTime > 0.35) {
           const distArena = Math.hypot(this.ballState.x - this.spec.targetPos[0], this.ballState.z - this.spec.targetPos[2]);
-          if (distArena < 44 * (this.spec.mechanic === "mobs-blast-500" && this.shotKids ? 1.25 : 1)) {
+          if (distArena < 44) {
             this.beginMobsCharge(this.ballState.x, 0.4, this.ballState.z);
             return;
           }
@@ -1034,7 +1040,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     for (let i = 0; i < this.spec.voxels.length; i++) {
       const v = this.spec.voxels[i];
       if (!v.alive || (!(v.flags & VOXEL_FLAG_DESTRUCTIBLE) && v.tag !== "tree")) continue;
-      // L01 barrel is drawn at 65 %: keep its hit volume at least the old size (kids: at least the old radius).
+      // L01 barrel is drawn at 65 %: keep its hit volume at least the old size.
       const tntPad = this.contactPad(v.tag);
       if (this.bossImpactShot === this.shotSerial && (v.tag === "r2-golem-core" || v.tag === "p3-boss" || v.tag === "quest-crown")) continue;
       if (
@@ -1083,9 +1089,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         }
         // Standard impact or TNT hit
         const isTnt = (v.flags & VOXEL_FLAG_TNT) !== 0;
-        const storyHelp = this.trilogyMode === "story" && this.missStreak >= (this.shotKids ? 2 : 3);
-        const kidsBoost = (this.shotKids && this.missStreak >= 2 ? 1.55 : 1.0) * (storyHelp && !this.shotKids ? 1.35 : 1.0);
-        const radius = (isTnt ? 7.8 : this.spec.mechanic === "range-aerial" ? 4.4 : 4.8) * kidsBoost * (this.spec.targetScale ?? 1);
+        const storyHelp = this.trilogyMode === "story" && this.missStreak >= 3;
+        const storyBoost = storyHelp ? 1.35 : 1;
+        const radius = (isTnt ? 7.8 : this.spec.mechanic === "range-aerial" ? 4.4 : 4.8) * storyBoost * (this.spec.targetScale ?? 1);
         this.detonateAt(v.x, v.y, v.z, radius, isTnt ? 28 : 16, isTnt ? "tnt" : this.spec.mechanic === "range-aerial" ? "shatter" : "bomb");
         if (this.spec.mechanic === "range-aerial") {
           this.combo++;
@@ -1602,6 +1608,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   private markerTarget(): [number, number, number] | null {
     if (this.phase !== "ready" || this.travelTimer < this.travelDuration || this.camOverride) return null;
+    if (this.spec.mode === "range" && this.rangeAim) return this.rangeAim;
     if (this.spec.mechanic !== "range-zombie") return this.spec.targetPos;
     // Track the closest live attacker without steering the player's shot.
     const [tx, , tz] = this.spec.teePos;
@@ -1884,7 +1891,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         collapse: this.collapsed,
         removed,
         explosions,
-        kids: isKidsMode(),
+        kids: false,
         moved,
         mobs,
         charge:
@@ -2680,7 +2687,6 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private renderHud(): void {
     if (!this.hudEl || !this.spec) return;
     const isDebug = typeof location !== "undefined" && new URLSearchParams(location.search).get("debug") === "1";
-    const kids = isKidsMode();
     const isStory = this.trilogyMode === "story";
     // Hide Launch Monitor waiting badge in play when menu is closed
     if (typeof document !== "undefined") {
@@ -2719,21 +2725,19 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         "<span style='color:#fff;font-weight:700;font-size:12px;'>" + (this.stageIndex + 1) + "/" + this.spec.stageCount + " · " + this.destructionPct + "%</span>" +
         "<button data-bk-next style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>▶</button>";
       drawerHtml = "<div style='display:flex;align-items:center;gap:6px;pointer-events:auto;flex-wrap:wrap;justify-content:center;background:rgba(14,24,38,0.92);padding:6px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);'>" +
-        modeBar + (this.trilogyMode === "bomb" ? this.profileToggleHtml() : "") + navHtml +
+        modeBar + navHtml +
         "<button data-bk-rebuild style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.1);color:#fff;font-weight:700;font-size:12px;cursor:pointer;'>↻ " + L("Börja om", "Restart") + "</button></div>";
     }
     this.hudEl.innerHTML = topStrip + drawerHtml + clearBanner;
     const menuToggle = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-menu]");
     if (menuToggle) menuToggle.onclick = () => { this.menuOpen = !this.menuOpen; this.renderHud(); };
-    void kids;
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-mode]").forEach((btn) => {
       btn.onclick = () => this.setTrilogyMode(btn.dataset.bkMode as TrilogyModeId, 0);
     });
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-stage]").forEach((btn) => {
       btn.onclick = () => this.loadStage(Number(btn.dataset.bkStage));
     });
-    // Hide bulky docked text banner in Kids mode so the one-picture goal pill stands alone!
-    if (this.hudEl.isConnected && !kids) this.dockHint();
+    if (this.hudEl.isConnected) this.dockHint();
     const prev = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-prev]");
     if (prev) prev.onclick = () => this.prevStage();
     const next = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-next]");
@@ -2755,30 +2759,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       shotsTaken: this.shotsTaken,
       isTraveling: this.travelDuration > 0 && this.travelTimer < this.travelDuration,
       missStreak: this.missStreak,
-      kids: isKidsMode(),
+      kids: false,
       stageClear: this.phase === "stageClear",
     });
-    this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-profile]").forEach((btn) => {
-      btn.onclick = () => {
-        const kids = btn.dataset.bkProfile === "kids";
-        const party = getParty();
-        setRoundPlayer(party.active, { assist: kids ? 3 : 1 });
-        if (party.count === 1) setPlayerProfile(kids ? "kids" : "adult");
-        this.hudDirty = true;
-      };
-    });
-  }
-
-  /** The next swing can change assistance without rebuilding a damaged stage. */
-  private profileToggleHtml(): string {
-    const kids = this.bombAssist(false);
-    const base = "padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.3);cursor:pointer;font-weight:800;font-size:12px;";
-    return (
-      "<span data-bk-profile-group style='display:inline-flex;gap:3px;margin-left:6px;'>" +
-      "<button data-bk-profile='kids' title='" + L("Barn med slaghjälp", "Kids with shot assistance") + "' style='" + base + (kids ? "background:#ffcf24;color:#111827;" : "background:rgba(12,22,38,0.82);color:#eef6ff;") + "'>" + L("BARN", "KIDS") + "</button>" +
-      "<button data-bk-profile='adult' title='" + L("Vuxen", "Adult") + "' style='" + base + (!kids ? "background:#38bdf8;color:#081222;" : "background:rgba(12,22,38,0.82);color:#eef6ff;") + "'>" + L("VUXEN", "ADULT") + "</button>" +
-      "</span>"
-    );
   }
 }
 

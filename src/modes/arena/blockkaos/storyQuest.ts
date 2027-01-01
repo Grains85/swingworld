@@ -4,7 +4,7 @@
 // ============================================================================
 
 import * as THREE from "three";
-import { isKidsMode } from "../../../core/playerProfile";
+
 
 export type LocalizedText = { sv: string; en: string };
 
@@ -117,9 +117,9 @@ export const REGION1_QUEST_TARGETS = {
   sideTowerBell: { x: 37, y: 44.0, z: -269, radius: 5.0, tag: "side-tower-bell" },
 } as const;
 
-export const CROWN_HITS_REQUIRED = 2;
-/** Kids beat the Slime King with one crown hit (1-3 shots per place); adults need two. */
-export function crownHitsRequired(): number { return isKidsMode() ? 1 : CROWN_HITS_REQUIRED; }
+// Two crystals and one crown. The shared quest never changes as seats rotate.
+export const CROWN_HITS_REQUIRED = 1;
+export function crownHitsRequired(): number { return CROWN_HITS_REQUIRED; }
 
 export type Region1QuestState = {
   activeStage: string;

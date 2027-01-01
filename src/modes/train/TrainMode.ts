@@ -269,6 +269,7 @@ export class TrainMode implements GameMode {
     this.aaa.ensure(this.rendererRef);
     this.bloom.strength = this.effect === "bomb" && this.blastAge >= 0 ? .065 : .22;
     this.drawBlast(this.blastAge, this.effect === "tnt", this.world.energy.position, this.world.swarm.waveRadius);
+    this.world.faceCharge(this.camera);
     this.composer.render();
   }
 
@@ -309,7 +310,7 @@ export class TrainMode implements GameMode {
       this.effect === "normal" ? elements[this.element].color : this.effect === "bomb" ? 0xffb52c : 0xff3838,
     );
     this.world.swarm.eye.set(0, 2, -this.shots * 100 - 2);
-    this.world.prepare(this.element, -this.shots * 100 - 8);
+    this.world.prepare(this.element, -this.shots * 100 - 8, this.effect === "tnt");
     this.hud.setHint(L("Tåget rullar vidare", "The train rolls on"));
   }
 

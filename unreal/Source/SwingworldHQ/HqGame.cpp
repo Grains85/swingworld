@@ -1266,7 +1266,51 @@ void AHqHud::DrawHUD()
 	if (!World->IsWebUiActive()) DrawPuttGrid(W, H, U);
 
 	// (the embedded web UI draws the anti-aliased Retina tracer itself; keep the canvas line for -HqNoWeb)
-	if (!World->IsWebUiActive()) DrawBallTrail(U);
+	if (World->ArcadeActive())
+	{
+		// Project in the same frame as the mesh. Keep its silhouette unobstructed.
+		const FVector Tip = Project(World->ArcadeBall(), false);
+		if (Tip.Z > 0 && !Tip.ContainsNaN())
+		{
+			const FLinearColor Ink(.008f,.016f,.035f,1.f), Gold(1.f,.77f,.08f,1.f);
+			if (World->bTrailTip)
+			{
+				FVector2D Prev(Tip.X, Tip.Y);
+				double Length = 0;
+				for (int32 I = World->Trail.Num()-1; I >= 0 && Length < 112*U; --I)
+				{
+					const FVector P = Project(World->Trail[I], false);
+					if (P.Z <= 0 || P.ContainsNaN()) break;
+					const FVector2D Next(P.X, P.Y), Delta = Next - Prev;
+					const double D = Delta.Size();
+					if (D < .5) continue;
+					const double Lo = FMath::Max(0., 8*U - Length), Hi = FMath::Min(D, 112*U - Length);
+					if (Hi > Lo)
+					{
+						const FVector2D A = Prev + Delta*(Lo/D), B = Prev + Delta*(Hi/D);
+						const float T = 1.f - float(Length/(112*U));
+						DrawLine(A.X,A.Y,B.X,B.Y, Ink.CopyWithNewOpacity(.82f*T), 6*U*T);
+						DrawLine(A.X,A.Y,B.X,B.Y, Gold.CopyWithNewOpacity(T), 3.4f*U*T);
+					}
+					Length += D;
+					Prev = Next;
+				}
+			}
+			else if (World->ArcadeReady())
+			{
+				for (float Side : {-1.f,1.f})
+				{
+					const float X = Tip.X + Side*16*U;
+					for (float Y : {-5.f,5.f})
+					{
+						DrawLine(X,Tip.Y,X+Side*6*U,Tip.Y+Y*U,Ink,5*U);
+						DrawLine(X,Tip.Y,X+Side*6*U,Tip.Y+Y*U,Gold,2.4f*U);
+					}
+				}
+			}
+		}
+	}
+	else if (!World->IsWebUiActive()) DrawBallTrail(U);
 
 	// World-locked markers are drawn here, on the frame Unreal renders, even with the web UI active:
 	// the embedded browser composites its HTML overlay asynchronously, so HTML copies slid over the

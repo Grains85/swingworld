@@ -99,6 +99,7 @@ for(const kids of [false,true]) {
   bomb.onShot({ speed:.85,direction:0,loft:.08 });
   party.partyShotDelivered();
   assert.equal(bomb.shotKids,kids);
+  assert.equal(bomb.spec.targetScale,1.2,"shared geometry regardless of seat");
   profile.togglePlayerProfile();
   assert.equal(bomb.shotKids,kids);
   assert.equal(bomb.phase,"flight");

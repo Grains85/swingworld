@@ -2402,7 +2402,7 @@ void FHqVoxelEngine::TickAssembly(float Dt)
 {
 	if (AssemblyTime < 0.f) return;
 	AssemblyTime += Dt;
-	const bool Done = AssemblyTime >= 1.25f || bColumnFall;
+	const bool Done = AssemblyTime >= 3.25f || bColumnFall || bBreached;
 	TSet<UInstancedStaticMeshComponent*> Dirty;
 	for (int32 I = 0; I < BuiltVoxels.Num(); ++I)
 	{
@@ -2410,8 +2410,8 @@ void FHqVoxelEngine::TickAssembly(float Dt)
 		if (!VoxelAlive[I] || !(V.Flags & 1)) continue;
 		auto* Mesh = MatISMs.FindRef(VoxelMatByIndex[I]);
 		if (!Mesh) continue;
-		const float Delay = FMath::Clamp(V.Y * .013f, 0.f, .46f) + .08f * (1.f + FMath::Sin(V.X * .57f + V.Z * .17f));
-		const float T = Done ? 1.f : FMath::Clamp((AssemblyTime - Delay) / .62f, 0.f, 1.f);
+		const float Delay = FMath::Clamp(V.Y * .068f, 0.f, 1.84f) + .22f * (1.f + FMath::Sin(V.X * .57f + V.Z * .17f));
+		const float T = Done ? 1.f : FMath::Clamp((AssemblyTime - Delay) / .96f, 0.f, 1.f);
 		const float Lift = T < .82f ? 39.f * (1.f - FMath::Square(T / .82f)) : .42f * FMath::Sin((T - .82f) * PI / .18f);
 		const FVector P = Hq::ToUnreal(V.X, V.Y + (Done ? 0.f : Lift), V.Z);
 		Mesh->UpdateInstanceTransform(VoxelInstByIndex[I], FTransform(FRotator::ZeroRotator, P, VoxelScale[I]), false, false, true);

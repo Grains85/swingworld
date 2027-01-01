@@ -120,7 +120,7 @@ void AHqWorld::BeginArrival(const FHqFrame& First)
 				const FVector Centre((Pair.Key.X+.5)*1150.,(Pair.Key.Y+.5)*1150.,0);
 				const double D=Dir.Dot(Centre-First.Ball);
 				const double Phase=(GetTypeHash(Pair.Key)%997)/997.;
-				Delay=.12+1.38*FMath::Clamp(D/13800.,0.,1.)+.49*Phase;
+				Delay=.12+2.55*FMath::Clamp(D/13800.,0.,1.)+.78*Phase;
 				Height=1200.+D*.57+300.*Phase;
 				Mesh->SetRelativeLocation(FVector(0,0,Height));
 			}
@@ -135,11 +135,11 @@ void AHqWorld::BeginArrival(const FHqFrame& First)
 void AHqWorld::UpdateArrival(double Now)
 {
 	const double Age=Now-ArrivalStarted;
-	if (Age>=2.85) { EndArrival(); return; }
+	if (Age>=4.65) { EndArrival(); return; }
 	for (const auto& Tile: ArrivalTiles)
 	{
 		if (Tile.Height==0 || !Tile.Mesh.IsValid() || Age<Tile.Delay) continue;
-		const double T=(Age-Tile.Delay)/.62;
+		const double T=(Age-Tile.Delay)/.90;
 		// Accelerate with gravity and rebound once by a few centimetres.
 		const double Bounce=FMath::Clamp((T-1.)/.27,0.,1.);
 		const double Z=T<1. ? Tile.Height*(1.-T*T) : 48.*Bounce*(1.-Bounce);

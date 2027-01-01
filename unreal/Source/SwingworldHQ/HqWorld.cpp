@@ -12595,6 +12595,11 @@ void AHqWorld::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 	}
 }
 
+FVector AHqWorld::ArcadeBall() const
+{
+	return Ball ? Ball->GetComponentLocation() : FVector::ZeroVector;
+}
+
 void AHqWorld::ResetTrail()
 {
 	Trail.Reset();
@@ -13004,7 +13009,9 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 		const bool bOnTee = !B.bFlying && ((StrokeNum <= 1 && (LieName.IsEmpty() || LieName.Equals(TEXT("tee"), ESearchCase::IgnoreCase))) || (StrokeNum == 0 && FVector::DistSquaredXY(BallAt, Hq::ToUnreal(Hole.Tee)) < FMath::Square(500.0)));
 		TeePeg->SetWorldLocation(bOnTee ? BallAt - FVector(0, 0, B.BallR + 2.0) : FVector(0, 0, -100000));
 	}
-	UpdateTrail(A, B, BallAt, DeltaSeconds);
+	// A new ball at the tee is not a return leg of the last flight.
+	if (VoxelEngine.IsActive() && !B.bFlying) ResetTrail();
+	else UpdateTrail(A, B, BallAt, DeltaSeconds);
 	if (StyledShot)
 	{
 		if (auto* Edge=BallEdge.Get())

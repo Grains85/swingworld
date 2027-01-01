@@ -62,6 +62,8 @@ export class TrainWorld {
     golfGeometry(),
     new THREE.MeshStandardMaterial({ roughness: 0.44, vertexColors: true }),
   );
+  private readonly tnt = new THREE.Group();
+  private tntLabel?: THREE.CanvasTexture;
   private readonly lamp = new THREE.PointLight(0xffffff, 24, 8);
   private readonly forms = elements.map(() => new THREE.Group());
   private readonly dummy = new THREE.Object3D();
@@ -95,7 +97,43 @@ export class TrainWorld {
     this.train.add(this.crew.group);
     this.trail.frustumCulled = false;
     this.energy.scale.setScalar(0.52);
-    this.energy.add(this.core, this.lamp, ...this.forms);
+    this.energy.add(this.core, this.lamp, ...this.forms, this.tnt);
+    this.tnt.visible = false;
+    this.tnt.name = "TNT";
+    const shell = new THREE.Mesh(this.core.geometry, new THREE.MeshStandardMaterial({
+      color: 0xff2417, emissive: 0x810400, roughness: .48, vertexColors: true,
+    }));
+    this.tnt.add(shell);
+    // Keep the fuse and printed band facing the player as the underlying ball rolls.
+    if (typeof document !== "undefined") {
+      const canvas = document.createElement("canvas");
+      canvas.width = 512;
+      canvas.height = 192;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = "#fff4d2";
+        ctx.fillRect(0, 0, 512, 192);
+        ctx.strokeStyle = "#420e0d";
+        ctx.lineWidth = 12;
+        ctx.strokeRect(4, 4, 504, 184);
+        ctx.font = "1000 176px Arial, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#24111a";
+        ctx.fillText("TNT", 256, 159, 460);
+        this.tntLabel = new THREE.CanvasTexture(canvas);
+        this.tntLabel.colorSpace = THREE.SRGBColorSpace;
+        const band = new THREE.Mesh(new THREE.PlaneGeometry(1.34, .50),
+          new THREE.MeshBasicMaterial({ map: this.tntLabel, toneMapped: false }));
+        band.position.z = .75;
+        this.tnt.add(band);
+      }
+    }
+    const fuse = new THREE.Mesh(new THREE.CylinderGeometry(.047,.06,.36,8), new THREE.MeshBasicMaterial({ color: 0x301f1a }));
+    fuse.position.set(.085,.84,0);
+    fuse.rotation.z = -.48;
+    const spark = new THREE.Mesh(new THREE.OctahedronGeometry(.125), new THREE.MeshBasicMaterial({ color: 0xffdf36 }));
+    spark.position.set(.17,1.02,0);
+    this.tnt.add(fuse, spark);
     const [ice, fire, spikes, water] = this.forms;
     const crystal = new THREE.MeshStandardMaterial({
       color: 0x56c5fe,
@@ -199,12 +237,18 @@ export class TrainWorld {
     this.core.rotateOnWorldAxis(axis, distance / (0.74 * this.energy.scale.x));
   }
 
-  prepare(index: number, z: number) {
-    const { color } = elements[index];
-    this.forms.forEach((form, i) => (form.visible = i === index));
+  faceCharge(camera: THREE.Camera) {
+    if (this.tnt.visible) this.tnt.quaternion.copy(camera.quaternion);
+  }
 
-    this.lamp.color.setHex(color);
-    this.trail.material.color.setHex(color).multiplyScalar(1.75);
+  prepare(index: number, z: number, tnt = false) {
+    const { color } = elements[index];
+    this.tnt.visible = tnt;
+    this.core.visible = !tnt;
+    this.forms.forEach((form, i) => (form.visible = !tnt && i === index));
+
+    this.lamp.color.setHex(tnt ? 0xff3721 : color);
+    this.trail.material.color.setHex(tnt ? 0xff3721 : color).multiplyScalar(1.75);
     this.trail.count = 0;
     this.energy.visible = true;
     this.energy.position.set(0, 0.48, z);
@@ -224,6 +268,7 @@ export class TrainWorld {
   }
 
   dispose() {
+    this.tntLabel?.dispose();
     const resources = new Set<{ dispose(): void }>();
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.InstancedMesh) resources.add(obj);

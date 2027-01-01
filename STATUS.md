@@ -1,5 +1,17 @@
 # Status, 2027-01-01
 
+## Shared play and aiming, Jan 1
+
+Use the adult layout across seats. Assistance affects the shot only. Both
+players now break two crystals and strike one crown, keeping the three-shot
+castle objective. The shared Bomb charge and blast geometry stay unchanged
+when seats rotate. Plain click sets the Range launch axis, Shift-click still
+fires. Bomb assembly lasts 3.25 s and Block golf arrival lasts 4.65 s.
+The 1080p review scored all three Blockkaos scenes 8/10. The ball silhouette
+is unchanged, with contrasting tee pointers and a short projected trail.
+Robotfältet shows TNT on the ball. A live browser sequence counted 7,101
+hits for TNT and restored normal equipment on the following shot.
+
 ## Streaming Blockkaos scenes, Jan 1
 
 Decode the next packet and prepare collapse data on a worker. Assemble scene
