@@ -71,6 +71,8 @@ export interface GameMode {
   resize(width: number, height: number): void;
   onBallReady(event: BallReadyEvent): void;
   onImpact(event: ShotImpactEvent): void;
+  /** A swing used only to advance a cleared stage must not spend a player turn. */
+  consumeTransitionShot?(): boolean;
   onShot(event: ShotEvent): void;
   onCanvasPointer?(event: PointerEvent): boolean;
   /**

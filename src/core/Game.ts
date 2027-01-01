@@ -658,6 +658,7 @@ export class Game {
       this.playerHud.toggleBook(false);
       return;
     }
+    if (!this.inWorldMenu && !this.choice && this.mode?.consumeTransitionShot?.()) return;
     // With the Barn profile on, a player whose swing has been measured is played by their own
     // yardstick: their usual swing goes as far as the hardest hitter's at the screen (core/players.ts).
     const measured = event;

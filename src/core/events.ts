@@ -1,6 +1,8 @@
 export type EventSource = "keyboard" | "test" | "auto" | "hardware";
 
 export type BallReadyEvent = {
+  /** Synthesized for an incoming shot, not a separate ball placement. */
+  forShot?: boolean;
   source: EventSource;
   at: number;
 };
@@ -81,11 +83,11 @@ export class SwingBus {
     return () => this.shotHandlers.delete(handler);
   }
 
-  emitBallReady(source: EventSource): boolean {
+  emitBallReady(source: EventSource, forShot = false): boolean {
     if (!this.readyOpen || this.ballReadyLatched) return false;
     this.ballReadyLatched = true;
     this.impactLatched = false;
-    const event: BallReadyEvent = { source, at: performance.now() };
+    const event: BallReadyEvent = { source, forShot, at: performance.now() };
     for (const handler of this.readyHandlers) handler(event);
     return true;
   }
@@ -93,7 +95,7 @@ export class SwingBus {
   emitImpact(source: EventSource): boolean {
     if (!this.shotOpen || this.impactLatched) return false;
     if (!this.ballReadyLatched) {
-      if (!this.emitBallReady(source)) return false;
+      if (!this.emitBallReady(source, true)) return false;
     }
     this.impactLatched = true;
     const event: ShotImpactEvent = { source, at: performance.now() };
@@ -110,7 +112,7 @@ export class SwingBus {
       if (v !== undefined && !Number.isFinite(v)) return false;
     }
     if (!this.ballReadyLatched) {
-      if (!this.emitBallReady(partial.source)) return false;
+      if (!this.emitBallReady(partial.source, true)) return false;
     }
     if (!this.impactLatched) this.emitImpact(partial.source);
     this.ballReadyLatched = false;

@@ -575,6 +575,29 @@ const d1 = blk.destroyedCount;
 assert(d1 > 0, "Blockkaos Story ska slå bort block");
 blk.rebuild();
 assert.equal(blk.destroyedCount, 0);
+// A swing used to advance a completed stage is navigation. It must not
+// rotate the roster, spend a shot on the next stage or award a coin.
+{
+  const P = await import("../src/core/party.ts");
+  P.setPartyCount(2);
+  P.resetParty();
+  const before = P.getParty();
+  const { totalShots, coins } = savedPlayers.playerAtSeat(0);
+  const oldOverlay = game.overlay;
+  game.overlay = Object.assign(Object.create(oldOverlay), { notePartyShot: P.partyShot, partyShotDelivered: P.partyShotDelivered });
+  blk.phase = "stageClear";
+  blk.bellHoist = 1;
+  const stage = blk.stageIndex;
+  await simShot({ speed: .62, direction: 0, loft: .2 });
+  assert.equal(blk.stageIndex, stage + 1);
+  assert.equal(blk.shotsTaken, 0);
+  assert.deepEqual(P.getParty(), before);
+  assert.equal(savedPlayers.playerAtSeat(0).totalShots, totalShots);
+  assert.equal(savedPlayers.playerAtSeat(0).coins, coins);
+  game.overlay = oldOverlay;
+  P.setPartyCount(1);
+  P.resetParty();
+}
 game.enterWorld();
 
 function sampleFlight(mode, getPos) {

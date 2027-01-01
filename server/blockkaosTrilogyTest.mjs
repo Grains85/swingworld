@@ -195,6 +195,40 @@ assert.equal(range.combo,0);
 assert.equal(range.spec.mechanic, "range-aerial");
 range.loadStage(0);
 assert.equal(range.spec.mechanic, "range-classic");
+// A partner's misses must not redirect your swing, and a partner's
+// success must not consume the assistance you earned. Isolate the landing
+// from the flight to test both the actual launch yaw and green scoring.
+party.setPartyCount(2);
+party.resetParty();
+roster.setRoundPlayer(0, { assist: 3 });
+roster.setRoundPlayer(1, { assist: 3 });
+const playRange = (onGreen) => {
+  party.partyShot();
+  range.onShot({ speed: .65, direction: .6, loft: .2 });
+  party.partyShotDelivered();
+  const yaw = Math.atan2(range.ballState.vx, -range.ballState.vz);
+  const flag = range.spec.greens[0];
+  const before = range.score;
+  range.ballState.x = onGreen ? flag.x : 400;
+  range.ballState.z = onGreen ? flag.z : -400;
+  range.finishShot();
+  assert.equal(range.score > before, onGreen);
+  range.resetBallToTee();
+  return yaw;
+};
+const unassisted = playRange(false);
+assert.equal(playRange(false), unassisted);
+assert.equal(playRange(false), unassisted, "one miss per seat is not a two-shot streak");
+assert.equal(playRange(true), unassisted);
+assert.equal(range.missStreak, 0, "a scored green is a hit even without voxel contact");
+assert.ok(Math.abs(playRange(true) - unassisted) > .05, "seat one still receives help after two personal misses");
+assert.equal(playRange(false), unassisted, "seat two hit the green and should have no nudge");
+assert.equal(playRange(false), unassisted, "seat one also hit the green and should have no nudge");
+range.loadStage(0);
+assert.equal(range.missStreak, 0);
+prior.forEach((p,i)=>roster.setRoundPlayer(i,p));
+party.setPartyCount(1);
+party.resetParty();
 for (let i = 0; i < RANGE_MODES.length; i++) {
   range.loadStage(i);
   assert(range.spec.voxels.length > 60, "Range mode " + i + " must have voxels");

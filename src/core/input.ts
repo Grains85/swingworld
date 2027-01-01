@@ -88,7 +88,7 @@ export class KeyboardControls {
   ): void {
     if (this.pendingShot !== null) return;
     if (!this.bus.ballReadyLatched) {
-      const readied = this.bus.emitBallReady(source);
+      const readied = this.bus.emitBallReady(source, true);
       if (!readied) return;
     }
     this.pendingShot = window.setTimeout(() => {

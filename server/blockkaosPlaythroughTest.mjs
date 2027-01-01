@@ -138,6 +138,17 @@ for (const profile of ["adult", "kids"]) {
     assert.equal(m.stageIndex, 1, "early trigger must not double-skip");
   }
   m.loadStage(0);
+  clearWithShots(m, "timer between ready and impact");
+  m.onBallReady({ source: "keyboard", forShot: true });
+  assert.equal(m.stageIndex, 0);
+  for (let f = 0; f < 360; f++) m.update(1 / 60);
+  assert.equal(m.stageIndex, 1);
+  m.onShot({ direction: 0, speed: .75, loft: .08 });
+  assert.equal(m.shotsTaken, 0, "delayed navigation shot cannot play the new stage");
+  assert.equal(m.stageIndex, 1);
+  m.onShot({ direction: 0, speed: .75, loft: .08 });
+  assert.equal(m.shotsTaken, 1, "the next swing must still play");
+  m.loadStage(0);
   clearWithShots(m, "cancel by selection");
   m.loadStage(5);
   for (let f = 0; f < 360; f++) m.update(1 / 60);

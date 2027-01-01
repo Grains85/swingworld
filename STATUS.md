@@ -1,5 +1,18 @@
 # Status, 2027-01-02
 
+## Blockkaos turn handling, Jan 2
+
+Story, Bomb and Range track misses by seat. Two players missing once
+each used to redirect the third swing by 11.6 degrees in the Range
+regression. Only personal misses now count. A scored green also ends
+the run of misses even if the ball touched no voxel.
+
+A shot used to skip a cleared stage no longer spends the next turn or
+earns coins. Explicit ball placement can still advance a cleared stage.
+Tested the timer firing between automatic readiness and delivery.
+Build, replay, 16-mode flow and both profiles on all 20 Bomb levels
+passed locally. These are logic tests, not FPS or visual acceptance.
+
 ## Late scoring and browser regression coverage, Jan 2
 
 If a seat leaves during a shot, its late score stays with that seat.

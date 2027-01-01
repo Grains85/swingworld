@@ -10,7 +10,7 @@ import * as THREE from "three";
 import type { GameAudio } from "../../../core/audio";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
 import { clamp } from "../../../core/events";
-import { isKidsMode } from "../../../core/playerProfile";
+import { playerAssistLevel } from "../../fantasy/course/roundSetup";
 import { L, getLocale } from "../../../i18n/index";
 import {
   createGolfBall,
@@ -116,14 +116,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   totalDestructible = 1;
   mobsBlasted = 0;
   zombieWave = 1;
-  missStreak = 0;
+  private readonly missesBySeat = [0, 0, 0, 0];
+  private shotSeat = 0;
   private shotKids = false;
 
-  private shooterUsesAssist(): boolean {
-    const party = getParty();
-    const assist = party.players[party.shooter].assist;
-    return assist == null ? isKidsMode() : assist >= 3;
+  get missStreak(): number {
+    return this.missesBySeat[this.shotSeat];
   }
+
   starsEarned = 0;
   lastCarryM = 0;
   lastTotalM = 0;
@@ -422,7 +422,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.collapsed = false;
     this.mobsBlasted = 0;
     this.zombieWave = 1;
-    this.missStreak = 0;
+    this.missesBySeat.fill(0);
     this.starsEarned = 0;
     this.epicCamActive = false;
     this.epicCamBlend = 0;
@@ -722,7 +722,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     return r.launch;
   }
 
-  onBallReady(_event: BallReadyEvent): void {
+  private skipPendingShot = false;
+
+  onBallReady(event: BallReadyEvent): void {
+    // Keyboard and direct shots can synthesize readiness. Keep the shot
+    // reserved for navigation even if the stage timer fires before impact.
+    this.skipPendingShot = !!event?.forShot && this.phase === "stageClear";
+    if (this.skipPendingShot) return;
     if (this.phase === "stageClear") {
       this.advanceFromClear();
     } else if (this.phase !== "ready" && this.phase !== "charging" && this.phase !== "detonating") {
@@ -752,16 +758,19 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
   }
 
+  consumeTransitionShot(): boolean {
+    if (!this.skipPendingShot && this.phase !== "stageClear") return false;
+    this.skipPendingShot = false;
+    this.advanceFromClear();
+    return true;
+  }
+
   onShot(event: ShotEvent): void {
-    if (this.phase === "stageClear") {
-      // The shot only skips ahead; it is not played on the next level.
-      this.advanceFromClear();
-      return;
-    }
-    if (this.phase !== "ready") return;
+    if (this.consumeTransitionShot() || this.phase !== "ready") return;
 
     // The party cursor already points at the following player.
-    this.shotKids = this.shooterUsesAssist();
+    this.shotSeat = getParty().shooter;
+    this.shotKids = playerAssistLevel(this.shotSeat) >= 3;
     this.shotsTaken++;
     this.shotSerial++;
     this.travelDuration = 0;
@@ -1479,8 +1488,6 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.lastCarryM === 0) this.lastCarryM = this.lastTotalM;
 
     if (this.spec.mechanic === "range-aerial" && !this.shotBanners.size) this.combo = 0;
-    if (!this.lastShotHitSomething) this.missStreak++;
-    else this.missStreak = 0;
 
     // Score Scattered Greens / Classic Range proximity-to-pin!
     let rangeScoreLabel: string | undefined;
@@ -1504,6 +1511,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.audio.cheer?.();
       }
     }
+
+    // Range greens score by distance even when the ball hits no voxel.
+    const hit = this.lastShotHitSomething || rangeScoreValue !== undefined;
+    this.missesBySeat[this.shotSeat] = hit ? 0 : this.missStreak + 1;
 
     // Unified ball-data panel (same exact panel location as golf courses!)
     const stats: ShotStatsView = {
@@ -2819,7 +2830,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       stageIndex: this.trilogyMode === "story" ? this.stageIndex : -1,
       shotsTaken: this.shotsTaken,
       isTraveling: this.travelDuration > 0 && this.travelTimer < this.travelDuration,
-      missStreak: this.missStreak,
+      missStreak: this.missesBySeat[getParty().active],
       kids: false,
       stageClear: this.phase === "stageClear",
     });
