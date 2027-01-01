@@ -38,9 +38,31 @@ function shoot(mode, x, y, z) {
   assert.ok(mode.lastShotHitSomething, "miss at " + [x, y, z]);
 }
 
+function assertCentred(m) {
+  m.camera.updateMatrixWorld();
+  const ball = m.camera.position.clone().set(...m.spec.teePos).project(m.camera);
+  assert.ok(Math.abs(ball.x) < .015 && ball.y > -.85 && ball.y < -.55, "tee framing " + ball.toArray());
+}
+
 setPlayerProfile("adult");
+const cabin = stage("bomb", 0);
+assertCentred(cabin);
+assert.ok(cabin.spec.teePos[1] > .5, "tee above the terrain");
+const tree = cabin.spec.voxels.find(v => v.tag === "tree" && v.z < -35 && v.y > 5);
+assert.ok(tree);
+cabin.onShot({ speed: .7, direction: 0, loft: .16, landAt: {x: tree.x, y: tree.y, z: tree.z} });
+for (let i=0; i<620 && cabin.phase === "flight"; i++) cabin.update(1/60);
+assert.ok(cabin.spec.voxels.some(v => v.tag === "tree" && !v.alive), "tree breaks on impact");
+assert.equal(cabin.destructionPct, 0, "tree cannot clear the cabin");
+assert.equal(cabin.phase, "ready");
+shoot(cabin, ...cabin.spec.targetPos);
+assert.equal(cabin.phase, "stageClear", "first collapse wins");
+for (let i=0; i<270; i++) cabin.update(1/60);
+assert.equal(cabin.stageIndex, 1, "next building arrives automatically");
+cabin.dispose();
 for (const n of [0, 3]) {
   const range = stage("range", n);
+  assertCentred(range);
   assert.equal(range.spec.greens.length, n === 0 ? 5 : 7);
   for (const g of range.spec.greens) {
     shoot(range, g.x, g.y + 0.66, g.z);
@@ -49,6 +71,19 @@ for (const n of [0, 3]) {
   }
   range.dispose();
 }
+const zombies = stage("range", 2);
+const [zx, zy, zz] = zombies.hqFrame().voxel.aim;
+assert.ok(zombies.spec.mobs.some(m => m.alive && !m.blasted && m.x === zx && m.z === zz && zy === m.y + 1.1 * m.scale));
+zombies.dispose();
+
+for (const [index, tag] of [[1, "wall-0"], [16, "mill"]]) {
+  const level = stage("bomb", index);
+  const [x, y, z] = level.hqFrame().voxel.aim;
+  const front = level.spec.voxels.filter(v => v.tag === tag && v.y === y && v.z === z);
+  assert.ok(front.length && Math.abs(front.reduce((sum, v) => sum + v.x, 0) / front.length - x) < .001, tag);
+  level.dispose();
+}
+
 const aerial = stage("range", 1);
 shoot(aerial, ...aerial.spec.targetPos);
 assert.ok(aerial.spec.voxels.some(v => v.tag === "banner-50-bull" && !v.alive));
@@ -56,6 +91,8 @@ assert.ok(aerial.calloutText.includes("+300"));
 aerial.dispose();
 
 const mine = stage("story", 3);
+assertCentred(mine);
+const initialScene = mine.hqKey();
 for (const x of [-11, 11]) {
   shoot(mine, x, 8.5, -48);
   for (let i = 0; i < 620 && mine.phase === "flight"; i++) mine.update(1 / 60);
@@ -65,6 +102,7 @@ assert.equal(mine.phase, "stageClear");
 for (const n of [4, 5, 6]) {
   mine.nextStage();
   assert.equal(mine.stageIndex, n);
+  assert.equal(mine.hqResidentKey(), n < 6 ? initialScene : null, "keep quarry resident until crossing chapters");
   assert.ok(mine.travelDuration > 0);
   const start = mine.camera.position.clone();
   for (let i = 0; i < 330; i++) mine.update(1 / 60);

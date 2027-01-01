@@ -362,6 +362,10 @@ function isInFlightOrRoadCorridor(x: number, z: number, pad = 9.5): boolean {
 // ----------------------------------------------------------------------------
 
 function placeOakTree(vol: VoxelVolume, x: number, y: number, z: number, height: number, seed: number): void {
+  if (Math.abs(x) <= 68 && z >= -318 && z <= 16) {
+    valleyTrees.addTree(x, y, z, height, VoxelMat.LEAVES);
+    return;
+  }
   const trunkH = Math.round(height * 0.48);
   const trunkR = height >= 18 ? 1.2 : 0.85;
   // Buttress roots + sturdy bark trunk
@@ -379,6 +383,10 @@ function placeOakTree(vol: VoxelVolume, x: number, y: number, z: number, height:
 }
 
 function placeSpruceTree(vol: VoxelVolume, x: number, y: number, z: number, height: number, snowTip = false): void {
+  if (Math.abs(x) <= 68 && z >= -318 && z <= 16) {
+    valleyTrees.addTree(x, y, z, height, VoxelMat.PINE_MID, "pine");
+    return;
+  }
   const trunkR = height >= 20 ? 0.95 : 0.65;
   vol.fillWorldBox(x - trunkR, y - 2, z - trunkR, x + trunkR, y + height * 0.78, z + trunkR, 0x52351c, CHUNK_MAT_OPAQUE, 10);
 
@@ -396,6 +404,10 @@ function placeSpruceTree(vol: VoxelVolume, x: number, y: number, z: number, heig
 }
 
 function placeBirchTree(vol: VoxelVolume, x: number, y: number, z: number, height: number): void {
+  if (Math.abs(x) <= 68 && z >= -318 && z <= 16) {
+    valleyTrees.addTree(x, y, z, height, VoxelMat.BIRCH_LEAF);
+    return;
+  }
   const trunkH = Math.round(height * 0.54);
   for (let dy = -1; dy <= trunkH; dy++) {
     const bark = dy % 3 === 0 ? 0x3b3e42 : 0xedeae0;
@@ -1998,6 +2010,7 @@ function buildDestructibleTargetsAndBoss(b: VoxelBuilder): void {
 // Cached Chunk Build (built once per session, shared across Place 0/1/2!)
 // ----------------------------------------------------------------------------
 
+const valleyTrees = new VoxelBuilder();
 let cachedTerrainChunks: VoxelChunkData[] | null = null;
 // Every stage and every seamless journey uses exactly the same terrain.
 function getStoryStageTerrain(): VoxelChunkData[] {
@@ -2281,6 +2294,7 @@ export function buildRegion1StoryStage(stageIndex: number): VoxelSceneSpec {
   for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; b.add(18 + Math.cos(a) * 3.0, -300, -280 + Math.sin(a) * 3.0, 1.4, 1.4, 1.4, VoxelMat.GOLD, VOXEL_FLAG_GLOW, 'fx-crown'); }
 
   const terrainChunks = getStoryStageTerrain();
+  for (const tree of valleyTrees.voxels) b.voxels.push({ ...tree });
 
   return {
     mode: "story",

@@ -10,7 +10,7 @@
 // ============================================================================
 
 import { getProfileForgiveness, isKidsMode } from "../../../core/playerProfile";
-import { VOXEL_FLAG_DESTRUCTIBLE, VOXEL_FLAG_GLOW, VoxelMat, type VoxelBlock, type VoxelMatId, type VoxelSceneSpec } from "./palette";
+import { VOXEL_FLAG_TNT, VOXEL_FLAG_DESTRUCTIBLE, VOXEL_FLAG_GLOW, VoxelMat, type VoxelBlock, type VoxelMatId, type VoxelSceneSpec } from "./palette";
 
 /** Adult targets are modestly larger than the original layout; kids targets much larger. */
 export const BOMB_TARGET_SCALE_ADULT = 1.2;
@@ -227,6 +227,17 @@ export function applyBombTargetScale(spec: VoxelSceneSpec, s: number, kids: bool
       // Never closer than 46 m to the tee; levels already nearer stay where they are.
       const dz = front < -50 ? Math.min(14, -50 - front) : 0;
       translate(spec, 0, dz, contentStart);
+    }
+  }
+  // Cluster scaling can move a wall independently of the nominal camera target.
+  // Anchor the shot to the actual front charge after translation for both profiles.
+  const mill = spec.stageId === "bomb-19-windmill";
+  if (mill || spec.stageId === "bomb-02-wrecking-walls") {
+    const charges = spec.voxels.filter(v => v.tag === (mill ? "mill" : "wall-0") && (v.flags & VOXEL_FLAG_TNT));
+    const front = charges.sort((a, b) => b.z - a.z)[0];
+    if (front) {
+      const x = mill ? front.x : charges.reduce((sum, v) => sum + v.x, 0) / charges.length;
+      spec.targetPos = [x, front.y, front.z];
     }
   }
   return spec;

@@ -1,5 +1,20 @@
 # Testing
 
+## Blockkaos impact and aim
+
+Run `npm run build` and `npm run test:blocks`. The journey test checks the
+projected tee ball, a live zombie aim point, scaled mill and gate charges,
+breakable tree blocks with zero building credit, first-collapse completion,
+and the resident scene key during travel. The playthrough uses both profiles.
+In Unreal regenerate the voxel materials with `-HqBlockkaos` through the
+Unreal lock. Compare initial view, flash, impact, collapse and the next
+building landing. Check the first two Story chapters for retained scenery.
+Check Block golf after leaving the arcade and from a cold start.
+
+For timing, sample the same shots with capture disabled. Report wall time,
+resolution scale, p99, worst frame and count above 16.67 ms. Treat initial
+loads, map changes and embedded browser interaction as separate measurements.
+
 ## Blockkaos journey
 
 Run `npm run test:blocks` including `server/blockkaosJourneyTest.mjs`.

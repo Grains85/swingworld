@@ -5,14 +5,13 @@
 // ============================================================================
 
 import { VoxelBuilder } from "./builder";
-import { VOXEL_FLAG_STATIC_PROP, VoxelMat, type VoxelMatId } from "./palette";
+import { VOXEL_FLAG_GLOW, VOXEL_FLAG_STATIC_PROP, VoxelMat, type VoxelMatId } from "./palette";
 import {
   CHUNK_MAT_EMISSIVE,
   CHUNK_MAT_FOLIAGE,
   CHUNK_MAT_OPAQUE,
   CHUNK_MAT_WATER,
   VoxelVolume,
-  hash3i,
   type VoxelChunkData,
 } from "./voxelChunkMesher";
 import { fbm2D, noise2D } from "./voxelWorld";
@@ -86,72 +85,6 @@ function stampClouds(vol: VoxelVolume, list: ReadonlyArray<readonly [number, num
           if (d2 < 0.58) vol.setCellHex(gx, gy + 1, gz, top, CHUNK_MAT_OPAQUE, 4, 2);
         }
       }
-    }
-  }
-}
-
-function stampConifer(vol: VoxelVolume, wx: number, by: number, wz: number, h: number, colHex: number, seed: number): void {
-  const inv = 1 / vol.step;
-  const cx = Math.round(wx * inv), cy0 = Math.round(by * inv), cz = Math.round(wz * inv);
-  const hc = Math.max(7, Math.round(h * inv)), tr = Math.max(3, Math.round(hc * 0.3));
-  for (let dy = 0; dy < hc - 1; dy++) vol.setCellHex(cx, cy0 + dy, cz, 0x4c321e, CHUNK_MAT_OPAQUE, 8, 3);
-  for (let dy = tr; dy < hc; dy++) {
-    const t = (dy - tr) / Math.max(1, hc - tr);
-    const rad = Math.max(0.6, (1 - t * 0.88) * (h * 0.3) * inv * ((dy - tr) % 3 === 0 ? 1.1 : 0.82));
-    const ri = Math.ceil(rad);
-    for (let dx = -ri; dx <= ri; dx++) for (let dz = -ri; dz <= ri; dz++) {
-      if (dx * dx + dz * dz <= rad * rad + (hash3i(cx + dx, cy0 + dy, cz + dz, seed) - 0.5)) {
-        vol.setCellHex(cx + dx, cy0 + dy, cz + dz, colHex, CHUNK_MAT_FOLIAGE, 14, 5);
-      }
-    }
-  }
-}
-
-function stampDeciduous(vol: VoxelVolume, wx: number, by: number, wz: number, h: number, trunkHex: number, leafA: number, leafB: number, seed: number): void {
-  const inv = 1 / vol.step;
-  const cx = Math.round(wx * inv), cy0 = Math.round(by * inv), cz = Math.round(wz * inv);
-  const hc = Math.max(7, Math.round(h * inv)), tr = Math.round(hc * 0.58);
-  for (let dy = 0; dy < tr; dy++) vol.setCellHex(cx, cy0 + dy, cz, trunkHex, CHUNK_MAT_OPAQUE, 8, 3);
-  const cy = cy0 + Math.round(hc * 0.68), rx = Math.max(2, Math.round(h * 0.28 * inv)), ry = Math.max(2, Math.round(h * 0.28 * inv));
-  for (let dy = -ry; dy <= ry; dy++) for (let dx = -rx; dx <= rx; dx++) for (let dz = -rx; dz <= rx; dz++) {
-    const n = hash3i(cx + dx, cy + dy, cz + dz, seed);
-    if ((dx * dx + dz * dz) / (rx * rx) + (dy * dy) / (ry * ry) < 0.88 + (n - 0.5) * 0.3 && n > 0.16) {
-      vol.setCellHex(cx + dx, cy + dy, cz + dz, dy > 0 || n > 0.55 ? leafA : leafB, CHUNK_MAT_FOLIAGE, 14, 5);
-    }
-  }
-}
-
-function stampCypress(vol: VoxelVolume, wx: number, by: number, wz: number, h: number): void {
-  const inv = 1 / vol.step;
-  const cx = Math.round(wx * inv), cy0 = Math.round(by * inv), cz = Math.round(wz * inv);
-  const hc = Math.round(h * inv);
-  for (let dy = 0; dy < 3; dy++) vol.setCellHex(cx, cy0 + dy, cz, 0x5c3e24, CHUNK_MAT_OPAQUE, 8, 3);
-  for (let dy = 2; dy < hc; dy++) {
-    const t = (dy - 2) / Math.max(1, hc - 2);
-    const r = t < 0.72 ? 1 : 0;
-    for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
-      if (Math.abs(dx) + Math.abs(dz) <= 1) vol.setCellHex(cx + dx, cy0 + dy, cz + dz, t > 0.6 ? 0x356e38 : 0x24562c, CHUNK_MAT_FOLIAGE, 12, 4);
-    }
-  }
-}
-
-function stampPalm(vol: VoxelVolume, wx: number, by: number, wz: number, h: number, leanX: number): void {
-  const inv = 1 / vol.step;
-  const hc = Math.round(h * inv);
-  let tx = wx, ty = by;
-  for (let dy = 0; dy < hc; dy++) {
-    const t = dy / hc;
-    tx = wx + leanX * t * t;
-    ty = by + dy * vol.step;
-    vol.setCellHex(Math.round(tx * inv), Math.round(ty * inv), Math.round(wz * inv), dy % 2 === 0 ? 0x8a643c : 0x73502c, CHUNK_MAT_OPAQUE, 8, 3);
-  }
-  for (let f = 0; f < 6; f++) {
-    const ang = (f / 6) * Math.PI * 2;
-    for (let k = 1; k <= 6; k++) {
-      const fx = tx + Math.cos(ang) * k * 0.65;
-      const fz = wz + Math.sin(ang) * k * 0.65;
-      const fy = ty + 0.5 - k * k * 0.06;
-      vol.setCellHex(Math.round(fx * inv), Math.round(fy * inv), Math.round(fz * inv), k <= 3 ? 0x4db838 : 0x68cc42, CHUNK_MAT_FOLIAGE, 10, 4);
     }
   }
 }
@@ -279,7 +212,7 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       near.fillWorldBox(15, 10, -24, 24, 11.5, -22, 0x9c6838, CHUNK_MAT_OPAQUE, 8, 3);
       near.fillWorldBox(20, 0, -16, 23, 2.5, -13, 0xd8c08a, CHUNK_MAT_OPAQUE, 8, 3);
       for (const [tx, tz] of [[-26, -54], [-34, -64], [26, -34], [32, -56], [28, -74]] as const) {
-        stampConifer(near, tx, 12, tz, 11, 0x267442, 220 + tx);
+        b.addTree(tx, 12, tz, 11, VoxelMat.LEAVES, "pine");
       }
       // Timber scaffolding, quarry stone stacks & boulders breaking up both quarry walls
       for (const [sx, sz, sh] of [[-16, -20, 9], [-18, -42, 11], [17, -38, 12], [19, -56, 10]] as const) {
@@ -291,16 +224,24 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       for (const [bx, bz, bw] of [[-14, -14, 2.2], [15, -18, 2.4], [14, -30, 1.8], [-15, -52, 2.5]] as const) {
         near.fillWorldBox(bx - bw * 0.5, 0, bz - bw * 0.5, bx + bw * 0.5, bw * 0.8, bz + bw * 0.5, 0xd8c290, CHUNK_MAT_OPAQUE, 10, 3);
       }
-      // MONUMENTAL multi-arched Roman stone aqueduct spanning the valley skyline at z = -158!
-      for (let x = -155; x <= 155; x += 4.5) {
-        far.fillWorldBox(x, 42, -165, x + 4.5, 52, -154, 0xe4d2ac, CHUNK_MAT_OPAQUE, 8, 3);
-        far.fillWorldBox(x, 52, -163, x + 4.5, 54.5, -156, 0x28b6ea, CHUNK_MAT_WATER, 4, 1);
-        far.fillWorldBox(x, 22, -164, x + 4.5, 26, -155, 0xd8c49c, CHUNK_MAT_OPAQUE, 8, 3);
-        const mod = Math.abs(Math.round(x / 26) * 26 - x);
-        if (mod < 5.5) {
-          far.fillWorldBox(x, 0, -165, x + 6.5, 42, -154, 0xcab68e, CHUNK_MAT_OPAQUE, 8, 3);
-        } else if (mod < 10) {
-          far.fillWorldBox(x, 35, -165, x + 4.5, 42, -154, 0xd8c6a0, CHUNK_MAT_OPAQUE, 8, 3);
+      // Break up the horizon around the harbour gate with forested headlands.
+      for (let i=-9; i<=9; i++) {
+        const x=i*15, z=-135-22*Math.cos(i*1.6);
+        const h=12+Math.abs(i)*2.8+9*Math.sin(i*1.1);
+        for (let j=0; j<5; j++) {
+          const w=17-j*2.7;
+          far.fillWorldBox(x-w, j*h/5, z-w, x+w, (j+1)*h/5, z+w,
+            j<2 ? 0x455b61 : j===4 ? 0x589747 : 0x34604a, CHUNK_MAT_OPAQUE, 9, 2);
+        }
+      }
+      for (const side of [-1,1]) {
+        for (let i=0; i<6; i++)
+          b.addTree(side*(28+4*i), side<0 ? -2 : 10, -70-i*4, 10+i*2, VoxelMat.PINE_MID, "pine");
+        for (let i=0; i<3; i++) {
+          const x=side*8, z=-9-i*9;
+          b.add(x,1.3,z,.46,2.6,.46,VoxelMat.TIMBER_DARK);
+          b.add(x,2.9,z,1.1,1.25,1.1,VoxelMat.WINDOW_GLOW,VOXEL_FLAG_GLOW);
+          b.add(x,3.65,z,1.45,.3,1.45,VoxelMat.BRICK_RED);
         }
       }
       far.fillWorldBox(-280, -6, -96, -40, -1.2, 12, 0x189ed2, CHUNK_MAT_WATER, 8, 2);
@@ -329,8 +270,8 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       stampSailboat(near, -23, -0.5, -24, 0xffffff);
       stampSailboat(near, 26, -0.5, -32, 0xffd24a);
       stampSailboat(near, 34, -0.5, -58, 0xf25848);
-      for (const [px, pz, l] of [[-14.5, -14, -1.2], [-14.5, -34, -1.0], [14.5, -16, 1.2], [14.5, -38, 1.4]] as const) {
-        stampPalm(near, px, 0, pz, 8.5, l);
+      for (const [px, pz] of [[-14.5, -14, -1.2], [-14.5, -34, -1.0], [14.5, -16, 1.2], [14.5, -38, 1.4]] as const) {
+        b.addTree(px, 0, pz, 8.5, VoxelMat.LEAVES, "palm");
       }
       // Colourful harbour shipping container stacks + red-and-yellow cargo cranes!
       near.fillWorldBox(-15.5, 0, -24, -12.0, 2.5, -18, 0xd83c30, CHUNK_MAT_OPAQUE, 6, 2);
@@ -373,7 +314,7 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       });
       // Scattered hillside cypresses & orchard trees (no straight lane rows!)
       for (const [cx, cz] of [[-24, -14], [-32, -32], [-18, -38], [26, -18], [34, -36], [22, -46]] as const) {
-        stampCypress(near, cx, 1.0, cz, 10.0);
+        b.addTree(cx, 1.0, cz, 10.0, VoxelMat.LEAVES, "pine");
       }
       near.fillWorldBox(-14, 0, -18, -11, 1.8, -15, 0x945c2e, CHUNK_MAT_OPAQUE, 8, 3);
       near.fillWorldBox(-14, 1.8, -18, -11, 2.4, -15, 0xd83c32, CHUNK_MAT_OPAQUE, 8, 3);
@@ -395,8 +336,8 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         const ripple = Math.sin(x * 0.35 + z * 0.2) > 0;
         return { hex: ripple ? 0xf2cf74 : 0xe4bc5c, subHex: 0xc99c48, vary: 10, warm: 6 };
       });
-      for (const [px, pz, l] of [[19, -14, 1.2], [24, -22, -1.0], [28, -36, 1.4], [18, -42, -1.2], [-22, -20, -1.2]] as const) {
-        stampPalm(near, px, 0, pz, 9.5, l);
+      for (const [px, pz] of [[19, -14, 1.2], [24, -22, -1.0], [28, -36, 1.4], [18, -42, -1.2], [-22, -20, -1.2]] as const) {
+        b.addTree(px, 0, pz, 9.5, VoxelMat.LEAVES, "palm");
       }
       for (const z of [-16, -34]) {
         for (const sx of [-12, 12]) {
@@ -439,7 +380,7 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       });
       // Lush highland conifers on the rocky islets & flanking shores (NO unfinished boxes or giant roadside markers!)
       for (const [tx, ty, tz] of [[-22, 3, -28], [24, 3, -36], [-33, 6, -18], [-35, 8, -46], [-31, 6, -70], [32, 6, -20], [35, 8, -48], [31, 6, -70]] as const) {
-        stampConifer(near, tx, ty, tz, 12, 0x1e6038, 620 + tx + tz);
+        b.addTree(tx, ty, tz, 12, VoxelMat.LEAVES, "pine");
       }
       stampFarMountainChain(far, 78, -280, 126, 0x3a7c44, 0x687e98, 0xf4f8ff, 0xa2d4f4, 606);
       stampClouds(far, [[-155, 98, -320, 44, 20], [30, 110, -370, 52, 22], [190, 94, -290, 38, 18]]);
@@ -502,7 +443,7 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         near.fillWorldBox(ix - ir * 0.9, iy - 6.0, iz + ir * 0.85, ix - ir * 0.8, iy + 0.5, iz + ir * 0.95, 0x369e34, CHUNK_MAT_FOLIAGE, 8, 2);
         near.fillWorldBox(ix + ir * 0.8, iy - 5.0, iz + ir * 0.85, ix + ir * 0.9, iy + 0.5, iz + ir * 0.95, 0x369e34, CHUNK_MAT_FOLIAGE, 8, 2);
         near.fillWorldBox(ix - 1.3, iy - 28, iz + ir * 0.65, ix + 1.3, iy + 1.6, iz + ir * 0.9, 0x16b0f0, CHUNK_MAT_WATER, 6, 2);
-        stampDeciduous(near, ix, iy + 2.6, iz, 7.5, 0x6c4424, 0x72d440, 0x449e2c, 900 + ix);
+        b.addTree(ix, iy + 2.6, iz, 7.5, VoxelMat.BIRCH_LEAF, "broad");
       }
       // Deep atmospheric sky archipelago (6 grand distant floating islands + deep blue lower cloud wisps FAR below!)
       for (const [fx, fy, fz, fr] of [
@@ -540,7 +481,7 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       });
       // Asymmetric urban park trees & colourful waterfront kiosks (NO symmetric lane of streetlamps!)
       for (const [tx, tz, th] of [[-28, -14, 9.5], [-34, -36, 11], [26, -16, 9.5], [32, -32, 10.5], [22, -46, 9.0]] as const) {
-        stampDeciduous(near, tx, 1.5, tz, th, 0x6c4828, 0x64c238, 0x40942c, 1000 + tx + tz);
+        b.addTree(tx, 1.5, tz, th, VoxelMat.BIRCH_LEAF, "broad");
       }
       // Wide shimmering sapphire bay behind the city + 3 distinct depth layers of dark-navy & steel metropolis skyline (ZERO grey perimeter wall!)
       far.fillWorldBox(-340, -6, -380, 340, -1, -86, 0x0e6eb8, CHUNK_MAT_WATER, 8, 2);
@@ -578,7 +519,7 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       near.fillWorldBox(-35, 9, -21, -26, 11, -13, 0xf4f9ff, CHUNK_MAT_OPAQUE, 4, 1);
       near.fillWorldBox(-32, 6, -13.8, -29, 7.8, -13.6, 0xffd868, CHUNK_MAT_EMISSIVE, 4, 2);
       for (const [tx, tz] of [[-32, -34], [-36, -54], [30, -18], [34, -44], [32, -66]] as const) {
-        stampConifer(near, tx, 6, tz, 11, 0x2a6c58, 1110 + tx);
+        b.addTree(tx, 6, tz, 11, VoxelMat.LEAVES, "pine");
       }
       stampFarMountainChain(far, -78, -275, 134, 0x8abce0, 0xb8dcf6, 0xfafeff, 0xc2e6fa, 1111, 0x1678be, true);
       stampClouds(far, [[-150, 98, -320, 44, 20], [50, 112, -360, 52, 22], [195, 96, -290, 38, 18]]);
@@ -606,8 +547,8 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         [18, -48, 11, 0xf2c832, 0xdc921c], [30, -60, 13, 0xf4a824, 0xd8741c],
       ];
       for (let i = 0; i < maples.length; i++) {
-        const [tx, tz, th, cA, cB] = maples[i];
-        stampDeciduous(near, tx, 1, tz, th, 0x5c3c24, cA, cB, 1250 + i * 19);
+        const [tx, tz, th, cA] = maples[i];
+        b.addTree(tx, 1, tz, th, cA > 0xaa0000 ? VoxelMat.LEAVES_GOLD : VoxelMat.BIRCH_LEAF, "broad");
       }
       for (const z of [-12, -26, -40]) for (const sx of [-6, 6]) {
         near.fillWorldBox(sx - 0.5, 0, z - 0.5, sx + 0.5, 3.0, z + 0.5, 0x8e929a, CHUNK_MAT_OPAQUE, 8, 2);
@@ -645,7 +586,7 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         near.fillWorldBox(rx - 0.8, 2.8, rz - 0.8, rx + 0.8, 3.8, rz + 0.8, 0xff6e1a, CHUNK_MAT_EMISSIVE, 6, 2);
       }
       for (const [tx, tz] of [[-30, -48], [-35, -70], [30, -46], [35, -68]] as const) {
-        stampConifer(near, tx, 0, tz, 9.5, 0x1d4d32, 1440 + tx);
+        b.addTree(tx, 0, tz, 9.5, VoxelMat.LEAVES, "pine");
       }
       stampFarMountainChain(far, -85, -270, 136, 0x35405a, 0x4c5870, 0x70809a, 0x487ca8, 1414, 0x2a344a, false);
       stampClouds(far, [[-150, 98, -320, 44, 20], [50, 112, -365, 50, 22], [195, 94, -290, 38, 18]]);
@@ -703,7 +644,7 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
       }
       near.fillWorldBox(15.6, 7.5, -47, 18.2, 8.8, -13, 0xe4d6bc, CHUNK_MAT_OPAQUE, 6, 2);
       for (const [cx, cz] of [[24, -14], [30, -28], [22, -38], [34, -48], [-12, -14]] as const) {
-        stampCypress(near, cx, 1, cz, 11.5);
+        b.addTree(cx, 1, cz, 11.5, VoxelMat.LEAVES, "pine");
       }
       far.fillWorldBox(-280, -6, -96, -40, -1.2, 12, 0x1086cc, CHUNK_MAT_WATER, 8, 2);
       stampFarMountainChain(far, 98, -295, 106, 0x4c9048, 0x7a8ca6, 0xe8eff8, 0xb4e0f8, 1616);
@@ -762,8 +703,8 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         if (y > 2.5) return { hex: 0x52c23a, vary: 14 };
         return { hex: 0xf8de86, vary: 8, warm: 5 };
       });
-      for (const [px, pz, l] of [[-20, -8, 1.5], [-26, -14, 1.8], [20, -8, -1.5], [26, -14, -1.8], [32, -34, -1.4]] as const) {
-        stampPalm(near, px, pz < -20 ? 7 : 0, pz, 9.5, l);
+      for (const [px, pz] of [[-20, -8, 1.5], [-26, -14, 1.8], [20, -8, -1.5], [26, -14, -1.8], [32, -34, -1.4]] as const) {
+        b.addTree(px, pz < -20 ? 7 : 0, pz, 9.5, VoxelMat.LEAVES, "palm");
       }
       near.fillWorldBox(-14, 0, -14, -11, 1.8, -11, 0x824c22, CHUNK_MAT_OPAQUE, 8, 3);
       near.fillWorldBox(-13.8, 1.6, -13.8, -11.2, 2.2, -11.2, 0xffd832, CHUNK_MAT_EMISSIVE, 6, 2);
@@ -791,7 +732,7 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         return { hex: n > 0.52 ? 0x68c63e : 0x4eab34, vary: 14 };
       });
       for (const [tx, tz] of [[-26, -16], [-30, -38], [26, -16], [30, -38]] as const) {
-        stampDeciduous(near, tx, 2, tz, 9.5, 0x6c442a, 0xff9ad0, 0xf874b8, 1910 + tx);
+        b.addTree(tx, 2, tz, 9.5, VoxelMat.BIRCH_LEAF, "broad");
       }
       for (const [bx, bz, c] of [[-18, -12, 0xf23842], [18, -12, 0x2688f4], [-18, -28, 0xffd024], [18, -28, 0x38cc52]] as const) {
         stampBanner(near, bx, 0, bz, c);

@@ -33,6 +33,7 @@ import {
 import {
   MobKind,
   VOXEL_FLAG_DESTRUCTIBLE,
+  VOXEL_FLAG_STRUCTURE,
   VOXEL_FLAG_GLOW,
   VOXEL_FLAG_TARGET,
   VOXEL_FLAG_TNT,
@@ -322,7 +323,10 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
         b.add(0, 0.95 + 9 * 1.9, cz, 7.2, 1.8, 7.2, VoxelMat.BRICK_RED, D, "mill");
         b.add(0, 0.95 + 10 * 1.9, cz, 4.2, 1.6, 4.2, VoxelMat.BRICK_RED, D, "mill");
         // Door + TNT heart
-        b.add(0, 2.2, cz + 4.9, 2.2, 3.6, 0.6, VoxelMat.WOOD, D, "mill");
+        b.add(0, 2.6, cz + 4.9, 4.4, 5.2, 0.6, VoxelMat.OBSIDIAN, D, "mill");
+        b.add(0, 2.6, cz + 5.3, 3.5, 4.2, 0.4, VoxelMat.BANNER_RED, D, "mill");
+        b.add(0, 2.6, cz + 5.65, 2.2, 2.2, 0.4, VoxelMat.GOLD, D | VOXEL_FLAG_GLOW, "mill");
+        b.add(0, 2.6, cz + 6, 1.2, 1.2, 0.4, VoxelMat.TNT, D | VOXEL_FLAG_TNT, "mill");
         b.add(0, 4.0, cz, 2.0, 2.0, 2.0, VoxelMat.TNT, D | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW, "mill");
         b.add(0, 9.0, cz, 2.0, 2.0, 2.0, VoxelMat.TNT, D | VOXEL_FLAG_TNT | VOXEL_FLAG_GLOW, "mill");
         // Four sails in an X on the front face, hub at y = 13
@@ -345,7 +349,7 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
         }
         // Grain sacks beside the mill
         for (const sx of [-11, -14, 11, 14]) b.add(sx, 1.2, cz + 4, 2.2, 2.4, 2.2, VoxelMat.SANDSTONE, D, "sack");
-        targetPos = [0, 12, cz];
+        targetPos = [0, 2.6, cz + 6];
         break;
       }
 
@@ -396,6 +400,15 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
     }
   }
 
+  // Keep the separate powder keg and fuse out of the building, even if they
+  // touch the porch at child scale. Gaps between bricks do not split a wall.
+  if (!meta.mechanic.includes("500")) {
+    for (let i = bombContentStart; i < b.voxels.length; i++) {
+      const v = b.voxels[i];
+      if ((v.flags & VOXEL_FLAG_DESTRUCTIBLE) && !v.tag?.startsWith("lodge-tnt")) v.flags |= VOXEL_FLAG_STRUCTURE;
+    }
+  }
+
   return {
     mode: "bomb",
     stageId: meta.id,
@@ -413,7 +426,8 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
     fogHex: skyPreset.fogHex,
     groundHex: isIce ? 0xeaf4ff : isDesert ? 0xf2d16b : isVolcano ? 0x4b515c : 0x3eb836,
     waterLevel: -4,
-    teePos: meta.id === "bomb-01-cabin" ? [0, 0.25, -21.7] : [0, 0.25, 0],
+    // The top face of the half-metre terrain cell is at +0.5 m.
+    teePos: meta.id === "bomb-01-cabin" ? [0, 0.75, -21.7] : [0, 0.75, 0],
     targetPos,
     mechanic: meta.mechanic,
     epicCamPos,

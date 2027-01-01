@@ -188,7 +188,9 @@ export class HqLink {
       }
       this.begin();
     }
-    const key = source.hqKey();
+    const resident = source.hqResidentKey?.();
+    const key = resident && resident === this.shownKey && resident === this.sentKey
+      ? resident : source.hqKey();
     // A look HQ does not draw (Tecknat, Block) only pauses HQ: switching back to Sommar or Höst
     // must hand the picture to Unreal again. Giving up here marked the round as declined, so
     // after BYT STIL every later hole stayed in Three.js.
@@ -198,7 +200,8 @@ export class HqLink {
       return;
     }
     // Cover the picture from the very first frame of an HQ hole until Unreal says it is settled.
-    if (isHqHost() && !(this.phase === "showing" && this.shownKey === key)) this.raiseCurtain(key);
+    const inWorld = this.phase === "showing" && this.shownKey.startsWith("blockkaos/") && key.startsWith("blockkaos/");
+    if (isHqHost() && !inWorld && !(this.phase === "showing" && this.shownKey === key)) this.raiseCurtain(key);
     else if (isHqHost() && this.curtainUp && this.shownKey === key) this.revealCurtain();
     if (this.curtainUp && (performance.now() - this.curtainSince) / 1000 > CURTAIN_LIMIT_S) this.dropCurtain();
     if (this.phase === "starting" && (performance.now() - this.since) / 1000 > START_LIMIT_S) {

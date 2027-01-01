@@ -1154,7 +1154,7 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 		SunLight->LightSourceAngle = 0.85f;
 		SunLight->DynamicShadowCascades = 2;
 		SunLight->DynamicShadowDistanceMovableLight = 12000.f;
-		SunLight->ContactShadowLength = 0.22f;
+		SunLight->ContactShadowLength = 0.105f;
 	}
 	if (SkyDome)
 	{
@@ -1177,7 +1177,8 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	}
 	if (SkyLight)
 	{
-		SkyLight->SetIntensity(0.70f); // Rich warm-sun vs cool-shadow contrast without washing out!
+		SkyLight->bLowerHemisphereIsBlack = true;
+		SkyLight->SetIntensity(.79f); // Rich warm-sun vs cool-shadow contrast without washing out!
 		SkyLight->IndirectLightingIntensity = 0.92f;
 		SkyLight->SetLightColor(FLinearColor(0.62f, 0.80f, 1.0f));
 		SkyLight->LowerHemisphereColor = FLinearColor(0.14f, 0.14f, 0.10f, 1.f);
@@ -1185,7 +1186,7 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	}
 	if (HeightFog)
 	{
-		HeightFog->FogDensity = 0.00005f;
+		HeightFog->FogDensity = 0.00003f;
 		HeightFog->FogHeightFalloff = 0.16f;
 		HeightFog->StartDistance = 16000.f; // 150m: ONLY distant alpine peaks, lodge & pines stay razor sharp!
 		HeightFog->FogMaxOpacity = 0.14f;
@@ -1199,11 +1200,11 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 		PostProcess->Settings.bOverride_ColorSaturation = true;
 		PostProcess->Settings.ColorSaturation = FVector4(1.06f, 1.06f, 1.06f, 1.f);
 		PostProcess->Settings.bOverride_ColorContrast = true;
-		PostProcess->Settings.ColorContrast = FVector4(1.10f, 1.10f, 1.10f, 1.f);
+		PostProcess->Settings.ColorContrast = FVector4(1.19f, 1.19f, 1.19f, 1.f);
 		PostProcess->Settings.bOverride_ColorGain = true;
 		PostProcess->Settings.ColorGain = FVector4(1.f, 1.f, 1.f, 1.f);
 		PostProcess->Settings.bOverride_BloomIntensity = true;
-		PostProcess->Settings.BloomIntensity = 0.22f;
+		PostProcess->Settings.BloomIntensity = 0.105f;
 		PostProcess->Settings.bOverride_AmbientOcclusionIntensity = true;
 		PostProcess->Settings.AmbientOcclusionIntensity = 0.95f;
 		PostProcess->Settings.bOverride_AmbientOcclusionRadius = true;
@@ -1345,6 +1346,33 @@ void AHqWorld::BuildHole()
 	const bool bBlockKingdom = (Hole.Course == TEXT("block-kingdom"));
 	const bool bBlockValley = (Hole.Course == TEXT("block-valley"));
 	const bool bBlockCourse = bBlockKingdom || bBlockValley || Hole.bBlock;
+	// Restore the golf rig after a voxel session. Otherwise the bright voxel
+	// dome, blue fill and short shadow range survive the mode change.
+	if (SkyDome) { SkyDome->SetVisibility(false); SkyDome->SetHiddenInGame(true); }
+	if (SkyAtmo)
+	{
+		SkyAtmo->RayleighScattering = FLinearColor(.105f, .335f, .960f, 1.f);
+		SkyAtmo->SkyLuminanceFactor = FLinearColor::White;
+		SkyAtmo->AerialPespectiveViewDistanceScale = Hole.bBlock ? .33f : .38f;
+		SkyAtmo->MarkRenderStateDirty();
+	}
+	if (SunLight)
+	{
+		SunLight->DynamicShadowCascades = 3;
+		SunLight->DynamicShadowDistanceMovableLight = 32000.f;
+		SunLight->ContactShadowLength = .14f;
+	}
+	if (SkyLight)
+	{
+		SkyLight->bLowerHemisphereIsBlack = false;
+		SkyLight->SetLightColor(FLinearColor::White);
+	}
+	if (PostProcess)
+	{
+		PostProcess->Settings.BloomIntensity = .06f;
+		PostProcess->Settings.AmbientOcclusionIntensity = .90f;
+		PostProcess->Settings.AmbientOcclusionRadius = 125.f;
+	}
 	const bool bCandy = (Hole.Course == TEXT("candy-land"));
 	const bool bGiantGarden = (Hole.Course == TEXT("giant-garden"));
 	const bool bHorse = (Hole.Course == TEXT("horse-golf"));
@@ -1711,7 +1739,7 @@ void AHqWorld::BuildHole()
 	SunLight->MarkRenderStateDirty();
 	if (SkyLight)
 	{
-		SkyLight->SetIntensity(SeasonalDay ? .91f : SkyBaseInt * (Hole.IsStylizedGolf() && Hole.bCartoon ? 1.30f : (Hole.IsStylizedGolf() ? 1.72f : 1.f)));
+		SkyLight->SetIntensity(SeasonalDay ? .91f : SkyBaseInt * (Hole.IsStylizedGolf() && Hole.bCartoon ? 1.30f : (Hole.IsStylizedGolf() ? 1.05f : 1.f)));
 		SkyLight->IndirectLightingIntensity = Hole.IsReferenceStand() ? 0.96f : 1.28f;
 		SkyLight->LowerHemisphereColor = Hole.bAutumn
 			? FLinearColor(0.18f, 0.15f, 0.10f, 1.f)

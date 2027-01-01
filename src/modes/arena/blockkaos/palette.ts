@@ -208,6 +208,10 @@ export const VOXEL_FLAG_STATIC_PROP = 0;
 export const VOXEL_FLAG_GLOW = 1 << 2;
 export const VOXEL_FLAG_TARGET = 1 << 3;
 export const VOXEL_FLAG_BANNER = 1 << 4;
+// Breaks on contact but never counts towards structural damage or TNT chains.
+export const VOXEL_FLAG_TREE = 1 << 6;
+// BKVX bit 7 identifies pieces participating in a structure's staged collapse.
+export const VOXEL_FLAG_STRUCTURE = 1 << 7;
 export const VOXEL_FLAG_BOSS = 1 << 5;
 
 export type VoxelBlock = {

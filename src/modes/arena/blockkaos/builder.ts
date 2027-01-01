@@ -6,6 +6,7 @@
 
 import {
   MobKind,
+  VOXEL_FLAG_TREE,
   VOXEL_FLAG_BANNER,
   VOXEL_FLAG_BOSS,
   VOXEL_FLAG_DESTRUCTIBLE,
@@ -111,15 +112,26 @@ export class VoxelBuilder {
     }
   }
 
-  /** Lush voxel tree (trunk + stepped canopy). */
-  addTree(x: number, y: number, z: number, height = 8, leafMat: VoxelMatId = VoxelMat.LEAVES, destructible = true): void {
-    const f = destructible ? VOXEL_FLAG_DESTRUCTIBLE : 0;
-    const trunkH = Math.max(3, Math.round(height * 0.5));
-    this.add(x, y + trunkH * 0.5, z, 1.4, trunkH, 1.4, VoxelMat.WOOD, f);
-    const crownY = y + trunkH;
-    this.add(x, crownY + 1.2, z, 5.2, 2.4, 5.2, leafMat, f);
-    this.add(x, crownY + 3.2, z, 3.6, 2.0, 3.6, leafMat, f);
-    this.add(x, crownY + 4.8, z, 2.0, 1.5, 2.0, leafMat, f);
+  /** Separate trunk sections and stepped, breakable crown tiles. */
+  addTree(x: number, y: number, z: number, height = 8, leafMat: VoxelMatId = VoxelMat.LEAVES, shape: "pine" | "broad" | "palm" = "broad"): void {
+    const pine = shape === "pine", palm = shape === "palm";
+    const h = height * (pine ? .34 : palm ? .78 : .49);
+    const n = Math.ceil(h / 1.65);
+    const bark = leafMat === VoxelMat.BIRCH_LEAF ? VoxelMat.BIRCH_BARK : VoxelMat.WOOD;
+    for (let i = 0; i < n; i++)
+      this.add(x, y + (i + .5) * h/n, z, 1.2, h/n, 1.2, bark, VOXEL_FLAG_TREE, "tree");
+    const layers = pine ? 5 : 3;
+    const dy = (height - h) / layers;
+    for (let j = 0; j < layers; j++) {
+      const w = Math.min(8, height * .64) * (pine ? 1 - .2*j : palm ? [1,.75,.32][j] : [.88,1,.58][j]);
+      const cells = w > 3 ? 3 : 1;
+      const mat = pine ? j < 1 ? VoxelMat.PINE_DARK : j < 3 ? VoxelMat.PINE_MID : VoxelMat.PINE_TIP : leafMat;
+      for (let xi = 0; xi < cells; xi++) for (let zi = 0; zi < cells; zi++) {
+        const a = xi - (cells-1)/2, c = zi - (cells-1)/2;
+        if (a && c && (palm || (j % 2 === 0 && a*c > 0))) continue;
+        this.add(x+a*w/cells, y+h+(j+.5)*dy, z+c*w/cells, w/cells, dy, w/cells, mat, VOXEL_FLAG_TREE, "tree");
+      }
+    }
   }
 
   /** Destructible voxel wall with optional TNT core blocks. */

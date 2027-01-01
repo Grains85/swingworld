@@ -750,6 +750,7 @@ export type HqFrame = {
   mgProps?: HqMgProp[];
   /** Optional real-time voxel deltas & explosions for Blockkaos Trilogy in Unreal HQ. */
   voxel?: {
+    aim?: number[];
     removed?: number[];
     kids?: boolean;
     /** Story chapter animation: [idx, x, y, z, rotZ, sx, sy, sz] per voxel; Unreal moves that voxel instance. */
@@ -779,6 +780,8 @@ export type HqMgProp = {
 export type HqSource = {
   /** Names the hole on show and its look, or null when this game (or this look) is not drawn by HQ. */
   hqKey(): string | null;
+  /** A previously shown scene that can receive this stage's frame deltas in place. */
+  hqResidentKey?(): string | null;
   hqHole(): ArrayBuffer;
   hqFrame(): HqFrame;
 };

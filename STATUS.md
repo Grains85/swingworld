@@ -1,5 +1,25 @@
 # Status, 2027-01-01
 
+## Blockkaos impact (gameplay improvements, visual target still open)
+
+Story, Bomb and Range centre the tee ball and draw an objective in Unreal.
+Nearby tree blocks break locally without scoring as a building. A normal Bomb
+collapse advances automatically, followed by a staged drop of the new structure.
+The 500 challenges keep their own rules. Story retains the first two chapter
+scenes during forward travel within each. Other stage changes skip the loading
+curtain but still require a new packet. Full map transitions can still hitch.
+Block golf has its own lighting reset and reduced fill.
+
+Local build and block suite pass, including all 20 Bomb levels in both profiles.
+In pre-merge Unreal captures the independent review went 7.9, 7.8, 8.0 overall.
+The last of those rated explosion drama 9, hit surfaces and collapse readability
+7 each. Follow-up changes use explicit BKVX structure membership, a contrasting
+Bomb sight and less confetti. Review via Codex requests gpt-6.3-astra, without
+independent model attestation. Six short 1080p output runs averaged 79.5–80
+FPS at dynamic internal resolution, including an isolated 89.5 ms GPU stall
+in the village. This is not a continuous 60 FPS guarantee or visual sign-off.
+Next verify long runs with the browser overlay and sample full chapter changes.
+
 ## Blockkaos journey (playable, visual target still open)
 
 Story, Bomb and Range share the menu's voxel festival style, scarf-wearing

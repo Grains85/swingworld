@@ -17,19 +17,10 @@ const touch = (a, b) => a.x - a.sx / 2 <= b.x + b.sx / 2 + TOL && b.x - b.sx / 2
 export function planLodgeCollapse(V, T, destroyed) {
   const alive = V.map((_, i) => !destroyed.has(i));
   const destr = V.map((v, i) => i).filter((i) => (V[i].flags & 1) !== 0);
-  const par = new Map(destr.map((i) => [i, i]));
-  const find = (i) => { while (par.get(i) !== i) { par.set(i, par.get(par.get(i))); i = par.get(i); } return i; };
-  for (let a = 0; a < destr.length; a++) for (let b = a + 1; b < destr.length; b++)
-    if (touch(V[destr[a]], V[destr[b]])) { const ra = find(destr[a]), rb = find(destr[b]); if (ra !== rb) par.set(ra, rb); }
   const dist = (v) => Math.hypot(v.x - T[0], v.y - T[1], v.z - T[2]);
-  const compDist = new Map();
-  for (const i of destr) { const r = find(i); compDist.set(r, Math.min(compDist.get(r) ?? Infinity, dist(V[i]))); }
-  const compSize = new Map();
-  for (const i of destr) { const r = find(i); compSize.set(r, (compSize.get(r) || 0) + 1); }
-  let barrel = -1, best = Infinity;
-  for (const [r, d] of compDist) if (d < best) { best = d; barrel = r; }
-  const lodge = destr.filter((i) => find(i) !== barrel && compDist.get(find(i)) <= 40 && !(compDist.get(find(i)) <= 8 && compSize.get(find(i)) <= 3)); // loose fuse bits: tiny components within 8 m of the barrel
-  const barrelSet = new Set(destr.filter((i) => find(i) === barrel));
+  const lodge = destr.filter(i => V[i].flags & 128);
+  const barrelSet = new Set(destr.filter(i => String(V[i].tag).startsWith("lodge-tnt")));
+  for (const i of destr) assert.equal(Boolean(V[i].flags & 128), !barrelSet.has(i), V[i].tag);
   let plinth = 0;
   for (const i of lodge) if (V[i].y - V[i].sy / 2 <= 0.3) plinth = Math.max(plinth, V[i].y + V[i].sy / 2);
   if (plinth < 0.5) plinth = 1.2;

@@ -662,7 +662,7 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
   ];
   for (let i = 0; i < spruces.length; i++) {
     const [tx, tz, th] = spruces[i];
-    stampSpruce(nearVol, tx, l1TerrainHeight(tx, tz), tz, th, 100 + i * 19);
+    b.addTree(tx, l1TerrainHeight(tx, tz), tz, th, VoxelMat.PINE_MID, "pine");
   }
   const birches: ReadonlyArray<readonly [number, number, number]> = [
     [-29.5, -31, 8.2], [-23, -38, 9.0], [-27, -58, 8.5],
@@ -670,7 +670,7 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
   ];
   for (let i = 0; i < birches.length; i++) {
     const [tx, tz, th] = birches[i];
-    stampBirch(nearVol, tx, l1TerrainHeight(tx, tz), tz, th, 500 + i * 23);
+    b.addTree(tx, l1TerrainHeight(tx, tz), tz, th, VoxelMat.BIRCH_LEAF);
   }
 
   for (const [bx, bz, br] of [[-27, -12, 1.4], [-30, -26, 1.8], [15, -12, 1.4], [25, -68, 2.2], [35, -70, 2.0]] as const) {
@@ -682,8 +682,8 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
   stampRowboat(nearVol, 22.0, -0.3, -27);
 
   // Two tall left-edge spruces positioned so warm upper-left sunlight casts crisp diagonal tree shadows across the meadow!
-  stampSpruce(nearVol, -31.0, l1TerrainHeight(-31.0, -35), -35, 14.0, 811);
-  stampSpruce(nearVol, -33.0, l1TerrainHeight(-33.0, -50), -50, 15.5, 823);
+  b.addTree(-31.0, l1TerrainHeight(-31.0, -35), -35, 14.0, VoxelMat.PINE_MID, "pine");
+  b.addTree(-33.0, l1TerrainHeight(-33.0, -50), -50, 15.5, VoxelMat.PINE_MID, "pine");
 
   // Exact unquantized 0.10-0.22m foreground props (airy fence, 2 sheep, flower clumps) built in VoxelBuilder below!
   // Old boxy slab clouds removed — sculpted cumulus puffs built in cloudVol below.
@@ -1286,8 +1286,8 @@ export function buildLevel08GraniteGorgeWorld(b: VoxelBuilder): VoxelChunkData[]
   for (let i = 0; i < gorgeTrees.length; i++) {
     const [tx, tz, th, isBirch] = gorgeTrees[i];
     const ty = l8TerrainHeight(tx, tz);
-    if (isBirch) stampBirch(nearVol, tx, ty, tz, th, 810 + i * 17);
-    else stampSpruce(nearVol, tx, ty, tz, th, 850 + i * 17);
+    if (isBirch) b.addTree(tx, ty, tz, th, VoxelMat.BIRCH_LEAF);
+    else b.addTree(tx, ty, tz, th, VoxelMat.PINE_MID, "pine");
   }
   for (const [bx, bz, br] of [[-16, -6, 1.7], [-18, -34, 2.1], [15, -14, 1.8], [18, -28, 2.2], [14, -42, 1.9]] as const) {
     stampBoulder(nearVol, bx, l8TerrainHeight(bx, bz), bz, br, 0x7a838e, 0x567e48);

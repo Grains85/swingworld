@@ -39,6 +39,7 @@ import {
   REGION1_ID,
   REGION2_ID,
   REGION2_PLACES,
+  REGION1_QUEST_TARGETS,
   REGION2_QUEST_TARGETS,
   applyRegion2QuestHit,
   isRegion2Stage,
@@ -144,6 +145,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private lastShotHitSomething = false;
   /** Seconds left before a cleared Story/Bomb stage advances by itself; < 0 = no advance pending. */
   private autoAdvanceTimer = -1;
+  private collapsed = false;
+  private marker: HTMLDivElement | null = null;
 
   // Queued TNT chain reactions
   private tntQueue: QueuedTnt[] = [];
@@ -151,6 +154,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   // HQ delta queues (flushed each hqFrame())
   private rebuildSerial = 1;
+  private resident: string | null = null;
+  hqResidentKey(): string | null { return this.resident; }
   private hqRemovedQueue: number[] = [];
   private hqExplosionQueue: VoxelExplosionEvent[] = [];
   private hqMobSyncAccum = 0;
@@ -339,6 +344,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const prevStage = this.stageIndex;
     const normalizedStoryIdx = this.trilogyMode === "story" ? ((index % STORY_STAGES.length) + STORY_STAGES.length) % STORY_STAGES.length : index;
     const seamlessRegion1 = !forceRebuild && this.trilogyMode === "story" && ((prevRegion === REGION1_ID && isRegion1Stage(normalizedStoryIdx) && isRegion1Stage(prevStage)) || (prevRegion === REGION2_ID && isRegion2Stage(normalizedStoryIdx) && isRegion2Stage(prevStage))) && prevStage !== normalizedStoryIdx;
+    // Only forward travel can reuse a map. On backtracking the renderer may
+    // have culled terrain behind the previous tee, so request a fresh packet.
+    this.resident = seamlessRegion1 && normalizedStoryIdx === prevStage + 1
+      ? this.resident ?? this.hqKey() : null;
     if (seamlessRegion1) {
       const place = isRegion2Stage(normalizedStoryIdx) ? REGION2_PLACES[normalizedStoryIdx - 3] : REGION1_PLACES[normalizedStoryIdx];
       this.spec.stageId = place.stageId;
@@ -397,6 +406,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.shotsTaken = 0;
     this.combo = 0;
     this.destroyedCount = 0;
+    this.collapsed = false;
     this.mobsBlasted = 0;
     this.zombieWave = 1;
     this.missStreak = 0;
@@ -406,7 +416,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.tntQueue = [];
     this.tntQueuedSet.clear();
     this.hqRemovedQueue = [];
+    this.hqMovedQueue = [];
     this.hqExplosionQueue = [];
+    if (this.resident) this.applyCompletedQuestRemovals();
     this.debris = [];
     if (this.debrisMesh) this.debrisMesh.count = 0;
     if (this.chargeRing) this.chargeRing.visible = false;
@@ -415,7 +427,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.totalDestructible = Math.max(
       1,
       this.spec.voxels.reduce((acc, v) => {
-        if (!v.alive || !(v.flags & VOXEL_FLAG_DESTRUCTIBLE)) return acc;
+        if (!v.alive || v.tag === "tree" || !(v.flags & VOXEL_FLAG_DESTRUCTIBLE)) return acc;
         if (bounds && (v.z < bounds.zMin || v.z > bounds.zMax)) return acc;
         return acc + 1;
       }, 0),
@@ -433,6 +445,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
     this.resetBallToTee();
     this.aimAtTarget();
+    if (!this.travelDuration) this.updateCamera(1);
     this.ctx.setHint((this.spec.regionId === REGION1_ID || this.spec.regionId === REGION2_ID) ? "" : L(this.spec.objectiveSv, this.spec.objectiveEn));
     this.hudDirty = true;
     this.renderHud();
@@ -464,6 +477,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   get destructionPct(): number {
+    if (this.collapsed) return 100;
     if (this.spec.mechanic === "mobs-blast-500") {
       return Math.min(100, Math.round((this.mobsBlasted / Math.max(1, this.spec.mobs.length)) * 100));
     }
@@ -477,6 +491,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   private aimAtTarget(): void {
+    if (this.spec.regionId === REGION1_ID) {
+      const q = REGION1_QUEST_TARGETS;
+      const r = this.storyQuestProgress.region1;
+      const goal = this.stageIndex === 0 ? q.bell
+        : this.stageIndex === 1 ? (r.tntLeft ? q.tntRight : q.tntLeft)
+        : !r.crystalLeft ? q.crystalLeft : !r.crystalRight ? q.crystalRight : q.crown;
+      this.spec.targetPos = [goal.x, goal.y, goal.z];
+    }
     if (this.spec.regionId === REGION2_ID) {
       const q = REGION2_QUEST_TARGETS;
       const r = this.storyQuestProgress.region2;
@@ -563,7 +585,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const key = (cx: number, cz: number) => (cx + 4096) * 8192 + (cz + 4096);
     for (let i = 0; i < this.spec.voxels.length; i++) {
       const vx = this.spec.voxels[i];
-      if (!vx.alive || !(vx.flags & VOXEL_FLAG_DESTRUCTIBLE)) continue;
+      if (!vx.alive || (!(vx.flags & VOXEL_FLAG_DESTRUCTIBLE) && vx.tag !== "tree")) continue;
       const radius = ballR + this.contactPad(vx.tag);
       const ex = vx.sx * 0.5 + radius, ez = vx.sz * 0.5 + radius;
       for (let cx = Math.floor((vx.x - ex) / CELL); cx <= Math.floor((vx.x + ex) / CELL); cx++)
@@ -652,6 +674,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       vy: (target.y - from.y + (through ? 0 : 0.21)) / time + 9.81 * (time + step) / 2,
     };
     if (Math.hypot(direct.vx, direct.vy, direct.vz) <= 80 && direct.vy >= 0) {
+      // A trunk can sit behind several leaf tiles. Preserve the clicked ray
+      // and break through the front layer instead of lofting over the canopy.
+      if (this.spec.voxels.some(v => v.alive && v.tag === "tree" &&
+        Math.abs(target.x-v.x) <= v.sx/2+.02 && Math.abs(target.y-v.y) <= v.sy/2+.02 &&
+        Math.abs(target.z-v.z) <= v.sz/2+.02)) return direct;
       const first = this.simulateClick(direct, target, index).impact;
       if (first && Math.hypot(first.x - target.x, first.y - target.y, first.z - target.z) <= (through ? 2.6 : 0.3)) return direct;
     }
@@ -820,6 +847,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     // 2. Process queued TNT chain-reaction waves
     this.stepTntQueue(dt);
+    // The HQ column solver drops the whole structure on the first structural blast.
+    // End the shot now instead of waiting for a ball rolling through the rubble.
+    if (this.collapsed && this.phase === "flight") this.finishShot();
 
     // 3. Update roaming / blasted voxel mobs
     this.stepMobs(dt);
@@ -918,6 +948,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       }
     }
     this.updateCamera(dt);
+    this.placeMarker();
 
     // 6. Sync Three.js ball visuals
     this.ballMesh.position.set(this.ballState.x, Math.max(0.18, this.ballState.y), this.ballState.z);
@@ -994,7 +1025,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     for (let i = 0; i < this.spec.voxels.length; i++) {
       const v = this.spec.voxels[i];
-      if (!v.alive || !(v.flags & VOXEL_FLAG_DESTRUCTIBLE)) continue;
+      if (!v.alive || (!(v.flags & VOXEL_FLAG_DESTRUCTIBLE) && v.tag !== "tree")) continue;
       // L01 barrel is drawn at 65 %: keep its hit volume at least the old size (kids: at least the old radius).
       const tntPad = this.contactPad(v.tag);
       if (this.bossImpactShot === this.shotSerial && (v.tag === "r2-golem-core" || v.tag === "p3-boss" || v.tag === "quest-crown")) continue;
@@ -1003,6 +1034,20 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         Math.abs(by - v.y) <= v.sy * 0.5 + ballR + tntPad &&
         Math.abs(bz - v.z) <= v.sz * 0.5 + ballR + tntPad
       ) {
+        if (v.tag === "tree") {
+          // A local hole through the canopy. No quest credit or building collapse.
+          for (const [j, part] of this.spec.voxels.entries()) {
+            if (!part.alive || part.tag !== "tree" || Math.hypot(part.x-v.x, part.y-v.y, part.z-v.z) > 2.45) continue;
+            part.alive = false;
+            this.hqRemovedQueue.push(j);
+            this.hideWebVoxel(j, part.mat);
+          }
+          this.spawnWebDebris(v.x, v.y, v.z, 18, VOXEL_PALETTE[v.mat].hex, 8);
+          this.audio.hit?.(.45);
+          this.ballState.vx *= .94;
+          this.ballState.vz *= .94;
+          return;
+        }
         this.lastShotHitSomething = true;
         if (this.spec.mechanic === "tnt-globe-500") {
           this.triggerTntGlobeApocalypse(v.x, v.y, v.z);
@@ -1198,8 +1243,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           return;
         }
         v.alive = false;
-        newlyDestroyed++;
-        this.destroyedCount++;
+        if (v.tag !== "tree") {
+          newlyDestroyed++;
+          this.destroyedCount++;
+          if (this.spec.mode === "bomb" && !this.spec.mechanic.includes("500")) this.collapsed = true;
+        }
         this.hqRemovedQueue.push(i);
         this.hideWebVoxel(i, v.mat);
         sampleColor = VOXEL_PALETTE[v.mat]?.hex ?? sampleColor;
@@ -1420,7 +1468,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.ctx.setHint(msg);
     } else {
       this.resetBallToTee();
-      if (this.spec.regionId === REGION2_ID) this.aimAtTarget();
+      if (this.spec.regionId) { this.aimAtTarget(); this.updateCamera(1); }
+      if (this.spec.mechanic === "range-aerial") {
+        const next = this.spec.voxels.find(v => v.alive && v.tag?.endsWith("-bull"));
+        if (next) this.spec.targetPos = [next.x, next.y, next.z];
+      }
     }
 
     // Auto-respawn Aerial Range banners if >85% shattered
@@ -1482,9 +1534,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       targetLook.set(this.chargePos[0], 3, this.chargePos[2]);
     } else {
       // Keep the entire breakable target in frame, even when the ball punches through.
-      const lookX = Math.sin(this.aimYaw) * 60;
-      const lookZ = -Math.cos(this.aimYaw) * 60;
-      const traveling = this.travelDuration > 0 && this.travelTimer < this.travelDuration;
+      const traveling = this.travelTimer < this.travelDuration;
       const travelSample =
         traveling && (this.spec.regionId === REGION1_ID || this.spec.regionId === REGION2_ID)
           ? (this.spec.regionId === REGION2_ID ? sampleRegion2CameraTravel(this.travelFromStage, this.travelToStage, this.travelTimer / this.travelDuration) : sampleRegion1CameraTravel(this.travelFromStage, this.travelToStage, this.travelTimer / this.travelDuration))
@@ -1493,23 +1543,17 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         targetPos.set(travelSample.pos[0], travelSample.pos[1], travelSample.pos[2]);
         targetLook.set(travelSample.look[0], travelSample.look[1], travelSample.look[2]);
       } else {
-        const r1Place = this.spec.regionId === REGION1_ID ? REGION1_PLACES[this.stageIndex] : (this.spec.regionId === REGION2_ID ? REGION2_PLACES[Math.max(0, Math.min(2, this.stageIndex - 3))] : null);
-        if (r1Place) {
-          targetPos.set(r1Place.teeCamPos[0] - Math.sin(this.aimYaw) * 2.2, r1Place.teeCamPos[1], r1Place.teeCamPos[2]);
-          targetLook.set(r1Place.teeCamLook[0] + Math.sin(this.aimYaw) * 14, r1Place.teeCamLook[1], r1Place.teeCamLook[2]);
-        } else {
-          const isMobsView = this.spec.mechanic === "mobs-blast-500";
-          const isPyrView = this.spec.stageId === "bomb-05-tnt-pyramid";
-          const teeCamY = this.spec.mechanic === "tnt-globe-500" ? 10.5 : isMobsView ? 14.5 : isPyrView ? 7.6 : 6.2;
-          const teeCamZ = this.spec.mechanic === "tnt-globe-500" ? 16.5 : isMobsView ? 16.0 : isPyrView ? 16.5 : 16.0;
-          if (this.spec.stageId === "bomb-01-cabin") {
-            // Room for the roof to lift and the debris to land.
-            targetPos.set(-3.6 - Math.sin(this.aimYaw) * 4.5, 7.5, -6.5);
-          } else {
-            targetPos.set(this.spec.teePos[0] - Math.sin(this.aimYaw) * 4.5, teeCamY, this.spec.teePos[2] + teeCamZ);
-          }
-          targetLook.set(lookX + (this.spec.stageId === "bomb-01-cabin" ? 0.8 : 0), this.spec.mechanic === "tnt-globe-500" ? 20 : isPyrView ? 11.0 : isMobsView ? 4.8 : this.spec.stageId === "bomb-01-cabin" ? 11.6 : 5.2, lookZ);
-        }
+        // A single centreline through the resting ball at every yaw and every tee.
+        const [x,y,z] = this.spec.teePos;
+        const dx = Math.sin(this.aimYaw), dz = -Math.cos(this.aimYaw);
+        const arena = this.spec.mechanic === "mobs-blast-500";
+        const globe = this.spec.mechanic === "tnt-globe-500";
+        const cabin = this.spec.stageId === "bomb-01-cabin";
+        const back = arena ? 28 : globe ? 23 : cabin ? 18 : 16;
+        const rise = arena ? 14 : globe ? 6 : cabin ? 3.9 : this.spec.regionId ? 5.7 : this.spec.stageId === "bomb-19-windmill" ? 4.2 : 5;
+        const pitch = .335 - Math.atan2(rise, back);
+        targetPos.set(x - dx * back, y + rise, z - dz * back);
+        targetLook.set(targetPos.x + dx * 60, targetPos.y + Math.tan(pitch) * 60, targetPos.z + dz * 60);
       }
     }
 
@@ -1534,6 +1578,35 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     this.camera.position.set(this.camPos.x + sx, this.camPos.y + sy, this.camPos.z);
     this.camera.lookAt(this.camLook);
+  }
+
+  private markerTarget(): [number, number, number] | null {
+    if (this.phase !== "ready" || this.travelTimer < this.travelDuration || this.camOverride) return null;
+    if (this.spec.mechanic !== "range-zombie") return this.spec.targetPos;
+    // Track the closest live attacker without steering the player's shot.
+    const [tx, , tz] = this.spec.teePos;
+    let best = Infinity;
+    let target: [number, number, number] | null = null;
+    for (const m of this.spec.mobs) {
+      if (!m.alive || m.blasted) continue;
+      const distance = (m.x - tx) ** 2 + (m.z - tz) ** 2;
+      if (distance >= best) continue;
+      best = distance;
+      target = [m.x, m.y + 1.1 * m.scale, m.z];
+    }
+    return target;
+  }
+
+  private placeMarker(): void {
+    if (!this.marker) return;
+    const target = document.documentElement?.classList?.contains?.("hq-overlay-active") ? null : this.markerTarget();
+    this.marker.hidden = !target;
+    if (!target) return;
+    this.camera.updateMatrixWorld();
+    const pt = new THREE.Vector3(...target).project(this.camera);
+    this.marker.hidden = pt.z < -1 || pt.z > 1 || Math.abs(pt.x) > 1 || Math.abs(pt.y) > 1;
+    this.marker.style.left = (50 + pt.x * 50) + "%";
+    this.marker.style.top = (50 - pt.y * 50) + "%";
   }
 
   private showCallout(text: string, seconds = 2.0): void {
@@ -1786,20 +1859,18 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
               offline: +this.ballState.x.toFixed(1),
             }
           : undefined,
-      voxel:
-        removed || explosions || moved || mobs || this.phase === "charging"
-          ? {
-              removed,
-              explosions,
-              kids: isKidsMode(),
-              moved,
-              mobs,
-              charge:
-                this.phase === "charging"
-                  ? { x: this.chargePos[0], y: this.chargePos[1], z: this.chargePos[2], t: clamp(this.chargeTimer / 1.05, 0, 1) }
-                  : null,
-            }
-          : undefined,
+      voxel: {
+        aim: this.markerTarget() ?? [],
+        removed,
+        explosions,
+        kids: isKidsMode(),
+        moved,
+        mobs,
+        charge:
+          this.phase === "charging"
+            ? { x: this.chargePos[0], y: this.chargePos[1], z: this.chargePos[2], t: clamp(this.chargeTimer / 1.05, 0, 1) }
+            : null,
+      },
     };
   }
 
@@ -2539,6 +2610,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:22;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;font-family:'Segoe UI','Inter',system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;";
     document.body.append(el);
     this.hudEl = el;
+    const mark = document.createElement("div");
+    mark.style.cssText = "position:fixed;transform:translate(-50%,-50%);z-index:18;pointer-events:none;width:clamp(42px,5vmin,82px);aspect-ratio:1;border:3px dashed #ffed71;border-radius:50%;filter:drop-shadow(0 2px 2px #15172d)";
+    mark.innerHTML = '<svg viewBox="0 0 48 48" style="position:absolute;inset:0;overflow:visible"><path d="M12 -18 L24 -6 L36 -18" stroke="#15172d" stroke-width="10" fill="none"/><path d="M12 -18 L24 -6 L36 -18" stroke="#ffe247" stroke-width="6" fill="none"/><circle cx="24" cy="24" r="3" fill="white" stroke="#15172d"/></svg>';
+    mark.hidden = true;
+    document.body.append(mark);
+    this.marker = mark;
     this.renderHud();
     this.dockHint(); if (this.hintNode) this.hintNode.style.display = (this.spec?.regionId === REGION1_ID || this.spec?.regionId === REGION2_ID) ? "none" : "";
   }
@@ -2571,6 +2648,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   private unmountHud(): void {
     this.undockHint();
+    this.marker?.remove();
+    this.marker = null;
     this.hudEl?.remove();
     this.hudEl = null;
   }

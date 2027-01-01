@@ -130,7 +130,7 @@ export function buildRangeMode(index: number): VoxelSceneSpec {
       b.add(x, 6, z, 3, 12, 3, VoxelMat.OBSIDIAN, 0);
       b.add(x, 12.6, z, 1.8, 2.2, 1.8, VoxelMat.LAVA, VOXEL_FLAG_GLOW);
     } else {
-      b.addTree(x, 0, z, 9 + (i % 4) * 2, i % 4 === 0 ? VoxelMat.LEAVES_GOLD : VoxelMat.LEAVES, false);
+      b.addTree(x, 0, z, 9 + (i % 4) * 2, i % 4 === 0 ? VoxelMat.LEAVES_GOLD : VoxelMat.LEAVES);
     }
   }
 

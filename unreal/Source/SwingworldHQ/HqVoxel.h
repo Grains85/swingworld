@@ -166,6 +166,7 @@ public:
 	}
 	void SetBlastCamera(const FVector& PosU, const FVector& LookU)
 	{
+		UpdateAim(PosU, LookU);
 		// Unreal cm -> game metres
 		Column.SetCamera(FVector(PosU.Y / 100.f, PosU.Z / 100.f, -PosU.X / 100.f),
 			FVector(LookU.Y / 100.f, LookU.Z / 100.f, -LookU.X / 100.f));
@@ -193,7 +194,16 @@ private:
 	bool bColumnFall = false;
 	FString StageId;
 	FString MechanicName;
+	void UpdateAim(const FVector& Eye, const FVector& Look);
+	FVector AimPoint = FVector::ZeroVector;
+	bool bAimVisible = false;
+	UInstancedStaticMeshComponent* AimRim = nullptr;
+	UInstancedStaticMeshComponent* AimGold = nullptr;
+	void PrepareColumnFall();
 	void StartColumnFall();
+	void TickAssembly(float Dt);
+	FVector BlastCentre = FVector::ZeroVector;
+	float AssemblyTime = -1.f;
 	TWeakObjectPtr<AActor> FlashOwner;
 	TWeakObjectPtr<UPointLightComponent> FlashLight;
 	FVector FlashPosU = FVector::ZeroVector;

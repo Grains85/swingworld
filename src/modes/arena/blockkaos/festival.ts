@@ -23,6 +23,22 @@ const flags = [M.BANNER_RED, M.BANNER_GOLD, M.BANNER_BLUE, M.FLOWER_PINK];
 
 export function dressStage(spec: VoxelSceneSpec) {
   const b = new VoxelBuilder();
+  // These trees used to be render-only props. Use the same breakable tiles
+  // on both clients, leaving the central shot lane and the greens clear.
+  if (!spec.terrainChunks?.length) {
+    for (let i=0; i<20; i++) {
+      const side = i%2 ? 1 : -1;
+      const x = side * (24.5 + (i*7)%18), z = -10 - Math.floor(i/2)*14.5;
+      if (spec.greens?.some(g => Math.hypot(g.x-x,g.z-z) < g.radius+5)) continue;
+      b.addTree(x, 0, z, 8.5 + (i%4)*2.1, [M.LEAVES,M.BIRCH_LEAF,M.LEAVES_GOLD,M.PINE_MID][i%4],
+        i%4 === 3 ? "pine" : "broad");
+    }
+    const ridge = Math.min(-215, spec.targetPos[2]-115);
+    for (let j=-10; j<=10; j++) {
+      if (Math.abs(j)<3) continue;
+      b.addTree(j*13.5, 0, ridge+44+Math.abs(j%2)*8, 13 + Math.abs(j%4)*2, M.PINE_MID, "pine");
+    }
+  }
   if (spec.mode === "range") {
     const lava = spec.stageId === "volcano";
     for (const side of [-1, 1]) {
