@@ -184,7 +184,7 @@ export function getFallbackArtUrl(id: string): string {
   return `${ASSET_BASE}/${resolveAssetId(id)}.webp`;
 }
 
-// Loading screens and backdrops use actual gameplay, independent of cover art.
+// Loading screens use gameplay. Menu backdrops share the focused card artwork.
 const covers = new Map([
   ["world", "cliff-coast"], ["fantasy-golf", "autumn-ridge"], ["sports", "bowling"],
   ["pony-world", "pony"], ["robot-zombie", "robotfaltet"], ["blocks", "blockkaos-story"],
@@ -218,7 +218,7 @@ export function resolveBackdropCategory(id: string): BackdropCategoryId {
 }
 
 export function getBackdropUrl(id: string, _profile?: PlayerProfile): string {
-  return getLoadingArtUrl(id);
+  return getCardArtUrl(id);
 }
 
 export const getMenuArtwork = getCardArtUrl;

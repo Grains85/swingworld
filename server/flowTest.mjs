@@ -33,7 +33,8 @@ for (const id of [...ACTIVE_GAME_IDS, "world", "blocks", "sports", "robot-zombie
   assert.notEqual(card, getLoadingArtUrl(id));
   art.add(card);
   art.add(getBackdropUrl(id));
-  assert.equal(getBackdropUrl(id), getLoadingArtUrl(id));
+  assert.equal(getBackdropUrl(id), card);
+  art.add(getLoadingArtUrl(id));
 }
 for (const course of Object.keys(COURSE_DEFAULT_LOOK)) {
   if (course === "driving-range") continue;
