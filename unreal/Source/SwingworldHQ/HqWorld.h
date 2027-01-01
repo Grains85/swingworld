@@ -26,6 +26,7 @@ class UMaterialInterface;
 class UPostProcessComponent;
 class UProceduralMeshComponent;
 struct FHqTreeVolume;
+struct FHqTreePrep;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
 class UVolumetricCloudComponent;
@@ -228,6 +229,7 @@ private:
 		TSharedPtr<FHqTreeVolume> Volume = nullptr;
 	};
 	TArray<FBreakableTree> BreakableTrees;
+	TSharedPtr<FHqTreePrep> TreePrep;
 	void TrackTrees(UHierarchicalInstancedStaticMeshComponent* Forest, const TArray<FTransform>& Instances);
 	void ProbeTree() const;
 	void CutTrees(const FVector& From, const FVector& To, bool Motion);

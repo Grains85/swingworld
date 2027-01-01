@@ -22,6 +22,15 @@ still review (review261) scored navigation and recognition 8, assistance 9,
 ball 6 and impact 7. The same tree sheet scored 7 and 7 in review259.
 Visibility against busy trees and unsupported crowns remain open.
 
+Block tree cuts now prepare one likely tree ahead of the shot on a worker
+using a copy of its geometry. A fresh synchronous cut remains the fallback.
+1080p probes on Autumn Ridge 1, Old Heath 9 and Horse Golf 18 (golf260 vs
+golf264) reduced worst impact frame time from 27.26 to 14.43 ms, with 0 of
+1,254 impact frames over 16.67 ms on the repeat. Full repeat 79.87 FPS, 1%
+low 68.17, 3 of 4,611 frames over budget including a 69.27 ms Horse Golf
+flight frame. Intermediate golf263 lost focus on Horse Golf flight and had
+one 18.83 ms crown hit. Stable 60 throughout is still unverified.
+
 ## Input calibration and frame pacing, Jan 1
 
 Hardware offset now corrects the shot. Dart uses the real lateral origin

@@ -1146,6 +1146,7 @@ void AHqWorld::MountWebBrowser()
 
 void AHqWorld::ClearHole()
 {
+	TreePrep.Reset();
 	BreakableTrees.Reset();
 	for (auto& Cloud : Chips) Cloud = FChipCloud{};
 	EndArrival();
@@ -1384,6 +1385,7 @@ void AHqWorld::BuildHole()
 {
 	ArcadeLandmarks.Reset();
 	LastBurst=0;
+	TreePrep.Reset();
 	BreakableTrees.Reset();
 	for (auto& Cloud : Chips) Cloud = FChipCloud{};
 	// An in-round hole switch replaces Ground without calling ClearHole.

@@ -1,4 +1,5 @@
 #include "HqWorld.h"
+#include "Async/Async.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -260,6 +261,8 @@ void CopySection(const FStaticMeshLODResources& L,int S,const FTransform& X,FPro
 	if (!Sec.NumTriangles) return;
 	const auto& VB=L.VertexBuffers.StaticMeshVertexBuffer;
 	const auto Index=L.IndexBuffer.GetArrayView();
+	Out.ProcVertexBuffer.Reserve(Sec.MaxVertexIndex-Sec.MinVertexIndex+1);
+	Out.ProcIndexBuffer.Reserve(Sec.NumTriangles*3);
 	for (uint32 I=Sec.MinVertexIndex;I<=Sec.MaxVertexIndex;++I)
 	{
 		auto& V=Out.ProcVertexBuffer.AddDefaulted_GetRef();
@@ -325,6 +328,14 @@ void AHqWorld::ProbeTree() const
 		UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] probe=%.4f,%.4f,%.4f,%.4f"),Root.Y*.01,Root.Z*.01,-Root.X*.01,H*.01);
 }
 
+// One speculative volume per world. Only copied vertex data crosses threads.
+// The normal hit test remains authoritative even if preparation misses.
+struct FHqTreePrep
+{
+	int32 Index = INDEX_NONE;
+	TFuture<TSharedPtr<FHqTreeVolume>> Result;
+};
+
 void AHqWorld::CutTrees(const FVector& From,const FVector& To,bool Motion)
 {
 	const FVector Delta=To-From;
@@ -332,8 +343,18 @@ void AHqWorld::CutTrees(const FVector& From,const FVector& To,bool Motion)
 	if (Length<.1 || Length>4000. || Delta.ContainsNaN()) return;
 	const FVector Axis=Delta/Length;
 	const FBox Sweep=FBox(From.ComponentMin(To),From.ComponentMax(To)).ExpandBy(3.);
-	for (auto& Tree:BreakableTrees)
+	const FVector Ahead=To+Axis*1000.;
+	const FBox Path=FBox(From.ComponentMin(Ahead),From.ComponentMax(Ahead));
+	int32 Candidate=INDEX_NONE;
+	double Nearest=DBL_MAX;
+	for (int32 Index=0;Index<BreakableTrees.Num();++Index)
 	{
+		auto& Tree=BreakableTrees[Index];
+		if (!Tree.Volume && Tree.Bounds.Intersect(Path) && FMath::LineBoxIntersection(Tree.Bounds,From,Ahead,Ahead-From))
+		{
+			const double Dist=Tree.Bounds.ComputeSquaredDistanceToPoint(From);
+			if (Dist<Nearest) { Candidate=Index; Nearest=Dist; }
+		}
 		if (!Tree.Bounds.Intersect(Sweep)) continue;
 		auto* Forest=Tree.Forest.Get();
 
@@ -380,15 +401,24 @@ void AHqWorld::CutTrees(const FVector& From,const FVector& To,bool Motion)
 		const int Grain=CutWoodMaterial ? (FirstVolume ? Count : Count-1) : INDEX_NONE;
 		if (FirstVolume)
 		{
-			TArray<FProcMeshSection> Raw;
-			Raw.SetNum(Count);
-			for (int S=0;S<Count;++S)
+			if (TreePrep && TreePrep->Index==Index && TreePrep->Result.IsReady())
 			{
-				if (Fresh) CopySection(*L,S,FTransform::Identity,Raw[S]);
-				else Raw[S]=*Cut->GetProcMeshSection(S);
+				Tree.Volume=TreePrep->Result.Get();
+				TreePrep.Reset();
 			}
-			Tree.Volume=MakeShared<FHqTreeVolume>();
-			if (!Tree.Volume->Init(Raw,1./Tree.Original.GetScale3D().GetMax()))
+			if (!Tree.Volume)
+			{
+				TArray<FProcMeshSection> Raw;
+				Raw.SetNum(Count);
+				for (int S=0;S<Count;++S)
+				{
+					if (Fresh) CopySection(*L,S,FTransform::Identity,Raw[S]);
+					else Raw[S]=*Cut->GetProcMeshSection(S);
+				}
+				Tree.Volume=MakeShared<FHqTreeVolume>();
+				if (!Tree.Volume->Init(Raw,1./Tree.Original.GetScale3D().GetMax())) Tree.Volume.Reset();
+			}
+			if (!Tree.Volume)
 			{
 				Tree.Volume.Reset();
 				if (Fresh) Cut->DestroyComponent();
@@ -431,4 +461,27 @@ void AHqWorld::CutTrees(const FVector& From,const FVector& To,bool Motion)
 		if (Motion) Burst(-(++TreeBursts),Hit,Wood ? TEXT("trunk") : TEXT("branch"),48.f,Axis);
 		UE_LOG(LogTemp,Display,TEXT("[HQ_STAND] tree-cut fresh=%d z=%.2f"),int(Fresh),Hit.Z*.01);
 	}
+	if (Candidate==INDEX_NONE || BreakableTrees[Candidate].Volume ||
+		(TreePrep && (TreePrep->Index==Candidate || !TreePrep->Result.IsReady()))) return;
+	const auto& Next=BreakableTrees[Candidate];
+	const auto* Forest=Next.Forest.Get();
+	const auto* Lod=Forest ? ReadableLOD(Forest->GetStaticMesh()) : nullptr;
+	auto* Proc=Next.Cut.Get();
+	if (!Proc && !Lod) return;
+	TArray<FProcMeshSection> Raw;
+	Raw.SetNum(Proc ? Proc->GetNumSections() : Lod->Sections.Num());
+	for (int S=0;S<Raw.Num();++S)
+	{
+		if (Proc) Raw[S]=*Proc->GetProcMeshSection(S);
+		else CopySection(*Lod,S,FTransform::Identity,Raw[S]);
+	}
+	TreePrep=MakeShared<FHqTreePrep>();
+	TreePrep->Index=Candidate;
+	const double Unit=1./Next.Original.GetScale3D().GetMax();
+	TreePrep->Result=Async(EAsyncExecution::ThreadPool,[Data=MoveTemp(Raw),Unit]()
+	{
+		TSharedPtr<FHqTreeVolume> Volume=MakeShared<FHqTreeVolume>();
+		if (!Volume->Init(Data,Unit)) Volume.Reset();
+		return Volume;
+	});
 }
