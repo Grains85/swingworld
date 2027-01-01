@@ -1328,6 +1328,47 @@ void AHqHud::DrawHUD()
 	}
 	else if (!World->IsWebUiActive()) DrawBallTrail(U);
 
+	// One short burst per cut. Keep the centre clear so the ball stays visible.
+	if (World->TreeHitTime >= 0. && !World->IsFlyoverActive())
+	{
+		const double T = (FPlatformTime::Seconds() - World->TreeHitTime) / .24;
+		if (T >= 0. && T < 1.)
+		{
+			const FVector Hit = Project(World->TreeHitPosition, false);
+			if (Hit.Z > 0 && !Hit.ContainsNaN())
+			{
+				const float Alpha = 1. - FMath::SmoothStep(.3, 1., T);
+				for (int I = 0; I < 10; ++I)
+				{
+					const double Angle = .16 + I * (PI / 5.);
+					const FVector2D Axis(FMath::Cos(Angle)*U, FMath::Sin(Angle)*U);
+					const FVector2D A = FVector2D(Hit.X, Hit.Y) + Axis * (16. + 43.*T);
+					const FVector2D B = A + Axis * ((I%2 ? 18. : 34.) * (1.-T));
+					DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor(.62f,.17f,.005f,Alpha),7*U);
+					DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor(1.f,.94f,.45f,Alpha),4*U);
+				}
+			}
+		}
+	}
+
+	// Golf keeps its full shot tracer. Use the Blockkaos contrast ring only
+	// when the actual ball is small enough to disappear against distant scenery.
+	if (!World->ArcadeActive() && World->BlockFlightRadius > 0. && World->bTrailTip &&
+		!World->IsFlyoverActive() && PlayerOwner && PlayerOwner->PlayerCameraManager)
+	{
+		const FVector Tip = Project(World->TrailTip, false);
+		const FVector Right = FRotationMatrix(PlayerOwner->PlayerCameraManager->GetCameraRotation()).GetUnitAxis(EAxis::Y);
+		const FVector Edge = Project(World->TrailTip + Right * World->BlockFlightRadius, false);
+		if (Tip.Z > 0 && Edge.Z > 0 && !Tip.ContainsNaN() && !Edge.ContainsNaN())
+		{
+			const double Px = FVector2D::Distance(FVector2D(Edge.X, Edge.Y), FVector2D(Tip.X, Tip.Y));
+			const float Alpha = 1.f - FMath::SmoothStep(7., 13., Px / U);
+			const float Ring = FMath::Max(12.*U, Px + 5.*U);
+			DrawCircleOutline(Tip.X, Tip.Y, Ring, 24, FLinearColor(.008f,.016f,.035f,Alpha), 7*U);
+			DrawCircleOutline(Tip.X, Tip.Y, Ring, 24, FLinearColor(1.f,.92f,.54f,Alpha), 3*U);
+		}
+	}
+
 	// World-locked markers are drawn here, on the frame Unreal renders, even with the web UI active:
 	// the embedded browser composites its HTML overlay asynchronously, so HTML copies slid over the
 	// 3D flagstick and turf while the camera turned.

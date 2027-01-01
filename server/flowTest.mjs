@@ -13,6 +13,33 @@ registerHooks({resolve(id, context, next) {
 const { getPlayerProfile, setPlayerProfile } = await import("../src/core/playerProfile.ts");
 assert.equal(getPlayerProfile(), "kids", "Global default player profile must be kids");
 setPlayerProfile("adult");
+const { getCardArtUrl, getLoadingArtUrl, getBackdropUrl } = await import("../src/ui/menuArtwork.ts");
+const { ACTIVE_GAME_IDS } = await import("../src/catalog/games.ts");
+const { COURSE_DEFAULT_LOOK } = await import("../src/modes/fantasy/course/golfLaunchOptions.ts");
+const art = new Set();
+for (const id of [...ACTIVE_GAME_IDS, "world", "blocks", "sports", "robot-zombie", "pony-world", "fantasy-golf", "bandy", "hockey"]) {
+  art.add(getCardArtUrl(id));
+  art.add(getBackdropUrl(id));
+  assert.equal(getBackdropUrl(id), getLoadingArtUrl(id));
+}
+for (const course of Object.keys(COURSE_DEFAULT_LOOK)) {
+  if (course === "driving-range") continue;
+  for (const style of ["summer", "autumn", "block", "cartoon"]) {
+    const url = getLoadingArtUrl(course, style);
+    assert.equal(url, "/assets/play/" + course + "-" + style + ".webp");
+    art.add(url);
+    if (style === "block" || style === "cartoon") {
+      const holes = Array.from({ length: 18 }, (_, i) => getLoadingArtUrl(course, style, i + 1));
+      assert.equal(new Set(holes).size, 18);
+      holes.forEach(path => art.add(path));
+      assert.equal(getLoadingArtUrl(course, style, 19), url);
+    }
+  }
+}
+for (const url of art) {
+  const data = await readFile(new URL("../public" + url, import.meta.url));
+  assert.equal(data.toString("ascii", 8, 12), "WEBP", url);
+}
 const { robotEffect } = await import("../src/modes/train/robotEffect.ts");
 assert.deepEqual([0,.04999,.05,.24999,.25,.99999].map(robotEffect),
   ["tnt","tnt","bomb","bomb","normal","normal"]);

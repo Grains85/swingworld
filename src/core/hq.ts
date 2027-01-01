@@ -1,3 +1,4 @@
+import { getLoadingArtUrl } from "../ui/menuArtwork";
 import { L } from "../i18n/index";
 import type { HqSource } from "../modes/fantasy/course/hq/hqHole";
 
@@ -454,13 +455,6 @@ export class HqLink {
   }
 }
 
-/** Courses with their own full-HD loading picture in /assets/loading (same set as the course loading page). */
-const LOADING_ART: ReadonlySet<string> = new Set([
-  "autumn-ridge", "cliff-coast", "old-heath", "dino-safari", "pirate-island", "magic-golf", "driving-range",
-  "magic-golf", "dino-safari", "pirate-island", "space-hop", "candy-land", "block-valley",
-  "zombie-garden", "giant-garden", "block-kingdom", "robot-golf", "horse-golf",
-]);
-
 const COURSE_TITLES: Record<string, [sv: string, en: string]> = {
   "autumn-ridge": ["Höstparken", "Autumn Ridge"],
   "cliff-coast": ["Klippkusten", "Clifftop Coast"],
@@ -491,25 +485,31 @@ export function hqCurtainMarkup(): string {
 function paintHqCurtain(el: HTMLElement, key: string): void {
   const [course = "", hole = "", season = ""] = key.split("/");
   const img = el.querySelector<HTMLImageElement>("img[data-hl-art]");
-  const art = LOADING_ART.has(course) ? `/assets/loading/${course}.webp` : "/menu/world.jpg";
+  const game = course === "blockkaos" ? "blockkaos-" + hole : course;
+  const look = season.startsWith("cartoon") ? "cartoon"
+    : season === "block" || season === "summer" || season === "autumn" ? season : undefined;
+  const art = getLoadingArtUrl(game, look, Number(hole));
   if (img && img.getAttribute("src") !== art) {
     img.classList.remove("ready");
     img.onload = () => img.classList.add("ready");
     img.onerror = () => {
-      if (img.getAttribute("src") !== "/menu/world.jpg") img.src = "/menu/world.jpg";
+      img.onerror = null;
+      img.src = getLoadingArtUrl(game);
     };
     img.src = art;
     if (img.complete && img.naturalWidth > 0) img.classList.add("ready");
   }
-  const names = COURSE_TITLES[course];
+  const names = COURSE_TITLES[game];
   const title = el.querySelector<HTMLElement>("[data-hl-title]");
-  if (title) title.textContent = (names ? L(names[0], names[1]) : course.replace(/-/g, " ")).toLocaleUpperCase(L("sv-SE", "en-GB"));
+  if (title) title.textContent = (names ? L(names[0], names[1]) : game.replace(/-/g, " ")).toLocaleUpperCase(L("sv-SE", "en-GB"));
   const kicker = el.querySelector<HTMLElement>("[data-hl-kicker]");
   if (kicker) {
     const parts: string[] = [];
     const n = Number.parseInt(hole, 10);
     if (Number.isFinite(n) && n > 0) parts.push(`${L("HÅL", "HOLE")} ${n}`);
-    if (season === "autumn") parts.push(L("HÖST", "AUTUMN"));
+    if (look === "block") parts.push("BLOCK");
+    else if (look === "cartoon") parts.push(L("TECKNAT", "CARTOON"));
+    else if (season === "autumn") parts.push(L("HÖST", "AUTUMN"));
     else if (season === "summer") parts.push(L("SOMMAR", "SUMMER"));
     kicker.textContent = parts.join(" · ");
     kicker.style.display = parts.length ? "" : "none";

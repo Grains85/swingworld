@@ -1,7 +1,7 @@
 import { getParty, setPartyCount } from "../core/party";
-import { isKidsMode, setPlayerProfile } from "../core/playerProfile";
+import { chooseAssist, assistLabel } from "./assistPicker";
 import { getLocale } from "../i18n/index";
-import { getRoundSetup, setRoundPlayer } from "../modes/fantasy/course/roundSetup";
+import { getRoundSetup, playerAssistLevel, setRoundPlayer } from "../modes/fantasy/course/roundSetup";
 import { setGolfLaunchOptions } from "../modes/fantasy/course/golfLaunchOptions";
 import type { AssistLevel } from "../modes/fantasy/course/ballDynamics";
 
@@ -25,7 +25,6 @@ export function editParty(button: HTMLButtonElement) {
     <button value="save">${sv ? "Klar" : "Done"}</button></footer>
   </form>`;
   let count = getParty().count;
-  const levels = sv ? ["Vuxen · Pro", "Klubb", "Barn", "Super", "Magnet"] : ["Adult · Pro", "Club", "Kids", "Super", "Magnet"];
   const seats = getRoundSetup().players.map((player, i) => {
     const row = document.createElement("div");
     const number = document.createElement("button");
@@ -38,10 +37,18 @@ export function editParty(button: HTMLButtonElement) {
     name.setAttribute("aria-label", name.placeholder);
     name.maxLength = 16;
     name.value = player.name;
-    const level = document.createElement("select");
-    level.setAttribute("aria-label", name.placeholder + (sv ? " slaghjälp" : " assistance"));
-    levels.forEach((text, j) => level.add(new Option(text, String(j + 1))));
-    level.value = String(player.assist ?? (isKidsMode() ? 3 : 1));
+    const level = document.createElement("button");
+    level.type = "button";
+    level.className = "party-level";
+    level.setAttribute("aria-haspopup", "dialog");
+    const display = (lv: AssistLevel) => {
+      level.value = String(lv);
+      level.textContent = assistLabel(lv, sv);
+      level.setAttribute("aria-label", (name.value || name.placeholder) + " · " + level.textContent);
+    };
+    display(playerAssistLevel(i));
+    name.oninput = () => display(Number(level.value) as AssistLevel);
+    level.onclick = () => chooseAssist(level, name.value.trim() || name.placeholder, Number(level.value) as AssistLevel, display);
     const hcp = document.createElement("input");
     hcp.type = "number";
     hcp.inputMode = "decimal";
@@ -71,8 +78,6 @@ export function editParty(button: HTMLButtonElement) {
       seats.slice(0, count).forEach(({ name, level, hcp }, i) =>
         setRoundPlayer(i, { name: name.value.trim(), hcp: Number(hcp.value), assist: Number(level.value) as AssistLevel }));
       setPartyCount(count);
-      // The first player sets the menu look. Individual shots use their own seat.
-      setPlayerProfile(Number(seats[0].level.value) >= 3 ? "kids" : "adult");
       setGolfLaunchOptions({ playerCount: count });
       button.textContent = partyLabel();
     }

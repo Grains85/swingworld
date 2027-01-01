@@ -499,7 +499,7 @@ export class Game {
       this.overlay.setGameFrame?.(golf || !def ? null : {
         title: localizeGame(def).name,
         sub: group && group.id !== "world" ? localizeGroup(group).name : "Swingworld",
-        art: getCardArtUrl(def.id),
+        art: getCardArtUrl(id),
       });
     }
     this.lastSwing = null;
@@ -875,7 +875,7 @@ export class Game {
     dressCourseLoader(native);
     this.overlay.showCourseLoading({
       title: name,
-      art: getLoadingArtUrl(id),
+      art: getLoadingArtUrl(id, getCourseLookPreset(), getGolfLaunchOptions().startHole),
       fallbackArt: getCardArtUrl(id),
       kicker: courseLoadingKicker(id),
       step: L(`Steg 1 av ${count} · Förbereder spelet`, `Step 1 of ${count} · Preparing game`),

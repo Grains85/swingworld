@@ -6,7 +6,6 @@ import { courseLengthLabel, renderCourseLayoutHtml } from "./courseLayoutMap";
 import { getRoundSetup, onRoundSetupChange, setRoundPlayer, setRoundSetup } from "../modes/fantasy/course/roundSetup";
 import type { TeeId } from "../modes/fantasy/course/courseTees";
 import { getLocale, L, onLocaleChange } from "../i18n/index";
-import { getPlayerProfile, onPlayerProfileChange } from "../core/playerProfile";
 import { focusCourseLook, getGolfLaunchOptions, setGolfLaunchOptions } from "../modes/fantasy/course/golfLaunchOptions";
 import { getBackdropUrl, getCardArtUrl, getFallbackArtUrl } from "./menuArtwork";
 
@@ -216,7 +215,6 @@ export class GolfCourseSelector {
   private readonly viewListBtn: HTMLButtonElement;
   private readonly viewGridBtn: HTMLButtonElement;
   private readonly unsubLocale: () => void;
-  private readonly unsubProfile: () => void;
   private readonly unsubTee: () => void;
 
   private readonly roundSettings: RoundSettingsScreen;
@@ -226,7 +224,6 @@ export class GolfCourseSelector {
   private activeStyle: CourseStyleKey = "all";
   private searchQuery = "";
   private selectedChoiceIndex = 0;
-  private kidsPage = 0;
 
   constructor(parent: HTMLElement, callbacks: GolfCourseSelectorCallbacks) {
     this.callbacks = callbacks;
@@ -258,10 +255,7 @@ export class GolfCourseSelector {
       '</header>',
       '<div class="gsp-body">',
       '  <main class="gsp-main">',
-      '    <button class="gsp-kids-pager-arrow prev" data-gsp-prev type="button" aria-label="Föregående">◀</button>',
       '    <div class="gsp-course-list" data-gsp-list></div>',
-      '    <button class="gsp-kids-pager-arrow next" data-gsp-next type="button" aria-label="Nästa">▶</button>',
-      '    <div class="gsp-kids-dots" data-gsp-dots></div>',
       '  </main>',
       '  <aside class="gsp-sidebar">',
       '    <section class="gsp-details" data-gsp-details aria-live="polite"></section>',
@@ -322,7 +316,6 @@ export class GolfCourseSelector {
     this.applyLocaleAndState();
 
     this.unsubLocale = onLocaleChange(() => this.applyLocaleAndState());
-    this.unsubProfile = onPlayerProfileChange(() => this.applyLocaleAndState());
     let tee = getRoundSetup().tee;
     this.unsubTee = onRoundSetupChange((s) => {
       if (s.tee === tee) return;
@@ -401,7 +394,6 @@ export class GolfCourseSelector {
   dispose(): void {
     this.ac.abort();
     this.unsubLocale();
-    this.unsubProfile();
     this.unsubTee();
     this.root.remove();
   }
@@ -590,8 +582,6 @@ export class GolfCourseSelector {
     };
 
     stopAndRun(this.q("[data-gsp-back]"), () => this.callbacks.onBack());
-    stopAndRun(this.q("[data-gsp-prev]"), () => { if (this.kidsPage > 0) { this.kidsPage--; this.renderCourses(); } });
-    stopAndRun(this.q("[data-gsp-next]"), () => { this.kidsPage++; this.renderCourses(); });
     stopAndRun(this.q("[data-gsp-driving-range]"), () => this.callbacks.onLaunchMode?.("driving-range"));
     stopAndRun(this.q("[data-gsp-full]"), () => this.callbacks.onFullscreen?.());
     stopAndRun(this.q("[data-gsp-options-open]"), () => this.setOptionsOpen(!this.optionsOpen));
@@ -635,8 +625,7 @@ export class GolfCourseSelector {
   }
 
   private applyLocaleAndState(): void {
-    const activeProfile = getPlayerProfile();
-    this.root.dataset.profile = activeProfile;
+    this.root.dataset.profile = "adult";
     const bgEl = this.root.querySelector<HTMLImageElement>("[data-gsp-bg]");
     if (bgEl) {
       const nextBg = getBackdropUrl("fantasy-golf");
@@ -649,9 +638,6 @@ export class GolfCourseSelector {
       }
     }
     const loc = getLocale();
-    const profile = getPlayerProfile();
-    document.body.dataset.profile = profile;
-    this.root.dataset.profile = profile;
 
     this.q("[data-gsp-back-label]").textContent = L("TILLBAKA", "BACK");
     this.q("[data-gsp-title]").textContent = L("VÄLJ BANA", "SELECT COURSE");
@@ -764,31 +750,7 @@ export class GolfCourseSelector {
       return;
     }
 
-    const isKids = getPlayerProfile() === "kids";
-    const pageSize = 6;
-    const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
-    if (this.kidsPage >= totalPages) this.kidsPage = totalPages - 1;
-    if (this.kidsPage < 0) this.kidsPage = 0;
-    const visibleItems = isKids ? items.slice(this.kidsPage * pageSize, (this.kidsPage + 1) * pageSize) : items;
-    const prevBtn = this.root.querySelector<HTMLButtonElement>("[data-gsp-prev]");
-    const nextBtn = this.root.querySelector<HTMLButtonElement>("[data-gsp-next]");
-    if (prevBtn) prevBtn.disabled = this.kidsPage <= 0;
-    if (nextBtn) nextBtn.disabled = this.kidsPage >= totalPages - 1;
-    const dotsEl = this.root.querySelector<HTMLElement>("[data-gsp-dots]");
-    if (dotsEl) {
-      dotsEl.innerHTML = "";
-      if (isKids && totalPages > 1) {
-        for (let p = 0; p < totalPages; p++) {
-          const d = document.createElement("button"); d.type = "button";
-          d.className = "gsp-kids-dot" + (p === this.kidsPage ? " active" : "");
-          d.addEventListener("pointerdown", (ev) => { ev.preventDefault(); ev.stopPropagation(); this.kidsPage = p; this.renderCourses(); });
-          dotsEl.append(d);
-        }
-      }
-    }
-    const titleEl = this.root.querySelector<HTMLElement>("[data-gsp-title]");
-    if (titleEl && isKids) titleEl.textContent = L("VÄLJ BANA!", "PICK A COURSE!");
-    for (const { choice, originalIndex } of visibleItems) {
+    for (const { choice, originalIndex } of items) {
       const meta = COURSE_META[choice.id] ?? {
         style: "fantasy",
         badgeSv: "GOLF",
@@ -847,13 +809,7 @@ export class GolfCourseSelector {
           this.launchSelected();
           return;
         }
-        // In Kids mode, a single click on a big course card launches right away!
         this.selectCourse(originalIndex);
-        if (getPlayerProfile() === "kids") {
-          e.preventDefault();
-          e.stopPropagation();
-          this.launchSelected();
-        }
       });
       row.addEventListener("dblclick", (e) => {
         e.preventDefault();

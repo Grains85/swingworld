@@ -103,6 +103,11 @@ void AHqWorld::Burst(int32 Id,const FVector& At,const FString& Kind,float Speed,
 	else if (bSplash) { Dark=0x199CD9; Light=0x91FFFF; }
 	else if (Kind==TEXT("turf")) Dark=0x815831;
 	const double Now=FPlatformTime::Seconds();
+	if (!Flight.IsNearlyZero() && (Kind==TEXT("trunk") || Kind==TEXT("branch")))
+	{
+		TreeHitPosition=At;
+		TreeHitTime=Now;
+	}
 	for (int J=0;J<2;++J)
 	{
 		auto& Cloud=Chips[(FMath::Abs(Id)%2)*2+J];
@@ -131,7 +136,7 @@ void AHqWorld::UpdateChips(double Now)
 		if (!Mesh) continue;
 		const double T=FMath::Max(0.,Now-Cloud.Start);
 		const bool Tree=!Cloud.Fan.IsNearlyZero();
-		if (T>=(Tree ? .52 : 1.12))
+		if (T>=(Tree ? .60 : 1.12))
 		{
 			Mesh->SetVisibility(false);
 			Cloud.Start=-1.;
@@ -154,10 +159,13 @@ void AHqWorld::UpdateChips(double Now)
 				const double Reach=(N<4 ? 310. : N<16 ? 390. : 460.)*(.74+.05*(N%7));
 				const double Travel=Reach*Kt*(1.55-.55*Kt);
 				const double Lift=(N%4<2 ? 1. : -1.)*(.18+.09*(N%6));
-				const FVector P=Cloud.Origin+Cloud.Fan*((N%2 ? 1. : -1.)*Travel)
+				// Carry splinters through the breach, heavier pieces drop near the trunk.
+				const FVector Forward=Cloud.Fan.Cross(FVector::UpVector);
+				const double Depth=(N<4 ? .12 : N<16 ? .34 : .68)*(.6+.11*((N*7)%9));
+				const FVector P=Cloud.Origin+Forward*(Depth*Travel*Cloud.Power)+Cloud.Fan*((N%2 ? 1. : -1.)*Travel)
 					+FVector::UpVector*(Travel*Lift+145.*Age-490.*Age*Age);
 				const FRotator Turn(Kt*(120.+(N%4)*30.),N*41.,Kt*(N%2 ? 175. : -140.));
-				Mesh->UpdateInstanceTransform(I,FTransform(Turn,P,FVector(Size)),true,I==15,true);
+				Mesh->UpdateInstanceTransform(I,FTransform(Turn,P,N<16 ? FVector(Size) : FVector(1.65,.63,.63)*Size),true,I==15,true);
 				continue;
 			}
 			const double Angle=N*2.39996+K*.13;

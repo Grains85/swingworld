@@ -1,12 +1,11 @@
-import { isKidsMode, type PlayerProfile } from "../core/playerProfile";
-
+import { getCourseDefaultLook, type CourseLookPreset } from "../modes/fantasy/course/golfLaunchOptions";
 export type MenuThemeMeta = {
   id: string;
   accent: string;
 };
 
 const ASSET_BASE = "/assets/menu";
-const BACKDROP_BASE = "/assets/backdrops";
+type PlayerProfile = "adult" | "kids";
 
 export type BackdropCategoryId = "world" | "fantasy-golf" | "sports" | "robot-zombie" | "pony-world";
 
@@ -177,10 +176,6 @@ function resolveAssetId(id: string): string {
   return ART_IDS.has(id) ? id : "world";
 }
 
-function resolveProfile(profile?: PlayerProfile): PlayerProfile {
-  return profile ?? (isKidsMode() ? "kids" : "adult");
-}
-
 export function getThemeMeta(id: string): MenuThemeMeta {
   return THEMES[id] ?? THEMES.world;
 }
@@ -189,32 +184,40 @@ export function getFallbackArtUrl(id: string): string {
   return `${ASSET_BASE}/${resolveAssetId(id)}.webp`;
 }
 
-export function getCardArtUrl(id: string, profile?: PlayerProfile): string {
-  return `${ASSET_BASE}/${resolveProfile(profile)}/${resolveAssetId(id)}.webp`;
-}
-
-/** Golf courses, the driving range and the Blockkaos games with their own full-HD 1920x1080 loading picture in /assets/loading. */
-const LOADING_ART_IDS = new Set([
-  "autumn-ridge", "cliff-coast", "old-heath", "driving-range",
-  "magic-golf", "dino-safari", "pirate-island", "space-hop", "candy-land", "block-valley",
-  "zombie-garden", "giant-garden", "block-kingdom", "robot-golf", "horse-golf",
-  "blockkaos-story", "blockkaos-bomb", "blockkaos-range",
+// Own gameplay frames, with small versions for the menu grid. A group
+// uses one of its games so opening it never changes the visual vocabulary.
+const covers = new Map([
+  ["world", "cliff-coast"], ["fantasy-golf", "autumn-ridge"], ["sports", "bowling"],
+  ["pony-world", "pony"], ["robot-zombie", "robotfaltet"], ["blocks", "blockkaos-story"],
+  ["football", "goal-shots"],
 ]);
 
-/** The loading page's picture: the crisp full-HD course view when there is one, else the menu preview. */
-export function getLoadingArtUrl(id: string): string {
-  return LOADING_ART_IDS.has(id) ? `/assets/loading/${id}.webp` : getCardArtUrl(id);
+function frame(id: string, look?: CourseLookPreset): string {
+  const game = covers.get(resolveAssetId(id)) ?? id;
+  const preset = getCourseDefaultLook(game);
+  return preset && game !== "driving-range" ? game + "-" + (look ?? preset) : game;
+}
+
+export function getCardArtUrl(id: string, _profile?: PlayerProfile): string {
+  return `/assets/play/${frame(id)}-card.webp`;
+}
+
+export function getLoadingArtUrl(id: string, look?: CourseLookPreset, hole = 1): string {
+  const name = frame(id, look);
+  // Only Block and Cartoon have a full set of tee captures beyond hole one.
+  if ((look === "cartoon" || look === "block") && name === id + "-" + look &&
+      Number.isInteger(hole) && hole >= 2 && hole <= 18) {
+    return `/assets/play/holes/${name}-h${hole}.webp`;
+  }
+  return `/assets/play/${name}.webp`;
 }
 
 export function resolveBackdropCategory(id: string): BackdropCategoryId {
   return BACKDROP_CATEGORY_MAP[id] ?? "world";
 }
 
-export function getBackdropUrl(id: string, profile?: PlayerProfile): string {
-  if (id === "blocks" || id === "blockkaos-story" || id === "blockkaos-bomb" || id === "blockkaos-range") {
-    return getCardArtUrl("blocks", profile);
-  }
-  return `${BACKDROP_BASE}/${resolveProfile(profile)}/${resolveBackdropCategory(id)}.webp`;
+export function getBackdropUrl(id: string, _profile?: PlayerProfile): string {
+  return getLoadingArtUrl(id);
 }
 
 export const getMenuArtwork = getCardArtUrl;

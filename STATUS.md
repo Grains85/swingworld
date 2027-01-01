@@ -1,5 +1,19 @@
 # Status, 2027-01-01
 
+## Gameplay artwork, player assistance and Block golf, Jan 1
+
+Menu covers, loading curtains and the startup splash now use our gameplay captures.
+Block and Cartoon have tee images for all 252 holes each. Summer and Autumn
+use one view per course and season. The flow suite checks the WebP paths.
+Golf has one HUD. Individual assistance lives in the player picker and is
+separate from scoring handicap. The old global profile no longer grants
+tree immunity or shot forgiveness to an unassisted golfer.
+
+Block golf shares the high-contrast ball cue and adds directional chips
+and a contact flash on new cuts. The tree probe covers Autumn Ridge 1,
+Old Heath 9 and Horse Golf 18. These samples do not certify every hole at
+60 FPS. Visual acceptance remains open.
+
 ## Input calibration and frame pacing, Jan 1
 
 Hardware offset now corrects the shot. Dart uses the real lateral origin

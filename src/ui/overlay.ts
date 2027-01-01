@@ -1,3 +1,4 @@
+import { chooseAssist } from "./assistPicker";
 import { editParty, partyLabel } from "./partySetup";
 import { setGolfLaunchOptions } from "../modes/fantasy/course/golfLaunchOptions";
 import { isKidsMode } from "../core/playerProfile";
@@ -253,11 +254,13 @@ export class Overlay {
       if (!btn) return;
       e.stopPropagation();
       const seat = Number(btn.dataset.partyAssist);
-      const cur = getParty(getLocale() === "sv").players[seat]?.assist ?? null;
-      const order: (AssistLevel | null)[] = [null, 1, 2, 3, 4, 5];
-      const next = order[(order.indexOf(cur) + 1) % order.length];
-      setRoundPlayer(seat, { assist: next });
-      this.renderParty();
+      const player = getParty(getLocale() === "sv").players[seat];
+      if (!player) return;
+      const change = (assist: AssistLevel | null) => {
+        setRoundPlayer(seat, { assist });
+        this.renderParty();
+      };
+      chooseAssist(btn, player.name, playerAssistLevel(seat), change, () => change(null));
     });
     // WorldMenu binds its own topbar back button via callbacks
     this.bindBackClick(this.gameBackEl, handlers.onBack);
@@ -704,7 +707,7 @@ export class Overlay {
         const on = i === party.active;
         const eff = p.assist ?? playerAssistLevel(i);
         const tally = (sv ? "Slag " : "Shots ") + p.shots + (party.scored ? " · " + (Math.round(p.points * 10) / 10) + " p" : "");
-        const badge = `<button class="gf-assist-pill${p.assist !== null ? " custom" : ""}" data-party-assist="${i}" type="button" title="${sv ? "Byt svårighetsnivå för spelaren" : "Cycle player assist level"}">${assistShort(eff)}</button>`;
+        const badge = `<button class="gf-assist-pill${p.assist !== null ? " custom" : ""}" data-party-assist="${i}" type="button" title="${sv ? "Byt svårighetsnivå för spelaren" : "Choose player assistance"}">${assistShort(eff)}</button>`;
         return `<div class="gf-player${on ? " on" : ""}"><i style="background:${p.color}"></i><b>${escapeHtml(p.name)}</b>${badge}<span>${tally}</span></div>`;
       })
       .join("");

@@ -10,7 +10,6 @@ import {
   refreshBallDataSettings,
   wireBallDataSettings,
 } from "../../ui/ballDataPrefs";
-import { isKidsMode, onPlayerProfileChange, setPlayerProfile, getPlayerProfile } from "../../core/playerProfile";
 import { GOLF_HUD_POLISH_CSS } from "./golfHudPolish";
 import { placePinMarker, flyoverMarkerFraction, type HudRect, type PinMarkerInput } from "./course/pinMarker";
 import {
@@ -582,28 +581,12 @@ export class FantasyHud {
     if (dock) {
       set(dock, "display", "flex");
       set(dock, "visibility", "visible");
-      if (!isKidsMode() && !this.ballDataExpanded) {
-        this.ballDataExpanded = true;
-        this.renderTelemetryColumns(this.lastShot);
-      }
-      let top = visible(header) ? Math.ceil(header.getBoundingClientRect().bottom + 6) : 64;
-      if (isKidsMode()) {
-        // Kids: Ball Data sits in the top bar just right of Meny (same place as the train games), collapsed or open.
-        const menu = document.querySelector<HTMLElement>(".fg-menu-btn");
-        const mr = menu && visible(menu) ? menu.getBoundingClientRect() : null;
-        set(dock, "left", px(mr ? mr.right + 14 : 190));
-        set(dock, "right", "auto");
-        set(dock, "bottom", "auto");
-        top = mr ? Math.round(this.ballDataExpanded ? mr.bottom + 12 : mr.top + (mr.height - (dock.getBoundingClientRect().height || 64)) / 2) : 18;
-      } else {
-        // back from Kids: drop the inline left placement so the adult panel sits at the right edge again
-        set(dock, "left", "auto");
-        set(dock, "right", "");
-      }
-      dock.classList.toggle("fg-bd-open", isKidsMode() && this.ballDataExpanded);
+      const top = visible(header) ? Math.ceil(header.getBoundingClientRect().bottom + 6) : 64;
+      set(dock, "left", "auto");
+      set(dock, "right", "");
       set(dock, "top", px(top));
 
-      if (this.dockGridEl && !isKidsMode()) {
+      if (this.dockGridEl) {
         // Primary values span the whole grid. Secondary and putting rows
         // use different heights and spans. Measure the actual row bottoms.
         const grid = this.dockGridEl;
@@ -634,27 +617,9 @@ export class FantasyHud {
         set(this.dockSettingsEl, "width", px(Math.min(300, Math.max(160, d.left - 20))));
         set(this.dockSettingsEl, "max-height", px(Math.max(120, H - top - 12)));
       }
-      dock.classList.toggle("collapsed", !this.ballDataExpanded);
-      if (isKidsMode() && this.ballDataExpanded) {
-        // Opened kids Ball Data: from under its button down to the aim arrows, never into them.
-        const arrows = [...document.querySelectorAll<HTMLElement>(".fg-aim-btn")].filter((a) => visible(a));
-        const arrowTop = arrows.length ? Math.min(...arrows.map((a) => a.getBoundingClientRect().top)) : H - 12;
-        const dTop = dock.getBoundingClientRect().top;
-        const room = Math.max(120, arrowTop - 12 - dTop);
-        set(dock, "max-height", px(room));
-        if (this.dockGridEl) {
-          const head = dock.querySelector<HTMLElement>(".fg-dock-bar");
-          set(this.dockGridEl, "max-height", px(Math.max(60, room - (head ? head.getBoundingClientRect().height : 44) - 4)));
-          set(this.dockGridEl, "overflow-y", "auto");
-        }
-      } else {
-        set(dock, "max-height", "");
-      }
-      // Reserved zones: the kids instruction banner and the call-out move right of an open Ball Data panel.
-      const zoneRight = isKidsMode() && this.ballDataExpanded ? dock.getBoundingClientRect().right + 12 : 0;
       // Adult: the call-out stays between the player strip and the hole card.
       const callout = this.root.querySelector<HTMLElement>(".fg-callout");
-      if (!isKidsMode() && callout) {
+      if (callout) {
         set(callout, "left", "");
         const chip = this.root.querySelector<HTMLElement>(".fg-player-strip");
         const card = this.root.querySelector<HTMLElement>(".fg-hole-card");
@@ -664,15 +629,6 @@ export class FantasyHud {
         if (hi - lo >= cw) {
           const cx = Math.min(Math.max(W / 2, lo + cw / 2), hi - cw / 2);
           if (Math.abs(cx - W / 2) > 0.5) set(callout, "left", px(cx));
-        }
-      }
-      for (const el of [this.kidsGuideEl, callout]) {
-        if (!isKidsMode()) continue;
-        if (!el) continue;
-        if (zoneRight > 0) {
-          set(el, "left", px(Math.max(W / 2, zoneRight + (el.getBoundingClientRect().width || 0) / 2)));
-        } else {
-          set(el, "left", "");
         }
       }
     }
@@ -739,11 +695,7 @@ export class FantasyHud {
     const putt = this.root.querySelector<HTMLElement>(".fg-putt");
     if (putt) {
       set(putt, "bottom", px(bottom));
-      if (isKidsMode()) {
-        set(putt, "left", px(W / 2));
-        set(putt, "transform", "translateX(-50%)");
-        set(putt, "bottom", px(140));
-      } else set(putt, "left", px(left));
+      set(putt, "left", px(left));
       set(putt, "max-width", px(avail));
       set(putt, "flex-wrap", "wrap");
     }
@@ -753,7 +705,7 @@ export class FantasyHud {
       const centre = right - left >= 2 * half ? Math.max(left + half, Math.min(W / 2, right - half)) : (left + right) / 2;
       set(aim, "left", px(centre));
       set(aim, "bottom", px(Math.max(18, bottom + 4)));
-      // Keep the aiming arrows clear of the putting panel, which widens in Kids mode.
+      // Keep the aiming arrows clear of the putting panel, at all screen sizes.
       if (visible(putt) && visible(aim)) {
         const a = aim.getBoundingClientRect(), p = putt.getBoundingClientRect();
         if (a.left < p.right + 8 && a.right > p.left - 8 && a.top < p.bottom + 8 && a.bottom > p.top - 8) {
@@ -781,23 +733,17 @@ export class FantasyHud {
     this.panelCache = null;
   }
 
-  /** Keep cinematic flyover and Kids styling limited to this golf course. */
+  /** Keep cinematic flyover styling limited to this golf course. */
   private updateGolfPresentation(): void {
     const root = this.root;
     if (!root) return;
-    const kids = isKidsMode();
     const b = document.body.classList;
     if (!b.contains("fg-golf")) b.add("fg-golf");
     const debug = new URLSearchParams(location.search).get("debug") === "1";
     if (b.contains("fg-golf-debug") !== debug) b.toggle("fg-golf-debug", debug);
-    if (b.contains("fg-golf-kids") !== kids) b.toggle("fg-golf-kids", kids);
     if (b.contains("fg-golf-fly") !== this.flyoverActive) b.toggle("fg-golf-fly", this.flyoverActive);
     const ending = this.flyoverActive && this.flyoverEnding;
     if (b.contains("fg-golf-fly-end") !== ending) b.toggle("fg-golf-fly-end", ending);
-    if (this.hudKidsStyle !== kids) {
-      this.hudKidsStyle = kids;
-      this.pinBeaconKey = "";
-    }
     if (!this.flySkipEl) {
       const skip = document.createElement("button");
       skip.type = "button";
@@ -811,39 +757,9 @@ export class FantasyHud {
       root.appendChild(skip);
       this.flySkipEl = skip;
     }
-    const skipText = kids ? L("⛳ Till bollen igen", "⛳ Back to my ball") : L("Tillbaka till bollen (O / Esc)", "Back to ball (O / Esc)");
+    const skipText = L("Tillbaka till bollen (O / Esc)", "Back to ball (O / Esc)");
     if (this.flySkipEl.textContent !== skipText) this.flySkipEl.textContent = skipText;
 
-    if (!this.kidsGuideEl) {
-      const guide = document.createElement("div");
-      guide.className = "fg-kids-guide";
-      root.appendChild(guide);
-      this.kidsGuideEl = guide;
-    }
-    if (kids) {
-      let icon = "⛳", title = L("Sikta på flaggan!", "Aim for the flag!"), detail = L("Använd pilarna för att sikta.", "Use the arrows to aim.");
-      const player = root.querySelector<HTMLElement>(".fg-player-chip.active");
-      const holing = player?.querySelector(".fg-p-dist")?.textContent;
-      if (this.flyoverActive) {
-        icon = ending ? "⛳" : "🌳";
-        title = ending ? L("Där är flaggan!", "There is the flag!") : L("Titta på hela hålet!", "Look at the whole hole!");
-        detail = ending ? L("Snart är det din tur att slå.", "Soon it is your turn to play.") : L("Se var vattnet och bunkrarna finns.", "See where the water and bunkers are.");
-      } else if (holing === L("I HÅL", "HOLED")) {
-        icon = "⭐"; title = L("I hål! Bra jobbat!", "In the hole! Well done!");
-        detail = L("Nu väntar nästa hål.", "The next hole is waiting.");
-      } else if (this.lastPutt) {
-        icon = "🎯"; title = L("Dags att putta!", "Time to putt!");
-        detail = L("Rulla bollen försiktigt mot hålet.", "Roll the ball gently towards the hole.");
-      }
-      const html = '<span class="fg-kids-guide-icon" aria-hidden="true">' + icon + '</span><div><strong>' + title + '</strong><span>' + detail + '</span></div>';
-      if (this.kidsGuideEl.innerHTML !== html) this.kidsGuideEl.innerHTML = html;
-      // Kids goal pill: centred at the top, like the goal pill in the other kids games.
-      this.kidsGuideEl.style.position = "fixed";
-      this.kidsGuideEl.style.left = "50%";
-      this.kidsGuideEl.style.right = "auto";
-      this.kidsGuideEl.style.transform = "translateX(-50%)";
-      if (this.kidsGuideEl.style.top !== "18px") this.kidsGuideEl.style.top = "18px";
-    }
   }
 
   setFlyoverEnding(ending: boolean): void {
@@ -879,8 +795,6 @@ export class FantasyHud {
   private flyoverActive = false;
   private flyoverEnding = false;
   private flySkipEl: HTMLButtonElement | null = null;
-  private kidsGuideEl: HTMLDivElement | null = null;
-  private hudKidsStyle: boolean | null = null;
   private lastFlyoverKeyAt = -Infinity;
   private flyoverKeyHeld = false;
   private canMulligan = false;
@@ -947,13 +861,8 @@ export class FantasyHud {
   private turnTimer: number | null = null;
   private calloutTimer: number | null = null;
   private unsubLocale: () => void = () => {};
-  private unsubProfile: () => void = () => {};
   private showShotDetails = false;
-  private ballDataExpanded = !isKidsMode() || FantasyHud.savedKidsBallDataOpen();
   private dockHeadEl: HTMLButtonElement | null = null;
-  private static savedKidsBallDataOpen(): boolean {
-    try { return localStorage.getItem("swingworld.ballData.kidsOpen") === "1"; } catch { return false; }
-  }
   private dockGridEl: HTMLElement | null = null;
   private dockGearEl: HTMLButtonElement | null = null;
   private dockSettingsEl: HTMLElement | null = null;
@@ -980,12 +889,6 @@ export class FantasyHud {
       this.syncMenuLabels();
       if (this.holeOutEl?.classList.contains("show")) this.renderHoleOutBanner();
       if (this.prevResModel) this.renderPreviousHoleResults();
-    });
-    this.unsubProfile = onPlayerProfileChange((profile) => {
-      this.ballDataExpanded = profile !== "kids" || FantasyHud.savedKidsBallDataOpen();
-      this.setDockSettingsOpen(false);
-      this.renderTelemetryColumns(this.lastShot);
-      this.syncMenuPrefs();
     });
   }
 
@@ -1664,7 +1567,7 @@ export class FantasyHud {
       row.className = "fg-seg-row fg-menu-prefrow";
       const lbl = document.createElement("span");
       lbl.className = "fg-menu-preflbl";
-      lbl.dataset.prefLbl = label === L("Språk", "Language") ? "lang" : "prof";
+      lbl.dataset.prefLbl = "lang";
       lbl.textContent = label;
       row.appendChild(lbl);
       for (const [text, active, fn] of options) {
@@ -1678,12 +1581,7 @@ export class FantasyHud {
       }
       prefs.appendChild(row);
     };
-    const prof = getPlayerProfile();
     const loc = getLocale();
-    prefRow(L("Spelare", "Player"), [
-      [L("Barn", "Kids"), prof === "kids", () => setPlayerProfile("kids")],
-      [L("Vuxen", "Adult"), prof === "adult", () => setPlayerProfile("adult")],
-    ]);
     prefRow(L("Språk", "Language"), [
       ["SV", loc === "sv", () => setLocale("sv")],
       ["EN", loc === "en", () => setLocale("en")],
@@ -1733,7 +1631,7 @@ export class FantasyHud {
     this.holeGrid = holeGrid;
     root.appendChild(holePanel);
 
-    // ── 5. UNIFIED SINGLE BALL-DATA DOCK (Top-Right, collapsible — minimized by default in Kids mode) ──
+    // ── 5. UNIFIED SINGLE BALL-DATA DOCK (Top-Right, shared by all players) ──
     this.leftColEl = null;
     const rightCol = document.createElement("div");
     rightCol.className = "fg-col fg-col-right";
@@ -1749,15 +1647,7 @@ export class FantasyHud {
     dockHead.dataset.fgBallToggle = "1";
     dockHead.onclick = (e) => {
       e.stopPropagation();
-      // The adult header toggles additional measurements, never the main panel.
-      if (!isKidsMode()) {
-        this.showShotDetails = !this.showShotDetails;
-        this.renderTelemetryColumns(this.lastShot);
-        return;
-      }
-      this.ballDataExpanded = !this.ballDataExpanded;
-      if (!this.ballDataExpanded) this.setDockSettingsOpen(false);
-      if (isKidsMode()) { try { localStorage.setItem("swingworld.ballData.kidsOpen", this.ballDataExpanded ? "1" : "0"); } catch { /* ignore */ } }
+      this.showShotDetails = !this.showShotDetails;
       this.renderTelemetryColumns(this.lastShot);
     };
     // Settings gear sits beside the chevron; it never toggles the collapse.
@@ -1939,10 +1829,6 @@ export class FantasyHud {
 
   private setDockSettingsOpen(open: boolean): void {
     this.dockSettingsOpen = open;
-    if (open && !this.ballDataExpanded) {
-      // opening the settings from a collapsed dock shows the panel it configures
-      this.ballDataExpanded = true;
-    }
     if (this.dockSettingsEl) {
       if (open) {
         this.dockSettingsEl.innerHTML = ballDataSettingsHtml(getLocale() === "sv");
@@ -1955,12 +1841,8 @@ export class FantasyHud {
   }
 
   private renderTelemetryColumns(data: ShotTelemetryData | null): void {
-    // The dock stays on screen and open on every golf course;
-    // only Kids mode starts it collapsed, and only Kids mode can fold it with its toggle.
-    if (!isKidsMode()) this.ballDataExpanded = true;
     if (this.rightColEl) {
       this.rightColEl.style.display = "";
-      this.rightColEl.classList.toggle("collapsed", !this.ballDataExpanded);
     }
     type Tile = [label: string, val: string, muted: boolean, live: boolean];
     const vtile = (label: string, val: string, muted = false, live = false): Tile => [label, val, muted, live];
@@ -1985,16 +1867,14 @@ export class FantasyHud {
     if (this.dockHeadEl) {
       const junior = playerAssistLevel(this.activePlayerIndex) >= 3;
       const title = L("BOLLDATA", "BALL DATA");
-      const summary = this.ballDataExpanded || !data ? "" : carryGame + " m";
-      const open = isKidsMode() ? this.ballDataExpanded : this.showShotDetails;
+      const open = this.showShotDetails;
       const chev = open ? "▴" : "▾";
-      this.dockHeadEl.title = isKidsMode() ? title : open
+      this.dockHeadEl.title = open
         ? L("Visa huvudvärden", "Show main metrics") : L("Visa alla valda värden", "Show all selected metrics");
       const delta = data?.juniorChange;
       const pace = delta === undefined ? "" : " " + (delta > 0 ? "+" : "") + delta + "%";
       const assist = junior ? (pace ? L("Barn · fart", "Kids · speed") + pace : L("Barn · bolldata", "Kids · ball data")) : "";
       const want = '<span class="fg-dock-head-lbl">' + (assist || title) + '</span>' +
-        '<span class="fg-dock-head-sum">' + summary + '</span>' +
         '<span class="fg-dock-head-chev">' + chev + '</span>';
       if (this.dockHeadEl.innerHTML !== want) this.dockHeadEl.innerHTML = want;
       this.dockHeadEl.setAttribute("aria-expanded", String(open));
@@ -2009,7 +1889,7 @@ export class FantasyHud {
 
     this.rightColEl?.classList.toggle("awaiting", !data);
     // Before the first shot the panel shows the chosen metric names with a dash, not a message.
-    if (this.dockGridEl && this.ballDataExpanded) {
+    if (this.dockGridEl) {
       if (this.dockGridEl.querySelector(".fg-ball-ready")) this.dockGridEl.replaceChildren();
       const all: [id: keyof typeof prefs.enabled, tile: Tile][] = [
         ["carry", vtile("CARRY", data ? carryGame + " m" : DASH, !data, live?.carry)],
@@ -2070,7 +1950,7 @@ export class FantasyHud {
       // Preserve explicitly selected readings and always show a value if
       // the player enabled only secondary measurements.
       const summary = sorted.filter(([id]) => tierOf(id) === "p" || prefs.chosen?.[id]);
-      const readings = isKidsMode() || this.showShotDetails || !summary.length ? sorted : summary;
+      const readings = this.showShotDetails || !summary.length ? sorted : summary;
       let lastGroup = "";
       for (const [id, t] of readings) {
         const tier = tierOf(id);
@@ -2085,10 +1965,7 @@ export class FantasyHud {
       const compact = !data && !this.shotSeen && !putting;
       if (compact) {
         // Keep Ball Data available without a row of empty numbers.
-        if (!isKidsMode() && !this.showShotDetails) items.length = 0;
-        else if (isKidsMode()) {
-          for (let k = items.length - 1; k >= 0; k--) if (items[k].tier !== "p") items.splice(k, 1);
-        }
+        if (!this.showShotDetails) items.length = 0;
         items.push({ tile: vtile(sv ? "Slå första slaget" : "Hit your first shot", "", true), tier: "note" });
       }
       if (!chosen.length) items.push({ tile: vtile(sv ? "INGA VÄRDEN VALDA" : "NO METRICS SELECTED", "⚙", true), tier: "s" });
@@ -2125,21 +2002,15 @@ export class FantasyHud {
 
   private menuPrefsEl: HTMLElement | null = null;
 
-  /** Keep Barn/Vuxen and SV/EN in the golf menu in step with the current profile and language. */
+  /** Keep the language controls in sync. */
   private syncMenuPrefs(): void {
     const prefs = this.menuPrefsEl;
     if (!prefs) return;
-    const prof = getPlayerProfile();
     const loc = getLocale();
     for (const lbl of prefs.querySelectorAll<HTMLElement>("[data-pref-lbl]")) {
-      lbl.textContent = lbl.dataset.prefLbl === "lang" ? L("Språk", "Language") : L("Spelare", "Player");
+      lbl.textContent = L("Språk", "Language");
     }
     const btns = [...prefs.querySelectorAll<HTMLButtonElement>("button[data-pref]")];
-    const profBtns = btns.filter((b) => b.dataset.pref !== "SV" && b.dataset.pref !== "EN");
-    if (profBtns[0]) profBtns[0].textContent = L("Barn", "Kids");
-    if (profBtns[1]) profBtns[1].textContent = L("Vuxen", "Adult");
-    profBtns[0]?.classList.toggle("active", prof === "kids");
-    profBtns[1]?.classList.toggle("active", prof === "adult");
     for (const b of btns) {
       if (b.dataset.pref === "SV") b.classList.toggle("active", loc === "sv");
       if (b.dataset.pref === "EN") b.classList.toggle("active", loc === "en");
@@ -2818,7 +2689,7 @@ export class FantasyHud {
       }
       const sub = document.createElement("span");
       sub.className = "fg-p-sub";
-      sub.textContent = isKidsMode() ? L("Slag " + stroke, "Shot " + stroke) : (`${L("Slag", "Shot")} ${stroke} · ${toParTxt}`);
+      sub.textContent = (`${L("Slag", "Shot")} ${stroke} · ${toParTxt}`);
       main.append(name, sub);
       const distEl = document.createElement("span");
       distEl.className = "fg-p-dist";
@@ -2826,7 +2697,6 @@ export class FantasyHud {
         if (row.holed) distEl.textContent = L("I HÅL", "HOLED");
         else distEl.innerHTML = playerDistHtml(row.distanceToPinM);
       }
-      if (isKidsMode()) distEl.style.display = "none";
       chip.append(main, distEl);
       chip.onclick = (e) => {
         e.stopPropagation();
@@ -3339,12 +3209,11 @@ export class FantasyHud {
     this.setMenuOpen(false);
     this.menuAbort.abort();
     this.unsubLocale();
-    this.unsubProfile();
     this.unsubBallPrefs();
     if (this.turnTimer !== null) window.clearTimeout(this.turnTimer);
     if (this.calloutTimer !== null) window.clearTimeout(this.calloutTimer);
     if (typeof document !== "undefined" && document.body) {
-      document.body.classList.remove("fantasy-active", this.theme.worldClass, "fg-golf", "fg-golf-kids", "fg-golf-fly", "fg-golf-fly-end", "fg-golf-debug");
+      document.body.classList.remove("fantasy-active", this.theme.worldClass, "fg-golf", "fg-golf-fly", "fg-golf-fly-end", "fg-golf-debug");
     }
     this.pgaScorecard?.dispose();
     this.rendererBadgeWatch?.disconnect();

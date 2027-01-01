@@ -12613,6 +12613,8 @@ void AHqWorld::ResetTrail()
 {
 	Trail.Reset();
 	bTrailTip = false;
+	BlockFlightRadius = 0.;
+	TreeHitTime = -1.;
 	TrailFade = 0.f;
 	bTrailShot = false;
 	bTrailSettled = false;
@@ -13021,6 +13023,7 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 	// A new ball at the tee is not a return leg of the last flight.
 	if (VoxelEngine.IsActive() && !B.bFlying) ResetTrail();
 	else UpdateTrail(A, B, BallAt, DeltaSeconds);
+	BlockFlightRadius = BlockShot && B.bFlying && !bPutting && ViewDistance > 450. ? VisualRadius : 0.;
 	if (StyledShot)
 	{
 		if (auto* Edge=BallEdge.Get())

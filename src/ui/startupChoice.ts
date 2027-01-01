@@ -99,7 +99,7 @@ class StartupChoice {
       '<p class="sw-start-sub"></p>' +
       '<div class="sw-start-cards">' +
       '<button type="button" class="sw-start-card" data-choice="default">' +
-      '<span class="sw-start-art"><img src="/assets/menu/adult/fantasy-golf.webp" alt="" draggable="false" />' +
+      '<span class="sw-start-art"><img src="/assets/play/driving-range.webp" alt="" draggable="false" />' +
       '<span class="sw-start-tag sw-start-tag-web"></span></span>' +
       '<span class="sw-start-body"><span class="sw-start-name"></span><span class="sw-start-desc"></span>' +
       '<span class="sw-start-foot"><span class="sw-start-badge sw-start-badge-web"></span><span class="sw-start-go"></span></span></span>' +

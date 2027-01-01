@@ -33,7 +33,7 @@ import { L, getLocale, setLocale } from "../../../i18n/index";
 import { realisticView } from "./realistic/viewState";
 import { FOLLOW_PRESETS, FollowTracker } from "../../../core/followCamera";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
-import { getProfileForgiveness, isKidsMode } from "../../../core/playerProfile";
+import { getProfileForgiveness } from "../../../core/playerProfile";
 import { getRoundSetup, playerAssistLevel, playerName, playerTeeChoice, resolveTee, strokeCapOverPar } from "./roundSetup";
 import { TEE_INFO, type TeeId, type TeeSpot } from "./courseTees";
 import { applyAssistToLaunch, assistProfile, getBallDynamics, GRAVITY_SCALE, onBallDynamicsChange, setBallDynamics, steerTowardsPin, type AssistProfile, type BallDynamics } from "./ballDynamics";
@@ -1787,7 +1787,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     if (exact && assist.magnet > 0) assist = { ...assist, magnet: 0 };
     const kids = assist.kidsRules;
     const rawLaunch = launchFromShot(event);
-    const forgiven = getProfileForgiveness();
+    const forgiven = getProfileForgiveness(kids ? "kids" : "adult");
     const assisted = applyAssistToLaunch(
       rawLaunch,
       assist,
@@ -2807,7 +2807,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     // Shared by the aiming simulation and the live shot. Breakable trees
     // never transfer an impulse, even for an adult without assistance.
     if (this.visualStyle === "block") return null;
-    if (!this.treeField || this.treeField.count === 0 || assist.kidsRules || isKidsMode()) return null;
+    if (!this.treeField || this.treeField.count === 0 || assist.kidsRules) return null;
     return newTreeShot(treeShotSeed(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, spin.x, spin.y, spin.z));
   }
 

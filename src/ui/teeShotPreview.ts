@@ -1,3 +1,5 @@
+import { getLoadingArtUrl } from "./menuArtwork";
+import { getCourseLookPreset } from "../modes/fantasy/course/golfLaunchOptions";
 import * as THREE from "three";
 import { L, getLocale } from "../i18n/index";
 import { hqDraws, isHqHost } from "../core/hq";
@@ -239,13 +241,6 @@ const LOADER_MIN_MS = 300;
 const LOADER_FADE_MS = 220;
 const LOADER_MAX_MS = 20000;
 
-/** Courses with their own loading picture in /assets/loading. */
-const LOADING_ART: ReadonlySet<string> = new Set([
-  "autumn-ridge", "cliff-coast", "old-heath", "driving-range",
-  "magic-golf", "dino-safari", "pirate-island", "space-hop", "candy-land", "block-valley",
-  "zombie-garden", "giant-garden", "block-kingdom", "robot-golf", "horse-golf",
-]);
-
 /** Pre-rendered tee-shot picture of a hole, if one has been rendered for it. */
 export function stillPreviewUrl(courseId: string, hole: number): string {
   return "/assets/previews/" + courseId + "/h" + String(hole).padStart(2, "0") + ".webp";
@@ -484,7 +479,7 @@ export class TeeShotPreview {
     if (status) status.textContent = failed ? L("Förhandstitten kunde inte visas.", "The preview could not be shown.") : L("Laddar hålvy…", "Loading hole preview…");
     el.classList.toggle("failed", failed);
     if (art) {
-      const pic = LOADING_ART.has(this.o.courseId) ? "/assets/loading/" + this.o.courseId + ".webp" : "/assets/loading/hq-splash.jpg";
+      const pic = getLoadingArtUrl(this.o.courseId, getCourseLookPreset(), this.hole);
       if (art.dataset.pic !== pic) {
         art.dataset.pic = pic;
         art.style.backgroundImage = 'url("' + pic + '")';
