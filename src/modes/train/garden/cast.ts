@@ -206,6 +206,21 @@ export function buildFriend(kind: FriendKind): { group: THREE.Group; head: THREE
     head.position.set(0, 1.16, 0);
     k.add(head, new THREE.OctahedronGeometry(0.28, 0), emeraldCore, [0, 0.1, 0], [1, 1.3, 1]);
   }
+  // The face rides the existing cheering joint. Weld all details with the head.
+  const sprout = kind === "can";
+  const z = sprout ? .34 : .49;
+  const green = k.mat(sprout ? 0x8dd51a : kind === "sunflower" ? 0x4ab537 : 0xff8a30, .58, .02, .13);
+  const ink = k.mat(0x19112b, .4, .04);
+  const pearl = k.mat(0xfffce5, .42, 0, .44);
+  k.add(head, new THREE.SphereGeometry(.53, 14, 10), green, [0, .04, z], [1, .91, .85]);
+  for (const side of [-1, 1]) {
+    if (sprout) k.box(head,.24,.055,.07,ink,[side*.19,.34,z+.38],[0,0,side*.33]);
+    k.add(head, new THREE.SphereGeometry(.18, 10, 7), pearl, [side*.19, .13, z+.35], [.94,1.14,.58]);
+    k.add(head, new THREE.SphereGeometry(.112, 9, 6), ink, [side*.166, .13, z+.43], [.93,1.22,.55]);
+    k.add(head, new THREE.SphereGeometry(.04, 6, 4), pearl, [side*.166-.028, .18, z+.48]);
+    k.add(head, new THREE.SphereGeometry(.28, 8, 5), green, [side*.18,.58,z], [1,.41,.42], [0,0,side*.62]);
+  }
+  k.add(head, new THREE.TorusGeometry(.14,.032,5,10,Math.PI), ink, [0,-.076,z+.424], [1,.72,1], [0,0,Math.PI]);
   weld(g);
   weld(head);
   g.add(head);

@@ -33,15 +33,15 @@ function robotGeometry(distant = false, reduced = false) {
   // distance without drawing thousands of articulated near-field meshes.
   if (reduced) {
     // At very low frame rates keep every distant robot, its visor and shoulders.
-    addPart(new THREE.BoxGeometry(.8, 1.4, .58).translate(0, -.12, 0), 0x375273);
+    addPart(new THREE.BoxGeometry(.8, 1.4, .58).translate(0, -.12, 0), 0x557fb3);
     // Distant trim sits on the front face. Keep the solid body when robots tumble.
     addPart(new THREE.PlaneGeometry(1.23, .23).translate(0, .04, .30), 0xff8e2b);
-    addPart(new THREE.PlaneGeometry(.63, .14).translate(0, .38, .31), 0x19d8ff, 2.1);
+    addPart(new THREE.PlaneGeometry(.63, .14).translate(0, .38, .31), 0xffc33a, 2.4);
     return mergeGeometries(parts, false);
   }
   if (distant) {
     addPart(new THREE.SphereGeometry(.38, 6, 4).scale(1, .84, 1).translate(0, .42, 0), 0x5f7da3);
-    addPart(new THREE.BoxGeometry(.56, .11, .12).translate(0, .35, .34), 0x19d8ff, 2.1);
+    addPart(new THREE.BoxGeometry(.56, .11, .12).translate(0, .35, .34), 0xffc33a, 2.4);
     addPart(new THREE.BoxGeometry(.72, .64, .62).translate(0, -.16, 0), 0x2a4263);
     addPart(new THREE.BoxGeometry(.22, .21, .1).translate(0, -.12, .32), 0xff6e1a, 2);
     for (const side of [-1, 1]) {
@@ -54,9 +54,14 @@ function robotGeometry(distant = false, reduced = false) {
   // Sculpted domed helmet + obsidian visor + twin HDR glowing optical sensors
   addPart(new THREE.SphereGeometry(0.36, 10, 8).scale(1.12, 0.88, 1.02).translate(0, 0.42, 0), 0x5f7da3);
   addPart(new THREE.CylinderGeometry(0.36, 0.34, 0.24, 10).scale(1.1, 1, 0.98).translate(0, 0.32, 0.04), 0x131d33);
-  addPart(new THREE.BoxGeometry(0.56, 0.11, 0.12).translate(0, 0.35, 0.34), 0x19d8ff, 2.1);
+  // Curved LED eyes and a dark faceplate share the instanced body draw.
+  addPart(new THREE.SphereGeometry(.38, 10, 6).scale(1, .53, .41).translate(0, .39, .28), 0x04112b);
+  for (const side of [-1, 1]) {
+    addPart(new THREE.BoxGeometry(.152, .078, .032).rotateZ(side*.36)
+      .translate(.145 * side, .39, .44), 0xffac20, 3.8);
+  }
   // Head crest antenna fin
-  addPart(new THREE.BoxGeometry(0.08, 0.22, 0.36).translate(0, 0.68, -0.04), 0xff8c2b, 1.4);
+  addPart(new THREE.SphereGeometry(.085, 8, 5).translate(0, .8, -.04), 0xff8c2b, 1.4);
 
   // Articulated neck & tapered armored torso
   addPart(new THREE.CylinderGeometry(0.14, 0.18, 0.16, 8).translate(0, 0.12, 0), 0x26354d);
@@ -87,12 +92,12 @@ export class Swarm {
   readonly bots = (() => {
     const geometry = robotGeometry();
     geometry.setAttribute("kidsSide", new THREE.InstancedBufferAttribute(new Float32Array(7600), 1));
-    return batch(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.62, roughness: 0.34 }), 7600);
+    return batch(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.38, roughness: 0.39 }), 7600);
   })();
   readonly distant = batch(robotGeometry(true), this.bots.material, 7600);
   private detailRadius = 36;
   setReducedDetail(reduced: boolean) {
-    const radius = reduced ? 12 : 36;
+    const radius = reduced ? 14 : 36;
     if (this.useTrainLayout || this.detailRadius === radius) return;
     this.detailRadius = radius;
     const previous = this.distant.geometry;

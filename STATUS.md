@@ -1,5 +1,18 @@
 # Status, 2027-01-01
 
+## Matching gameplay to the illustrated covers, Jan 1
+
+44 pairs reviewed, first pass on robots, garden defenders and pony games.
+Five-view comparison (311) 6.1 to 7.5, strongest garden 8. The robot
+comparison uses the spikes ball on both sides. Element colours still
+vary normally in play. Race finish camera cuts only on the last sprint
+after the shot. Separate comparison of chase and finish views scored 4
+and 6 (different race moments). None of these are visual sign-off.
+Five short 1080p Chrome idle samples and a final sprint ran at about
+60 animation callbacks/sec. These do not establish native or sustained FPS.
+Next review priorities include horse models, track lighting, distant robot
+contrast and larger course landmarks in the fantasy worlds.
+
 ## Illustrated menu cards, Jan 1
 
 49 original illustrated WebP covers, art-directed from gameplay references,

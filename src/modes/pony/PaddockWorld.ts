@@ -185,6 +185,10 @@ export class PaddockWorld {
     this.scene.add(this.dust);
 
     applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
+    // Bounce warm light into the pony’s face from the player side.
+    rim.color.setHex(0xffeed2);
+    rim.intensity = 1.15;
+    rim.position.set(-4, 5, 12);
     this.scene.add(buildCosyFraming({ seed: 306, camX: 0, camZ: 12.8, side: 12.5, fenceReturns: false }));
     // Structural cosy landscape shared with Hopptavling: side banks, wooded hillside, foreground trees and canopy.
     this.scene.add(buildCosyLandscape({ seed: 515, camZ: 12.8, sideX: 30 }).group);
@@ -205,8 +209,8 @@ export class PaddockWorld {
       troughs: [[7.4, -5.2, 0.25], [-10.2, -16, -0.3]],
       clover: [[-7.2, 7.6], [5.4, 8.4], [7.0, 0.5], [-7.8, -3.5], [6.2, -12], [-6.8, -11]],
       flowerAreas: [
-        { minX: -8.2, maxX: -4.6, minZ: 1, maxZ: 10, count: 6 },
-        { minX: 4.6, maxX: 8.4, minZ: -2, maxZ: 10, count: 7 },
+        { minX: -7.2, maxX: -4.2, minZ: 1, maxZ: 9, count: 14 },
+        { minX: 3.4, maxX: 7.6, minZ: 3.8, maxZ: 9, count: 15 },
         { minX: -9, maxX: -5, minZ: -16, maxZ: -6, count: 4 },
         { minX: 5, maxX: 9, minZ: -16, maxZ: -8, count: 4 },
       ],

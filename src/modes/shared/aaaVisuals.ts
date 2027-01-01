@@ -763,6 +763,23 @@ export class AaaFxSystem {
     }
   }
 
+  hoofDust(x: number, z: number, side: number): void {
+    // Reuse the particle pool. Never allocate geometry during a stride.
+    for (let i = 0; i < 4; i++) {
+      const p = this.alloc();
+      p.mesh.position.set(x + side * (.18 + .035 * i), .09, z + .59 + .09 * i);
+      p.vel.set(side * (.55 + .22 * i), 1.65 + .23 * i, 1.45 + .6 * i);
+      p.gravity = -4.4;
+      p.drag = .965;
+      p.life = p.maxLife = .29 + .045 * i;
+      p.scaleStart = .44;
+      p.scaleEnd = 2.7;
+      p.mat.color.setHex(i % 2 ? 0xf6ce88 : 0xc98b47);
+      p.mat.opacity = .7;
+      p.mesh.visible = true;
+    }
+  }
+
   emitSteam(pos: THREE.Vector3, color = 0xe8f2ff, count = 3): void {
     for (let i = 0; i < count; i++) {
       const p = this.alloc();

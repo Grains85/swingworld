@@ -92,6 +92,7 @@ export class PonyMode implements GameMode {
   private pickupTime = 0;
   private eatTimer = 0;
   private wanderClock = 0;
+  private greetingTime = 0;
   private readonly tmp = new THREE.Vector3();
   private readonly look = new THREE.Vector3();
   private readonly smoothLook = new THREE.Vector3(-0.2, 1.05, -0.4);
@@ -132,6 +133,7 @@ export class PonyMode implements GameMode {
   choosePony(choice: PonyChoice): void {
     this.clearHorses();
     this.spawnHerd(choice);
+    this.greetingTime = 10;
     this.hud.showPonySelect(false);
     this.hud.showFeed?.(null);
     this.hud.showPlay?.(choice);
@@ -386,8 +388,14 @@ export class PonyMode implements GameMode {
   }
 
   private updateWander(dt: number): void {
+    this.greetingTime = Math.max(0, this.greetingTime - dt);
     for (const horse of this.horses) {
       if (horse.busy) continue;
+      if (horse.chosen && this.greetingTime > 0) {
+        horse.play("Idle_2");
+        horse.faceToward(this.camera.position, dt, 3.5);
+        continue;
+      }
       if (
         this.wanderClock > 3.5 &&
         horse.position.distanceTo(horse.wanderTarget) < 0.4

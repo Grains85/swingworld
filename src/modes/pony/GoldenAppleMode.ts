@@ -323,18 +323,38 @@ export class GoldenAppleMode implements GameMode {
     );
     ring.position.y = 2.35;
     g.add(ring);
-    const halo = new THREE.Mesh(
-      new THREE.CircleGeometry(1.28, 24),
-      new THREE.MeshBasicMaterial({
-        color: 0xffe478,
-        transparent: true,
-        opacity: 0.22,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }),
-    );
-    halo.position.y = 2.35;
-    g.add(halo);
+    // A real treasure inside the animated target, using the same scoring volume.
+    const treasure = new THREE.Group();
+    treasure.scale.setScalar(.85);
+    ring.add(treasure);
+    const glint = new THREE.MeshBasicMaterial({ color: 0xfffbd7 });
+    for (const axis of [-1, 1]) {
+      const spark = new THREE.Mesh(new THREE.OctahedronGeometry(.2), glint);
+      spark.scale.set(.18, axis > 0 ? 1.4 : 1, .18);
+      spark.rotation.z = axis * Math.PI / 4;
+      spark.position.set(-.53, .35, .63);
+      treasure.add(spark);
+    }
+    const gold = new THREE.MeshStandardMaterial({
+      color: 0xffb400, emissive: 0xff8800, emissiveIntensity: .34, roughness: .24, metalness: .22,
+    });
+    const lobe = new THREE.SphereGeometry(.78, 20, 14);
+    for (const side of [-1,1]) {
+      const fruit = new THREE.Mesh(lobe, gold);
+      fruit.scale.set(.91, 1.06, .92);
+      fruit.position.set(side*.295, -.12, 0);
+      fruit.rotation.z = -side*.29;
+      treasure.add(fruit);
+    }
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(.065,.085,.52,8), new THREE.MeshStandardMaterial({color:0x734119}));
+    stalk.position.set(.03,.81,0);
+    stalk.rotation.z = -.26;
+    treasure.add(stalk);
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(.4,12,7), new THREE.MeshStandardMaterial({color:0x70c517}));
+    leaf.position.set(-.29,.94,0);
+    leaf.scale.set(1,.42,.3);
+    leaf.rotation.z = -.48;
+    treasure.add(leaf);
 
     this.scene.add(g);
     this.targets.push({
@@ -593,7 +613,7 @@ export class GoldenAppleMode implements GameMode {
     // Animate golden rings and tree/bale shakes
     for (const t of this.targets) {
       if (t.ringMesh) {
-        t.ringMesh.rotation.y = this.clock * 1.4 + t.pos.x;
+        t.ringMesh.rotation.y = Math.sin(this.clock * 1.7 + t.pos.x) * .46;
         t.ringMesh.position.y = 2.35 + Math.sin(this.clock * 2.5 + t.pos.z) * 0.16;
       }
       if (t.shakeTimer > 0) {

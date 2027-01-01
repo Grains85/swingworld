@@ -50,6 +50,7 @@ export class GallopRaceMode implements GameMode {
   readonly id = "galopplopp" as const;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 700);
+  private readonly trackSun = new THREE.DirectionalLight(0xfff1cf, 1.55);
   private readonly fx = new AaaFxSystem(90);
 
   private readonly assets: HorseAssets;
@@ -107,7 +108,7 @@ export class GallopRaceMode implements GameMode {
       applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
     this.scene.add(buildCosyFraming({ seed: 303, camX: 0, camZ: 12.5, side: 9.5, fenceReturns: false, hay: true }));
     // Structural cosy landscape shared with Hopptavling: side banks, wooded hillside, foreground trees and canopy.
-    this.scene.add(buildCosyLandscape({ seed: 512, camZ: 6.8, sideX: 27, farHeight: 9.5 }).group);
+    this.scene.add(buildCosyLandscape({ seed: 512, camZ: 6.8, sideX: 27, farAhead: 169, farHeight: 9.5, keepOut: (x, z) => Math.abs(x) < 8 && z > -145 && z < -90 }).group);
     }
   }
 
@@ -115,7 +116,7 @@ export class GallopRaceMode implements GameMode {
     this.scene.background = new THREE.Color(0x78c7f7);
 
     this.scene.add(new THREE.HemisphereLight(0xf6fbff, 0x4f913d, 1.2));
-    const sun = new THREE.DirectionalLight(0xfff1cf, 1.55);
+    const sun = this.trackSun;
     sun.position.set(22, 34, 18);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -127,7 +128,7 @@ export class GallopRaceMode implements GameMode {
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
-    this.scene.add(sun);
+    this.scene.add(sun, sun.target);
     this.scene.add(this.fx.group);
 
     // Wide photorealistic Scandinavian meadow
@@ -137,8 +138,28 @@ export class GallopRaceMode implements GameMode {
     this.scene.add(meadow);
 
     // Four vivid alternating sunlit Swedish Derby racing turf lanes
+    // Tile one deterministic sand surface across all four lanes.
+    const sand = new Uint8Array(128 * 256 * 4);
+    let seed = 41;
+    for (let i = 0; i < sand.length / 4; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const x = i % 128;
+      const y = Math.floor(i / 128);
+      const bend = 5 * Math.sin(y * Math.PI / 64) + 2 * Math.cos(y * Math.PI / 16);
+      const hoofTrack = Math.abs(Math.abs(x - 64 + bend) - 13);
+      sand.fill(184 + (seed >>> 26) - Math.max(0, 9 - hoofTrack) * (1.5 + 1.4 * Math.cos(y*Math.PI/16)), i*4, i*4+3);
+      sand[i*4+3] = 255;
+    }
+    const grain = new THREE.DataTexture(sand, 128, 256, THREE.RGBAFormat);
+    grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
+    grain.repeat.set(1, 29);
+    grain.generateMipmaps = true;
+    grain.minFilter = THREE.LinearMipmapLinearFilter;
+    grain.magFilter = THREE.LinearFilter;
+    grain.needsUpdate = true;
     const laneMatLight = cosyStd(0xe2b878, 0.92);
     const laneMatDark = cosyStd(0xd2a464, 0.92);
+    laneMatLight.map = laneMatDark.map = grain;
     for (let i = 0; i < 4; i++) {
       const lane = new THREE.Mesh(
         new THREE.PlaneGeometry(2.6, 150),
@@ -265,7 +286,7 @@ export class GallopRaceMode implements GameMode {
       const id = RACER_IDS[i];
       const actor = new HorseActor(this.assets.sol, id);
       const isPlayer = i === 1;
-      if (isPlayer) actor.onHoof = () => this.audio.gallop();
+
       const laneX = LANE_X[i];
       actor.position.set(laneX, 0, 0);
       actor.root.position.set(laneX, 0, 0);
@@ -292,6 +313,9 @@ export class GallopRaceMode implements GameMode {
     const pz = p ? p.z : 0;
     const px = p ? p.laneX : -1.3;
     const teeZ = pz - 1.4;
+    // Centre the shadow frustum along this sprint, including the finish.
+    this.trackSun.target.position.z = pz - 24;
+    this.trackSun.position.z = this.trackSun.target.position.z + 18;
     this.teeMat.position.set(px, 0.015, teeZ);
     this.readyRing.position.set(px, 0.03, teeZ);
     this.readyRing.visible = true;
@@ -491,12 +515,21 @@ export class GallopRaceMode implements GameMode {
     }
 
     if (this.phase === "gallop") {
+      const previousTime = this.moveTimer;
       this.moveTimer += dt;
       const t = clamp(this.moveTimer / this.moveDuration, 0, 1);
       const ease = 1 - Math.pow(1 - t, 2.2);
 
       for (const r of this.racers) {
         r.z = r.startZ + (r.targetZ - r.startZ) * ease;
+        // The race interpolates position directly, bypassing HorseActor.moveToward
+        // and its hoof callback. Stagger contacts and stop as the horses slow.
+        const offset = (r.laneX + 4) * .039;
+        const beat = Math.floor((this.moveTimer + offset) / .155);
+        if (t < .88 && beat !== Math.floor((previousTime + offset) / .155)) {
+          this.fx.hoofDust(r.laneX, r.z, beat % 2 ? -1 : 1);
+          if (r.isPlayer && beat % 2) this.audio.gallop();
+        }
         r.actor.position.set(r.laneX, 0, r.z);
         r.actor.root.position.set(r.laneX, 0, r.z);
         r.actor.root.rotation.y = Math.PI;
@@ -509,9 +542,17 @@ export class GallopRaceMode implements GameMode {
           this.sparkAccum = 0;
           this.spawnBurst(new THREE.Vector3(p.laneX, 0.8, p.z + 1.1), 3);
         }
-        const desiredCam = new THREE.Vector3(p.laneX + 1.8, 3.0, p.z + 7.2);
-        this.camera.position.lerp(desiredCam, 1 - Math.exp(-5.5 * dt));
-        this.camLook.lerp(new THREE.Vector3(0, 1.2, p.z - 10), 1 - Math.exp(-6 * dt));
+        if (p.targetZ <= FINISH_Z && t >= .44) {
+          // A single broadcast cut for the last stride. Stay beyond the
+          // finish arch, keeping the outer lanes in frame on narrow screens.
+          const back = Math.max(5.3, 9.8 / this.camera.aspect);
+          this.camera.position.set(-.65, 1.07, Math.min(FINISH_Z - 1, p.z - back));
+          this.camLook.set(-.25, 1.05, p.z);
+        } else {
+          const desiredCam = new THREE.Vector3(p.laneX + 1.8, 3.0, p.z + 7.2);
+          this.camera.position.lerp(desiredCam, 1 - Math.exp(-5.5 * dt));
+          this.camLook.lerp(new THREE.Vector3(0, 1.2, p.z - 10), 1 - Math.exp(-6 * dt));
+        }
         this.camera.lookAt(this.camLook);
       }
 

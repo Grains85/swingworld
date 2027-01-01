@@ -11,13 +11,13 @@ export const COSY = {
   skyTop: 0x1c7cf0,
   skyBottom: 0xa9dcff,
   fog: 0xbfeaff,
-  sun: 0xfff6d2,
-  sunIntensity: 2.1,
+  sun: 0xffe6ae,
+  sunIntensity: 2.65,
   hemiSky: 0xdff5ff,
   hemiGround: 0x3b8a34,
-  hemiIntensity: 1.35,
-  grass: 0x52c93c,
-  grassDark: 0x2d8e2c,
+  hemiIntensity: 1.13,
+  grass: 0x8aca42,
+  grassDark: 0x307e35,
   path: 0xdfa968,
   birchTrunk: 0xf2ede4,
   oakTrunk: 0x6e4726,
@@ -115,12 +115,12 @@ export function applyCosyAtmosphere(scene: THREE.Scene, opts: { fogNear?: number
       const s = l as THREE.DirectionalLight;
       s.color.setHex(COSY.sun);
       s.intensity = COSY.sunIntensity;
-      // High midday sun: short, soft shadows, never dark bands across the play area.
+      // Warm crosslight keeps the meadow readable against the cooler shadow side.
       const len = Math.hypot(s.position.x, s.position.z) || 1;
-      const horiz = Math.min(len, s.position.y * 0.55);
+      const horiz = Math.min(len, s.position.y * 1.18);
       s.position.x *= horiz / len;
       s.position.z *= horiz / len;
-      if (s.shadow) s.shadow.intensity = 0.55;
+      if (s.shadow) s.shadow.intensity = 0.71;
       hasSun = true;
     } else if ((l as THREE.DirectionalLight).isDirectionalLight) {
       // fill / rim lights: keep them gentle and neutral
@@ -203,7 +203,7 @@ export function buildCosyGround(opts: {
     }
     const noise = Math.sin(x * 0.23 + z * 0.17) * 0.5 + 0.5;
     const noise2 = Math.sin(x * 0.071 - z * 0.093 + 1.7) * 0.5 + 0.5;
-    cTmp.copy(cGrass).lerp(cDark, noise * 0.3 + noise2 * 0.14);
+    cTmp.copy(cGrass).lerp(cDark, noise * 0.43 + noise2 * 0.23);
     if (hill > 0.6) cTmp.lerp(cDark, Math.min(0.35, (hill - 0.6) * 0.12));
     for (const p of patches) {
       let inside: number; // 0 = fully patch colour, 1 = fully grass

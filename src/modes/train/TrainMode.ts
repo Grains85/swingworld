@@ -196,6 +196,12 @@ export class TrainMode implements GameMode {
       w.energy.position.z = w.train.position.z - 8;
       if (!this.timer) {
         this.phase = "wait";
+        // Detail changes during travel used the moving camera. Refresh the
+        // ranks once at the final tee instead of freezing a distant LOD.
+        if (this.id === "robotfaltet") {
+          w.swarm.eye.copy(w.energy.position).add(new THREE.Vector3(0, 2.05, 6.2));
+          w.swarm.update(0);
+        }
         this.prompt();
       }
     } else if (this.phase === "shot") {
@@ -267,7 +273,7 @@ export class TrainMode implements GameMode {
       kidsTarget(centre, this.camera, 60, this.rendererRef.domElement);
     } else kidsClearTarget();
     this.aaa.ensure(this.rendererRef);
-    this.bloom.strength = this.effect === "bomb" && this.blastAge >= 0 ? .065 : .22;
+    this.bloom.strength = this.effect === "bomb" && this.blastAge >= 0 ? .065 : this.id === "robotfaltet" ? .105 : .22;
     this.drawBlast(this.blastAge, this.effect === "tnt", this.world.energy.position, this.world.swarm.waveRadius);
     this.world.faceCharge(this.camera);
     this.composer.render();
