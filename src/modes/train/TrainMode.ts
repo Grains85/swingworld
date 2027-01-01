@@ -102,6 +102,12 @@ export class TrainMode implements GameMode {
     // when the composer's intermediate buffers have been downscaled.
     this.blit.enabled = false;
     this.composer.addPass(this.blit);
+    if (id === "robotfaltet") {
+      const gl = renderer.getContext();
+      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      this.software = !!info && /SwiftShader|llvmpipe|softpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+      if (this.software) this.setReduced(true);
+    }
   }
 
   start(): void {
@@ -232,22 +238,27 @@ export class TrainMode implements GameMode {
   private slowFrames = 0;
   private fastFrames = 0;
   private reduced = false;
+  private readonly software: boolean = false;
+
+  private setReduced(value: boolean): void {
+    this.reduced = value;
+    this.bloom.enabled = !value;
+    this.blit.enabled = value;
+    this.world.swarm.setReducedDetail(value);
+    this.composer.setPixelRatio(this.rendererRef.getPixelRatio() * (value ? .55 : 1));
+  }
 
   render(): void {
     // Measure real frame intervals. The simulation delta is capped at 50 ms.
     // Avoid switching on a single load stall or immediately switching back.
-    if (this.id === "robotfaltet") {
+    if (this.id === "robotfaltet" && !this.software) {
       const now = performance.now();
       const elapsed = now - this.lastDraw;
       this.lastDraw = now;
       this.slowFrames = elapsed > 90 ? this.slowFrames + 1 : 0;
       this.fastFrames = elapsed < 21 ? this.fastFrames + 1 : 0;
       if ((!this.reduced && this.slowFrames >= 4) || (this.reduced && this.fastFrames >= 180)) {
-        this.reduced = !this.reduced;
-        this.bloom.enabled = !this.reduced;
-        this.blit.enabled = this.reduced;
-        this.world.swarm.setReducedDetail(this.reduced);
-        this.composer.setPixelRatio(this.rendererRef.getPixelRatio() * (this.reduced ? .55 : 1));
+        this.setReduced(!this.reduced);
       }
     }
     if (isKidsMode() && (this.phase === "wait" || this.phase === "ready")) {
