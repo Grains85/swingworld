@@ -327,14 +327,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.chargeRing.visible = false;
     this.fxGroup.add(this.chargeRing);
 
-    this.loadStage(0);
+    this.loadStage(this.trilogyMode === "range" ? 1 : 0);
   }
 
   // --------------------------------------------------------------------------
   // Public API (for menu, HUD, and automated tests)
   // --------------------------------------------------------------------------
 
-  setTrilogyMode(next: TrilogyModeId, stageIdx = 0): void {
+  setTrilogyMode(next: TrilogyModeId, stageIdx = next === "range" ? 1 : 0): void {
     if ((next === "bomb") !== (this.trilogyMode === "bomb")) {
       this.scene.remove(this.ballMesh);
       disposeObject3D(this.ballMesh);
@@ -1603,8 +1603,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         const arena = this.spec.mechanic === "mobs-blast-500";
         const globe = this.spec.mechanic === "tnt-globe-500";
         const cabin = this.spec.stageId === "bomb-01-cabin";
-        const back = arena ? 28 : globe ? 23 : cabin ? 18 : 16;
-        const rise = arena ? 17 : globe ? 6 : cabin ? 3.9 : this.spec.regionId ? 5.7 : this.spec.stageId === "bomb-19-windmill" ? 4.2 : 5;
+        const back = arena ? 28 : globe ? 23 : cabin ? 11 : this.spec.stageId === "aerial" ? 12 : 16;
+        const rise = arena ? 17 : globe ? 6 : cabin ? 2.8 : this.spec.stageId === "aerial" ? 2.9 : this.spec.regionId ? 5.7 : this.spec.stageId === "bomb-19-windmill" ? 4.2 : 5;
         const pitch = .335 - Math.atan2(rise, back);
         targetPos.set(x - dx * back, y + rise, z - dz * back);
         targetLook.set(targetPos.x + dx * 60, targetPos.y + Math.tan(pitch) * 60, targetPos.z + dz * 60);
@@ -2761,7 +2761,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const menuToggle = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-menu]");
     if (menuToggle) menuToggle.onclick = () => { this.menuOpen = !this.menuOpen; this.renderHud(); };
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-mode]").forEach((btn) => {
-      btn.onclick = () => this.setTrilogyMode(btn.dataset.bkMode as TrilogyModeId, 0);
+      btn.onclick = () => this.setTrilogyMode(btn.dataset.bkMode as TrilogyModeId);
     });
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-stage]").forEach((btn) => {
       btn.onclick = () => this.loadStage(Number(btn.dataset.bkStage));

@@ -153,9 +153,9 @@ export function buildRangeMode(index: number): VoxelSceneSpec {
     targetPos = [greens[1].x, greens[1].y + 0.66, greens[1].z];
   } else if (meta.id === "aerial") {
     const bannerSpecs: Array<[number, number, number, number, typeof VoxelMat[keyof typeof VoxelMat], string]> = [
-      [0, 10, -48, 8, VoxelMat.BANNER_RED, "banner-50"],
-      [-18, 13, -72, 9, VoxelMat.BANNER_BLUE, "banner-75"],
-      [18, 15, -88, 9, VoxelMat.BANNER_GOLD, "banner-90"],
+      [0, 10, -48, 16, VoxelMat.BANNER_RED, "banner-50"],
+      [-22, 14, -72, 13, VoxelMat.BANNER_BLUE, "banner-75"],
+      [25, 16, -88, 14, VoxelMat.BANNER_GOLD, "banner-90"],
       [0, 34, -112, 11, VoxelMat.CRYSTAL_CYAN, "banner-115"],
       [-24, 39, -138, 11, VoxelMat.BANNER_RED, "banner-140"],
       [24, 44, -158, 12, VoxelMat.CRYSTAL_MAGENTA, "banner-160"],

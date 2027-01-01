@@ -1390,7 +1390,7 @@ void FHqVoxelEngine::UpdateAim(const FVector& Eye, const FVector& Look)
 		};
 		// In Bomb, frame the charge with a broken white octagon. Keep the
 		// centre clear so the player sees the fuse right up to impact.
-		if (bRangeSight)
+		if (bRangeSight && StageId != TEXT("aerial"))
 		{
 			// A perspective landing ring with a downward chevron, visible over foliage.
 			for (int32 I=0; I<24; ++I)
@@ -1414,11 +1414,11 @@ void FHqVoxelEngine::UpdateAim(const FVector& Eye, const FVector& Look)
 		}
 		else for (int32 X : {-1,1}) for (int32 Y : {-1,1})
 		{
-			const double Edge = StageId == TEXT("aerial") ? 16. : 7.;
+			const double Edge = StageId == TEXT("aerial") ? 13. : StageId == TEXT("act1-village-gate") ? 12. : 7.;
 			Bar(X*(Edge-1.7), Y*Edge, 3.4, 0.);
 			Bar(X*Edge, Y*(Edge-1.7), 0., 3.4);
 		}
-		if (StageId != TEXT("aerial") && StageId != TEXT("bomb-02-wrecking-walls")) Bar(0.,0.,1.4,1.4);
+		if (StageId != TEXT("aerial") && StageId != TEXT("act1-village-gate") && StageId != TEXT("bomb-02-wrecking-walls")) Bar(0.,0.,1.4,1.4);
 		if (!Mesh->GetInstanceCount()) Mesh->AddInstances(Pieces,false,false);
 		else Mesh->BatchUpdateInstancesTransforms(0,Pieces,false,true,true);
 	}

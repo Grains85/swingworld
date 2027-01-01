@@ -329,7 +329,7 @@ export class VoxelBuilder {
         const d = Math.hypot(row, col);
         if (d > 4.5) continue;
         const center = d <= 1;
-        const mat = center ? VoxelMat.BANNER_GOLD : d <= 2.2 ? VoxelMat.TARGET_RED
+        const mat = center ? VoxelMat.BANNER_GOLD : d <= 2.2 ? VoxelMat.BANNER_BLUE
           : d <= 3.3 ? VoxelMat.TARGET_WHITE : rim;
         this.add(cx + col * cell, cy + row * cell, cz + (center ? .55 : 0),
           cell * .98, cell * .98, cell * .8, mat,

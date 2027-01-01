@@ -134,6 +134,9 @@ assert(bomb.destroyedCount >= 400, "500-TNT Globe cascade should destroy >= 400 
 assert.equal(RANGE_MODES.length, 5, "Range must have 5 switchable modes");
 const range = new BlockkaosTrilogyMode(audio, ctx, "range", "blockkaos-range");
 range.start();
+assert.equal(range.spec.mechanic, "range-aerial");
+range.loadStage(0);
+assert.equal(range.spec.mechanic, "range-classic");
 for (let i = 0; i < RANGE_MODES.length; i++) {
   range.loadStage(i);
   assert(range.spec.voxels.length > 60, "Range mode " + i + " must have voxels");

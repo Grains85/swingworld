@@ -1,5 +1,16 @@
 # Status, 2027-01-01
 
+## Blockkaos targets, Jan 1
+
+Range opens on aerial targets, classic remains selectable. The first
+cover comparison improved Range from 5.5 to 8, Bomb from 6 to 6.5,
+Story stayed at 7. A further Unreal pass cleared the bell and bullseye
+centres. All nine Block test scripts and the editor build passed. No
+visual or frame-rate sign-off. Robotfältet vortex review reached 8.5
+(effect 9). Three focused repeats ran at 60 Hz with no interval over 18 ms.
+The GitHub software browser still timed out on c98e260 after a green
+branch run. Local garden suite passed on e70b26b.
+
 ## Paddock and Robotfältet, Jan 1
 
 Paddock camera and meadow tile scored 7.2 vs 6.2 in a paired comparison.
