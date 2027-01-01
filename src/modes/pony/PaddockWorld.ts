@@ -11,6 +11,37 @@ import { buildCosyRibbon, buildCosyWornPatch, buildCosyMeadowDressing, buildCosy
 export const TEE = new THREE.Vector3(0, 0, 8.4);
 export const PADDOCK = { minX: -16, maxX: 16, minZ: -20, maxZ: 6.2 };
 
+// A mipmapped meadow tile keeps the striking lane clear without adding
+// geometry or moving foliage across the ball. Vertex colours carry the paths.
+function meadowTile() {
+  const size = 512;
+  const pixels = new Uint8Array(size * size * 4).fill(255);
+  const random = mulberry32(5129);
+  for (let n = 0; n < 30000; n++) {
+    const x = random() * size, y = random() * size;
+    const bend = random() * 5 - 2, length = 2 + random() * 7;
+    const base = random() * 76 + 143;
+    for (let h = 0; h < length; h++) {
+      const t = h / length;
+      const col = Math.floor(x + bend * t * t + size) % size;
+      const row = Math.floor(y + h) % size;
+      const i = (row * size + col) * 4;
+      pixels[i] = Math.min(255, base + 48 * t);
+      pixels[i+1] = Math.min(255, base + 31 * t);
+      pixels[i+2] = base - 16;
+    }
+  }
+  const tile = new THREE.DataTexture(pixels, size, size);
+  tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
+  tile.repeat.setScalar(520 / 4.5);
+  tile.generateMipmaps = true;
+  tile.minFilter = THREE.LinearMipmapLinearFilter;
+  tile.magFilter = THREE.LinearFilter;
+  tile.anisotropy = 4;
+  tile.needsUpdate = true;
+  return tile;
+}
+
 export class PaddockWorld {
   readonly meadow = new Meadow();
   readonly scene = new THREE.Scene();
@@ -25,11 +56,11 @@ export class PaddockWorld {
 
   constructor() {
 
-    const hemi = new THREE.HemisphereLight(0xfff1d2, 0x99a653, 1.65);
+    const hemi = new THREE.HemisphereLight(0xfff1d2, 0x99a653, 1.25);
     this.scene.add(hemi);
 
-    this.sun = new THREE.DirectionalLight(0xffe0b0, 1.7);
-    this.sun.position.set(-16, 20, -12);
+    this.sun = new THREE.DirectionalLight(0xffdfaa, 2.25);
+    this.sun.position.set(-14, 14, -19);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.near = 2;
@@ -46,14 +77,13 @@ export class PaddockWorld {
     fill.position.set(12, 8, -6);
     this.scene.add(fill);
 
-    const rim = new THREE.DirectionalLight(0xfff4d8, 0.55);
+    const rim = new THREE.DirectionalLight(0xffefd7, 0.76);
     rim.position.set(-8, 6, 10);
     this.scene.add(rim);
 
     // Shared cosy horse look from Horse Forest Walk: vivid vertex-coloured grass, honey-brown
     // fences, cream birches and rounded oaks, flowers, hay and woodland animals.
-    this.scene.add(
-      buildCosyGround({
+    const field = buildCosyGround({
         size: 520,
         centerZ: -8,
         y: -0.02,
@@ -83,8 +113,9 @@ export class PaddockWorld {
           },
         ],
         hills: { flat: rectOutside(-34, 34, -46, 22), amplitude: 4.2 },
-      }),
-    );
+    });
+    if (field.material instanceof THREE.MeshStandardMaterial) field.material.map = meadowTile();
+    this.scene.add(field);
     this.scene.add(buildCosyFence(-26, -24, 26, -24));
     this.scene.add(buildCosyFence(-26, -24, -26, 12));
     this.scene.add(buildCosyFence(26, -24, 26, 12));

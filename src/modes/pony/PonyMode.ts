@@ -54,7 +54,7 @@ export type PonyHud = {
 
 /** Where the ponies stand: the chosen one first; the last three are for horses that walk in while the game is played. */
 const SPOTS: readonly (readonly [number, number])[] = [
-  [-2.85, 5.85],
+  [-2.25, 6.05],
   [3.8, 2.1],
   [-5.7, -2.8],
   [4.5, -4.2],
@@ -667,8 +667,8 @@ export class PonyMode implements GameMode {
       this.look.set(-0.4, 1.15, 0.4);
       this.camPos.set(0.2, 1.85, 12.6);
     } else {
-      this.look.set(-0.2, 1.05, -0.4);
-      this.camPos.set(0.15, 2.15, 12.8);
+      this.look.set(-0.12, 0.93, -0.4);
+      this.camPos.set(0.12, 1.39, 11.65);
     }
 
     this.camera.position.x = damp(
