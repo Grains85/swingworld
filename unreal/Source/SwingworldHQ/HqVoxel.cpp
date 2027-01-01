@@ -1,4 +1,6 @@
 #include "HqVoxel.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "HqVoxelCollapse.h"
 #include "Misc/Parse.h"
 #include "HqWorld.h"
@@ -211,6 +213,17 @@ bool FHqVoxelPacket::Read(const TArray<uint8>& Bytes, FString& Error)
 	return true;
 }
 
+// These two meshes have costly render data. Keep them resident across the
+// trilogy instead of rebuilding them at the bridge after a garbage collection.
+static constexpr const TCHAR* MushroomHouse = TEXT("/Game/Fab/Voxel/GrassMushrooms/mushroom_house/mushroom_house/StaticMeshes/mushroom_house.mushroom_house");
+static constexpr const TCHAR* CrystalCave = TEXT("/Game/Fab/Voxel/EnchantedCrystal/enchanted_crystal/StaticMeshes/enchanted_crystal.enchanted_crystal");
+
+TSharedPtr<FStreamableHandle> FHqVoxelEngine::WarmLandmarks()
+{
+	TArray<FSoftObjectPath> Landmarks{FSoftObjectPath(MushroomHouse), FSoftObjectPath(CrystalCave)};
+	return UAssetManager::GetStreamableManager().RequestAsyncLoad(Landmarks);
+}
+
 void FHqVoxelEngine::Reset()
 {
 	bActive = false;
@@ -342,7 +355,7 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 		return C;
 	};
 
-	auto SpawnVoxelStatic = [&](const TCHAR* MeshPath, float GX, float GY, float GZ, float TargetH, float YawDeg, float SinkM = 0.15f, bool bShadow = true)
+	auto PlaceStatic = [&](const TCHAR* MeshPath, float GX, float GY, float GZ, float TargetH, float YawDeg, float SinkM = 0.15f, bool bShadow = true)
 	{
 		UStaticMesh* SM = LoadObject<UStaticMesh>(nullptr, MeshPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!SM) return;
@@ -366,7 +379,7 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 		OutParts.Add(Comp);
 	};
 
-	auto SpawnVoxelSkel = [&](const TCHAR* MeshPath, const TCHAR* AnimPath, float GX, float GY, float GZ, float TargetH, float YawDeg, float SinkM = 0.1f)
+	auto PlaceSkel = [&](const TCHAR* MeshPath, const TCHAR* AnimPath, float GX, float GY, float GZ, float TargetH, float YawDeg, float SinkM = 0.1f)
 	{
 		USkeletalMesh* SK = LoadObject<USkeletalMesh>(nullptr, MeshPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!SK) return;
@@ -392,6 +405,21 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 			}
 		}
 		OutParts.Add(Comp);
+	};
+
+	// Gather only the assets this particular environment actually references.
+	TArray<FSoftObjectPath> Paths;
+	TArray<TFunction<void()>> Placements;
+	auto SpawnVoxelStatic = [&](const TCHAR* Mesh, float X,float Y,float Z,float H,float Yaw,float Sink=.15f,bool Shadows=true)
+	{
+		Paths.AddUnique(FSoftObjectPath(Mesh));
+		Placements.Emplace([=, &PlaceStatic](){ PlaceStatic(Mesh,X,Y,Z,H,Yaw,Sink,Shadows); });
+	};
+	auto SpawnVoxelSkel = [&](const TCHAR* Mesh,const TCHAR* Anim,float X,float Y,float Z,float H,float Yaw,float Sink=.1f)
+	{
+		Paths.AddUnique(FSoftObjectPath(Mesh));
+		if (Anim && *Anim) Paths.AddUnique(FSoftObjectPath(Anim));
+		Placements.Emplace([=, &PlaceSkel](){ PlaceSkel(Mesh,Anim,X,Y,Z,H,Yaw,Sink); });
 	};
 
 	// 1. Group playable destructible voxel instances by palette material
@@ -536,16 +564,26 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 		WildflowerYellow.Reserve(320);
 		WildflowerPink.Reserve(260);
 
+		UMaterialInterface* StoryGrassMat = VoxelGrassMat;
+		UMaterialInterface* StoryPathMat = VoxelPathMat;
+		if (bStoryChunks)
+		{
+			if (UMaterialInterface* CalmGrass = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_StoryGrassCalm.M_StoryGrassCalm"), nullptr, LOAD_NoWarn | LOAD_Quiet)) StoryGrassMat = CalmGrass;
+			if (UMaterialInterface* CalmPath = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_StoryPathCalm.M_StoryPathCalm"), nullptr, LOAD_NoWarn | LOAD_Quiet)) StoryPathMat = CalmPath;
+			if (UMaterialInterface* CalmBlock = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_StoryVoxelCalm.M_StoryVoxelCalm"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+			{
+				ChunkVtxMat = CalmBlock;
+				FarChunkMat = CalmBlock;
+			}
+		}
+		UMaterialInterface* StoryWaterMat = bStoryChunks ? ChunkVtxMat : ChunkWaterMat;
+		for (auto* Material : {StoryGrassMat, StoryPathMat, ChunkVtxMat})
+			if (Material) Pins.Emplace(Material);
 		for (int32 CI = 0; CI < Packet.Chunks.Num(); CI++)
 		{
 			if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
 			const FHqVoxelChunk& Chunk = Packet.Chunks[CI];
 			if (Chunk.Quads.Num() == 0) continue;
-			UProceduralMeshComponent* PMC = NewObject<UProceduralMeshComponent>(World);
-			TStrongObjectPtr<UProceduralMeshComponent> PendingMesh(PMC);
-			PMC->SetupAttachment(World->GetRootComponent());
-			PMC->SetMobility(EComponentMobility::Static);
-			PMC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			// Cull multi-stage valley chunks completely behind the camera (boosts Story Tee 3 to 55+ FPS!)
 			const bool bLookingNegZ = (Packet.Target.Z < Packet.Tee.Z);
 			if (bLookingNegZ)
@@ -566,218 +604,209 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 			const bool bIsFarOrCoarse = (Q0.Su >= 1.5f || Q0.Sv >= 1.5f || DistFromTee > 80.f);
 			// Story ch1: shadow pass cost ~30 ms GPU at the village tee (45 ms -> 12 ms with shadows off).
 			const bool bCastChunkShadow = !bStoryChunks && (!bIsFarOrCoarse && DistFromTee < 60.f);
-			PMC->SetCastShadow(bCastChunkShadow);
-			PMC->bAffectDistanceFieldLighting = false;
-			PMC->bUseAsyncCooking = false;
-
-			TArray<FVector> Verts[5];
-			TArray<int32> Tris[5];
-			TArray<FVector> Norms[5];
-			TArray<FVector2D> UVs[5];
-			TArray<FColor> Colors[5];
-			const TArray<FProcMeshTangent> EmptyTangents;
-
-			int32 QuadCursor = 0;
-			for (const FHqVoxelQuad& Q : Chunk.Quads)
+			// Keep each indivisible mesh upload small, including the dense Story valleys.
+			constexpr int32 Batch = 6400;
+			for (int32 Begin = 0; Begin < Chunk.Quads.Num(); Begin += Batch)
 			{
-				if ((++QuadCursor & 511) == 0 && FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
-				const int32 Dir = FMath::Clamp((int32)(Q.DirFlags & 7), 0, 5);
-				const bool bIsGrassQuad = ((int32)Q.G > (int32)Q.R + 6 && (int32)Q.G > (int32)Q.B + 10);
-				const bool bIsPathQuad  = (!bIsGrassQuad && (int32)Q.R > 105 && (int32)Q.G > 85 && (int32)Q.R >= (int32)Q.G - 8 && ((int32)Q.R - (int32)Q.B) > 16);
-				int32 Bucket = (Q.DirFlags & 16) ? 2 : ((Q.DirFlags & 8) ? 1 : ((Dir == 2 && (!bIsFarOrCoarse || bStoryChunks) && bIsGrassQuad) ? 3 : ((Dir == 2 && !bIsFarOrCoarse && bIsPathQuad) ? 4 : 0)));
+				const int32 End = FMath::Min(Begin + Batch, Chunk.Quads.Num());
+				UProceduralMeshComponent* PMC = NewObject<UProceduralMeshComponent>(World);
+				TStrongObjectPtr<UProceduralMeshComponent> PendingMesh(PMC);
+				PMC->SetupAttachment(World->GetRootComponent());
+				PMC->SetMobility(EComponentMobility::Static);
+				PMC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				PMC->SetCastShadow(bCastChunkShadow);
+				PMC->bAffectDistanceFieldLighting = false;
+				PMC->bUseAsyncCooking = false;
 
-				// Record meadow tops (tufts placed later in clustered patches) and path tops (0.4 m clearance)
-				if (Bucket == 3 && Dir == 2 && Q.Y >= Packet.Tee.Y - 0.5f && Q.Y <= Packet.Tee.Y + 4.5f)
-				{
-					GrassTopQuads.Add(FVector4f(Q.X, Q.Y, Q.Z, Q.Su * 1000.f + Q.Sv));
-					GrassTopCols.Add(FColor(Q.R, Q.G, Q.B, 255));
-				}
-				else if (Bucket == 4 && Dir == 2)
-				{
-					PathTopQuads.Add(FVector4f(Q.X, Q.Y, Q.Z, Q.Su * 1000.f + Q.Sv));
-				}
+				TArray<FVector> Verts[5];
+				TArray<int32> Tris[5];
+				TArray<FVector> Norms[5];
+				TArray<FVector2D> UVs[5];
+				TArray<FColor> Colors[5];
+				const TArray<FProcMeshTangent> EmptyTangents;
 
-				const float* B = FaceBasis[Dir];
-				const float HSu = Q.Su * 0.5f, HSv = Q.Sv * 0.5f;
-				const float Ux = B[3] * HSu, Uy = B[4] * HSu, Uz = B[5] * HSu;
-				const float Vx = B[6] * HSv, Vy = B[7] * HSv, Vz = B[8] * HSv;
-
-				const FVector P0 = Hq::ToUnreal(Q.X - Ux - Vx, Q.Y - Uy - Vy, Q.Z - Uz - Vz);
-				const FVector P1 = Hq::ToUnreal(Q.X + Ux - Vx, Q.Y + Uy - Vy, Q.Z + Uz - Vz);
-				const FVector P2 = Hq::ToUnreal(Q.X + Ux + Vx, Q.Y + Uy + Vy, Q.Z + Uz + Vz);
-				const FVector P3 = Hq::ToUnreal(Q.X - Ux + Vx, Q.Y - Uy + Vy, Q.Z - Uz + Vz);
-				const FVector N = Hq::Direction(FVector3f(B[0], B[1], B[2])).GetSafeNormal();
-				const bool bFlipWind = FVector::DotProduct(FVector::CrossProduct(P2 - P0, P1 - P0), N) > 0.f;
-
-				// Astra Pass 2: dimensional directional shading (warm sunlit left/top vs cool blue-shaded right/back) + rich organic grass + crisp contact AO
-				const float Shade = (Dir == 2) ? 1.08f : (Dir == 3) ? 0.72f : (Dir == 1 || Dir == 4) ? 1.02f : 0.80f;
-				const bool bAct1Colours = bStoryChunks && (Packet.Key.Contains(TEXT("act1-village-gate")) || Packet.Key.Contains(TEXT("act1-waterfall-bridge")) || Packet.Key.Contains(TEXT("act1-village-keep")));
-				// Rich green on the village's wooded eastern hill and the open valley around the castle.
-				const bool bAct1RichGreen = bAct1Colours && ((Q.X > 40.f && Q.Z > -175.f && Q.Z < 40.f) || Q.Z < -240.f);
-				const bool bAct1Foliage = bAct1RichGreen && (Q.DirFlags & 32) != 0;
-				const bool bAct1Snow = bAct1Colours && Q.Z < -430.f && Q.Y > 65.f && Q.R >= 225 && Q.G >= 225 && Q.B >= 225;
-				if (bAct1Foliage && Bucket == 3) Bucket = 0;
-				const FLinearColor SkyTint = (Dir == 0 || Dir == 5) ? FLinearColor(0.95f, 0.98f, 1.02f, 1.f) : ((Dir == 3) ? FLinearColor(0.92f, 0.95f, 0.90f, 1.f) : FLinearColor(1.05f, 1.01f, 0.92f, 1.f));
-				FLinearColor RawCol = FLinearColor::FromSRGBColor(FColor(Q.R, Q.G, Q.B, 255));
-				// Tame overly bright yellow-green grass into lush Bomb-Card emerald with multiscale organic meadow patches!
-				// Story ch1: the opposite direction — warm yellow-green / olive meadow instead of mint/cyan.
-				if (bStoryChunks && (int32)Q.G > (int32)Q.R + 10 && (int32)Q.G > (int32)Q.B + 16)
+				int32 QuadCursor = 0;
+				for (int32 Face = Begin; Face < End; ++Face)
 				{
-					// Keep story greens green. The old warm boost (R*1.55, B*0.62) turned lawns and forest yellow.
-					const float Macro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.14f + FMath::Sin(Q.Z * 0.11f) * 1.8f);
-					const float Micro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.55f - Q.Z * 0.48f);
-					const float Var = FMath::Lerp(0.94f, 1.06f, Macro * 0.7f + Micro * 0.3f);
-					RawCol.R = RawCol.R * 0.92f * Var;
-					RawCol.G = RawCol.G * 1.00f * Var;
-					RawCol.B = RawCol.B * 0.95f * Var;
-				}
-				else if ((int32)Q.G > (int32)Q.R + 8 && (int32)Q.G > (int32)Q.B + 12)
-				{
-					const float Macro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.14f + FMath::Sin(Q.Z * 0.11f) * 1.8f);
-					const float Micro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.55f - Q.Z * 0.48f);
-					const float Var = FMath::Lerp(0.86f, 1.14f, Macro * 0.7f + Micro * 0.3f);
-					if (Bucket == 3)
+					const FHqVoxelQuad& Q = Chunk.Quads[Face];
+					if ((++QuadCursor & 511) == 0 && FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
+					const int32 Dir = FMath::Clamp((int32)(Q.DirFlags & 7), 0, 5);
+					const bool bIsGrassQuad = ((int32)Q.G > (int32)Q.R + 6 && (int32)Q.G > (int32)Q.B + 10);
+					const bool bIsPathQuad  = (!bIsGrassQuad && (int32)Q.R > 105 && (int32)Q.G > 85 && (int32)Q.R >= (int32)Q.G - 8 && ((int32)Q.R - (int32)Q.B) > 16);
+					int32 Bucket = (Q.DirFlags & 16) ? 2 : ((Q.DirFlags & 8) ? 1 : ((Dir == 2 && (!bIsFarOrCoarse || bStoryChunks) && bIsGrassQuad) ? 3 : ((Dir == 2 && !bIsFarOrCoarse && bIsPathQuad) ? 4 : 0)));
+
+					// Record meadow tops (tufts placed later in clustered patches) and path tops (0.4 m clearance)
+					if (Bucket == 3 && Dir == 2 && Q.Y >= Packet.Tee.Y - 0.5f && Q.Y <= Packet.Tee.Y + 4.5f)
 					{
-						RawCol.R = RawCol.R * 0.82f * Var;
-						RawCol.G = RawCol.G * 0.88f * Var;
-						RawCol.B = RawCol.B * 0.68f * Var;
-						// Subtle two-tone block checker on the lawn (per 0.5 m block), same hue
-						const int32 CX2 = FMath::FloorToInt(Q.X / 0.5f), CZ2 = FMath::FloorToInt(Q.Z / 0.5f);
-						const float Tone = ((CX2 + CZ2) & 1) ? 1.045f : 0.955f;
-						RawCol.R *= Tone; RawCol.G *= Tone; RawCol.B *= Tone;
+						GrassTopQuads.Add(FVector4f(Q.X, Q.Y, Q.Z, Q.Su * 1000.f + Q.Sv));
+						GrassTopCols.Add(FColor(Q.R, Q.G, Q.B, 255));
 					}
-					else
+					else if (Bucket == 4 && Dir == 2)
 					{
-						RawCol.R = RawCol.R * 1.06f * Var;
-						RawCol.G = RawCol.G * 0.94f * Var;
-						RawCol.B = RawCol.B * 0.58f * Var;
+						PathTopQuads.Add(FVector4f(Q.X, Q.Y, Q.Z, Q.Su * 1000.f + Q.Sv));
 					}
-				}
-				// Story lawn (M_VoxelLawn behaviour, vertex-colour material): fresh saturated green with
-				// low-frequency 3-8 m patches (+-5 %) and fine blade speckle. No per-block tone stamp.
-				const bool bStoryLawn = bStoryChunks && Bucket == 3 && Dir == 2;
-				if (bStoryLawn)
-				{
-					RawCol = FLinearColor::FromSRGBColor(FColor(104, 176, 38, 255));
-				}
-				if (bAct1RichGreen && (int32)Q.G > (int32)Q.R + 6 && (int32)Q.G > (int32)Q.B + 10
-					&& (bAct1Foliage || Q.X > 45.f || Q.Z < -300.f))
-				{
-					const float Macro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.14f + FMath::Sin(Q.Z * 0.11f) * 1.8f);
-					const float Var = FMath::Lerp(0.90f, 1.08f, Macro);
-					if (bAct1Foliage)
-					{
-						// Compensate for the warm story sunlight and retain each tree's tonal variation.
-						const FLinearColor Authored = FLinearColor::FromSRGBColor(FColor(Q.R, Q.G, Q.B, 255));
-						RawCol = FLinearColor(Authored.G * 0.10f * Var, Authored.G * 0.92f * Var, Authored.G * 0.16f * Var, 1.f);
-					}
-					else
-					{
-						RawCol = FLinearColor::FromSRGBColor(FColor(48, 158, 48, 255)) * Var;
-					}
-				}
-				if (bAct1Snow)
-				{
-					// Neutral white snow under the warm midday sun; side faces remain only slightly darker.
-					const float SnowShade = Q.R >= 250 ? 0.94f : 0.80f;
-					RawCol = FLinearColor(0.82f * SnowShade / SkyTint.R, 0.96f * SnowShade / SkyTint.G, 1.0f * SnowShade / SkyTint.B, 1.f);
-				}
-				if (RawCol.G > 1.3f * FMath::Max(RawCol.R, RawCol.B) && Bucket != 2)
-					RawCol = RawCol.Desaturate(.18f) * .91f;
-				if (MechanicName == TEXT("mobs-blast-500") && RawCol.G > FMath::Max(RawCol.R, RawCol.B))
-					RawCol = RawCol.Desaturate(.22f) * .78f;
-				if (bMine && Q.Z < -300.f) RawCol *= .75f;
-				if (bMine && Bucket == 2) RawCol *= .52f;
-				if (Bucket == 0)
-				{
-					// Darken upright masonry and forest edges. Keep lawns and the aiming lane bright.
-					const float Wall = Dir == 2 ? .92f : bMine ? .54f : .70f;
-					RawCol = RawCol.Desaturate(-.16f).GetClamped() * Wall;
-				}
-				if ((bMine || StageId == TEXT("bomb-19-windmill")) && Bucket != 2)
-				{
-					const float Behind = FMath::Abs(Q.Z - Packet.Tee.Z) - FMath::Abs(Packet.Target.Z - Packet.Tee.Z);
-					RawCol *= 1.f - .22f * FMath::Clamp((Behind - 12.f) / 40.f, 0.f, 1.f);
-				}
-				if (bMine && Bucket == 0)
-					RawCol *= Dir == 2 ? FLinearColor(.78f, .82f, .90f) : FLinearColor(.42f, .54f, .72f);
-				const FLinearColor BaseCol = RawCol * Shade * SkyTint;
-				const float Aos[4] = { FMath::Lerp(0.46f, 1.f, Q.Ao0 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao1 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao2 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao3 / 255.f) };
 
-				const int32 VBase = Verts[Bucket].Num();
-				Verts[Bucket].Add(P0); Verts[Bucket].Add(P1); Verts[Bucket].Add(P2); Verts[Bucket].Add(P3);
-				for (int32 K = 0; K < 4; K++)
-				{
-					Norms[Bucket].Add(N);
-					float QuadCh = 0.08f; // dressed stone / rock / path
-					if (Q.R > 210 && Q.G > 215 && Q.B > 215) QuadCh = 0.94f; // snow / clouds
-					else if ((int32)Q.G > (int32)Q.R + 12 && (int32)Q.G > (int32)Q.B + 12) QuadCh = 0.30f; // organic grass & foliage
-					else if ((int32)Q.R > (int32)Q.G + 35 && (int32)Q.R > (int32)Q.B + 35) QuadCh = 0.76f; // terracotta / clay roof tiles
-					else if ((int32)Q.R > (int32)Q.B + 28 && (int32)Q.G > (int32)Q.B + 14 && Q.R < 185) QuadCh = 0.52f; // wood / timber
-					float LawnMul = 1.f;
+					const float* B = FaceBasis[Dir];
+					const float HSu = Q.Su * 0.5f, HSv = Q.Sv * 0.5f;
+					const float Ux = B[3] * HSu, Uy = B[4] * HSu, Uz = B[5] * HSu;
+					const float Vx = B[6] * HSv, Vy = B[7] * HSv, Vz = B[8] * HSv;
+
+					const FVector P0 = Hq::ToUnreal(Q.X - Ux - Vx, Q.Y - Uy - Vy, Q.Z - Uz - Vz);
+					const FVector P1 = Hq::ToUnreal(Q.X + Ux - Vx, Q.Y + Uy - Vy, Q.Z + Uz - Vz);
+					const FVector P2 = Hq::ToUnreal(Q.X + Ux + Vx, Q.Y + Uy + Vy, Q.Z + Uz + Vz);
+					const FVector P3 = Hq::ToUnreal(Q.X - Ux + Vx, Q.Y - Uy + Vy, Q.Z - Uz + Vz);
+					const FVector N = Hq::Direction(FVector3f(B[0], B[1], B[2])).GetSafeNormal();
+					const bool bFlipWind = FVector::DotProduct(FVector::CrossProduct(P2 - P0, P1 - P0), N) > 0.f;
+
+					// Astra Pass 2: dimensional directional shading (warm sunlit left/top vs cool blue-shaded right/back) + rich organic grass + crisp contact AO
+					const float Shade = (Dir == 2) ? 1.08f : (Dir == 3) ? 0.72f : (Dir == 1 || Dir == 4) ? 1.02f : 0.80f;
+					const bool bAct1Colours = bStoryChunks && (Packet.Key.Contains(TEXT("act1-village-gate")) || Packet.Key.Contains(TEXT("act1-waterfall-bridge")) || Packet.Key.Contains(TEXT("act1-village-keep")));
+					// Rich green on the village's wooded eastern hill and the open valley around the castle.
+					const bool bAct1RichGreen = bAct1Colours && ((Q.X > 40.f && Q.Z > -175.f && Q.Z < 40.f) || Q.Z < -240.f);
+					const bool bAct1Foliage = bAct1RichGreen && (Q.DirFlags & 32) != 0;
+					const bool bAct1Snow = bAct1Colours && Q.Z < -430.f && Q.Y > 65.f && Q.R >= 225 && Q.G >= 225 && Q.B >= 225;
+					if (bAct1Foliage && Bucket == 3) Bucket = 0;
+					const FLinearColor SkyTint = (Dir == 0 || Dir == 5) ? FLinearColor(0.95f, 0.98f, 1.02f, 1.f) : ((Dir == 3) ? FLinearColor(0.92f, 0.95f, 0.90f, 1.f) : FLinearColor(1.05f, 1.01f, 0.92f, 1.f));
+					FLinearColor RawCol = FLinearColor::FromSRGBColor(FColor(Q.R, Q.G, Q.B, 255));
+					// Tame overly bright yellow-green grass into lush Bomb-Card emerald with multiscale organic meadow patches!
+					// Story ch1: the opposite direction — warm yellow-green / olive meadow instead of mint/cyan.
+					if (bStoryChunks && (int32)Q.G > (int32)Q.R + 10 && (int32)Q.G > (int32)Q.B + 16)
+					{
+						// Keep story greens green. The old warm boost (R*1.55, B*0.62) turned lawns and forest yellow.
+						const float Macro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.14f + FMath::Sin(Q.Z * 0.11f) * 1.8f);
+						const float Micro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.55f - Q.Z * 0.48f);
+						const float Var = FMath::Lerp(0.94f, 1.06f, Macro * 0.7f + Micro * 0.3f);
+						RawCol.R = RawCol.R * 0.92f * Var;
+						RawCol.G = RawCol.G * 1.00f * Var;
+						RawCol.B = RawCol.B * 0.95f * Var;
+					}
+					else if ((int32)Q.G > (int32)Q.R + 8 && (int32)Q.G > (int32)Q.B + 12)
+					{
+						const float Macro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.14f + FMath::Sin(Q.Z * 0.11f) * 1.8f);
+						const float Micro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.55f - Q.Z * 0.48f);
+						const float Var = FMath::Lerp(0.86f, 1.14f, Macro * 0.7f + Micro * 0.3f);
+						if (Bucket == 3)
+						{
+							RawCol.R = RawCol.R * 0.82f * Var;
+							RawCol.G = RawCol.G * 0.88f * Var;
+							RawCol.B = RawCol.B * 0.68f * Var;
+							// Subtle two-tone block checker on the lawn (per 0.5 m block), same hue
+							const int32 CX2 = FMath::FloorToInt(Q.X / 0.5f), CZ2 = FMath::FloorToInt(Q.Z / 0.5f);
+							const float Tone = ((CX2 + CZ2) & 1) ? 1.045f : 0.955f;
+							RawCol.R *= Tone; RawCol.G *= Tone; RawCol.B *= Tone;
+						}
+						else
+						{
+							RawCol.R = RawCol.R * 1.06f * Var;
+							RawCol.G = RawCol.G * 0.94f * Var;
+							RawCol.B = RawCol.B * 0.58f * Var;
+						}
+					}
+					// Story lawn (M_VoxelLawn behaviour, vertex-colour material): fresh saturated green with
+					// low-frequency 3-8 m patches (+-5 %) and fine blade speckle. No per-block tone stamp.
+					const bool bStoryLawn = bStoryChunks && Bucket == 3 && Dir == 2;
 					if (bStoryLawn)
 					{
-						const FVector CP = (K == 0) ? P0 : (K == 1) ? P1 : (K == 2) ? P2 : P3;
-						const float WX = -(float)CP.X / 100.f; // Unreal cm, X = -game Z
-						const float WZ = -(float)CP.Y / 100.f;
-						const float N1 = FMath::Sin(WZ * 0.9f + FMath::Sin(WX * 0.7f) * 1.7f);
-						const float N2 = FMath::Sin(WX * 1.6f - WZ * 1.3f + 1.3f);
-						const float Speck = FMath::Frac(FMath::Sin(WX * 37.1f + WZ * 91.7f) * 43758.55f) - 0.5f;
-						LawnMul = 1.f + 0.05f * (0.65f * N1 + 0.35f * N2) + 0.035f * Speck;
+						RawCol = FLinearColor::FromSRGBColor(FColor(104, 176, 38, 255));
 					}
-					// Lawn: block-edge darkening only where the corner AO says a height change is next to it.
-					const uint8 AoK = (K == 0) ? Q.Ao0 : (K == 1) ? Q.Ao1 : (K == 2) ? Q.Ao2 : Q.Ao3;
-					const float AoUse = bStoryLawn ? FMath::Lerp(0.86f, 1.f, AoK / 255.f) : Aos[K];
-					FColor VC = FLinearColor(BaseCol.R * AoUse * LawnMul, BaseCol.G * AoUse * LawnMul, BaseCol.B * AoUse * LawnMul, 1.f).ToFColor(true);
-					VC.A = (uint8)FMath::Clamp(FMath::RoundToInt(QuadCh * 255.f), 0, 255);
-					Colors[Bucket].Add(VC);
-				}
-				const float TU = FMath::Clamp(FMath::RoundToFloat(Q.Su), 1.f, 2.f);
-				const float TV = FMath::Clamp(FMath::RoundToFloat(Q.Sv), 1.f, 2.f);
-				UVs[Bucket].Add(FVector2D(0, 0)); UVs[Bucket].Add(FVector2D(TU, 0)); UVs[Bucket].Add(FVector2D(TU, TV)); UVs[Bucket].Add(FVector2D(0, TV));
-				if (bFlipWind)
-				{
-					Tris[Bucket].Add(VBase); Tris[Bucket].Add(VBase + 1); Tris[Bucket].Add(VBase + 2);
-					Tris[Bucket].Add(VBase); Tris[Bucket].Add(VBase + 2); Tris[Bucket].Add(VBase + 3);
-				}
-				else
-				{
-					Tris[Bucket].Add(VBase); Tris[Bucket].Add(VBase + 2); Tris[Bucket].Add(VBase + 1);
-					Tris[Bucket].Add(VBase); Tris[Bucket].Add(VBase + 3); Tris[Bucket].Add(VBase + 2);
-				}
-			}
+					if (bAct1RichGreen && (int32)Q.G > (int32)Q.R + 6 && (int32)Q.G > (int32)Q.B + 10
+						&& (bAct1Foliage || Q.X > 45.f || Q.Z < -300.f))
+					{
+						const float Macro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.14f + FMath::Sin(Q.Z * 0.11f) * 1.8f);
+						const float Var = FMath::Lerp(0.90f, 1.08f, Macro);
+						if (bAct1Foliage)
+						{
+							// Compensate for the warm story sunlight and retain each tree's tonal variation.
+							const FLinearColor Authored = FLinearColor::FromSRGBColor(FColor(Q.R, Q.G, Q.B, 255));
+							RawCol = FLinearColor(Authored.G * 0.10f * Var, Authored.G * 0.92f * Var, Authored.G * 0.16f * Var, 1.f);
+						}
+						else
+						{
+							RawCol = FLinearColor::FromSRGBColor(FColor(48, 158, 48, 255)) * Var;
+						}
+					}
+					if (bAct1Snow)
+					{
+						// Neutral white snow under the warm midday sun; side faces remain only slightly darker.
+						const float SnowShade = Q.R >= 250 ? 0.94f : 0.80f;
+						RawCol = FLinearColor(0.82f * SnowShade / SkyTint.R, 0.96f * SnowShade / SkyTint.G, 1.0f * SnowShade / SkyTint.B, 1.f);
+					}
+					if (RawCol.G > 1.3f * FMath::Max(RawCol.R, RawCol.B) && Bucket != 2)
+						RawCol = RawCol.Desaturate(.18f) * .91f;
+					if (MechanicName == TEXT("mobs-blast-500") && RawCol.G > FMath::Max(RawCol.R, RawCol.B))
+						RawCol = RawCol.Desaturate(.22f) * .78f;
+					if (bMine && Q.Z < -300.f) RawCol *= .75f;
+					if (bMine && Bucket == 2) RawCol *= .52f;
+					if (Bucket == 0)
+					{
+						// Darken upright masonry and forest edges. Keep lawns and the aiming lane bright.
+						const float Wall = Dir == 2 ? .92f : bMine ? .54f : .70f;
+						RawCol = RawCol.Desaturate(-.16f).GetClamped() * Wall;
+					}
+					if ((bMine || StageId == TEXT("bomb-19-windmill")) && Bucket != 2)
+					{
+						const float Behind = FMath::Abs(Q.Z - Packet.Tee.Z) - FMath::Abs(Packet.Target.Z - Packet.Tee.Z);
+						RawCol *= 1.f - .22f * FMath::Clamp((Behind - 12.f) / 40.f, 0.f, 1.f);
+					}
+					if (bMine && Bucket == 0)
+						RawCol *= Dir == 2 ? FLinearColor(.78f, .82f, .90f) : FLinearColor(.42f, .54f, .72f);
+					const FLinearColor BaseCol = RawCol * Shade * SkyTint;
+					const float Aos[4] = { FMath::Lerp(0.46f, 1.f, Q.Ao0 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao1 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao2 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao3 / 255.f) };
 
-			// Story ch1: M_Water is a near-black mirror lake shader that ignores vertex colour, so story
-			// water (waterfall, river, pool) rendered as a dark hole. Draw story water with its authored colours.
-			// M_VoxelGrass replaces vertex colour with emerald and stamps a +-9% per-0.5 m block tone (lawn grid);
-			// story lawns keep their own warm vertex colours on the soft-seam material instead.
-			UMaterialInterface* StoryWaterMat = bStoryChunks ? ChunkVtxMat : ChunkWaterMat;
-			// Story lawn uses the same M_VoxelGrass as the Bomb L01 lawn (saturated green). The soft-seam
-			// vertex material made it dull olive and showed the block grid more.
-			// Story lawn: vertex colours (no M_VoxelGrass per-block stamp). Bomb keeps M_VoxelGrass.
-			// Story lawn now uses M_VoxelGrass, the same lawn material as the Bomb L01 meadow.
-			UMaterialInterface* StoryGrassMat = VoxelGrassMat;
-			UMaterialInterface* StoryPathMat = VoxelPathMat;
-			if (bStoryChunks)
-			{
-				if (UMaterialInterface* CalmGrass = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_StoryGrassCalm.M_StoryGrassCalm"), nullptr, LOAD_NoWarn | LOAD_Quiet)) StoryGrassMat = CalmGrass;
-				if (UMaterialInterface* CalmPath = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_StoryPathCalm.M_StoryPathCalm"), nullptr, LOAD_NoWarn | LOAD_Quiet)) StoryPathMat = CalmPath;
-				if (UMaterialInterface* CalmBlock = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_StoryVoxelCalm.M_StoryVoxelCalm"), nullptr, LOAD_NoWarn | LOAD_Quiet))
-				{
-					ChunkVtxMat = CalmBlock;
-					FarChunkMat = CalmBlock;
+					const int32 VBase = Verts[Bucket].Num();
+					Verts[Bucket].Add(P0); Verts[Bucket].Add(P1); Verts[Bucket].Add(P2); Verts[Bucket].Add(P3);
+					for (int32 K = 0; K < 4; K++)
+					{
+						Norms[Bucket].Add(N);
+						float QuadCh = 0.08f; // dressed stone / rock / path
+						if (Q.R > 210 && Q.G > 215 && Q.B > 215) QuadCh = 0.94f; // snow / clouds
+						else if ((int32)Q.G > (int32)Q.R + 12 && (int32)Q.G > (int32)Q.B + 12) QuadCh = 0.30f; // organic grass & foliage
+						else if ((int32)Q.R > (int32)Q.G + 35 && (int32)Q.R > (int32)Q.B + 35) QuadCh = 0.76f; // terracotta / clay roof tiles
+						else if ((int32)Q.R > (int32)Q.B + 28 && (int32)Q.G > (int32)Q.B + 14 && Q.R < 185) QuadCh = 0.52f; // wood / timber
+						float LawnMul = 1.f;
+						if (bStoryLawn)
+						{
+							const FVector CP = (K == 0) ? P0 : (K == 1) ? P1 : (K == 2) ? P2 : P3;
+							const float WX = -(float)CP.X / 100.f; // Unreal cm, X = -game Z
+							const float WZ = -(float)CP.Y / 100.f;
+							const float N1 = FMath::Sin(WZ * 0.9f + FMath::Sin(WX * 0.7f) * 1.7f);
+							const float N2 = FMath::Sin(WX * 1.6f - WZ * 1.3f + 1.3f);
+							const float Speck = FMath::Frac(FMath::Sin(WX * 37.1f + WZ * 91.7f) * 43758.55f) - 0.5f;
+							LawnMul = 1.f + 0.05f * (0.65f * N1 + 0.35f * N2) + 0.035f * Speck;
+						}
+						// Lawn: block-edge darkening only where the corner AO says a height change is next to it.
+						const uint8 AoK = (K == 0) ? Q.Ao0 : (K == 1) ? Q.Ao1 : (K == 2) ? Q.Ao2 : Q.Ao3;
+						const float AoUse = bStoryLawn ? FMath::Lerp(0.86f, 1.f, AoK / 255.f) : Aos[K];
+						FColor VC = FLinearColor(BaseCol.R * AoUse * LawnMul, BaseCol.G * AoUse * LawnMul, BaseCol.B * AoUse * LawnMul, 1.f).ToFColor(true);
+						VC.A = (uint8)FMath::Clamp(FMath::RoundToInt(QuadCh * 255.f), 0, 255);
+						Colors[Bucket].Add(VC);
+					}
+					const float TU = FMath::Clamp(FMath::RoundToFloat(Q.Su), 1.f, 2.f);
+					const float TV = FMath::Clamp(FMath::RoundToFloat(Q.Sv), 1.f, 2.f);
+					UVs[Bucket].Add(FVector2D(0, 0)); UVs[Bucket].Add(FVector2D(TU, 0)); UVs[Bucket].Add(FVector2D(TU, TV)); UVs[Bucket].Add(FVector2D(0, TV));
+					if (bFlipWind)
+					{
+						Tris[Bucket].Add(VBase); Tris[Bucket].Add(VBase + 1); Tris[Bucket].Add(VBase + 2);
+						Tris[Bucket].Add(VBase); Tris[Bucket].Add(VBase + 2); Tris[Bucket].Add(VBase + 3);
+					}
+					else
+					{
+						Tris[Bucket].Add(VBase); Tris[Bucket].Add(VBase + 2); Tris[Bucket].Add(VBase + 1);
+						Tris[Bucket].Add(VBase); Tris[Bucket].Add(VBase + 3); Tris[Bucket].Add(VBase + 2);
+					}
 				}
+
+				UMaterialInterface* SecMats[5] = { (bIsFarOrCoarse && FarChunkMat) ? FarChunkMat : ChunkVtxMat, StoryWaterMat, ChunkGlowMat, StoryGrassMat, StoryPathMat };
+				for (int32 B = 0; B < 5; B++)
+				{
+					if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
+					if (Verts[B].Num() == 0) continue;
+					PMC->CreateMeshSection(B, Verts[B], Tris[B], Norms[B], UVs[B], Colors[B], EmptyTangents, false);
+					PMC->SetMaterial(B, SecMats[B]);
+				}
+				PMC->RegisterComponent();
+				OutParts.Add(PMC);
 			}
-			UMaterialInterface* SecMats[5] = { (bIsFarOrCoarse && FarChunkMat) ? FarChunkMat : ChunkVtxMat, StoryWaterMat, ChunkGlowMat, StoryGrassMat, StoryPathMat };
-			for (int32 B = 0; B < 5; B++)
-			{
-				if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
-				if (Verts[B].Num() == 0) continue;
-				PMC->CreateMeshSection(B, Verts[B], Tris[B], Norms[B], UVs[B], Colors[B], EmptyTangents, false);
-				PMC->SetMaterial(B, SecMats[B]);
-			}
-			PMC->RegisterComponent();
-			OutParts.Add(PMC);
 		}
 		// Pass 9 grass: clustered tufts of 3-5 thin tilted blades (0.03-0.04 m wide, 0.08-0.18 m tall),
 		// colour sampled from the ground below (+-8 %), lighter tips, dense patches with open meadow between,
@@ -791,8 +820,10 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 			auto Bin = [](float Offset) { return FMath::FloorToInt(Offset * .5f) + Side / 2; };
 			TArray<TArray<FVector4f>> PathBins;
 			PathBins.SetNum(Side * Side);
+			int32 BinCursor = 0;
 			if (!GrassTopQuads.IsEmpty()) for (const FVector4f& P : PathTopQuads)
 			{
+				if ((++BinCursor & 255) == 0 && FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
 				const float Su = FMath::FloorToFloat(P.W / 1000.f + .0005f);
 				const float HalfX = Su * .5f, HalfZ = (P.W - Su * 1000.f) * .5f;
 				const float X = P.X - Packet.Tee.X, Z = P.Z - Packet.Tee.Z;
@@ -836,6 +867,7 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 				for (const FVector4f& Q : GrassTopQuads) CellH.Add(CellKey(FMath::FloorToInt(Q.X), FMath::FloorToInt(Q.Z)), Q.Y);
 				for (const TPair<int64, float>& C : CellH)
 				{
+					if ((++BinCursor & 255) == 0 && FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
 					const int32 X = (int32)(C.Key >> 32), Z = (int32)(uint32)C.Key;
 					for (int32 OX = -1; OX <= 1; OX++) for (int32 OZ = -1; OZ <= 1; OZ++)
 					{
@@ -929,7 +961,7 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 	// 1B. Lush Striped Emerald Voxel Fairway & Rolling Meadow Backdrop (matches magical Blockkaos cards!)
 	const bool bIsStory = Packet.Mode.Equals(TEXT("story"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/story/"));
 	const bool bIsBomb = Packet.Mode.Equals(TEXT("bomb"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/bomb/"));
-	const bool bIsRange = Packet.Mode.Equals(TEXT("range"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/range/"));
+	const bool bIsRange = bRangeSight = Packet.Mode.Equals(TEXT("range"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/range/"));
 	const bool bZombieRange = Packet.Mechanic.Contains(TEXT("zombie"), ESearchCase::IgnoreCase);
 	const float TargetZ = FMath::Min(-72.f, Packet.Target.Z);
 
@@ -1032,7 +1064,7 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Cabin_A.SM_Cabin_A"), 32.f, 0.f, -38.f, 10.5f, -130.f, 0.3f, true);
 		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Well.SM_Well"), 26.f, 0.f, -28.f, 3.8f, 20.f, 0.1f, true);
 		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Watchtower.SM_Watchtower"), -42.f, 0.f, -86.f, 17.f, 35.f, 0.4f, true);
-		SpawnVoxelStatic(TEXT("/Game/Fab/Voxel/GrassMushrooms/mushroom_house/mushroom_house/StaticMeshes/mushroom_house.mushroom_house"), -28.f, 0.f, -28.f, 7.6f, 55.f, 0.2f, true);
+		SpawnVoxelStatic(MushroomHouse, -28.f, 0.f, -28.f, 7.6f, 55.f, 0.2f, true);
 
 		if (bIsBomb)
 		{
@@ -1042,7 +1074,7 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 
 		// Glowing Enchanted Crystal Cave & Ice Crystal Outcrops on both rocky flanks!
 		SpawnVoxelStatic(TEXT("/Game/VoxelMeadow/Meshes/SM_Rock_Large.SM_Rock_Large"), 29.f, 0.f, -62.f, 6.5f, 15.f, 0.4f, true);
-		SpawnVoxelStatic(TEXT("/Game/Fab/Voxel/EnchantedCrystal/enchanted_crystal/StaticMeshes/enchanted_crystal.enchanted_crystal"), 25.5f, 0.f, -60.f, 5.4f, -30.f, 0.1f, false);
+		SpawnVoxelStatic(CrystalCave, 25.5f, 0.f, -60.f, 5.4f, -30.f, 0.1f, false);
 		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_IceCrystal_Cyan.SM_IceCrystal_Cyan"), -27.f, 0.f, -68.f, 5.2f, 20.f, 0.1f, false);
 		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_IceCrystal_Violet.SM_IceCrystal_Violet"), 31.f, 0.f, -78.f, 4.8f, -15.f, 0.1f, false);
 
@@ -1215,6 +1247,19 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 		}
 	}
 
+	if (!Paths.IsEmpty())
+	{
+		auto Assets = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
+		while (Assets && !Assets->HasLoadCompleted() && !Assets->WasCanceled())
+			co_await std::suspend_always{};
+		for (auto& Place : Placements)
+		{
+			if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
+			Place();
+		}
+	}
+
+	if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
 	// 2. Instanced Voxel Mobs (500 mobs in 4 draw calls!)
 	if (Packet.Mobs.Num() > 0)
 	{
@@ -1244,6 +1289,7 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 	}
 
 	// 3. Pooled tumbling debris, glowing shockwaves, and native glowing fireworks sparks!
+	if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
 	AimRim = MakeISM(CubeMesh, MakeMat(FLinearColor(.006f,.009f,.02f), false, .08f, false), false);
 	const bool bBombAim = StageId.StartsWith(TEXT("bomb-"));
 	AimGold = MakeISM(CubeMesh, MakeMat(bBombAim ? FLinearColor(.83f,.96f,1.f) : FLinearColor(1.f,.63f,.045f), true), false);
@@ -1252,9 +1298,11 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 	{
 		ShockwaveISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 152, 39)), true), false);
 	}
-	FireworkISM[0] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 224, 64)), true), false);  // Gold
-	FireworkISM[1] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(48, 240, 255)), true), false);  // Cyan
+	if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
+	FireworkISM[0] = MakeISM(CubeMesh, MakeMat(bIsStory ? FLinearColor(1.f,.12f,.005f) : FLinearColor::FromSRGBColor(FColor(255, 224, 64)), true), false);
+	FireworkISM[1] = MakeISM(CubeMesh, MakeMat(bIsStory ? FLinearColor::White : FLinearColor::FromSRGBColor(FColor(48, 240, 255)), true), false);
 	FireworkISM[2] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 76, 188)), true), false);  // Magenta
+	if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
 	FxISM[0] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 250, 220)), true), false);   // flash
 	FxISM[1] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 132, 24)), true), false);    // fireball
 	FxISM[2] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 214, 90)), true), false);    // sparks
@@ -1262,6 +1310,7 @@ FHqVoxelSteps FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packe
 	FxISM[4] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(0xD2, 0xBE, 0x98)), true), false);  // dust: unlit warm beige
 	FxISM[5] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(34, 26, 20)), false), false);     // crater/scorch
 	// l01p flame: colour buckets, white-hot -> yellow -> orange -> dark smoke
+	if (FPlatformTime::Seconds() >= Deadline) co_await std::suspend_always{};
 	FlameISM[0] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(0xFF, 0xF6, 0xD8)), true), false);
 	FlameISM[1] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(0xFF, 0xD2, 0x5A)), true), false);
 	FlameISM[2] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(0xFF, 0x8A, 0x1E)), true), false);
@@ -1333,7 +1382,7 @@ void FHqVoxelEngine::UpdateAim(const FVector& Eye, const FVector& Look)
 		auto* Mesh = Layer ? AimGold : AimRim;
 		Mesh->SetVisibility(true);
 		TArray<FTransform> Pieces;
-		const double Stroke = Layer ? 1.15 : 2.85;
+		const double Stroke = Layer ? 1.45 : 3.45;
 		auto Bar = [&](double X, double Y, double W, double H)
 		{
 			const FVector Pos = Centre + Right * X + Up * Y - Forward * (Layer * 1.2);
@@ -1341,7 +1390,20 @@ void FHqVoxelEngine::UpdateAim(const FVector& Eye, const FVector& Look)
 		};
 		// In Bomb, frame the charge with a broken white octagon. Keep the
 		// centre clear so the player sees the fuse right up to impact.
-		if (StageId.StartsWith(TEXT("bomb-")))
+		if (bRangeSight)
+		{
+			// A perspective landing ring with a downward chevron, visible over foliage.
+			for (int32 I=0; I<24; ++I)
+			{
+				const double A = I*PI/12.;
+				const FVector Offset = Right*(12.*FMath::Cos(A)) + Up*(3.*FMath::Sin(A));
+				const double Angle = FMath::Atan2(3.*FMath::Cos(A), -12.*FMath::Sin(A));
+				Pieces.Emplace(FQuat(Forward,Angle)*Facing.Quaternion(), Centre+Offset-Forward*(Layer*1.2), FVector(.009, (.8+Stroke)*.01, Stroke*.01));
+			}
+			for (int32 Side : {-1,1})
+				Pieces.Emplace(FQuat(Forward, Side*PI/4.)*Facing.Quaternion(), Centre+Up*10.+Right*(Side*3.)-Forward*(Layer*1.2), FVector(.009,(8.+Stroke)*.01,Stroke*.01));
+		}
+		else if (StageId.StartsWith(TEXT("bomb-")))
 		{
 			for (int32 I = 0; I < 8; ++I)
 			{
@@ -2364,7 +2426,8 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 	}
 
 	// Native Glowing Emissive Fireworks Bursts!
-	const int32 FwN = Kind == TEXT("mob") ? 90 : 0; // no pink/cyan/gold confetti during the lodge blast // lodge blast: block debris + sparks instead of confetti
+	const bool bQuestHit = !UsesGolfBall() && Kind != TEXT("mob") && Kind != TEXT("shatter");
+	const int32 FwN = Kind == TEXT("mob") ? 90 : bQuestHit ? 44 : 0;
 	for (int32 I = 0; I < FwN; I++)
 	{
 		if (Fireworks.Num() >= 900) Fireworks.RemoveAt(0);
@@ -2377,6 +2440,24 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 		Fw.Scale = FMath::FRandRange(0.28f, 0.65f);
 		Fw.MaxLife = FMath::FRandRange(0.9f, 1.9f);
 		Fw.ColorIdx = (uint8)(I % 3);
+		if (bQuestHit)
+		{
+			const float Angle = I * 2.39996f;
+			const float Speed = 1500.f + (I % 7) * 295.f;
+			Fw.Pos = PosU + FVector(-120.,0.,0.);
+			Fw.Vel = FVector(-700.-(I%4)*140., FMath::Cos(Angle)*Speed, FMath::Sin(Angle)*Speed + 440.);
+			Fw.ColorIdx = I%4 == 0 ? 1 : 0;
+			if (I == 0)
+			{
+				Fw.ColorIdx = 1;
+				Fw.Scale = 3.2f;
+				Fw.MaxLife = .23f;
+				Fw.Vel = FVector(-350.,0.,0.);
+				Fireworks.Add(Fw);
+				continue;
+			}
+			Fw.MaxLife = .42f + .06f*(I%5);
+		}
 		Fireworks.Add(Fw);
 	}
 

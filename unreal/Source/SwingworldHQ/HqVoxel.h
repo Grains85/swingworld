@@ -7,6 +7,7 @@
 #include <coroutine>
 
 class AHqWorld;
+struct FStreamableHandle;
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UStaticMesh;
@@ -171,6 +172,7 @@ class FHqVoxelEngine
 {
 public:
 	void Reset();
+	static TSharedPtr<FStreamableHandle> WarmLandmarks();
 	void Prepare(const FHqVoxelPacket& Packet);
 	FHqVoxelSteps Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray<TObjectPtr<UActorComponent>>& OutParts, const double& Deadline);
 	void ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj);
@@ -220,6 +222,7 @@ private:
 	void UpdateAim(const FVector& Eye, const FVector& Look);
 	FVector AimPoint = FVector::ZeroVector;
 	bool bAimVisible = false;
+	bool bRangeSight = false;
 	UInstancedStaticMeshComponent* AimRim = nullptr;
 	UInstancedStaticMeshComponent* AimGold = nullptr;
 	void PrepareColumnFall();

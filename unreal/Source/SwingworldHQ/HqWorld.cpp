@@ -428,6 +428,8 @@ void AHqWorld::Hear(const FString& Text)
 	}
 	else if (Type == TEXT("clear"))
 	{
+		CancelVoxelScene();
+		ArcadeLandmarks.Reset();
 		ClearHole();
 		FlyoverFade = 0.f;
 		bPinMark = false;
@@ -745,6 +747,7 @@ struct AHqWorld::FVoxelLoad
 	TSet<TWeakObjectPtr<UPrimitiveComponent>> Hidden;
 	double Deadline = 0;
 	FHqVoxelSteps Steps;
+	bool bReady = false;
 	explicit FVoxelLoad(AHqWorld* World) : Steps(Engine.Build(World, Packet, Parts, Deadline)) {}
 };
 
@@ -754,6 +757,8 @@ void AHqWorld::CancelVoxelScene()
 	if (!PendingVoxel) return;
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
 		PC->HiddenPrimitiveComponents.RemoveAll([&](const auto& C){ return PendingVoxel->Hidden.Contains(C); });
+	// Prewarmed debris components are owned by the staged engine, not Parts.
+	if (!PendingVoxel->Parts.IsEmpty()) PendingVoxel->Engine.Reset();
 	for (UActorComponent* Part : PendingVoxel->Parts)
 		if (IsValid(Part)) Part->DestroyComponent();
 	PendingVoxel.Reset();
@@ -763,6 +768,14 @@ void AHqWorld::StepVoxelScene()
 {
 	if (!PendingVoxel) return;
 	FVoxelLoad& Load = *PendingVoxel;
+	if (Load.bReady)
+	{
+		const double T0 = FPlatformTime::Seconds();
+		if (Load.Engine.IsActive()) BuildVoxelScene(Load);
+		CancelVoxelScene();
+		UE_LOG(LogHq, Display, TEXT("VOXEL_COMMIT ms=%.2f"), (FPlatformTime::Seconds()-T0)*1000.);
+		return;
+	}
 	const int32 First = Load.Parts.Num();
 	const double Start = FPlatformTime::Seconds();
 	Load.Deadline = Start + .0035;
@@ -776,11 +789,7 @@ void AHqWorld::StepVoxelScene()
 				PC->HiddenPrimitiveComponents.Add(C);
 			}
 	}
-	if (Done)
-	{
-		if (Load.Engine.IsActive()) BuildVoxelScene(Load);
-		CancelVoxelScene();
-	}
+	Load.bReady = Done;
 	const double Ms = (FPlatformTime::Seconds() - Start) * 1000.;
 	if (Ms > 6. || Done) UE_LOG(LogHq, Display, TEXT("VOXEL_SLICE ms=%.2f final=%d"), Ms, int32(Done));
 }
@@ -800,6 +809,7 @@ void AHqWorld::FetchHole(const FString& Key)
 		FString Error = TEXT("no answer");
 		if (bOk && Response.IsValid() && Response->GetResponseCode() == 200 && FHqVoxelPacket::IsVoxelPacket(Response->GetContent()))
 		{
+			if (!Me->ArcadeLandmarks) Me->ArcadeLandmarks = FHqVoxelEngine::WarmLandmarks();
 			auto Load = MakeShared<FVoxelLoad>(Me.Get());
 			Async(EAsyncExecution::ThreadPool, [Load, Response, Me, Key, Serial]()
 			{
@@ -1187,6 +1197,7 @@ void AHqWorld::ClearHole()
 	bSkyRecaptured = false;
 	SettleFrames = 0;
 	bShownSent = false;
+	bWarmReveal = false;
 	SandContactRadius = -1;
 	GrassAt = GrassBall = GrassBallSeen = FVector(1e9, 1e9, 1e9);
 	if (BombBallBacking) BombBallBacking->SetVisibility(false);
@@ -1309,6 +1320,7 @@ void AHqWorld::BuildVoxelScene(FVoxelLoad& Load)
 	if (!bWarmSky) LastFrameWallTime = 0;
 	SkyRecaptureAt = bWarmSky ? 0.0 : -1.0;
 	bSkyRecaptured = bWarmSky;
+	bWarmReveal = bWarmSky;
 	SkySettledFrame = 0;
 	SettleFrames = 0;
 	bShownSent = false;
@@ -1372,6 +1384,7 @@ void AHqWorld::SetCourseBudget(bool Active)
 
 void AHqWorld::BuildHole()
 {
+	ArcadeLandmarks.Reset();
 	LastBurst=0;
 	BreakableTrees.Reset();
 	for (auto& Cloud : Chips) Cloud = FChipCloud{};
@@ -12564,7 +12577,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 	// Tell the game the hole is ready only when the sky has been recaptured and the picture has had
 	// time to settle: at least 15 rendered frames and 0.5 s since the build, and a few frames after the
 	// last sky capture, so VSM pages, Nanite LODs, TSR and auto exposure no longer pop after the reveal.
-	if (bShown && !bShownSent && bSkyRecaptured && SettleFrames >= 15 && SettleFrames >= SkySettledFrame + 4 && Now - BuiltAt >= 0.5)
+	if (bShown && !bShownSent && bSkyRecaptured && SettleFrames >= SkySettledFrame + 4 && (bWarmReveal || (SettleFrames >= 15 && Now - BuiltAt >= 0.5)))
 	{
 		bShownSent = true;
 		Send(FString::Printf(TEXT("{\"type\":\"shown\",\"key\":\"%s\"}"), *Hole.Key));
@@ -12593,6 +12606,11 @@ void AHqWorld::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 	{
 		OutResult.OffCenterProjectionOffset.X = -ClampedCm / 200.f;
 	}
+}
+
+double AHqWorld::ArcadeRadius() const
+{
+	return Ball ? Ball->GetComponentScale().X * 50. : 0.;
 }
 
 FVector AHqWorld::ArcadeBall() const

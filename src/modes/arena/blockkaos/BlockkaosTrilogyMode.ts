@@ -709,9 +709,18 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   onKeyDown(key: string): void {
-    if (key === "ArrowLeft" || key === "a" || key === "A") this.aimYaw -= 0.06;
-    else if (key === "ArrowRight" || key === "d" || key === "D") this.aimYaw += 0.06;
-    else if (key === "r" || key === "R") this.rebuild();
+    const left = key === "ArrowLeft" || key === "a" || key === "A";
+    if (left || key === "ArrowRight" || key === "d" || key === "D") {
+      this.aimYaw += left ? -0.06 : 0.06;
+      if (this.trilogyMode === "range") {
+        const [tx, , tz] = this.spec.teePos;
+        const [x, , z] = this.rangeAim ?? this.spec.targetPos;
+        const distance = Math.hypot(x - tx, z - tz);
+        const ax = tx + Math.sin(this.aimYaw) * distance;
+        const az = tz - Math.cos(this.aimYaw) * distance;
+        this.rangeAim = [ax, this.spec.groundAt?.(ax, az) ?? 0, az];
+      }
+    } else if (key === "r" || key === "R") this.rebuild();
     else if (key === "n" || key === "N" || key === "Enter") {
       if (this.phase === "stageClear") this.advanceFromClear();
     } else if (key === "1" || key === "2" || key === "3" || key === "4" || key === "5") {
@@ -1806,6 +1815,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
   }
 
+  hqOver(): boolean { return false; }
+
   hqFrame(): HqFrame {
     const removed = this.hqRemovedQueue.length > 0 ? this.hqRemovedQueue.splice(0, 600) : undefined;
     // A new hole key makes Unreal rebuild every voxel instance, so re-send all chapter transforms.
@@ -1868,7 +1879,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       toPin: distToTarget,
       shot: this.lastShotSummary,
       callout: this.calloutText,
-      over: false,
+      over: this.hqOver(),
       lang: getLocale(),
       course: "BLOCKKAOS " + this.trilogyMode.toUpperCase(),
       holeNum: this.stageIndex + 1,

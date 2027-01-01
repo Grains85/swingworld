@@ -1,5 +1,14 @@
 # Testing
 
+## Blockkaos staged handoff
+
+Run `npm run test:blocks`. The journey test holds back the HQ acknowledgement
+for 30 ticks after a breach. It checks delivery exactly once and checks that
+a click followed by keyboard adjustment matches the actual launch axis.
+For pacing, measure real wall intervals from HQ with screenshots disabled.
+Separate shots from warm changes, include the bridge and track worst frames
+as well as percentiles. A high average alone does not meet the 60 FPS target.
+
 ## Bomb side damage
 
 The journey regression shoots a tree, hits the left balcony, waits past the

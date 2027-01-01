@@ -174,7 +174,7 @@ export class HqLink {
       return;
     }
     if (this.declined === source) {
-      if (!this.roundEnded || source.hqFrame().over) {
+      if (!this.roundEnded || (source.hqOver?.() ?? source.hqFrame().over)) {
         this.dropCurtain();
         return;
       }
@@ -182,7 +182,7 @@ export class HqLink {
     }
     this.roundEnded = false;
     if (this.phase === "off") {
-      if (getGraphics() !== "hq" || source.hqKey() === null || source.hqFrame().over) {
+      if (getGraphics() !== "hq" || source.hqKey() === null || (source.hqOver?.() ?? source.hqFrame().over)) {
         this.dropCurtain();
         return;
       }
@@ -215,6 +215,9 @@ export class HqLink {
         this.sentKey = "";
       });
     }
+    // Blockkaos frames drain damage, motion and blast queues. Keep those
+    // events until the corresponding level can actually receive them.
+    if (this.shownKey !== key && source.hqOver?.() === false) return;
     const frame = source.hqFrame();
     if (this.curtainUp && frame.blockArrival) frame.blockArrival = false;
     if (frame.over) {

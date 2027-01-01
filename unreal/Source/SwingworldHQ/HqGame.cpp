@@ -1,5 +1,6 @@
 #include "HqGame.h"
 
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/Canvas.h"
 #include "CanvasItem.h"
 #include "Engine/Engine.h"
@@ -1270,41 +1271,56 @@ void AHqHud::DrawHUD()
 	{
 		// Project in the same frame as the mesh. Keep its silhouette unobstructed.
 		const FVector Tip = Project(World->ArcadeBall(), false);
-		if (Tip.Z > 0 && !Tip.ContainsNaN())
+		if (Tip.Z > 0 && !Tip.ContainsNaN() && PlayerOwner && PlayerOwner->PlayerCameraManager && (World->bTrailTip || World->ArcadeReady()))
 		{
 			const FLinearColor Ink(.008f,.016f,.035f,1.f), Gold(1.f,.77f,.08f,1.f);
+			const FVector Right = FRotationMatrix(PlayerOwner->PlayerCameraManager->GetCameraRotation()).GetUnitAxis(EAxis::Y);
+			const FVector Edge = Project(World->ArcadeBall()+Right*World->ArcadeRadius(), false);
+			const double Px = FVector2D::Distance(FVector2D(Edge.X, Edge.Y), FVector2D(Tip.X, Tip.Y));
+			const double Ring = FMath::Max(15.*U, Px+6.*U);
+			DrawCircleOutline(Tip.X,Tip.Y,Px+1.5*U,24,Ink,2*U);
 			if (World->bTrailTip)
 			{
+				// Accumulate the visible tail in pixels, independent of shot speed.
+				// Draw complete layers in order so the outline never cuts the core.
+				struct FStreak { FVector2D A, B; float Weight; };
+				TArray<FStreak,TInlineAllocator<32>> Tail;
 				FVector2D Prev(Tip.X, Tip.Y);
+				const double Extent = 168*U;
 				double Length = 0;
-				for (int32 I = World->Trail.Num()-1; I >= 0 && Length < 112*U; --I)
+				for (int32 I=World->Trail.Num()-1; I>=0 && Length<Extent; --I)
 				{
 					const FVector P = Project(World->Trail[I], false);
 					if (P.Z <= 0 || P.ContainsNaN()) break;
-					const FVector2D Next(P.X, P.Y), Delta = Next - Prev;
+					const FVector2D Next(P.X,P.Y), Delta = Next - Prev;
 					const double D = Delta.Size();
 					if (D < .5) continue;
-					const double Lo = FMath::Max(0., 8*U - Length), Hi = FMath::Min(D, 112*U - Length);
+					const double Lo = FMath::Max(0., Ring-Length), Hi = FMath::Min(D, Extent-Length);
 					if (Hi > Lo)
-					{
-						const FVector2D A = Prev + Delta*(Lo/D), B = Prev + Delta*(Hi/D);
-						const float T = 1.f - float(Length/(112*U));
-						DrawLine(A.X,A.Y,B.X,B.Y, Ink.CopyWithNewOpacity(.82f*T), 6*U*T);
-						DrawLine(A.X,A.Y,B.X,B.Y, Gold.CopyWithNewOpacity(T), 3.4f*U*T);
-					}
+						Tail.Add(FStreak{Prev+Delta*(Lo/D), Prev+Delta*(Hi/D), float(1.-Length/Extent)});
 					Length += D;
 					Prev = Next;
 				}
+				auto Layer = [&](FLinearColor Color, float Width)
+				{
+					for (const FStreak& S : Tail)
+						DrawLine(S.A.X,S.A.Y,S.B.X,S.B.Y,Color.CopyWithNewOpacity(S.Weight),Width*U*S.Weight);
+				};
+				Layer(Ink, 15.f);
+				Layer(FLinearColor(1.f,.34f,.015f), 11.f);
+				Layer(FLinearColor(1.f,.96f,.57f), 5.f);
+				DrawCircleOutline(Tip.X,Tip.Y,Ring,24,Ink,6*U);
+				DrawCircleOutline(Tip.X,Tip.Y,Ring,24,FLinearColor::White,3*U);
 			}
 			else if (World->ArcadeReady())
 			{
 				for (float Side : {-1.f,1.f})
 				{
-					const float X = Tip.X + Side*16*U;
-					for (float Y : {-5.f,5.f})
+					const float X = Tip.X + Side*19*U;
+					for (float Y : {-8.f,8.f})
 					{
-						DrawLine(X,Tip.Y,X+Side*6*U,Tip.Y+Y*U,Ink,5*U);
-						DrawLine(X,Tip.Y,X+Side*6*U,Tip.Y+Y*U,Gold,2.4f*U);
+						DrawLine(X,Tip.Y,X+Side*10*U,Tip.Y+Y*U,Ink,8*U);
+						DrawLine(X,Tip.Y,X+Side*10*U,Tip.Y+Y*U,Gold,4*U);
 					}
 				}
 			}

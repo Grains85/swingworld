@@ -34,8 +34,9 @@ function robotGeometry(distant = false, reduced = false) {
   if (reduced) {
     // At very low frame rates keep every distant robot, its visor and shoulders.
     addPart(new THREE.BoxGeometry(.8, 1.4, .58).translate(0, -.12, 0), 0x375273);
-    addPart(new THREE.BoxGeometry(1.23, .23, .53).translate(0, .04, 0), 0xff8e2b);
-    addPart(new THREE.BoxGeometry(.63, .14, .12).translate(0, .38, .3), 0x19d8ff, 2.1);
+    // Distant trim sits on the front face. Keep the solid body when robots tumble.
+    addPart(new THREE.PlaneGeometry(1.23, .23).translate(0, .04, .30), 0xff8e2b);
+    addPart(new THREE.PlaneGeometry(.63, .14).translate(0, .38, .31), 0x19d8ff, 2.1);
     return mergeGeometries(parts, false);
   }
   if (distant) {

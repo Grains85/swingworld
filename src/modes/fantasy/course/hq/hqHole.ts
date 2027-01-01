@@ -784,5 +784,7 @@ export type HqSource = {
   /** A previously shown scene that can receive this stage's frame deltas in place. */
   hqResidentKey?(): string | null;
   hqHole(): ArrayBuffer;
+  /** Non-consuming status for modes whose frames drain one-shot events. */
+  hqOver?(): boolean;
   hqFrame(): HqFrame;
 };

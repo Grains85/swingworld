@@ -1,5 +1,15 @@
 # Status, 2027-01-01
 
+## Blockkaos level changes, Jan 1
+
+HQ stages terrain in bounded sections and streams scenery before revealing
+the next scene. Warm changes reuse the sky and wait four settled frames.
+Hits during the swap stay queued until the correct level is visible.
+Range supports click to aim and arrow keys to fine-tune the same shot.
+Independent review of nine live frames scored Bomb, Range and Story 8/10
+each with 9 for style. Bomb tee contrast, Range ground contact and the
+Story bell sight still need work. Neither visual nor 60 FPS sign-off is claimed.
+
 ## Shared play and aiming, Jan 1
 
 Use the adult layout across seats. Assistance affects the shot only. Both

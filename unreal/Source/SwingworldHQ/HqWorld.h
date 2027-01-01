@@ -146,6 +146,7 @@ public:
 	bool ArcadeActive() const { return VoxelEngine.IsActive(); }
 	bool ArcadeReady() const { return VoxelEngine.HasObjective(); }
 	FVector ArcadeBall() const;
+	double ArcadeRadius() const;
 	bool IsWebUiActive() const { return bWebUiActive; }
 	bool IsFlyoverActive() const { return bFlyoverActive; }
 
@@ -170,6 +171,7 @@ private:
 	void BuildHole();
 	struct FVoxelLoad;
 	TSharedPtr<FVoxelLoad> PendingVoxel;
+	TSharedPtr<FStreamableHandle> ArcadeLandmarks;
 	uint64 VoxelRequest = 0;
 	void StepVoxelScene();
 	void CancelVoxelScene();
@@ -316,6 +318,7 @@ private:
 	/** Settling of a newly built hole before "shown" is sent. */
 	bool bSkyRecaptured = false;
 	bool bShownSent = false;
+	bool bWarmReveal = false;
 	int32 SettleFrames = 0;
 	int32 SkySettledFrame = 0;
 	double BuiltAt = 0.0;
