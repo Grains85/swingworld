@@ -406,23 +406,6 @@ export class WorldMenu {
       ].join("");
     }
 
-    if (choice.id === "sports" || choice.id === "robot-zombie") {
-      const centre = btn.querySelector(".gs-card-art")!;
-      const strip = document.createElement("div");
-      strip.className = "gs-group-strip";
-      centre.replaceWith(strip);
-      const side = (game: string) => {
-        const image = new Image();
-        image.alt = "";
-        image.draggable = false;
-        image.onerror = () => strip.replaceWith(centre);
-        image.src = getCardArtUrl(game);
-        return image;
-      };
-      if (choice.id === "sports") strip.append(side("goal-shots"), centre, side("dart"));
-      else strip.append(centre, side("zombietaget"));
-    }
-
     btn.addEventListener("pointerenter", () => {
       if (index !== this.focusedIndex) this.callbacks.onHover?.();
       this.focusIndex(index);

@@ -1330,6 +1330,20 @@ body.fantasy-active .sim-status {
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.75);
 }
 
+.gs-scene:has(.gs-cards-home) .gs-hero-sub {
+  margin-top: .2em;
+  font: 800 clamp(1.05rem, 1.65vw, 2rem)/1.2 "Avenir Next", system-ui, sans-serif;
+  color: white;
+}
+.gs-scene:has(.gs-cards-home) .gs-hero::before {
+  content: "";
+  position: absolute;
+  inset: -65% -12% -40% -50%;
+  z-index: -1;
+  background: radial-gradient(ellipse at 40% 56%, #061727bb, transparent 70%);
+  pointer-events: none;
+}
+
 /* Card Container */
 .gs-cards-wrap {
   position: absolute;
@@ -1418,11 +1432,20 @@ body.fantasy-active .sim-status {
   max-width: 336px;
   aspect-ratio: 16 / 9.6;
 }
-.gs-cards[data-count="9"] .gs-card-title,
-.gs-cards[data-count="10"] .gs-card-title {
-  font-size: clamp(1.15rem, 1.45vw, 1.6rem);
+/* Keep long translated titles inside their own cover at projector sizes. */
+.gs-cards:not(.gs-cards-home) .gs-card-footer {
+  container-type: inline-size;
+  min-height: 0;
+  bottom: 8%;
 }
-.gs-cards:is([data-count="9"], [data-count="10"]) .gs-card-title.long { font-size: clamp(0.84rem, 1.12vw, 1.36rem); letter-spacing: 0.01em; }
+.gs-cards:not(.gs-cards-home) .gs-card-title {
+  max-width: 100%;
+  white-space: normal;
+  text-wrap: balance;
+  font: 850 7.5cqw/1.05 "Avenir Next", system-ui, sans-serif;
+  letter-spacing: 0;
+}
+.gs-cards:not(.gs-cards-home) .gs-card-title.long { font-size: 6.25cqw; }
 
 /* 7 cards: 4 top + 3 centered bottom; 8 cards: 4 + 4. Balanced widescreen grid */
 .gs-cards[data-count="8"] .gs-card,
@@ -1443,26 +1466,6 @@ body.fantasy-active .sim-status {
   transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
   user-select: none;
   pointer-events: none;
-}
-
-.gs-group-strip {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 3px;
-  background: #10243b;
-  pointer-events: none;
-}
-.gs-card .gs-group-strip > img {
-  position: static !important;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  object-fit: cover;
-  transform: none;
 }
 
 .gs-card-vignette {
@@ -2629,15 +2632,15 @@ body[data-profile="adult"] .gsp-detail-hero img {
 }
 
 .gs-card-footer-featured {
-  align-items: flex-start;
-  text-align: left;
-  padding: 22px 24px 24px;
+  align-items: center;
+  text-align: center;
+  padding: 0 12px;
   gap: 6px;
 }
 
 .gs-card-footer-featured .gs-card-title {
-  font-size: clamp(2rem, 2.7vw, 2.75rem);
-  letter-spacing: 0.05em;
+  font: 850 clamp(1.7rem, 2.25vw, 2.8rem)/1.1 "Avenir Next", system-ui, sans-serif;
+  letter-spacing: .015em;
 }
 
 .gs-mini-grid {
@@ -2656,7 +2659,12 @@ body[data-profile="adult"] .gsp-detail-hero img {
 }
 
 .gs-cards.gs-cards-home .gs-mini-grid .gs-card-title {
-  font-size: clamp(1.15rem, 1.35vw, 1.45rem);
+  font: 850 clamp(1rem, 1.65vw, 2.1rem)/1.1 "Avenir Next", system-ui, sans-serif;
+  letter-spacing: .015em;
+}
+
+.gs-cards.gs-cards-home .gs-mini-grid .gs-card-title.long {
+  font-size: clamp(.85rem, 1.52vw, 2rem);
 }
 
 /* four categories sit as two rows of two beside the golf card, not three and a stray one */
@@ -4564,7 +4572,7 @@ html.sw-tee-preview-hq .sw-selector > :not(.rs-screen) { visibility: hidden !imp
 .gs-top-tag { font-size: 0.88rem; font-weight: 700; color: rgba(255, 255, 255, 0.82); }
 .gs-top-btn { font-size: 0.9rem; padding: 7px 13px; color: rgba(255, 255, 255, 0.95); }
 .gs-lang-btn { font-size: 0.86rem; padding: 5px 11px; }
-.gs-footer-hint { font-size: 0.96rem; font-weight: 700; color: rgba(255, 255, 255, 0.95); background: rgba(10, 18, 28, 0.72); border: 1px solid rgba(255, 255, 255, 0.18); backdrop-filter: blur(8px); padding: 7px 18px; border-radius: 999px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); }
+.gs-footer-hint { font-size: clamp(.85rem, 1.15vw, 1.4rem); font-weight: 700; color: rgba(255, 255, 255, 0.95); background: rgba(10, 18, 28, 0.86); border: 1px solid rgba(255, 255, 255, 0.18); backdrop-filter: blur(8px); padding: 7px 18px; border-radius: 999px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); }
 .gs-card::after { background: linear-gradient(180deg, transparent 42%, rgba(6, 12, 20, 0.78) 100%); }
 .gs-card-title { text-shadow: 0 2px 12px rgba(0, 0, 0, 0.92), 0 1px 3px rgba(0, 0, 0, 0.95); }
 /* Barn-läge playful sunlit accents vs Vuxen-läge crisp premium accents */

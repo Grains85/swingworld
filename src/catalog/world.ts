@@ -8,7 +8,7 @@ export const WORLD_CATALOG: Catalog = {
     world: {
       id: "world",
       name: "Swingworld",
-      tagline: "Välj ditt äventyr — klicka på ett kort eller slå golfbollen rakt mot det",
+      tagline: "Välj ditt äventyr",
       background: "/menu/world.jpg",
       blink: "/menu/world-blink.jpg",
       children: ["fantasy-golf", "pony-world", "sports", "blocks", "robot-zombie"],

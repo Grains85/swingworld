@@ -28,7 +28,10 @@ const { ACTIVE_GAME_IDS } = await import("../src/catalog/games.ts");
 const { COURSE_DEFAULT_LOOK } = await import("../src/modes/fantasy/course/golfLaunchOptions.ts");
 const art = new Set();
 for (const id of [...ACTIVE_GAME_IDS, "world", "blocks", "sports", "robot-zombie", "pony-world", "fantasy-golf", "bandy", "hockey"]) {
-  art.add(getCardArtUrl(id));
+  const card = getCardArtUrl(id);
+  assert.match(card, /^\/assets\/covers\//);
+  assert.notEqual(card, getLoadingArtUrl(id));
+  art.add(card);
   art.add(getBackdropUrl(id));
   assert.equal(getBackdropUrl(id), getLoadingArtUrl(id));
 }

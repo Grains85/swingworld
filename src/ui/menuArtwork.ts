@@ -184,8 +184,7 @@ export function getFallbackArtUrl(id: string): string {
   return `${ASSET_BASE}/${resolveAssetId(id)}.webp`;
 }
 
-// Own gameplay frames, with small versions for the menu grid. A group
-// uses one of its games so opening it never changes the visual vocabulary.
+// Loading screens and backdrops use actual gameplay, independent of cover art.
 const covers = new Map([
   ["world", "cliff-coast"], ["fantasy-golf", "autumn-ridge"], ["sports", "bowling"],
   ["pony-world", "pony"], ["robot-zombie", "robotfaltet"], ["blocks", "blockkaos-story"],
@@ -199,7 +198,9 @@ function frame(id: string, look?: CourseLookPreset): string {
 }
 
 export function getCardArtUrl(id: string, _profile?: PlayerProfile): string {
-  return `/assets/play/${frame(id)}-card.webp`;
+  const key = resolveAssetId(id);
+  const cover = key === "football" ? "goal-shots" : key === "world" ? "fantasy-golf" : key;
+  return `/assets/covers/${cover}.webp`;
 }
 
 export function getLoadingArtUrl(id: string, look?: CourseLookPreset, hole = 1): string {

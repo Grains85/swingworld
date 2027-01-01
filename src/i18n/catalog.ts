@@ -9,7 +9,7 @@ type LocalizedMeta = {
 export const GROUP_EN: Record<string, LocalizedMeta> = {
   world: {
     name: "Swingworld",
-    tagline: "Choose your adventure — click a card or hit your golf ball straight at it",
+    tagline: "Choose your adventure",
   },
   "fantasy-golf": {
     name: "Golf",

@@ -1,5 +1,14 @@
 # Status, 2027-01-01
 
+## Illustrated menu cards, Jan 1
+
+49 original illustrated WebP covers, art-directed from gameplay references,
+replace screenshot cards. Loaders and backgrounds still use real frames.
+The final home menu review gave recognition and appeal 9 each, readability
+and consistency 8 each, overall 8.5. Not visually approved. Sport deliberately
+represents multiple games. All five groups were opened in Chrome, with title
+fit checks at 1280 and 1920. No individual scores for every submenu.
+
 ## Block golf, later Jan 1
 
 Independent impact review on the same three shots rose from 6.0 to 7.8
@@ -12,7 +21,7 @@ run establishes hitch-free play. Keep long-session testing on the roadmap.
 
 ## Gameplay artwork, player assistance and Block golf, Jan 1
 
-Menu covers, loading curtains and the startup splash now use our gameplay captures.
+Loading curtains and the startup splash use our gameplay captures.
 Block and Cartoon have tee images for all 252 holes each. Summer and Autumn
 use one view per course and season. The flow suite checks the WebP paths.
 Golf has one HUD. Individual assistance lives in the player picker and is
