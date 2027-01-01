@@ -309,11 +309,15 @@ export class Game {
     // Audio unlocks on the first pointer/key gesture via the window listeners.
     this.started = true;
     this.overlay.showPlay();
-    this.enterWorld();
+    const autoMode = new URLSearchParams(window.location.search).get("mode") as ModeId | null;
+    // A direct minigame link has no menu to show. Avoid loading the entire
+    // card grid and compiling a temporary menu scene before the game.
+    const direct = autoMode && autoMode !== "menu" && !this.isHeavy(WORLD_CATALOG.games[autoMode]);
+    if (direct) this.launch(autoMode);
+    else this.enterWorld();
     this.hardware.start();
     maybeShowStartupChoice();
-    const autoMode = new URLSearchParams(window.location.search).get("mode") as ModeId | null;
-    if (autoMode) window.setTimeout(() => this.launch(autoMode), 250);
+    if (autoMode && !direct && autoMode !== "menu") window.setTimeout(() => this.launch(autoMode), 250);
     this.last = performance.now();
     this.loop();
   }

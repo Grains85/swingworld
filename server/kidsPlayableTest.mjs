@@ -20,7 +20,10 @@ const check = (ok, msg) => { console.log((ok ? "ok   " : "FAIL ") + msg); if (!o
 let vite = null;
 async function up() { try { return (await fetch(BASE + "/")).ok; } catch { return false; } }
 if (!(await up())) {
-  vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--bypass-lock", "--port", String(APP_PORT), "--strictPort"], { stdio: "ignore" });
+  // CI has just built dist. Exercise that exact bundle and avoid on-demand
+  // transformation of hundreds of modules inside each timed browser run.
+  const serve = process.env.SW_TEST_BUILD === "1" ? ["preview"] : ["--bypass-lock"];
+  vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", ...serve, "--host", "127.0.0.1", "--port", String(APP_PORT), "--strictPort"], { stdio: "ignore" });
   for (let i = 0; i < 60 && !(await up()); i++) await delay(500);
 }
 if (!(await up())) { console.error("kidsPlayableTest: dev server not reachable at " + BASE); process.exit(1); }

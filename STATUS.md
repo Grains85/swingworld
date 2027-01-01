@@ -37,6 +37,11 @@ the full 7,101 actors on every step. Local SwiftShader passed five aimed
 hits, the deliberate miss, both profile changes and round completion.
 The flow suite also checks that offscreen robots remain hittable.
 
+The CI timeout recurred on ae1a718. Direct minigame links now skip
+the discarded menu scene. CI runs kidsPlayableTest against the exact
+bundle built in that job. The same browser actions, target stability,
+deadlines, image dimensions and assertions apply. Local preview passed.
+
 ## Input calibration and frame pacing, Jan 1
 
 Hardware offset now corrects the shot. Dart uses the real lateral origin
