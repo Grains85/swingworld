@@ -46,10 +46,9 @@ function detectInitialProfile(): PlayerProfile {
 let currentProfile: PlayerProfile = detectInitialProfile();
 const listeners = new Set<(profile: PlayerProfile) => void>();
 
-export function syncProfileDom(profile: PlayerProfile = currentProfile): void {
-  // Menu and course controls stay in the same places for every seat.
-  const kind = typeof document !== "undefined" ? document.body?.dataset?.modeKind : undefined;
-  if (kind === "menu" || kind === "golf") profile = "adult";
+export function syncProfileDom(): void {
+  // Shot assistance is per player. Keep level, progress and controls visible for everyone.
+  const profile = "adult";
   if (typeof document === "undefined") return;
   if (document.documentElement?.dataset) document.documentElement.dataset.profile = profile;
   if (document.body?.dataset) {
@@ -60,7 +59,7 @@ export function syncProfileDom(profile: PlayerProfile = currentProfile): void {
     }, { once: true });
   }
 }
-syncProfileDom(currentProfile);
+syncProfileDom();
 
 export function getPlayerProfile(): PlayerProfile {
   return currentProfile;
@@ -74,7 +73,7 @@ export function setPlayerProfile(next: PlayerProfile): void {
   if (next !== "kids" && next !== "adult") return;
   if (next === currentProfile) return;
   currentProfile = next;
-  syncProfileDom(next);
+  syncProfileDom();
   if (typeof window !== "undefined") {
     try {
       window.localStorage.setItem(STORAGE_KEY, next);

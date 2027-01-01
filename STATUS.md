@@ -1,5 +1,14 @@
 # Status, 2027-01-01
 
+## Shared mini-game controls, Jan 1
+
+The shared layout now stays on adult across all modes, independently of
+shot help. Chrome with a junior profile confirmed no legacy overlay in
+Garden Defence 3D (level 1 and a 288 px progress track at 1080p), Garden
+Adventure, Robot Field and Blockkaos Bomb. Build and flow checks passed.
+Remaining modes need visual checks. New garden characters and targets
+are still pending.
+
 ## Junior hazard recovery, Jan 1
 
 Junior shots now arc back to dry ground from water, missed islands and

@@ -14,10 +14,10 @@ const { getPlayerProfile, setPlayerProfile, syncProfileDom } = await import("../
 assert.equal(getPlayerProfile(), "kids", "Global default player profile must be kids");
 // A saved junior profile must not move menu controls or change the course HUD.
 globalThis.document = {body:{dataset:{}}, documentElement:{dataset:{}}};
-for (const modeKind of ["menu", "golf", "minigame"]) {
+for (const modeKind of ["menu", "golf", "minigame", "blockkaos"]) {
   document.body.dataset.modeKind = modeKind;
   syncProfileDom();
-  assert.equal(document.body.dataset.profile, modeKind === "minigame" ? "kids" : "adult");
+  assert.equal(document.body.dataset.profile, "adult");
   assert.equal(document.documentElement.dataset.profile, document.body.dataset.profile);
   assert.equal(getPlayerProfile(), "kids");
 }

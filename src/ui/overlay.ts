@@ -1,7 +1,6 @@
 import { chooseAssist } from "./assistPicker";
 import { editParty, partyLabel } from "./partySetup";
 import { setGolfLaunchOptions } from "../modes/fantasy/course/golfLaunchOptions";
-import { isKidsMode } from "../core/playerProfile";
 import {
   BALL_METRICS,
   ballDataSettingsHtml,
@@ -86,7 +85,7 @@ export class Overlay {
   private leftBadgeEl!: HTMLElement;
   private rightBadgeEl!: HTMLElement;
   private lastStats: ShotStatsView | null = null;
-  private statsExpanded = !isKidsMode();
+  private statsExpanded = true;
   private statsSettingsOpen = false;
   private statsOutsideWired = false;
   /** The swing behind the stats on screen: where the club data rows come from, in every game. */
@@ -316,10 +315,9 @@ export class Overlay {
     this.applyLocale();
     this.applyProfile();
     onLocaleChange(() => this.applyLocale());
-    onPlayerProfileChange((profile) => {
+    onPlayerProfileChange(() => {
       this.applyProfile();
       this.syncRobotAssist();
-      this.statsExpanded = profile !== "kids";
       this.statsSettingsOpen = false;
       if (this.lastStats) this.showStats(this.lastStats);
     });
@@ -897,10 +895,6 @@ export class Overlay {
         : new Set(["blockkaos-story","blockkaos-bomb","blockkaos-range"]).has(mId) ? "blockkaos"
         : "minigame";
       syncProfileDom();
-      if (isKidsMode()) {
-        this.statsExpanded = false;
-        this.statsSettingsOpen = false;
-      }
     }
     this.root.dataset.theme = mode;
     this.root.dataset.mode = modeId ?? mode;

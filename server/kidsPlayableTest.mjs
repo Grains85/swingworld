@@ -150,7 +150,9 @@ async function run(mode, bad, savedStop = null) {
         const pos = await ev(`(()=>{const b=document.querySelector('.robot-profile [data-overlay-profile="${profile}"]');
           const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`);
         await click(...pos);
-        const [active, after] = await ev(`[document.body.dataset.profile, ${state}]`);
+        const [layout, active, after] = await ev(`[document.body.dataset.profile,
+          document.querySelector('.robot-profile [aria-pressed="true"]')?.dataset.overlayProfile, ${state}]`);
+        check(layout === "adult", "shared controls during profile change");
         check(active === profile && JSON.stringify(after) === JSON.stringify(before), "switch to " + profile + " during round");
       }
     }
