@@ -188,11 +188,11 @@ async function horse(name) {
   return new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, "");
 }
 
-let lastStats, fed;
+let lastStats, fed, objective;
 const bus = new SwingBus();
 const game = Object.assign(Object.create(Game.prototype), {
   assets:{sol:await horse("sol"), chestnut:await horse("horse"), white:await horse("white-horse")},
-  resize:noop, bus, overlay: Object.assign(stub, { showPonyFeed:id=>fed=id, train:{station:noop,stats:s=>lastStats=s,score:noop}, world: stub }), audio:stub, input:stub,
+  resize:noop, bus, overlay: Object.assign(stub, { setHint: (_,step)=>objective=step, showPonyFeed:id=>fed=id, train:{station:noop,stats:s=>lastStats=s,score:noop}, world: stub }), audio:stub, input:stub,
   renderer:{getPixelRatio:()=>1,getSize:()=>({width:1920,height:1080})},
   navigator: new MenuNavigator(WORLD_CATALOG),
   started:false, choice:null, choiceLock:false, feedingChoice:null, straightAtFeed:false, straightAtChoice:false,
@@ -502,6 +502,9 @@ game.enterWorld();
 // each -> results -> play again starts over
 game.enter("robotfaltet");
 assert.equal(game.mode.id, "robotfaltet");
+until(() => game.mode.phase === "wait");
+assert.equal(objective.current, 1);
+assert.equal(objective.total, 5);
 await shot("straight");
 const train=game.mode;
 train.effect="bomb"; // Only the bomb now has the original local blast.
@@ -649,11 +652,15 @@ await menuPick(0); // Målskott
 assert.equal(game.mode.id, "goal-shots");
 assert.equal(game.mode.activeSport, "football");
 const fb = game.mode.activeMode;
+fb.onBallReady({});
+assert.equal(objective.current, 1);
+assert.equal(objective.total, 5);
 
 // 8a. Left vs Right real directional flight
 await simShot({ speed: 0.72, direction: -0.45, loft: 0.14 });
 const fbLeft = sampleFlight(fb, () => fb.ball.position);
 until(() => fb.phase === "ready");
+assert.equal(objective.current, 2);
 assert(fbLeft.last.x < -1.5, "Vänsterslag ska flyga vänster, fick x=" + fbLeft.last.x.toFixed(2));
 assert.equal(fb.lastOutcome, "goal");
 assert.equal(fb.goals, 1, "Ett mål ska räknas exakt en gång");
@@ -833,6 +840,8 @@ await menuPick(2); // Sport
 await menuPick(1); // Bowling
 assert.equal(game.mode.id, "bowling");
 const bw = game.mode;
+assert.equal(objective.current, 1);
+assert.equal(objective.total, 10);
 assert.equal(bw.strikeRate, 50, "Bowling ska börja i 50%-läge");
 
 // 11a. Angled shot genuinely bounces off the side bumpers and reaches pins
@@ -845,6 +854,7 @@ for (let i = 0; i < 900 && bw.phase === "roll"; i++) {
 }
 const firstShotBounces = bw.bumperBounces;
 until(() => bw.phase === "ready");
+assert.equal(objective.current, 2);
 assert(firstShotBounces >= 1, "Snett bowingslag ska studsa på sidkanterna (fick " + firstShotBounces + ")");
 assert(bw.totalPins >= 6, "Bowlingklotet ska nå fram och välta käglor");
 

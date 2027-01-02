@@ -5,6 +5,8 @@ import type { GameAudio } from "../core/audio";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../core/events";
 import type { Overlay } from "../ui/overlay";
 
+export type ObjectiveStep = { label: string; current: number; total: number };
+
 export type ModeId = "menu" | PlayableModeId;
 
 export type ChoiceSpec = {
@@ -46,7 +48,7 @@ export type ModeContext = {
   audio: GameAudio;
   renderer: THREE.WebGLRenderer;
   overlay: Overlay;
-  setHint: (text: string) => void;
+  setHint: (text: string, step?: ObjectiveStep) => void;
   setChoice: (choice: ChoiceSpec | null) => void;
   showResults: (show: boolean, text?: string) => void;
   showStats: (stats: ShotStatsView | null) => void;

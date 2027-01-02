@@ -8,7 +8,7 @@ import { createContactShadow, createProSoccerBall, loadArenaTexture } from "./pr
 import { createProGoalie, type ProGoalieHandle } from "./proGoalie";
 import { buildSwedishCrowd, type SwedishCrowdHandle } from "./swedishCrowd";
 import { CupScoreboard } from "./cupScoreboard";
-import { FootballCup } from "./footballCup";
+import { CUP_KICKS, FootballCup } from "./footballCup";
 import { buildFindBoard, type FindBoard } from "../shared/findBoard";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -282,7 +282,7 @@ export class FootballMode implements GameMode {
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.ctx.setHint(L("Fotbollscupen · ", "The Football Cup · ") + this.cup.line(getLocale() === "sv"));
+    this.showPenalty();
   }
 
   private resetKick(): void {
@@ -319,8 +319,16 @@ export class FootballMode implements GameMode {
     return { ready: open, shot: open };
   }
 
+  private showPenalty(): void {
+    if (this.cup.ended) return this.ctx.setHint(this.cup.line(getLocale() === "sv"));
+    const goal = this.cup.suddenDeath ? L("Avgörande straff!", "Sudden death!") : L("Sikta mot krysset!", "Aim for the top corner!");
+    this.ctx.setHint(goal, this.cup.suddenDeath ? undefined : {
+      label: L("Straff", "Kick"), current: this.cup.kickNumber, total: CUP_KICKS,
+    });
+  }
+
   onBallReady(_event: BallReadyEvent): void {
-    if (this.phase === "ready") this.ctx.setHint(this.cup.line(getLocale() === "sv") + (this.cup.ended ? "" : L(" · Sikta mot krysset!", " · Aim for the top corner!")));
+    if (this.phase === "ready") this.showPenalty();
   }
 
   onImpact(): void {
@@ -636,7 +644,7 @@ export class FootballMode implements GameMode {
       if (this.timer >= 1.1) {
         this.resetKick();
         if (this.kicks % CHEER_EVERY === 0) this.audio.cheer();
-        this.ctx.setHint(this.cup.line(getLocale() === "sv"));
+        this.showPenalty();
       }
     }
   }

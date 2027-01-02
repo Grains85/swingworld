@@ -123,7 +123,7 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
       mode: new TrainMode(
         ctx.audio,
         {
-          setHint: (text) => ctx.setHint(text),
+          setHint: (text, step) => ctx.setHint(text, step),
           station: (shot, name, color) => {
             shotNo = shot;
             if (shot === 1) total = 0;

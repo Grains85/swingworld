@@ -339,13 +339,17 @@ export class BowlingMode implements GameMode, HqSource {
   private level = -1;
   private laneButton: HTMLButtonElement | null = null;
 
+  private showClassicGoal(): void {
+    const text = this.shots ? "Strikes · " + this.strikes : L("Fäll käglorna!", "Knock down the pins!");
+    this.ctx.setHint(text, { label: L("Klot", "Ball"), current: this.shots % CHEER_EVERY + 1, total: CHEER_EVERY });
+  }
+
   private showLane() {
     this.challenge.build(this.level);
-    if (!this.laneButton) return;
-    this.laneButton.textContent = this.level<0 ? L("Hinderbana · 10 nivåer","Challenge · 10 lanes") : L("Vanlig bowling","Classic bowling");
+    if (this.laneButton) this.laneButton.textContent = this.level<0 ? L("Hinderbana · 10 nivåer","Challenge · 10 lanes") : L("Vanlig bowling","Classic bowling");
     if (this.level<0) {
       this.drawBanner(this.modeTitle(), this.modeLine(), false);
-      this.ctx.setHint(L("Fäll käglorna!","Knock down the pins!"));
+      this.showClassicGoal();
       return;
     }
     const [sv,en,gates]=lanes[this.level];
@@ -353,7 +357,7 @@ export class BowlingMode implements GameMode, HqSource {
     const hint=gates.some(g=>g.ramp) ? L("Sikta på den turkosa rampen","Aim for the turquoise ramp") :
       L("Rulla förbi de röda hindren","Roll past the red barriers");
     this.drawBanner(label,hint,false);
-    this.ctx.setHint(label+" · "+hint);
+    this.ctx.setHint(hint, { label: L("Nivå", "Level"), current: this.level+1, total: lanes.length });
   }
 
   private hudBtn: HTMLButtonElement | null = null;
@@ -1058,9 +1062,7 @@ export class BowlingMode implements GameMode, HqSource {
         this.modeLine(),
         false,
       );
-      this.ctx.setHint(
-        L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + L(" · Strike-hjälp: ", " · Strike help: ") + this.modeShort(),
-      );
+      if (this.level < 0) this.showClassicGoal();
     }
   }
 
@@ -1668,9 +1670,7 @@ export class BowlingMode implements GameMode, HqSource {
           L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + " · " + this.modeShort(),
           false,
         );
-        this.ctx.setHint(
-          L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + L(" · Strike-hjälp: ", " · Strike help: ") + this.modeShort(),
-        );
+        this.showClassicGoal();
       }
     }
   }

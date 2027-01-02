@@ -1,5 +1,30 @@
 # Status, 2027-01-02
 
+## Minigame objectives, Jan 2
+
+Football shows the next penalty and a separate sudden-death prompt.
+Classic Bowling counts each ten-ball cheer cycle. Challenge shows its
+actual lane number and obstacle cue. Robot Field shows the shot number
+beside the objective, then in the side panel during flight. Its element
+names now have English translations. Garden uses a crown for an upcoming
+single boss, preserving the progress track, wave and remaining counts.
+
+Independent Codex reviews requested Astra (served model unknown) on
+four 1080p web openings. Overall 7.3 baseline, 8.3, 8.7, 8.3. Kept the
+8.7 layout with explicit player count and edit label. Objective clarity
+9, controls 8, consistency 9. The alternative yellow numeric player
+badge was ambiguous and was dropped. Still below visual acceptance.
+Next address secondary controls as a group rather than changing labels
+again. Verify the player dialog and multiseat state at narrow widths.
+
+Build, 16-mode flow, menus, 99 Garden levels and cup tests passed.
+Checked 960x540 Swedish staged final shot, sudden death and switching
+from classic to challenge lanes 1 and 10. Checked English at 800x600
+during the alternative button trial. Chrome Metal 1080p sampled 241
+animation intervals from shot input per game. All four max 16.8 ms.
+Robot Field was still in flight at the end. No sustained or transition
+FPS claim, hardware or Unreal validation.
+
 ## Shared controls and Robot Field regression, Jan 2
 
 Stopped mounting the retired junior HUD at startup. Its hidden DOM,

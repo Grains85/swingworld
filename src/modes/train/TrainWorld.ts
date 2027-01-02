@@ -7,10 +7,10 @@ import { Swarm } from "./Swarm";
 import { buildTrainWorldScenery, type TrainSceneryHandle } from "./trainScenery";
 
 export const elements = [
-  { impact: "ice", name: "Is", color: 0x31dfff, lift: 14 },
-  { impact: "fire", name: "Eld", color: 0xff5414, lift: 19 },
-  { impact: "spikes", name: "Taggar", color: 0xdc53ff, lift: 23 },
-  { impact: "water", name: "Vatten", color: 0x267aff, lift: 16 },
+  { impact: "ice", name: "Is", nameEn: "Ice", color: 0x31dfff, lift: 14 },
+  { impact: "fire", name: "Eld", nameEn: "Fire", color: 0xff5414, lift: 19 },
+  { impact: "spikes", name: "Taggar", nameEn: "Spikes", color: 0xdc53ff, lift: 23 },
+  { impact: "water", name: "Vatten", nameEn: "Water", color: 0x267aff, lift: 16 },
 ] as const;
 
 function golfGeometry() {

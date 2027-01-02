@@ -388,7 +388,7 @@ export class Game {
       audio: this.audio,
       renderer: this.renderer,
       overlay: this.overlay,
-      setHint: (text) => this.overlay.setHint(text),
+      setHint: (text, step) => this.overlay.setHint(text, step),
       setChoice: (choice) => (choice ? this.setChoice(choice) : this.clearChoice()),
       showResults: (show, text) => this.overlay.showResults(show, text),
       showStats: (stats) => this.overlay.showStats?.(stats),

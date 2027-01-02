@@ -19,7 +19,7 @@ import { L, getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n
 import { getPlayerProfile, onPlayerProfileChange, setPlayerProfile, syncProfileDom, type PlayerProfile } from "../core/playerProfile";
 import { TrainPanel } from "./trainPanel";
 import type { MenuView, PlayableModeId } from "../catalog/types";
-import type { ShotStatsView } from "../modes/types";
+import type { ObjectiveStep, ShotStatsView } from "../modes/types";
 import type { ShotEvent } from "../core/events";
 import { PonyStage, type FeedPony } from "./ponyStage";
 import { WorldMenu } from "./worldMenu";
@@ -401,7 +401,8 @@ export class Overlay {
     this.hudEl.classList.remove("hidden");
   }
 
-  setHint(text: string): void {
+  setHint(text: string, step?: ObjectiveStep): void {
+    this.hintEl.classList.remove("step-hint");
     if (this.worldActive) {
       this.world.setPrompt(text);
       this.hintEl.textContent = "";
@@ -420,6 +421,15 @@ export class Overlay {
       return;
     }
     this.hintEl.textContent = text;
+    if (step && text && step.current >= 1 && step.current <= step.total) {
+      this.hintEl.classList.add("step-hint");
+      const badge = document.createElement("span");
+      badge.className = "step-badge";
+      badge.textContent = step.label + " " + step.current + "/" + step.total;
+      const goal = document.createElement("span");
+      goal.textContent = text;
+      this.hintEl.replaceChildren(badge, goal);
+    }
     this.hintEl.classList.toggle("hidden", !text.trim());
   }
 

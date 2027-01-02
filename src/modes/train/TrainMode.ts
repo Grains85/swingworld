@@ -28,7 +28,7 @@ export type TrainHud = {
   station: (shot: number, name: string, color: number) => void;
   stats: (values: TrainStats) => void;
   score: (hits: number, total: number, progress: number) => void;
-  setHint: (text: string) => void;
+  setHint: import("../types").ModeContext["setHint"];
   showResults: (show: boolean, text?: string) => void;
 };
 
@@ -140,7 +140,8 @@ export class TrainMode implements GameMode {
     this.hud.setHint(this.effect === "tnt" ? L("TNT · Hela fältet!", "TNT · Entire field!")
       : this.effect === "vortex" ? L("Svart hål · Sikta mitt i gruppen!", "Black hole · Aim into the crowd!")
       : this.effect === "bomb" ? L("Bomb · Träffa en grupp!", "Bomb · Hit a group!")
-      : L("Träffa robotarna!", "Hit the robots!"));
+      : L("Träffa robotarna!", "Hit the robots!"),
+      this.id === "robotfaltet" ? { label: L("Slag", "Shot"), current: this.shots + 1, total: 5 } : undefined);
   }
 
   /** Shift + click: the ball is played to the spot under the mouse. */
@@ -321,7 +322,7 @@ export class TrainMode implements GameMode {
     this.element = Math.floor(Math.random() * elements.length);
     this.hud.station(
       this.shots + 1,
-      this.effect === "normal" ? elements[this.element].name : this.effect === "bomb" ? "Bomb" : this.effect === "vortex" ? L("Svart hål", "Black hole") : "TNT",
+      this.effect === "normal" ? L(elements[this.element].name, elements[this.element].nameEn) : this.effect === "bomb" ? "Bomb" : this.effect === "vortex" ? L("Svart hål", "Black hole") : "TNT",
       this.effect === "normal" ? elements[this.element].color : this.effect === "bomb" ? 0xffb52c : this.effect === "vortex" ? 0xc36aff : 0xff3838,
     );
     this.world.swarm.eye.set(0, 2, -this.shots * 100 - 2);

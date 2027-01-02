@@ -57,7 +57,11 @@ export class GardenHud {
     this.q(".gd-total")!.textContent = objective;
     track.setAttribute("aria-valuetext", objective);
     const next = plan.level === last ? L("Mål", "Finish") : label + (plan.level + 1);
-    this.q(".gd-next")!.textContent = "→ " + (boss ? next : wave ? L("Bossvåg", "Boss wave") : "Boss");
+    const upcoming = this.q(".gd-next")!;
+    const icon = !boss && !wave;
+    upcoming.classList.toggle("gd-crown", icon);
+    upcoming.textContent = icon ? "→" : "→ " + (boss ? next : L("Bossvåg", "Boss wave"));
+    upcoming.setAttribute("aria-label", icon ? L("Nästa: boss", "Next: boss") : upcoming.textContent);
   }
 
   /** A word across the sky for a couple of seconds; the game goes on under it. */
