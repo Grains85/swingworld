@@ -2083,11 +2083,6 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       heroAccentLight.position.set(0, 5.2, -45.5);
       this.worldGroup.add(heroAccentLight);
     }
-    if (this.spec.terrainChunks && this.spec.terrainChunks.length > 0) {
-      const { group } = buildThreeChunkMeshes(this.spec.terrainChunks);
-      this.worldGroup.add(group);
-    }
-
     // Group voxels by material ID for minimal draw calls
     const byMat = new Map<number, number[]>();
     for (let i = 0; i < this.spec.voxels.length; i++) {
@@ -2361,8 +2356,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.spec.terrainChunks && this.spec.terrainChunks.length > 0) {
       const r1p = this.storyQuestProgress.region1;
       const bridgeBroken = this.spec.regionId === REGION1_ID && !(r1p.tntLeft && r1p.tntRight);
-      const baseChunks = this.spec.terrainChunks;
-      const built = buildThreeChunkMeshes(bridgeBroken ? cutRegion1BridgeGap(baseChunks) : baseChunks);
+      // loadStage already applied the quest cuts for both renderers.
+      const built = buildThreeChunkMeshes(this.spec.terrainChunks);
       this.bridgeGapCut = bridgeBroken;
       this.worldGroup.add(built.group);
       this.chunkStats = built.stats;

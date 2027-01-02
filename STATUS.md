@@ -1,5 +1,23 @@
 # Status, 2027-01-02
 
+## Story terrain and quest panel, Jan 2
+
+Removed duplicate terrain meshes and repeated bridge cuts. Cache cuts on
+immutable chunks and sample the crystal gorge heights once. Opening web
+terrain now uses 163 meshes and 188,460,028 bytes of geometry instead of
+326 and 376,920,056. Seven consecutive HQ packet digests match 3e8f3a8.
+The 1080p Chrome production preview's longest task went from 449 to
+247 ms in one cold comparison. Node stage 0 to 1 and 1 to 2 load calls
+went from 47/45 to 6.4/0.24 ms. Crossing into the mines still took 453 ms.
+These are not native FPS measurements. Next prepare the mines off-thread.
+
+Quest dialogue sits beside Ture and clears the ball and test controls.
+The independent comparison reported no visible terrain regression.
+New HUD frames scored 8.5/10 overall (readability and environment 9,
+playability 8.5, HUD 8). At 720p the developer layout is still close
+to Ture's feet. Build, trilogy, journey, chapter, three click suites and
+adult/junior playthrough passed. No visual or 60 FPS sign-off.
+
 ## Blockkaos Story startup, Jan 2
 
 The initial valley now builds in a module worker. Transfer 146 chunks

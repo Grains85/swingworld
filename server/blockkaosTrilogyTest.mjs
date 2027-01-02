@@ -109,12 +109,41 @@ function startOpening(mode) {
   assert.deepEqual(stage.voxels, worker.buildRegion1StoryStage(0).voxels);
 }
 
+// A spanning face crosses the gap despite its centre being outside.
+{
+  const { QuadStream } = await import("../src/modes/arena/blockkaos/voxelChunkMesher.ts");
+  const { cutRegion1BridgeGap, clearRegion1BridgeClutter, clearRegion1KingSurroundings } =
+    await import("../src/modes/arena/blockkaos/storyRegion1World.ts");
+  const stream = new QuadStream(6);
+  for (const [x, y, z, width] of [[0,0,0,1], [-27,8,-150,4], [1,0,0,1], [-20,9,-150,1], [18,25,-280,1]]) {
+    stream.push(x, y, z, width, 1, 25, 100, 25, 2, 0, 90, 90, 90, 90);
+  }
+  const original = stream.toChunk("bridge");
+  const [cut] = cutRegion1BridgeGap([original]);
+  assert.equal(cut.quadCount, 3);
+  assert.equal(cutRegion1BridgeGap([original])[0], cut);
+  assert.equal(cutRegion1BridgeGap([cut])[0], cut);
+  assert.equal(clearRegion1BridgeClutter([original])[0].quadCount, 4);
+  const [both] = clearRegion1KingSurroundings([cut]);
+  assert.equal(both.quadCount, 2);
+  assert.equal(new DataView(both.quads).getFloat32(28, true), 1);
+  assert.equal(original.quadCount, 5);
+}
+
 const story = new BlockkaosTrilogyMode(audio, ctx, "story", "blockkaos-story");
 startOpening(story);
 checkOpeningView(story);
 for (let i = 0; i < STORY_STAGES.length; i++) {
   story.loadStage(i);
   assert(story.spec.voxels.length > 80, "Story stage " + i + " must have rich voxels");
+  if (story.spec.terrainChunks?.length) {
+    // Count the actual scene, not just the stats from the last mesh build.
+    let drawn = 0;
+    story.worldGroup.traverse(obj => {
+      if (!obj.isInstancedMesh && obj.geometry?.attributes.color) drawn++;
+    });
+    assert.equal(drawn, story.chunkStats.meshCount, "Story " + i + " draws terrain exactly once");
+  }
   const pkt = story.hqHole();
   const u8 = new Uint8Array(pkt);
   assert.equal(String.fromCharCode(u8[0], u8[1], u8[2], u8[3]), "BKVX", "Packet must start with BKVX");

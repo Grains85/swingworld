@@ -37,6 +37,7 @@ import {
   FACE_PX,
   FACE_PY,
   FACE_PZ,
+  QUAD_STRIDE_BYTES,
   QuadStream,
   VoxelVolume,
   hash3i,
@@ -2107,84 +2108,59 @@ function getOrBuildRegion1Chunks(progress?: (step: number) => void): VoxelChunkD
   return cachedTerrainChunks;
 }
 
-/**
- * Bridge quest "before" state: cut a clear ~5 m gap out of the stone bridge deck (x -20, z -150)
- * by dropping terrain quads inside the gap box. Returns new chunk objects; the cached chunks are untouched.
- */
-export function cutRegion1BridgeGap(chunks: VoxelChunkData[]): VoxelChunkData[] {
-  const STRIDE = 28;
-  return chunks.map((c) => {
-    const dv = new DataView(c.quads);
-    const keep: number[] = [];
-    for (let i = 0; i < c.quadCount; i++) {
-      const off = i * STRIDE;
-      const cx = dv.getFloat32(off, true), cy = dv.getFloat32(off + 4, true), cz = dv.getFloat32(off + 8, true);
-      const su = dv.getFloat32(off + 12, true), sv = dv.getFloat32(off + 16, true);
-      const dir = new Uint8Array(c.quads)[off + 23] & 7;
-      // axis aligned extent of the quad: normal axis dir>>1 has zero thickness
-      const ext = [0, 0, 0];
-      const nAxis = dir >> 1;
-      const axes = [0, 1, 2].filter((a) => a !== nAxis);
-      ext[axes[0]] = su * 0.5; ext[axes[1]] = sv * 0.5;
-      const overlaps = cx + ext[0] > -25.8 && cx - ext[0] < -14.2 && cz + ext[2] > -152.6 && cz - ext[2] < -147.4 && cy + ext[1] > 5.6 && cy - ext[1] < 12.6;
-      if (!overlaps) keep.push(i);
+// Chunks are immutable across the three quests. Cache each cut by input
+// identity, including unchanged chunks. Copy runs only when a face is cut.
+function terrainCut(remove: (view: DataView, offset: number, x: number, y: number, z: number) => boolean) {
+  const cache = new WeakMap<VoxelChunkData, VoxelChunkData>();
+  return (chunks: VoxelChunkData[]): VoxelChunkData[] => chunks.map(chunk => {
+    const known = cache.get(chunk);
+    if (known) return known;
+    const view = new DataView(chunk.quads);
+    const stride = QUAD_STRIDE_BYTES;
+    const end = chunk.quadCount * stride;
+    let kept: Uint8Array<ArrayBuffer> | undefined;
+    let start = 0, written = 0;
+    for (let off = 0; off < end; off += stride) {
+      if (!remove(view, off, view.getFloat32(off, true), view.getFloat32(off + 4, true), view.getFloat32(off + 8, true))) continue;
+      kept ??= new Uint8Array(end);
+      kept.set(new Uint8Array(chunk.quads, start, off - start), written);
+      written += off - start;
+      start = off + stride;
     }
-    if (keep.length === c.quadCount) return c;
-    const out = new ArrayBuffer(keep.length * STRIDE);
-    const src = new Uint8Array(c.quads);
-    const dst = new Uint8Array(out);
-    keep.forEach((qi, k) => dst.set(src.subarray(qi * STRIDE, qi * STRIDE + STRIDE), k * STRIDE));
-    return { id: c.id, quadCount: keep.length, quads: out };
+    let result = chunk;
+    if (kept) {
+      kept.set(new Uint8Array(chunk.quads, start, end - start), written);
+      written += end - start;
+      result = { id: chunk.id, quadCount: written / stride, quads: kept.buffer.slice(0, written) };
+      cache.set(result, result);
+    }
+    cache.set(chunk, result);
+    return result;
   });
 }
 
-/**
- * Clear green foliage/vines/trees around the Slime King (x 18, z -281): drop green-dominant terrain quads
- * within 6 m to each side of his body (x 4..32) and in front of / beside him (z -296..-262), above the ground.
- */
-/** After the bridge is repaired: drop the old stone parapet posts, caps and loose blocks standing on the deck,
- * so only the clean plank deck and simple railings (rp-bridge) remain. */
-export function clearRegion1BridgeClutter(chunks: VoxelChunkData[]): VoxelChunkData[] {
-  const STRIDE = 28;
-  return chunks.map((c) => {
-    const dv = new DataView(c.quads);
-    const u8 = new Uint8Array(c.quads);
-    const keep: number[] = [];
-    for (let i = 0; i < c.quadCount; i++) {
-      const off = i * STRIDE;
-      const cx = dv.getFloat32(off, true), cy = dv.getFloat32(off + 4, true), cz = dv.getFloat32(off + 8, true);
-      const clutter = cx > -27.5 && cx < -12.5 && cz > -165.5 && cz < -134.5 && cy > 8.35 && cy < 14.5;
-      if (!clutter) keep.push(i);
-    }
-    if (keep.length === c.quadCount) return c;
-    const out = new ArrayBuffer(keep.length * STRIDE);
-    const dst = new Uint8Array(out);
-    keep.forEach((qi, k) => dst.set(u8.subarray(qi * STRIDE, qi * STRIDE + STRIDE), k * STRIDE));
-    return { id: c.id, quadCount: keep.length, quads: out };
-  });
-}
+// Missing deck section. The normal axis has zero extent, the other
+// two axes retain the original ascending-axis U/V convention.
+export const cutRegion1BridgeGap = terrainCut((view, off, x, y, z) => {
+  const axis = (view.getUint8(off + 23) & 7) >> 1;
+  const u = view.getFloat32(off + 12, true) * 0.5;
+  const v = view.getFloat32(off + 16, true) * 0.5;
+  const dx = axis === 0 ? 0 : u;
+  const dy = axis === 0 ? u : axis === 1 ? 0 : v;
+  const dz = axis < 2 ? v : 0;
+  return x + dx > -25.8 && x - dx < -14.2 && z + dz > -152.6 && z - dz < -147.4 && y + dy > 5.6 && y - dy < 12.6;
+});
 
-export function clearRegion1KingSurroundings(chunks: VoxelChunkData[]): VoxelChunkData[] {
-  const STRIDE = 28;
-  return chunks.map((c) => {
-    const dv = new DataView(c.quads);
-    const u8 = new Uint8Array(c.quads);
-    const keep: number[] = [];
-    for (let i = 0; i < c.quadCount; i++) {
-      const off = i * STRIDE;
-      const cx = dv.getFloat32(off, true), cy = dv.getFloat32(off + 4, true), cz = dv.getFloat32(off + 8, true);
-      const r = u8[off + 20], g = u8[off + 21], b = u8[off + 22];
-      const green = g > r + 18 && g > b + 18;
-      const near = cx > 3 && cx < 33 && cz > -297 && cz < -262 && cy > 20.5;
-      if (!(green && near)) keep.push(i);
-    }
-    if (keep.length === c.quadCount) return c;
-    const out = new ArrayBuffer(keep.length * STRIDE);
-    const dst = new Uint8Array(out);
-    keep.forEach((qi, k) => dst.set(u8.subarray(qi * STRIDE, qi * STRIDE + STRIDE), k * STRIDE));
-    return { id: c.id, quadCount: keep.length, quads: out };
-  });
-}
+// Leave the repaired plank deck and railings clear of old parapet posts.
+export const clearRegion1BridgeClutter = terrainCut((_view, _off, x, y, z) =>
+  x > -27.5 && x < -12.5 && z > -165.5 && z < -134.5 && y > 8.35 && y < 14.5);
+
+// Clear green foliage around the Slime King.
+export const clearRegion1KingSurroundings = terrainCut((view, off, x, y, z) => {
+  if (!(x > 3 && x < 33 && z > -297 && z < -262 && y > 20.5)) return false;
+  const green = view.getUint8(off + 21);
+  return green > view.getUint8(off + 20) + 18 && green > view.getUint8(off + 22) + 18;
+});
 
 // ----------------------------------------------------------------------------
 // Public Entry Point

@@ -145,7 +145,7 @@ export class StoryChapterHud {
     this.map = map;
     const card = document.createElement("div");
     card.className = "bk-chapter-card";
-    card.style.cssText = "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:22;pointer-events:none;" + font;
+    card.style.cssText = "position:fixed;z-index:22;pointer-events:none;" + font;
     document.body.append(card);
     this.card = card;
     const intro = document.createElement("div");
@@ -260,7 +260,7 @@ export class StoryChapterHud {
   update(v: ChapterView): void {
     if (!this.map || !this.card || !this.intro) return;
     const inR1 = isRegion1Stage(v.stageIndex);
-    if (!inR1) { this.map.style.display = "none"; this.card.style.display = "none"; this.intro.style.display = "none"; return; }
+    if (!inR1) { this.card.classList.remove("is-visible"); this.map.style.display = "none"; this.card.style.display = "none"; this.intro.style.display = "none"; return; }
     const p = v.progress;
     const s = v.stageIndex;
     const done = this.placeDone(p, s);
@@ -295,6 +295,7 @@ export class StoryChapterHud {
 
     // while the big map is open, hide everything else
     this.map.style.display = introVisible ? "none" : "block";
+    this.card.classList.toggle("is-visible", !introVisible);
     this.card.style.display = introVisible ? "none" : "block";
     if (typeof document !== "undefined") {
       document.querySelectorAll<HTMLElement>(".bk-story-quest-hud").forEach((el) => { el.style.visibility = introVisible ? "hidden" : ""; });

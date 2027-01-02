@@ -330,14 +330,19 @@ function buildInnerGorgeTerrain(): VoxelChunkData[] {
   const zMin = -344;
   const zMax = 48;
 
+  // Every interior sample is also a neighbour of four other cells.
+  // Include a one-cell border to keep the original cliff depths at the edges.
+  const columns = xMax - xMin + 3;
+  const heights = new Int32Array(columns * (zMax - zMin + 3));
+  let sample = 0;
+  for (let z = zMin - 1; z <= zMax + 1; z++) {
+    for (let x = xMin - 1; x <= xMax + 1; x++) heights[sample++] = Math.round(region2GroundY(x, z));
+  }
   for (let z = zMin; z <= zMax; z++) {
     for (let x = xMin; x <= xMax; x++) {
-      const topY = Math.round(region2GroundY(x, z));
-      const nX = Math.round(region2GroundY(x + 1, z));
-      const pX = Math.round(region2GroundY(x - 1, z));
-      const nZ = Math.round(region2GroundY(x, z + 1));
-      const pZ = Math.round(region2GroundY(x, z - 1));
-      const minNb = Math.min(nX, pX, nZ, pZ);
+      const i = (z - zMin + 1) * columns + x - xMin + 1;
+      const topY = heights[i];
+      const minNb = Math.min(heights[i + 1], heights[i - 1], heights[i + columns], heights[i - columns]);
       const depth = Math.max(2, Math.min(14, topY - minNb + 2));
 
       const isLagoon = topY < REGION2_WATER_LEVEL && Math.abs(x) < 34 && z < -128 && z > -288;

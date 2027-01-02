@@ -4703,6 +4703,16 @@ body:has(.sw-selector:not(.hidden)) .sim-status { top: 13px !important; left: 15
 }
 
 
+/* Keep the quest next to Ture and clear of the ball and test controls. */
+.bk-chapter-card { left: 14px; bottom: 14px; max-width: 46vw; }
+body:has([data-topbar]:not(.hidden)) .bk-chapter-card { bottom: 122px; }
+@media (max-height: 1000px) {
+  body:has(.bk-chapter-card.is-visible) [data-topbar] {
+    top: 128px; bottom: auto; right: 12px; left: auto;
+  }
+  body:has([data-topbar]:not(.hidden)) .bk-chapter-card { bottom: 58px; }
+}
+
 /* Blockkaos Story/Bomb/Range: the mission banner is stacked under the trilogy HUD's level picker (never behind it). */
 .bk-trilogy-hud > .hint.bk-docked-hint {
   position: static;
