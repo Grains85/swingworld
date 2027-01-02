@@ -338,7 +338,17 @@ for (let n=7; n<mine.spec.stageCount; n++) {
   assert.equal(mine.stageIndex,n);
   assert(mine.camera.position.y > 30);
   const previous = mine.camera.position.clone();
+  const arm = mine.spec.voxels.findIndex(v=>v.tag==="boss" && v.x>5.5);
+  function armPose() {
+    const moved = mine.hqFrame().voxel.moved ?? [];
+    for(let i=0;i<moved.length;i+=8) if(moved[i]===arm) return moved.slice(i,i+8);
+  }
+  if(n===11) {
+    assert(arm>=0);
+    assert(armPose()[2]<0,"colossus starts below sand");
+  }
   for (let i=0;i<330;i++) {
+    if(n===11 && i===203) assert(armPose()[4]>1.8,"arms rise during flyover");
     mine.update(1/60);
     assert(mine.camera.position.distanceTo(previous)<.8, "continuous arrival at stage "+n);
     previous.copy(mine.camera.position);
@@ -346,7 +356,17 @@ for (let n=7; n<mine.spec.stageCount; n++) {
   assert.equal(mine.travelTimer,mine.travelDuration);
   assert.equal(mine.shotsTaken,0);
   assertCentred(mine);
+  if(n===11) {
+    const pose=armPose();
+    assert.equal(pose[4],0);
+    assert(Math.abs(pose[2]-mine.spec.voxels[arm].y)<.01,"arm returns to collision pose");
+    assert.equal(armPose(),undefined);
+  }
   clearLandmark(mine);
+  if(n===11) {
+    for(let i=0;i<120;i++) mine.update(1/60);
+    assert(mine.hqFrame().voxel.moved?.some((v,i)=>i%8===2 && v<0),"colossus sinks after victory");
+  }
 }
 // A returning player who closed the game after the penultimate win
 // must see the final landmark, not the first one after the quarry.

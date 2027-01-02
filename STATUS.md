@@ -2965,3 +2965,9 @@ Mac editor build, eight H1 views and three capture tests passed. Compared summer
 Summer and autumn now use the existing animated M_Waterfall shader on curved ribbons attached to actual shelf edges. Origins follow the length of the hole and avoid the playing corridor. One non-colliding mesh per hole. Cartoon and Block retain their rainbow streams.
 
 After correcting a C++ shadowed variable, the locked editor build and the 18-hole capture pass succeeded. Alternating summer and autumn by hole produced two cascades on five holes and three on thirteen. Reviewed H1 and a selection of tee views. H6 looks crowded with trees and H9 and H12 show repeated dark tee rectangles. These remain in the queue along with the conical mountain backdrop. No full-round hardware or independent visual approval.
+
+### Story • Pharaoh's Colossus
+
+Chapter 12 now opens with the colossus emerging from the sand and raising both arms to reveal its TNT heart. Added striped headdress and contrasting cyan eyes. The heart must break before the stage can clear. Surviving pieces sink after victory. Reused the final boss transform path for the native packet and Chrome scene. No pose offsets during shots.
+
+The journey test checks the entrance, collision pose, idle packets, defeat and all later stages. It and npm run build passed (bundle size warning). Two Chrome runs reached victory with two aimed shots. Checked screenshots during the flyover, at rest and during defeat. Still needs native visual review. Next stage the snow bridge rescue and show what crossing it unlocks.

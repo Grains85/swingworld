@@ -431,23 +431,39 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
   }
 
-  private dragonParts: number[] = [];
-  private dragonMoving = false;
+  private realmBossParts: number[] = [];
+  private realmBossMoving = false;
 
-  // Flap only during the camera pass. During play every visible block
+  // Animate only during the camera pass and after victory. During play every visible block
   // occupies its real collision bounds. Surviving pieces fall at victory.
-  private poseDragon(hq: boolean): void {
-    if (!this.dragonParts.length) return;
+  private poseRealmBoss(hq: boolean): void {
+    if (!this.realmBossParts.length) return;
     const u = this.travelDuration ? this.travelTimer / this.travelDuration : 1;
-    const fall = this.phase === "stageClear" ? Math.max(0,5.5-this.autoAdvanceTimer) : 0;
+    const pharaoh = this.spec.stageId === "act4-pharaoh-colossus";
+    const fall = this.phase === "stageClear" ? Math.max(0,(pharaoh ? 4 : 5.5)-this.autoAdvanceTimer) : 0;
+    const rise = THREE.MathUtils.smoothstep(u,.08,.56);
+    const salute = THREE.MathUtils.smoothstep(u,.33,.62)*(1-THREE.MathUtils.smoothstep(u,.68,.94));
     const moving = u < 1 || fall > 0;
-    if (!hq && !moving && !this.dragonMoving) return;
-    if (!hq) this.dragonMoving = moving;
+    if (!hq && !moving && !this.realmBossMoving) return;
+    if (!hq) this.realmBossMoving = moving;
     const flap = Math.sin(6*Math.PI*u)*.31*Math.sin(Math.PI*u);
-    for (const vi of this.dragonParts) {
+    for (const vi of this.realmBossParts) {
       const v = this.spec.voxels[vi];
       if (!v.alive) continue;
       const side = Math.sign(v.x);
+      if (pharaoh) {
+        // Rise from the sand, lift the arms to expose the charge, then
+        // return to the exact authored collision pose before accepting play.
+        const arm = v.tag === "boss" && Math.abs(v.x)>5.5;
+        const sink = THREE.MathUtils.smoothstep(fall,0,1.85);
+        const angle = arm ? side*(1.9*salute + .85*Math.sin(Math.PI*sink)) : 0;
+        const lever = arm ? v.sy*.43 : 0;
+        const x = v.x + lever*Math.sin(angle);
+        const y = v.y + lever*(1-Math.cos(angle)) - 23*(1-rise) - 25*sink;
+        if (hq) this.hqMove(vi,x,y,v.z,angle,1,1,1);
+        else this.rxSetVoxel(vi,x,y,v.z,v.sx,v.sy,v.sz,angle);
+        continue;
+      }
       const wing = v.tag === "dragon-wing";
       const t = Math.min(2,Math.max(0,fall-.025*Math.abs(v.x)));
       const angle = wing ? side*(flap-.55*t) : 0;
@@ -727,10 +743,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         if (v.tag?.startsWith("vault-")) this.vaultParts.push(i);
         if (v.tag === "ore-cart" || v.tag === "ore-passenger") this.cartParts.push(i);
       });
-      this.dragonParts = [];
-      this.dragonMoving = false;
-      if (this.spec.stageId === "act5-voxel-dragon") this.spec.voxels.forEach((v,i) => {
-        if (v.tag === "dragon-wing" || v.tag === "boss") this.dragonParts.push(i);
+      this.realmBossParts = [];
+      this.realmBossMoving = false;
+      if (this.spec.stageId === "act5-voxel-dragon" || this.spec.stageId === "act4-pharaoh-colossus") this.spec.voxels.forEach((v,i) => {
+        if (v.tag === "dragon-wing" || v.tag === "boss") this.realmBossParts.push(i);
       });
       this.guideParts = [];
       this.gateParts = [];
@@ -1370,7 +1386,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.updateCart(false);
     this.updateVault(false);
     this.updateGolem(dt);
-    this.poseDragon(false);
+    this.poseRealmBoss(false);
     // 5. Update camera (including dramatic zoom-out for 500-TNT Globe & 500-Mobs Blast!)
     const animT = performance.now() * 0.003;
     for (let i = 0; i < this.tureNpcs.length; i++) {
@@ -2033,7 +2049,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     );
     // One switch accounts for almost half the quarry. Travel only after its quest is complete.
     const clearedByDamage = this.spec.regionId !== REGION2_ID && this.destructionPct >= targetPct &&
-      !this.dragonParts.some(i => this.spec.voxels[i].alive && (this.spec.voxels[i].flags & VOXEL_FLAG_TNT));
+      !this.realmBossParts.some(i => this.spec.voxels[i].alive && (this.spec.voxels[i].flags & VOXEL_FLAG_TNT));
     if (this.trilogyMode !== "range" && (clearedByDamage || questStageCleared)) {
       if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
         completeRegion1StageByDestruction(this.storyQuestProgress, this.stageIndex);
@@ -2515,7 +2531,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const hqKeyNow = this.hqKey();
     if (hqKeyNow !== this.hqMovedKey) {
       this.hqMovedKey = hqKeyNow;
-      const size = this.spec.regionId === REGION1_ID || this.dragonParts.length || this.cartParts.length ? this.spec.voxels.length * 7 : 0;
+      const size = this.spec.regionId === REGION1_ID || this.realmBossParts.length || this.cartParts.length ? this.spec.voxels.length * 7 : 0;
       if (this.hqMovedLast.length !== size) this.hqMovedLast = new Float64Array(size);
       this.hqMovedLast.fill(NaN);
       // A new hole key rebuilds every voxel instance from the packet, which still holds voxels
@@ -2535,7 +2551,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.updateCart(true);
     this.updateVault(true);
     this.updateGolem(0,true);
-    this.poseDragon(true);
+    this.poseRealmBoss(true);
     this.syncChapterHq();
     const moved = this.hqMovedQueue.length > 0 ? this.hqMovedQueue.splice(0, 8 * 12000) : undefined;
     const explosions =

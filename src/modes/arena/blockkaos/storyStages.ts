@@ -193,7 +193,17 @@ export function buildStoryStage(index: number, prepared?: VoxelSceneSpec["terrai
     }
 
     case "act4-pharaoh-colossus":
-      b.addVoxelBoss(0, 0, -76, VoxelMat.SANDSTONE, VoxelMat.GOLD, 1.35, "boss");
+      b.addVoxelBoss(0, 0, -76, VoxelMat.SANDSTONE, VoxelMat.OBSIDIAN, 1.35, "boss");
+      // Striped nemes panels frame the eyes without covering the heart.
+      for (const side of [-1,1]) {
+        b.add(side*1.52,17.95,-72.4,2.52,1.55,.32,VoxelMat.OBSIDIAN,VOXEL_FLAG_DESTRUCTIBLE,"boss");
+        b.add(side*1.33,17.97,-72.1,1.12,.66,.29,VoxelMat.CRYSTAL_CYAN,VOXEL_FLAG_DESTRUCTIBLE|VOXEL_FLAG_GLOW,"boss");
+        for (let j=0;j<6;j++) {
+          b.add(side*(3.25+j*.20),20.35-j*.96,-74.7,1.3,.94,2.4,
+            j%2 ? VoxelMat.BANNER_BLUE : VoxelMat.GOLD,VOXEL_FLAG_DESTRUCTIBLE,"boss");
+        }
+      }
+      b.add(0,21.6,-74.5,1.5,1.35,1.3,VoxelMat.GOLD,VOXEL_FLAG_DESTRUCTIBLE|VOXEL_FLAG_GLOW,"boss");
       b.addTower(-20, 0, -72, 3, 8, 1.8, VoxelMat.GOLD, VoxelMat.TNT, true, "pillar");
       b.addTower(20, 0, -72, 3, 8, 1.8, VoxelMat.GOLD, VoxelMat.TNT, true, "pillar");
       for (let i = 0; i < 16; i++) b.addMob(MobKind.SKELETON, -22 + i * 2.9, 0, -52);
