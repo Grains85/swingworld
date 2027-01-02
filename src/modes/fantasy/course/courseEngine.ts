@@ -1,5 +1,5 @@
 import { setPartyCount } from "../../../core/party";
-import { SKY_TEE_CAMERA, SKY_ROUTES, onRouteLabel } from "./skyIslands";
+import { SKY_TEE_CAMERA, routesFor, onRouteLabel } from "./skyIslands";
 import { greenExit, juniorRecovery, sampleShelfRescue, shelfLift, juniorApproachSpeed, juniorPuttSpeed } from "./juniorPace";
 import { ridgeCanopy } from "./ridgeStudio";
 import { naturalStand } from "./nativeStand";
@@ -122,7 +122,7 @@ const TRACER_STAYS_S = 0.7;
 const TRACER_GOES_S = 0.8;
 
 export class FantasyCourseMode implements GameMode, HqSource {
-  readonly id: CourseThemeId;
+  readonly id: CourseThemeId | "wind-gate";
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
 
@@ -336,7 +336,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   constructor(ctx: ModeContext, cfg: FantasyCourseConfig) {
     this.ctx = ctx;
     this.cfg = cfg;
-    this.id = cfg.id;
+    this.id = cfg.holes[0]?.skyIslands ? "wind-gate" : cfg.id;
 
     this.scene = new THREE.Scene();
     const palette = COURSE_PALETTES[cfg.id];
@@ -350,7 +350,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.skyDome = createSkyDome(palette.skyTop, palette.skyHorizon, palette.skyBottom);
     this.skyDome.visible = false;
     // the course opens in its own look (COURSE_DEFAULT_LOOK), or the one just picked for it in the menu
-    focusCourseLook(cfg.id);
+    focusCourseLook(this.id);
     this.visualStyle = getGolfLaunchOptions().visualStyle;
     this.scene.add(this.skyDome);
 
@@ -541,7 +541,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     document.addEventListener("visibilitychange", this.onZoomLookRelease);
     this.ctx.showStats(null);
     this.ctx.showResults(false);
-    focusCourseLook(this.cfg.id);
+    focusCourseLook(this.id);
     const launchOpts = getGolfLaunchOptions();
     // a course with one look of its own keeps it; the others open in theirs, not in the last one played
     const desiredStyle = launchOpts.visualStyle;
@@ -2689,7 +2689,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     let aimedPoint: THREE.Vector3 | null = null;
 
     if (this.showSkyRoutes()) {
-      for (const [x,y,z] of SKY_ROUTES) {
+      for (const [x,y,z] of routesFor(this.field.hole.holeNumber)) {
         const pos = new THREE.Vector3(x,y,z);
         const point = pos.clone().project(this.camera);
         const px = (point.x+1)*vw/2, py = (1-point.y)*vh/2;
@@ -3077,7 +3077,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.camera.aspect = w/h;
     this.camera.updateProjectionMatrix();
     this.camera.updateWorldMatrix(true, false);
-    SKY_ROUTES.forEach(([x,y,z],i) => {
+    routesFor(this.field.hole.holeNumber).forEach(([x,y,z],i) => {
       let tag = this.routeTags[i];
       if (!tag) {
         tag = this.routeTags[i] = document.createElement("div");
@@ -3092,7 +3092,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       if (tag.hidden) return;
       const [gx,gz] = this.field.pinPos;
       const left = Math.round(Math.hypot(gx-x,gz-z));
-      const title = i ? L("HÖG Ö","HIGH") : L("BRED Ö","WIDE");
+      const title = this.field.hole.par === 3 ? (i ? "GREEN" : L("KORT","SHORT")) : i ? L("HÖG Ö","HIGH") : L("BRED Ö","WIDE");
       const label = title+"  -"+Math.round(this.ballPos.y-y)+" m\n"+Math.round(Math.hypot(x,z))+" m\n"+left+L(" m kvar"," m left");
       if (tag.textContent !== label) tag.textContent = label;
       tag.style.transform = "translate("+(px-82*u)+"px,"+(py-142*u)+"px) scale("+u+")";
@@ -4137,7 +4137,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
   private applyRoster(): void {
     const roster = getRoundSetup().players;
-    const indexes = this.ctx.strokeIndexes?.(this.cfg.id) ?? [];
+    const indexes = this.ctx.strokeIndexes?.(this.id) ?? [];
     this.session.indexes = indexes;
     this.session.players.forEach((p, i) => {
       p.name = playerName(i) ?? p.name;
@@ -4907,7 +4907,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   dispose(): void {
     this.prevHoleResults.reset();
     // the look picked for this round is not kept for the next
-    releaseCourseLook(this.cfg.id);
+    releaseCourseLook(this.id);
     this.ctx.renderer?.domElement.removeEventListener("wheel", this.onFreeWheel);
     window.removeEventListener("keydown", this.onZoomKeyDown, true);
     window.removeEventListener("keyup", this.onZoomKeyUp, true);

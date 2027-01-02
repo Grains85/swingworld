@@ -51,6 +51,7 @@ const ID_TO_ICON: Record<string, IconKey> = {
   "cliff-coast": "coastal",
   "old-heath": "links",
   "block-kingdom": "castle",
+  "wind-gate": "magic",
   "magic-golf": "magic",
   "robot-golf": "robot",
   "block-valley": "voxel",

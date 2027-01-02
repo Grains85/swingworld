@@ -124,6 +124,10 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Crystal Front",
     tagline: "The crabs have taken the crystal crater — hold the bunkers in Survival, or roll out on an Expedition and empty nest after nest",
   },
+  "wind-gate": {
+    name: "Sky Islands",
+    tagline: "18 holes on floating islands high above the clouds",
+  },
   "magic-golf": {
     name: "Magical Adventure Golf",
     tagline: "18 fairy-tale golf holes with bouncy mushrooms, rainbow bridges, unicorns, dragon & treasure chests",

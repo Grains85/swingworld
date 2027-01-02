@@ -1,4 +1,4 @@
-import { shelfSupports } from "../skyIslands";
+import { shelfSupports, routesFor } from "../skyIslands";
 import { seasonDesign } from "./seasonDesign";
 import { ridgeCanopy } from "../ridgeStudio";
 import { scanFamily } from "../nativeStand";
@@ -82,6 +82,8 @@ export type HqHoleOptions = {
 export type HqHoleHead = {
   seasonDesign?: ReturnType<typeof seasonDesign>;
   v: number;
+  skyWide?: readonly number[];
+  skyHigh?: readonly number[];
   key: string;
   course: string;
   hole: number;
@@ -342,7 +344,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
   const collisionRadii: number[] = [];
   const plants: number[] = [];
   const add = (plant: (typeof HQ_PLANTS)[number], x: number, y: number, z: number, height: number, slim: number, rotY: number, lean: number, tint: Rgb, amount: number): void => {
-    if (hole.skyIslands && !shelfSupports(x,z)) return;
+    if (hole.skyIslands && !shelfSupports(x,z,hole.holeNumber)) return;
     const stem = fitted.get(x + "/" + z);
     if (stem) {
       plant = scanFamily(stem.crownRadius, stem.height, stem.conifer);
@@ -626,6 +628,8 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
   const head: HqHoleHead = {
     v: HQ_VERSION,
     key,
+    skyWide: hole.skyIslands ? routesFor(hole.holeNumber)[0] : undefined,
+    skyHigh: hole.skyIslands ? routesFor(hole.holeNumber)[1] : undefined,
     course: theme,
     hole: hole.holeNumber,
     par: hole.par,

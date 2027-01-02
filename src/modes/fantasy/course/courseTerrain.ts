@@ -1,5 +1,5 @@
 import { buildSkyCliffs } from "./skyCliffs";
-import { skyHeight } from "./skyIslands";
+import { skyHeight, alternateFairway } from "./skyIslands";
 import { ridgeSandDistance, ridgeTraps, sculptRidge } from "./ridgeStudio";
 import { buildCourseBridge, courseBridgeSpan } from "./courseBridge";
 import { type FairwayShape, SEMI_WIDTH, widenHole } from "./courseFairway";
@@ -584,7 +584,7 @@ export class CourseField {
 
   /** Classify the golf surface at (x, z). */
   sampleSurface(x: number, z: number): CourseSurface {
-    if (this.hole.skyIslands && skyHeight(x,z) < 48) return "water";
+    if (this.hole.skyIslands && skyHeight(x,z,this.hole.holeNumber) < 48) return "water";
     if (this.isOnTeeBox(x, z)) return "tee";
 
     const gNorm = this.greenNormDist(x, z);
@@ -645,8 +645,7 @@ export class CourseField {
       const greenFade = smoothstep(0.99, 0.88, cl.t);
       const main = cl.dist - Math.max(5.5, (halfFw + edgeWobble) * (0.68 + 0.32 * teeFade * greenFade));
       if (!this.hole.skyIslands) return main;
-      const shortcut = Math.hypot(x - 68, .7 * (z + 195)) - 12;
-      return Math.min(main, shortcut);
+      return Math.min(main, alternateFairway(this.hole.holeNumber,x,z));
     }
     let sd = this.openFairwaySd(x, z, cl);
     // collars of longer grass round the sand and the water the fairway passes
@@ -896,7 +895,7 @@ export class CourseField {
 
   /** The land itself, before sand and water are cut into it. */
   private landHeight(x: number, z: number): number {
-    if (this.hole.skyIslands) return skyHeight(x,z);
+    if (this.hole.skyIslands) return skyHeight(x,z,this.hole.holeNumber);
     const cl = this.closestOnCenterline(x, z);
     const halfFw = this.hole.fairwayWidth * 0.5;
 
@@ -1612,7 +1611,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     geo.setIndex(kept);
   }
   if (hole.skyIslands) {
-    const islands = buildSkyCliffs(geo, centerX, centerZ, visualStyle);
+    const islands = buildSkyCliffs(geo, centerX, centerZ, visualStyle, hole.holeNumber);
     group.add(islands.group);
     disposables.push(islands);
   }

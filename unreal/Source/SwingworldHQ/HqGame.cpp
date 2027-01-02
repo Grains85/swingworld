@@ -1264,8 +1264,11 @@ void AHqHud::DrawHUD()
 	// World-anchored route guides. The same projection works for mouse aim and yaw.
 	if (World->bShowSkyRoutes)
 	{
-		auto Route = [&](float X,float Y,float Z,const FLinearColor& Tint,const TCHAR* Caption)
+		auto Route = [&](int32 Index,const FLinearColor& Tint,const TCHAR* Caption)
 		{
+			const auto& SkyHole = World->GetHole();
+			const auto& Target = SkyHole.SkyRoutes[Index];
+			const float X=Target.X, Y=Target.Y, Z=Target.Z;
 			const FVector P=Project(Hq::ToUnreal(X,Y,Z),false);
 			if(P.Z<=0 || P.X<88*U || P.X>W-88*U || P.Y<160*U) return;
 			const float Top=P.Y-142*U;
@@ -1275,10 +1278,10 @@ void AHqHud::DrawHUD()
 			Letter(FString::Printf(TEXT("%s  -%d m"),Caption,Drop),P.X,Top+16*U,16*U,Tint,true);
 			Letter(FString::Printf(TEXT("%d m"),FMath::RoundToInt(FMath::Sqrt(X*X+Z*Z))),P.X,Top+34*U,30*U,FLinearColor::White,true);
 			// Remaining horizontal approach from the centre of each landing zone.
-			const int32 Approach=FMath::RoundToInt(FMath::Sqrt(X*X+FMath::Square(Z+300.f)));
+			const int32 Approach=FMath::RoundToInt(FMath::Sqrt(FMath::Square(X-SkyHole.Pin.X)+FMath::Square(Z-SkyHole.Pin.Z)));
 			Letter(FString::Printf(TEXT("%d m %s"),Approach,World->bEnglish?TEXT("left"):TEXT("kvar")),P.X,Top+68*U,19*U,Tint,true);
 			DrawLine(P.X,Top+97*U,P.X,P.Y-7*U,Tint,3*U);
-			const auto& Edge=World->SkyLandingEdges[X>0 ? 1 : 0];
+			const auto& Edge=World->SkyLandingEdges[Index];
 			if (Edge.IsEmpty()) return;
 			// Paint the entire outline first. Interleaving the two strokes
 			// would cover the end of each coloured segment with the next border.
@@ -1296,8 +1299,9 @@ void AHqHud::DrawHUD()
 				}
 			}
 		};
-		Route(-24,53,-150,FLinearColor(.12f,1,.75f),World->bEnglish?TEXT("WIDE"):TEXT("BRED Ö"));
-		Route(68,66,-195,FLinearColor(1,.66f,.05f),World->bEnglish?TEXT("HIGH"):TEXT("HÖG Ö"));
+		const bool bShort=World->GetHole().Par==3;
+		Route(0,FLinearColor(.12f,1,.75f),bShort?(World->bEnglish?TEXT("SHORT"):TEXT("KORT")):(World->bEnglish?TEXT("WIDE"):TEXT("BRED Ö")));
+		Route(1,FLinearColor(1,.66f,.05f),bShort?TEXT("GREEN"):(World->bEnglish?TEXT("HIGH"):TEXT("HÖG Ö")));
 	}
 
 	// 1. 3D overlays: Putt grid and Ball flight trail

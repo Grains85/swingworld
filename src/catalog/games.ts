@@ -192,6 +192,15 @@ export const GAMES: Record<string, GameDef> = {
     preview: "/assets/menu/crystal-front.webp",
     mode: "crystal-front",
   },
+  "wind-gate": {
+    id: "wind-gate",
+    name: "Himmelsöarna",
+    tagline: "18 hål på flygande öar högt över molnen",
+    group: "fantasy-golf",
+    status: "active",
+    preview: "/assets/menu/wind-gate.svg",
+    mode: "wind-gate",
+  },
   "magic-golf": {
     id: "magic-golf",
     name: "Magiska Äventyrsgolfen",

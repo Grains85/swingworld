@@ -15,7 +15,7 @@ const ORIGIN = "http://127.0.0.1:8787";
 const STORAGE_KEY = "swingworld.graphics";
 /** The courses HQ draws. */
 const HQ_COURSES: readonly string[] = [
-  "autumn-ridge", "cliff-coast", "old-heath", "dino-safari", "pirate-island", "magic-golf",
+  "autumn-ridge", "cliff-coast", "old-heath", "dino-safari", "pirate-island", "wind-gate","magic-golf",
   "block-kingdom", "block-valley", "candy-land", "giant-garden",
   "horse-golf", "robot-golf", "space-hop", "zombie-garden",
 ];
@@ -461,6 +461,7 @@ const COURSE_TITLES: Record<string, [sv: string, en: string]> = {
   "old-heath": ["Körsbärsdalen", "Sakura Valley"],
   "dino-safari": ["Dino Safari", "Dino Safari"],
   "pirate-island": ["Piratön", "Pirate Island"],
+  "wind-gate": ["Himmelsöarna", "Sky Islands"],
   "magic-golf": ["Magisk Golf", "Magic Golf"],
   "blockkaos": ["Blockkaos HQ", "Blockkaos HQ"],
 };

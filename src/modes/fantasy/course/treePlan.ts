@@ -468,7 +468,7 @@ function makePlan(field: CourseField): TreePlan {
   };
   const appendStrategicTrees = () => {
     for (const [idx, st] of placeStrategicTrees(field).entries()) {
-      if (!st || (field.hole.skyIslands && !shelfSupports(st.x,st.z))) continue;
+      if (!st || (field.hole.skyIslands && !shelfSupports(st.x,st.z,field.hole.holeNumber))) continue;
       const pt: PlannedTree = {
         x: st.x, y: st.y, z: st.z, kind: st.kind, height: st.height, crownRadius: st.crownRadius, slim: st.slim,
         rotY: (field.hole.holeNumber * 1.73 + idx * 2.17) % (Math.PI * 2), lean: 0.02, tint: 0.55, dice: 0.5, veteran: true,
@@ -850,8 +850,8 @@ function makePlan(field: CourseField): TreePlan {
   }
 
   if (field.hole.skyIslands) {
-    plan.trees = plan.trees.filter(t => shelfSupports(t.x,t.z));
-    plan.shrubs = plan.shrubs.filter(t => shelfSupports(t.x,t.z));
+    plan.trees = plan.trees.filter(t => shelfSupports(t.x,t.z,field.hole.holeNumber));
+    plan.shrubs = plan.shrubs.filter(t => shelfSupports(t.x,t.z,field.hole.holeNumber));
   }
   appendStrategicTrees();
   if (profile.collide) {

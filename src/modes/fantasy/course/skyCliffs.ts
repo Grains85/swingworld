@@ -1,11 +1,12 @@
 import * as THREE from "three";
-import { islands } from "./skyIslands";
+import { islandsFor } from "./skyIslands";
 
 type Style = "cartoon" | "block" | "realistic";
 
 // Only the plateau triangles belong to the playable mesh. Preserve its
 // vertex grid for putting and derive watertight rock rims from its edges.
-export function buildSkyCliffs(geo: THREE.PlaneGeometry, cx: number, cz: number, style: Style) {
+export function buildSkyCliffs(geo: THREE.PlaneGeometry, cx: number, cz: number, style: Style, n = 1) {
+  const islands = islandsFor(n);
   const pos = geo.attributes.position, indices = geo.index!.array;
   const top: number[] = [];
   const boundary = new Map<number, [number, number]>();

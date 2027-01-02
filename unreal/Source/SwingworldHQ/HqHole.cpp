@@ -109,6 +109,8 @@ bool FHqHole::Read(const TArray<uint8>& Bytes, FString& Error)
 	}
 	Sun = Vec(O, TEXT("sun"));
 	Tee = Vec(O, TEXT("tee"));
+	SkyRoutes[0] = Vec(O, TEXT("skyWide"));
+	SkyRoutes[1] = Vec(O, TEXT("skyHigh"));
 	Pin = Vec(O, TEXT("pin"));
 	auto ReadMarkers = [&](const TCHAR* Field, TArray<FHqTeeMarker>& Out)
 	{

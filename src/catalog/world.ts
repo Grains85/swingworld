@@ -18,7 +18,7 @@ export const WORLD_CATALOG: Catalog = {
       name: "Golf",
       tagline: "Välj en bana och slå ut",
       background: "/menu/adventure.jpg",
-      children: ["autumn-ridge", "cliff-coast", "old-heath", "block-kingdom", "magic-golf", "robot-golf", "block-valley", "zombie-garden", "giant-garden", "horse-golf", "dino-safari", "pirate-island", "space-hop", "candy-land", "driving-range"],
+      children: ["autumn-ridge", "cliff-coast", "old-heath", "block-kingdom", "wind-gate", "magic-golf", "robot-golf", "block-valley", "zombie-garden", "giant-garden", "horse-golf", "dino-safari", "pirate-island", "space-hop", "candy-land", "driving-range"],
     },
     "pony-world": {
       id: "pony-world",

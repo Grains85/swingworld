@@ -12,6 +12,7 @@ export type BackdropCategoryId = "world" | "fantasy-golf" | "sports" | "robot-zo
 const BACKDROP_CATEGORY_MAP: Record<string, BackdropCategoryId> = {
   world: "world",
   "fantasy-golf": "fantasy-golf",
+  "wind-gate": "fantasy-golf",
   "magic-golf": "fantasy-golf",
   "dino-safari": "fantasy-golf",
   "pirate-island": "fantasy-golf",
@@ -101,6 +102,7 @@ const ART_IDS = new Set([
   "dart",
   "bullseye",
   "fantasy-golf",
+  "wind-gate",
   "magic-golf",
   "dino-safari",
   "pirate-island",
@@ -151,6 +153,7 @@ const THEMES: Record<string, MenuThemeMeta> = {
   "crystal-front": { id: "crystal-front", accent: "#38bdf8" },
   "desert-marksman": { id: "desert-marksman", accent: "#eab308" },
   "fantasy-golf": { id: "fantasy-golf", accent: "#facc15" },
+  "wind-gate": { id: "wind-gate", accent: "#67e8f9" },
   "magic-golf": { id: "magic-golf", accent: "#facc15" },
   "dino-safari": { id: "dino-safari", accent: "#4ade80" },
   "pirate-island": { id: "pirate-island", accent: "#38bdf8" },
@@ -184,6 +187,7 @@ export function getThemeMeta(id: string): MenuThemeMeta {
 }
 
 export function getFallbackArtUrl(id: string): string {
+  if (id === "wind-gate") return "/assets/menu/wind-gate.svg";
   return `${ASSET_BASE}/${resolveAssetId(id)}.webp`;
 }
 
@@ -202,6 +206,7 @@ function frame(id: string, look?: CourseLookPreset): string {
 }
 
 export function getCardArtUrl(id: string, _profile?: PlayerProfile): string {
+  if (id === "wind-gate") return "/assets/covers/wind-gate.webp";
   const key = resolveAssetId(id);
   const cover = key === "football" ? "goal-shots" : key === "world" ? "fantasy-golf" : key;
   return `/assets/covers/${cover}.webp`;

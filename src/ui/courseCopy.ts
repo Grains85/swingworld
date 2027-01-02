@@ -58,6 +58,12 @@ export const COURSE_COPY: Record<string, CourseCopy> = {
     sv: "Du är liten som en myra, och trädgården är en hel värld. Grässtrån, tulpaner och flugsvampar står höga som träd runt fairway, och vid varje green väntar något ur trädgården: en blomkruka, en vattenkanna, ett par gummistövlar. Studsa på en nyckelpiga, hoppa från ett snigelskal och ta skjuts av vattenspridaren.",
     en: "You are the size of an ant, and the garden is a whole world. Blades of grass, tulips and toadstools stand tree-high round the fairway, and by every green something from the garden waits: a flowerpot, a watering can, a pair of wellies. Bounce off a ladybird, spring from a snail's shell and ride the lawn sprinkler's jet.",
   },
+  "wind-gate": {
+    pitchSv: "Välj väg över molnen",
+    pitchEn: "Chart a path above the clouds",
+    sv: "Landa tryggt på den breda ön eller ta genvägen över den höga. Från Vindporten till Himlakronan väntar 18 hål med luft under fairway.",
+    en: "Land on the wide island or take a shortcut across the high one. Play 18 floating holes from Wind Gate to Sky Crown.",
+  },
   "magic-golf": {
     pitchSv: "Sagogolf under slottet på kullen",
     pitchEn: "Storybook golf beneath a hilltop castle",

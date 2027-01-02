@@ -929,7 +929,7 @@ export class Overlay {
       document.body.dataset.mode = mId;
       document.body.dataset.modeKind =
         mId === "menu" ? "menu"
-        : new Set(["autumn-ridge","cliff-coast","old-heath","block-kingdom","magic-golf","robot-golf","block-valley","zombie-garden","giant-garden","horse-golf","dino-safari","pirate-island","space-hop","candy-land"]).has(mId) ? "golf"
+        : new Set(["autumn-ridge","cliff-coast","old-heath","block-kingdom","wind-gate","magic-golf","robot-golf","block-valley","zombie-garden","giant-garden","horse-golf","dino-safari","pirate-island","space-hop","candy-land"]).has(mId) ? "golf"
         : new Set(["blockkaos-story","blockkaos-bomb","blockkaos-range"]).has(mId) ? "blockkaos"
         : "minigame";
       syncProfileDom();

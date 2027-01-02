@@ -29,6 +29,7 @@ export type PlayableModeId =
   | "mini-golf"
   | "dart"
   | "bullseye"
+  | "wind-gate"
   | "magic-golf"
   | "dino-safari"
   | "pirate-island"

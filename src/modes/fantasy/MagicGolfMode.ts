@@ -9,8 +9,7 @@ export { MAGIC_GOLF_HOLES };
 
 
 export class MagicGolfMode extends FantasyCourseMode {
-  constructor(_audio: GameAudio, ctx: ModeContext) {
-    const sky = typeof location !== "undefined" && new URLSearchParams(location.search).get("course") === "wind-gate";
+  constructor(_audio: GameAudio, ctx: ModeContext, sky = typeof location !== "undefined" && new URLSearchParams(location.search).get("course") === "wind-gate") {
     super(ctx, {
       id: "magic-golf",
       aaaPreset: "countryside-golden",

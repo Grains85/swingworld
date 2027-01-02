@@ -2744,7 +2744,8 @@ void AHqWorld::BuildGround()
 		// cliff, whichever comes first, and leave room for a short roll.
 		for (int32 Route=0; Route<2; ++Route)
 		{
-			const float X=Route ? 68.f : -24.f, Z=Route ? -195.f : -150.f;
+			const float X=Hole.SkyRoutes[Route].X, Z=Hole.SkyRoutes[Route].Z;
+			if (Z>=0 || (Hole.Par==3 && Route==1)) continue;
 			auto& Edge=SkyLandingEdges[Route];
 			Edge.Reserve(64);
 			for (int32 J=0; J<64; ++J)
@@ -13004,7 +13005,7 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 		if (Kick <= 0.f) LastKickLog = -1.f;
 	}
 	Camera->SetActorLocationAndRotation(Cam, ViewRot);
-	bShowSkyRoutes = !B.bFlying && Hole.Key.StartsWith(TEXT("wind-gate/")) && FMath::Abs(Hole.Tee.Z)<10.f
+	bShowSkyRoutes = Hole.SkyRoutes[0].Z<0 && !B.bFlying && Hole.Key.StartsWith(TEXT("wind-gate/")) && FMath::Abs(Hole.Tee.Z)<10.f
 		&& FVector::Dist2D(Cam,Hq::ToUnreal(Hole.Tee)) < 3000.
 		&& FVector::Dist2D(BallAt,Hq::ToUnreal(Hole.Tee)) < 600.;
 

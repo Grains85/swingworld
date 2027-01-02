@@ -1,3 +1,4 @@
+import { SKY_HOLES, islandsFor } from "../modes/fantasy/course/skyIslands";
 import { CourseField } from "../modes/fantasy/course/courseTerrain";
 import type { CourseThemeId, GolfHoleSpec } from "../modes/fantasy/course/courseTypes";
 import { AUTUMN_RIDGE_HOLES } from "../modes/fantasy/AutumnRidgeMode";
@@ -33,6 +34,7 @@ const COURSE_HOLES: Record<string, GolfHoleSpec[]> = {
   "cliff-coast": CLIFF_COAST_HOLES,
   "old-heath": OLD_HEATH_HOLES,
   "block-kingdom": BLOCK_KINGDOM_HOLES,
+  "wind-gate": SKY_HOLES,
   "magic-golf": MAGIC_GOLF_HOLES,
   "dino-safari": DINO_SAFARI_HOLES,
   "pirate-island": PIRATE_ISLAND_HOLES,
@@ -104,8 +106,8 @@ function ellipse(cx: number, cz: number, rx: number, rz: number, rot: number): [
 
 function buildHole(id: string, hole: GolfHoleSpec): HoleLayout {
   // the fall or climb from tee to green is that of the land the hole is laid over (a Block World has its own)
-  const land = id === "block-valley" || id === "block-kingdom" ? null : designLandform(hole, id as CourseThemeId);
-  const field = new CourseField(hole, id as CourseThemeId);
+  const land = hole.skyIslands || id === "block-valley" || id === "block-kingdom" ? null : designLandform(hole, id as CourseThemeId);
+  const field = new CourseField(hole, hole.skyIslands ? "magic-golf" : id as CourseThemeId);
   const [tx, tz] = hole.teePos;
   const [gx, gz] = hole.greenPos;
   // turn the hole so the green lies straight up from the tee
@@ -123,7 +125,11 @@ function buildHole(id: string, hole: GolfHoleSpec): HoleLayout {
   const halfFw = shaped.fairwayWidth * 0.5;
   // the fairway as it is mown: for every stretch of the line that is fairway, its two edges
   const fairways: [number, number][][] = [];
-  {
+  if (hole.skyIslands) {
+    for (const [x,z,rx,rz] of islandsFor(hole.holeNumber)) {
+      fairways.push(ellipse(x,z,rx*.78,rz*.78,0).map(([u,v]) => turn(u,v)));
+    }
+  } else {
     let left: [number, number][] = [];
     let right: [number, number][] = [];
     const close = () => {
@@ -166,6 +172,12 @@ function buildHole(id: string, hole: GolfHoleSpec): HoleLayout {
   }
   minY -= shaped.greenRadius + 4;
   maxY += 6;
+  if (hole.skyIslands) for (const poly of fairways) for (const [x,y] of poly) {
+    minX = Math.min(minX,x-8);
+    maxX = Math.max(maxX,x+8);
+    minY = Math.min(minY,y-8);
+    maxY = Math.max(maxY,y+8);
+  }
   // hazards that belong to this hole: within reach of its line of play
   const nearLine = (x: number, z: number, reach: number): boolean => field.closestOnCenterline(x, z).dist < reach;
   const bunkers = shaped.bunkers.filter((b) => nearLine(b.x, b.z, halfFw + 28)).map((b) => ellipse(b.x, b.z, b.rx, b.rz, b.rot ?? 0).map(([x, z]) => turn(x, z)));
@@ -194,7 +206,7 @@ function buildHole(id: string, hole: GolfHoleSpec): HoleLayout {
     const out: string[] = [];
     for (const s of seas) out.push(`<polyline points="${P(s)}" fill="none" stroke="#2f7fc4" stroke-width="${(60 * k).toFixed(1)}" stroke-linecap="butt" opacity="0.9"/>`);
     // rough corridor, then the mown fairway from the tee box to the apron
-    out.push(`<polyline points="${P(line)}" fill="none" stroke="#1f5a34" stroke-width="${(fw + 34 * k).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>`);
+    if (!hole.skyIslands) out.push(`<polyline points="${P(line)}" fill="none" stroke="#1f5a34" stroke-width="${(fw + 34 * k).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>`);
     for (const w of waters) out.push(`<polygon points="${P(w)}" fill="#3b9be0"/>`);
     if (fairways.length) {
       // the first cut round the fairway, then the fairway itself in its own shape

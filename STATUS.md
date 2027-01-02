@@ -2532,3 +2532,16 @@ Node. Built SwiftShader five-shot run passed in 35.1 s vs 36.1 s before.
 First ready draw fell from about 953k triangles to 455k. Linux timeout is
 not verified fixed. A separate Crystal Front SwiftShader run hit four then
 timed out waiting for a fifth stationary aim. Investigate moving targets.
+
+## Sky Islands — standalone 18-hole routing, par 72
+
+Golf now offers Sky Islands separately from Magical Adventure Golf. The previous
+Wind Gate direct link still works. Course selection, tee previews, route labels,
+HQ packets, terrain, tree placement and cliff rendering use per-hole layouts.
+The initial routing review (Codex requested Astra, identity unconfirmed) rated
+variation 5/10 and balance 7/10. Revised holes 6, 9, 11, 12, 14, 17 and 18,
+including long plateaus and two split chains. The new routing has no review
+score yet. Loading artwork and stills are route illustrations.
+Build, flow, menu, 1080 tee preview combinations and windGateTest passed,
+including 18 HQ packets, 90 tee placements and 36 targets. Unreal is already
+running. Native rebuild, gameplay captures, FPS and visual approval pending.

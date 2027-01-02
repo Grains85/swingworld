@@ -24,7 +24,7 @@ export type GolfLaunchOptions = {
 };
 
 /** What a look is picked for: one of the eighteen-hole courses, or the Driving Range. */
-export type LookCourseId = CourseThemeId | "driving-range";
+export type LookCourseId = CourseThemeId | "wind-gate" | "driving-range";
 
 /**
  * The look each course opens in. Every course has one: a look picked on one course is not taken
@@ -37,6 +37,7 @@ export const COURSE_DEFAULT_LOOK: Record<LookCourseId, CourseLookPreset> = {
   "autumn-ridge": "autumn",
   "driving-range": "autumn",
   // the worlds are drawn (their set pieces and finds boards are drawn things)
+  "wind-gate": "cartoon",
   "magic-golf": "cartoon",
   "dino-safari": "cartoon",
   "pirate-island": "cartoon",

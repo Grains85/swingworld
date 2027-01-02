@@ -23,10 +23,10 @@ static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add)
         float R=0;
         // Green is the radius divided by the authored reach at this angle.
         for(int D=10;D<=16;D+=2) {
-            if(!Hole.SampleSurface(D*C,-300+D*S,Sample) || Sample.Green<.2f) return FVector::ZeroVector;
+            if(!Hole.SampleSurface(Hole.Pin.X+D*C,Hole.Pin.Z+D*S,Sample) || Sample.Green<.2f) return FVector::ZeroVector;
             R+=D/Sample.Green*.25f;
         }
-        const float X=(R+.6f)*C, Z=-300+(R+.6f)*S;
+        const float X=Hole.Pin.X+(R+.6f)*C, Z=Hole.Pin.Z+(R+.6f)*S;
         return Hq::ToUnreal(X,Hole.HeightAt(X,Z)-.045f,Z);
     };
     FVector Prev=Edge(0);
@@ -62,11 +62,12 @@ static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add)
     auto* Slate = Paint(FLinearColor(.07f,.115f,.245f));
     auto* Haze = Paint(FLinearColor(.25f,.37f,.63f));
     auto* Copper = Paint(Hole.bAutumn ? FLinearColor(1.f,.17f,.016f) : FLinearColor(.015f,.62f,.58f));
-    FRandomStream Crags(703);
+    const float DepthShift=Hole.Pin.Z+300.f;
+    FRandomStream Crags(703+FMath::RoundToInt(DepthShift));
     for(int i=-16;i<=16;i++) {
         if (FMath::Abs(i)<4) continue;
         const bool Far = (i%3 != 0);
-        const float X=i*(Far?38.f:25.f), Z=(Far?-895.f:-633.f)+Crags.FRandRange(-54,54);
+        const float X=i*(Far?38.f:25.f), Z=DepthShift+(Far?-895.f:-633.f)+Crags.FRandRange(-54,54);
         const float H=(Far?Crags.FRandRange(122,238):Crags.FRandRange(60,106))+FMath::Abs(i)*2;
         const float W=Crags.FRandRange(170,286);
         if(Hole.bBlock) {
@@ -84,7 +85,7 @@ static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add)
     }
     for(int side : {-1,1}) {
         for(int i=0;i<4;i++) {
-            const float X=side*(24+13*i), Z=-490+6*i;
+            const float X=side*(24+13*i), Z=DepthShift-490+6*i;
             const float Top=89-9*i;
             Box(X,Top*.5f,Z,10,Top,13,Slate);
             Box(X,Top*.5f,Z+7,4,Top,1,Copper);
@@ -92,11 +93,11 @@ static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add)
             Box(X,Top+10,Z,2,9,2,Gold);
             Box(X,Top+15,Z,3,3,3,Ice);
         }
-        for(int j=0;j<6;j++) Box(side*(22-4*j),79+4*j-j*j*.34f,-490,5,5,8,Gold);
+        for(int j=0;j<6;j++) Box(side*(22-4*j),79+4*j-j*j*.34f,DepthShift-490,5,5,8,Gold);
     }
     // Long cloud streaks behind the playable islands create separate depth planes.
     for(int i=0;i<72;i++) {
-        const float X=Crags.FRandRange(-390,390), Y=Crags.FRandRange(13,38), Z=Crags.FRandRange(-600,-520);
+        const float X=Crags.FRandRange(-390,390), Y=Crags.FRandRange(13,38), Z=DepthShift+Crags.FRandRange(-600,-520);
         Add(Hole.bBlock?TEXT("Cube"):TEXT("Sphere"),i%4?Cloud:Shade,Hq::ToUnreal(X,Y,Z),
             FVector(65,Crags.FRandRange(54,130),Crags.FRandRange(14,32)),FRotator::ZeroRotator,false);
     }

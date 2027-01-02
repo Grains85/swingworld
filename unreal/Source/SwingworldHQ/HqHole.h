@@ -84,6 +84,7 @@ struct FHqHole
 	float TeeHeading = 0.f;
 	// Distinct player starts, independent of the full set of terrain benches.
 	TArray<FHqTeeMarker> PlayerTees;
+	FVector3f SkyRoutes[2] = {};
 	FVector3f Tee = FVector3f::ZeroVector;
 	FVector3f Pin = FVector3f::ZeroVector;
 	TArray<FHqTeeMarker> Tees;

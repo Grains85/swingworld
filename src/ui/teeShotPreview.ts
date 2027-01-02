@@ -1,3 +1,4 @@
+import { SKY_HOLES } from "../modes/fantasy/course/skyIslands";
 import { getLoadingArtUrl } from "./menuArtwork";
 import { getCourseLookPreset } from "../modes/fantasy/course/golfLaunchOptions";
 import * as THREE from "three";
@@ -43,6 +44,7 @@ const COURSE_HOLES: Record<string, GolfHoleSpec[]> = {
   "cliff-coast": CLIFF_COAST_HOLES,
   "old-heath": OLD_HEATH_HOLES,
   "block-kingdom": BLOCK_KINGDOM_HOLES,
+  "wind-gate": SKY_HOLES,
   "magic-golf": MAGIC_GOLF_HOLES,
   "dino-safari": DINO_SAFARI_HOLES,
   "pirate-island": PIRATE_ISLAND_HOLES,
@@ -96,7 +98,7 @@ export function previewField(courseId: string, holeNumber: number): CourseField 
   const key = `${courseId}/${holeNumber}`;
   let f = fieldCache.get(key);
   if (!f) {
-    f = new CourseField(holes[holeNumber - 1], courseId as CourseThemeId);
+    f = new CourseField(holes[holeNumber - 1], courseId === "wind-gate" ? "magic-golf" : courseId as CourseThemeId);
     fieldCache.set(key, f);
   }
   return f;
@@ -243,6 +245,7 @@ const LOADER_MAX_MS = 20000;
 
 /** Pre-rendered tee-shot picture of a hole, if one has been rendered for it. */
 export function stillPreviewUrl(courseId: string, hole: number): string {
+  if (courseId === "wind-gate") return getLoadingArtUrl(courseId, getVisualStyle() === "block" ? "block" : "cartoon", hole);
   return "/assets/previews/" + courseId + "/h" + String(hole).padStart(2, "0") + ".webp";
 }
 
@@ -654,7 +657,7 @@ export class TeeShotPreview {
     }
     for (const l of [...scene.children]) if (l instanceof THREE.Light || (l as THREE.Object3D & { isLight?: boolean }).isLight) scene.remove(l);
 
-    const palette = getEffectivePalette(meta.courseId as CourseThemeId, style);
+    const palette = getEffectivePalette(meta.courseId === "wind-gate" ? "magic-golf" : meta.courseId as CourseThemeId, style);
     const hemi = new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, palette.hemiIntensity);
     const sun = new THREE.DirectionalLight(palette.sunColor, palette.sunIntensity);
     const midX = (field.hole.teePos[0] + field.hole.greenPos[0]) * 0.5;
@@ -675,7 +678,7 @@ export class TeeShotPreview {
 
     if (style === "realistic") {
       if (!this.realistic) this.realistic = new RealisticSceneController(scene, camera);
-      this.realistic.setTheme(meta.courseId as CourseThemeId);
+      this.realistic.setTheme(meta.courseId === "wind-gate" ? "magic-golf" : meta.courseId as CourseThemeId);
       this.realistic.setTimeOfDay(getRoundSetup().timeOfDay);
       this.realistic.setEnabled(true, [hemi, sun]);
       this.realistic.setSunFromHeading(field.teeHeading);
@@ -756,7 +759,7 @@ export class TeeShotPreview {
       const extraTees: HqTeeMarker[] = [
         { id: meta.teeId, x: meta.tee.x, y: field.sampleHeight(meta.tee.x, meta.tee.z), z: meta.tee.z, heading: meta.heading, ahead: 0 },
       ];
-      const key = `preview/${meta.courseId}/${meta.holeNumber}/${season}/${getRoundSetup().timeOfDay}/${meta.teeId}/${mine}`;
+      const key = `${field.hole.skyIslands ? "wind-gate/" : ""}preview/${meta.courseId}/${meta.holeNumber}/${season}/${getRoundSetup().timeOfDay}/${meta.teeId}/${mine}`;
       const body = buildHqHole(field, key, {
         autumn: season === "autumn",
         timeOfDay: getRoundSetup().timeOfDay,

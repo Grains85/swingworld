@@ -202,6 +202,10 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
     theme: "arena",
     mode: new DesertMarksmanMode(ctx),
   }),
+  "wind-gate": (ctx) => ({
+    theme: "pony",
+    mode: new MagicGolfMode(ctx.audio, ctx, true),
+  }),
   "magic-golf": (ctx) => ({
     theme: "pony",
     mode: new MagicGolfMode(ctx.audio, ctx),

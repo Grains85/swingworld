@@ -16,7 +16,7 @@ const { teeSpot } = await import("../src/modes/fantasy/course/courseTees.ts");
 const { smartAimHeading } = await import("../src/modes/fantasy/course/smartAim.ts");
 
 const courses = [
-  "autumn-ridge", "cliff-coast", "old-heath", "block-kingdom", "magic-golf", "dino-safari", "pirate-island",
+  "autumn-ridge", "cliff-coast", "old-heath", "wind-gate", "block-kingdom", "magic-golf", "dino-safari", "pirate-island",
   "block-valley", "zombie-garden", "giant-garden", "horse-golf", "robot-golf", "space-hop", "candy-land",
 ];
 

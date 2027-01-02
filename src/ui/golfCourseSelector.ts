@@ -119,6 +119,16 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
     highlightSv: "Liten som en myra: grässtrån och blommor höga som träd, nyckelpigor, sniglar & vattenspridare",
     highlightEn: "Ant-sized: grass and flowers as tall as trees, ladybirds, snails & a lawn sprinkler",
   },
+  "wind-gate": {
+    style: "fantasy",
+    badgeSv: "FLYGANDE ÖAR",
+    badgeEn: "FLOATING ISLANDS",
+    accent: "#67e8f9",
+    lengthLabel: "18 HÅL · PAR 72",
+    kidRating: "★★★★☆",
+    highlightSv: "Svävande fairways och genvägar över molnhavet",
+    highlightEn: "Floating fairways and shortcuts over the clouds",
+  },
   "magic-golf": {
     style: "fantasy",
     badgeSv: "SAGOLAND",
@@ -173,7 +183,7 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
 
 /** Flagship courses with full custom-3D-asset Unreal HQ overhauls (no TODO badge). */
 const FINISHED_HQ_COURSES = new Set<string>([
-  "autumn-ridge", "cliff-coast", "old-heath", "dino-safari", "pirate-island", "magic-golf",
+  "autumn-ridge", "cliff-coast", "old-heath", "dino-safari", "pirate-island", "wind-gate","magic-golf",
   "block-kingdom", "block-valley", "candy-land", "giant-garden",
   "horse-golf", "robot-golf", "space-hop", "zombie-garden",
 ]);

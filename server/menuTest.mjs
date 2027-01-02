@@ -65,12 +65,13 @@ assert.equal(blocksStep.view.groupId, "blocks");
 assert.deepEqual(blocksStep.view.choices.map((c) => c.id), ["blockkaos-story", "blockkaos-bomb", "blockkaos-range"]);
 assert.equal(nav.goBack().type, "back");
 
-// 2-step launches: Home -> Fantasi-golf -> all 5 fantasy worlds
+// 2-step launches: Home -> Fantasi-golf -> all 15 courses plus driving range
 const fantasyGroup = presentGroup(createPresentState(WORLD_CATALOG), "fantasy-golf");
-assert.equal(fantasyGroup.choices.length, 15);
+assert.equal(fantasyGroup.choices.length, 16);
+for (const id of ["wind-gate", "magic-golf"]) assert.equal(fantasyGroup.choices.filter(c => c.id === id).length, 1);
 assert.equal(nav.onChoice(0).type, "move");
 assert.equal(nav.view().groupId, "fantasy-golf");
-for (let i = 0; i < 5; i++) {
+for (let i = 0; i < fantasyGroup.choices.length; i++) {
   const pick = nav.onChoice(i);
   assert.equal(pick.type, "game");
   assert.equal(pick.game.id, fantasyGroup.choices[i].id);

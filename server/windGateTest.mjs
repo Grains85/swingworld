@@ -271,3 +271,58 @@ for (let cycle=0; cycle<2; cycle++) {
   tracer.clear();
 }
 tracer.dispose();
+
+const { buildHqHole } = await import("../src/modes/fantasy/course/hq/hqHole.ts");
+const { routesFor, islandsFor } = await import("../src/modes/fantasy/course/skyIslands.ts");
+assert.equal(SKY_HOLES.length,18);
+assert.equal(SKY_HOLES.reduce((n,h)=>n+h.par,0),72);
+assert.equal(new Set(SKY_HOLES.map(h=>JSON.stringify(h.waypoints))).size,18);
+for (const [i,h] of SKY_HOLES.entries()) {
+  assert.equal(h.holeNumber,i+1);
+  const f = new CourseField(h,"magic-golf");
+  const packet = buildHqHole(f, "wind-gate/"+h.holeNumber, {
+    autumn:false, timeOfDay:"day", sun:{x:.5,y:.8,z:.2}, surfaceRes:128,
+  });
+  const head = JSON.parse(Buffer.from(packet,8,new DataView(packet).getUint32(4,true)).toString());
+  assert.deepEqual([head.skyWide,head.skyHigh],routesFor(h.holeNumber));
+  assert.equal(head.hole,h.holeNumber);
+  assert.equal(head.par,h.par);
+  const check = (x,z,label) => {
+    assert.ok(f.sampleHeight(x,z)>=48 && f.sampleSurface(x,z)!=="water", h.nameSv+" "+label+" "+x+" "+z);
+  };
+  for (const id of TEE_IDS) {
+    const {x,z} = teeSpot(f,id);
+    check(x,z,id);
+  }
+  assert.equal(f.sampleSurface(...f.pinPos),"green",h.nameSv);
+  for (const [x,y,z] of routesFor(i+1)) {
+    check(x,z,"route");
+    assert.ok(Math.abs(f.sampleHeight(x,z)-y)<1,h.nameSv);
+    assert.ok(["green","fairway","tee"].includes(f.sampleSurface(x,z)),h.nameSv+" "+f.sampleSurface(x,z));
+    const gap = {x:x*.48,z:z*.48};
+    if (f.sampleSurface(gap.x,gap.z)==="water") {
+      const drop=juniorRecovery(f,gap,teeSpot(f,"white"));
+      check(drop.x,drop.z,"rescue");
+    }
+  }
+  const stops = i ? h.waypoints : [h.teePos,h.waypoints[2],h.greenPos];
+  for (const [j,[x,z]] of stops.entries()) {
+    check(x,z,"waypoint");
+    if (j) {
+      const [u,v] = stops[j-1];
+      assert.ok(Math.hypot(x-u,z-v)<210,h.nameSv);
+      // Large plateaus extend past the midpoint. Measure the continuous
+      // gap on the whole line, regardless of which end it sits at.
+      const meters = Math.ceil(Math.hypot(x-u,z-v));
+      let span=0, widest=0;
+      for(let m=1;m<meters;m++) {
+        const a=m/meters;
+        span=f.sampleSurface(u+(x-u)*a,v+(z-v)*a)==="water" ? span+1 : 0;
+        widest=Math.max(span,widest);
+      }
+      assert.ok(widest>=6,h.nameSv+" gap "+widest);
+    }
+  }
+  assert.ok(islandsFor(i+1).length>=8);
+}
+console.log("Sky Islands 18 holes, par 72, 90 tee placements and 36 targets OK");
