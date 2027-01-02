@@ -3036,3 +3036,7 @@ After the terrain adjustment, the production build and Journey test passed, incl
 ### Valley and quarry arrivals, Range environment
 
 Story 1–6 animate selected objects in the current quest during the camera tour. Village towers and props, bridge charges, crystals, switches, pillars and the golem assemble separately from the raid, cart and shield animations. The blocks suite passed with those changes. Chrome showed 408 falling pieces in the opening village. The five Range layouts now have side terraces, with pines, cascades and flower borders or volcanic rock and lava. Chrome checked aerial targets. Journey and production build passed after the environment change, with the existing bundle warning. No native or independent visual approval. Next check the other block games.
+
+### Open-world block challenges
+
+Added a 2.8 s overview for regular challenges with staggered target parts. Bosses keep the existing rise. The normal tee pose and all target parts are restored on an immediate shot. The first Chrome run showed the large help card covering the dominoes. Moved it to the right, shortened the long display and confirmed a clear tee in a second capture. The 32 challenge mission suite passed for junior and adult profiles, including new checks for target assembly and camera return. Blocks test and production build passed. No independent approval. Large terrain buildings remain static. Next review Block golf.

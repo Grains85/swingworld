@@ -154,10 +154,10 @@ const CSS = `
   .bm-ceremony.show .bm-cer-best.on { animation: bm-best 1.6s ease forwards; animation-delay: 1.8s; }
 
   .bm-intro {
-    position: fixed; left: 50%; top: 70%; z-index: 46;
+    position: fixed; right: 2vw; bottom: 13vh; z-index: 46; max-width: 29vw;
     display: none; flex-direction: column; align-items: center; gap: .55em;
-    transform: translate(-50%, -50%);
-    padding: .9em 1.5em 1em;
+    transform-origin: bottom right;
+    padding: .8em;
     font-size: var(--bm); color: #fff; text-align: center;
     background: rgba(14, 23, 32, .88); border: 2px solid rgba(255, 255, 255, .22); border-radius: 6px;
     box-shadow: 0 8px 30px rgba(0, 0, 0, .5);
@@ -209,12 +209,13 @@ const CSS = `
   @keyframes bm-star-in { 0% { transform: scale(0) rotate(-40deg); } 100% { transform: scale(1) rotate(0); } }
   @keyframes bm-star-off { 0% { transform: scale(0); } 100% { transform: scale(.72); } }
   @keyframes bm-best { 0% { opacity: 0; transform: scale(.6); } 20% { opacity: 1; transform: scale(1.1); } 30% { transform: scale(1); } 100% { opacity: 1; } }
-  @keyframes bm-intro-in { 0% { opacity: 0; transform: translate(-50%, -40%) scale(.9); } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+  @keyframes bm-intro-in { 0% { opacity: 0; transform: translateY(12px) scale(.9); } 100% { opacity: 1; transform: none; } }
   @keyframes bm-turn { 0%, 22%, 100% { transform: scale(1); } 9% { transform: scale(1.22); } }
 
   @media (max-width: 760px) {
     .bm-card { min-width: 0; }
-    .bm-intro { top: 50%; padding: .7em .9em; }
+    .bm-intro { padding: .6em; }
+    .bm-intro .bm-pics, .bm-intro .bm-intro-sub { display: none; }
     .bm-pic { width: 4.2em; height: 3.9em; }
     .bm-pic.ball { width: 2.6em; height: 2.6em; }
     .bm-arrow { width: 2em; height: 1.2em; }
@@ -425,7 +426,7 @@ export class MissionHud {
     void node.offsetWidth;
     node.classList.add("show");
     if (this.introTimer) clearTimeout(this.introTimer);
-    this.introTimer = setTimeout(() => this.hideIntro(), long ? 10000 : 3000);
+    this.introTimer = setTimeout(() => this.hideIntro(), long ? 5500 : 3000);
   }
 
   /** Blocks in the next world's colours close over the screen and say where we are going. They stay until arrive(). */

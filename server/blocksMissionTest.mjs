@@ -371,6 +371,16 @@ for (const profile of ["kids", "adult"]) {
         const away = Math.hypot(mode.liePos.x - b.x, mode.liePos.z - b.z);
         assert(((mode.liePos.x - b.x) * b.faceX + (mode.liePos.z - b.z) * b.faceZ) / away > 0.7, where + ": met face to face");
       }
+      if (m.targets) {
+        const parts = [...mode.arrivingParts];
+        assert(parts.length && parts.some(p=>p.mesh.position.y > p.y),where+" builds the targets");
+        if (profile === "kids") {
+          for (let frame=0;frame<174;frame++) mode.update(1/60);
+          assert.equal(mode.arrivalAge,-1);
+          assert(mode.camera.position.distanceTo(mode.computeReadyCamera().camPos)<.01);
+          assert(parts.every(p=>p.mesh.position.y===p.y),where+" settles before play");
+        }
+      }
       let seed = 31 + stage * 7;
       const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
       rnd();

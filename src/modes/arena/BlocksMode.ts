@@ -750,6 +750,39 @@ export class BlocksMode implements GameMode {
     return CHALLENGES[this.world.theme.id][Math.min(this.stage, CHALLENGES_PER_WORLD - 1)];
   }
 
+  private arrivalAge = -1;
+  private arrivingParts: {mesh: THREE.Mesh; y: number; delay: number}[] = [];
+
+  private beginArrival(): void {
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    this.arrivalAge = 0;
+    this.mission?.targets?.group.traverse(node => {
+      if (!(node instanceof THREE.Mesh)) return;
+      const i = this.arrivingParts.length;
+      this.arrivingParts.push({mesh:node,y:node.position.y,delay:.1+.78*((i*17)%41)/41});
+    });
+    this.poseArrival(0);
+  }
+
+  private poseArrival(age: number): void {
+    for (const {mesh,y,delay} of this.arrivingParts) {
+      const t = clamp((age-delay)/.76,0,1);
+      const bounce = clamp((age-delay-.76)/.19,0,1);
+      mesh.position.y = y + 22*(1-t*t) + 1.4*bounce*(1-bounce);
+    }
+  }
+
+  private finishArrival(): void {
+    if (this.arrivalAge < 0) return;
+    for (const part of this.arrivingParts) part.mesh.position.y = part.y;
+    this.arrivingParts.length = 0;
+    this.arrivalAge = -1;
+    const {camPos,lookAt} = this.computeReadyCamera();
+    this.camera.position.copy(camPos);
+    this.lookTarget.copy(lookAt);
+    this.camera.lookAt(lookAt);
+  }
+
   /**
    * The world's challenge number `stage` is set up: its building found (or its things put out, or
    * its boss called up), the ball laid before it with a clear way, the arrow, the card and the aim
@@ -793,6 +826,7 @@ export class BlocksMode implements GameMode {
     this.refreshMissionShape();
     this.clearMissionLane();
     this.aimAtMission();
+    this.beginArrival();
     // what is new to do is said in words and stays until the first swing; a building is known by its picture
     const task = m.targets ? targetTask(m.targets.kind) : null;
     this.missionHud.intro(this.missionIcon(m), this.world.theme.id, m.lm.name, firstOfWorld || task !== null, task);
@@ -844,6 +878,8 @@ export class BlocksMode implements GameMode {
 
   /** What is out of a challenge that is no building is taken in. */
   private endTargets(): void {
+    this.arrivingParts.length = 0;
+    this.arrivalAge = -1;
     this.mission?.targets?.dispose();
     this.targetWin = null;
   }
@@ -1481,6 +1517,7 @@ export class BlocksMode implements GameMode {
   /** click-to-aim: plain click aims without firing; Shift+click plays the ball to the spot (clickTarget). */
   onCanvasPointer(event: PointerEvent): boolean {
     if (this.phase !== "ready") return true;
+    if (this.arrivalAge >= 0 && !event.shiftKey) { this.finishArrival(); return true; }
     if (event.shiftKey) return false; // Game.ts asks clickTarget and plays the shot
 
     const el = event.currentTarget instanceof HTMLElement ? event.currentTarget : this.ctx.renderer?.domElement;
@@ -1789,6 +1826,7 @@ export class BlocksMode implements GameMode {
 
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
+    this.finishArrival();
     this.shotsOnStructure += 1;
     this.shotSolids = 0;
     this.shotFluid = 0;
@@ -2479,7 +2517,23 @@ export class BlocksMode implements GameMode {
       }
       const { camPos, lookAt } = this.computeReadyCamera();
       this.readyCamGoal.copy(camPos);
-      if (!this.collapseCam) {
+      if (this.arrivalAge >= 0 && this.missionShape && !this.collapseCam) {
+        this.arrivalAge += realDt;
+        if (this.arrivalAge >= 2.8) this.finishArrival();
+        else {
+          this.poseArrival(this.arrivalAge);
+          const u = this.arrivalAge/2.8;
+          const weight = 1-THREE.MathUtils.smoothstep(u,.08,1);
+          const shape = this.missionShape;
+          const side = (this.stage%2 ? -1 : 1)*(17-23*u);
+          const x = this.liePos.x*.72+shape.centerX*.28+Math.cos(this.aimYaw)*side;
+          const z = this.liePos.z*.72+shape.centerZ*.28+Math.sin(this.aimYaw)*side;
+          const high = Math.max(this.world.groundHeight(x,z)+12,shape.maxY+16,this.liePos.y+25);
+          this.camera.position.set(x,high,z).lerp(camPos,1-weight);
+          this.lookTarget.set(shape.centerX,shape.maxY+3,shape.centerZ).lerp(lookAt,1-weight);
+          this.camera.lookAt(this.lookTarget);
+        }
+      } else if (!this.collapseCam) {
         this.camera.position.lerp(this.readyCamGoal, 1 - Math.exp(-4.0 * dt));
         this.lookTarget.lerp(lookAt, 1 - Math.exp(-4.5 * dt));
         this.camera.lookAt(this.lookTarget);
