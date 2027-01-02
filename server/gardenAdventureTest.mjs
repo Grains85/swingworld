@@ -122,6 +122,8 @@ let met = new Set();
 for (let n = 0; n < STOPS.length; n++) {
   assert.equal(mode.phase, "ready", `ball ${n}: the tee is free`);
   assert.equal(mode.journey.stop, n, `ball ${n} is hit at stop ${n}`);
+  assert(mode.camAt.distanceTo(mode.wantAt) < 1e-5, "camera settled before shot " + n);
+  assert(mode.camLook.distanceTo(mode.wantLook) < 1e-5, "aim settled before shot " + n);
   met.add(STOPS[n].kind);
   if (STOPS[n].kind === "boss") assert.equal(mode.boss.hearts, BOSS_HEARTS - STOPS[n].i, "every ball costs the boss a heart");
   const friends = mode.journey.friends;

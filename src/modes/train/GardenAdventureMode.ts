@@ -1252,12 +1252,29 @@ export class GardenAdventureMode implements GameMode {
     }
   }
 
+  private readonly arrivalAt = new THREE.Vector3();
+  private readonly arrivalLook = new THREE.Vector3();
+  private readonly arrivalHeading = new THREE.Vector3();
+  private readonly arrivalRight = new THREE.Vector3();
+
+  private teeView(origin: THREE.Vector3, forward: THREE.Vector3, right: THREE.Vector3, at: THREE.Vector3, look: THREE.Vector3): void {
+    at.copy(origin).addScaledVector(forward, -6.9).addScaledVector(right, 0.9);
+    at.y += 3.5;
+    look.copy(origin).addScaledVector(forward, 15);
+    look.y = origin.y + clamp((roadY(origin.z - AHEAD) - origin.y) * 0.55, -2, 1.6) + 0.55;
+    if (this.stop.kind === "bell") {
+      look.y += 3.6;
+      at.addScaledVector(forward, this.phase === "finale" ? -4.5 : -2.5);
+    }
+  }
+
   private updateCamera(step: number, now = false): void {
     const h = this.hero.group.position;
     const at = this.wantAt;
     const look = this.wantLook;
     // Settle at the next tee before the player lines up another shot.
     // The old long tail kept the projected target moving after arrival.
+    let settle = 0;
     let quick = this.phase === "ready" ? 9 : 4.5;
     if (this.phase === "travel") {
       const f = new THREE.Vector3(roadX(h.z - 6) - roadX(h.z), 0, -6).normalize();
@@ -1265,15 +1282,20 @@ export class GardenAdventureMode implements GameMode {
       at.copy(h).addScaledVector(f, -far).add(new THREE.Vector3(Math.sin(this.travel * Math.PI) * 1.6, 2.9, 0));
       look.copy(h).addScaledVector(f, 9).add(new THREE.Vector3(0, 0.7, 0));
       quick = 5.5;
-    } else {
-      at.copy(this.from).addScaledVector(this.heading, -6.9).addScaledVector(this.right, 0.9);
-      at.y += 3.5;
-      look.copy(this.from).addScaledVector(this.heading, 15);
-      look.y = this.from.y + clamp((roadY(this.from.z - AHEAD) - this.from.y) * 0.55, -2, 1.6) + 0.55;
-      if (this.stop.kind === "bell") {
-        look.y += 3.6;
-        at.addScaledVector(this.heading, this.phase === "finale" ? -4.5 : -2.5);
+      // Turn toward the next goal during the run, so the first playable
+      // frame already matches the view the player will use to aim.
+      const remaining = (1 - this.travel) * this.travelTime;
+      const next = this.deeds.get(this.stop.n);
+      if (remaining < 0.65 && next) {
+        const forward = this.arrivalHeading.subVectors(next.at, this.to).setY(0).normalize();
+        this.teeView(this.to, forward, this.arrivalRight.set(-forward.z, 0, forward.x), this.arrivalAt, this.arrivalLook);
+        const blend = 1 - THREE.MathUtils.smoothstep(remaining, 0.12, 0.65);
+        at.lerp(this.arrivalAt, blend);
+        look.lerp(this.arrivalLook, blend);
+        settle = 1 - THREE.MathUtils.smoothstep(remaining, 0.05, 0.28);
       }
+    } else {
+      this.teeView(this.from, this.heading, this.right, at, look);
       if (this.phase === "flight" || this.phase === "sparks" || this.phase === "blast") {
         // in after the ball, close enough to see them fly
         const p = this.phase === "flight" ? this.ball.position : this.phase === "sparks" ? this.sparks.to : this.flight.to;
@@ -1286,7 +1308,7 @@ export class GardenAdventureMode implements GameMode {
       }
     }
     at.y = Math.max(at.y, groundY(at.x, at.z) + 1.5);
-    const k = now ? 1 : 1 - Math.exp(-quick * step);
+    const k = now ? 1 : 1 - (1 - settle) * Math.exp(-quick * step);
     this.camAt.lerp(at, k);
     this.camLook.lerp(look, k);
     this.camera.position.copy(this.camAt).add(this.shake.update(step));

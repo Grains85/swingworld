@@ -2762,3 +2762,13 @@ Build, flow and click tests passed. Three local Chrome paddock-to-wash
 runs recorded 4.3–8.1 ms first wash render CPU time and a maximum 16.8 ms
 frame interval across 210 samples. This only covers that transition.
 Linux CI on 5d1d643 still timed out in Garden Adventure and Crystal Front.
+
+## Garden Adventure — line up the next shot while travelling
+
+Blend to the destination tee view during the final 0.65 s of each ride.
+The camera now settles before input reopens. Travel, impact time, scoring
+and the 60 s browser test limit are unchanged. The 98-stop test now checks
+the camera position and look point on every arrival. It passed, as did
+the build. Local Chrome at 1920 × 1080 hit five targets with five clicks.
+Projected target drift after arrival measured zero pixels at all five stops.
+This still needs a timed pass on the Linux software renderer.
