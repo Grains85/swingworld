@@ -4965,3 +4965,10 @@ body:has([data-topbar]:not(.hidden)) :is(.bk-chapter-card, .bk-story-dialogue-to
 }
 body[data-mode="dart"] .party-setup .party-columns { grid-template-columns: minmax(0, 1fr) 9em; }
 body[data-mode="dart"] .party-setup :is(.party-columns span:last-child, input[type="number"], small) { display: none; }
+
+/* Keep the next turn below the live impact message, including wrapped translations. */
+[data-mode="garden-3d"] .hint { anchor-name: --garden-impact; }
+[data-mode="garden-3d"] .gf-turn {
+  top: calc(116px + clamp(2.1rem, 3vw, 3.7rem));
+  top: calc(anchor(--garden-impact bottom, 105px) + 10px);
+}

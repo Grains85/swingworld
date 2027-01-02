@@ -85,6 +85,7 @@ export class Overlay {
   private rightBadgeEl!: HTMLElement;
   private lastStats: ShotStatsView | null = null;
   private statsExpanded = true;
+  private gardenStatsExpanded = false;
   private statsSettingsOpen = false;
   private statsOutsideWired = false;
   /** The swing behind the stats on screen: where the club data rows come from, in every game. */
@@ -860,7 +861,10 @@ export class Overlay {
       "</svg>";
     const sv = getLocale() === "sv";
     const dockTitle = sv ? "BOLLDATA" : "BALL DATA";
-    const expanded = this.statsExpanded;
+    // A tall dock hides airborne zombies. Remember the player's choice
+    // separately so opening the garden never changes the other games.
+    const garden = this.root.dataset.mode === "garden-3d";
+    const expanded = garden ? this.gardenStatsExpanded : this.statsExpanded;
     this.statsEl.classList.toggle("collapsed", !expanded);
     ensureBallDataSettingsCss();
     if (!this.statsOutsideWired) {
@@ -919,8 +923,9 @@ export class Overlay {
     if (toggleBtn) {
       toggleBtn.onclick = (e) => {
         e.stopPropagation();
-        this.statsExpanded = !this.statsExpanded;
-        if (!this.statsExpanded) this.statsSettingsOpen = false;
+        if (garden) this.gardenStatsExpanded = !expanded;
+        else this.statsExpanded = !expanded;
+        if (expanded) this.statsSettingsOpen = false;
         this.showStats(this.lastStats);
       };
     }

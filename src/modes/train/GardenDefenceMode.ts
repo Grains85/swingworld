@@ -4,7 +4,7 @@ import { L, getLocale } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
-import { BALL_RADIUS, createBallState, stepBall, type BallState } from "../../physics/golfBall";
+import { BALL_RADIUS, GRAVITY, createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
 import { planToRest } from "../../physics/clickShot";
 import { clampAlongShot, groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
@@ -119,6 +119,8 @@ const TEE_POS = new THREE.Vector3(0, 0.22, 0);
 const FENCE_LIMIT_Z = -6.2;
 const LAWN_HALF_W = 12.0;
 const SPLASH_RADIUS = 7;
+const BACK_FENCE_M = 58;
+const POWER_UP_RADIUS = 5.2;
 
 export class GardenDefenceMode implements GameMode {
   readonly id = "garden-3d" as const;
@@ -1220,7 +1222,7 @@ export class GardenDefenceMode implements GameMode {
 
     // Trigger any nearby power-ups first for awesome chain reactions!
     for (const p of this.powerUps) {
-      if (p.active && Math.hypot(p.x - pos.x, p.z - pos.z) <= 5.2) {
+      if (p.active && Math.hypot(p.x - pos.x, p.z - pos.z) <= POWER_UP_RADIUS) {
         this.triggerPowerUp(p);
       }
     }
@@ -1384,23 +1386,37 @@ export class GardenDefenceMode implements GameMode {
     return spot;
   }
 
-  // A low shot can otherwise be intercepted by the same foreground crowd
-  // forever. Carry to the marked row only when the swing already points
-  // within splash range. Leave the horizontal line and explicit clicks alone.
-  private juniorBossLanding(direction: number): ClickSpot | null {
-    if (!this.bossOut || playerAssistLevel(getParty().shooter) < 3) return null;
+  // Keep the shot line. On normal waves only catch overshoots, at the
+  // last reachable row. A marked boss instead takes priority over the
+  // foreground crowd, even on a low shot.
+  private juniorLanding(direction: number, speed: number, angle: number): ClickSpot | null {
+    if (playerAssistLevel(getParty().shooter) < 3) return null;
     const slope = Math.tan(direction);
-    let landing: ClickSpot | null = null;
+    const carryZ = speed * speed * Math.sin(2 * angle) * Math.cos(direction) / GRAVITY;
+    let depth = 0;
     let closest = SPLASH_RADIUS;
+    const consider = (x: number, z: number, radius: number) => {
+      const along = -z * slope;
+      const gap = Math.abs(along - x);
+      if (z >= 0 || Math.abs(along) > LAWN_HALF_W || gap > radius) return;
+      if (this.bossOut) {
+        if (gap > closest) return;
+        closest = gap;
+      } else if (-z <= depth) return;
+      depth = -z;
+    };
     for (const z of this.zombies) {
-      if (!z.boss || z.knocked || z.z >= 0) continue;
-      const x = -z.z * slope;
-      const gap = Math.abs(x - z.x);
-      if (gap > closest || Math.abs(x) > LAWN_HALF_W) continue;
-      closest = gap;
-      landing = { x, y: 0, z: z.z };
+      if (z.knocked || !!z.boss !== this.bossOut) continue;
+      consider(z.x, z.z, SPLASH_RADIUS);
     }
-    return landing;
+    if (!this.bossOut) {
+      for (const p of this.powerUps) if (p.active) consider(p.x, p.z, POWER_UP_RADIUS);
+    }
+    // Let ordinary shots and direct hits play out. Leave a splash radius
+    // before the fence because the ball normally takes a second bounce.
+    const limit = Math.min(depth + SPLASH_RADIUS, BACK_FENCE_M - SPLASH_RADIUS);
+    if (!depth || (!this.bossOut && carryZ < limit)) return null;
+    return { x: depth * slope, y: 0, z: -depth };
   }
 
   onShot(event: ShotEvent): void {
@@ -1422,7 +1438,7 @@ export class GardenDefenceMode implements GameMode {
     const effectiveAngle = clamp(Math.max(launch.launchAngle, 0.14), 0.12, 0.44);
     const effectiveDir = clamp(launch.direction * 0.62, -0.44, 0.44);
 
-    this.landAt = event.landAt ?? this.juniorBossLanding(effectiveDir);
+    this.landAt = event.landAt ?? this.juniorLanding(effectiveDir, effectiveSpeed, effectiveAngle);
     this.ballState = (this.landAt && planToRest(TEE_POS, this.landAt, { carry: true }).ball) ?? createBallState(
       { x: TEE_POS.x, y: TEE_POS.y, z: TEE_POS.z },
       effectiveSpeed,
@@ -1662,7 +1678,7 @@ export class GardenDefenceMode implements GameMode {
         directHit ||
         (this.landAt !== null && res.bounced) ||
         (this.shotBounces >= 2 && ballPos.z <= -14) ||
-        ballPos.z <= -58 ||
+        ballPos.z <= -BACK_FENCE_M ||
         res.stopped ||
         this.shotTime >= (this.landAt ? 8 : 3.2);
 

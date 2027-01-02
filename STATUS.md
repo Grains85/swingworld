@@ -1,5 +1,32 @@
 # Status, 2027-01-02
 
+## Garden junior overshoots, Jan 2
+
+A long high swing could clear every zombie and land at the fence.
+On ordinary junior waves, estimate carry and brake overshoots at
+the last reachable target along the original line. Preserve normal
+short shots, boss priority, Pro flight and explicit click positions.
+Garden War also now takes click radius from the shooter instead of
+the global profile. Separate Garden 3D hit and next-turn messages
+and start its independent Ball Data dock collapsed.
+
+Seeded level-one runs, six speeds, five directions and three lofts
+on opening and replenished lawns. Junior shots without a knockdown
+fell from 40/180 to 0/180. Pro counts did not change. A separate
+high-launch stress case across 99 levels at each of 30/60/120 Hz
+missed 297/297 before and 0/297 after. These are selected simulations,
+not a real player hit rate. Build, garden suite on port 5291, click
+and flow passed. After HUD changes reran build, 99 levels and flow.
+
+Chrome 1080p, four alternating synthetic 65 m/s shots. Pro reached
+58 m, junior 39 m and two hits. 656 animation intervals peaked at
+16.8 ms. Measured 10 px between messages, dock opened and closed.
+No native FPS or hardware claim. Codex requested gpt-6.3-astra,
+actual model unknown. Single impact frames 7.5 then 7 overall with
+different knockback poses. Progress 9, action 5 on last frame.
+Keep functional fixes only. Next frame airborne zombies through
+the peak of the blast. No visual acceptance.
+
 ## Dart calibration and mixed turns, Jan 2
 
 Reproduced +20 cm landing at +14.4 cm on a 4 m projection for an

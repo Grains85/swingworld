@@ -19,7 +19,8 @@ import { GardenHud } from "./garden/hud";
 import { BOSS_NAMES, LOOKS, type BossKind } from "./garden/levels";
 import { Fireworks, GardenSky } from "./garden/sky";
 import { modelZombies, shamble, zombieLimbs, type ZombieLimbs } from "./garden/zombie";
-import { isKidsMode } from "../../core/playerProfile";
+import { getParty } from "../../core/party";
+import { playerAssistLevel } from "../fantasy/course/roundSetup";
 import { GardenWar, laneOf, LANES, quotaOf, ROWS, rowOf, type Foe, type Gift, type ShotNews, type WarKind } from "./gardenWar";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
@@ -379,7 +380,7 @@ export class GardenWarMode implements GameMode {
     this.launch = { speed: launch.ballSpeedMs, angle: (launch.launchAngle * 180) / Math.PI };
     if (event.landAt) {
       // played with the mouse: the ball comes down on the spot that was clicked, and only a foe within its hit radius falls
-      this.lastShot = this.war.shootAt(event.landAt.x, event.landAt.z, isKidsMode() ? 5.5 : 4);
+      this.lastShot = this.war.shootAt(event.landAt.x, event.landAt.z, playerAssistLevel(getParty().shooter) >= 3 ? 5.5 : 4);
       this.to.set(event.landAt.x, 0.4, event.landAt.z);
     } else {
       this.lastShot = this.war.shoot(lane, row);

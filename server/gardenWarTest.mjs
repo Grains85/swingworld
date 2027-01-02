@@ -102,3 +102,24 @@ console.log(`gardenWarTest OK: 25 levels in ${n} balls (${Math.min(...lengths)}-
   assert.ok(kid.gone.some((o) => o.id === kf.id), "kids get the generous radius");
   console.log("gardenWarTest mouse hit radius OK");
 }
+
+// A shared lawn should not grant the next player's click radius to the shooter.
+{
+  const P = await import("../src/core/party.ts");
+  const { setRoundPlayer } = await import("../src/modes/fantasy/course/roundSetup.ts");
+  P.setPartyCount(2);
+  P.resetParty();
+  setRoundPlayer(0, { assist: 1 });
+  setRoundPlayer(1, { assist: 3 });
+  for (const seat of [0, 1]) {
+    const trial = new GardenWarMode(new Proxy({}, { get: () => noop }), ctx);
+    trial.start();
+    const centre = trial.war.foes.find(f => f.lane === 1 && f.row === 2);
+    assert.ok(centre);
+    P.partyShot();
+    trial.onShot({ speed: .5, loft: .2, direction: 0, landAt: { x: 4.8, y: 0, z: -14 } });
+    P.partyShotDelivered();
+    assert.equal(trial.lastShot.gone.includes(centre), seat === 1, "shooter radius for seat " + seat);
+    trial.dispose();
+  }
+}

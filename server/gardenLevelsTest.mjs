@@ -346,3 +346,36 @@ console.log(`gardenLevelsTest OK: 99 levels, ${Math.min(...swings)}-${Math.max(.
   }
   console.log("Garden junior carry OK: mixed seats, interception, wide miss and click");
 }
+
+// A powerful junior shot used to fly over the whole opening crowd.
+// Preserve adult launch, gentle shots, lateral aim and exact clicks.
+{
+  const party = await import("../src/core/party.ts");
+  const { setRoundPlayer } = await import("../src/modes/fantasy/course/roundSetup.ts");
+  const { applyPlayerProfileToShot } = await import("../src/core/playerProfile.ts");
+  const { assistProfile } = await import("../src/modes/fantasy/course/ballDynamics.ts");
+  party.setPartyCount(1);
+  party.resetParty();
+  const lawn = new GardenDefenceMode(audio, ctx);
+  for (const level of [1, 3]) {
+    setRoundPlayer(0, { assist: level });
+    for (const speed of [8, 28, 45, 65]) for (const deg of [-20, 0, 20]) {
+      lawn.restart();
+      for (let i = 0; i < 60; i++) lawn.update(1 / 60);
+      const event = applyPlayerProfileToShot({ source: "hardware", speed: speed / 70,
+        ballSpeedMs: speed, direction: deg * Math.PI / 180, loft: .39, launchAngle: .39 },
+        level === 3 ? "kids" : "adult");
+      const direction = event.direction * assistProfile(level).directionKeep;
+      lawn.onShot({ ...event, direction });
+      if (level === 1 || speed === 8) assert.equal(lawn.landAt, null);
+      else {
+        const { x, z } = lawn.landAt;
+        assert.ok(Math.abs(x + z * Math.tan(.62 * direction)) < 1e-6);
+        for (let i = 0; i < 480 && lawn.phase === "shot"; i++) lawn.update(1 / 60);
+        assert.equal(lawn.phase, "resolve");
+        assert.ok(lawn.lastShotKnocked > 0, "junior overshoot " + [speed, deg]);
+      }
+    }
+  }
+  lawn.dispose();
+}
