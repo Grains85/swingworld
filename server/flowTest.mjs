@@ -1228,6 +1228,7 @@ assert.equal(game.navigator.view().groupId, "sports");
 await menuPick(0); // Målskott
 assert.equal(game.mode.id, "goal-shots");
 assert.equal(game.mode.activeSport, "football");
+assert.equal(game.mode.hqKey?.() ?? null, null, "keep the sport-specific arena and keeper");
 const fb = game.mode.activeMode;
 fb.onBallReady({});
 assert.equal(objective.current, 1);
@@ -1326,6 +1327,7 @@ await menuPick(0); // Målskott
 assert.equal(game.mode.id, "goal-shots");
 game.mode.setSport("bandy");
 assert.equal(game.mode.activeSport, "bandy");
+assert.equal(game.mode.hqKey?.() ?? null, null, "keep the sport-specific arena and keeper");
 const bd = game.mode.activeMode;
 await simShot({ speed: 0.65, direction: 0, loft: 0.04 }); // straight through both gates into goal
 until(() => bd.phase === "ready");
@@ -1371,6 +1373,7 @@ await menuPick(0); // Målskott
 assert.equal(game.mode.id, "goal-shots");
 game.mode.setSport("hockey");
 assert.equal(game.mode.activeSport, "hockey");
+assert.equal(game.mode.hqKey?.() ?? null, null, "keep the sport-specific arena and keeper");
 const hk = game.mode.activeMode;
 // Angled shot aimed at side board (RINK_HALF_W = 6.8, GOAL_Z = -18, start z = 1.5 -> dx/dz = 13.0/19.5 => atan = 0.588 rad -> dir ~ 0.69)
 await simShot({ speed: 0.72, direction: 0.92, loft: 0.02 });

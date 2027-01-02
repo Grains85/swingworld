@@ -2879,3 +2879,7 @@ Blockkaos Story now opens with ten additional seconds above Solbyn. Forward map 
 Minigolf Väderkvarnen now has a longer axle and 0.60 m more clearance. The sails, moving collisions, reach and resting-ball correction share MILL.z. The build and miniGolfTest passed, including clearance and shot timing.
 
 Story stages 7–15 now have voxel valleys, glacier falls, floating citadels, oasis temples and a caldera. One worker builds the next map during play. Build and blocks suite passed. Checked Chrome arrivals and tees for all nine. Native review, dragon silhouette and measured transition frame times remain open.
+
+Goal Shots uses each sport's own scene again. Chrome switched football to bandy to hockey and back with HQ selected. The football, bandy ball, puck and three keepers were visible without a pin. Build, flow and menu passed.
+
+Wind Gate uses a relaxed lower contour below the unchanged playable rim. Natural styles use the local Nordic Forest Cliff mesh over a continuous rock fallback. Clang syntax check passed against the Unreal response file, plus standalone windGateTest and web build. No native preview while the owner's editor is running. Visual acceptance and frame times pending.

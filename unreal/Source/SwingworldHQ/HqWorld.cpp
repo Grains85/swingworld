@@ -2739,7 +2739,7 @@ void AHqWorld::BuildGround()
 	for (auto& Edge : SkyLandingEdges) Edge.Reset();
 	if (bSkyShelves)
 	{
-		Shelves.Init(Hole.Nx-1,Hole.Nz-1,Height,!Hole.bBlock && !Hole.bCartoon);
+		Shelves.Init(Hole.Nx-1,Hole.Nz-1,Height,!Hole.bBlock);
 		// Cache a conservative landing outline. Stop at rough, bunker or
 		// cliff, whichever comes first, and leave room for a short roll.
 		for (int32 Route=0; Route<2; ++Route)
@@ -2862,6 +2862,46 @@ void AHqWorld::BuildGround()
 		auto* Rock = NewTerrainPart();
 		Rock->CreateMeshSection_LinearColor(0,Shelves.P,Shelves.Tri,Shelves.N,Shelves.UV,None,None,None,NoColour,NoTangent,false);
 		if (auto* Mat = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Rock.M_Rock"))) Rock->SetMaterial(0,Mat);
+        if (!Shelves.Turf.IsEmpty())
+        {
+            Rock->CreateMeshSection_LinearColor(1,Shelves.P,Shelves.Turf,Shelves.N,Shelves.UV,None,None,None,NoColour,NoTangent,false);
+            if (auto* BaseMat=Asset<UMaterialInterface>(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+            {
+                auto* Sod=UMaterialInstanceDynamic::Create(BaseMat,this);
+                Sod->SetVectorParameterValue(TEXT("Color"),Hole.bAutumn ? FLinearColor(.19f,.14f,.035f) : FLinearColor(.065f,.18f,.024f));
+                Rock->SetMaterial(1,Sod);
+            }
+        }
+        // Recess scanned outcrops into the continuous shell. Size from
+        // actual mesh bounds, keeping every top below the putting surface.
+        if (!Hole.bBlock && !Hole.bCartoon && !Shelves.CliffAnchors.IsEmpty())
+        {
+            auto* Scan=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Megascans/Cliffs/Nordic_Forest_Cliff_Large/nordic_forest_cliff_large_xibldbu_high/StaticMeshes/nordic_forest_cliff_large_xibldbu_high.nordic_forest_cliff_large_xibldbu_high"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+            if (Scan)
+            {
+                const FBox Bounds=Scan->GetBoundingBox();
+                const FVector Size=Bounds.GetSize();
+                if (Size.GetMin()>1.)
+                {
+                    auto* Faces=AddPlants(Scan,0.f,0.f);
+                    ApplyScannedMaterials(Faces);
+                    TArray<FTransform> Instances;
+                    FRandomStream Shape(740);
+                    for (int32 I : Shelves.CliffAnchors)
+                    {
+                        const FVector Out=Shelves.N[I+1].GetSafeNormal2D();
+                        if (Out.IsNearlyZero()) continue;
+                        const double H=Shape.FRandRange(620.f,1150.f);
+                        const double Span=Shape.FRandRange(740.f,1360.f);
+                        const FVector Scale=Size.X>Size.Y ? FVector(Span/Size.X,460./Size.Y,H/Size.Z) : FVector(460./Size.X,Span/Size.Y,H/Size.Z);
+                        const FQuat Rotation=FRotator(0.,Out.Rotation().Yaw+(Size.X>Size.Y ? 90. : 0.)+Shape.FRandRange(-14.f,14.f),0.).Quaternion();
+                        const FVector Mid=Shelves.P[I+2]-Out*60.-FVector(0,0,H*.5);
+                        Instances.Emplace(Rotation,Mid-Rotation.RotateVector(Bounds.GetCenter()*Scale),Scale);
+                    }
+                    Faces->AddInstances(Instances,false,true,false);
+                }
+            }
+        }
 		Rock->SetCastShadow(true);
 	}
 	// The floating course has open ocean beyond the last shelf.

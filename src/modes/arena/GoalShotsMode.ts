@@ -1,5 +1,3 @@
-import type { HqFrame, HqSource } from "../fantasy/course/hq/hqHole";
-import { buildMiniGameHqHole } from "../shared/hqMiniGame";
 import type * as THREE from "three";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
@@ -25,7 +23,7 @@ const SPORTS: readonly { id: GoalSport; icon: string; sv: string; en: string }[]
  * 3-sport switcher that swaps arenas cleanly without leaving the game or
  * losing the active party / profile.
  */
-export class GoalShotsMode implements GameMode, HqSource {
+export class GoalShotsMode implements GameMode {
   readonly id: ModeId = "goal-shots";
   private readonly audio: GameAudio;
   private readonly ctx: ModeContext;
@@ -192,18 +190,5 @@ export class GoalShotsMode implements GameMode, HqSource {
       const lbl = btn.querySelector(".gs-goal-tab-label");
       if (lbl && spec) lbl.textContent = sv ? spec.sv : spec.en;
     });
-  }
-
-  // Unreal HQ Integration (HqSource)
-  hqKey(): string | null {
-    return `goal-shots/1/summer/day/${this.sport}`;
-  }
-
-  hqHole(): ArrayBuffer {
-    return buildMiniGameHqHole("goal-shots", this.hqKey()!, { tee: [0, 0, 0], pin: [0, 1.2, -14] });
-  }
-
-  hqFrame(): HqFrame {
-    return this.inner.getHqFrame();
   }
 }

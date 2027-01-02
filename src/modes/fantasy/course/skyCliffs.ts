@@ -24,10 +24,31 @@ export function buildSkyCliffs(geo: THREE.PlaneGeometry, cx: number, cz: number,
 
   const block = style === "block";
   const colors = (style === "realistic"
-    ? [0x889747,0x594a35,0x96897b,0x6a6770,0x81766b,0x4a5269,0x383f58]
+    ? [0x669338,0x445923,0x927752,0x76634e,0x796951,0x514b42,0x373537]
     : block ? [0x70bd39,0x704734,0xbb7849,0x7d4842,0xa56146,0x634059,0x343557]
     : [0x96d046,0x754533,0xe29b60,0xa56051,0xc17b65,0x795372,0x474369]).map(hex=>new THREE.Color(hex));
   const vertices: number[] = [], shades: number[] = [];
+  // Smooth along the actual coastline, never across a nearby shelf.
+  // The upper ring still shares every edge with the original grass mesh.
+  const contour = new Map<number, THREE.Vector3>();
+  const neighbours = new Map<number, number[]>();
+  for (const [a,b] of boundary.values()) {
+    for (const [i,j] of [[a,b],[b,a]]) {
+      if (!contour.has(i)) {
+        contour.set(i, new THREE.Vector3(pos.getX(i)+cx,pos.getY(i),pos.getZ(i)+cz));
+        neighbours.set(i, []);
+      }
+      neighbours.get(i)!.push(j);
+    }
+  }
+  if (!block) for (let pass=0;pass<5;pass++) {
+    const next = new Map<number, THREE.Vector3>();
+    for (const [i,adj] of neighbours) if (adj.length===2) {
+      next.set(i, contour.get(i)!.clone().multiplyScalar(.5)
+        .addScaledVector(contour.get(adj[0])!, .25).addScaledVector(contour.get(adj[1])!, .25));
+    }
+    for (const [i,v] of next) contour.set(i,v);
+  }
   const columns = new Map<number, THREE.Vector3[]>();
   function column(i: number) {
     const cached = columns.get(i);
@@ -37,14 +58,15 @@ export function buildSkyCliffs(geo: THREE.PlaneGeometry, cx: number, cz: number,
     const [u,v,w,d,h] = island;
     const depth = Math.min(h-13, Math.sqrt(w*d)*1.12);
     const wave = Math.sin(x*.31 + z*.42)*.55 + Math.cos(z*.54 - x*.39)*.45;
-    const chip = Math.sin(i*37.11)*.5 + .5;
+    const chip = block ? Math.sin(i*37.11)*.5 + .5 : .5+.5*Math.sin(.63*x+.57*z);
+    const rim = contour.get(i)!;
     const ring = (inset: number, drop: number) => new THREE.Vector3(
-      x+(u-x)*inset, y-drop, z+(v-z)*inset);
-    const points = [ring(0,0),ring(-.006,.48+chip*.35),ring(.018,1.4+chip*.55),
-      ring(.025+chip*.036,depth*(.18+.04*wave)),
-      ring(.11+wave*.055,depth*(.32+.045*wave)),
-      ring(.18+chip*.11,depth*(.52+.06*wave)),
-      ring(.46+wave*.12,depth*(.72+.1*wave)),
+      rim.x+(u-rim.x)*inset, rim.y-drop, rim.z+(v-rim.z)*inset);
+    const points = [new THREE.Vector3(x,y,z),ring(-.012,.62+chip*.35),ring(-.006,1.4+chip*.95),
+      ring(.012+wave*.054,Math.max(2.6,depth*(.18+.04*wave))),
+      ring(.065+wave*.08,depth*(.32+.045*wave)),
+      ring(.14+chip*.11,depth*(.52+.06*wave)),
+      ring(.41+wave*.12,depth*(.72+.1*wave)),
       new THREE.Vector3(u,h-depth,v)];
     columns.set(i,points);
     return points;
