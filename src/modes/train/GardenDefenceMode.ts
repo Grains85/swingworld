@@ -815,7 +815,7 @@ export class GardenDefenceMode implements GameMode {
       ["rocket", -6.2, -26],
       ["ice", 0.0, -23],
       ["tomato", 6.2, -28],
-      ["slime", -9, -20.2],
+      ["slime", -9.5, -24.8],
     ];
     // One chance every five swings, never an unused TNT carried into the next turn.
     const previous = this.powerUps.findIndex(p => p.kind === "tnt");

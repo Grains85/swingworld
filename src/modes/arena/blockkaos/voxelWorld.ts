@@ -8,6 +8,8 @@
 
 import { VoxelBuilder } from "./builder";
 import {
+  VOXEL_PALETTE,
+  VOXEL_FLAG_TREE,
   VOXEL_FLAG_DESTRUCTIBLE,
   VOXEL_FLAG_GLOW,
   VOXEL_FLAG_STATIC_PROP,
@@ -1423,14 +1425,29 @@ function l13TerrainHeight(x: number, z: number): number {
   return (h + crag) * (1 - teeFlat);
 }
 
-function stampBasaltColumns(vol: VoxelVolume, cx: number, baseY: number, cz: number, count: number, maxH: number, seed: number): void {
+// Scenery shares one set of blocks for drawing, collision and local removal.
+// Keep the terrain baked and never give these blocks structural damage credit.
+export function bombScenery(b: VoxelBuilder) {
+  return function prop(x: number, y: number, z: number, x1: number, y1: number, z1: number, hex: number, kind: number) {
+    const distance = (c: number) => ((c >> 16) - (hex >> 16)) ** 2 +
+      ((c >> 8 & 255) - (hex >> 8 & 255)) ** 2 + ((c & 255) - (hex & 255)) ** 2;
+    const mat = VOXEL_PALETTE.reduce((a, c) => distance(c.hex) < distance(a.hex) ? c : a).id;
+    const nx = Math.ceil((x1 - x) / 1.6), ny = Math.ceil((y1 - y) / 1.6), nz = Math.ceil((z1 - z) / 1.6);
+    const dx = (x1 - x) / nx, dy = (y1 - y) / ny, dz = (z1 - z) / nz;
+    const flags = VOXEL_FLAG_TREE | (kind === CHUNK_MAT_EMISSIVE ? VOXEL_FLAG_GLOW : 0);
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++)
+      b.add(x + (i + .5) * dx, y + (j + .5) * dy, z + (k + .5) * dz, dx, dy, dz, mat, flags, "scenery");
+  };
+}
+
+function stampBasaltColumns(prop: ReturnType<typeof bombScenery>, cx: number, baseY: number, cz: number, count: number, maxH: number, seed: number): void {
   for (let i = 0; i < count; i++) {
     const ox = (hash2(i, seed, 13) - 0.5) * 6.5;
     const oz = (hash2(i, seed, 29) - 0.5) * 6.5;
     const h = 1.8 + hash2(i, seed, 53) * maxH;
     const w = 1.0 + (i % 2) * 0.5;
     const hex = i % 3 === 0 ? 0x525664 : 0x626674;
-    vol.fillWorldBox(cx + ox - w * 0.5, baseY - 1, cz + oz - w * 0.5, cx + ox + w * 0.5, baseY + h, cz + oz + w * 0.5, hex, CHUNK_MAT_OPAQUE, 10, 3);
+    prop(cx + ox - w * 0.5, baseY - 1, cz + oz - w * 0.5, cx + ox + w * 0.5, baseY + h, cz + oz + w * 0.5, hex, CHUNK_MAT_OPAQUE);
   }
 }
 
@@ -1500,27 +1517,28 @@ export function buildLevel13VolcanicCalderaWorld(b: VoxelBuilder): VoxelChunkDat
     }
   }
 
+  const prop = bombScenery(b);
   // 3. Fuller foreground: basalt columns, iron beacons, crates, fumarole vents, right-ridge watchtower
-  stampBasaltColumns(nearVol, -16, 0, -10, 5, 5.5, 131);
-  stampBasaltColumns(nearVol, -23, 1, -26, 6, 7.5, 137);
-  stampBasaltColumns(nearVol, 17, 0, -12, 5, 5.0, 149);
-  stampBasaltColumns(nearVol, 24, 1, -30, 6, 6.5, 157);
+  stampBasaltColumns(prop, -16, 0, -10, 5, 5.5, 131);
+  stampBasaltColumns(prop, -23, 1, -26, 6, 7.5, 137);
+  stampBasaltColumns(prop, 17, 0, -12, 5, 5.0, 149);
+  stampBasaltColumns(prop, 24, 1, -30, 6, 6.5, 157);
 
   for (let z = -12; z >= -48; z -= 12) {
     for (const sx of [-8.8, 8.8]) {
-      nearVol.fillWorldBox(sx - 1.0, 0, z - 1.0, sx + 1.0, 2.8, z + 1.0, 0x4a505e, CHUNK_MAT_OPAQUE, 8, 2);
-      nearVol.fillWorldBox(sx - 0.65, 2.8, z - 0.65, sx + 0.65, 3.6, z + 0.65, 0xffc636, CHUNK_MAT_EMISSIVE, 6, 2);
+      prop(sx - 1.0, 0, z - 1.0, sx + 1.0, 2.8, z + 1.0, 0x4a505e, CHUNK_MAT_OPAQUE);
+      prop(sx - 0.65, 2.8, z - 0.65, sx + 0.65, 3.6, z + 0.65, 0xffc636, CHUNK_MAT_EMISSIVE);
     }
   }
-  nearVol.fillWorldBox(-13.5, 0, -18, -11.0, 1.8, -15.5, 0x6c7482, CHUNK_MAT_OPAQUE, 8, 2);
-  nearVol.fillWorldBox(11.5, 0, -20, 13.8, 1.6, -17.8, 0xc9442c, CHUNK_MAT_OPAQUE, 8, 3);
+  prop(-13.5, 0, -18, -11.0, 1.8, -15.5, 0x6c7482, CHUNK_MAT_OPAQUE);
+  prop(11.5, 0, -20, 13.8, 1.6, -17.8, 0xc9442c, CHUNK_MAT_OPAQUE);
   stampSmokePlume(nearVol, -20.0, 3.5, -22, 4, 2.5, -1.5, 0xe8e2da);
   stampSmokePlume(nearVol, 21.0, 3.0, -28, 4, 3.0, -2.0, 0xe8e2da);
 
   // Asymmetric volcanic watchtower on right upper terrace
-  nearVol.fillWorldBox(33, 10, -68, 40, 21, -61, 0x4b505e, CHUNK_MAT_OPAQUE, 8, 2);
-  nearVol.fillWorldBox(32, 21, -69, 41, 22.8, -60, 0x3a3e4a, CHUNK_MAT_OPAQUE, 8, 2);
-  nearVol.fillWorldBox(35, 22.8, -66, 38, 24.5, -63, 0xff8a24, CHUNK_MAT_EMISSIVE, 6, 2);
+  prop(33, 10, -68, 40, 21, -61, 0x4b505e, CHUNK_MAT_OPAQUE);
+  prop(32, 21, -69, 41, 22.8, -60, 0x3a3e4a, CHUNK_MAT_OPAQUE);
+  prop(35, 22.8, -66, 38, 24.5, -63, 0xff8a24, CHUNK_MAT_EMISSIVE);
   stampSoaringBirds(nearVol, [[-22, 28, -74], [-14, 32, -82], [24, 30, -78]]);
 
   // 4. TOWERING ERUPTING STRATOVOLCANO FRAMED 100% INSIDE THE UPPER SKY!

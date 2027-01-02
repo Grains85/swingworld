@@ -1,5 +1,22 @@
 # Status, 2027-01-02
 
+## Bomb side hits and Garden Defence click visibility, Jan 2
+
+Volcanic Base was the only Bomb stage with zero breakable props. Its
+beacons, crates, columns and watchtower now use the shared scenery
+blocks. The terrain stays baked. All five sampled side shots removed
+the selected block without triggering a breach. New regressions launch
+one aimed scenery shot and one weak straight junior swing per stage.
+All 20 stages passed both checks in simulation. Full test:blocks passed.
+
+Reproduced the Garden Defence CI failure at (0.30, 0.45). Slime hid the
+resting ball. Putting it farther down the left lane cleared the view
+in three repeat runs. Worst direct miss 0.21 m (limit 0.35). The seeded
+formation check yielded 117 close pairs and 170 power alignments, down
+from 138 and 193 respectively. Build, all 99 levels and
+junior carry passed. No new visual score or FPS certification. Next
+check CI and verify the caldera in game, including transition timings.
+
 ## Garden Defence sightlines, Jan 2
 
 Stagger the first nine attackers and keep slime on a fixed left lane

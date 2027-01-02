@@ -5,7 +5,7 @@
 // ============================================================================
 
 import { VoxelBuilder } from "./builder";
-import { VOXEL_PALETTE, VOXEL_FLAG_TREE, VOXEL_FLAG_GLOW, VOXEL_FLAG_STATIC_PROP, VoxelMat, type VoxelMatId } from "./palette";
+import { VOXEL_FLAG_GLOW, VOXEL_FLAG_STATIC_PROP, VoxelMat, type VoxelMatId } from "./palette";
 import {
   CHUNK_MAT_EMISSIVE,
   CHUNK_MAT_FOLIAGE,
@@ -14,7 +14,7 @@ import {
   VoxelVolume,
   type VoxelChunkData,
 } from "./voxelChunkMesher";
-import { fbm2D, noise2D } from "./voxelWorld";
+import { bombScenery, fbm2D, noise2D } from "./voxelWorld";
 
 function clamp(v: number, lo: number, hi: number): number { return v < lo ? lo : v > hi ? hi : v; }
 function smoothstep(t: number): number { const c = clamp(t, 0, 1); return c * c * (3 - 2 * c); }
@@ -192,18 +192,7 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
   const far = new VoxelVolume(4.5);
   let stands: VoxelVolume | undefined;
 
-  // Keep the landscape baked. Split freestanding scenery into the same
-  // indexed blocks used for collision, rendering and local removal.
-  function prop(x: number,y: number,z: number,x1: number,y1: number,z1: number,hex: number,kind: number) {
-    const distance = (c: number) => ((c>>16)-(hex>>16))**2 +
-      ((c>>8&255)-(hex>>8&255))**2 + ((c&255)-(hex&255))**2;
-    const mat = VOXEL_PALETTE.reduce((a,c) => distance(c.hex)<distance(a.hex) ? c : a).id;
-    const nx=Math.ceil((x1-x)/1.6), ny=Math.ceil((y1-y)/1.6), nz=Math.ceil((z1-z)/1.6);
-    const dx=(x1-x)/nx, dy=(y1-y)/ny, dz=(z1-z)/nz;
-    const flags=VOXEL_FLAG_TREE | (kind===CHUNK_MAT_EMISSIVE ? VOXEL_FLAG_GLOW : 0);
-    for(let i=0;i<nx;i++) for(let j=0;j<ny;j++) for(let k=0;k<nz;k++)
-      b.add(x+(i+.5)*dx,y+(j+.5)*dy,z+(k+.5)*dz,dx,dy,dz,mat,flags,"scenery");
-  }
+  const prop = bombScenery(b);
 
   switch (id) {
     case "bomb-02-wrecking-walls": {

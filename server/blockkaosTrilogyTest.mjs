@@ -262,6 +262,19 @@ assert.equal(bomb.breachBonus,false);
 for (let i = 0; i < BOMB_LEVELS.length; i++) {
   bomb.loadStage(i);
   assert(bomb.spec.voxels.length > 60, "Bomb level " + (i + 1) + " must have voxels");
+  // Fire from the actual tee, including the offset first tee. A shot may
+  // cut through several foreground pieces before reaching the selected one.
+  const [tx, , tz] = bomb.spec.teePos;
+  const distance = v => Math.hypot(v.x - tx, v.z - tz);
+  const prop = bomb.spec.voxels.filter(v => (v.tag === "scenery" || v.tag === "tree") &&
+    v.y > .5 && v.z < tz - 4).sort((a, b) => distance(a) - distance(b))[0];
+  assert.ok(prop, "Missing breakable scenery in Bomb " + (i + 1));
+  const score = bomb.score;
+  bomb.onShot({ speed: .7, direction: 0, loft: .04, landAt: { x: prop.x, y: prop.y, z: prop.z } });
+  assert(stepUntil(bomb, () => !prop.alive, 180), "Shot missed scenery in Bomb " + (i + 1));
+  assert.equal(bomb.score, score);
+  assert.equal(bomb.breached, false);
+  assert.equal(bomb.collapsed, false);
 }
 
 // 2a. Wrecking-Ball Rip-Through (Level 2)
@@ -302,6 +315,17 @@ for(const kids of [false,true]) {
   assert.equal(bomb.shotKids,kids);
   assert.equal(bomb.phase,"flight");
   assert(stepUntil(bomb,()=>bomb.phase==="ready"||bomb.phase==="stageClear"));
+}
+// A weak, straight junior swing must reach a gameplay target on every
+// level. No click coordinates or synthetic impacts supply the distance.
+party.setPartyCount(1);
+party.resetParty();
+roster.setRoundPlayer(0, { assist: 3 });
+for (let i = 0; i < BOMB_LEVELS.length; i++) {
+  bomb.loadStage(i);
+  bomb.onShot({ speed: .1, direction: 0, loft: .04 });
+  assert.equal(bomb.shotKids, true);
+  assert(stepUntil(bomb, () => bomb.lastShotHitSomething, 360), "Junior fell short in Bomb " + (i + 1));
 }
 prior.forEach((p,i)=>roster.setRoundPlayer(i,p));
 party.setPartyCount(1);
