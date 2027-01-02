@@ -1,4 +1,4 @@
-import { fenceRide, steerStride } from "./fenceRide";
+import { fenceRide } from "./fenceRide";
 import * as THREE from "three";
 import { L } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
@@ -31,6 +31,7 @@ type Phase = "ready" | "jump" | "land";
 type ObstacleKind = "oxer" | "water" | "rainbow" | "rose";
 
 type ArenaObstacle = {
+  direction: 1 | -1;
   group: THREE.Group;
   rosette: THREE.Group;
   kind: ObstacleKind;
@@ -150,7 +151,7 @@ export class ShowJumpingMode implements GameMode {
         seed: 77,
         count: 40,
         area: { minX: -22, maxX: 22, minZ: -2, maxZ: 16 },
-        keepOut: (x: number) => Math.abs(x) < 8.2,
+        keepOut: (x: number) => Math.abs(x) < 11.6,
         bushes: 0.4,
         rocks: 0.3,
         groundY: relief.heightAt,
@@ -160,7 +161,8 @@ export class ShowJumpingMode implements GameMode {
       {
         const rr = mulberry32(4242);
         const spots: [number, number][] = [[-6.8, -7], [-7.4, -12], [6.9, -7.5], [7.4, -13], [-8.4, -17], [8.6, -18]];
-        for (const [sx, sz] of spots) {
+        for (const [edge, sz] of spots) {
+          const sx = Math.sign(edge) * (Math.abs(edge) + 4.7);
           const bush = buildCosyBush(rr);
           bush.position.set(sx, relief.heightAt(sx, sz), sz);
           bush.scale.setScalar(1.15);
@@ -172,7 +174,8 @@ export class ShowJumpingMode implements GameMode {
         }
         for (const [rx, rz, rs] of [[-7.6, 3.6, 1.3], [-11.8, -0.5, 1.6], [7.8, 3.2, 1.2], [12.0, -1.0, 1.7], [-8.0, -7, 1.1], [8.2, -7.5, 1.2]] as const) {
           const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85, 0), cosyStd(0x7d8791, 0.88));
-          rock.position.set(rx, relief.heightAt(rx, rz) + 0.3 * rs, rz);
+          const x = rx + Math.sign(rx)*4;
+          rock.position.set(x, relief.heightAt(x, rz) + 0.3 * rs, rz);
           rock.scale.set(rs * 1.2, rs * 0.75, rs);
           rock.rotation.y = rx;
           rock.castShadow = true;
@@ -203,15 +206,15 @@ export class ShowJumpingMode implements GameMode {
     this.scene.add(this.fx.group);
 
     // Outer photorealistic pasture meadow
-    const meadow = buildCosyGround({ size: 540, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "rect", minX: -7.4, maxX: 7.4, minZ: -110, maxZ: -8, feather: 1.6, color: 0xefc27e }, { kind: "path", points: [{ x: 0, z: -10 }, { x: 0.6, z: 4 }, { x: -0.4, z: 12 }, { x: 0, z: 26 }], halfWidth: 3.9, feather: 1.5, color: 0xefc27e }] });
-    meadow.position.set(0, 0, -44);
+    const meadow = buildCosyGround({ size: 540, centerZ: -30, y: -0.004, segments: 170,
+      hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 } });
     meadow.receiveShadow = true;
     this.scene.add(meadow);
 
     // Groomed Nordic show-jumping quartz/fiber sand ring
     const sand = new THREE.Mesh(
-      new THREE.PlaneGeometry(18, 130),
-      createArenaSandMaterial(3.5, 24, 0xfaf2e2),
+      new THREE.PlaneGeometry(18, 78),
+      createArenaSandMaterial(3.5, 15, 0xfaf2e2),
     );
     const curbWoodTex = getRusticWoodTextures();
     const curbMat = new THREE.MeshStandardMaterial({
@@ -220,29 +223,28 @@ export class ShowJumpingMode implements GameMode {
       roughness: 0.85,
     });
     for (const sx of [-9.1, 9.1]) {
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 130), curbMat);
-      curb.position.set(sx, 0.07, -44);
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 78), curbMat);
+      curb.position.set(sx, 0.07, -30);
       curb.receiveShadow = true;
       this.scene.add(curb);
     }
     sand.rotation.x = -Math.PI / 2;
-    sand.position.set(0, 0.012, -44);
+    sand.position.set(0, 0.002, -30);
     sand.receiveShadow = true;
-    sand.visible = false; // sand is painted softly into the cosy ground instead
     this.scene.add(sand);
 
     // White arena rails + festive bunting poles
     const railMat = cosyStd(COSY.fenceRail, 0.82);
     const buntingColors = [0xff5964, 0xffd23f, 0x3bceac, 0x4ea8de, 0xf77fbe];
     for (const side of [-1, 1]) {
-      for (let z = 14; z >= -104; z -= 6) {
+      for (let z = 9; z >= -69; z -= 6) {
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.15, 0.18), railMat);
         post.position.set(side * 10.2, 0.58, z);
         post.castShadow = true;
         this.scene.add(post);
 
         // Little triangular bunting flag on every second post
-        if (Math.abs(z) % 36 === 2) {
+        if ((9-z) % 12 === 0) {
           const flag = new THREE.Mesh(
             new THREE.ConeGeometry(0.28, 0.5, 3),
             new THREE.MeshStandardMaterial({
@@ -255,11 +257,22 @@ export class ShowJumpingMode implements GameMode {
           this.scene.add(flag);
         }
       }
-      const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.13, 120), railMat);
-      topRail.position.set(side * 10.2, 1.0, -45);
-      const midRail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.1, 120), railMat);
-      midRail.position.set(side * 10.2, 0.55, -45);
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.13, 78), railMat);
+      topRail.position.set(side * 10.2, 1.0, -30);
+      const midRail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.1, 78), railMat);
+      midRail.position.set(side * 10.2, 0.55, -30);
       this.scene.add(topRail, midRail);
+      const endZ = -30 + side*39;
+      for (const y of [.55, 1]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(20.4, .12, .12), railMat);
+        rail.position.set(0, y, endZ);
+        this.scene.add(rail);
+      }
+      for (const x of [-5.1, 0, 5.1]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(.18, 1.15, .18), railMat);
+        post.position.set(x, .575, endZ);
+        this.scene.add(post);
+      }
     }
 
     // Crafted wooden spectator pavilions on the right side
@@ -305,11 +318,20 @@ export class ShowJumpingMode implements GameMode {
     );
 
     // Festive Swedish equestrian bunting garlands along the arena rails
-    for (const z of [-8, -40]) {
-      this.scene.add(buildPennantGarland(-10.2, z, -10.2, z - 12, 2.55, 0.42));
-    }
-    for (const z of [-8, -48]) {
-      this.scene.add(buildPennantGarland(10.2, z, 10.2, z - 12, 2.55, 0.42));
+    const cord = new THREE.LineBasicMaterial({ color: 0x564633 });
+    const upright = new THREE.CylinderGeometry(.055, .065, 2.65, 8);
+    for (const x of [-10.2, 10.2]) {
+      for (const z of [-9, -39]) {
+        for (const end of [z, z-12]) {
+          const pole = new THREE.Mesh(upright, railMat);
+          pole.position.set(x, 1.325, end);
+          this.scene.add(pole);
+        }
+        const points = Array.from({ length: 12 }, (_, i) =>
+          new THREE.Vector3(x, 2.55 - .42*Math.sin(Math.PI*i/11), z - 12*i/11));
+        this.scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), cord),
+          buildPennantGarland(x, z, x, z-12, 2.55, .42));
+      }
     }
     this.scene.add(this.teeMat, this.readyRing, this.tee, this.ball, this.trail.line);
   }
@@ -354,11 +376,15 @@ export class ShowJumpingMode implements GameMode {
 
     const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45 });
 
-    for (let i = 0; i < (this.dayRound ? OBSTACLE_CYCLE.length : 6); i++) {
+    const count = this.dayRound ? OBSTACLE_CYCLE.length : 6;
+    for (let i = 0; i < count; i++) {
       const spec = OBSTACLE_CYCLE[i % OBSTACLE_CYCLE.length];
       const group = new THREE.Group();
-      const z = -8 - i * 16;
-      const x = i % 2 === 0 ? -0.6 : 0.6;
+      // Ride out on the left rein and back on the opposite long side.
+      const direction = i < count / 2 ? 1 : -1;
+      const z = -12 - Math.min(i, count - 1 - i) * 17;
+      const x = -3.45 * direction;
+      group.rotation.y = direction === 1 ? 0 : Math.PI;
       group.position.set(x, 0, z);
 
       // Side wings / standards
@@ -464,7 +490,7 @@ export class ShowJumpingMode implements GameMode {
 
       this.scene.add(group);
       this.obstacles.push({
-        group,
+        direction, group,
         rosette,
         kind: spec.kind,
         label: spec.label,
@@ -512,7 +538,7 @@ export class ShowJumpingMode implements GameMode {
   private positionForObstacle(index: number): void {
     const obs = this.obstacles[index % this.obstacles.length];
     if (!obs) return;
-    const teeZ = obs.z + 7.4;
+    const teeZ = obs.z + 7.4 * obs.direction;
     this.teeMat.position.set(obs.x, 0.014, teeZ);
     this.readyRing.position.set(obs.x, 0.03, teeZ);
     this.readyRing.visible = true;
@@ -520,23 +546,21 @@ export class ShowJumpingMode implements GameMode {
     this.tee.visible = true;
     this.ball.position.set(obs.x, 0.15, teeZ);
     // A new fence has a new ball; the previous clicked ball must not move it.
-    if (this.roll) {
-      this.ballState = null;
-      this.roll = null;
-    }
+    this.ballState = null;
+    this.roll = null;
     this.ball.visible = true;
     this.trail.clear();
 
     if (this.horse) {
-      this.horse.position.set(obs.x - 2.3, 0, teeZ - 2.2); // fully visible above the bottom HUD
+      this.horse.position.set(obs.x - 2.3 * obs.direction, 0, teeZ - 2.2 * obs.direction); // fully visible above the bottom HUD
       this.horse.root.position.copy(this.horse.position);
       this.horse.root.rotation.set(0, Math.atan2(obs.x - this.horse.position.x, obs.z - this.horse.position.z), 0);
       this.horse.play("Idle");
       this.horse.setLookTarget(new THREE.Vector3(obs.x, obs.height + 0.4, obs.z));
     }
 
-    this.camPos.set(obs.x + 0.4, 2.45, teeZ + 5.7);
-    this.camLook.set(obs.x, 1.25, obs.z - 2.0);
+    this.camPos.set(obs.x + 0.4 * obs.direction, 2.45, teeZ + 5.7 * obs.direction);
+    this.camLook.set(obs.x, 1.25, obs.z - 2.0 * obs.direction);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
   }
@@ -608,7 +632,7 @@ export class ShowJumpingMode implements GameMode {
       { x: this.ball.position.x, y: 0.15, z: this.ball.position.z },
       clamp(launch.ballSpeedMs * 0.45, 5.5, 34),
       clamp(launch.launchAngle, 0.05, 0.55),
-      clamp(launch.direction * 0.45, -0.5, 0.5),
+      clamp(launch.direction * 0.45, -0.5, 0.5) + (obs.direction < 0 ? Math.PI : 0),
       launch.backspinRpm,
       launch.sidespinRpm,
     );
@@ -643,7 +667,9 @@ export class ShowJumpingMode implements GameMode {
     this.horse?.setLookTarget(null);
     this.horse?.play("Gallop");
     this.jumpStart.copy(this.horse ? this.horse.position : this.ball.position);
-    this.jumpEnd.set(obs.x, 0, obs.z - 5.2);
+    // fenceRide works in a local frame with forward along -Z.
+    this.jumpStart.multiplyScalar(obs.direction);
+    this.jumpEnd.set(obs.x * obs.direction, 0, obs.z * obs.direction - 5.2);
     this.jumpDuration = this.jumpOutcome === "bounce" || this.jumpOutcome === "tap" ? 1.5 : 1.28;
     this.jumpTimer = 0;
     this.phase = "jump";
@@ -675,6 +701,7 @@ export class ShowJumpingMode implements GameMode {
     // Animate floating rosettes
     for (const obs of this.obstacles) {
       if (!obs.cleared) {
+        obs.rosette.visible = obs === this.obstacles[this.currentIndex] && this.phase === "ready";
         obs.rosette.rotation.y = this.clock * 1.8;
         obs.rosette.position.y = obs.height + 1.05 + Math.sin(this.clock * 3.1 + obs.z) * 0.14;
       }
@@ -707,7 +734,13 @@ export class ShowJumpingMode implements GameMode {
       const t = clamp(this.jumpTimer / this.jumpDuration, 0, 1);
       const jumpY = fenceRide(this.horse,this.jumpStart,this.jumpEnd,t,this.jumpHeight,this.jumpPower,this.jumpLine);
       const obs = this.obstacles[this.currentIndex % this.obstacles.length];
-      if (obs && !obs.cleared && t >= 0.52) {
+      const d = obs.direction;
+      if (d < 0) {
+        this.horse.position.x *= -1;
+        this.horse.position.z *= -1;
+        this.horse.root.rotation.y += Math.PI;
+      }
+      if (!obs.cleared && t >= 0.52) {
         obs.cleared = true;
         obs.rosette.visible = false;
         kidsResult(this.jumpOutcome === "tap" ? "miss" : "hit", kidsScreenOf(this.horse ? this.horse.position : null, this.camera));
@@ -720,13 +753,13 @@ export class ShowJumpingMode implements GameMode {
 
       const sideView = THREE.MathUtils.smoothstep(t,0,.42);
       const targetCam = this.camPos.set(
-        this.horse.position.x + 4.65 + 1.65*sideView,
+        this.horse.position.x - d*(4.65 + 1.65*sideView),
         2.85 + jumpY * .30,
-        this.horse.position.z + 5.4 - 2.15*sideView,
+        this.horse.position.z + d*(5.4 - 2.15*sideView),
       );
       this.camera.position.lerp(targetCam, 1 - Math.exp(-5 * dt));
       this.camLook.lerp(
-        this.targetLook.set(this.horse.position.x, 1.1 + jumpY * .58, this.horse.position.z - 1.1),
+        this.targetLook.set(this.horse.position.x, 1.1 + jumpY * .58, this.horse.position.z - 1.1*d),
         1 - Math.exp(-6 * dt),
       );
       this.camera.lookAt(this.camLook);
@@ -749,24 +782,41 @@ export class ShowJumpingMode implements GameMode {
       if (this.ballState && this.roll && !this.roll.done) {
         this.releaseAfter = this.jumpTimer + .3;
       }
-      const following = this.obstacles[this.currentIndex + 1];
+      const current = this.obstacles[this.currentIndex];
+      const following = this.dayComplete ? undefined : this.obstacles[(this.currentIndex + 1) % this.obstacles.length];
+      const turn = following && following.direction !== current.direction;
+      const duration = turn ? 2.65 : following ? 1.12 : .5;
       if (following && this.horse) {
-        // Match the exact waiting pose before handing control back to the next tee.
-        const u = THREE.MathUtils.smoothstep(this.jumpTimer, 0, 1.12);
-        if (this.jumpTimer >= .9) this.horse.play("Idle");
-        const x = following.x - 2.3, z = following.z + 5.2;
-        // Carry the landing speed into the turn, then collect to a halt.
-        // Keep the camera easing independent of the horse's stride.
-        const t = Math.min(1,this.jumpTimer/1.12);
-        const stride = t*(1.55-.1*t-.45*t*t);
-        this.horse.position.z = THREE.MathUtils.lerp(this.landing.z,z,stride);
-        steerStride(this.horse,this.landing.x,x,this.landing.z-z,stride,0,2.3/5.2);
-        this.camPos.set(following.x + .4, 2.45, following.z + 13.1);
+        const d = following.direction;
+        const t = Math.min(1, this.jumpTimer / duration);
+        const u = THREE.MathUtils.smoothstep(t, 0, 1);
+        if (this.jumpTimer >= duration - .22) this.horse.play("Idle");
+        const x = following.x - 2.3*d, z = following.z + 5.2*d;
+        // A cubic joins both reins tangent to the landing and approach.
+        // On the short side give the horse room to bend outside the standards.
+        const reach = turn ? 7 : 2.2;
+        const p = this.landing;
+        const z1 = p.z - current.direction * reach;
+        const x2 = x - d * reach * 2.3 / 5.2, z2 = z + d * reach;
+        const k = t*(1.55-.1*t-.45*t*t), v = 1-k;
+        this.horse.position.set(
+          v*v*(1+2*k)*p.x + 3*v*k*k*x2 + k*k*k*x, 0,
+          v*v*v*p.z + 3*v*v*k*z1 + 3*v*k*k*z2 + k*k*k*z);
+        this.horse.root.rotation.y = Math.atan2(
+          2*v*k*(x2-p.x) + k*k*(x-x2),
+          v*v*(z1-p.z) + 2*v*k*(z2-z1) + k*k*(z-z2));
+        this.camPos.set(following.x + .4*d, 2.45, following.z + 13.1*d);
         this.camera.position.lerpVectors(this.landingCamera, this.camPos, u);
-        this.camLook.lerpVectors(this.landingLook, this.targetLook.set(following.x, 1.25, following.z - 2), u);
+        this.camLook.lerpVectors(this.landingLook, this.targetLook.set(following.x, 1.25, following.z - 2*d), u);
+        if (turn) {
+          const arc = 4*u*(1-u);
+          this.camera.position.z += 11*d*arc;
+          this.camera.position.y += 3*arc;
+          this.camLook.lerp(this.targetLook.copy(this.horse.position).setY(1.1), arc);
+        }
         this.camera.lookAt(this.camLook);
       } else this.horse?.play("Idle");
-      if (this.jumpTimer >= Math.max(this.releaseAfter, following ? 1.12 : .5)) {
+      if (this.jumpTimer >= Math.max(this.releaseAfter, duration)) {
         if (this.dayComplete) {
           this.phase = "ready";
           return;

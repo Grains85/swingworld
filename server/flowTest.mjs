@@ -644,7 +644,7 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
         });
         assert(strides > 40, "continuous canter between fences");
         const next = mode.obstacles[attempts];
-        assert(sol.position.distanceTo(new Vector3(next.x-2.3,0,next.z+5.2)) < .001);
+        assert(sol.position.distanceTo(new Vector3(next.x-2.3*next.direction,0,next.z+5.2*next.direction)) < .001);
       }
     }
     if (stage === 3) {
@@ -722,6 +722,7 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
     const jumping = day.scenes.get(4);
     assert.deepEqual(jumping.obstacles.map(o => o.kind), ["oxer","water","rainbow","rose"]);
     assert(jumping.obstacles.every(o => o.cleared));
+    assert.deepEqual(jumping.obstacles.map(o => o.direction), [1,1,-1,-1]);
     const first = jumping.obstacles[0];
     jumping.restart();
     assert.equal(jumping.obstacles[0], first);
@@ -1682,7 +1683,11 @@ game.mode.playSolo(4); // Hopptävling
 assert.equal(game.mode.id, "hopptavling");
 const sj = game.mode;
 for (let i = 0; i < 10; i++) {
+  const fence = sj.obstacles[i % 6];
+  assert.equal(fence.direction, i % 6 < 3 ? 1 : -1);
+  assert(Math.abs(sj.ball.position.z - sj.tee.position.z) < .001);
   await simShot({ speed: i % 3 === 0 ? 0.18 : 0.65, direction: i % 2 === 0 ? -0.08 : 0.08, loft: 0.22 });
+  assert(sj.ballState.vel.z * fence.direction < 0, "shot travels down the active rein");
   until(() => sj.phase === "ready");
   if (i < 9) assert.equal(sj.phase, "ready", "Hopptävling rullar på utan 5-skottsvägg");
 }

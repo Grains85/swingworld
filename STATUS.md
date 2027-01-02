@@ -2895,3 +2895,9 @@ Robot Train already gated shots. Replaced the urgent cue and moving speed readou
 Hagen now keeps Sol unsaddled for three throws. The first two resume from the ball with the route marker restored. The third brings the camera to an automatic apple reward, then follows Sol walking before the wash transition. Runt hagen also gives a snack every third ordinary throw and resumes the trail. Ponnyhagen retains its own feeding choices.
 
 Build, clickShotTest and flow/menu passed. The old flow check expected the wash after one throw and timed out. Updated it to require two playable returns, the actual feeding and walk, over two metres travelled and the original wash handoff checks. Click coverage includes restart. Visual review of muzzle alignment, camera and the short walk before the fade is pending. Next route the jumping fences around the arena and review the train approach.
+
+## Show jumping circuit
+
+Horse Day now rides two fences down each long side, free play three per side with a continuous turn back to fence one. A curved canter follows the landing tangent and lines up the next approach. The camera lifts around the short side. Tee, real shot direction, jump, standings and camera follow the active side. Cleared lingering non-click ball state when setting the next tee.
+
+Chrome views at start, apex, turn and return exposed shrubs crowding Sol, an unused sand surface and floating bunting. Moved rocks and bushes outside the rail, fitted textured sand, enclosed the ends, hung the flags and hid the target rosette during flight. Build and flow/menu passed including ten free jumps, day direction and stride checks. ClickShotTest passed before final cord/pole dressing. No independent rating or frame-time claim. Check turn pacing, crowd and backdrop detail on projector. Next restore visible train travel before the giant encounters.

@@ -5,7 +5,7 @@
 - Golf picker: cold selector and incremental preparation tested in Chrome. Check installed click-to-paint and early Round Settings with non-white tees. Check all loading screens and hover art.
 - Goal Shots: sport-specific arenas restored. Verify the installed HQ window switches cleanly in both directions. Check windmill blade clearance through a complete rotation.
 - Robot train: two simulated minutes held at first station. Verify station lock with live input. Restore visible travel into the giant robot encounters.
-- Horse Day: three throws, automatic apple and walk into wash transition tested. Inspect muzzle contact and departure camera in play, including repeated rewards in Runt hagen. Route actual fences around an arena. Check tack, camera, handoffs, gallop and horse menu.
+- Horse Day: three throws, automatic apple and walk into wash transition tested. Inspect muzzle contact and departure camera in play, including repeated rewards in Runt hagen. Four/six-fence arena circuit tested. Check turn pacing, return-side scenery and spectator detail on projector. Check tack, camera, handoffs, gallop and horse menu.
 - Story: stage an action, objective and resolution on every map, linking all 15 into one rescue arc. Revisit dragon, gate, mine, targets, flicker, contrast, HUD and pacing. New terrain in 7–15 is a first pass.
 - Wind Gate: compare reference 7 against rebuilt natural shelves in native summer and autumn. Check floating debris, trees, falls, backdrop, tee, rescue and routing. Translate the same shapes to Cartoon and Block.
 - Verify Bomb collapse, side damage and scenery, Range aim and arrival, Robot Field powers and occasional films, all garden variants, bowling chip and spin, player-only assistance and Dart calibration with real hardware.
