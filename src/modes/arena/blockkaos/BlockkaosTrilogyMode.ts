@@ -719,6 +719,24 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         : !r.shoulderLeft ? q.shoulderLeft : !r.shoulderRight ? q.shoulderRight : q.golemCore;
       this.spec.targetPos = [goal.x, goal.y, goal.z];
     }
+    // Beyond the quarry, authored landmarks can sit between towers or
+    // above a bridge. Lead with a real charge, then follow surviving blocks.
+    if (this.spec.mode === "story" && !this.spec.regionId) {
+      const [x,y,z] = this.spec.targetPos;
+      let best = Infinity;
+      let charge = false;
+      for (const v of this.spec.voxels) {
+        if (!v.alive || !(v.flags & VOXEL_FLAG_DESTRUCTIBLE) || v.tag === "tree" || v.tag === "scenery") continue;
+        const tnt = !!(v.flags & VOXEL_FLAG_TNT);
+        if (charge && !tnt) continue;
+        const distance = (v.x-x)**2 + (v.y-y)**2 + (v.z-z)**2;
+        if (charge !== tnt || distance < best) {
+          this.spec.targetPos = [v.x, v.y, v.z];
+          charge = tnt;
+          best = distance;
+        }
+      }
+    }
     this.aimAtWorldPoint(this.spec.targetPos[0], this.spec.targetPos[2]);
   }
 
@@ -1867,7 +1885,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.ctx.setHint(msg);
     } else {
       this.resetBallToTee();
-      if (this.spec.regionId) { this.aimAtTarget(); this.updateCamera(1); }
+      if (this.spec.mode === "story") this.aimAtTarget();
+      if (this.spec.regionId) this.updateCamera(1);
       if (this.spec.mechanic === "range-aerial") {
         const next = this.spec.voxels.find(v => v.alive && v.tag?.endsWith("-bull"));
         if (next) this.spec.targetPos = [next.x, next.y, next.z];

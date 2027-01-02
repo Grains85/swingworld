@@ -260,7 +260,7 @@ for (const n of [4, 5, 6]) {
   for (let i = 0; i < 330; i++) mine.update(1 / 60);
   assert.equal(mine.travelTimer, mine.travelDuration);
   assert.ok(mine.camera.position.distanceTo(start) > 5);
-  if (n === 6) break;
+  if (n === 6) { clearLandmark(mine); break; }
   const shots = n === 4 ? 3 : 4;
   for (let shot = 1; shot <= shots; shot++) {
     shoot(mine, ...mine.spec.targetPos);
@@ -269,6 +269,18 @@ for (const n of [4, 5, 6]) {
     assert.equal(mine.phase, shot === shots ? "stageClear" : "ready", "stage " + n + " shot " + shot);
   }
 }
+function clearLandmark(mode) {
+  for (let shot=0; shot<mode.spec.parShots && mode.phase==="ready"; shot++) {
+    const [x,y,z] = mode.spec.targetPos;
+    assert(mode.spec.voxels.some(v => v.alive && v.x===x && v.y===y && v.z===z), "aim at a live block");
+    const before = mode.destroyedCount;
+    mode.onShot({speed:.7, direction:0, loft:.16, landAt:{x,y,z}});
+    for (let i=0; i<620 && mode.phase==="flight"; i++) mode.update(1/60);
+    assert(mode.destroyedCount > before, mode.spec.stageId + " marked shot must damage the structure");
+  }
+  assert.equal(mode.phase,"stageClear",mode.spec.stageId + " can be cleared within par");
+}
+
 // Exercise every remaining stage in order. Separate worlds must open on
 // the new landmark, and settle behind the ball without consuming a shot.
 for (let n=7; n<mine.spec.stageCount; n++) {
@@ -284,6 +296,7 @@ for (let n=7; n<mine.spec.stageCount; n++) {
   assert.equal(mine.travelTimer,mine.travelDuration);
   assert.equal(mine.shotsTaken,0);
   assertCentred(mine);
+  clearLandmark(mine);
 }
 mine.dispose();
-console.log("12 raised greens, both switches, three pillars, two shoulders, two heart shots, spectator camera and 3 journeys OK");
+console.log("12 raised greens, both switches, three pillars, two shoulders, two heart shots, spectator camera and nine later Story landmarks OK");

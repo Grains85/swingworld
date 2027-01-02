@@ -2911,3 +2911,7 @@ Build and flow/menu passed including travel, no early shot, no repeat between at
 ## Minigolf sail clearance
 
 The original windmill cleared its balcony. The cinnamon tower extended into the blades. Recessed its upper structure, moved the window with it and extended the axle while retaining the collision plane. The second test found a zero depth margin between the hub and face bounds, so the hub moved forward 3 cm. The new miniGolfTest samples actual mesh vertices across 361 poses per mill. It now passes with 143 mm and 20 mm minimum depth separation respectively and both rotors above turf. Build passed before the final hub adjustment. Next inspect Story objective staging.
+
+## Story aim on stages 7–15
+
+Six stages stalled within eight simulated shots at the marker, including two with zero damage. Aim now follows surviving charges and destructible targets after each hit. The journey regression clears the nine stages in 1, 2, 1, 3, 1, 2, 2, 2 and 2 targeted shots respectively. Build and game flow passed. Real shot dispersion, visual storytelling and projector readability still need testing.
