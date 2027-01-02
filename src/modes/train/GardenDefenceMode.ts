@@ -141,6 +141,25 @@ export class GardenDefenceMode implements GameMode {
   private readonly zombies: ZombieEntity[] = [];
   private readonly stagedBosses = new Map<BossKind, BossModel>();
   private nextBossPrep = 0;
+  // Back faces only, depth-tested against the entire opaque garden. Use
+  // a radial expansion so the capped cylinders stay closed at the seams.
+  private rimWarmed = false;
+  private readonly hitRim = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    vertexShader: `
+      void main() {
+        vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        vec2 radial = (modelViewMatrix * vec4(position, 0.)).xy;
+        clip.xy += radial / max(length(radial), .001) *
+          vec2(projectionMatrix[0][0] / projectionMatrix[1][1], 1.) * (7. / 1080.) * clip.w;
+        gl_Position = clip;
+      }`,
+    fragmentShader: `
+      void main() {
+        gl_FragColor = vec4(1., .86, .42, 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
   private readonly pendingShaders: THREE.Mesh[] = [];
   private readonly powerUps: PowerUpEntity[] = [];
   private readonly plants: PlantDefender[] = [];
@@ -1116,6 +1135,21 @@ export class GardenDefenceMode implements GameMode {
       z.hatAngVel.set(9 + Math.random() * 6, 7, 8 + Math.random() * 5);
     }
 
+    // Ordinary enemies share their mould geometry. Bosses have their own
+    // victory effects and an independently disposed model.
+    if (!z.boss) {
+      const parts: THREE.Mesh[] = [];
+      z.group.traverse(o => {
+        if (o instanceof THREE.Mesh && (o.geometry instanceof THREE.CylinderGeometry ||
+          (o.geometry instanceof THREE.SphereGeometry && o.geometry.parameters.radius >= 0.1))) parts.push(o);
+      });
+      for (const part of parts) {
+        const rim = new THREE.Mesh(part.geometry, this.hitRim);
+        rim.renderOrder = 2;
+        part.add(rim);
+      }
+    }
+
     this.zombiesKnocked += 1;
     this.lastShotKnocked += 1;
     this.progress.zombies += 1;
@@ -1303,12 +1337,35 @@ export class GardenDefenceMode implements GameMode {
 
     this.ballGroup.visible = false;
     this.ballState = null;
+    this.trail.clear();
     this.phase = "resolve";
     this.resolveTimer = 1.35;
 
     // Focus camera nicely on the splash & flying zombies
     this.camTargetPos.set(clamp(pos.x * 0.45, -6, 6), 5.0, clamp(pos.z + 13.5, -24, 5.5));
     this.camTargetLook.set(clamp(pos.x * 0.75, -9, 9), 1.6, clamp(pos.z - 5, -56, -12));
+  }
+
+  // Track the airborne group, leaving room for hats, tumbling limbs and the HUD.
+  // Lead the camera glide slightly so near-side launches cannot outrun the frame.
+  private frameBlast(): void {
+    let left = Infinity, right = -Infinity, near = -Infinity, far = Infinity, top = 0;
+    for (const z of this.zombies) {
+      if (!z.knocked || !z.group.visible) continue;
+      const p = z.group.position;
+      const x = p.x + z.vel.x * 0.18;
+      const depth = p.z + z.vel.z * 0.18;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      near = Math.max(near, depth);
+      far = Math.min(far, depth);
+      top = Math.max(top, p.y + Math.max(0, z.vel.y) * 0.12);
+    }
+    if (left > right) return;
+    const center = (left + right) / 2;
+    const distance = Math.max(12, (right - left) * 0.78 + 4, top * 1.65 + 4);
+    this.camTargetPos.set(center, 5 + top * 0.55, near + distance);
+    this.camTargetLook.set(center, 1 + top * 0.65, (near + far) / 2);
   }
 
   private resetBallAtTee(): void {
@@ -1689,6 +1746,7 @@ export class GardenDefenceMode implements GameMode {
 
     // A moment to see them fly, and the next ball is on the tee. Nothing ever stops to ask.
     if (this.phase === "resolve") {
+      if (this.lastShotKnocked > 0) this.frameBlast();
       this.resolveTimer -= step;
       if (this.resolveTimer <= 0) this.carryOn();
     } else if (this.phase === "finale") this.updateFinale(step);
@@ -1755,6 +1813,20 @@ export class GardenDefenceMode implements GameMode {
     }
     this.aaa.ensure(renderer);
     this.sky.beforeRender();
+    // Warm the silhouette under the lawn in the very first render, even
+    // when the first shot arrives before boss staging has completed.
+    if (!this.rimWarmed) {
+      this.rimWarmed = true;
+      const sample = new THREE.Mesh(this.readyRing.geometry, this.hitRim);
+      sample.position.set(0, -2, -24);
+      this.scene.add(sample);
+      try {
+        renderer.render(this.scene, this.camera);
+      } finally {
+        this.scene.remove(sample);
+      }
+      return;
+    }
     const staged = this.stageBoss();
     if (!staged) {
       renderer.render(this.scene, this.camera);
@@ -1798,6 +1870,7 @@ export class GardenDefenceMode implements GameMode {
     this.ctx.setChoice(null);
     this.ctx.showStats(null);
     this.clearStagedBosses();
+    this.hitRim.dispose();
     this.targets.mesh.dispose();
     this.hud.dispose();
     this.sky.dispose();

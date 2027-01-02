@@ -379,3 +379,41 @@ console.log(`gardenLevelsTest OK: 99 levels, ${Math.min(...swings)}-${Math.max(.
   }
   lawn.dispose();
 }
+
+// A blast with two diverging launches could leave an empty screen under the hit banner.
+{
+  const { setRoundPlayer } = await import("../src/modes/fantasy/course/roundSetup.ts");
+  const { applyPlayerProfileToShot } = await import("../src/core/playerProfile.ts");
+  const { assistProfile } = await import("../src/modes/fantasy/course/ballDynamics.ts");
+  setRoundPlayer(0, { assist: 3 });
+  const lawn = new GardenDefenceMode(audio, ctx);
+  const original = Math.random;
+  try {
+    for (let k = 1; k <= 12; k++) {
+      let state = 127 * k;
+      Math.random = () => (state = state * 16807 % 2147483647) / 2147483647;
+      lawn.restart();
+      for (let i = 0; i < 60; i++) lawn.update(1 / 60);
+      const event = applyPlayerProfileToShot({ source: "hardware", speed: .91, ballSpeedMs: 65,
+        direction: (k % 3 - 1) * .34, loft: .39, launchAngle: .39 }, "kids");
+      lawn.onShot({ ...event, direction: event.direction * assistProfile(3).directionKeep });
+      for (let i = 0; i < 480 && lawn.phase === "shot"; i++) lawn.update(1 / 60);
+      assert.ok(lawn.lastShotKnocked > 0);
+      for (let frame = 1; frame <= 48; frame++) {
+        lawn.update(1 / 60);
+        if (![18, 33, 48].includes(frame)) continue;
+        lawn.camera.updateMatrixWorld();
+        const visible = lawn.zombies.filter(({ knocked, group }) => {
+          if (!knocked || !group.visible) return false;
+          const p = group.position.clone().set(0, 1.3, 0).applyQuaternion(group.quaternion)
+            .add(group.position).project(lawn.camera);
+          return Math.abs(p.x) < .82 && p.y > -.8 && p.y < .65 && Math.abs(p.z) < 1;
+        });
+        assert.equal(visible.length, lawn.lastShotKnocked, "blast framing " + [k, frame]);
+      }
+    }
+  } finally {
+    Math.random = original;
+    lawn.dispose();
+  }
+}

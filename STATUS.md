@@ -1,5 +1,24 @@
 # Status, 2027-01-02
 
+## Garden impact framing, Jan 2
+
+Follow the spread of flying enemies through the bounce, retire the
+tracer at impact and rim-light airborne regulars. No change to
+launch, scoring or knockback. Across 60 seeded opening junior shots
+at three angles, 100 launched body sample points projected inside
+the central view at 300/550/800 ms versus 100/73/41 before. At 800 ms
+zero frames had no such point versus 21 before. This checks framing,
+not occlusion. Added a 12-shot regression. Build, gardenLevelsTest
+(99 levels) and test:flow passed.
+
+Chrome 1080p mixed seats, four synthetic swings. First-hit spike of
+266.6 ms with cold rim shader, then 654 rAF intervals at most 16.8 ms
+after warming it at scene entry. Short sample only, startup excluded.
+Codex requested gpt-6.3-astra high, served model unknown. Impact
+frames at 550 ms scored 8/10 both before and after the rim. Feedback
+8 to 8.5, action 7. Still below target. Next keep the shooter's
+highlight until the next tee, separate from the next-player hint.
+
 ## Garden junior overshoots, Jan 2
 
 A long high swing could clear every zombie and land at the fence.
