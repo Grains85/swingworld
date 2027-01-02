@@ -186,9 +186,10 @@ export class PlayerHud {
     const sv = this.sv();
     const level = levelFor(p.coins);
     const next = nextLevel(p.coins);
+    const owner = document.body?.classList?.contains?.("bb-active") ? (sv ? "Belöning · " : "Reward · ") : "";
     const share = next ? (p.coins - level.coins) / Math.max(1, next.level.coins - level.coins) : 1;
     this.card.innerHTML =
-      `<i class="sw-dot" style="background:${esc(color)}"></i><b>${esc(this.nameOf(p, seat))}</b>` +
+      `<i class="sw-dot" style="background:${esc(color)}"></i><b>${owner}${esc(this.nameOf(p, seat))}</b>` +
       `<span>${esc(note || (sv ? level.sv : level.en))}</span>` +
       `<div class="sw-bar"><u style="width:${Math.round(Math.max(0, Math.min(1, share)) * 100)}%"></u></div>` +
       `<em><i class="sw-coin"></i>${p.coins}${gained > 0 ? `<small>+${gained}</small>` : ""}</em>`;

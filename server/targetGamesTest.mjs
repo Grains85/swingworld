@@ -78,6 +78,10 @@ await (async () => {
 
   const profile = await import("../src/core/playerProfile.ts");
   const oldProfile = profile.getPlayerProfile();
+  const setup = await import("../src/modes/fantasy/course/roundSetup.ts");
+  const originalPlayers = setup.getRoundSetup().players;
+  const party = await import("../src/core/party.ts");
+  const originalCount = party.getParty().count;
   const { BossBattleMode, BOSS_DEFS } = await import("../src/modes/fantasy/BossBattleMode.ts");
   const { stepBall } = await import("../src/physics/golfBall.ts");
   const { planThrough } = await import("../src/physics/clickShot.ts");
@@ -111,6 +115,7 @@ await (async () => {
       mode.activeTracer = null;
       result = null;
     };
+    const originalImpact = mode.resolveImpact;
     mode.resolveImpact = (type, pos, zone) => {
       result = { type, zone: zone?.def.key ?? null, point: { x: pos.x, y: pos.y, z: pos.z } };
       mode.inFlight = false;
@@ -130,7 +135,9 @@ await (async () => {
     });
 
     for (const who of ["adult", "kids"]) {
-      profile.setPlayerProfile(who);
+      // Assistance now belongs to the seat. Deliberately oppose the old profile.
+      profile.setPlayerProfile(who === "kids" ? "adult" : "kids");
+      setup.setRoundPlayer(0, { assist: who === "kids" ? 3 : 1 });
       const kids = who === "kids";
       const scale = profile.getProfileForgiveness(who).hitRadiusScale;
       for (let bi = 0; bi < BOSS_DEFS.length; bi++) {
@@ -516,9 +523,41 @@ await (async () => {
     }
     assert.equal(failed, 0, failures.join(String.fromCharCode(10)) + String.fromCharCode(10) + failed + " failures");
     assert.deepEqual(launchFailures, []);
+
+    // A player's assistance affects the flight, never boss HP, damage or another seat's misses.
+    mode.resolveImpact = originalImpact;
+    party.setPartyCount(2);
+    setup.setRoundPlayer(0, { name: "Pro", assist: 1 });
+    setup.setRoundPlayer(1, { name: "Junior", assist: 3 });
+    mode.restart();
+    const rewards = [];
+    mode.ctx.reward = e => rewards.push(e);
+    const hp = mode.bossMaxHp;
+    assert.equal(hp, mode.bossDef.hpAdult);
+    for (let turn = 0; turn < 6; turn++) {
+      const seat = turn % 2;
+      assert.equal(mode.activeSeat(), seat);
+      mode.onShot({ speed: .15, ballSpeedMs: 10, loft: .2, launchAngle: .2, direction: 0, source: "hardware" });
+      assert.equal(mode.shotBallSpeedMs > 10, seat === 1);
+      assert.equal(!!mode.magnetTargetZone, turn === 5);
+      profile.setPlayerProfile(seat ? "adult" : "kids");
+      assert.equal(mode.inFlight, true);
+      assert.equal(mode.juniorFlight, seat === 1);
+      mode.resolveImpact(seat && turn < 5 ? "miss" : "body", mode.bossRoot.position.clone());
+      assert.equal(rewards.at(-1).seat, seat);
+      clearBall();
+    }
+    assert.equal(mode.bossHp, hp - 4 * 65);
+    assert.deepEqual(mode.players.map(p => [p.shots, p.damage]), [[3, 195], [3, 65]]);
+    party.setPartyCount(3);
+    mode.syncRoster();
+    assert.equal(mode.players[1].damage, 65);
+    assert.equal(mode.players[2].shots, 0);
   } finally {
     mode?.dispose();
     Math.random = random;
+    originalPlayers.forEach((player, i) => setup.setRoundPlayer(i, player));
+    party.setPartyCount(originalCount);
     profile.setPlayerProfile(oldProfile);
     globalThis.window = previous.window;
     globalThis.document = previous.document;

@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { BossFraming } from "./bossFraming";
 import { resolveBossSweep, type BossSweepState } from "./bossHit";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
-import { getProfileForgiveness, isKidsMode, onPlayerProfileChange } from "../../core/playerProfile";
+import { getProfileForgiveness } from "../../core/playerProfile";
 import { getLocale, L, onLocaleChange } from "../../i18n/index";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
@@ -14,7 +14,11 @@ import { CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../share
 import { createAtmosphere, type AtmosphereHandle, type AtmospherePreset } from "../../core/atmosphere";
 import { createGolfBall, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
-import { getGolfLaunchOptions } from "./course/golfLaunchOptions";
+import { getParty } from "../../core/party";
+import { editParty } from "../../ui/partySetup";
+import { assistLabel } from "../../ui/assistPicker";
+import { assistProfile } from "./course/ballDynamics";
+import { playerAssistLevel } from "./course/roundSetup";
 import { ShotTracer3D, TRACER_PALETTE } from "./course/shotTracer";
 import { FantasyFxSystem } from "./fantasyFx";
 import {
@@ -301,12 +305,12 @@ const BOSS_CSS = [
   ".bb-boss-tab{appearance:none;border:1px solid transparent;background:transparent;color:#cbd5e1;font-weight:800;font-size:12px;padding:5px 9px;border-radius:8px;cursor:pointer;transition:all 0.14s;white-space:nowrap;}",
   ".bb-boss-tab:hover{background:rgba(255,255,255,0.1);color:#fff;}",
   ".bb-boss-tab.active{background:linear-gradient(135deg,#f97316,#ef4444);color:#fff;border-color:rgba(254,215,170,0.55);box-shadow:0 0 14px rgba(249,115,22,0.5);}",
-  ".bb-player-bar{display:flex;gap:5px;align-items:center;}",
-  ".bb-pcount-seg{display:flex;gap:2px;padding:3px;border-radius:10px;background:rgba(8,14,26,0.82);border:1px solid rgba(255,255,255,0.12);}",
-  ".bb-pcount-btn{appearance:none;border:none;background:transparent;color:#94a3b8;font-weight:800;font-size:12.5px;padding:4px 7px;border-radius:7px;cursor:pointer;}",
-  ".bb-pcount-btn.active{background:#38bdf8;color:#05101d;}",
-  ".bb-p-chip{padding:4px 9px;border-radius:9px;background:rgba(8,14,26,0.8);border:1px solid rgba(255,255,255,0.12);font-size:12.5px;font-weight:800;color:#cbd5e1;font-variant-numeric:tabular-nums;}",
-  ".bb-p-chip.active{border-color:#facc15;color:#fef08a;background:rgba(250,204,21,0.16);box-shadow:0 0 12px rgba(250,204,21,0.28);}",
+  ".bb-player-bar{display:flex;flex-direction:column-reverse;gap:6px;align-items:flex-start;}",
+  ".bb-roster{border:1px solid #84b9e3;border-radius:12px;background:#102038;color:#fff;font-size:16px;font-weight:800;min-height:44px;padding:8px 14px;cursor:pointer;}",
+  ".bb-roster::before{content:'';display:inline-block;width:20px;height:20px;vertical-align:middle;background:var(--players-icon);margin-right:6px;}",
+  ".bb-p-chip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;padding:4px 9px;border-radius:9px;background:rgba(8,14,26,0.8);border:1px solid rgba(255,255,255,0.12);font-size:12.5px;font-weight:800;color:#cbd5e1;font-variant-numeric:tabular-nums;}",
+  ".bb-p-chip.active{order:-1;flex-basis:100%;background:#ffdf61;color:#111a2b;border-color:#fff1b0;font-size:clamp(16px,1.1vw,22px);padding:9px 12px;}",
+  ".bb-player-bar .bb-row{width:100%;}",
   ".bb-boss-bar{position:fixed;top:14px;left:50%;transform:translateX(-50%);width:min(640px,44vw);padding:10px 16px 11px;border-radius:18px;background:rgba(8,13,24,0.88);border:1.5px solid rgba(249,115,22,0.45);backdrop-filter:blur(16px);box-shadow:0 16px 42px rgba(0,0,0,0.58);pointer-events:auto;box-sizing:border-box;}",
   ".bb-boss-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:7px;}",
   ".bb-boss-title-wrap{display:flex;align-items:center;gap:8px;min-width:0;}",
@@ -523,7 +527,8 @@ export class BossBattleMode implements GameMode, HqSource {
   private totalHits = 0;
   private totalCrits = 0;
   private bestShotDmg = 0;
-  private missStreak = 0;
+  private readonly misses = [0, 0, 0, 0];
+  private juniorFlight = false;
   private magnetTargetZone: ZoneRuntime | null = null;
   private lastShotStats: BossShotStats | null = null;
   private shotPeakY = 0;
@@ -550,7 +555,6 @@ export class BossBattleMode implements GameMode, HqSource {
   private telemetryEl: HTMLDivElement | null = null;
 
   private unsubLocale: (() => void) | null = null;
-  private unsubProfile: (() => void) | null = null;
   private keyHandler: ((e: KeyboardEvent) => void) | null = null;
   private disposed = false;
 
@@ -577,8 +581,6 @@ export class BossBattleMode implements GameMode, HqSource {
     this.ballMesh.position.set(0, 0.14, 0);
     this.scene.add(this.ballMesh);
 
-    const launchOpts = getGolfLaunchOptions();
-    this.playerCount = Math.max(1, Math.min(4, launchOpts.playerCount || 1));
     this.initPlayers();
 
     ensureBossStyle();
@@ -586,10 +588,6 @@ export class BossBattleMode implements GameMode, HqSource {
     this.loadBoss(0);
 
     this.unsubLocale = onLocaleChange(() => this.refreshHudLabels());
-    this.unsubProfile = onPlayerProfileChange(() => {
-      this.loadBoss(this.activeBossIdx);
-    });
-
     if (typeof window !== "undefined") {
       this.keyHandler = (e: KeyboardEvent) => {
         if (this.disposed) return;
@@ -607,32 +605,32 @@ export class BossBattleMode implements GameMode, HqSource {
     return BOSS_DEFS[this.activeBossIdx] ?? BOSS_DEFS[0];
   }
 
+  activeSeat(): number { return this.currentPlayer; }
+  seatCount(): number { return this.playerCount; }
+
   private initPlayers(): void {
-    this.players = [];
-    for (let i = 0; i < this.playerCount; i++) {
-      this.players.push({
-        name: L(`Spelare ${i + 1}`, `Player ${i + 1}`),
-        damage: 0,
-        shots: 0,
-        hits: 0,
-        crits: 0,
-      });
-    }
     this.currentPlayer = 0;
+    this.players = [];
+    this.syncRoster();
+    this.juniorFlight = playerAssistLevel(0) >= 3;
   }
 
-  private setPlayerCount(count: number): void {
-    this.playerCount = Math.max(1, Math.min(4, count));
-    this.initPlayers();
-    this.syncPlayerUi();
+  private syncRoster(): void {
+    const party = getParty(getLocale() === "sv");
+    this.playerCount = party.count;
+    // Keep an outgoing seat until impact, including its tally if it rejoins.
+    if (!this.inFlight && this.currentPlayer >= party.count) this.currentPlayer = 0;
+    party.players.forEach(({ name }, i) => {
+      this.players[i] ??= { name, damage: 0, shots: 0, hits: 0, crits: 0 };
+      this.players[i].name = name;
+    });
   }
 
   private loadBoss(index: number): void {
     this.activeBossIdx = ((index % BOSS_DEFS.length) + BOSS_DEFS.length) % BOSS_DEFS.length;
     const def = this.bossDef;
-    const kids = isKidsMode();
 
-    this.bossMaxHp = kids ? def.hpKids : def.hpAdult;
+    this.bossMaxHp = def.hpAdult;
     this.bossHp = this.bossMaxHp;
     this.bossPhase = 1;
     this.bossDefeated = false;
@@ -649,7 +647,7 @@ export class BossBattleMode implements GameMode, HqSource {
     this.totalHits = 0;
     this.totalCrits = 0;
     this.bestShotDmg = 0;
-    this.missStreak = 0;
+    this.misses.fill(0);
     this.magnetTargetZone = null;
     this.lastShotStats = null;
     this.initPlayers();
@@ -727,8 +725,7 @@ export class BossBattleMode implements GameMode, HqSource {
       "fire-dragon": "boss-dragon",
       "kraken-ship": "boss-kraken",
     };
-    // kids: bright midday blue sky instead of the dusk/storm boss skies
-    this.atmosphere = createAtmosphere(this.scene, isKidsMode() ? "sunny-countryside" : bossAtmoMap[def.id] ?? "boss-cathedral", {
+    this.atmosphere = createAtmosphere(this.scene, bossAtmoMap[def.id] ?? "boss-cathedral", {
       radius: 430,
       centerZ: -45,
     });
@@ -904,10 +901,9 @@ export class BossBattleMode implements GameMode, HqSource {
   private rebuildTargetZones(def: BossDef): void {
     this.clearGroup(this.zonesGroup);
     this.zones = [];
-    const kids = isKidsMode();
 
     def.zones.forEach((zDef, idx) => {
-      const r = (kids ? zDef.radiusKids : zDef.radiusAdult) * 0.62;
+      const r = zDef.radiusAdult * 0.62;
       const g = new THREE.Group();
       const baseLocal = new THREE.Vector3(zDef.localOffset[0], zDef.localOffset[1], zDef.localOffset[2]);
       g.position.set(baseLocal.x, baseLocal.y, -def.distanceM + baseLocal.z + 3.6);
@@ -1042,12 +1038,7 @@ export class BossBattleMode implements GameMode, HqSource {
       '    <div class="bb-boss-tabs" data-bb-tabs></div>',
       '  </div>',
       '  <div class="bb-player-bar">',
-      '    <div class="bb-pcount-seg" data-bb-pcount>',
-      '      <button class="bb-pcount-btn active" data-p="1" type="button">1P</button>',
-      '      <button class="bb-pcount-btn" data-p="2" type="button">2P</button>',
-      '      <button class="bb-pcount-btn" data-p="3" type="button">3P</button>',
-      '      <button class="bb-pcount-btn" data-p="4" type="button">4P</button>',
-      '    </div>',
+      '<button class="bb-roster" data-bb-roster type="button" aria-haspopup="dialog"></button>',
       '    <div class="bb-row" data-bb-pchips></div>',
       '  </div>',
       '</div>',
@@ -1077,13 +1068,12 @@ export class BossBattleMode implements GameMode, HqSource {
       '    <button class="bb-btn" data-bb-restart type="button">↻ Börja om</button>',
       '  </div>',
       '  <div class="bb-zone-card">',
-      '    <div class="bb-zone-head"><span data-bb-zhead>TRÄFFZONER</span><span data-bb-mode-tag>BARN</span></div>',
+      '    <div class="bb-zone-head"><span data-bb-zhead>TRÄFFZONER</span></div>',
       '    <div class="bb-zone-list" data-bb-zlist></div>',
       '  </div>',
       '</div>',
 
       '<div class="bb-callout" data-bb-callout></div>',
-      '<button class="kids-balldata-toggle" data-bb-kids-bd type="button">↗ ' + L("Slagdata", "Ball Data") + ' ⌃</button>',
       '<div class="bb-telemetry" data-bb-telemetry></div>',
 
       '<div class="bb-victory" data-bb-victory>',
@@ -1133,23 +1123,16 @@ export class BossBattleMode implements GameMode, HqSource {
       root.querySelector(sel)?.addEventListener("pointerdown", (e) => e.stopPropagation());
     }
     bindClick("[data-bb-menu]", () => this.returnToMenu());
-    bindClick("[data-bb-kids-bd]", () => {
-      const open = this.telemetryEl?.classList.toggle("kids-open") ?? false;
-      const btn = root.querySelector("[data-bb-kids-bd]");
-      if (btn) btn.textContent = "↗ " + L("Slagdata", "Ball Data") + (open ? " ⌄" : " ⌃");
-    });
     bindClick("[data-bb-restart]", () => this.loadBoss(this.activeBossIdx));
     bindClick("[data-bb-vnext]", () => this.loadBoss(this.activeBossIdx + 1));
     bindClick("[data-bb-vreplay]", () => this.loadBoss(this.activeBossIdx));
     bindClick("[data-bb-vmenu]", () => this.returnToMenu());
 
-    root.querySelectorAll<HTMLButtonElement>("[data-bb-pcount] button").forEach((btn) => {
-      btn.addEventListener("pointerdown", (e) => {
-        e.stopPropagation();
-        const p = Number(btn.dataset.p || 1);
-        this.setPlayerCount(p);
-      });
-    });
+    const roster = root.querySelector<HTMLButtonElement>("[data-bb-roster]");
+    roster?.addEventListener("click", () => editParty(roster, () => {
+      this.syncRoster();
+      this.syncPlayerUi();
+    }));
 
     this.renderBossTabs();
   }
@@ -1180,8 +1163,6 @@ export class BossBattleMode implements GameMode, HqSource {
     if (restartBtn) restartBtn.textContent = L("↻ Börja om", "↻ Restart");
     const zHead = this.hudRoot.querySelector("[data-bb-zhead]");
     if (zHead) zHead.textContent = L("TRÄFFZONER", "TARGET ZONES");
-    const mTag = this.hudRoot.querySelector("[data-bb-mode-tag]");
-    if (mTag) mTag.textContent = isKidsMode() ? L("BARN", "KIDS") : L("VUXEN", "ADULT");
     const vNext = this.hudRoot.querySelector("[data-bb-vnext]");
     if (vNext) vNext.textContent = L("Nästa Boss →", "Next Boss →");
     const vReplay = this.hudRoot.querySelector("[data-bb-vreplay]");
@@ -1244,18 +1225,19 @@ export class BossBattleMode implements GameMode, HqSource {
   }
 
   private syncPlayerUi(): void {
-    if (this.hudRoot) {
-      this.hudRoot.querySelectorAll<HTMLButtonElement>("[data-bb-pcount] button").forEach((btn) => {
-        btn.classList.toggle("active", Number(btn.dataset.p) === this.playerCount);
-      });
-    }
+    const roster = this.hudRoot?.querySelector<HTMLButtonElement>("[data-bb-roster]");
+    if (roster) roster.textContent = L("Ändra spelare", "Edit players");
     if (!this.playerChipsEl) return;
-    this.playerChipsEl.innerHTML = this.players
-      .map((p, i) => {
-        const active = i === this.currentPlayer;
-        return `<span class="bb-p-chip${active ? " active" : ""}">P${i + 1}: ${p.damage} HP</span>`;
-      })
-      .join("");
+    const chips = this.players.slice(0, this.playerCount).map((player, i) => {
+      const active = i === this.currentPlayer;
+      const chip = document.createElement("span");
+      chip.className = "bb-p-chip" + (active ? " active" : "");
+      const assist = playerAssistLevel(i);
+      const level = assist === 1 ? "Pro" : assistLabel(assist, getLocale() === "sv");
+      chip.textContent = (active ? L("PÅ TUR · ", "UP NOW · ") : "") + player.name + " · " + level + L(" · Skada ", " · Damage ") + player.damage;
+      return chip;
+    });
+    this.playerChipsEl.replaceChildren(...chips);
   }
 
   private syncTelemetryUi(): void {
@@ -1470,10 +1452,17 @@ export class BossBattleMode implements GameMode, HqSource {
     const pWrap = this.victoryEl.querySelector("[data-bb-vplayers]");
     if (pWrap) {
       if (this.playerCount > 1) {
-        const sorted = [...this.players].sort((a, b) => b.damage - a.damage);
-        pWrap.innerHTML = sorted
-          .map((p, idx) => `<div class="bb-v-prow"><span>#${idx + 1} ${p.name}</span><span>${p.damage} HP · ${p.crits} CRIT</span></div>`)
-          .join("");
+        const sorted = this.players.slice(0, this.playerCount).sort((a, b) => b.damage - a.damage);
+        pWrap.replaceChildren(...sorted.map((p, idx) => {
+          const row = document.createElement("div");
+          row.className = "bb-v-prow";
+          const name = document.createElement("span");
+          name.textContent = "#" + (idx + 1) + " " + p.name;
+          const score = document.createElement("span");
+          score.textContent = L("Skada ", "Damage ") + p.damage + " · " + p.crits + " CRIT";
+          row.append(name, score);
+          return row;
+        }));
       } else {
         pWrap.innerHTML = "";
       }
@@ -1521,14 +1510,15 @@ export class BossBattleMode implements GameMode, HqSource {
 
   onShot(event: ShotEvent): void {
     if (this.inFlight || this.bossDefeated) return;
-    const kids = isKidsMode();
+    const level = playerAssistLevel(this.currentPlayer);
+    this.juniorFlight = level >= 3;
     const launch = launchFromShot(event);
 
     let ballSpeedMs = launch.ballSpeedMs;
     let launchAngle = launch.launchAngle;
-    let direction = launch.direction + this.aimHeading;
+    let direction = launch.direction * (level === 2 ? assistProfile(level).directionKeep : 1) + this.aimHeading;
     const backspinRpm = launch.backspinRpm;
-    const sidespinRpm = launch.sidespinRpm;
+    const sidespinRpm = launch.sidespinRpm * assistProfile(level).sidespinKeep;
     this.magnetTargetZone = null;
 
     // played with the mouse: at the point of the boss that was clicked, or to rest on the ground there
@@ -1539,7 +1529,7 @@ export class BossBattleMode implements GameMode, HqSource {
     if (click) {
       ballSpeedMs = click.launch.ballSpeedMs;
       launchAngle = click.launch.launchAngle;
-    } else if (kids) {
+    } else if (this.juniorFlight) {
       // Very forgiving Kids mode (~52% off-center dampening + carry assist so young players reach the boss)
       direction *= 0.48;
       if (ballSpeedMs < 48) {
@@ -1547,7 +1537,7 @@ export class BossBattleMode implements GameMode, HqSource {
         launchAngle = Math.max(launchAngle, 0.28);
       }
       // Miss-streak pity/magnet assist: after 2 consecutive misses, smoothly curve next shot into active weak spot!
-      if (this.missStreak >= 2) {
+      if (this.misses[this.currentPlayer] >= 2) {
         const target = this.zones[this.activeZoneIndex] ?? this.zones[0] ?? null;
         if (target) {
           this.magnetTargetZone = target;
@@ -1603,11 +1593,11 @@ export class BossBattleMode implements GameMode, HqSource {
 
   private resolveImpact(hitType: "crit" | "zone" | "body" | "miss", impactPos: THREE.Vector3, zone?: ZoneRuntime): void {
     kidsResult(hitType === "miss" ? "miss" : hitType === "crit" ? "super" : "hit", kidsScreenOf(impactPos, this.camera), hitType === "crit" ? "SUPERTRÄFF!" : undefined);
-    const kids = isKidsMode();
     const en = getLocale() === "en";
     const def = this.bossDef;
 
     this.bossSweep.bodyPoint = null;
+    this.ctx.reward?.({ seat: this.currentPlayer, hit: hitType !== "miss" });
     this.totalShots++;
     const player = this.players[this.currentPlayer];
     if (player) player.shots++;
@@ -1616,7 +1606,7 @@ export class BossBattleMode implements GameMode, HqSource {
     let zoneLabel = L("Missade bossen", "Missed boss");
 
     if (hitType === "crit" && zone) {
-      damage = kids ? 360 : 300;
+      damage = 300;
       zoneLabel = `×2 ${en ? zone.def.labelEn : zone.def.labelSv}`;
       zone.flashTimer = 0.65;
       this.totalHits++;
@@ -1626,13 +1616,13 @@ export class BossBattleMode implements GameMode, HqSource {
         player.crits++;
       }
     } else if (hitType === "zone" && zone) {
-      damage = kids ? 220 : 175;
+      damage = 175;
       zoneLabel = en ? zone.def.labelEn : zone.def.labelSv;
       zone.flashTimer = 0.5;
       this.totalHits++;
       if (player) player.hits++;
     } else if (hitType === "body") {
-      damage = kids ? 95 : 65;
+      damage = 65;
       zoneLabel = L("Kroppsträff", "Body Hit");
       this.totalHits++;
       if (player) player.hits++;
@@ -1640,7 +1630,7 @@ export class BossBattleMode implements GameMode, HqSource {
 
     this.magnetTargetZone = null;
     if (damage > 0) {
-      this.missStreak = 0;
+      this.misses[this.currentPlayer] = 0;
 
       // Check Counter-Hit Interrupt (hitting boss while telegraphing an attack!)
       const wasCounter = this.bossAi.state === "telegraph";
@@ -1651,7 +1641,7 @@ export class BossBattleMode implements GameMode, HqSource {
         damage = Math.round(damage * 1.5);
         this.bossAi.state = "stagger";
         this.bossAi.stateTime = 0;
-        this.bossAi.stateDuration = getStaggerDuration(kids);
+        this.bossAi.stateDuration = getStaggerDuration(false);
         this.bossAi.currentAttack = null;
         this.bossAi.attackImpactFired = false;
         if (this.beamMesh) this.beamMesh.visible = false;
@@ -1742,7 +1732,8 @@ export class BossBattleMode implements GameMode, HqSource {
         this.showCallout(L("⚡ FAS 2 — RASANDE!", "⚡ PHASE 2 — ENRAGED!"), "phase", 3.0);
       }
     } else {
-      this.missStreak++;
+      if (this.juniorFlight) this.misses[this.currentPlayer]++;
+      else this.misses[this.currentPlayer] = 0;
       this.ctx.audio.bounce(0.5);
       this.showCallout(L("Sikte nästa! Sikta mot gul ×2-ring", "Close! Aim for the gold ×2 ring"), "normal", 2.0);
     }
@@ -1764,7 +1755,7 @@ export class BossBattleMode implements GameMode, HqSource {
     if (!this.bossDefeated) {
       this.activeZoneIndex = (this.activeZoneIndex + 1) % this.zones.length;
       this.refreshZoneVisuals();
-      this.currentPlayer = (this.currentPlayer + 1) % this.playerCount;
+      this.currentPlayer = this.currentPlayer + 1 < this.playerCount ? this.currentPlayer + 1 : 0;
     }
 
     this.syncBossBarUi();
@@ -1884,7 +1875,6 @@ export class BossBattleMode implements GameMode, HqSource {
       }
     }
 
-    const kids = isKidsMode();
     const en = getLocale() === "en";
     const phaseSpeed = this.bossPhase === 1 ? 1.0 : this.bossPhase === 2 ? 1.55 : 2.15;
 
@@ -1943,13 +1933,13 @@ export class BossBattleMode implements GameMode, HqSource {
         if (ai.stateTime >= ai.stateDuration) {
           ai.state = "prowl";
           ai.stateTime = 0;
-          ai.stateDuration = getProwlDuration(this.bossPhase, kids);
-          const amp = getPatrolAmplitude(this.bossPhase, kids);
+          ai.stateDuration = getProwlDuration(this.bossPhase, false);
+          const amp = getPatrolAmplitude(this.bossPhase, false);
           ai.patrolTargetX = (Math.random() > 0.5 ? 1 : -1) * amp * (0.65 + Math.random() * 0.35);
         }
       } else if (ai.state === "prowl") {
-        const amp = getPatrolAmplitude(this.bossPhase, kids);
-        const speed = (this.bossPhase === 1 ? 5.0 : this.bossPhase === 2 ? 7.8 : 10.5) * (kids ? 0.78 : 1.0);
+        const amp = getPatrolAmplitude(this.bossPhase, false);
+        const speed = (this.bossPhase === 1 ? 5.0 : this.bossPhase === 2 ? 7.8 : 10.5);
         const diff = ai.patrolTargetX - ai.patrolX;
         if (Math.abs(diff) < 1.0) {
           ai.patrolTargetX = -Math.sign(ai.patrolTargetX || 1) * amp * (0.55 + Math.random() * 0.45);
@@ -1963,7 +1953,7 @@ export class BossBattleMode implements GameMode, HqSource {
           ai.attackImpactFired = false;
           ai.state = "telegraph";
           ai.stateTime = 0;
-          ai.stateDuration = getTelegraphDuration(this.bossPhase, kids);
+          ai.stateDuration = getTelegraphDuration(this.bossPhase, false);
           if (atk.kind === "beam" || atk.kind === "sonic") this.ctx.audio.ufoBeam();
           else if (atk.kind === "breath" || def.id === "fire-dragon") this.ctx.audio.trexRoar();
           else this.ctx.audio.zap();
@@ -2003,7 +1993,7 @@ export class BossBattleMode implements GameMode, HqSource {
           ai.currentAttack = null;
           ai.state = "prowl";
           ai.stateTime = 0;
-          ai.stateDuration = getProwlDuration(this.bossPhase, kids);
+          ai.stateDuration = getProwlDuration(this.bossPhase, false);
           if (this.bossPhase >= 2 && !ai.shieldActive && Math.random() < (this.bossPhase === 3 ? 0.6 : 0.38)) {
             ai.shieldActive = true;
             ai.shieldTimer = 4.2;
@@ -2017,7 +2007,7 @@ export class BossBattleMode implements GameMode, HqSource {
         if (ai.stateTime >= ai.stateDuration) {
           ai.state = "prowl";
           ai.stateTime = 0;
-          ai.stateDuration = getProwlDuration(this.bossPhase, kids) * 0.85;
+          ai.stateDuration = getProwlDuration(this.bossPhase, false) * 0.85;
         }
       } else if (ai.state === "phaseTransition") {
         if (Math.random() < safeDt * 6) {
@@ -2027,7 +2017,7 @@ export class BossBattleMode implements GameMode, HqSource {
         if (ai.stateTime >= ai.stateDuration) {
           ai.state = "prowl";
           ai.stateTime = 0;
-          ai.stateDuration = this.bossPhase === 3 ? 1.5 : getProwlDuration(this.bossPhase, kids) * 0.7;
+          ai.stateDuration = this.bossPhase === 3 ? 1.5 : getProwlDuration(this.bossPhase, false) * 0.7;
         }
       }
 
@@ -2036,7 +2026,7 @@ export class BossBattleMode implements GameMode, HqSource {
       }
 
       // Compute full articulated pose for this frame
-      const pose = computeBossPose(def.id, ai, this.bossPhase, this.elapsed, this.bossFlinch, this.aimHeading, kids);
+      const pose = computeBossPose(def.id, ai, this.bossPhase, this.elapsed, this.bossFlinch, this.aimHeading, false);
       this.updateFlightHold(safeDt);
       this.bossRoot.position.set(pose.offsetX, pose.offsetY, -def.distanceM + pose.offsetZ);
       this.bossRoot.rotation.set(pose.rotX, pose.rotY, pose.rotZ);
@@ -2176,8 +2166,8 @@ export class BossBattleMode implements GameMode, HqSource {
       if (this.bossDefeated) continue;
       this.tmpZoneLocal.copy(z.baseLocal);
       if (this.bossPhase === 3 && z.isActiveWeakness && !isStaggered) {
-        this.tmpZoneLocal.x += Math.sin(this.elapsed * 2.4) * (kids ? 2.2 : 3.6);
-        this.tmpZoneLocal.y += Math.cos(this.elapsed * 1.9) * (kids ? 1.1 : 1.8);
+        this.tmpZoneLocal.x += Math.sin(this.elapsed * 2.4) * 3.6;
+        this.tmpZoneLocal.y += Math.cos(this.elapsed * 1.9) * 1.8;
       }
       this.tmpZoneLocal.z += 3.6;
       const heldZone = this.flightHold?.zones.get(z);
@@ -2203,7 +2193,7 @@ export class BossBattleMode implements GameMode, HqSource {
 
       const res = stepBall(this.ballState, safeDt, 0.03);
       this.roll?.follow(this.ballState, res, safeDt);
-      if (kids && this.magnetTargetZone && this.ballState) {
+      if (this.juniorFlight && this.magnetTargetZone && this.ballState) {
         const tz = this.magnetTargetZone.worldPos;
         const toX = tz.x - this.ballState.pos.x;
         const toY = tz.y - this.ballState.pos.y;
@@ -2231,7 +2221,7 @@ export class BossBattleMode implements GameMode, HqSource {
       let hitResolved = false;
       const bodyX = this.bossRoot.position.x;
       const bodyZ = this.bossRoot.position.z;
-      const bodyR = kids ? def.bodyRadius * 1.58 + 3.8 : def.bodyRadius + 1.4;
+      const bodyR = this.juniorFlight ? def.bodyRadius * 1.58 + 3.8 : def.bodyRadius + 1.4;
       const maxY = Math.max(0, this.bossRoot.position.y) + def.bodyMaxY + 4;
       if (this.bossSweepBall !== this.ballState) {
         this.bossSweepBall = this.ballState;
@@ -2255,7 +2245,7 @@ export class BossBattleMode implements GameMode, HqSource {
         currPos,
         hitZones,
         { x: bodyX, z: bodyZ, radius: bodyR, maxY },
-        getProfileForgiveness().hitRadiusScale,
+        getProfileForgiveness(this.juniorFlight ? "kids" : "adult").hitRadiusScale,
         this.bossSweep,
         ended,
       );
@@ -2365,19 +2355,7 @@ export class BossBattleMode implements GameMode, HqSource {
 
   render(renderer: THREE.WebGLRenderer): void {
     this.aaa.ensure(renderer);
-    if (isKidsMode()) {
-      // kids: no body-part labels, only the active weak point is shown, ring on the boss's chest (core)
-      for (const z of this.zones) {
-        z.badgeSprite.visible = false;
-        if (!z.isActiveWeakness) z.group.visible = false;
-      }
-      if (this.arenaFog) this.arenaFog.density = Math.min(this.arenaFog.density, 0.0006);
-      const core = this.zones.find((z) => z.def.key === "core") ?? this.zones[0];
-      if (core) kidsTarget(core.group.getWorldPosition(new THREE.Vector3()), this.camera, undefined, renderer.domElement);
-      else kidsTarget(this.bossRoot.position.clone().setY(this.bossRoot.position.y + 19), this.camera, undefined, renderer.domElement);
-    } else {
-      kidsTarget(this.bossRoot.position.clone().setY(this.bossRoot.position.y + 6.5), this.camera, undefined, renderer.domElement);
-    }
+    kidsTarget(this.bossRoot.position.clone().setY(this.bossRoot.position.y + 6.5), this.camera, undefined, renderer.domElement);
     renderer.render(this.scene, this.camera);
   }
 
@@ -2447,7 +2425,6 @@ export class BossBattleMode implements GameMode, HqSource {
       document.body.classList.remove("bb-active");
     }
     this.unsubLocale?.();
-    this.unsubProfile?.();
     if (this.keyHandler && typeof window !== "undefined") {
       window.removeEventListener("keydown", this.keyHandler);
     }

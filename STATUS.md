@@ -1,5 +1,26 @@
 # Status, 2027-01-02
 
+## Boss Battle roster, Jan 2
+
+One shared arena, weak-point display, boss health, movement and damage
+table. Use the party editor and player names. Retain scores on edits.
+Expose the actual seat to Game for launch scaling and rewards. Lock
+junior carry, aim, hit tolerance and rescue to the shooter. The old
+profile switch no longer reloads a fight. Tests now select assistance
+by seat against the opposite global profile, keeping both thresholds.
+
+Build, flow/menu, clicks and target tests passed. 120/120 shots aimed
+at the visible zone and 360 exact edge checks passed. Added a six-shot
+mixed test with personal misses, rewards, score and mid-fight join.
+Chrome 1080p with two synthetic 10 m/s launches: Pro unchanged, junior
+36.024 m/s and 65 damage. Editor opened, both turns correct, worst
+16.8 ms in 653 rAF intervals. A short sample, not a full boss cycle.
+Codex requesting gpt-6.3-astra high, served model unknown. Independent
+frames scored 7, 7.5, 8 and 7. Kept the third layout with explicit
+damage instead of HP for players. Reverted the extra name in the
+central message. Next consolidate feedback near the turn indicator,
+especially when a special ball and reward arrive together.
+
 ## Range frame time, Jan 2
 
 The WebGL practice range was paying for long chains of terrain texture
