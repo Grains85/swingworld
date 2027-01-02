@@ -51,7 +51,7 @@ export const STORY_STAGES: readonly StoryStageMeta[] = [
   { id: "act4-pharaoh-colossus", act: 4, chapter: 12, titleSv: "Faraos Koloss", titleEn: "Pharaoh Colossus Boss", subtitleSv: "Akt 4 · Boss-strid", subtitleEn: "Act 4 · Boss Battle", objectiveSv: "Fäll den gyllene Ökenkolossen!", objectiveEn: "Bring down the giant Golden Desert Colossus!", parShots: 4, targetPct: 45 },
   // Act 5: Obsidian Volcano & Dragon Keep
   { id: "act5-lava-bridge", act: 5, chapter: 13, titleSv: "Lavabron", titleEn: "Magma Bridge & Gate", subtitleSv: "Akt 5 · Vulkantronen", subtitleEn: "Act 5 · Dragon Keep", objectiveSv: "Släck eldmuren! Träffa båda tornens laddningar.", objectiveEn: "Hit both tower charges to extinguish the wall of fire!", parShots: 4, targetPct: 40 },
-  { id: "act5-dragon-ramparts", act: 5, chapter: 14, titleSv: "Drakfästningens Mur", titleEn: "Dragon Ramparts & Legion", subtitleSv: "Akt 5 · Vulkantronen", subtitleEn: "Act 5 · Dragon Keep", objectiveSv: "Bryt igenom fästningsmuren och mob-legionen!", objectiveEn: "Breach the fortress wall & clear the mob legion!", parShots: 4, targetPct: 42 },
+  { id: "act5-dragon-ramparts", act: 5, chapter: 14, titleSv: "Drakfästningens Mur", titleEn: "Dragon Ramparts & Legion", subtitleSv: "Akt 5 · Vulkantronen", subtitleEn: "Act 5 · Dragon Keep", objectiveSv: "Spräng portlåset och tornets hjärta!", objectiveEn: "Break the gate lock and the tower heart!", parShots: 4, targetPct: 42 },
   { id: "act5-voxel-dragon", act: 5, chapter: 15, titleSv: "Voxeldrakens Tron", titleEn: "Voxel Dragon Finale", subtitleSv: "Akt 5 · Finalboss", subtitleEn: "Act 5 · Final Boss", objectiveSv: "Besegra Voxeldraken och spräng vulkanens hjärta!", objectiveEn: "Defeat the Voxel Dragon & detonate the volcano core!", parShots: 5, targetPct: 48 },
 ];
 
@@ -232,7 +232,28 @@ export function buildStoryStage(index: number, prepared?: VoxelSceneSpec["terrai
       break;
 
     case "act5-dragon-ramparts":
-      b.addDestructibleWall(0, 0, -58, 12, 6, 1.9, VoxelMat.OBSIDIAN, 3, "rampart");
+      // A falling portcullis seals the keep during arrival. Only the lock
+      // is a shot target, so moving bars never leave phantom hit volumes.
+      for (const side of [-1,1]) {
+        b.addTower(side*11,0,-58,3,9,1.8,VoxelMat.OBSIDIAN,VoxelMat.GOLD,false,"rampart");
+        for (let j=0;j<4;j++) {
+          const x=side*(1+j*2);
+          b.add(x,7,-58,1.85,13.8,1.5,j%2 ? VoxelMat.BASALT_LIGHT : VoxelMat.OBSIDIAN,0,"portcullis");
+          b.add(x,.55,-57,1.4,1,.46,VoxelMat.GOLD,0,"portcullis");
+          b.add(x,10.5-j*.75,-57,1.85,.72,.44,VoxelMat.LAVA,VOXEL_FLAG_GLOW,"portcullis");
+        }
+      }
+      b.add(0,14.4,-58,17,1.4,3,VoxelMat.OBSIDIAN,0,"portcullis");
+      b.add(0,13.5,-56.4,16,.48,.4,VoxelMat.GOLD,0,"portcullis");
+      b.add(0,6.6,-56,6,6,.7,VoxelMat.CRYSTAL_CYAN,VOXEL_FLAG_GLOW,"portcullis");
+      b.add(0,6.6,-54.8,4.6,4.6,1.5,VoxelMat.TNT,VOXEL_FLAG_TNT|VOXEL_FLAG_DESTRUCTIBLE|VOXEL_FLAG_GLOW,"keep-lock");
+      // A luminous pixel heart behind the square gate lock.
+      b.add(0,8.5,-77.6,6,4,1.8,VoxelMat.CRYSTAL_MAGENTA,VOXEL_FLAG_TNT|VOXEL_FLAG_DESTRUCTIBLE|VOXEL_FLAG_GLOW,"keep-heart");
+      for (const side of [-1,1]) {
+        b.add(side*1.8,11.4,-77.6,2.4,1.8,1.8,VoxelMat.CRYSTAL_MAGENTA,VOXEL_FLAG_DESTRUCTIBLE|VOXEL_FLAG_GLOW,"keep-gem");
+        b.add(side*3.6,9,-77.6,1.2,3,1.8,VoxelMat.CRYSTAL_MAGENTA,VOXEL_FLAG_DESTRUCTIBLE|VOXEL_FLAG_GLOW,"keep-gem");
+      }
+      for (let j=0;j<2;j++) b.add(0,5.9-j*1.2,-77.6,4-j*2,1.2,1.8,VoxelMat.CRYSTAL_MAGENTA,VOXEL_FLAG_DESTRUCTIBLE|VOXEL_FLAG_GLOW,"keep-gem");
       b.addTower(-18, 0, -78, 4, 9, 1.8, VoxelMat.OBSIDIAN, VoxelMat.LAVA, true, "bastion");
       b.addTower(0, 0, -84, 5, 10, 1.8, VoxelMat.OBSIDIAN, VoxelMat.GOLD, true, "bastion");
       b.addTower(18, 0, -78, 4, 9, 1.8, VoxelMat.OBSIDIAN, VoxelMat.LAVA, true, "bastion");
@@ -243,6 +264,9 @@ export function buildStoryStage(index: number, prepared?: VoxelSceneSpec["terrai
     case "act5-voxel-dragon":
     default:
       b.addVoxelBoss(0, 0, -80, VoxelMat.OBSIDIAN, VoxelMat.LAVA, 1.55, "boss");
+      // Carry the exposed heart motif through the breach to the dragon.
+      const heart = b.voxels.find(v => v.tag === "boss" && (v.flags & VOXEL_FLAG_TNT))!;
+      Object.assign(heart,{z:-76.5,sx:5.6,sy:5.8,sz:2,mat:VoxelMat.CRYSTAL_MAGENTA});
       // Jointed silhouette, hooked horns, muzzle and scalloped fire wings.
       for (const side of [-1, 1]) {
         const D = VOXEL_FLAG_DESTRUCTIBLE;

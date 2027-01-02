@@ -431,6 +431,36 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
   }
 
+  private keep?: { lock: number; heart: number; bars: number[]; gem: number[]; opening: number; last: number };
+
+  private poseKeep(dt: number, hq: boolean): void {
+    const gate = this.keep;
+    if (!gate) return;
+    const locked = this.spec.voxels[gate.lock].alive;
+    if (!locked && !hq) gate.opening = Math.min(1,gate.opening + dt*1.35);
+    const entry = this.travelDuration ? this.travelTimer / this.travelDuration : 1;
+    const lift = 16*(1-THREE.MathUtils.smoothstep(entry,.19,.53) - THREE.MathUtils.smoothstep(gate.opening,0,1));
+    // A small pulse links the newly exposed gem to the next objective.
+    if (!locked && this.spec.voxels[gate.heart].alive) {
+      const k = 1+.08*Math.sin(5*this.elapsed);
+      for (const i of gate.gem) {
+        const v = this.spec.voxels[i];
+        if (!v.alive) continue;
+        const y = 8.5+(v.y-8.5)*k;
+        if (hq) this.hqMove(i,v.x*k,y,v.z,0,k,k,1);
+        else this.rxSetVoxel(i,v.x*k,y,v.z,v.sx*k,v.sy*k,v.sz);
+      }
+    }
+    if (!hq && gate.last === lift) return;
+    if (!hq) gate.last = lift;
+    for (const i of gate.bars) {
+      const v = this.spec.voxels[i];
+      if (!v.alive) continue;
+      if (hq) this.hqMove(i,v.x,v.y+lift,v.z,0,1,1,1);
+      else this.rxSetVoxel(i,v.x,v.y+lift,v.z,v.sx,v.sy,v.sz);
+    }
+  }
+
   private forgeGates: { lock: number; flames: number[]; cooled: number; last: number }[] = [];
 
   private poseForge(dt: number, hq: boolean): void {
@@ -691,6 +721,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   loadStage(index: number, forceRebuild = false): void {
     this.finishIntro();
+    // A fast skip may overlap the last explosion of the previous stage.
+    this.shakeTime = this.shakeMag = 0;
     // A direct stage load supersedes an outstanding menu jump.
     if (this.bombPreload?.switching) this.bombPreload.cancel();
     // The shot panel includes the old stage name. Clear it on both
@@ -764,6 +796,16 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         if (v.tag?.startsWith("vault-")) this.vaultParts.push(i);
         if (v.tag === "ore-cart" || v.tag === "ore-passenger") this.cartParts.push(i);
       });
+      this.keep = undefined;
+      if (this.spec.stageId === "act5-dragon-ramparts") {
+        const lock = this.spec.voxels.findIndex(v => v.tag === "keep-lock");
+        const heart = this.spec.voxels.findIndex(v => v.tag === "keep-heart");
+        const bars = [lock];
+        this.spec.voxels.forEach((v,i) => { if (v.tag === "portcullis") bars.push(i); });
+        const gem = [heart];
+        this.spec.voxels.forEach((v,i) => { if (v.tag === "keep-gem") gem.push(i); });
+        this.keep = {lock,heart,bars,gem,opening:0,last:-1};
+      }
       this.forgeGates = [];
       if (this.spec.stageId === "act5-lava-bridge") {
         this.spec.voxels.forEach((v,lock) => {
@@ -934,12 +976,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     // above a bridge. Lead with a real charge, then follow surviving blocks.
     if (this.spec.mode === "story" && !this.spec.regionId) {
       const [x,y,z] = this.spec.targetPos;
-      const lock = this.forgeGates.find(g => this.spec.voxels[g.lock].alive);
+      const priority = this.keep
+        ? (this.spec.voxels[this.keep.lock].alive ? this.keep.lock : this.keep.heart)
+        : this.forgeGates.find(g => this.spec.voxels[g.lock].alive)?.lock;
       let best = Infinity;
       let charge = false;
       for (const v of this.spec.voxels) {
         if (!v.alive || !(v.flags & VOXEL_FLAG_DESTRUCTIBLE) || v.tag === "tree" || v.tag === "scenery") continue;
-        if (lock && v !== this.spec.voxels[lock.lock]) continue;
+        if (priority !== undefined && v !== this.spec.voxels[priority]) continue;
         const tnt = !!(v.flags & VOXEL_FLAG_TNT);
         if (charge && !tnt) continue;
         const distance = (v.x-x)**2 + (v.y-y)**2 + (v.z-z)**2;
@@ -1269,6 +1313,18 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.ballState.vx = Math.sin(yaw) * horiz;
     this.ballState.vy = vy;
     this.ballState.vz = -Math.cos(yaw) * horiz;
+    // Give juniors enough carry to reach the elevated final-act charges.
+    // Keep the player's horizontal aim and a share of the measured loft.
+    if (this.shotKids && !event.landAt && (this.keep || this.forgeGates.length || this.spec.stageId === "act5-voxel-dragon")) {
+      const [x,y,z] = this.spec.targetPos;
+      const distance = Math.hypot(x-this.ballState.x,z-this.ballState.z);
+      const forward = Math.max(horiz,distance/1.95);
+      const time = -Math.log1p(-.14*distance/forward)/.14;
+      const required = (y-this.ballState.y)/time+4.905*time;
+      this.ballState.vx = Math.sin(yaw)*forward;
+      this.ballState.vz = -Math.cos(yaw)*forward;
+      this.ballState.vy = required+clamp((vy-required)*.15,-1,1);
+    }
     this.clickFlight = Boolean(event.landAt);
     this.clickAccum = 0;
     if (event.landAt) {
@@ -1422,6 +1478,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.updateGolem(dt);
     this.poseRealmBoss(false);
     this.poseForge(dt,false);
+    this.poseKeep(dt,false);
     // 5. Update camera (including dramatic zoom-out for 500-TNT Globe & 500-Mobs Blast!)
     const animT = performance.now() * 0.003;
     for (let i = 0; i < this.tureNpcs.length; i++) {
@@ -1654,6 +1711,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         const storyBoost = storyHelp ? 1.35 : 1;
         const radius = (isTnt ? 7.8 : this.spec.mechanic === "range-aerial" ? 4.4 : 4.8) * storyBoost * (this.spec.targetScale ?? 1);
         this.detonateAt(v.x, v.y, v.z, radius, isTnt ? 28 : 16, isTnt ? "tnt" : this.spec.mechanic === "range-aerial" ? "shatter" : "bomb");
+        // A seal consumes the shot. A rebound through the rising smoke
+        // used to destroy the keep before the second target was visible.
+        if (v.tag === "keep-lock") {
+          this.finishShot();
+          return;
+        }
         if (this.spec.mechanic === "range-aerial") {
           // One scoring contact per board per shot. A clean line through
           // two different boards earns a chain bonus, never two adjacent cubes.
@@ -2083,7 +2146,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       (isRegion2Stage(this.stageIndex) && isRegion2StageDone(this.storyQuestProgress, this.stageIndex))
     );
     // One switch accounts for almost half the quarry. Travel only after its quest is complete.
-    const clearedByDamage = this.forgeGates.length
+    const clearedByDamage = this.keep
+      ? !this.spec.voxels[this.keep.lock].alive && !this.spec.voxels[this.keep.heart].alive
+      : this.forgeGates.length
       ? this.forgeGates.every(g => !this.spec.voxels[g.lock].alive)
       : this.spec.regionId !== REGION2_ID && this.destructionPct >= targetPct &&
       !this.realmBossParts.some(i => this.spec.voxels[i].alive && (this.spec.voxels[i].flags & VOXEL_FLAG_TNT));
@@ -2098,6 +2163,15 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         if (next && this.stageIndex + 1 > saved) {
           this.storyQuestProgress.nextLandmarkId = next.id;
           saveStoryQuestProgress(this.storyQuestProgress);
+        }
+      }
+      if (this.keep) {
+        // The unsupported battlements break away with the central tower.
+        this.detonateAt(0,15,-84,8,19,"breach");
+        for (const mob of this.spec.mobs) {
+          if (!mob.alive || mob.blasted) continue;
+          this.blastMob(mob,0,0,-58,24);
+          this.mobsBlasted++;
         }
       }
       this.phase = "stageClear";
@@ -2115,6 +2189,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     } else {
       this.resetBallToTee();
       if (this.spec.mode === "story") this.aimAtTarget();
+      if (this.spec.stageId === "act5-voxel-dragon") {
+        const heart = this.realmBossParts.some(i => this.spec.voxels[i].alive && (this.spec.voxels[i].flags & VOXEL_FLAG_TNT));
+        this.ctx.setHint(heart ? L("Träffa drakens hjärta!", "Hit the dragon’s heart!") : L("Spräng tornen!", "Blast the towers!"));
+      }
+      if (this.keep && !this.spec.voxels[this.keep.lock].alive)
+        this.ctx.setHint(L("Träffa tornets hjärta!", "Hit the tower heart!"));
       if (this.forgeGates.length && this.forgeGates.filter(g => this.spec.voxels[g.lock].alive).length === 1)
         this.ctx.setHint(L("Ett torn kvar!", "One tower left!"));
       if (this.spec.regionId) this.updateCamera(1);
@@ -2570,7 +2650,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const hqKeyNow = this.hqKey();
     if (hqKeyNow !== this.hqMovedKey) {
       this.hqMovedKey = hqKeyNow;
-      const size = this.spec.regionId === REGION1_ID || this.realmBossParts.length || this.cartParts.length || this.forgeGates.length ? this.spec.voxels.length * 7 : 0;
+      const size = this.spec.regionId === REGION1_ID || this.realmBossParts.length || this.cartParts.length || this.forgeGates.length || this.keep ? this.spec.voxels.length * 7 : 0;
       if (this.hqMovedLast.length !== size) this.hqMovedLast = new Float64Array(size);
       this.hqMovedLast.fill(NaN);
       // A new hole key rebuilds every voxel instance from the packet, which still holds voxels
@@ -2592,6 +2672,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.updateGolem(0,true);
     this.poseRealmBoss(true);
     this.poseForge(0,true);
+    this.poseKeep(0,true);
     this.syncChapterHq();
     const moved = this.hqMovedQueue.length > 0 ? this.hqMovedQueue.splice(0, 8 * 12000) : undefined;
     const explosions =

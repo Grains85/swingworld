@@ -328,6 +328,8 @@ function clearLandmark(mode) {
       assert.equal(x,shot===0 ? -16 : 16,"aim follows the surviving tower charge");
       assert.equal(z,-71);
     }
+    const keep = mode.spec.stageId === "act5-dragon-ramparts";
+    if (keep) assert.equal(z,shot===0 ? -54.8 : -77.6);
     const before = mode.destroyedCount;
     mode.onShot({speed:.7, direction:0, loft:.16, landAt:{x,y,z}});
     for (let i=0; i<620 && mode.phase==="flight"; i++) mode.update(1/60);
@@ -343,6 +345,20 @@ function clearLandmark(mode) {
         assert(moved[j+2]<0);
       }
     }
+    if (keep && shot===0) {
+      assert.equal(mode.phase,"ready");
+      assert(mode.spec.voxels.filter(v=>v.tag==="bastion").every(v=>v.alive),"lock consumes the shot");
+      for(let i=0;i<60;i++) mode.update(1/60);
+      const moved=mode.hqFrame().voxel.moved ?? [];
+      const bars=[];
+      for(let j=0;j<moved.length;j+=8) {
+        const v=mode.spec.voxels[moved[j]];
+        if(v.tag==="portcullis") bars.push(moved[j+2]);
+      }
+      assert.equal(bars.length,27);
+      assert(bars.every(y=>y<0),"gate disappears below the road");
+    }
+    if (keep && shot===1) assert(mode.spec.mobs.every(m=>!m.alive || m.blasted),"legion scattered");
     assert(mode.destroyedCount > before, mode.spec.stageId + " marked shot must damage the structure");
   }
   assert.equal(mode.phase,"stageClear",mode.spec.stageId + " can be cleared within par");
@@ -359,6 +375,11 @@ for (let n=7; n<mine.spec.stageCount; n++) {
   function armPose() {
     const moved = mine.hqFrame().voxel.moved ?? [];
     for(let i=0;i<moved.length;i+=8) if(moved[i]===arm) return moved.slice(i,i+8);
+  }
+  if(n===13) {
+    const moved=mine.hqFrame().voxel.moved;
+    assert.equal(moved.length,28*8);
+    assert(moved.every((v,i)=>i%8!==2 || v>15),"portcullis starts raised");
   }
   if(n===12) {
     const moved=mine.hqFrame().voxel.moved;
@@ -389,6 +410,13 @@ for (let n=7; n<mine.spec.stageCount; n++) {
     assert.equal(moved.length,48*8);
     assert(moved.every((v,i)=>i%8!==2 || v>0),"fire blocks the road");
     assert(!mine.hqFrame().voxel.moved,"static fire sends no duplicate transforms");
+  }
+  if(n===13) {
+    const moved=mine.hqFrame().voxel.moved;
+    assert.equal(moved.length,28*8);
+    for(let i=0;i<moved.length;i+=8)
+      assert(Math.abs(moved[i+2]-mine.spec.voxels[moved[i]].y)<.01,"portcullis closes before play");
+    assert(!mine.hqFrame().voxel.moved);
   }
   clearLandmark(mine);
   if(n===11) {
@@ -444,4 +472,15 @@ try {
   else delete globalThis.localStorage;
 }
 mine.dispose();
+setPlayerProfile("kids");
+for (const index of [12,13,14]) {
+  const junior = stage("story",index);
+  for (let shot=0;shot<junior.spec.parShots && junior.phase==="ready";shot++) {
+    junior.onShot({speed:.35, direction:0, loft:.08});
+    for(let i=0;i<900 && junior.phase==="flight";i++) junior.update(1/60);
+  }
+  assert.equal(junior.phase,"stageClear","short straight junior swings reach "+junior.spec.stageId);
+  junior.dispose();
+}
+setPlayerProfile("adult");
 console.log("12 raised greens, both switches, three pillars, two shoulders, two heart shots, spectator camera and nine later Story landmarks OK");
