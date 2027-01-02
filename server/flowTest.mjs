@@ -692,9 +692,19 @@ for (const lane of [-3.9,-1.3,1.3,3.9]) {
   }
 }
 const mounts = race.racers.map(r => r.actor);
+const confetti = race.confetti;
+const cadence = () => {
+  const action = race.player().actor.actions.get("Gallop");
+  return action.getEffectiveTimeScale() / action.getClip().duration;
+};
 day.selectStage(5);
 day.onShot({source:"test", speed:.1, direction:0, loft:.04,landAt:{x:0,y:0,z:-60}});
-for (let frame=0;frame<92;frame++) day.update(1/60);
+for (let frame=0;frame<18;frame++) day.update(1/60);
+const boostedCadence = cadence();
+assert(confetti.count > 0 && !race.teeMat.visible);
+assert.equal(new Set(mounts.map(m => m.actions.get("Gallop").time)).size, 4, "distinct strides");
+for (let frame=18;frame<92;frame++) day.update(1/60);
+assert(cadence() < boostedCadence, "ease back to cruising after the boost");
 const sprintEnd = race.player().z;
 const cameraEnd = race.camera.position.z;
 for (let frame=0;frame<24;frame++) day.update(1/60);
@@ -731,7 +741,14 @@ assert.equal(race.ball.position.z,race.tee.position.z);
 for (let frame=0;frame<3000 && race.phase !== "finish";frame++) race.update(1/60);
 assert.equal(race.phase,"finish");
 assert.equal(race.lastPlace,4);
+assert(!race.ball.visible && !race.teeMat.visible);
+race.update(1/60);
+assert(mounts.every(actor => actor.current === "Idle"), "no galloping in place after the finish");
 race.restart();
+assert.equal(race.confetti, confetti);
+assert.equal(confetti.count, 0);
+assert(race.teeMat.visible && race.ball.visible);
+assert.equal(race.finishFill.intensity, 0);
 while (race.phase === "ready" && race.shots < 10) {
   race.onShot({source:"test", speed:.1, direction:0, loft:.04});
   for (let frame=0; frame<300 && race.phase === "gallop"; frame++) race.update(1/60);

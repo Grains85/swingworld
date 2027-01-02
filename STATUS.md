@@ -2783,3 +2783,22 @@ The build, flow, expedition and 15-wave tests passed. The cache regression
 checks both detail levels retain the same parts and colours. Five aimed
 shots in built Chrome with forced SwiftShader gave five hits in 57.2 s.
 The CI limits and gameplay rules have not changed.
+
+## Galopplopp — stride timing and finish
+
+Both race entry points now stagger the horses' stride phases and change
+cadence with actual progress. Hoofbeats and dust follow the animation and
+the curved lanes. Horses at rest no longer gallop during another boost.
+The solo finish uses the same face light and camera as Horse Day. Clear
+the ball trail for the photo and reuse a single 96-slot confetti draw.
+
+Build, flow, menu and click shots passed. Flow covers different phases,
+slower cruising, reusing confetti and clearing the finish light at restart.
+Two local 1920 × 1080 Chrome laps sampled 526 and 525 animation intervals,
+maximum 16.8 ms in each, from first boost to finish. Both won on six
+simulated shots. The solo race reset its grid and Horse Day returned to
+the paddock with input unlocked. No screenshot capture during timing.
+This does not certify performance on other devices or visual approval.
+The previous local forced-software playability suite also finished OK.
+Linux on 70a1170 timed out on Garden Adventure's miss round before the
+arrival camera change. Awaiting CI on the later commits.

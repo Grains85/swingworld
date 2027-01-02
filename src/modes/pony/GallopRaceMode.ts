@@ -31,6 +31,7 @@ type Racer = {
   actor: HorseActor;
   laneX: number;
   z: number;
+  previousZ: number;
   startZ: number;
   targetZ: number;
   brakeZ: number;
@@ -38,12 +39,8 @@ type Racer = {
   isPlayer: boolean;
 };
 
-type Spark = {
-  mesh: THREE.Mesh;
-  vel: THREE.Vector3;
-  life: number;
-  maxLife: number;
-};
+const SPARK_COLOURS = [0xffd23f, 0xfff3a8, 0xff5964, 0x3bceac, 0x4ea8de];
+const MAX_SPARKS = 96;
 
 const FINISH_Z = -DERBY_LAP;
 const LANE_X = [-3.9, -1.3, 1.3, 3.9];
@@ -68,7 +65,16 @@ export class GallopRaceMode implements GameMode {
   private readonly trail = new BallTrail(0xffe066, 80, 0.15);
 
   private racers: Racer[] = [];
-  private sparks: Spark[] = [];
+  private readonly confetti = new THREE.InstancedMesh(
+    new THREE.OctahedronGeometry(.13), new THREE.MeshBasicMaterial(), MAX_SPARKS,
+  );
+  private readonly sparks = Array.from({ length: MAX_SPARKS }, (_, i) => ({
+    colour: new THREE.Color(SPARK_COLOURS[i % SPARK_COLOURS.length]),
+    pos: new THREE.Vector3(), vel: new THREE.Vector3(), life: 0, maxLife: 0,
+  }));
+  private readonly sparkMatrix = new THREE.Matrix4();
+  private readonly sparkScale = new THREE.Vector3();
+  private sparkCount = 0;
   private ballState: BallState | null = null;
   private roll: RollToRest | null = null;
 
@@ -102,10 +108,8 @@ export class GallopRaceMode implements GameMode {
     this.audio = audio;
     this.ctx = ctx;
     this.buildTrack();
-    if (dayRound) {
-      this.finishFill.position.set(-2, 4, -7);
-      this.scene.add(this.finishFill);
-    }
+    this.finishFill.position.set(-2, 4, -7);
+    this.scene.add(this.finishFill);
     // Shared cosy horse look from Horse Forest Walk: woodland frame, bushes, flower clumps and animals.
     {
       const wood = buildCosyWoodland({
@@ -136,7 +140,11 @@ export class GallopRaceMode implements GameMode {
           o !== this.teeMat && o !== this.readyRing && o !== this.tee && o !== this.ball &&
           o !== this.trail.line && o !== this.paceMarks) this.stadium.add(o);
     }
-    this.scene.add(this.stadium);
+    this.confetti.count = 0;
+    this.confetti.frustumCulled = false;
+    this.confetti.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.sparks.forEach((s, i) => this.confetti.setColorAt(i, s.colour));
+    this.scene.add(this.stadium, this.confetti);
   }
 
   private alignStadium() {
@@ -424,6 +432,7 @@ export class GallopRaceMode implements GameMode {
         actor,
         laneX,
         z: 0,
+        previousZ: 0,
         startZ: 0,
         targetZ: 0,
         brakeZ: 0,
@@ -449,6 +458,7 @@ export class GallopRaceMode implements GameMode {
     // Centre the shadow frustum along this sprint, including the finish.
     this.trackSun.target.position.z = pz - 24;
     this.trackSun.position.z = this.trackSun.target.position.z + 18;
+    this.teeMat.visible = true;
     this.teeMat.position.set(teeX, 0.015, teeZ);
     this.readyRing.position.set(teeX, 0.03, teeZ);
     this.readyRing.visible = true;
@@ -473,37 +483,44 @@ export class GallopRaceMode implements GameMode {
   }
 
   private spawnBurst(pos: THREE.Vector3, count = 18): void {
-    const palette = [0xffd23f, 0xfff3a8, 0xff5964, 0x3bceac, 0x4ea8de];
-    for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.13, 0),
-        new THREE.MeshBasicMaterial({ color: palette[i % palette.length] }),
-      );
-      mesh.position.copy(pos);
-      this.scene.add(mesh);
-      this.sparks.push({
-        mesh,
-        vel: new THREE.Vector3(
-          (Math.random() - 0.5) * 4.5,
-          1.4 + Math.random() * 3.5,
-          (Math.random() - 0.5) * 4.5,
-        ),
-        life: 0,
-        maxLife: 0.75 + Math.random() * 0.55,
-      });
+    for (let i = 0; i < count && this.sparkCount < MAX_SPARKS; i++) {
+      const spark = this.sparks[this.sparkCount++];
+      spark.pos.copy(pos);
+      spark.vel.set((Math.random() - .5) * 4.5, 1.4 + Math.random() * 3.5, (Math.random() - .5) * 4.5);
+      spark.life = 0;
+      spark.maxLife = .75 + Math.random() * .55;
     }
   }
 
-  private clearSparks(): void {
-    for (const s of this.sparks) {
-      this.scene.remove(s.mesh);
-      s.mesh.geometry.dispose();
-      (s.mesh.material as THREE.Material).dispose();
+  private updateSparks(dt: number): void {
+    // Compact the live prefix without changing the colours of moving pieces.
+    const before = this.sparkCount;
+    for (let i = 0; i < this.sparkCount; i++) {
+      const spark = this.sparks[i];
+      spark.life += dt;
+      if (spark.life >= spark.maxLife) {
+        this.sparks[i] = this.sparks[--this.sparkCount];
+        this.sparks[this.sparkCount] = spark;
+        this.confetti.setColorAt(i, this.sparks[i].colour);
+        this.confetti.setColorAt(this.sparkCount, spark.colour);
+        i--;
+        continue;
+      }
+      spark.vel.y -= 6.5 * dt;
+      spark.pos.addScaledVector(spark.vel, dt);
+      const size = 1 - spark.life / spark.maxLife;
+      const m = this.sparkMatrix.makeRotationY(spark.life * 6);
+      m.scale(this.sparkScale.setScalar(size)).setPosition(spark.pos);
+      this.confetti.setMatrixAt(i, m);
     }
-    this.sparks = [];
+    if (before !== this.sparkCount) this.confetti.instanceColor!.needsUpdate = true;
+    this.confetti.count = this.sparkCount;
+    if (this.sparkCount) this.confetti.instanceMatrix.needsUpdate = true;
   }
 
   private resetLapPositions(): void {
+    this.sparkCount = this.confetti.count = 0;
+    this.finishFill.intensity = 0;
     this.lastMetres = -1;
     this.raceLeg = 0;
     this.stamina = 1;
@@ -512,11 +529,9 @@ export class GallopRaceMode implements GameMode {
       r.startZ = 0;
       r.targetZ = 0;
       r.brakeZ = 0;
-      r.actor.position.set(r.laneX, 0, 0);
-      r.actor.root.position.set(r.laneX, 0, 0);
-      r.actor.root.rotation.y = Math.PI;
       r.actor.play("Idle");
     }
+    this.alignStadium();
     this.setupTeeAtPlayer();
   }
 
@@ -528,11 +543,9 @@ export class GallopRaceMode implements GameMode {
     this.shots = 0;
     this.racesWon = 0;
     this.lastPlace = 0;
-    this.finishFill.intensity = 0;
     this.raceNumber = 1;
     this.ballState = null;
     this.trail.clear();
-    this.clearSparks();
     this.ctx.setChoice(null);
     this.ctx.showResults(false);
     this.ctx.showStats(null);
@@ -555,7 +568,6 @@ export class GallopRaceMode implements GameMode {
   onImpact(): void {
     if (this.phase === "ready") {
       this.audio.hit();
-      for (const r of this.racers) r.actor.play("Gallop");
     }
   }
 
@@ -582,7 +594,7 @@ export class GallopRaceMode implements GameMode {
       launch.backspinRpm,
       launch.sidespinRpm,
     );
-    this.tee.visible = false;
+    this.teeMat.visible = this.tee.visible = false;
     this.readyRing.visible = false;
     this.paceMarks.visible = false;
 
@@ -593,7 +605,7 @@ export class GallopRaceMode implements GameMode {
     this.stamina = clamp(this.stamina + (.73-power)*.8, 0, 1);
     const advances = [39 + Math.min(this.raceLeg,6)*.85, playerAdvance, 44-Math.min(this.raceLeg,6)*1.35, 37.5];
     this.raceLeg++;
-    this.planStride(player, advances, true);
+    this.planStride(player, advances);
     this.moveDuration = 1.45;
     this.moveTimer = 0;
     this.sparkAccum = 0;
@@ -623,7 +635,7 @@ export class GallopRaceMode implements GameMode {
     });
   }
 
-  private planStride(player:Racer, advances:number[], boost:boolean) {
+  private planStride(player:Racer, advances:number[]) {
     const timeToLine = (r:Racer, metres:number) => (r.z-FINISH_Z) / metres;
     const crossing = timeToLine(player, advances[this.racers.indexOf(player)]);
     this.finishPlace = 1;
@@ -644,7 +656,6 @@ export class GallopRaceMode implements GameMode {
       }
       // A runner that barely crossed last turn can still coast to its mark.
       if (r.targetZ <= FINISH_Z) r.targetZ = Math.max(r.targetZ, r.brakeZ);
-      if (boost && r.targetZ < r.startZ) r.actor.play("Gallop");
     }
 
   }
@@ -653,49 +664,42 @@ export class GallopRaceMode implements GameMode {
   // lines up another shot, but the pack has a slightly faster cruising pace.
   private cruise(dt:number, rolling = false) {
     const player = this.player()!;
-    this.planStride(player, [5.4*dt, 4.7*dt, 5.2*dt, 5*dt], false);
+    this.planStride(player, [5.4*dt, 4.7*dt, 5.2*dt, 5*dt]);
     if (player.targetZ <= FINISH_Z) {
       // Reuse the finish camera, podium and scoring even without a last shot.
       this.moveTimer = this.moveDuration;
       this.phase = "gallop";
-      this.tee.visible = this.readyRing.visible = this.paceMarks.visible = this.ball.visible = false;
+      this.teeMat.visible = this.tee.visible = this.readyRing.visible = this.paceMarks.visible = this.ball.visible = false;
       return;
     }
     const dz = player.targetZ-player.z;
-    for (const r of this.racers) {
-      if (r.z > r.targetZ && r.targetZ === r.brakeZ) r.actor.play("Idle");
-      r.actor.position.z = r.actor.root.position.z = r.z = r.targetZ;
-    }
+    for (const r of this.racers) r.z = r.targetZ;
     for (const o of [this.teeMat,this.tee,this.readyRing,this.paceMarks,this.trackSun,this.trackSun.target,this.camera]) o.position.z += dz;
     if (!rolling) this.ball.position.z += dz;
     this.camLook.z += dz;
-    if (Math.floor(this.clock*4) !== Math.floor((this.clock-dt)*4)) {
-      this.audio.gallop();
-      this.fx.hoofDust(player.laneX,player.z,Math.floor(this.clock*4)%2 ? -1 : 1);
-    }
   }
 
   update(dt: number): void {
     this.fx.update(dt);
     this.clock += dt;
-    for (const r of this.racers) r.actor.update(dt);
-
-    // Update golden trail sparks
-    for (let i = this.sparks.length - 1; i >= 0; i--) {
-      const s = this.sparks[i];
-      s.life += dt;
-      s.vel.y -= 6.5 * dt;
-      s.mesh.position.addScaledVector(s.vel, dt);
-      s.mesh.rotation.y += 6 * dt;
-      s.mesh.scale.setScalar(Math.max(0.01, 1 - s.life / s.maxLife));
-      if (s.life >= s.maxLife) {
-        this.scene.remove(s.mesh);
-        s.mesh.geometry.dispose();
-        (s.mesh.material as THREE.Material).dispose();
-        this.sparks.splice(i, 1);
+    for (const r of this.racers) r.previousZ = r.z;
+    this.stepRace(dt);
+    this.updateSparks(dt);
+    this.alignStadium();
+    for (let i = 0; i < this.racers.length; i++) {
+      const r = this.racers[i];
+      const speed = dt > 0 ? (r.previousZ - r.z) / dt : 0;
+      const side = r.actor.updateRaceStride(dt, speed, i * .23);
+      if (side) {
+        // On a bend the other lanes no longer follow straight shot coordinates.
+        const { x, z } = r.actor.position;
+        this.fx.hoofDust(x, z, side);
+        if (r.isPlayer && side > 0) this.audio.gallop();
       }
     }
+  }
 
+  private stepRace(dt: number): void {
     // Finish a targeted roll and present its landing before re-teeing.
     const rollingToTarget = this.ballState && this.roll && !this.roll.done;
     if (this.ballState) {
@@ -715,24 +719,12 @@ export class GallopRaceMode implements GameMode {
     }
     if (this.phase === "ready" && this.raceLeg > 0) this.cruise(dt);
     if (this.phase === "gallop") {
-      const previousTime = this.moveTimer;
       this.moveTimer += dt;
       const t = clamp(this.moveTimer / this.moveDuration, 0, 1);
       const ease = t * (1.72 - .72*t);
 
       for (const r of this.racers) {
         r.z = Math.max(r.targetZ,r.startZ - r.advance * ease);
-        // The race interpolates position directly, bypassing HorseActor.moveToward
-        // and its hoof callback. Stagger contacts and stop as the horses slow.
-        const offset = (r.laneX + 4) * .039;
-        const beat = Math.floor((this.moveTimer + offset) / .155);
-        if (r.z > r.targetZ && t < .88 && beat !== Math.floor((previousTime + offset) / .155)) {
-          this.fx.hoofDust(r.laneX, r.z, beat % 2 ? -1 : 1);
-          if (r.isPlayer && beat % 2) this.audio.gallop();
-        }
-        r.actor.position.set(r.laneX, 0, r.z);
-        r.actor.root.position.set(r.laneX, 0, r.z);
-        r.actor.root.rotation.y = Math.PI;
       }
 
       const p = this.player();
@@ -745,12 +737,12 @@ export class GallopRaceMode implements GameMode {
         if (p.targetZ <= FINISH_Z && t >= .44) {
           // A single broadcast cut for the last stride. Stay beyond the
           // finish arch, keeping the outer lanes in frame on narrow screens.
-          if (this.dayRound) this.finishFill.intensity = 1.15;
-          const focus = this.dayRound && this.finishPlace === 1;
-          const back = focus ? Math.max(4.95, 8.9 / this.camera.aspect) : Math.max(5.3, 9.8 / this.camera.aspect);
-          const cameraZ = this.dayRound && !focus ? Math.min(...this.racers.map(r => r.z)) - 11.6 / this.camera.aspect : p.z - back;
-          this.camera.position.set(focus ? p.laneX : this.dayRound ? 0 : -.65, 1.07, Math.min(FINISH_Z - 1, cameraZ));
-          this.camLook.set(focus ? p.laneX : this.dayRound ? 0 : -.25, 1.05, p.z);
+          this.finishFill.intensity = 1.15;
+          const focus = this.finishPlace === 1;
+          const back = Math.max(4.95, 8.9 / this.camera.aspect);
+          const cameraZ = !focus ? Math.min(...this.racers.map(r => r.z)) - 11.6 / this.camera.aspect : p.z - back;
+          this.camera.position.set(focus ? p.laneX : 0, 1.07, Math.min(FINISH_Z - 1, cameraZ));
+          this.camLook.set(focus ? p.laneX : 0, 1.05, p.z);
           this.camera.lookAt(this.camLook);
         } else {
           this.followStride(p, t);
@@ -758,8 +750,10 @@ export class GallopRaceMode implements GameMode {
       }
 
       if (t >= 1 && !rollingToTarget) {
-        for (const r of this.racers) if (r.z <= FINISH_Z || (p && p.z <= FINISH_Z)) r.actor.play("Idle");
         if (p && p.z <= FINISH_Z) {
+          this.ballState = null;
+          this.ball.visible = false;
+          this.trail.clear();
           this.lastPlace = this.finishPlace;
           if (this.lastPlace === 1) this.racesWon += 1;
           kidsResult(this.lastPlace === 1 ? "super" : "hit", kidsScreenOf(new THREE.Vector3(p.laneX, 1.5, p.z), this.camera), "I MÅL!");
@@ -767,9 +761,7 @@ export class GallopRaceMode implements GameMode {
           this.finishTimer = 0;
           this.audio.cheer();
           if (this.lastPlace === 1) {
-            if (this.dayRound) {
-              for (const side of [-1, 1]) this.spawnBurst(new THREE.Vector3(p.laneX + side * 1.3, 1.5, p.z + 1), 18);
-            } else this.spawnBurst(new THREE.Vector3(p.laneX, 2.2, FINISH_Z), 36);
+            for (const side of [-1, 1]) this.spawnBurst(new THREE.Vector3(p.laneX + side * 1.3, 1.5, p.z + 1), 18);
           }
           this.ctx.setHint(this.dayRound ? "" : this.lastPlace === 1 ? L("Sol vinner!", "Sol wins!") : L("I mål · Plats ", "Finish · Place ") + this.lastPlace + "/4");
         } else {
@@ -819,7 +811,6 @@ export class GallopRaceMode implements GameMode {
   render(renderer: THREE.WebGLRenderer): void {
     const player = this.player();
     if (player && this.solBadge) this.solBadge.position.set(player.laneX, 2.45, player.z);
-    this.alignStadium();
     cosyRender(renderer, this.scene);
     renderer.render(this.scene, this.camera);
   }
@@ -836,7 +827,7 @@ export class GallopRaceMode implements GameMode {
       this.solBadge.material.dispose();
     }
     this.fx.dispose();
-    this.clearSparks();
+    this.confetti.dispose();
     for (const r of this.racers) r.actor.dispose();
     this.racers = [];
     disposeObject3D(this.scene);

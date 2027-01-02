@@ -217,6 +217,29 @@ export class HorseActor {
     this.current = name;
   }
 
+  /** Drive a racing stride without speeding up the idle animation or crossfade.
+   * Return the side of each half-stride for hoof audio and dust. */
+  updateRaceStride(dt: number, speed: number, startPhase: number): number {
+    const action = this.actions.get("Gallop");
+    if (speed <= 0 || !action || action.getClip().duration <= 0) {
+      this.play("Idle");
+      this.update(dt);
+      return 0;
+    }
+    const starting = this.current !== "Gallop";
+    this.play("Gallop", .14);
+    const duration = action.getClip().duration;
+    if (starting) action.time = startPhase * duration;
+    // The arcade boost compresses several seconds of travel. Keep the
+    // animation readable at top speed and let it ease back into a canter.
+    const cadence = 1.25 + 1.12 * THREE.MathUtils.smoothstep(speed, 4, 38);
+    action.setEffectiveTimeScale(duration * cadence);
+    const left = action.time < duration / 2;
+    this.update(dt);
+    if (left === (action.time < duration / 2)) return 0;
+    return left ? 1 : -1;
+  }
+
   setLookTarget(target: THREE.Vector3 | null): void {
     this.lookTarget = target;
   }
