@@ -582,7 +582,7 @@ export class GallopRaceMode implements GameMode {
 
   // The opening shot starts the clock. Sol keeps moving while the player
   // lines up another shot, but the pack has a slightly faster cruising pace.
-  private cruise(dt:number) {
+  private cruise(dt:number, rolling = false) {
     const player = this.player()!;
     this.planStride(player, [5.4*dt, 4.7*dt, 5.2*dt, 5*dt], false);
     if (player.targetZ <= FINISH_Z) {
@@ -597,7 +597,8 @@ export class GallopRaceMode implements GameMode {
       if (r.z > r.targetZ && r.targetZ === r.brakeZ) r.actor.play("Idle");
       r.actor.position.z = r.actor.root.position.z = r.z = r.targetZ;
     }
-    for (const o of [this.teeMat,this.tee,this.readyRing,this.paceMarks,this.ball,this.trackSun,this.trackSun.target,this.camera]) o.position.z += dz;
+    for (const o of [this.teeMat,this.tee,this.readyRing,this.paceMarks,this.trackSun,this.trackSun.target,this.camera]) o.position.z += dz;
+    if (!rolling) this.ball.position.z += dz;
     this.camLook.z += dz;
     if (Math.floor(this.clock*4) !== Math.floor((this.clock-dt)*4)) {
       this.audio.gallop();
@@ -636,6 +637,13 @@ export class GallopRaceMode implements GameMode {
       if (step.stopped) this.ballState = null;
     }
 
+    // A long shift-click roll can outlast the sprint. Keep the horse and
+    // camera moving without dragging the simulated ball away from its target.
+    if (this.phase === "gallop" && rollingToTarget && this.moveTimer >= this.moveDuration &&
+        this.player()!.z > FINISH_Z) {
+      this.cruise(dt, true);
+      if (this.player()!.targetZ > FINISH_Z) return;
+    }
     if (this.phase === "ready" && this.raceLeg > 0) this.cruise(dt);
     if (this.phase === "gallop") {
       const previousTime = this.moveTimer;

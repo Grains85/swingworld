@@ -2669,3 +2669,9 @@ wins and losses, and resetting for the next day. Build, flow and click tests pas
 Garden War now has rose borders, blossom trees, fountains and sandstone arches.
 The 1440 px browser view and 25-level rules test were checked. No new FPS or visual score.
 Story's first view still needs the G-04a redesign.
+
+Horse Day follow-up. Long shift-click rolls previously held the horses in
+place at the end of the boost. The pack and camera now keep travelling
+without moving the landing target. The flow test checks a 60 m roll,
+unassisted finish after a single shot, podium and automatic return to the
+paddock. Local build, flow, menu and click tests passed.
