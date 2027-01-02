@@ -1,7 +1,7 @@
 // Story ch1 performance: the region-1 packet was 2.24 M unit quads (60 MB) and Unreal drew
 // ~4.5 M triangles per frame (render thread and GPU 50-75 ms, 14-24 fps).
 // This pass, story only:
-//  - drops downward faces (undersides are not seen from the play camera),
+//  - keeps visible ceilings and eaves on buildings while dropping terrain undersides,
 //  - greedy-merges coplanar neighbouring quads of the same material flags whose colours are close,
 //    across the original chunk borders, and regroups the result into ~160 m regions.
 // Rectangles are kept in exact world coordinates (0.5 cm units), so heightfield terraces whose
@@ -63,9 +63,26 @@ function spanKey(start: number, end: number): number | string {
     ? start * stride + end : start + ":" + end;
 }
 
+// The fine house trim, timber shells and ground are meshed independently.
+// A depth bias only hides conflicts from one angle. Subtract the foreground
+// rectangles in the same integer face coordinates used by the greedy pass.
+function subtractFace(r: Rect, cover: Rect, out: Rect[]) {
+  const left = Math.max(r.u0, cover.u0), right = Math.min(r.u1, cover.u1);
+  const low = Math.max(r.v0, cover.v0), high = Math.min(r.v1, cover.v1);
+  if (left >= right || low >= high) { out.push(r); return; }
+  if (r.u0 < left) out.push({...r, u1:left});
+  if (right < r.u1) out.push({...r, u0:right});
+  if (r.v0 < low) out.push({...r, u0:left, u1:right, v1:low});
+  if (high < r.v1) out.push({...r, u0:left, u1:right, v0:high});
+}
+
+function layer(pre:string) {
+  return pre === "village025" ? 0 : pre === "hero05m" ? 1 : pre === "valley1m" ? 2 : 3;
+}
+
 export function optimizeStoryChunks(chunks: readonly VoxelChunkData[], region = 160): VoxelChunkData[] {
   type Plane = { pre: string; dir: number; fl: number; p: number; rects: Rect[] };
-  // Keep the original first-seen packet order even across chunk families.
+  // Keep first-seen order within each layer.
   const planes: Plane[] = [];
   const families = new Map<string, Map<number, Plane>[]>();
   const kept: Raw[] = [];
@@ -82,7 +99,7 @@ export function optimizeStoryChunks(chunks: readonly VoxelChunkData[], region = 
       const o = i * QUAD_STRIDE_BYTES;
       const df = u8[o + 23];
       const dir = df & 7;
-      if (dir === 3) continue;
+      if (dir === 3 && layer(pre) >= 2) continue;
       const x = dv.getFloat32(o, true), y = dv.getFloat32(o + 4, true), z = dv.getFloat32(o + 8, true);
       const su = dv.getFloat32(o + 12, true), sv = dv.getFloat32(o + 16, true);
       let touch = touchesCut(x, y, z, su, sv, dir);
@@ -112,10 +129,14 @@ export function optimizeStoryChunks(chunks: readonly VoxelChunkData[], region = 
   }
 
   const groups = new Map<string, Out[]>();
-  for (const pl of planes) {
+  // Only index the two architectural layers. Four-metre bins keep the
+  // village lookup local even on planes shared by thousands of grass tiles.
+  const masks = new Map<number, Map<number|string, Rect[]>>();
+  const bin = 4*U;
+  for (const pl of planes.sort((a,b) => layer(a.pre)-layer(b.pre))) {
     const { pre, dir, fl, p } = pl;
     const n = N[dir], bb = B[dir];
-    const emit = (rc: Rect) => {
+    const write = (rc: Rect) => {
       const uc = (rc.u0 + rc.u1) / 2 / U, vc = (rc.v0 + rc.v1) / 2 / U;
       const x = n[0] * p + bb[0] * uc + bb[3] * vc;
       const z = n[2] * p + bb[2] * uc + bb[5] * vc;
@@ -128,6 +149,34 @@ export function optimizeStoryChunks(chunks: readonly VoxelChunkData[], region = 
         su: (rc.u1 - rc.u0) / U, sv: (rc.v1 - rc.v0) / U,
         r: rc.r, g: rc.g, b: rc.b, df: dir | fl, ao: rc.ao, pre,
       });
+    };
+    const priority = layer(pre);
+    const key = q2(p)*8 + dir;
+    let grid = masks.get(key);
+    if (!grid && priority < 2) masks.set(key, grid = new Map());
+    const emit = (rc: Rect) => {
+      if (!grid || priority === 3) return write(rc);
+      let pieces: Rect[] | undefined;
+      for (let i=Math.floor(rc.u0/bin); i*bin<rc.u1; i++) {
+        for (let j=Math.floor(rc.v0/bin); j*bin<rc.v1; j++) {
+          const cell = spanKey(i,j);
+          const covers = grid.get(cell);
+          if (covers) for (const c of covers) {
+            if (rc.u0>=c.u1 || rc.u1<=c.u0 || rc.v0>=c.v1 || rc.v1<=c.v0) continue;
+            const rest:Rect[] = [];
+            if (pieces) for (const r of pieces) subtractFace(r,c,rest);
+            else subtractFace(rc,c,rest);
+            if (!rest.length) return;
+            pieces = rest;
+          }
+          if (priority < 2) {
+            if (covers) covers.push(rc);
+            else grid.set(cell,[rc]);
+          }
+        }
+      }
+      if (pieces) pieces.forEach(write);
+      else write(rc);
     };
     const similar = (a: Rect, b: Rect) => {
       const tol = a.grass && b.grass ? 26 : 14;

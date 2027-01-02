@@ -543,10 +543,18 @@ function buildMarketStall(vol: VoxelVolume, cx: number, cz: number, stripeA: num
 }
 
 function buildLanternPost(vol: VoxelVolume, x: number, z: number, height = 4.5): void {
-  const y = region1GroundY(x, z);
-  vol.fillWorldBox(x - 0.25, y - 0.5, z - 0.25, x + 0.25, y + height, z + 0.25, 0x4f341b, CHUNK_MAT_OPAQUE, 6);
-  vol.fillWorldBox(x - 0.3, y + height - 0.3, z - 0.3, x + 0.9, y + height + 0.2, z + 0.3, 0x4f341b, CHUNK_MAT_OPAQUE, 6);
-  vol.fillWorldBox(x + 0.45, y + height - 1.0, z - 0.35, x + 1.15, y + height - 0.2, z + 0.35, 0xffe066, CHUNK_MAT_EMISSIVE, 6);
+  // One grid for the cap, brass collar and amber glass. The old
+  // suspended emissive cube had no visible frame from the tee.
+  const y = Math.round(region1GroundY(x,z)*2)/2;
+  const post = (half:number, low:number, high:number, colour:number, glow=false) =>
+    vol.fillWorldBox(x-half,y+low,z-half,x+half-.01,y+high-.01,z+half-.01,
+      colour,glow ? CHUNK_MAT_EMISSIVE : CHUNK_MAT_OPAQUE,3);
+  post(1,-.5,1,0x64504a);
+  post(.5,1,height-1,0x653a22);
+  post(1,height-1,height-.5,0x332937);
+  post(.5,height-.5,height+.5,0xffac37,true);
+  post(1,height+.5,height+1,0x27405a);
+  post(.5,height+1,height+1.5,0xd99028);
 }
 
 function buildVoxelVillager(vol: VoxelVolume, x: number, z: number, tunicHex: number, hatHex: number): void {
@@ -624,6 +632,57 @@ function buildHeroStructures(vol: VoxelVolume): void {
     vol.fillWorldBox(gx + side * 4.3 - 0.42, gy + 8.4, gz + 2.35, gx + side * 4.3 + 0.42, gy + 8.8, gz + 3.15, 0x3e4652, CHUNK_MAT_OPAQUE, 4);
   }
   vol.fillMasonryBox(gx - 4.7, gy + 8.9, gz + 2.4, gx + 4.7, gy + 9.4, gz + 3.1, PAL_TIMBER, 8);
+
+  // Build the belfry in the same volume as the gate. The one moving
+  // quest bell comes to rest at y=22, so keep its full silhouette clear.
+  const stone = 0xedc789, oak = 0x533023, gold = 0xe9a437, slate = 0x18365b;
+  const box = (x:number,y:number,z:number,w:number,h:number,d:number,col:number) =>
+    vol.fillWorldBox(x-w/2,y,z-d/2,x+w/2-.01,y+h-.01,z+d/2-.01,col,CHUNK_MAT_OPAQUE,5);
+  box(gx,15,gz,12,2.5,6,oak);
+  box(gx,16,gz,12.5,.5,6.5,gold);
+  box(gx,17.5,gz,13,.5,7,stone);
+  for (const sign of [-1,1]) {
+    const tx=gx+sign*8.5;
+    for (const end of [-1,1]) {
+      const px=gx+sign*5.5, pz=gz+end*2.5;
+      box(px,18,pz,1.5,8,1.5,oak);
+      for (const y of [18,24.5]) box(px,y,pz,1.5,.5,1.5,gold);
+      for(let j=0;j<3;j++) box(px-sign*(.5+j*.5),23.5+j*.5,pz,.5,2.5-j*.5,1,oak);
+      const edge=tx+end*2.75;
+      for(let j=0;j<6;j++) box(edge,3+j*2,gz+3.5,1,1,1,stone);
+    }
+    // Sun emblems on split banners and trailing ivy on the outer piers.
+    for(let j=-2;j<=2;j++) box(tx+j*.5,10-.5*(2-Math.abs(j)),gz+4,.5,1+(2-Math.abs(j)),.5,gold);
+    for(let j=0;j<6;j++){
+      const x=tx+sign*(2+.5*Math.sin(j));
+      box(x,14-j,gz+4,1,1.5,1,j%2?0x35753c:0x609132);
+      if(j%2===0) box(x,14-j,gz+4.75,.5,.5,.5,0xff776a);
+    }
+  }
+  box(gx,25,gz,13,1,7,oak);
+  box(gx,23.5,gz,1,1.5,1,oak);
+  box(gx,23.5,gz,1.5,.5,1.5,gold);
+  box(gx,26,gz,14,.5,8,slate);
+  for(let i=0;i<7;i++) box(gx,26.5+i*.5,gz,13-i, .5,7-i,i===0 ? gold : i%2 ? 0x205899 : 0x3474b9);
+  box(gx,30,gz,7,.5,1,slate);
+  box(gx,30.5,gz,.5,2,.5,gold);
+  box(gx+1.5,31,gz,3,1,.5,0xcb392b);
+
+  // Orchard trees are part of the breakable tree packet. Leave a wide
+  // gap for the guide, the raid and the entire line to the bell.
+  for(const [x,z,h] of [[-12,-19,10],[15,-21,9],[-14,-32,13],[20,-35,12],[-24,-16,11],[24,-15,14]]) {
+    valleyTrees.addTree(x,region1GroundY(x,z),z,h,x===15 ? VoxelMat.LEAVES_GOLD : VoxelMat.LEAVES,
+      h>11 ? "pine" : "broad");
+  }
+  for(const side of [-1,1]) {
+    for(let i=0;i<8;i++){
+      const x=side<0 ? -9-i*.5 : 11+i*.5, z=-12-i;
+      const y=Math.round(region1GroundY(x,z)*2)/2;
+      box(x,y-.5,z,2,1.5+(i%3)*.5,2,i%2 ? 0x468737 : 0x729f39);
+      for(let j=-1;j<=1;j++) box(x+.5*j,y+1+(i%3)*.5,z+.5*(j%2),.5,.5,.5,
+        [0xffce42,0xff705d,0xfff0ce,0xc45dde][(i+j+1)%4]);
+    }
+  }
 
   // === 2. SOLBYN VILLAGE — 18 VARIED HOUSES, MARKET SQUARE & WINDMILL ===
   const houses: Array<[number, number, number, number, number, readonly number[], boolean, 1 | -1]> = [
@@ -2284,45 +2343,6 @@ export function buildRegion1StoryStage(stageIndex: number): VoxelSceneSpec {
   for (let i = 0; i < 7; i++) {
     const side = i % 2 === 0 ? -1 : 1;
     b.add(-23.6 + i * 1.2, 7.6 - (i % 3) * 0.25, -150 + side * 2.9, 1.0, 0.22, 2.6, VoxelMat.WOOD, 0, 'bk-plank');
-  }
-  // Stone bell tower above the gate roof (roof top ~17.5): masonry corner piers, stone balustrade,
-  // open arched sides, a gold bell hanging inside, blue hip roof. The rung bell is hoisted up into it.
-  {
-    const x0 = -1.2, x1 = 9.2, z0 = -45.4, z1 = -40.6;
-    // floor slab
-    for (let px = x0; px <= x1; px += 0.8) for (let pz = z0; pz <= z1; pz += 0.8) b.add(px, 17.6, pz, 0.8, 0.6, 0.8, VoxelMat.STONE, 0, 'belfry');
-    // corner piers
-    for (const px of [x0 + 0.4, x1 - 0.4]) for (const pz of [z0 + 0.4, z1 - 0.4]) {
-      for (let py = 18.0; py <= 25.2; py += 0.8) b.add(px, py, pz, 1.2, 0.8, 1.2, VoxelMat.STONE, 0, 'belfry');
-    }
-    // balustrade: low stone rail around the floor with small openings
-    for (let px = x0; px <= x1; px += 0.8) for (const pz of [z0, z1]) {
-      b.add(px, 18.3, pz, 0.8, 0.8, 0.5, VoxelMat.STONE, 0, 'belfry');
-      if (Math.round((px - x0) / 0.8) % 2 === 0) b.add(px, 19.1, pz, 0.4, 0.8, 0.4, VoxelMat.COBBLE, 0, 'belfry');
-      b.add(px, 19.9, pz, 0.8, 0.4, 0.6, VoxelMat.STONE_DARK, 0, 'belfry');
-    }
-    for (let pz = z0; pz <= z1; pz += 0.8) for (const px of [x0, x1]) {
-      b.add(px, 18.3, pz, 0.5, 0.8, 0.8, VoxelMat.STONE, 0, 'belfry');
-      b.add(px, 19.9, pz, 0.6, 0.4, 0.8, VoxelMat.STONE_DARK, 0, 'belfry');
-    }
-    // lintels across the open sides, just under the roof
-    for (let px = x0; px <= x1; px += 0.8) for (const pz of [z0 + 0.4, z1 - 0.4]) b.add(px, 25.4, pz, 0.8, 0.6, 0.8, VoxelMat.STONE_DARK, 0, 'belfry');
-    for (let pz = z0; pz <= z1; pz += 0.8) for (const px of [x0 + 0.4, x1 - 0.4]) b.add(px, 25.4, pz, 0.8, 0.6, 0.8, VoxelMat.STONE_DARK, 0, 'belfry');
-    // gold bell hanging in the tower (visible before the hoist; the hoisted bell arrives here too)
-    for (let py = 22.6; py <= 24.2; py += 0.6) {
-      const r = 0.7 + (24.2 - py) * 0.45;
-      for (let px = 4 - r; px <= 4 + r; px += 0.5) for (let pz = -43 - r; pz <= -43 + r; pz += 0.5) {
-        if (Math.hypot(px - 4, pz + 43) <= r) b.add(px, py, pz, 0.5, 0.6, 0.5, VoxelMat.GOLD, 0, 'belfry');
-      }
-    }
-    b.add(4, 24.8, -43, 0.3, 0.8, 0.3, VoxelMat.WOOD, 0, 'belfry');
-    // blue hip roof with eaves
-    for (let layer = 0; layer < 4; layer++) {
-      const inset = layer * 0.9;
-      for (let px = x0 - 0.6 + inset; px <= x1 + 0.6 - inset; px += 0.8) for (let pz = z0 - 0.6 + inset; pz <= z1 + 0.6 - inset; pz += 0.8) {
-        b.add(px, 26.0 + layer * 0.6, pz, 0.8, 0.6, 0.8, VoxelMat.BANNER_BLUE, 0, 'belfry');
-      }
-    }
   }
   // village bunting across the opened gate (after the bell)
   for (let i = 0; i < 10; i++) {

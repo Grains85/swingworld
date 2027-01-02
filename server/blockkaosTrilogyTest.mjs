@@ -22,6 +22,21 @@ const { VOXEL_FLAG_TNT, VoxelMat } = await import("../src/modes/arena/blockkaos/
     stream.push(x, 8, z, 1, 1, 40, 100, 50, dir, flags, 90, 90, 90, 90);
     return stream.toChunk(id);
   }
+  // Trim crossing a bin boundary wins over timber and terrain, but the
+  // uncovered half of the timber must survive in either input order.
+  for (const dir of [0,1,2,3,4,5]) {
+    const trim = face("village025_0_0",0,0,16,dir);
+    const shell = face("hero05m_0_0",dir < 2 ? 0 : .5,dir < 2 ? .5 : 0,0,dir);
+    const lawn = face("valley1m_0_0",0,0,0,dir);
+    const visible = optimizeStoryChunks([lawn,shell,trim]);
+    assert.deepEqual(visible,optimizeStoryChunks([trim,shell,lawn]));
+    assert.equal(visible.length,2);
+    const timber = visible.find(c=>c.id.startsWith("hero05m"));
+    const v = new DataView(timber.quads);
+    assert.equal(timber.quadCount,1);
+    assert.equal(v.getFloat32(12,true),.5);
+    assert.equal(v.getFloat32(dir<2 ? 8 : 0,true),.75);
+  }
   const input = [
     face("hill_0_0", -5, -12), face("hill_1_0", -4, -12),
     face("hill_0_1", -5, -11), face("hill_1_1", -4, -11),

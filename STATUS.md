@@ -2698,3 +2698,12 @@ with equal triangle counts, valid indices and unit normals. The 18-hole
 Wind Gate test passed. Native compilation, visual review and FPS remain
 pending while the owner's Unreal session is open. The previous GitHub run
 53307092543 timed out in Garden Adventure after four of five shots.
+
+### Solbyn entrance and surface stability
+Removed duplicate coplanar faces where fine trim meets larger village and
+ground cells. Retained architectural soffits and rebuilt the gate around one
+quest bell, framed lofts, amber lamps, flowering hedges and breakable trees.
+Static entrance sweep (quad centres |x| <= 50, -91 <= z <= 10, y <= 45)
+went from 10,466 overlapping same-facing pairs in 99,049 quads to zero in
+105,944. Web captures cover the raid through tee handoff. Build and block
+suite passed. Native motion, frame times and independent review remain open.

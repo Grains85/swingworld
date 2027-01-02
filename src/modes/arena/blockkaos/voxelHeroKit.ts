@@ -791,22 +791,29 @@ export function buildVillageAndMill025(groundAt: (x: number, z: number) => numbe
   for (const [cx, cz, w, d, h, kind, facing] of VILLAGE_HOUSES_025) {
     const baseY = groundAt(cx, cz);
     const hw = w * 0.5, hd = d * 0.5;
-    const [tile, dark, light] = ROOF_TILES[kind];
+    const [tile, dark] = ROOF_TILES[kind];
     const roofBaseY = baseY + 1.0 + h;
     const steps = Math.ceil(hw / 0.55) + 2;
     const gableZ = [cz + hd + 0.85, cz - hd - 0.85];
     for (let s = 0; s < steps; s++) {
       const rw = Math.max(0.4, hw + 0.9 - s * 0.55);
       const ry = roofBaseY + s * 0.5;
-      // gable faces: each 0.5 m course gets a dark lower lip and staggered vertical joints
+      // A framed loft reads at tee distance without a high-frequency
+      // checkerboard across the whole gable. Keep tile along the eaves.
       for (const gz of gableZ) {
-        const out = gz > cz ? 1 : -1;
-        const z0 = out > 0 ? gz + 0.04 : gz - 0.5;
-        const z1 = out > 0 ? gz + 0.5 : gz - 0.04;
-        vol.fillWorldBox(cx - rw, ry, z0, cx + rw, ry + 0.12, z1, dark, CHUNK_MAT_OPAQUE, 2);
-        vol.fillWorldBox(cx - rw, ry + 0.12, z0, cx + rw, ry + 0.2, z1, light, CHUNK_MAT_OPAQUE, 2);
-        for (let x = cx - rw + ((s % 2) ? 0.5 : 0.0); x < cx + rw - 0.1; x += 1.0) {
-          vol.fillWorldBox(x, ry + 0.12, z0, x + 0.1, ry + 0.5, z1, dark, CHUNK_MAT_OPAQUE, 2);
+        const outer = gz + Math.sign(gz - cz) * .5;
+        const course = (left: number, right: number, color: number, lit = false) =>
+          vol.fillWorldBox(cx + left, ry, gz, cx + right, ry + .49, outer,
+            color, lit ? CHUNK_MAT_EMISSIVE : CHUNK_MAT_OPAQUE, 4);
+        course(-rw, rw, s === 0 ? dark : tile);
+        if (rw > 1 && s > 0) {
+          const inner = rw - .65;
+          course(-inner, inner, s === 1 ? TIMBER : 0xe9bf85);
+          if (inner > 1.25 && s >= 3 && s <= 6) {
+            course(-1.25, 1.25, TIMBER);
+            if (s < 6) course(-1, .99, 0xffb346, true);
+          }
+          course(-.15, .15, TIMBER);
         }
       }
       // side slopes: tile rows along z with staggered joints
@@ -819,7 +826,7 @@ export function buildVillageAndMill025(groundAt: (x: number, z: number) => numbe
           vol.fillWorldBox(x0, ry + 0.12, z, x0 + xw, ry + 0.5, z + 0.1, dark, CHUNK_MAT_OPAQUE, 2);
         }
       }
-      void tile;
+
     }
     // ridge cap
     {
