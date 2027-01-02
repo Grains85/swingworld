@@ -207,14 +207,28 @@ const FRAG_MAP = /* glsl */ `
   float tRough = 0.0;
   float tAo = 0.0;
   float farMix = smoothstep(14.0, 70.0, camDist) * 0.5;
+#ifdef RANGE_TURF
+  // At grazing angles a pixel may span metres along the shot line.
+  // Limit filtering work without changing shared course textures. Use
+  // explicit gradients outside the nonuniform layer branches.
+  vec2 groundDx = dFdx(wxz), groundDy = dFdy(wxz);
+  float span = length(groundDy) / max(length(groundDx), 1e-6);
+  vec2 colorDx = groundDx * max(1.0, span * 0.25);
+  vec2 detailDx = groundDx * max(1.0, span * 0.5);
+#endif
   for (int i = 0; i < 7; i++) {
     float w = lw[i];
     if (w < 0.004) continue;
     float tile = uLayerTile[i];
     if (i == 0) tile *= mix(1.0, 0.62, max(wGreen, wTee));
     vec2 uv = wxz / tile;
+#ifdef RANGE_TURF
+    vec2 ddx = colorDx / tile;
+    vec2 ddy = groundDy / tile;
+#else
     vec2 ddx = dFdx(uv);
     vec2 ddy = dFdy(uv);
+#endif
     float fl = float(i);
     vec2 offA, offB;
     float sf;
@@ -236,6 +250,9 @@ const FRAG_MAP = /* glsl */ `
       vec3 alb2 = textureGrad(tLayerAlbedo, vec3(uv2, fl), ddx * 0.37, ddy * 0.37).rgb;
       alb = mix(alb, alb2, farMix);
     }
+#ifdef RANGE_TURF
+    ddx = detailDx / tile;
+#endif
     vec3 nr = textureGrad(tLayerNR, vec3(uv + offA, fl), ddx, ddy).rgb;
     vec2 aoh = textureGrad(tLayerAOH, vec3(uv + offA, fl), ddx, ddy).rg;
     if (sBlend > 0.003) {
@@ -491,6 +508,7 @@ const LAYER_TILE_M: Record<(typeof TERRAIN_LAYERS)[number], number> = {
 export type TerrainMaterialOptions = {
   /** The hole has sculpted bunker lip geometry: keep the sand line even so it runs under the lips. */
   sculptedLips?: boolean;
+  rangeTurf?: boolean;
   /** Build the variant drawn on the lip ribbon itself (turf everywhere, soil on the cut face, the ground's own cover at its outer edge). */
   lip?: boolean;
 };
@@ -498,6 +516,7 @@ export type TerrainMaterialOptions = {
 export function createRealisticTerrainMaterial(ground: RealisticGroundData, biome?: RealisticBiomeProfile, options: TerrainMaterialOptions = {}): TerrainMaterialHandle {
   const layers = getTerrainLayerTextures();
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.0 });
+  if (options.rangeTurf) material.defines = { ...material.defines, RANGE_TURF: "" };
   if (options.lip) {
     material.defines = { ...(material.defines ?? {}), REALISTIC_LIP: "" };
     // sits a few millimetres above the terrain at its outer edge: never let it z-fight
@@ -555,7 +574,7 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData, biom
       .replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.a = 1.0 - 0.72 * terrUnderGrass;")
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
   };
-  material.customProgramCacheKey = () => "realistic-terrain-v22" + (options.lip ? "-lip" : "");
+  material.customProgramCacheKey = () => "realistic-terrain-v22" + (options.lip ? "-lip" : "") + (options.rangeTurf ? "-range" : "");
   return {
     material,
     dispose() {

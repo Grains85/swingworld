@@ -1,5 +1,28 @@
 # Status, 2027-01-02
 
+## Range frame time, Jan 2
+
+The WebGL practice range was paying for long chains of terrain texture
+samples at grazing angles. Chrome 1920x1080, M4 Pro Metal, fixed tee,
+119 intervals per condition. Freezing shadow updates still left 29
+intervals above 17 ms. A temporary texture filter sweep at full resolution
+gave 35 with 16x across all channels and zero with 4x color and 2x detail.
+Keep native resolution, shadows and shared textures. Only the range floor
+and its bunker lips widen the transverse sampling footprint on long views.
+Other modes keep the original shader path.
+
+Two synthetic 35 m/s launches, alternating Pro and junior in 7 m/s wind:
+247/966 animation intervals above 17 ms before, worst 83.3 ms. Two runs
+after, each 0/1221 and worst 16.8 ms. Shot positions unchanged. These
+are browser frame delivery samples after load, not GPU timings or Unreal.
+Codex requested gpt-6.3-astra high, served model unknown. Independent
+comparison of the two live frames found no meaningful visual loss,
+scene 9.2 and turf 9.0. This separate comparison does not supersede
+the 8.4 multiplayer HUD assessment. Build, range flight, all 34 click
+limits, mixed wind and realistic detail checks across 198 holes passed.
+Two additional angled shots at 65 m/s had one 50 ms interval in 1705.
+Stable 60 across every shot remains unverified.
+
 ## Practice range turn order, Jan 2
 
 The range previously skipped party rotation and read the global
