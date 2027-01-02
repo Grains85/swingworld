@@ -430,6 +430,42 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
     attempts++;
     await simShot({});
     assert(!day.gates().shot);
+    if (stage === 0) {
+      until(() => day.elapsed >= 0);
+      const paddock = day.inner;
+      const draw = paddock.render;
+      let frames = 0;
+      paddock.render = () => { frames++; };
+      try {
+        day.render();
+        day.update(1 / 60);
+        day.render();
+        assert.equal(frames, 2, "keep rendering through the fade into the wash");
+      } finally {
+        paddock.render = draw;
+      }
+      until(() => day.stage === 1);
+      const spa = day.inner;
+      const shadow = spa.sun.shadow;
+      assert.equal(spa.dayStation, "bubbles");
+      assert(!day.gates().shot);
+      assert.equal(shadow.map, null);
+      spa.rememberWashLighting();
+      assert(shadow.autoUpdate, "never suppress a first shadow pass");
+      const { WebGLRenderTarget } = await import("three");
+      const map = new WebGLRenderTarget(1,1);
+      shadow.map = map;
+      try {
+        spa.rememberWashLighting();
+        assert(!shadow.autoUpdate, "keep a warmed wash pose while stationary");
+        until(() => day.elapsed < 0);
+        day.update(1 / 60);
+        assert(shadow.autoUpdate, "resume dynamic shadows before animation");
+      } finally {
+        shadow.map = null;
+        map.dispose();
+      }
+    }
     if (stage === 1) {
       const spa = day.inner;
       until(() => spa.phase === "pamper" && spa.pamperTimer >= 1);

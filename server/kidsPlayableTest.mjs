@@ -180,10 +180,8 @@ async function run(mode, bad, savedStop = null) {
   for (let i = 0; i < n; i++) {
     const r = await waitReady(mode);
     if (generation !== currentRun || r.timeout || r.phase === "results") break;
-    if (mode === "robotfaltet") {
-      console.log(mode, bad ? "miss round" : "aimed round", "ready for shot", i + 1,
-        Math.round(performance.now() - started), "ms since navigation");
-    }
+    console.log(mode, bad ? "miss round" : "aimed round", "ready for shot", i + 1,
+      Math.round(performance.now() - started), "ms since navigation");
     const target = r.target;
     const at = (bad && i === 1) ? [250, 700] : target;
     if (!at) break;

@@ -159,6 +159,7 @@ export class HorseDayMode implements GameMode {
     mode.start();
     if (this.width) mode.resize(this.width, this.height);
     mode.render(this.ctx.renderer);
+    if (mode instanceof PonySpaMode) mode.rememberWashLighting();
     this.prepared.add(stage);
     this.hint(this.cues[this.stage]);
     return true;
@@ -175,7 +176,9 @@ export class HorseDayMode implements GameMode {
       if (!this.prepared.delete(sceneIndex)) this.inner.start();
       if (this.width) this.inner.resize(this.width, this.height);
     }
-    if (this.inner instanceof PonySpaMode) this.inner.selectCare(stage === 2 ? "brush" : "bubbles");
+    // A fresh or warmed spa already has the wash station set up by start().
+    // Grooming shares that same horse and is the only station override.
+    if (stage === 2 && this.inner instanceof PonySpaMode) this.inner.selectCare("brush");
     this.hint(this.inner instanceof ShowJumpingMode ? this.inner.dayCue :
       this.inner instanceof PonySpaMode && this.inner.carePending ? this.inner.careHint : this.cues[stage]);
   }
@@ -234,9 +237,11 @@ export class HorseDayMode implements GameMode {
     this.inner.resize(w, h);
   }
   render(renderer: WebGLRenderer) {
-    // During the CSS dissolve both poses are stationary. Present each once,
-    // including the new stage while covered, and redraw on resize.
-    if (this.elapsed >= 0 && this.frozenFrame) return;
+    // Keep drawing during the paddock fade-out. After 0.36 s idle,
+    // the first stable draw often missed a refresh. All other stationary
+    // poses need only one draw under the veil, plus any resize.
+    const leavingPaddock = this.stage === 0 && this.elapsed < .36;
+    if (this.elapsed >= 0 && this.frozenFrame && !leavingPaddock) return;
     this.inner.render(renderer);
     this.frozenFrame = this.elapsed >= 0;
   }

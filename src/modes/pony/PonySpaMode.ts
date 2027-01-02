@@ -124,11 +124,19 @@ export class PonySpaMode implements GameMode {
     }
   }
 
+  private readonly sun = new THREE.DirectionalLight(0xfff2da, 1.45);
+
+  // The wash pose stays still from preload until its first update. Reuse
+  // its populated depth map while the transition is covering the stable.
+  rememberWashLighting(): void {
+    if (this.day && this.sun.shadow.map) this.sun.shadow.autoUpdate = false;
+  }
+
   private buildPaddock(): void {
     this.scene.background = new THREE.Color(0x94d8fc);
 
     this.scene.add(new THREE.HemisphereLight(0xfffaf5, 0x5c9c4a, 1.25));
-    const sun = new THREE.DirectionalLight(0xfff2da, 1.45);
+    const sun = this.sun;
     sun.position.set(16, 28, 18);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -566,6 +574,7 @@ export class PonySpaMode implements GameMode {
   }
 
   private setupReady(): void {
+    this.sun.shadow.autoUpdate = true;
     const grooming = this.day && this.dayStation === "brush";
     this.care?.restoreLeg();
     this.rinse?.reset();
@@ -736,6 +745,7 @@ export class PonySpaMode implements GameMode {
 
   private steamClock = 0;
   update(dt: number): void {
+    this.sun.shadow.autoUpdate = true;
     this.fx.update(dt);
     this.steamClock += dt;
     if (this.steamClock >= 0.35 && !this.day) {

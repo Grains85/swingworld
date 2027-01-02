@@ -2473,3 +2473,8 @@ Two CLI reviews requested Astra. Returned model not independently confirmed. Bom
 - Two four-view reviews requested via the Astra CLI gave 8.2/10 overall. The second hoof view improved from 8 to 8.5. Kept the earlier saddle after testing a narrower curved pad. Brush contact and forelock clearance still need work. These are candidate reviews, not approval of the final combination.
 - Build, flow and click tests passed, including obstacle bowling across ten layouts, the open lane after two misses and neighbouring lanes. In Chrome at 1920 × 1080 Horse Day went through all six activities back to the start. Care averaged 60 FPS over 549 frames. One frame took 33.3 ms entering the wash. Do not mark the transition target complete.
 - A second run reproduced the same 33.3 ms interval at 0.40 s into the wash transition. No other interval exceeded 17 ms in either run.
+
+### 2027-01-02 · Horse Day wash transition
+- Simply deferring the stable draw moved the 33.3 ms interval one frame later. Removed that experiment. The paddock now continues drawing for the 0.36 s fade-out. The stationary wash reuses its preloaded shadow map until the first simulation update. A manual switch to grooming invalidates the reuse.
+- Four targeted paddock-to-wash checks and one final full day in Chrome at 1920 × 1080 had no interval over 17 ms. The full loop recorded 2,903 requestAnimationFrame intervals, worst 16.8 ms. This is a local measurement, not a guarantee on other devices.
+- CI on 124daa3 passed aim/click and asset checks. Crystal Front five shots took 75.4 s. Garden Adventure still exceeded 60 s on Linux. Log per-shot readiness for all three games to locate the delay without changing any timeout.
