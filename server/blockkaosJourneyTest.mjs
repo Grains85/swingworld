@@ -274,11 +274,31 @@ for (const n of [4, 5, 6]) {
   assert.ok(mine.camera.position.distanceTo(start) > 5);
   if (n === 6) { clearLandmark(mine); break; }
   const shots = n === 4 ? 3 : 4;
+  if (n===4) mine.hqFrame(); // consume the newly loaded scene
+
   for (let shot = 1; shot <= shots; shot++) {
     shoot(mine, ...mine.spec.targetPos);
     for (let i = 0; i < 620 && mine.phase === "flight"; i++) mine.update(1 / 60);
+    if (n===4) {
+      const moved = mine.hqFrame().voxel.moved ?? [];
+      const key = ["magenta","cyan","gold"][shot-1];
+      assert.equal(moved.length,5*8,"one jewel lights per hit");
+      for(let i=0;i<moved.length;i+=8) {
+        assert.equal(mine.spec.voxels[moved[i]].tag,"vault-r2-pillar-"+key);
+        assert(moved[i+3]>-191);
+      }
+    }
     if (n === 5) assert.equal(mine.storyQuestProgress.region2.golemCoreHits, Math.max(0, shot - 2));
     assert.equal(mine.phase, shot === shots ? "stageClear" : "ready", "stage " + n + " shot " + shot);
+  }
+  if (n===4) {
+    for(let i=0;i<215;i++) mine.update(1/60);
+    const moved = mine.hqFrame().voxel.moved ?? [];
+    assert(moved.length>0);
+    for(let i=0;i<moved.length;i+=8) {
+      const part = mine.spec.voxels[moved[i]];
+      assert(moved[i+2]+part.sy/2<9,"gate clears opening");
+    }
   }
 }
 function clearLandmark(mode) {

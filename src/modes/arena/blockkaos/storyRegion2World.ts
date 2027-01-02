@@ -445,6 +445,22 @@ function buildRegion2Destructibles(b: VoxelBuilder): void {
       b.add(pt.x, pt.y + dy * 1.35, pt.z, w, 1.35, w, dy === 5 ? VoxelMat.GOLD : mat, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, pt.tag);
     }
   }
+  // The vault slides vertically into the floor behind the three pedestals.
+  // Keep the moving parts decorative so they never spoil a shot at a pillar.
+  const gate = "vault-door";
+  for (let x=-13;x<=13;x+=2) {
+    b.add(x,25,-193,2,32,1.8,x%4===1 || x%4===-1 ? VoxelMat.SLATE_BLUE : VoxelMat.STONE_DARK,0,gate);
+  }
+  for (const y of [12,25,36,40]) b.add(0,y,-191.9,28,.65,.5,VoxelMat.GOLD,0,gate);
+  for (const [i,[pt,mat]] of pillars.entries()) {
+    const x = (i-1)*8;
+    b.add(x,30,-191.6,6,6,.95,VoxelMat.OBSIDIAN,0,gate);
+    b.add(x,30,-191,5,5,.5,VoxelMat.METAL_DARK,0,gate);
+    b.add(x,26.9,-190.8,3,.65,.7,mat,0,gate);
+    // Each jewel starts inside the door and moves into its socket on hit.
+    for (let row=-2;row<=2;row++)
+      b.add(x,30+row*.88,-193,4.4-1.6*Math.abs(row),.88,.8,mat,0,"vault-"+pt.tag);
+  }
   const sg = REGION2_QUEST_TARGETS.sideGeode;
   b.add(sg.x, sg.y, sg.z, 2.8, 2.8, 2.8, VoxelMat.CRYSTAL_MAGENTA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, sg.tag);
 

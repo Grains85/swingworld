@@ -25,6 +25,8 @@ const CSS = `
   display: flex; align-items: center; gap: 14px; padding: 9px 18px 9px 12px; border-radius: 999px; pointer-events: none;
   background: rgba(14, 22, 36, 0.86); border: 1.5px solid rgba(255, 248, 220, 0.28); color: #fffaf0; box-shadow: 0 8px 26px rgba(0,0,0,.35); }
 .sw-card.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; cursor: pointer; }
+/* The Story ball sits 12.7% above the bottom edge. Keep its lane clear. */
+body[data-mode="blockkaos-story"] .sw-card { bottom: 5vh; padding-block: .35vh; }
 .sw-card .sw-dot { width: 16px; height: 16px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
 .sw-card b { font-size: clamp(1rem, 1.3vw, 1.35rem); font-weight: 800; white-space: nowrap; }
 .sw-card span { font-size: clamp(.82rem, 1vw, 1.05rem); font-weight: 700; opacity: .82; white-space: nowrap; }
