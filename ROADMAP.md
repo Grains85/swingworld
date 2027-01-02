@@ -3,7 +3,7 @@
 ## Current playtest queue (supersedes older milestones below)
 
 - Golf picker: cold selector and incremental preparation tested in Chrome. Check installed click-to-paint and early Round Settings with non-white tees. Check all loading screens and hover art.
-- Goal Shots: sport-specific arenas restored. Verify the installed HQ window switches cleanly in both directions. Check windmill blade clearance through a complete rotation.
+- Goal Shots: sport-specific arenas restored. Verify the installed HQ window switches cleanly in both directions. Both minigolf mills passed a full rotation geometry test after recessing the cinnamon tower.
 - Robot train: two simulated minutes held at first station. Verify station lock with live input. 3D train approach restored. Check transitions and lighting for the alpine and night encounters on hardware.
 - Horse Day: three throws, automatic apple and walk into wash transition tested. Inspect muzzle contact and departure camera in play, including repeated rewards in Runt hagen. Four/six-fence arena circuit tested. Check turn pacing, return-side scenery and spectator detail on projector. Check tack, camera, handoffs, gallop and horse menu.
 - Story: stage an action, objective and resolution on every map, linking all 15 into one rescue arc. Revisit dragon, gate, mine, targets, flicker, contrast, HUD and pacing. New terrain in 7–15 is a first pass.

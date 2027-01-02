@@ -223,9 +223,12 @@ function drawMill(k: SunKit, gate: SunLook["movers"][number]): void {
   for (const poly of k.hole.islands) add(mill, blockGeometry(poly, 0, 1.25), cinnamon);
   box(mill, [3.42, 0.3, 1.66], 0x8b3a0f, [-0.45, 1.4, -7]);
   box(mill, [3.5, 0.1, 1.74], 0xffefcc, [-0.45, 1.59, -7]);
-  tube(mill, 0.6, 1.12, 1.45, 0xffd783, [0, 2.33, -7.05], 8);
-  cone(mill, 0.83, 0.65, k.look.accent, [0, 3.36, -7.05], 8);
-  box(mill, [0.42, 0.48, 0.08], 0x7a3c12, [0.42, 2.0, -6.14]);
+  // Recess the tapered tower so its wide skirt clears the blades.
+  // Keep the opening and the shot collision plane where they are.
+  const towerZ = -7.32;
+  tube(mill, 0.6, 1.12, 1.45, 0xffd783, [0, 2.33, towerZ], 8);
+  cone(mill, 0.83, 0.65, k.look.accent, [0, 3.36, towerZ], 8);
+  box(mill, [0.42, 0.48, 0.08], 0x7a3c12, [0.42, 2.0, towerZ + .91]);
 
   // Cinnamon icing along the front of the two footings.
   for (const x of [-2.02, -0.73, 0.73, 1.12]) box(mill, [0.09, 1.22, 0.05], 0xffefcc, [x, 0.62, -6.18]);
@@ -234,7 +237,8 @@ function drawMill(k: SunKit, gate: SunLook["movers"][number]): void {
   sails.name = "sunshine-mill-sails";
   sails.position.set(0, SUN_MILL.hub, SUN_MILL.z);
   mill.add(sails);
-  const axle = tube(mill, 0.1, 0.1, 1.05, 0x6b3515, [0, SUN_MILL.hub, (SUN_MILL.z - 7.05) / 2]);
+  const axle = tube(mill, 0.1, 0.1, SUN_MILL.z - towerZ, 0x6b3515, [0, SUN_MILL.hub, (SUN_MILL.z + towerZ) / 2]);
+  axle.name = "mill-axle";
   axle.rotation.x = Math.PI / 2;
   const shape = new THREE.Shape();
   SUN_MILL.profile.forEach(([x, r], i) => (i ? shape.lineTo(x, -r) : shape.moveTo(x, -r)));
@@ -260,7 +264,7 @@ function drawMill(k: SunKit, gate: SunLook["movers"][number]): void {
       box(s, [2 * w, 0.055, 0.035], 0x8b3a0f, [0, -r, front + 0.015]);
     }
   }
-  tube(sails, 0.24, 0.24, 0.3, 0xffc21a, [0, 0, 0.04]).rotation.x = Math.PI / 2;
+  tube(sails, 0.24, 0.24, 0.3, 0xffc21a, [0, 0, 0.07]).rotation.x = Math.PI / 2;
   ball(sails, 0.12, 0x8b3a0f, [0, 0, 0.2]);
 
   const face = std(0x25e05a, 0.4, { emissive: 0x25e05a, emissiveIntensity: 0.35 });

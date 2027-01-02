@@ -260,4 +260,43 @@ for (const h of HOLES) assert.deepEqual(P.tryShot(h, 0, 0, 0.07, 6.3, 1.3), P.tr
 }
 
 
+// Inspect the rendered vertices as well as the shot rules. The axle alone
+// is intended to pass through the rotating assembly.
+{
+  const { Box3 } = await import("three");
+  const { buildHoleStage } = await import("../src/modes/arena/minigolf/stage.ts");
+  const { SUNSHINE_HOLES, SUNSHINE_LOOKS } = await import("../src/modes/arena/minigolf/sunshine.ts");
+  const cinnamon = SUNSHINE_HOLES.find(h => h.id === "sun-cinnamon-mill");
+  const original = globalThis.document;
+  globalThis.document = {createElement: () => ({ getContext: () => null })};
+  try {
+    for (const [h, name, period] of [
+      [hole("windmill"), "mill-sails", 2*Math.PI/MILL.speed],
+      [cinnamon, "sunshine-mill-sails", 4*SUNSHINE_LOOKS[cinnamon.id].movers[0].motion.period],
+    ]) {
+      const stage = buildHoleStage(h, 1);
+      const sails = stage.group.getObjectByName(name);
+      assert(sails);
+      stage.group.updateMatrixWorld(true);
+      const building = new Box3();
+      for (const part of sails.parent.children) {
+        if (part !== sails && part.name !== "mill-axle") building.expandByObject(part, true);
+      }
+      const sweep = new Box3();
+      for (let i=0; i<=360; i++) {
+        const t = i*period/360;
+        stage.update(t,t,period/360);
+        sails.updateMatrixWorld(true);
+        sweep.expandByObject(sails, true);
+      }
+      const gap = sweep.min.z - building.max.z;
+      console.log(h.id, "sail clearance (m)", gap.toFixed(3));
+      assert(gap > .005 && sweep.min.y > 0, h.id + " sails clear the building and turf");
+      stage.dispose();
+    }
+  } finally {
+    if (original === undefined) delete globalThis.document;
+    else globalThis.document = original;
+  }
+}
 console.log("miniGolfTest: ok");
