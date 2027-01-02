@@ -336,6 +336,13 @@ await simShot({});
 day.selectStage(5);
 assert.equal(day.stage, 2, "cannot change activity during a shot");
 until(() => day.gates().shot);
+for (let step=1;step<4;step++) {
+  assert.equal(day.stage, 2);
+  assert.equal(day.inner.care.step, step);
+  assert(!day.inner.ball.visible);
+  await simShot({});
+  until(() => day.gates().shot);
+}
 assert.equal(day.stage, 3);
 day.selectStage(0);
 for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","hopptavling","galopplopp"].entries()) {
@@ -352,7 +359,7 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       assert(day.camera.position.distanceTo(bathCamera) > 1, "grooming has a distinct viewpoint");
       assert(Math.abs(day.inner.horse.root.rotation.y - bathYaw) > .5, "Sol turns side-on for the brush");
     }
-    assert.deepEqual(day.inner.stations.filter(s => s.group.visible).map(s => s.id), [stage === 1 ? "bubbles" : "brush"]);
+    assert.deepEqual(day.inner.stations.filter(s => s.group.visible).map(s => s.id), stage === 1 ? ["bubbles"] : []);
   }
   do {
     await simShot({});
@@ -366,7 +373,7 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
     }
     assert.equal(game.choice, null);
     if (stage === 1) assert.equal(day.inner.lastStation, "bubbles");
-  } while (day.stage === stage && stage === 5 && day.inner.shots < 40);
+  } while (day.stage === stage && ((stage === 5 && day.inner.shots < 40) || (stage === 2 && day.inner.carePending)));
 }
 assert.equal(day.stage, 0);
 assert.equal(day.inner, firstPaddock);
@@ -1154,7 +1161,7 @@ assert.equal(game.choice,null);
 game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
-// 13. GALOPPLOPP: 4-pony meadow race with rubber-band rivals & rolling finish
+// 13. Independent rivals and a rolling finish
 await menuPick(1); // Häst
 await menuPick(0); // Horse Day
 game.mode.playSolo(5); // Galopplopp
@@ -1165,6 +1172,14 @@ for (let i = 0; i < 4; i++) {
   until(() => gr.phase === "ready");
 }
 assert(gr.racesWon >= 1, "Galopplopp ska gå i mål efter några slag (fick " + gr.racesWon + ")");
+gr.restart();
+while (gr.raceNumber === 1 && gr.shots < 6) {
+  await simShot({speed:.1,direction:0,loft:.04});
+  until(() => gr.phase === "ready");
+}
+assert.equal(gr.raceNumber,2);
+assert.equal(gr.racesWon,0);
+assert.equal(gr.lastPlace,4,"rivals can beat a slow ride");
 game.enterWorld();
 assert.equal(game.mode.id, "menu");
 

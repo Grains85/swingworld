@@ -1,5 +1,19 @@
 # Status, 2027-01-02
 
+## Horse Day and riding mechanics
+
+The third station now takes four shots to pick one raised forehoof, brush,
+saddle and bridle Sol. Riding scenes reuse the tack. Solo spa keeps its stations.
+Fetch speed, trail pace, gate alignment, apple approaches, fence technique,
+junior rhythm and race placement respond to shots. A weak race can finish last.
+
+Build, flow, menu, click shots, i18n and targeted aim checks passed locally.
+Chrome reached the orchard after four care shots. Requested Astra high via
+Codex (served model unverified). Care 7.4 → 8 → 8 → 8.3. Remaining fit issues
+include browband, mane overlap and saddle pad. Eight live game frames scored
+7–8.5. Junior Cup needs a more distinct rhythm course. No motion or FPS
+sign-off. GitHub checks failed on previous main 51b3827.
+
 ## Obstacle bowling as a ten-lane clearance round
 
 Each obstacle has a matching rack. Remove only fallen pins and keep the

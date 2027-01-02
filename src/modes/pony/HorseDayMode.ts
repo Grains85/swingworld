@@ -27,12 +27,12 @@ export class HorseDayMode implements GameMode {
   private height = 0;
   private readonly names = [
     L("Lek i hagen", "Paddock play"), L("Tvätta Sol", "Wash Sol"),
-    L("Rykta Sol", "Brush Sol"), L("Trav i äppellunden", "Orchard trot"),
+    L("Gör Sol ridklar", "Get Sol ready to ride"), L("Trav i äppellunden", "Orchard trot"),
     L("Hopptävling", "Show jumping"), L("Galopplopp", "Final race"),
   ];
   private readonly cues = [
     L("Slå längs stigen", "Hit along the trail"), L("Sikta på bubblorna", "Aim for the bubbles"),
-    L("Sikta på borsten", "Aim for the brush"), L("Träffa ett äpple", "Hit an apple"),
+    L("Kratsa hovarna", "Pick out the hooves"), L("Träffa ett äpple", "Hit an apple"),
     L("Slå för att hoppa", "Swing to jump"), L("Slå bollen så ökar Sol farten", "Hit the ball to speed up Sol"),
   ];
   private readonly veil = typeof document !== "undefined" && typeof document.body?.append === "function" ? document.createElement("div") : null;
@@ -174,7 +174,7 @@ export class HorseDayMode implements GameMode {
       if (this.width) this.inner.resize(this.width, this.height);
     }
     if (this.inner instanceof PonySpaMode) this.inner.selectCare(stage === 2 ? "brush" : "bubbles");
-    this.hint(this.cues[stage]);
+    this.hint(this.inner instanceof PonySpaMode && this.inner.carePending ? this.inner.careHint : this.cues[stage]);
   }
 
   start() { this.inner.start(); this.hint(this.cues[this.stage]); }
@@ -210,9 +210,9 @@ export class HorseDayMode implements GameMode {
     this.inner.update(dt);
     if (!this.waiting || !this.inner.gates().shot) return;
     this.waiting = false;
+    if (this.inner instanceof PonySpaMode && this.inner.carePending) return;
     if (this.inner instanceof GallopRaceMode && this.inner.raceNumber === 1) {
       this.ctx.showStats(null);
-      this.hint(this.cues[this.stage]);
       return;
     }
     this.elapsed = 0;

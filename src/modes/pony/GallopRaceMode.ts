@@ -32,6 +32,7 @@ type Racer = {
   z: number;
   startZ: number;
   targetZ: number;
+  advance: number;
   isPlayer: boolean;
 };
 
@@ -72,6 +73,10 @@ export class GallopRaceMode implements GameMode {
   shots = 0;
   racesWon = 0;
   raceNumber = 1;
+  lastPlace = 0;
+  private raceLeg = 0;
+  private stamina = 1;
+  private finishPlace = 1;
 
   private clock = 0;
   private moveTimer = 0;
@@ -333,7 +338,7 @@ export class GallopRaceMode implements GameMode {
       const id = RACER_IDS[i];
       const actor = new HorseActor(this.assets.sol, id);
       const isPlayer = i === 1;
-      if (isPlayer) this.markSol();
+      if (isPlayer) { this.markSol(); actor.saddleUp(); }
 
       const laneX = LANE_X[i];
       actor.position.set(laneX, 0, 0);
@@ -347,6 +352,7 @@ export class GallopRaceMode implements GameMode {
         z: 0,
         startZ: 0,
         targetZ: 0,
+        advance: 0,
         isPlayer,
       });
     }
@@ -417,6 +423,8 @@ export class GallopRaceMode implements GameMode {
   }
 
   private resetLapPositions(): void {
+    this.raceLeg = 0;
+    this.stamina = 1;
     for (const r of this.racers) {
       r.z = 0;
       r.startZ = 0;
@@ -436,6 +444,7 @@ export class GallopRaceMode implements GameMode {
   restart(): void {
     this.shots = 0;
     this.racesWon = 0;
+    this.lastPlace = 0;
     this.raceNumber = 1;
     this.ballState = null;
     this.trail.clear();
@@ -493,22 +502,22 @@ export class GallopRaceMode implements GameMode {
     this.readyRing.visible = false;
     this.paceMarks.visible = false;
 
-    // Forgiving golden speed burst (24m..52m per shot)
-    const power = clamp(launch.ballSpeedMs / 40, 0.15, 1.25);
-    const playerAdvance = 24 + power * 24;
-    player.startZ = player.z;
-    player.targetZ = Math.max(FINISH_Z - 4, player.z - playerAdvance);
-
-    // Friendly rubber-band rivals stay right around the player for an exciting race!
-    for (let i = 0; i < this.racers.length; i++) {
-      const r = this.racers[i];
-      if (r.isPlayer) continue;
+    // A straight, even canter conserves energy. Spend the reserve in the finish.
+    const power = clamp(launch.ballSpeedMs / 40, .15, 1.25);
+    const line = 1 - .25 * clamp(Math.abs(launch.direction) / .42, 0, 1);
+    const playerAdvance = (24 + power * 24) * line * (.82 + .18 * this.stamina);
+    this.stamina = clamp(this.stamina + (.73-power)*.8, 0, 1);
+    const advances = [39 + this.raceLeg*1.7, playerAdvance, 44-this.raceLeg*2.7, 37.5];
+    this.raceLeg++;
+    const timeToLine = (r:Racer, metres:number) => (r.z-FINISH_Z) / metres;
+    const crossing = timeToLine(player, playerAdvance);
+    this.finishPlace = 1;
+    for (const [i,r] of this.racers.entries()) {
+      if (!r.isPlayer && timeToLine(r, advances[i]) < crossing) this.finishPlace++;
       r.startZ = r.z;
-      const desiredOffset = (i === 0 ? 1.8 : i === 2 ? 3.2 : 4.8) + (Math.random() - 0.35) * 3.5;
-      const candidateZ = player.targetZ + desiredOffset;
-      // Never let rivals finish before the player crosses the finish line
-      r.targetZ = Math.max(FINISH_Z + 2.5, Math.min(r.z - 16, candidateZ));
-      r.actor.play("Gallop");
+      r.advance = advances[i];
+      r.targetZ = Math.max(FINISH_Z - 5, r.z - r.advance);
+      if (r.z > FINISH_Z - 5) r.actor.play("Gallop");
     }
     player.actor.play("Gallop");
 
@@ -536,8 +545,8 @@ export class GallopRaceMode implements GameMode {
       gameDistanceM: Math.round(playerAdvance),
       ballSpeedMs: launch.ballSpeedMs,
       launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
-      scoreLabel: L("Målgångar", "Finishes"),
-      scoreValue: String(this.racesWon),
+      scoreLabel: L("Ork", "Stamina"),
+      scoreValue: Math.round(this.stamina*100) + "%",
     });
   }
 
@@ -579,12 +588,12 @@ export class GallopRaceMode implements GameMode {
       const ease = 1 - Math.pow(1 - t, 2.2);
 
       for (const r of this.racers) {
-        r.z = r.startZ + (r.targetZ - r.startZ) * ease;
+        r.z = Math.max(r.targetZ,r.startZ - r.advance * ease);
         // The race interpolates position directly, bypassing HorseActor.moveToward
         // and its hoof callback. Stagger contacts and stop as the horses slow.
         const offset = (r.laneX + 4) * .039;
         const beat = Math.floor((this.moveTimer + offset) / .155);
-        if (t < .88 && beat !== Math.floor((previousTime + offset) / .155)) {
+        if (r.z > r.targetZ && t < .88 && beat !== Math.floor((previousTime + offset) / .155)) {
           this.fx.hoofDust(r.laneX, r.z, beat % 2 ? -1 : 1);
           if (r.isPlayer && beat % 2) this.audio.gallop();
         }
@@ -617,13 +626,14 @@ export class GallopRaceMode implements GameMode {
       if (t >= 1 && !rollingToTarget) {
         for (const r of this.racers) r.actor.play("Idle");
         if (p && p.z <= FINISH_Z) {
-          this.racesWon += 1;
-          kidsResult("super", kidsScreenOf(new THREE.Vector3(p.laneX, 1.5, p.z), this.camera), "I MÅL!");
+          this.lastPlace = this.finishPlace;
+          if (this.lastPlace === 1) this.racesWon += 1;
+          kidsResult(this.lastPlace === 1 ? "super" : "hit", kidsScreenOf(new THREE.Vector3(p.laneX, 1.5, p.z), this.camera), "I MÅL!");
           this.phase = "finish";
           this.finishTimer = 0;
           this.audio.cheer();
-          this.spawnBurst(new THREE.Vector3(p.laneX, 2.2, FINISH_Z), 36);
-          this.ctx.setHint(L("MÅLGÅNG! Sol vinner lopp ", "FINISH! Sol wins race ") + this.raceNumber + "! 🎉");
+          if (this.lastPlace === 1) this.spawnBurst(new THREE.Vector3(p.laneX, 2.2, FINISH_Z), 36);
+          this.ctx.setHint(this.lastPlace === 1 ? L("Sol vinner!", "Sol wins!") : L("I mål · Plats ", "Finish · Place ") + this.lastPlace + "/4");
         } else {
           kidsResult("hit", kidsScreenOf(p ? new THREE.Vector3(p.laneX, 1.2, p.z) : null, this.camera));
           this.afterMoveCheck();
@@ -651,7 +661,10 @@ export class GallopRaceMode implements GameMode {
   private afterMoveCheck(): void {
     this.setupTeeAtPlayer();
     this.phase = "ready";
-    this.ctx.setHint(L("Galopplopp ", "Gallop Race ") + this.raceNumber + L(" · Slå bollen för mer fart!", " · Hit the ball for more speed!"));
+    const player = this.player()!;
+    const place = 1 + this.racers.filter(r => r.z < player.z).length;
+    const cue = player.z < -65 ? L("Spurta!", "Sprint!") : L("Håll jämn galopp", "Keep a steady canter");
+    this.ctx.setHint(L("Plats ", "Place ") + place + "/4 · " + cue);
   }
 
   render(renderer: THREE.WebGLRenderer): void {

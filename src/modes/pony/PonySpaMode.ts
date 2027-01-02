@@ -1,3 +1,4 @@
+import { StableCare } from "./StableCare";
 import * as THREE from "three";
 import { L } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
@@ -24,7 +25,7 @@ import type { GameMode, ModeContext } from "../types";
 import { HorseActor } from "./HorseActor";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
-type Phase = "ready" | "flight" | "pamper";
+type Phase = "ready" | "flight" | "pamper" | "care";
 
 type StationId = "brush" | "bubbles" | "braid" | "sugar";
 
@@ -83,6 +84,9 @@ export class PonySpaMode implements GameMode {
   private readonly camLook = new THREE.Vector3(0, 1.35, -3);
 
   private readonly ambientBubbles = new THREE.Group();
+  private care?: StableCare;
+  get carePending() { return this.dayStation === "brush" && (this.care?.step ?? 4) < 4; }
+  get careHint() { return this.carePending ? this.care!.hint : ""; }
   private dayStation: StationId = "bubbles";
   private readonly day: boolean;
   constructor(assets: HorseAssets, audio: GameAudio, ctx: ModeContext, day = false) {
@@ -459,6 +463,7 @@ export class PonySpaMode implements GameMode {
     this.horse.play("Idle");
     this.horse.setLookTarget(TEE_POS.clone().setY(1.2));
     this.scene.add(this.horse.root);
+    if(this.day) this.care = new StableCare(this.horse.root);
   }
 
   private attachFlowerCrown(): void {
@@ -557,27 +562,38 @@ export class PonySpaMode implements GameMode {
   }
 
   private setupReady(): void {
+    const grooming = this.day && this.dayStation === "brush";
+    this.care?.restoreLeg();
+    if (this.care) this.care.root.visible = grooming;
     if (this.day) {
       this.clearParticles();
       this.ambientBubbles.visible = this.dayStation === "bubbles";
       for (const station of this.stations) {
-        station.group.visible = station.id === this.dayStation;
+        station.group.visible = !grooming && station.id === this.dayStation;
         station.ring.visible = station.group.visible;
       }
     }
-    const brushing = this.day && this.dayStation === "brush";
+    if (grooming && this.horse && this.care) {
+      this.ball.visible = this.tee.visible = this.readyRing.visible = false;
+      this.trail.clear();
+      this.horse.root.rotation.y = Math.PI / 2;
+      this.horse.setLookTarget(null);
+      this.horse.play("Idle");
+      this.care.start(this.camera);
+      return;
+    }
     this.ball.position.set(TEE_POS.x, 0.15, TEE_POS.z);
     this.ball.visible = true;
     this.tee.visible = true;
     this.readyRing.visible = true;
     this.trail.clear();
     if (this.horse) {
-      this.horse.root.rotation.y = brushing ? 1.28 : 0.3;
+      this.horse.root.rotation.y = 0.3;
       this.horse.play("Idle");
       this.horse.setLookTarget(TEE_POS.clone().setY(1.2));
     }
-    this.camera.position.set(brushing ? -2.1 : 0, brushing ? 2.45 : 3.2, TEE_POS.z + 6.3);
-    this.camLook.set(brushing ? 2.1 : 0, 1.4, -4.5);
+    this.camera.position.set(0, 3.2, TEE_POS.z + 6.3);
+    this.camLook.set(0, 1.4, -4.5);
     this.camera.lookAt(this.camLook);
   }
 
@@ -629,6 +645,15 @@ export class PonySpaMode implements GameMode {
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
     this.shots += 1;
+    if (this.carePending && this.care) {
+      this.pamperTimer = 0;
+      this.care!.stroke(event.direction,event.loft,event.speed);
+      this.phase = "care";
+      this.lastStation = "brush";
+      this.audio.whoosh();
+      this.ctx.setHint(this.careHint.split(" · ").slice(0,2).join(" · "));
+      return;
+    }
     const target = this.day
       ? this.stations.find(s => s.id === this.dayStation)?.pos
       : event.landAt;
@@ -702,8 +727,22 @@ export class PonySpaMode implements GameMode {
       this.fx.emitSteam(new THREE.Vector3(PONY_POS.x + 2.4, 0.35, PONY_POS.z - 0.6), 0xfff5fb, 1);
     }
     this.clock += dt;
+    this.care?.restoreLeg();
     this.horse?.update(dt);
 
+    if (this.care?.root.visible) {
+      const active = this.phase === "care";
+      if (active) this.pamperTimer += dt;
+      const duration = [2.65, 2.2, 1.8, 2.5][this.care.step];
+      this.care.frame(this.camera, active ? this.pamperTimer / duration : 0, 1-Math.exp(-7*dt));
+      if (active && this.pamperTimer >= duration) {
+        this.care.step++;
+        this.phase = "ready";
+        this.audio.nicker();
+        this.ctx.setHint(this.carePending ? this.careHint : L("Sol är redo för ridturen!", "Sol is ready to ride!"));
+      }
+      return;
+    }
     // Gentle pulse on station rings
     for (let i = 0; i < this.stations.length; i++) {
       const s = this.stations[i];
@@ -768,7 +807,7 @@ export class PonySpaMode implements GameMode {
       } else {
         this.horse.root.rotation.y = 0.3 + Math.sin(this.pamperTimer * 4.5) * 0.35;
       }
-      const zoomCam = new THREE.Vector3(0.8, 2.35, PONY_POS.z + 5.6);
+      const zoomCam = new THREE.Vector3(1.6, 1.58, PONY_POS.z + 3.2);
       this.camera.position.lerp(zoomCam, 1 - Math.exp(-4.5 * dt));
       this.camLook.lerp(new THREE.Vector3(PONY_POS.x, 1.35, PONY_POS.z), 1 - Math.exp(-5 * dt));
       this.camera.lookAt(this.camLook);
@@ -796,6 +835,7 @@ export class PonySpaMode implements GameMode {
   dispose(): void {
     this.fx.dispose();
     this.clearParticles();
+    this.care?.dispose();
     this.horse?.dispose();
     this.horse = null;
     this.crownGroup = null;

@@ -1,3 +1,4 @@
+import { fenceRide } from "./fenceRide";
 import * as THREE from "three";
 import { L } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
@@ -82,6 +83,8 @@ export class ShowJumpingMode implements GameMode {
   currentIndex = 0;
 
   private clock = 0;
+  private jumpPower = 0;
+  private jumpLine = 0;
   private jumpTimer = 0;
   private jumpDuration = 1.35;
   private jumpStart = new THREE.Vector3();
@@ -456,6 +459,7 @@ export class ShowJumpingMode implements GameMode {
   private spawnHorse(): void {
     if (this.horse) return;
     this.horse = new HorseActor(this.assets.sol, "sol");
+    this.horse.saddleUp();
     this.horse.onHoof = () => this.audio.gallop();
     this.scene.add(this.horse.root);
   }
@@ -554,7 +558,7 @@ export class ShowJumpingMode implements GameMode {
     if (this.phase !== "ready") return;
     const obs = this.obstacles[this.currentIndex % this.obstacles.length];
     if (this.horse && obs) {
-      this.horse.setLookTarget(new THREE.Vector3(obs.x, obs.height + 0.5, obs.z));
+      this.horse.setLookTarget(new THREE.Vector3(obs.x, obs.height + .29, obs.z));
       this.horse.play("Idle");
       this.audio.nicker();
     }
@@ -595,32 +599,36 @@ export class ShowJumpingMode implements GameMode {
 
     const power = clamp(launch.ballSpeedMs / 36, 0.15, 1.25);
     const accuracy = 1 - clamp(Math.abs(launch.direction) / 0.7, 0, 0.7);
-    if (power >= 0.62 && accuracy >= 0.6) {
+    if (power >= (obs.kind === "water" ? .75 : .62) && accuracy >= .76 && launch.launchAngle > .12) {
       this.jumpOutcome = "great";
-      this.jumpHeight = obs.height + 1.45;
+      this.jumpHeight = obs.height + .68;
       this.score += 30;
       this.rosettes += 1;
       this.ctx.setHint(L("Praktfullt språng över ", "Magnificent leap over ") + obs.label + L("! Guldrosett!", "! Gold rosette!"));
-    } else if (power >= 0.34) {
+    } else if (power >= 0.34 && accuracy >= .57) {
       this.jumpOutcome = "good";
-      this.jumpHeight = obs.height + 0.95;
+      this.jumpHeight = obs.height + .47;
       this.score += 20;
       this.rosettes += 1;
       this.ctx.setHint(L("Fint hopp över ", "Great jump over ") + obs.label + L("! Rosett!", "! Rosette!"));
-    } else if (this.shots % 5 !== 0) {
+    } else if (accuracy >= .69 && power >= .26) {
       // Very forgiving bounce-clear on gentle shots
       this.jumpOutcome = "bounce";
-      this.jumpHeight = obs.height + 0.5;
+      this.jumpHeight = obs.height + .29;
       this.score += 15;
       this.rosettes += 1;
-      this.ctx.setHint(L("Gulligt studshopp! Ponnyn klarar ", "Cute bouncy hop! The pony clears ") + obs.label + "!");
+      this.ctx.setHint(L("Kort galopp · Klarade ", "Collected canter · Cleared ") + obs.label + "!");
     } else {
       this.jumpOutcome = "tap";
-      this.jumpHeight = obs.height + 0.28;
+      this.jumpHeight = obs.height + .035;
       this.score += 10;
-      this.ctx.setHint(L("Liten petning — men ponnyn skuttar glatt vidare!", "Light rail tap — the pony happily hops on!"));
+      this.ctx.setHint(accuracy < .69 ? L("Rikta in Sol rakare före hindret", "Straighten the approach") : L("Mer galopp före avsprånget", "Build more canter before take-off"));
     }
 
+    this.jumpPower = power;
+    this.jumpLine = clamp(launch.direction * 3.2,-1.15,1.15);
+    this.jumpHeight += clamp((launch.launchAngle-.22)*.9,-.13,.22);
+    this.horse?.play("Gallop");
     this.jumpStart.copy(this.horse ? this.horse.position : this.ball.position);
     this.jumpEnd.set(obs.x, 0, obs.z - 5.2);
     this.jumpDuration = this.jumpOutcome === "bounce" || this.jumpOutcome === "tap" ? 1.5 : 1.28;
@@ -682,20 +690,17 @@ export class ShowJumpingMode implements GameMode {
     if (this.phase === "jump" && this.horse) {
       this.jumpTimer += dt;
       const t = clamp(this.jumpTimer / this.jumpDuration, 0, 1);
-      this.horse.position.lerpVectors(this.jumpStart, this.jumpEnd, t);
-      const jumpY = Math.sin(t * Math.PI) * this.jumpHeight;
-      this.horse.root.position.set(this.horse.position.x, jumpY, this.horse.position.z);
-      this.horse.root.rotation.x = Math.cos(t * Math.PI) * -0.25;
-      this.horse.root.rotation.y = Math.atan2(this.jumpEnd.x - this.jumpStart.x, this.jumpEnd.z - this.jumpStart.z);
-
+      const jumpY = fenceRide(this.horse,this.jumpStart,this.jumpEnd,t,this.jumpHeight,this.jumpPower,this.jumpLine);
       const obs = this.obstacles[this.currentIndex % this.obstacles.length];
       if (obs && !obs.cleared && t >= 0.52) {
         obs.cleared = true;
         obs.rosette.visible = false;
-        kidsResult("hit", kidsScreenOf(this.horse ? this.horse.position : null, this.camera));
-        this.spawnSparkles(new THREE.Vector3(obs.x, obs.height + 1.1, obs.z), 28);
-        this.horse?.celebrate(1.05);
-        this.audio.cheer();
+        kidsResult(this.jumpOutcome === "tap" ? "miss" : "hit", kidsScreenOf(this.horse ? this.horse.position : null, this.camera));
+        if (this.jumpOutcome === "tap") this.audio.blockHit();
+        else {
+          this.spawnSparkles(new THREE.Vector3(obs.x, obs.height + 1.1, obs.z), 12);
+          this.audio.cheer();
+        }
       }
 
       const targetCam = new THREE.Vector3(

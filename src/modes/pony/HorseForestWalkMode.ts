@@ -42,6 +42,7 @@ type Spark = {
 interface WalkHorseLike {
   readonly root: THREE.Group;
   readonly position: THREE.Vector3;
+  foldForelegs?(amount: number): void;
   currentClip: HorseClip;
   play(clip: HorseClip, fade?: number): void;
   faceToward(target: THREE.Vector3, dt: number, rate?: number): void;
@@ -70,6 +71,7 @@ class StubHorse implements WalkHorseLike {
 function wrapHorseActor(actor: HorseActor): WalkHorseLike {
   let clip: HorseClip = "Idle_Headlow";
   return {
+    foldForelegs: amount => actor.foldForelegs(amount),
     get root() {
       return actor.root;
     },
@@ -127,6 +129,9 @@ export class HorseForestWalkMode implements GameMode {
   private travelDuration = 2.0;
   private travelGallop = false;
   private travelJump = false;
+  private trailSide = 0;
+  private trailPace = .5;
+  private stepHeight = 0;
   private hoofTimer = 0;
   private excitedStop = -1;
   private finaleHold = 0;
@@ -390,8 +395,12 @@ export class HorseForestWalkMode implements GameMode {
     this.ballFlightAge = 0;
     this.ballArcHeight = clamp(2.3 + (event.loft ?? 0.35) * 3.2, 2.0, 5.2);
 
-    this.travelGallop = prop.stop.kind === "meadow" || power > 0.72;
-    this.travelJump = prop.stop.kind === "meadow";
+    const bridge = prop.stop.kind === "bridge" || this.world.props[this.save.stop+1]?.stop.kind === "bridge";
+    this.trailSide = bridge ? 0 : clamp(event.direction*1.65,-.62,.62);
+    this.trailPace = bridge ? .22 : power;
+    this.travelGallop = !bridge && power > .64;
+    this.travelJump = !bridge && prop.stop.kind === "meadow" && event.loft > .18;
+    this.stepHeight = clamp(event.loft*1.6,.32,.94);
 
     this.readyRing.visible = false;
     this.phase = "flight";
@@ -461,7 +470,7 @@ export class HorseForestWalkMode implements GameMode {
     const nextProp = this.world.props[nextIdx];
     this.travelFrom.copy(this.horse.position);
     this.travelTo.copy(nextProp.horseSpot);
-    this.travelDuration = this.travelGallop ? 1.55 : 2.15;
+    this.travelDuration = 2.7 - 1.22*this.trailPace;
     this.phaseTimer = 0;
     this.hoofTimer = 0.12;
     this.ball.visible = false;
@@ -581,11 +590,12 @@ export class HorseForestWalkMode implements GameMode {
       // Smooth ease-in-out along the winding forest trail
       const eased = u * u * (3 - 2 * u);
       const z = THREE.MathUtils.lerp(this.travelFrom.z, this.travelTo.z, eased);
-      const x = THREE.MathUtils.lerp(this.travelFrom.x, this.travelTo.x, eased) * 0.4 + pathX(z) * 0.6;
+      const straight = THREE.MathUtils.lerp(this.travelFrom.x, this.travelTo.x, eased);
+      const x = THREE.MathUtils.lerp(straight,pathX(z)+this.trailSide, Math.sin(Math.PI*eased)*.83);
       let y = pathY(z);
       if (this.travelJump && u > 0.25 && u < 0.72) {
         const ju = (u - 0.25) / 0.47;
-        y += Math.sin(ju * Math.PI) * 1.15;
+        y += 4*ju*(1-ju)*this.stepHeight;
       }
       this.horse.position.set(x, y, z);
       this.horse.faceToward(new THREE.Vector3(pathX(z - 4), pathY(z - 4), z - 4), dt, 7.5);
@@ -608,6 +618,10 @@ export class HorseForestWalkMode implements GameMode {
 
     // Update horse animation & shadows
     this.horse.update(dt);
+    if (this.phase === "travel" && this.travelJump) {
+      const jump = (this.phaseTimer / this.travelDuration - .25) / .47;
+      if (jump > 0 && jump < 1) this.horse.foldForelegs?.(Math.sin(jump * Math.PI) * .65);
+    }
 
     // Update forest world (atmosphere, ripples, rustling bushes, falling apples, lanterns, woodland animals)
     const horseEating = this.phase === "ready" && currentProp.stop.kind === "eat";

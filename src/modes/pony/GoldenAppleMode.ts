@@ -369,10 +369,10 @@ export class GoldenAppleMode implements GameMode {
   }
 
   private spawnHorses(): void {
-    if (this.horse) this.horse.dispose();
-    if (this.buddy) this.buddy.dispose();
+    if (this.horse && this.buddy) return;
 
     this.horse = new HorseActor(this.assets.sol, "sol");
+    this.horse.saddleUp();
     this.horse.onHoof = () => this.audio.gallop();
     this.horse.position.copy(HOME_POS);
     this.horse.root.position.copy(HOME_POS);
@@ -551,6 +551,8 @@ export class GoldenAppleMode implements GameMode {
     const click = event.landAt ? planToRest({ x: TEE_POS.x, y: 0.15, z: TEE_POS.z }, event.landAt) : null;
     this.roll = click?.roll ?? null;
     const launch = launchFromShot(event);
+    this.approachSpeed = clamp(4 + launch.ballSpeedMs*.21,5,11.5);
+    this.bend = clamp(launch.direction * 3,-1.7,1.7);
     this.ballState = click?.ball ?? createBallState(
       { x: TEE_POS.x, y: 0.15, z: TEE_POS.z },
       clamp(launch.ballSpeedMs * 0.52, 7.5, 36),
@@ -579,6 +581,11 @@ export class GoldenAppleMode implements GameMode {
     });
   }
 
+  private approach = new THREE.Vector3();
+  private approachSpeed = 8;
+  private bend = 0;
+  private onApproach = false;
+
   private triggerTarget(target: OrchardTarget): void {
     kidsResult("hit", kidsScreenOf(target.pos, this.camera), "ÄPPLE!");
     this.lastTarget = target.kind;
@@ -591,6 +598,12 @@ export class GoldenAppleMode implements GameMode {
     this.audio.cheer();
 
     this.munchSpot.set(target.pos.x, 0, target.pos.z + 1.8);
+    if (this.horse) {
+      this.approach.lerpVectors(this.horse.position,this.munchSpot,.54);
+      this.approach.x += this.bend;
+      this.horse.setLookTarget(target.pos.clone().setY(target.kind === "tree" ? 2 : .8));
+      this.onApproach = this.horse.position.distanceTo(this.munchSpot)>5;
+    }
     this.phase = "trotting";
     this.ctx.setHint(L("Träff på ", "Hit the ") + target.label + "! +" + reward + L(" skatter! Sol springer och smaskar!", " treasures! Sol trots over for a treat!"));
     this.ctx.showStats({
@@ -689,7 +702,8 @@ export class GoldenAppleMode implements GameMode {
         if (best) this.triggerTarget(best);
       }
     } else if (this.phase === "trotting" && this.horse) {
-      const rem = this.horse.moveToward(this.munchSpot, 11.5, dt);
+      if (this.onApproach && this.horse.position.distanceTo(this.approach) < 1.2) this.onApproach=false;
+      const rem = this.horse.moveToward(this.onApproach ? this.approach : this.munchSpot, this.approachSpeed, dt);
       const desiredCam = new THREE.Vector3(
         this.horse.position.x + 3.2,
         2.8,
@@ -698,7 +712,9 @@ export class GoldenAppleMode implements GameMode {
       this.camera.position.lerp(desiredCam, 1 - Math.exp(-4.5 * dt));
       this.camLook.lerp(new THREE.Vector3(this.horse.position.x, 1.1, this.horse.position.z - 1.2), 1 - Math.exp(-6 * dt));
       this.camera.lookAt(this.camLook);
-      if (rem <= 0.35) {
+      if (!this.onApproach && rem <= 0.35) {
+        this.horse.stopMoving();
+        this.horse.setLookTarget(null);
         this.phase = "munch";
         this.munchTimer = 0;
         this.horse.play("Eating");

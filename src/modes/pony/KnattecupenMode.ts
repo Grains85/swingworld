@@ -1,3 +1,4 @@
+import { fenceRide } from "./fenceRide";
 import * as THREE from "three";
 import { L } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
@@ -62,6 +63,10 @@ export class KnattecupenMode implements GameMode {
 
   private ballState: BallState | null = null;
   private roll: RollToRest | null = null;
+  private lastPace = 0;
+  private rhythm = 0;
+  private jumpPower = 0;
+  private jumpLine = 0;
   private jumpTimer = 0;
   private jumpDuration = 1.4;
   private jumpStart = new THREE.Vector3();
@@ -321,6 +326,7 @@ export class KnattecupenMode implements GameMode {
     this.round = round;
     this.totalObstacles = Math.min(MOST_FENCES, FIRST_ROUND_FENCES + round - 1);
     this.clearedCount = 0;
+    this.lastPace = this.rhythm = 0;
     this.currentIndex = 0;
     this.ballState = null;
     this.trail.clear();
@@ -337,7 +343,7 @@ export class KnattecupenMode implements GameMode {
   private fenceHint(): string {
     return (
       (this.round > 1 ? L("Runda ", "Round ") + this.round + " · " : "") +
-      L("🐴 Hoppa över!", "🐴 Jump over!")
+      L("Håll samma tempo mellan hindren", "Keep a steady pace between fences")
     );
   }
 
@@ -422,7 +428,7 @@ export class KnattecupenMode implements GameMode {
       this.jumpQuality = "small";
       this.jumpHeight = obs.height + 0.35;
       this.score += 10;
-      this.ctx.setHint(L("Gulligt minihopp! Ponnyn skuttar över!", "Cute mini-hop! The pony skips right over!"));
+      this.ctx.setHint(L("Kort språng · Håll rytmen", "Short jump · Keep the rhythm"));
     } else if (power > 0.65 && accuracy > 0.65) {
       this.jumpQuality = "great";
       this.jumpHeight = obs.height + 1.35;
@@ -435,6 +441,17 @@ export class KnattecupenMode implements GameMode {
       this.ctx.setHint(L("Snyggt språng!", "Lovely leap!"));
     }
 
+    // A series rewards repeatable strides rather than maximum force.
+    this.rhythm = Math.abs(power-this.lastPace) <= .13 && this.lastPace > 0 && accuracy>.64 ? this.rhythm+1 : 1;
+    this.lastPace = power;
+    if (this.rhythm > 1) {
+      this.score += 5;
+      this.ctx.setHint(L("Jämn galopp · ", "Steady canter · ") + this.rhythm + L(" i följd", " in a row"));
+    }
+    this.jumpPower = power;
+    this.jumpLine = clamp(launch.direction * 3.2,-1.15,1.15);
+    this.jumpHeight += clamp((launch.launchAngle-.22)*.9,-.13,.22);
+    this.horse?.play("Gallop");
     this.jumpStart.copy(this.horse ? this.horse.position : this.ball.position);
     this.jumpEnd.set(obs.x, 0, obs.z - 5.2);
     this.jumpDuration = this.jumpQuality === "small" ? 1.55 : 1.3;
@@ -469,13 +486,7 @@ export class KnattecupenMode implements GameMode {
     if (this.phase === "jump" && this.horse) {
       this.jumpTimer += dt;
       const t = clamp(this.jumpTimer / this.jumpDuration, 0, 1);
-      this.horse.position.lerpVectors(this.jumpStart, this.jumpEnd, t);
-      const arc = Math.sin(t * Math.PI);
-      const jumpY = arc * this.jumpHeight;
-      this.horse.root.position.set(this.horse.position.x, jumpY, this.horse.position.z);
-      this.horse.root.rotation.x = Math.cos(t * Math.PI) * -0.24;
-      this.horse.root.rotation.y = Math.atan2(this.jumpEnd.x - this.jumpStart.x, this.jumpEnd.z - this.jumpStart.z);
-
+      const jumpY = fenceRide(this.horse,this.jumpStart,this.jumpEnd,t,this.jumpHeight,this.jumpPower,this.jumpLine);
       const obs = this.obstacles[this.currentIndex % this.obstacles.length];
       if (obs && !obs.cleared && t >= 0.55) {
         obs.cleared = true;

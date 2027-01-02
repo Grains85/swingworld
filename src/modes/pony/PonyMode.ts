@@ -83,6 +83,8 @@ export class PonyMode implements GameMode {
   private readonly hud: PonyHud;
   private horses: HorseActor[] = [];
   private chosen: HorseActor | null = null;
+  private fetchPace = 5.4;
+  private watchTime = .2;
   private fetcher: HorseActor | null = null;
   private phase: Phase = "choose";
   private ballState: BallState | null = null;
@@ -208,6 +210,8 @@ export class PonyMode implements GameMode {
     const click = event.landAt ? planToRest({ x: TEE.x, y: BALL_REST_Y, z: TEE.z }, event.landAt) : null;
     this.roll = click?.roll ?? null;
     const launch = launchFromShot(event);
+    this.fetchPace = clamp(1.65 + launch.ballSpeedMs * .34, 2.2, 5.4);
+    this.watchTime = clamp(launch.launchAngle * .6, .14, .32);
     this.ballState = click?.ball ?? createBallState(
       { x: TEE.x, y: BALL_REST_Y, z: TEE.z },
       launch.ballSpeedMs,
@@ -457,7 +461,7 @@ export class PonyMode implements GameMode {
     this.bounceOffFence(state);
     this.syncBallMesh(dt);
     const horse = this.fetcher;
-    if (horse && this.flightTime > 0.2) {
+    if (horse && this.flightTime > this.watchTime) {
       const ball = this.world.ball.position;
       const distance = Math.hypot(
         ball.x - horse.position.x,
@@ -467,7 +471,7 @@ export class PonyMode implements GameMode {
       // rolling about right at the limit cannot flip the pony between running and standing every frame.
       if (distance > (this.flightWaiting ? 2.3 : 1.25)) {
         this.flightWaiting = false;
-        horse.moveToward(ball, 5.4, dt);
+        horse.moveToward(ball, this.fetchPace, dt);
       } else {
         if (!this.flightWaiting) horse.stopMoving();
         this.flightWaiting = true;
@@ -546,7 +550,7 @@ export class PonyMode implements GameMode {
     const horse = this.fetcher;
     if (!horse) return;
     const ball = this.world.ball.position;
-    const dist = horse.moveToward(ball, 5.4, dt);
+    const dist = horse.moveToward(ball, this.fetchPace, dt);
     if (dist < 1.05) {
       horse.stopMoving();
       horse.play("Idle_Headlow", 0.4);

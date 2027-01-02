@@ -1,3 +1,4 @@
+import { fitRidingTack } from "./StableCare";
 import { dress, herd, type PonyChoice } from "./herd";
 import { getSoftGlowTexture } from "../shared/proceduralTextures";
 import * as THREE from "three";
@@ -288,7 +289,28 @@ export class HorseActor {
     return target;
   }
 
+  private folded = false;
+  private jumpingLegs?: {bone:THREE.Object3D; rest:THREE.Quaternion}[];
+  private bend = new THREE.Quaternion();
+  private jointAxis = new THREE.Vector3();
+  private orientation = new THREE.Quaternion();
+  foldForelegs(amount:number) {
+    this.folded = true;
+    this.jumpingLegs ??= ["FrontLowerLegR","FrontLowerLegL"].flatMap(name => {
+      const bone = this.root.getObjectByName(name);
+      return bone ? [{bone,rest:bone.quaternion.clone()}] : [];
+    });
+    for (const {bone,rest} of this.jumpingLegs) {
+      rest.copy(bone.quaternion);
+      bone.parent!.getWorldQuaternion(this.orientation).invert();
+      this.jointAxis.set(1,0,0).applyQuaternion(this.root.quaternion).applyQuaternion(this.orientation);
+      bone.quaternion.premultiply(this.bend.setFromAxisAngle(this.jointAxis,amount*.94));
+    }
+  }
+
   update(dt: number): void {
+    if (this.folded && this.jumpingLegs) for (const joint of this.jumpingLegs) joint.bone.quaternion.copy(joint.rest);
+    this.folded = false;
     // Take last frame's head turn off again before the animation runs. The turn is added on top of
     // the animated pose; a clip that does not drive the neck (eating, the idle reactions) leaves the
     // bone as it was, and the turn then piled up frame after frame until the head spun right round.
@@ -317,7 +339,11 @@ export class HorseActor {
     }
   }
 
+  private removeTack?: () => void;
+  saddleUp() { this.removeTack ??= fitRidingTack(this.root); }
+
   dispose(): void {
+    this.removeTack?.();
     for (const s of this.celebrateSparks) {
       s.mesh.removeFromParent();
       s.mesh.geometry.dispose();

@@ -22,7 +22,6 @@ import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
 import { HorseActor } from "./HorseActor";
 import {
   buildFarmWorld,
-  createSaddleAndRosette,
   type FarmWorldHandles,
 } from "./runtHagen/farmWorld";
 import {
@@ -59,7 +58,7 @@ export class RuntHagenMode implements GameMode {
   private readonly fx = new AaaFxSystem(140);
 
   private horse: HorseActor | null = null;
-  private saddleGroup: THREE.Group | null = null;
+  private straightEntries = 0;
 
   phase: Phase = "ready";
   shots = 0;
@@ -112,6 +111,7 @@ export class RuntHagenMode implements GameMode {
   private startLap(resetSaddle: boolean): void {
     kidsRoundStarted();
     this.lapShots = 0;
+    this.straightEntries = 0;
     this.waypointIndex = 0;
     this.pendingBanner = null;
     this.ballPos.set(START_POS.x, START_POS.y, START_POS.z);
@@ -132,7 +132,7 @@ export class RuntHagenMode implements GameMode {
     if (this.horse) {
       this.horse.dispose();
       this.horse = null;
-      this.saddleGroup = null;
+
     }
     this.horse = new HorseActor(this.assets.sol, "sol");
     this.horse.position.set(START_POS.x - 2.6, 0, START_POS.z + 1.2);
@@ -154,9 +154,7 @@ export class RuntHagenMode implements GameMode {
   }
 
   private attachSaddle(): void {
-    if (!this.horse || this.saddleGroup) return;
-    this.saddleGroup = createSaddleAndRosette();
-    this.horse.root.add(this.saddleGroup);
+    this.horse?.saddleUp();
   }
 
   private activeCheckpoint(): RouteCheckpoint {
@@ -318,6 +316,13 @@ export class RuntHagenMode implements GameMode {
       const passed = segmentPassedCheckpoint(fromX, fromZ, toX, toZ, cp);
       if (!passed) break;
 
+      const prev = CHECKPOINTS[this.waypointIndex-1] ?? START_POS;
+      const line = Math.atan2(cp.x-prev.x, cp.z-prev.z);
+      const approach = Math.atan2(toX-fromX,toZ-fromZ);
+      if (Math.cos(line-approach) > Math.cos(.20)) {
+        this.straightEntries++;
+        this.pendingBanner = L("Rak linje genom porten", "Straight through the gate");
+      }
       const prevStage = cp.stage;
       this.waypointIndex += 1;
 
@@ -486,7 +491,7 @@ export class RuntHagenMode implements GameMode {
           ballSpeedMs: Math.max(4, shotDist * 0.9),
           launchAngleDeg: 14,
           scoreLabel: `${L("Etapp", "Stage")} ${stage.id}/5`,
-          scoreValue: `${this.apples} ${L("äpplen", "apples")}`,
+          scoreValue: `${this.apples} ${L("äpplen", "apples")} · ${this.straightEntries} ${L("raka passager", "straight entries")}`,
         });
 
         if (lapFinished) {
