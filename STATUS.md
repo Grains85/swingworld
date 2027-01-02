@@ -1,5 +1,27 @@
 # Status, 2027-01-02
 
+## Blockkaos Story village opening, Jan 2
+
+Replace the full-screen map on chapter entry with a skippable 6.4 s
+in-world cue. The guide points at the bell before the camera settles
+on the tee. Restore the map, aim and shot HUD for play. Respect reduced
+motion and pause the clock under loading. Shared camera and guide pose
+for WebGL and HQ. No new level or asset load.
+
+Build and test:blocks passed. Rechecked the build and adult/child
+playthrough after reshaping the bell. Chapter one took 3/2/3 shots
+including two deliberate misses on both profiles. Regression checks
+cover loading, Enter and shooting during the intro. Captured six live
+1920x1080 Chrome frames and checked the skip button returned to the
+tee with zero shots. No Unreal or stable FPS claim.
+
+Independent Codex reviews requested gpt-6.3-astra, served model
+unreported. Same prompt and menu cover against the first and revised
+intro yielded 5.5 then 5.8 overall. Not visually accepted. The shot
+reads clearly but the stakes do not. Next show a stranded villager,
+connect the bell to the latch with moving light and improve the warm
+key and contact shadows before spending more on props.
+
 ## Bomb cold jumps, Jan 2
 
 A manual jump, restart or back step missed the normal sequential

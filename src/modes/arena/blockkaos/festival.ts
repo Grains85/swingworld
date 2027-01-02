@@ -76,7 +76,16 @@ export function dressStage(spec: VoxelSceneSpec) {
       const quarry = spec.stageId.startsWith("act2-");
       const x = quarry ? -7 : 6;
       const y = spec.groundAt?.(x, -6) ?? 0;
+      const firstPart = b.voxels.length;
       guide(b, x, y, -6, M.GRASS_SUNLIT, quarry ? M.BANNER_GOLD : M.BANNER_RED);
+      if (!quarry) {
+        for (let i = firstPart; i < b.voxels.length; i++) {
+          const v = b.voxels[i];
+          v.tag = v.mat === M.SNOW || (v.mat === M.OBSIDIAN && v.y > y + 1.1) ? "trail-guide-eye"
+            : v.mat === M.OBSIDIAN ? "trail-guide-mouth" : v.y > y + 2 ? "trail-guide-ear" : "trail-guide";
+        }
+        b.add(x - 1.15, y + .85, -5.68, .54, .52, .6, M.GRASS_SUNLIT, 0, "trail-guide-paw");
+      }
       for (const side of [-1, 1]) {
         for (let i = 0; i < 9; i++) {
           const px = side * (7 + b.rand() * 3);

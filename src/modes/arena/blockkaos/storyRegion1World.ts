@@ -1908,12 +1908,12 @@ function buildDestructibleTargetsAndBoss(b: VoxelBuilder): void {
     // [centre y offset, half width, half height]
     [2.6, 0.45, 0.35],
     [2.0, 0.8, 0.35],
-    [1.4, 1.25, 0.3],
-    [0.8, 1.6, 0.3],
-    [0.2, 1.9, 0.3],
-    [-0.4, 2.2, 0.3],
-    [-1.0, 2.6, 0.3],
-    [-1.6, 3.1, 0.3],
+    [1.4, 1.58, 0.3],
+    [0.8, 1.87, 0.3],
+    [0.2, 1.98, 0.3],
+    [-0.4, 2.02, 0.3],
+    [-1.0, 2.15, 0.3],
+    [-1.6, 2.7, 0.3],
   ];
   for (const [oy, hw2, hh] of bellRows) {
     // Tapered bronze shell with a raised sunlit ridge on the front,

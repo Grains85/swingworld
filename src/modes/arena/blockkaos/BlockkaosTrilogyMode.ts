@@ -225,6 +225,54 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   storyQuestProgress: StoryQuestProgress = loadStoryQuestProgress();
   private storyQuestHud = new StoryQuestHud();
   private storyChapterHud = new StoryChapterHud();
+  private gateTime = -1;
+  private guideLift = 0;
+  private guideTurn = 0;
+  private guidePoint = 0;
+  private guideParts: number[] = [];
+
+  private introduceGate(): void {
+    if (this.spec.stageId !== "act1-village-gate" || this.storyQuestProgress.region1.bellRung ||
+        this.shotsTaken || typeof document === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    this.gateTime = 0;
+    this.updateCamera(1);
+    this.renderHud();
+  }
+
+  private finishIntro(): void {
+    if (this.gateTime < 0) return;
+    this.gateTime = -1;
+    this.liftGuide(0);
+    this.updateCamera(1);
+    this.hudDirty = true;
+  }
+
+  // Keep the gesture visual only. Collision and the quest packet stay at rest.
+  private guidePose(vi: number) {
+    const v = this.spec.voxels[vi];
+    const eye = v.tag === "trail-guide-eye";
+    const paw = v.tag === "trail-guide-paw" ? this.guidePoint : 0;
+    const dip = v.tag === "trail-guide-ear" ? this.guideTurn * .24 : 0;
+    const mouth = v.tag === "trail-guide-mouth" ? this.guidePoint : 0;
+    return {
+      x: v.x - (eye ? .18 * this.guideTurn : 0) - .26 * paw,
+      y: v.y + this.guideLift + .64 * paw - dip, z: v.z,
+      sx: 1 + 1.15 * paw, sy: 1 + mouth, angle: -paw * .61,
+    };
+  }
+
+  private liftGuide(height: number, turn = 0, point = 0): void {
+    if (this.guideLift === height && this.guideTurn === turn && this.guidePoint === point) return;
+    this.guideLift = height;
+    this.guideTurn = turn;
+    this.guidePoint = point;
+    for (const vi of this.guideParts) {
+      const v = this.spec.voxels[vi];
+      if (!v.alive) continue;
+      const p = this.guidePose(vi);
+      this.rxSetVoxel(vi, p.x, p.y, p.z, v.sx * p.sx, v.sy * p.sy, v.sz, p.angle);
+    }
+  }
   private chapterHudTick = 0;
   private cheerClock = 0;
   private travelSkipHandler: ((ev: PointerEvent) => void) | null = null;
@@ -410,6 +458,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   loadStage(index: number, forceRebuild = false): void {
+    this.finishIntro();
     // A direct stage load supersedes an outstanding menu jump.
     if (this.bombPreload?.switching) this.bombPreload.cancel();
     // The shot panel includes the old stage name. Clear it on both
@@ -466,6 +515,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.spec = buildRangeMode(index);
       }
       dressStage(this.spec);
+      this.guideParts = [];
+      if (this.spec.regionId === REGION1_ID) this.spec.voxels.forEach((v, i) => {
+        if (v.tag?.startsWith("trail-guide")) this.guideParts.push(i);
+      });
       this.collisionGrid = null;
     }
     if (this.spec.regionId === REGION1_ID && this.spec.terrainChunks) {
@@ -619,10 +672,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.mountHud();
     this.storyQuestHud.mount();
     this.storyChapterHud.mount();
+    this.storyChapterHud.onSkip = () => this.finishIntro();
     if (typeof window !== "undefined" && this.trilogyMode === "story") {
       this.travelSkipHandler = (ev: PointerEvent) => {
         const t = ev.target as HTMLElement | null;
         if (t && t.closest && t.closest("button")) return;
+        this.finishIntro();
         if (this.travelDuration > 0 && this.travelTimer < this.travelDuration && this.travelTimer > 0.25) {
           this.travelTimer = this.travelDuration;
           this.hudDirty = true;
@@ -630,7 +685,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       };
       window.addEventListener("pointerdown", this.travelSkipHandler, true);
     }
-    this.storyChapterHud.onRestart = () => { resetStoryQuestProgress(); this.storyQuestProgress = loadStoryQuestProgress(); this.loadStage(0, true); this.storyChapterHud.showIntro(); };
+    this.storyChapterHud.onRestart = () => { resetStoryQuestProgress(); this.storyQuestProgress = loadStoryQuestProgress(); this.loadStage(0, true); this.introduceGate(); };
     if (typeof window !== "undefined" && this.trilogyMode === "story") (window as unknown as Record<string, unknown>).__bkStory = this;
     // The constructor already built this stage for preview and HQ. Only
     // refresh the newly mounted HUD on first entry. Re-entry still resets.
@@ -642,10 +697,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     } else {
       this.loadStage(this.stageIndex);
     }
+    this.introduceGate();
     this.ctx.showStats(null);
   }
 
   stop(): void {
+    this.finishIntro();
     this.bombPreload?.cancel();
     this.bombPreload = undefined;
     this.minePreload.cancel();
@@ -836,6 +893,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   onKeyDown(key: string): void {
+    if (this.gateTime >= 0 && key === "Enter") return this.finishIntro();
     const left = key === "ArrowLeft" || key === "a" || key === "A";
     if (left || key === "ArrowRight" || key === "d" || key === "D") {
       this.aimYaw += left ? -0.06 : 0.06;
@@ -869,6 +927,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   onShot(event: ShotEvent): void {
+    this.finishIntro();
     this.openingReady = false;
     if (this.consumeTransitionShot() || this.phase !== "ready") return;
 
@@ -982,6 +1041,16 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.openingReady = false;
     const dt = Math.min(dtRaw, 0.05);
     this.elapsed += dt;
+    if (this.gateTime >= 0 && !this.ctx.overlay.courseLoadingShown && (typeof document === "undefined" || (!document.hidden &&
+        document.querySelector<HTMLElement>("[data-hq-curtain]")?.style.display !== "block"))) {
+      this.gateTime += dt;
+      const t = this.gateTime;
+      const ease = THREE.MathUtils.smoothstep;
+      const hop = THREE.MathUtils.clamp((t - 1.38) / .76, 0, 1);
+      this.liftGuide(2.1 * hop * (1 - hop), ease(t, .55, 1.2) - ease(t, 1.62, 2.1),
+        ease(t, 1.32, 1.67) - ease(t, 2.5, 2.9));
+      if (this.gateTime >= 6.4) this.finishIntro();
+    }
     const sk = this.worldChangesGroup?.getObjectByName('slimeGloss');
     if (sk && sk.visible) { const sq = 1 + Math.sin(this.elapsed * 2.6) * 0.035; sk.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq)); }
 
@@ -1095,7 +1164,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (vd) vd.visible = r1.bossDefeated;
       if (this.questBeacons.length >= 6) {
         const ringIds = ["bell", "tntLeft", "tntRight", "crystalLeft", "crystalRight", "crown"] as const;
-        for (let bi = 0; bi < ringIds.length; bi++) this.questBeacons[bi].visible = region1RingVisible(r1, ringIds[bi]);
+        for (let bi = 0; bi < ringIds.length; bi++) this.questBeacons[bi].visible = this.gateTime < 0 && region1RingVisible(r1, ringIds[bi]);
       }
       {
         // the rubble barricade is gone from the start: the broken bridge shows a clear gap instead
@@ -1829,6 +1898,17 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       }
     }
 
+    // A glance and a pointing paw, a push through the lane to the bell,
+    // then track back to the real tee. Both renderers use this camera.
+    if (this.gateTime >= 0 && gate) {
+      const push = THREE.MathUtils.smoothstep(this.gateTime, 2.45, 3.95);
+      const back = THREE.MathUtils.smoothstep(this.gateTime, 4.45, 6.35);
+      const turn = THREE.MathUtils.smoothstep(this.gateTime, 2.05, 2.82);
+      const pos = new THREE.Vector3(4.1, 5, 3.6).lerp(new THREE.Vector3(2, 7, -6), push);
+      const look = new THREE.Vector3(5, 4.38, -6).lerp(new THREE.Vector3(4, 8.6, -43), turn);
+      targetPos.lerp(pos, 1 - back);
+      targetLook.lerp(look, 1 - back);
+    }
     // Later chapters change maps. Ease down into the next tee from a short fly-in.
     if (this.travelTimer < this.travelDuration && !this.spec.regionId && !this.epicCamActive) {
       const t = 1 - this.travelTimer / this.travelDuration;
@@ -1853,7 +1933,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   private markerTarget(): [number, number, number] | null {
-    if (this.phase !== "ready" || this.travelTimer < this.travelDuration || this.camOverride) return null;
+    if (this.gateTime >= 0 || this.phase !== "ready" || this.travelTimer < this.travelDuration || this.camOverride) return null;
     if (this.spec.mechanic === "mobs-blast-500") {
       const pad = this.spec.voxels.find(v => v.tag === "festival-pad");
       if (pad) return [pad.x,.72,pad.z];
@@ -1986,10 +2066,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const v = V[vi];
       const tag = v.tag;
       if (!tag) continue;
+      if (tag.startsWith("trail-guide") && v.alive) {
+        const p = this.guidePose(vi);
+        this.hqMove(vi, p.x, p.y, p.z, p.angle, p.sx, p.sy, 1);
+      }
       if (tag.startsWith('mk-')) {
         const base = tag.replace('-arrow', '');
         const ringId = base === 'mk-bell' ? 'bell' : base === 'mk-tnt-left' ? 'tntLeft' : base === 'mk-tnt-right' ? 'tntRight' : 'crown';
-        const done = !region1RingVisible(r1, ringId);
+        const done = this.gateTime >= 0 || !region1RingVisible(r1, ringId);
         if (done) { this.hqPark(vi); continue; }
         const pulse = 1 + Math.sin(t * 5.5) * 0.08;
         const cx = base === 'mk-bell' ? 4 : base === 'mk-tnt-left' ? -24 : base === 'mk-tnt-right' ? -16 : 18;
@@ -2764,7 +2848,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (!tag || !tag.startsWith('mk-')) continue;
       const base = tag.replace('-arrow', '');
       const ringId = base === 'mk-bell' ? 'bell' : base === 'mk-tnt-left' ? 'tntLeft' : base === 'mk-tnt-right' ? 'tntRight' : 'crown';
-      const show = region1RingVisible(r1, ringId);
+      const show = this.gateTime < 0 && region1RingVisible(r1, ringId);
       if (this.mkWebShown.get(vi) === show) continue;
       this.mkWebShown.set(vi, show);
       if (!show) this.hideWebVoxel(vi, v.mat);
@@ -3065,7 +3149,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     });
     const reb = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-rebuild]");
     if (reb) reb.onclick = () => this.rebuild();
-    if (this.hudEl) this.hudEl.style.visibility = this.storyChapterHud.introOpen ? "hidden" : "";
+    if (this.hudEl) this.hudEl.style.visibility = this.gateTime >= 0 ? "hidden" : "";
     if (this.hintNode) this.hintNode.style.display = this.spec?.regionId === REGION1_ID ? "none" : "";
     this.storyQuestHud.update(
       this.storyQuestProgress,
@@ -3075,6 +3159,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.region1BannerTimer > 0,
     );
     this.storyChapterHud.update({
+      introducing: this.gateTime >= 0,
       progress: this.storyQuestProgress,
       stageIndex: this.trilogyMode === "story" ? this.stageIndex : -1,
       shotsTaken: this.shotsTaken,

@@ -127,8 +127,25 @@ for (const profile of ["adult", "kids"]) {
   const limit = profile === "kids" ? 3 : 6;
   const counts = [];
   assertGoneInPacket(mode, "p1-gate", profile + " before bell:", false);
-  // misses + help at the village
+  assert(mode.guideParts.length > 0);
+  mode.gateTime = 0;
+  ctx.overlay.courseLoadingShown = true;
+  mode.update(1 / 60);
+  assert.equal(mode.gateTime, 0);
+  ctx.overlay.courseLoadingShown = false;
+  for (let i = 0; i < 105; i++) mode.update(1 / 60);
+  assert(mode.guideLift > .4 && mode.guidePoint > .9);
+  if (profile === "adult") {
+    mode.onKeyDown("Enter");
+    assert.equal(mode.shotsTaken, 0);
+    assert.equal(mode.guidePoint, 0);
+    assert.equal(mode.gateTime, -1);
+  }
+  // The first real shot must also skip the scene without getting swallowed.
   shoot(mode, 60, 5, 0.3, 0.5);
+  assert.equal(mode.gateTime, -1);
+  assert.equal(mode.guideLift, 0);
+  assert.equal(mode.shotsTaken, 1);
   shoot(mode, -60, 5, 0.3, 0.5);
   assert(mode.missStreak >= 2, profile + " misses counted");
   let n = 2;

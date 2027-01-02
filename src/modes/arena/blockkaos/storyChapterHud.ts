@@ -10,6 +10,7 @@ import { L } from "../../../i18n/index";
 import { isRegion1Stage, type StoryQuestProgress } from "./storyQuest";
 
 type ChapterView = {
+  introducing: boolean;
   progress: StoryQuestProgress;
   stageIndex: number;
   shotsTaken: number;
@@ -127,8 +128,7 @@ export class StoryChapterHud {
   private map: HTMLDivElement | null = null;
   private card: HTMLDivElement | null = null;
   private intro: HTMLDivElement | null = null;
-  private introShownAt = 0;
-  private introDone = false;
+  onSkip?: () => void;
   onRestart: (() => void) | null = null;
   private seenDone: boolean[] | null = null;
   private pulseIdx = -1;
@@ -150,10 +150,15 @@ export class StoryChapterHud {
     this.card = card;
     const intro = document.createElement("div");
     intro.className = "bk-chapter-intro";
-    intro.style.cssText = "position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(6,14,28,0.94);pointer-events:auto;" + font;
+    intro.style.cssText = "position:fixed;right:3%;bottom:5%;z-index:40;display:none;" + font;
+    const skip = document.createElement("button");
+    skip.type = "button";
+    skip.style.cssText = "pointer-events:auto;background:#0d2038e8;color:white;border:2px solid #fff9;border-radius:22px;padding:10px 18px;font:inherit;font-size:16px;font-weight:700;cursor:pointer";
+    skip.textContent = L("Hoppa över  ▶▶", "Skip  ▶▶");
+    skip.onclick = () => this.onSkip?.();
+    intro.append(skip);
     document.body.append(intro);
     this.intro = intro;
-    intro.onclick = () => { this.introDone = true; intro.style.display = "none"; };
   }
 
   unmount(): void {
@@ -161,9 +166,6 @@ export class StoryChapterHud {
     this.map = this.card = this.intro = null;
   }
 
-  showIntro(): void { this.introDone = false; this.introShownAt = 0; }
-
-  get introOpen(): boolean { return !!this.intro && this.intro.style.display === "flex"; }
 
   private placeDone(p: StoryQuestProgress, i: number): boolean {
     const r = p.region1;
@@ -277,23 +279,8 @@ export class StoryChapterHud {
     this.seenDone = nowDone;
     if (this.pulseIdx >= 0 && tNow > this.pulseUntil) this.pulseIdx = -1;
 
-    const debugMap = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === '1' && typeof window !== 'undefined' && (window as unknown as { __bkShowMap?: boolean }).__bkShowMap === true;
-    const fresh = (s === 0 && !p.region1.bellRung && v.shotsTaken === 0) || debugMap;
-    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-    let introVisible = false;
-    if (fresh && !this.introDone) {
-      if (!this.introShownAt) this.introShownAt = now;
-      if (now - this.introShownAt < 7000) {
-        introVisible = true;
-        this.intro.style.display = "flex";
-        this.intro.innerHTML = "<div style='text-align:center;'><div style='color:#fff;font-size:36px;font-weight:900;text-shadow:0 3px 0 #2a1c0a;margin-bottom:12px;display:flex;gap:12px;align-items:center;justify-content:center;'>" + icon("map", 40) + L("Kapitel 1 · Smaragddalen", "Chapter 1 · Emerald Valley") + "</div>" +
-          this.mapHtml(p, 0, true) +
-          "<div style='margin-top:14px;display:inline-flex;align-items:center;gap:8px;background:#ffcf3a;color:#2a1c0a;font-size:22px;font-weight:900;border-radius:14px;padding:8px 22px;border:3px solid #6b4a22;'>" + icon("play", 24) + (p.region1.bossDefeated || p.region1.completed ? L("Nästa kapitel", "Next chapter") : L("Börja äventyret", "Start the adventure")) + "</div></div>";
-      } else { this.introDone = true; }
-    }
-    if (!introVisible) this.intro.style.display = "none";
-
-    // while the big map is open, hide everything else
+    const introVisible = v.introducing;
+    this.intro.style.display = introVisible ? "flex" : "none";
     this.map.style.display = introVisible ? "none" : "block";
     this.card.classList.toggle("is-visible", !introVisible);
     this.card.style.display = introVisible ? "none" : "block";
