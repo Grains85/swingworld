@@ -1,5 +1,18 @@
 # Status, 2027-01-02
 
+## Horse identification and bowling visibility
+
+Sol turns side-on for brushing, with a separate camera angle and a
+regression test. The race now identifies Sol with a tracking nameplate
+and a 50% wider tee ring. Chrome care518 captured both care stations and
+race setup. 300 race-ready frame intervals peaked at 16.8 ms. This does
+not verify sustained speed during play or transitions. Sequence review
+remains blocked at 8 after six attempts. Build, flow, click and targeted
+aim tests passed. Bowling reached level 4 in three shots with opaque stats.
+Astra requested high (served model unknown) gave gate and jump 8 in bw520.
+The trophy cabinet on a rewarded run covers the adjacent lane. Address
+collection placement next rather than tuning the stats card further.
+
 ## Shared games and horse menu
 
 Removed the separate junior Garden Adventure scene. Both profiles now use

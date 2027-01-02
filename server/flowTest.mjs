@@ -328,6 +328,7 @@ await menuPick(0);
 const day = game.mode;
 assert.equal(day.id, "horse-day");
 const firstPaddock = day.inner;
+let bathCamera, bathYaw;
 day.selectStage(2);
 assert.equal(day.inner.id, "ponnyspa");
 assert.equal(day.inner.dayStation, "brush");
@@ -344,6 +345,13 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
     assert.equal(day.inner.ball.parent, day.scene);
     assert.equal(day.inner.particles.length, 0);
     assert.equal(day.inner.ambientBubbles.visible, stage === 1);
+    if (stage === 1) {
+      bathCamera = day.camera.position.clone();
+      bathYaw = day.inner.horse.root.rotation.y;
+    } else {
+      assert(day.camera.position.distanceTo(bathCamera) > 1, "grooming has a distinct viewpoint");
+      assert(Math.abs(day.inner.horse.root.rotation.y - bathYaw) > .5, "Sol turns side-on for the brush");
+    }
     assert.deepEqual(day.inner.stations.filter(s => s.group.visible).map(s => s.id), [stage === 1 ? "bubbles" : "brush"]);
   }
   do {

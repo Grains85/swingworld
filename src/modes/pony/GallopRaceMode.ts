@@ -60,7 +60,7 @@ export class GallopRaceMode implements GameMode {
   private readonly tee = createGolfTee(0.11);
   private readonly teeMat = createTeeMat(0.45, 0x25743c);
   private readonly paceMarks = new THREE.Group();
-  private readonly readyRing = createReadyRing(0xffe46b, 0.32);
+  private readonly readyRing = createReadyRing(0xffe46b, 0.48);
   private readonly trail = new BallTrail(0xffe066, 80, 0.15);
 
   private racers: Racer[] = [];
@@ -295,6 +295,37 @@ export class GallopRaceMode implements GameMode {
     this.scene.add(this.teeMat, this.readyRing, this.tee, this.ball, this.trail.line);
   }
 
+  private solBadge?: THREE.Sprite;
+
+  private markSol(): void {
+    if (typeof document === "undefined" || !document.createElement) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 128;
+    const pen = canvas.getContext?.("2d");
+    if (!pen?.roundRect) return;
+    pen.fillStyle = "#ffcf42";
+    pen.beginPath();
+    pen.moveTo(106, 90);
+    pen.lineTo(128, 124);
+    pen.lineTo(150, 90);
+    pen.fill();
+    pen.beginPath();
+    pen.roundRect(6, 6, 244, 90, 45);
+    pen.fill();
+    pen.fillStyle = "#162e44";
+    pen.font = "900 68px system-ui";
+    pen.textAlign = "center";
+    pen.fillText("SOL", 128, 76);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const badge = this.solBadge = new THREE.Sprite(new THREE.SpriteMaterial({
+      map, depthWrite: false, toneMapped: false, sizeAttenuation: false,
+    }));
+    badge.scale.set(.092, .046, 1);
+    this.scene.add(badge);
+  }
+
   private spawnRacers(): void {
     if (this.racers.length) return;
 
@@ -302,6 +333,7 @@ export class GallopRaceMode implements GameMode {
       const id = RACER_IDS[i];
       const actor = new HorseActor(this.assets.sol, id);
       const isPlayer = i === 1;
+      if (isPlayer) this.markSol();
 
       const laneX = LANE_X[i];
       actor.position.set(laneX, 0, 0);
@@ -623,6 +655,8 @@ export class GallopRaceMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    const player = this.player();
+    if (player && this.solBadge) this.solBadge.position.set(player.laneX, 2.45, player.z);
     cosyRender(renderer, this.scene);
     renderer.render(this.scene, this.camera);
   }
@@ -633,6 +667,11 @@ export class GallopRaceMode implements GameMode {
   }
 
   dispose(): void {
+    if (this.solBadge) {
+      this.scene.remove(this.solBadge);
+      this.solBadge.material.map?.dispose();
+      this.solBadge.material.dispose();
+    }
     this.fx.dispose();
     this.clearSparks();
     for (const r of this.racers) r.actor.dispose();

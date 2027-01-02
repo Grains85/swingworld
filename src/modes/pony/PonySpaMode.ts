@@ -565,18 +565,19 @@ export class PonySpaMode implements GameMode {
         station.ring.visible = station.group.visible;
       }
     }
+    const brushing = this.day && this.dayStation === "brush";
     this.ball.position.set(TEE_POS.x, 0.15, TEE_POS.z);
     this.ball.visible = true;
     this.tee.visible = true;
     this.readyRing.visible = true;
     this.trail.clear();
     if (this.horse) {
-      this.horse.root.rotation.y = 0.3;
+      this.horse.root.rotation.y = brushing ? 1.28 : 0.3;
       this.horse.play("Idle");
       this.horse.setLookTarget(TEE_POS.clone().setY(1.2));
     }
-    this.camera.position.set(0, 3.2, TEE_POS.z + 6.3);
-    this.camLook.set(0, 1.4, -4.5);
+    this.camera.position.set(brushing ? -2.1 : 0, brushing ? 2.45 : 3.2, TEE_POS.z + 6.3);
+    this.camLook.set(brushing ? 2.1 : 0, 1.4, -4.5);
     this.camera.lookAt(this.camLook);
   }
 

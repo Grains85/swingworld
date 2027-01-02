@@ -5037,3 +5037,6 @@ body:is([data-mode="dart"], [data-mode="driving-range"], [data-mode="crystal-fro
 .hd-grid [aria-current] { border-color: #ffd868; box-shadow: 0 0 0 2px #ffd868; color: #ffdd80; }
 .hd-picker button:is(:hover,:focus-visible), .hd-choose:is(:hover,:focus-visible) { outline: 3px solid #ffd868; outline-offset: 2px; }
 @media (max-width: 650px) { .hd-grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* Keep the bowling alley's bright wall strips behind the scorecard. */
+body[data-mode="bowling"] .shot-stats { background: #151d2a; backdrop-filter: none; }
