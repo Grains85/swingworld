@@ -1079,6 +1079,7 @@ export class Game {
         ? this.mode.gates()
         : { ready: false, shot: false };
     this.bus.setGates(gates.ready, gates.shot);
+    if (gates.shot && !this.inWorldMenu && !this.choice) this.overlay.partyTeeReady?.();
     this.input.update(dt);
     const more = this.warm && !this.assetsLoading && terrainLayersPending() === 0 ? (this.mode.warmUp?.() ?? false) : false;
     const mode = this.mode;

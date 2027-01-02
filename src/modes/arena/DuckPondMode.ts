@@ -1,6 +1,7 @@
 import * as T from "three";
 import { L } from "../../i18n/index";
-import { getPlayerProfile } from "../../core/playerProfile";
+import { getParty } from "../../core/party";
+import { playerAssistLevel } from "../fantasy/course/roundSetup";
 import { pointerRay } from "../shared/clickPoint";
 import type { ShotEvent } from "../../core/events";
 import type { GameMode, ModeContext } from "../types";
@@ -130,7 +131,9 @@ export class DuckPondMode implements GameMode {
   private score = 0;
   private hits = 0;
   private streak = 0;
-  private kidsMissStreak = 0;
+  private readonly kidsMissStreak = [0, 0, 0, 0];
+  private flightSeat = 0;
+  private flightAssisted = false;
   private bonus = false;
   private flash = 0;
   private message = "";
@@ -240,10 +243,9 @@ export class DuckPondMode implements GameMode {
       this.shots =
       this.hits =
       this.flight =
-      this.kidsMissStreak = 0;
       this.streak =
-      this.flash =
-        0;
+      this.flash = 0;
+    this.kidsMissStreak.fill(0);
     this.done = false;
     this.target = null;
     this.message = "";
@@ -314,12 +316,16 @@ export class DuckPondMode implements GameMode {
   }
   private clickStraight = false;
   private fire(x: number, y: number, straight = false) {
-    this.clickStraight = straight;
     if (this.done) {
       this.restart();
       return;
     }
     if (this.flight) return;
+    this.clickStraight = straight;
+    // A direct pointer shot bypasses partyShot and uses the current seat.
+    const party = getParty();
+    this.flightSeat = straight ? party.active : party.shooter;
+    this.flightAssisted = playerAssistLevel(this.flightSeat) >= 3;
     this.aim.set(x, y, 3);
     this.target = null;
     let best = Infinity;
@@ -335,9 +341,9 @@ export class DuckPondMode implements GameMode {
       }
     }
     const nearest = this.target;
-    if (best > (getPlayerProfile() === "kids" ? 4.8 : 3.35)) this.target = null;
+    if (best > (this.flightAssisted ? 4.8 : 3.35)) this.target = null;
     // Barn-läge miss-streak assist: after 2 consecutive misses, guide shot onto nearest visible duck
-    if (!this.target && nearest && getPlayerProfile() === "kids" && this.kidsMissStreak >= 2) {
+    if (!this.target && nearest && this.flightAssisted && this.kidsMissStreak[this.flightSeat] >= 2) {
       this.target = nearest;
       best = 1.2;
     }
@@ -357,7 +363,7 @@ export class DuckPondMode implements GameMode {
     if (b) {
       this.hits++;
       this.streak++;
-      this.kidsMissStreak = 0;
+      this.kidsMissStreak[this.flightSeat] = 0;
       const pts = (this.bonus ? 200 : 100) + Math.min(5, this.streak - 1) * 20;
       this.score += pts;
       this.message =
@@ -375,7 +381,8 @@ export class DuckPondMode implements GameMode {
     } else {
       kidsResult("miss", kidsScreenOf(this.missile.position, this.camera));
       this.streak = 0;
-      this.kidsMissStreak++;
+      if (this.flightAssisted) this.kidsMissStreak[this.flightSeat]++;
+      else this.kidsMissStreak[this.flightSeat] = 0;
       this.message = L(
         "Nära! • Sikta närmare flocken",
         "Close! • Aim nearer to the flock",

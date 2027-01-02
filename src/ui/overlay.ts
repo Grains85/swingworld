@@ -579,6 +579,7 @@ export class Overlay {
   // shows a hole on), whose turn it is, and the players' tally.
   // -------------------------------------------------------------------------
   private frame: { title: string; sub: string; art: string } | null = null;
+  private showingShooter = false;
   private turnTimer: number | null = null;
 
   /** The loading page: shown at once when a course is chosen, with what is being done and how far it has come. */
@@ -658,6 +659,7 @@ export class Overlay {
 
   /** Show the shared frame for a game (null: the game has its own, as golf does). */
   setGameFrame(frame: { title: string; sub: string; art: string } | null): void {
+    this.clearTurn();
     this.frame = frame;
     const el = this.q("[data-game-frame]");
     el.classList.toggle("hidden", !frame);
@@ -685,27 +687,51 @@ export class Overlay {
 
   /** The game starts over: so does the players' tally, with the first player up. */
   restartParty(): void {
+    this.clearTurn();
     if (!this.frame && this.root.dataset.mode !== "dart") return;
     resetParty();
     this.renderParty();
+  }
+
+  private clearTurn(): void {
+    this.showingShooter = false;
+    if (this.turnTimer == null) return;
+    window.clearTimeout(this.turnTimer);
+    this.turnTimer = null;
+    this.q("[data-gf-turn]").classList.remove("show");
+  }
+
+  /** The next swing already belongs to the next seat. Keep the visual
+   * credit with the shooter until the game accepts that swing. */
+  partyTeeReady(): void {
+    if (!this.showingShooter) return;
+    this.clearTurn();
+    this.renderParty();
+    const party = getParty(getLocale() === "sv");
+    if (party.count > 1) this.announceTurn(L("På tur: ", "Up now: "), party.players[party.active]);
+  }
+
+  private announceTurn(label: string, player: { name: string; color: string }): void {
+    const banner = this.q("[data-gf-turn]");
+    banner.textContent = label + player.name;
+    banner.style.borderColor = player.color;
+    banner.classList.add("show");
+    this.turnTimer = window.setTimeout(() => banner.classList.remove("show"), 2600);
   }
 
   /** A swing has gone to the game: it is counted for the player whose turn it was, and the turn passes on. */
   notePartyShot(): void {
     if (!this.frame && this.root.dataset.mode !== "dart") return;
     const before = getParty(getLocale() === "sv");
+    this.clearTurn();
     const next = partyShot();
+    this.showingShooter = before.count > 1 && this.root.dataset.mode === "garden-3d";
     this.renderParty();
-    if (!this.frame || before.count < 2) return;
-    // the name of who is up next comes once the shot has been seen
-    const after = getParty(getLocale() === "sv");
-    const banner = this.q("[data-gf-turn]");
-    if (this.turnTimer !== null) window.clearTimeout(this.turnTimer);
+    if (!this.frame || before.count < 2 || this.showingShooter) return;
     this.turnTimer = window.setTimeout(() => {
-      banner.textContent = (getLocale() === "sv" ? "Nästa spelare: " : "Next player: ") + after.players[next].name;
-      banner.style.borderColor = after.players[next].color;
-      banner.classList.add("show");
-      this.turnTimer = window.setTimeout(() => banner.classList.remove("show"), 2600);
+      const party = getParty(getLocale() === "sv");
+      if (party.count > 1 && party.active === next)
+        this.announceTurn(L("Nästa spelare: ", "Next player: "), party.players[next]);
     }, 2400);
   }
 
@@ -749,7 +775,7 @@ export class Overlay {
     }
     host.innerHTML = party.players
       .map((p, i) => {
-        const on = i === party.active;
+        const on = i === (this.showingShooter ? party.shooter : party.active);
         const eff = p.assist ?? playerAssistLevel(i);
         const bowling = this.root.dataset.mode === "bowling";
         const unit = bowling ? (sv ? " klot" : p.shots === 1 ? " ball" : " balls")
@@ -758,7 +784,7 @@ export class Overlay {
         const points = Math.round(p.points * 10) / 10 + " p";
         const tally = party.scored ? shots + " · " + points : shots;
         const badge = `<button class="gf-assist-pill${p.assist !== null ? " custom" : ""}" data-party-assist="${i}" type="button" title="${sv ? "Byt svårighetsnivå för spelaren" : "Choose player assistance"}">${on ? L("Hjälp · ", "Assist · ") : ""}${assistShort(eff)}</button>`;
-        return `<div class="gf-player${on ? " on" : ""}"><b style="border-color:${p.color}">${escapeHtml(p.name)}</b>${on ? '<strong>' + (sv ? 'Spelar nu' : 'Playing') + '</strong>' : ''}<span title="${tally}">${!on && party.scored ? points : tally}</span>${badge}</div>`;
+        return `<div class="gf-player${on ? " on" : ""}"><b style="border-color:${p.color}">${escapeHtml(p.name)}</b>${on ? '<strong>' + (this.showingShooter ? L("Slog nyss", "Just hit") : L("Spelar nu", "Playing")) + '</strong>' : ''}<span title="${tally}">${!on && party.scored ? points : tally}</span>${badge}</div>`;
       })
       .join("");
     host.classList.toggle("single", party.count < 2);

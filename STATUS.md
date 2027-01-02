@@ -1,5 +1,24 @@
 # Status, 2027-01-02
 
+## Mixed-player feedback and duck assistance, Jan 2
+
+Garden 3D now labels the shooter during flight and impact. The
+next player is announced and highlighted when the tee reopens.
+Restart and mode changes cancel stale banners. Chrome 1080p,
+four alternating swings, correct shooter on all four and correct
+next player on return. 655 rAF intervals peaked at 16.8 ms in
+this sample only. Two independent 550 ms frames via Codex requesting
+gpt-6.3-astra high (served model unknown) held at 8/10. After
+separating the prompts, action remained 7 and art 7.5. Stop this
+HUD series after six frames. Revisit the contrast between cast
+and environment and targets crossing airborne actors.
+
+Duck Pond locks assistance to the shooter or the current pointer
+seat. An intervening Pro hit no longer resets the junior rescue.
+Build, 99-level garden test and flow/menu tests passed, including
+a new six-turn mixed duck regression and tee/impact/reset checks.
+Duck changes tested in simulation only.
+
 ## Garden impact framing, Jan 2
 
 Follow the spread of flying enemies through the bounce, retire the

@@ -960,6 +960,71 @@ assert(offPins >= 1 && offPins <= 9, "Klot vid sidan av mitten ska ge 1-9 käglo
   P.setPartyCount(1);
   P.resetParty();
 }
+// Garden: a result still belongs to the shooter while the next seat is queued.
+{
+  const P = await import("../src/core/party.ts");
+  const { Overlay } = await import("../src/ui/overlay.ts");
+  const roster = { classList: { toggle() {} } };
+  const stub = { setAttribute() {}, style: {}, classList: { remove() {}, add() {} } };
+  const hud = Object.assign(Object.create(Overlay.prototype), {
+    frame: {}, turnTimer: null, root: { dataset: { mode: "garden-3d" }, querySelectorAll: () => [] },
+    q: selector => selector === "[data-gf-players]" ? roster : stub,
+  });
+  P.setPartyCount(2);
+  hud.restartParty();
+  const highlighted = () => roster.innerHTML.split('class="gf-player on"')[1].split('</div>')[0];
+  for (const seat of [0, 1]) {
+    hud.notePartyShot();
+    hud.partyShotDelivered();
+    assert.equal(P.getParty().active, 1 - seat);
+    hud.renderParty();
+    assert.ok(highlighted().includes('data-party-assist="' + seat + '"'));
+    assert.match(highlighted(), /Slog nyss|Just hit/);
+    assert.equal(hud.turnTimer, null);
+    hud.partyTeeReady();
+    assert.match(highlighted(), /Spelar nu|Playing/);
+    assert.ok(highlighted().includes('data-party-assist="' + (1 - seat) + '"'));
+  }
+  hud.notePartyShot();
+  hud.partyShotDelivered();
+  hud.restartParty();
+  assert.equal(hud.turnTimer, null);
+  assert.equal(hud.showingShooter, false);
+  P.setPartyCount(1);
+  P.resetParty();
+}
+// A Pro hit between two junior misses must not erase the junior's rescue.
+{
+  const P = await import("../src/core/party.ts");
+  const R = await import("../src/modes/fantasy/course/roundSetup.ts");
+  const { DuckPondMode } = await import("../src/modes/arena/DuckPondMode.ts");
+  const previous = globalThis.document;
+  const initialPlayers = R.getRoundSetup().players;
+  P.setPartyCount(2);
+  P.resetParty();
+  R.setRoundPlayer(0, { assist: 1 });
+  R.setRoundPlayer(1, { assist: 3 });
+  globalThis.document = { ...previous, body: { append: noop }, createElementNS: () => stub,
+    createElement: () => ({ style: {}, remove: noop, getContext: () => canvasStub }) };
+  const ducks = new DuckPondMode({ audio: stub, setHint: noop, setChoice: noop, showStats: noop });
+  globalThis.document = previous;
+  for (let turn = 0; turn < 6; turn++) {
+    P.partyShot();
+    for (const [i, bird] of ducks.birds.entries()) {
+      bird.root.visible = i === 0;
+      bird.root.position.set(0, .54, 3);
+    }
+    ducks.onShot({ direction: turn % 2 ? .29 : 0, launchAngle: .22 });
+    P.partyShotDelivered();
+    assert.equal(!!ducks.target, turn % 2 === 0 || turn === 5, "duck turn " + turn);
+    ducks.update(.75);
+  }
+  assert.equal(ducks.hits, 4);
+  ducks.dispose();
+  initialPlayers.forEach((player, i) => R.setRoundPlayer(i, player));
+  P.setPartyCount(1);
+  P.resetParty();
+}
 bw.setStrikeRate(50);
 bw.ctx.enterWorld();
 await new Promise((r) => setTimeout(r, 0));
