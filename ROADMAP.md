@@ -362,9 +362,24 @@ Unreal build and pictures, packaged app, Windows, frame rate on `main`, real lau
 
 ## Living courses in Cartoon and Block
 
-Give these two styles their own playful course events and populations,
+After the current game work, give these styles playful events and populations,
 independent of the player's assistance profile. Keep Summer and Autumn
-realistic. Prototype on one hole in each style before extending the idea.
+realistic. Prototype on one hole in each style, then cover every course
+including Himmelsöarna. Make each style identifiable from the tee without HUD.
+
+- Build the whole skyline in Block with stepped voxel mountains, giant
+  block trees and animated block inhabitants. Hits knock chunks out of
+  trunks and crowns. Keep visible openings and collision in sync.
+- Give Cartoon equally bold sculpted landscapes and oversized trees.
+  Mix hittable characters with playful thieves and bouncy creatures.
+  Show anticipation, impact and the ball’s actual new flight, keeping it
+  in view through steals, rebounds and releases.
+- On Cartoon water hits, a fish leaps up and bats the ball across to
+  playable ground, even for an adult with assistance off. Resolve this
+  before normal water penalties or child recovery. Verify a single
+  scored stroke, no repeated rescue loop, and the correct next lie
+  for both profiles in a mixed round. Check Summer and Autumn water
+  rules remain unchanged.
 
 - Cartoon: curious animals track the ball. A tiger can steal it after it
   stops and carry it back towards the tee in a clearly signalled playful
