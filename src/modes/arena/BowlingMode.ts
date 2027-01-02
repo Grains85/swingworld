@@ -1002,7 +1002,7 @@ export class BowlingMode implements GameMode, HqSource {
 
     if (!this.keyHandler && typeof window !== "undefined" && typeof window.addEventListener === "function") {
       this.keyHandler = (e: KeyboardEvent) => {
-        if (e.repeat) return;
+        if (e.repeat || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]")) return;
         if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
         if (e.key === "s" || e.key === "S") {
           this.toggleStrikeRate();
@@ -1029,18 +1029,20 @@ export class BowlingMode implements GameMode, HqSource {
 
   private updateHudButton(): void {
     if (!this.hudBtn) return;
+    this.hudBtn.setAttribute("aria-keyshortcuts", "S");
+    this.hudBtn.title = L("Klicka eller tryck S för att byta skruvhjälp. I autoläget får vuxna hjälp med vartannat snett klot och barn med tre av fyra.", "Click or press S to change hook assistance for off-target balls. Auto helps adults on 1 in 2 misses and kids on 3 in 4.");
     if (this.strikeRate === 0) {
-      this.hudBtn.textContent = L("Strike-hjälp: Av (S)", "Strike help: Off (S)");
+      this.hudBtn.textContent = L("Skruvhjälp av\nÖppna rännor", "Hook assist off\nOpen gutters");
       this.hudBtn.style.background = "rgba(22, 34, 46, 0.86)";
       this.hudBtn.style.color = "#cbd5e1";
       this.hudBtn.style.border = "1px solid rgba(255, 255, 255, 0.16)";
     } else if (this.strikeRate === 100) {
-      this.hudBtn.textContent = L("Strike-hjälp: 100 % (S)", "Strike help: 100% (S)");
+      this.hudBtn.textContent = L("Skruvhjälp på\nAlla sneda klot", "Hook assist on\nEvery off-target ball");
       this.hudBtn.style.background = "#1e88e5";
       this.hudBtn.style.color = "#ffffff";
       this.hudBtn.style.border = "1px solid #60a5fa";
     } else {
-      this.hudBtn.textContent = L("Strike-hjälp: 50 % (S)", "Strike help: 50% (S)");
+      this.hudBtn.textContent = L("Skruvar in sneda klot\nOftare för barn", "Hooks wayward balls\nMore often for kids");
       this.hudBtn.style.background = "rgba(20, 42, 68, 0.9)";
       this.hudBtn.style.color = "#ffffff";
       this.hudBtn.style.border = "1px solid rgba(30, 136, 229, 0.85)";
@@ -1072,12 +1074,12 @@ export class BowlingMode implements GameMode, HqSource {
 
   private modeLine(): string {
     if (this.strikeRate === 100) return L("Strike-hjälp 100 % — klotet skruvar alltid in i mitten", "Strike help 100% — the ball always hooks into the middle");
-    if (this.strikeRate === 50) return L("Sidkanter PÅ · Strike-hjälp 50 %", "Bumpers ON · Strike help 50%");
+    if (this.strikeRate === 50) return L("Sidkanter på · Automatisk skruvhjälp", "Bumpers on · Auto hook");
     return L("Utan hjälp — rännor, inga sidkanter", "No help — gutters, no bumpers");
   }
 
   private modeShort(): string {
-    return this.strikeRate === 0 ? L("utan hjälp", "no help") : this.strikeRate + " %";
+    return this.strikeRate === 0 ? L("utan hjälp", "no help") : this.strikeRate === 50 ? L("Automatisk skruv", "Auto hook") : L("Full skruvhjälp", "Full hook assist");
   }
 
   start(): void {

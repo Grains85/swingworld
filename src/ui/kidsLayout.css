@@ -1752,7 +1752,7 @@ body[data-mode="robotfaltet"] .gf-players:not(.single) + .robot-profile,
 .party-setup button { cursor: pointer; background: #29496c; color: white; }
 .party-setup :is(button[aria-pressed=true], button[value=save]) { background: #ffce52; color: #10233e; }
 
-.party-setup input[type=number] { flex: 0 0 5em; }
+.party-setup input[type=number] { flex: 0 0 6em; }
 .party-setup small { display: block; color: #c4d7ed; margin: 16px 0; font-size: 16px; }
 @media (max-width: 580px) {
   .party-setup .party-seats > div:not([hidden]) { flex-wrap: wrap; }
@@ -1761,7 +1761,16 @@ body[data-mode="robotfaltet"] .gf-players:not(.single) + .robot-profile,
 }
 
 .party-setup button.party-level { flex: 0 0 9em; text-align:left; }
-.party-level::after { content:"⌄"; float:right; color:#ffce52; }
+.party-level::after {
+  content: "";
+  float: right;
+  width: 10px;
+  height: 10px;
+  margin: 2px 4px 0 0;
+  border: solid #ffce52;
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+}
 .assist-picker { width:min(660px,92vw); max-height:90dvh; box-sizing:border-box; overflow:auto; background:#10233e; color:white; border:1px solid #ffffff50; border-radius:24px; padding:clamp(14px,2.4vw,28px); font:500 clamp(15px,1.3vw,18px)/1.35 system-ui; }
 .assist-picker::backdrop { background:#061225ce; backdrop-filter:blur(6px); }
 .assist-picker header {display:flex; align-items:center; justify-content:space-between; gap:1em}
@@ -1781,7 +1790,7 @@ body[data-mode="robotfaltet"] .gf-players:not(.single) + .robot-profile,
 
 .party-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 9em 5em;
+  grid-template-columns: minmax(0, 1fr) 9em 6em;
   gap: 10px;
   margin-top: 18px;
   color: #d3e6ff;

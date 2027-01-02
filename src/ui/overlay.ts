@@ -141,8 +141,11 @@ export class Overlay {
             <div class="gf-card-mark" data-gf-mark></div>
             <div class="gf-card-meta"><div class="gf-card-title" data-gf-title></div><div class="gf-card-sub" data-gf-sub></div></div>
           </div>
-          <button class="gf-count" type="button" data-edit-party aria-haspopup="dialog"></button>
-          <div class="gf-players" data-gf-players></div>
+          <div class="gf-party-tools">
+            <button class="gf-count" type="button" data-edit-party aria-haspopup="dialog"></button>
+            <button class="gf-expand" type="button" aria-controls="gf-roster" aria-expanded="false"></button>
+          </div>
+          <div class="gf-players" id="gf-roster" data-gf-players></div>
           <div class="robot-profile" data-profile-switch role="group">
             <span data-robot-seat></span>
             <button data-overlay-profile="kids" type="button">Barn</button>
@@ -227,6 +230,12 @@ export class Overlay {
     const startPlayers = this.root.querySelector<HTMLButtonElement>("[data-start-players]")!;
     const gamePlayers = this.root.querySelector<HTMLButtonElement>("[data-hud] [data-edit-party]")!;
     gamePlayers.onclick = () => editParty(gamePlayers, () => this.renderParty());
+    const expand = this.q(".gf-expand");
+    expand.addEventListener("pointerdown", (e) => e.stopPropagation());
+    expand.onclick = (e) => {
+      e.stopPropagation();
+      expand.setAttribute("aria-expanded", String(expand.getAttribute("aria-expanded") !== "true"));
+    };
     startPlayers.onclick = () => editParty(startPlayers);
     this.q("[data-start-btn]").addEventListener("click", handlers.onStart);
     this.root.querySelectorAll("[data-full]").forEach((el) => el.addEventListener("click", handlers.onFullscreen));
@@ -657,7 +666,8 @@ export class Overlay {
       this.topbarEl.prepend(players);
       return;
     }
-    el.insertBefore(players, this.q("[data-gf-players]"));
+    this.q(".gf-party-tools").prepend(players);
+    this.q(".gf-expand").setAttribute("aria-expanded", "false");
     resetParty();
     this.q("[data-gf-title]").textContent = frame.title;
     this.q("[data-gf-sub]").textContent = frame.sub;
@@ -721,12 +731,14 @@ export class Overlay {
         const shots = p.shots + unit;
         const points = Math.round(p.points * 10) / 10 + " p";
         const tally = party.scored ? shots + " · " + points : shots;
-        const badge = `<button class="gf-assist-pill${p.assist !== null ? " custom" : ""}" data-party-assist="${i}" type="button" title="${sv ? "Byt svårighetsnivå för spelaren" : "Choose player assistance"}">${assistShort(eff)}</button>`;
+        const badge = `<button class="gf-assist-pill${p.assist !== null ? " custom" : ""}" data-party-assist="${i}" type="button" title="${sv ? "Byt svårighetsnivå för spelaren" : "Choose player assistance"}">${on ? L("Hjälp · ", "Assist · ") : ""}${assistShort(eff)}</button>`;
         return `<div class="gf-player${on ? " on" : ""}"><b style="border-color:${p.color}">${escapeHtml(p.name)}</b>${on ? '<strong>' + (sv ? 'Spelar nu' : 'Playing') + '</strong>' : ''}<span title="${tally}">${!on && party.scored ? points : tally}</span>${badge}</div>`;
       })
       .join("");
     host.classList.toggle("single", party.count < 2);
-    host.classList.toggle("unscored", !party.scored);
+    const expand = this.q(".gf-expand");
+    expand.setAttribute("aria-label", L("Alla spelares resultat", "All player scores"));
+    if (party.count < 2) expand.setAttribute("aria-expanded", "false");
     this.q("[data-robot-seat]").textContent = party.count > 1 ? party.players[party.active].name : "";
     this.syncRobotAssist();
   }

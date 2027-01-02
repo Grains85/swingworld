@@ -23,7 +23,7 @@ export function chooseAssist(
   modal.setAttribute("aria-labelledby", "assist-title");
   modal.innerHTML = `<header><div><small></small><h2 id="assist-title">${sv ? "Välj slaghjälp" : "Choose assistance"}</h2></div>
     <button type="button" aria-label="${sv ? "Stäng" : "Close"}">×</button></header>
-    <p>${sv ? "På golfbanan ändrar slaghjälp hur bollen spelas. HCP justerar bara resultatet." : "On the course, assistance changes how the ball plays. HCP only adjusts scoring."}</p>
+    <p>${sv ? "Slaghjälp påverkar bollen. Handicap påverkar bara golfresultatet." : "Assistance changes how the ball plays. Handicap only affects golf scores."}</p>
     <div class="assist-options"></div>
     <footer>${sv ? "Minispel anpassar hjälpen efter spelet." : "Mini-games adapt the help to each game."}</footer>`;
   modal.querySelector("small")!.textContent = name;

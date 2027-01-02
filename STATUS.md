@@ -1,5 +1,28 @@
 # Status, 2027-01-02
 
+## Expandable standings and bowling help, Jan 2
+
+At up to 700 px height the shared multiplayer HUD keeps the active seat
+and its assistance visible. The arrow shows all scores without opening
+the player editor. At 960×540 the panel now ends at y=105, down from
+179. At 1080p the full roster remains visible. Bowling now explains
+automatic hooks, with exact junior and adult rates in the tooltip.
+Modified shortcuts and open dialogs no longer toggle assistance.
+No physics changes.
+
+Chrome pointer checks at 960×540 switched four rows to one and back
+in Garden, Robot Field and Bowling. Checked all three hook button
+states in Swedish and English. Build, flow, party and player tests
+passed. Four single-player web shot samples at 1080p (241 animation
+callback intervals each) peaked at 16.8 ms, excluding warmup. No
+level transitions or Unreal certification.
+
+Three fixed-prompt Codex reviews requesting Astra (actual model unknown)
+each gave 8.3 overall. Last pass roster 9, assistance 8.5, Robot Field
+8 and Bowling 7.5. Keep the functional fixes. No visual acceptance.
+Further small label changes had little effect. Next address Garden
+target association in groups before another HUD redesign.
+
 ## Four-player controls, Jan 2
 
 Bowling controls now sit below Menu, away from player four, and count

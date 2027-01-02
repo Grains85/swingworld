@@ -20,10 +20,10 @@ export function editParty(button: HTMLButtonElement, onSave?: (count: number) =>
     <h2 id="party-title">${sv ? "Vilka spelar?" : "Who's playing?"}</h2>
     <div class="party-count" role="group" aria-label="${sv ? "Antal spelare" : "Player count"}"></div>
     <div class="party-columns" aria-hidden="true">
-      <span>${sv ? "Namn" : "Name"}</span><span>${sv ? "Slaghjälp" : "Assistance"}</span><span>HCP</span>
+      <span>${sv ? "Namn" : "Name"}</span><span>${sv ? "Slaghjälp" : "Assistance"}</span><span>Handicap</span>
     </div>
     <div class="party-seats"></div>
-    <small>${sv ? "Golf · Handicap (HCP) 0–54 avrundas till hela slag och fördelas efter hålindex." : "Golf · Handicap (HCP) 0–54 rounds to whole strokes allocated by hole index."}</small>
+    <small>${sv ? "Handicap gäller bara golf. Välj 0 om du är osäker." : "Handicap is only for golf. Choose 0 if unsure."}</small>
     <footer><button value="cancel" formnovalidate>${sv ? "Avbryt" : "Cancel"}</button>
     <button value="save">${sv ? "Klar" : "Done"}</button></footer>
   </form>`;
@@ -58,7 +58,7 @@ export function editParty(button: HTMLButtonElement, onSave?: (count: number) =>
     hcp.min = "0";
     hcp.max = "54";
     hcp.step = "0.1";
-    hcp.setAttribute("aria-label", name.placeholder + " HCP");
+    hcp.setAttribute("aria-label", name.placeholder + " Handicap");
     hcp.value = String(player.hcp);
     row.append(name, level, hcp);
     dialog.querySelector(".party-seats")!.append(row);

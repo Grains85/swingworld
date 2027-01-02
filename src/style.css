@@ -4860,8 +4860,49 @@ body:has([data-topbar]:not(.hidden)) :is(.bk-chapter-card, .bk-story-dialogue-to
   .gf-player strong { font-size: 13px; }
   .gf-player span { font-size: 14px; }
 }
-/* The Players button keeps all seats editable. Keep standings visible once scoring begins. */
+.gf-party-tools { width: 100%; display: flex; gap: 4px; }
+.gf-expand { display: none; }
 @media (max-height: 700px) {
-  .gf-players.unscored .gf-player:not(.on) { display: none; }
+  .gf-frame:has(.gf-players:not(.single)) .gf-expand {
+    display: grid;
+    place-items: center;
+    pointer-events: auto;
+    cursor: pointer;
+    margin-top: 6px;
+    flex: 0 0 44px;
+    padding: 0;
+    border-radius: 6px;
+    background: #104c86;
+    color: white;
+    border: 1px solid #70abe3;
+  }
+  .gf-expand::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    border: solid currentColor;
+    border-width: 0 3px 3px 0;
+    transform: translateY(-3px) rotate(45deg);
+  }
+  .gf-expand[aria-expanded=true]::before { transform: translateY(3px) rotate(225deg); }
+  .gf-frame:has(.gf-players:not(.single)) :is(.gf-count, .gf-expand) {
+    font-size: 16px;
+    padding: 3px;
+    margin-top: 0;
+    min-height: 36px;
+    border-radius: 6px 6px 0 0;
+  }
+  .gf-frame:has(.gf-players:not(.single)) { gap: 0; }
+  .gf-player.on { border-radius: 0 0 6px 6px; border-width: 2px; padding: 2px 6px; }
+  .gf-frame:has(.gf-players:not(.single)) .gf-count::after { display: none; }
+  .gf-frame:has(.gf-players:not(.single)) .gf-card { display: none; }
+  .gf-frame:has(.gf-expand[aria-expanded=false]) .gf-player:not(.on) { display: none; }
 }
 .train-score [data-element] { font-size: clamp(17px, 2.4vh, 30px); }
+.bw-strike-btn { white-space: pre-line; font-weight: 700; }
+
+.gf-player.on .gf-assist-pill {
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: clamp(13px, 1.65vh, 18px);
+}
