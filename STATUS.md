@@ -2802,3 +2802,21 @@ This does not certify performance on other devices or visual approval.
 The previous local forced-software playability suite also finished OK.
 Linux on 70a1170 timed out on Garden Adventure's miss round before the
 arrival camera change. Awaiting CI on the later commits.
+
+## Horse Day — stay with Sol from leg rinse to hoof care
+
+Reuse the live wash view through the first hoof lift. The camera moves in
+over 1.05 s with no opaque card. Later tools approach between actions and
+the swing cue waits until input opens. Keep the four individual hoof shots
+and one per flank. Replaced hovering brown ovals with mottled mud in the
+coat shader. Each flank clears independently behind the brush.
+
+Build, flow, menu, obstacle bowling and click shots passed. Local Chrome
+played the wash and eight care actions through to the orchard. Inspected
+the first lift, both flanks, saddle and bridle. Tack still hangs above or
+ahead of Sol while waiting for the shot. Improve that staging next.
+Two separate 1920 × 1080 runs without capture measured 108 and 111 frame
+intervals at the rinse handoff, maximum 16.8 ms. Largest camera step
+fell from 2.586 m under the old veil to 0.064 m in the continuous view.
+Linux 691814d passed Crystal Front but the six-shot Garden Adventure miss
+round still exceeded 60 s after the fifth shot. Keep that CI issue open.

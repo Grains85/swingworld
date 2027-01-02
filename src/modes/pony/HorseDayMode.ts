@@ -176,7 +176,7 @@ export class HorseDayMode implements GameMode {
     return true;
   }
 
-  private enter(stage: number) {
+  private enter(stage: number, fromRinse = false) {
     this.ctx.showStats(null);
     this.frozenFrame = false;
     this.stage = stage;
@@ -189,7 +189,7 @@ export class HorseDayMode implements GameMode {
     }
     // A fresh or warmed spa already has the wash station set up by start().
     // Grooming shares that same horse and is the only station override.
-    if (stage === 2 && this.inner instanceof PonySpaMode) this.inner.selectCare("brush");
+    if (stage === 2 && this.inner instanceof PonySpaMode) this.inner.selectCare("brush", fromRinse);
     this.hint(this.inner instanceof ShowJumpingMode ? this.inner.dayCue :
       this.inner instanceof PonySpaMode && this.inner.carePending ? this.inner.careHint : this.cues[stage]);
   }
@@ -253,6 +253,13 @@ export class HorseDayMode implements GameMode {
     const raceFinished = this.inner instanceof GallopRaceMode && this.inner.dayComplete;
     if (!raceFinished && !this.inner.gates().shot) return;
     this.waiting = false;
+    // Rinsing and picking use the same actor and stable. Keep the shot
+    // continuous while Sol lifts the first hoof and the camera moves in.
+    if (this.stage === 1 && this.inner instanceof PonySpaMode) {
+      this.enter(2, true);
+      this.waiting = !this.inner.gates().shot;
+      return;
+    }
     if (this.inner instanceof PonySpaMode && this.inner.carePending) return;
     if (this.inner instanceof ShowJumpingMode && !this.inner.dayComplete) return;
     if (this.inner instanceof GallopRaceMode && !raceFinished) {

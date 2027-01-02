@@ -500,10 +500,21 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       const firstLeg = spa.rinse.spray.position.z;
       until(() => spa.pamperTimer >= 2.65);
       assert(firstLeg * spa.rinse.spray.position.z < 0);
-      until(() => day.elapsed >= 0);
-      assert(!spa.rinse.root.visible);
+      until(() => day.stage === 2);
+      assert.equal(day.inner, spa);
+      assert.equal(day.elapsed, -1, "stay in the stable without fading out");
+      assert.equal(spa.phase, "approach");
+      assert(!spa.rinse.root.visible && !spa.care.pick.visible);
       assert(spa.rinse.wet.every(p => p.w === 1));
-      assert(spa.camera.position.distanceTo(bathCamera) > 2, "hold wash closeup during transition");
+      assert(spa.camera.position.distanceTo(bathCamera) > 2);
+      const start = spa.camera.position.clone(), previous = start.clone();
+      until(() => {
+        assert(previous.distanceTo(spa.camera.position) < .09, "smooth move to the first hoof");
+        previous.copy(spa.camera.position);
+        if (spa.phase === "approach") assert(!day.gates().shot);
+        return day.gates().shot;
+      });
+      assert(start.distanceTo(spa.camera.position) > 2 && spa.care.pick.visible);
     }
     if (stage === 2 && attempts <= 4) {
       const { pick, mud } = day.inner.care;
@@ -515,15 +526,19 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
     }
     if (stage === 2 && (attempts === 5 || attempts === 6)) {
       const spa = day.inner;
-      const { brush, dirt } = spa.care;
+      const { brush, mudEdge } = spa.care;
+      const side = attempts - 5;
+      // Sample the same 18 coat locations against the animated material.
+      const patches = Array.from({length:18}, (_, i) => .44 - i*.048);
+      assert.equal(mudEdge.getComponent(side), .535);
       let remaining = 18, lastZ = .45, lifted = false;
       until(() => {
         if (spa.care.step !== 1 || spa.care.part !== attempts-5) return true;
-        const now = dirt.children.filter(o => o.visible).length;
+        assert(Math.abs(mudEdge.getComponent(1-side) - (side ? -.465 : .535)) < 1e-6);
+        const now = patches.filter(z => z < mudEdge.getComponent(side)).length;
         assert(now <= remaining, "dirt must not return between strokes");
         for (let i=now;i<remaining;i++) {
-          const spot = dirt.children[17-i];
-          assert(brush.position.z < spot.position.z, "brush must pass each patch before it disappears");
+          assert(brush.position.z < patches[17-i], "brush must pass each patch before it disappears");
           assert(Math.abs(brush.position.x) < .45, "never clean on the lifted return");
         }
         if (brush.position.z > lastZ && Math.abs(brush.position.x) > .45) lifted = true;

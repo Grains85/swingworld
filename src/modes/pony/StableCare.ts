@@ -183,7 +183,8 @@ export class StableCare {
   private pick = new THREE.Group();
   private brush = new THREE.Group();
   private readonly tufts: THREE.InstancedMesh;
-  private dirt = new THREE.Group();
+  // Local z up to which mud remains, independently on each flank.
+  readonly mudEdge = new THREE.Vector2(.535, .535);
   private mud = new THREE.Group();
   private head?: THREE.Object3D;
   private leg?: THREE.Object3D;
@@ -203,7 +204,7 @@ export class StableCare {
   constructor(horse: THREE.Group) {
     this.horse = horse;
     horse.add(this.root);
-    this.root.add(this.pick,this.brush,this.saddle,this.bridle,this.dirt,this.mud);
+    this.root.add(this.pick,this.brush,this.saddle,this.bridle,this.mud);
     this.head = horse.getObjectByName("Head");
     this.leg = horse.getObjectByName("FrontLowerLegR");
     this.root.add(this.shoe);
@@ -255,8 +256,6 @@ export class StableCare {
     this.tufts = tufts;
     this.brush.add(tufts);
     for(let i=0;i<18;i++) {
-      const z = .44 - i*.048;
-      oval(this.dirt,i%2 ? 0x743c1f : 0x925432,[-(z<-.26?.395:.331),.91+.065*Math.sin(i*2),z],[.003,.011+.005*Math.sin(i),.035+.014*Math.cos(i)]).rotation.x=.45*Math.sin(i*3);
       const grit = piece(this.mud,new THREE.DodecahedronGeometry(1),i%2 ? 0xa27546 : 0xc28b52,
         [.042*Math.cos(i*2),-.024,.08-i*.008]);
       grit.material.emissive.setHex(0x301907);
@@ -285,7 +284,7 @@ export class StableCare {
     ][index] + L(" · Slå ett slag"," · Take a shot");
   }
 
-  start(camera: THREE.PerspectiveCamera) {
+  start(camera: THREE.PerspectiveCamera, rinseLook?: THREE.Vector3) {
     this.restoreLeg();
     this.step=this.part=0;
     this.leg=this.horse.getObjectByName(this.legs[0]);
@@ -295,7 +294,10 @@ export class StableCare {
       this.head.updateWorldMatrix(true,false);
       this.bind.copy(this.head.matrixWorld).invert().multiply(this.horse.matrixWorld);
     }
-    this.frame(camera,0,1);
+    if (rinseLook) {
+      this.look.copy(rinseLook);
+      this.frame(camera, 0, 0, 0);
+    } else this.frame(camera,0,1);
   }
 
   // Remove our additive bend before the animation mixer samples the next pose.
@@ -304,19 +306,18 @@ export class StableCare {
     this.lifted = false;
   }
 
-  frame(camera: THREE.PerspectiveCamera, progress:number, blend:number) {
+  frame(camera: THREE.PerspectiveCamera, progress:number, blend:number, approach = 1) {
     const k=this.step, p=Math.min(1,progress);
     const side = (k===0 && this.part>=2) || (k===1 && this.part===0) ? -1 : 1;
     const hind = k===0 && (this.part===1 || this.part===2);
-    this.dirt.scale.x=this.brush.scale.x=side;
-    this.pick.visible=k===0 && p<.98;
+    this.brush.scale.x=side;
+    this.pick.visible=k===0 && p<.98 && approach>.45;
     this.brush.visible=k===1 && p<.98;
     this.mud.visible=k===0;
-    this.dirt.visible=k<2;
     this.saddle.visible=k>=2;
     this.bridle.visible=k===3;
     this.shoe.visible = k===0;
-    const lift = 1-THREE.MathUtils.smoothstep(p,.74,.96);
+    const lift = THREE.MathUtils.smoothstep(approach,.05,.78)*(1-THREE.MathUtils.smoothstep(p,.74,.96));
     if(k===0 && this.leg?.parent) {
       this.restoreLeg();
       this.legRest.copy(this.leg.quaternion);
@@ -337,6 +338,8 @@ export class StableCare {
     this.pick.position.x += .042*Math.cos(cursor*2);
     this.pick.position.y -= .030+.022*flick;
     this.pick.position.z += .08-.008*cursor;
+    // Bring the hook in from below only after the hoof has left the ground.
+    this.pick.position.y -= .38*(1-THREE.MathUtils.smoothstep(approach,.45,1));
     // Short, overlapping strokes with the coat. Lift the bristles on
     // the return. Aim controls tilt, never brushing against the hair.
     const cycle = p*this.strokes;
@@ -353,29 +356,30 @@ export class StableCare {
       .91+.26*(this.brushHeight-.91)+.018*(1-2*contact+2*back),.45-1.0*sweep);
     this.brush.rotation.x=this.brushTilt+.24*Math.sin(t*Math.PI*2);
     this.brush.position.x*=side;
+    this.brush.position.y-=.95*(1-THREE.MathUtils.smoothstep(approach,.05,1));
     this.brush.rotation.z=side*(.13+(.935-this.brush.position.y)*.65+.3*offCoat);
     // Preserve the cleaned area while the brush returns for the next stroke.
     const furthest = Math.max(cleaned,pass ? start+.36/(this.strokes+.36) : 0);
+    if (k === 0) this.mudEdge.setScalar(.535);
+    else if (k === 1) this.mudEdge.setComponent(this.part, .535 - furthest);
+    else this.mudEdge.setScalar(-.465);
     for(let i=0;i<18;i++){
       const fleck=this.mud.children[i];
       const fall=Math.max(0,p-.024-i*.038);
       fleck.position.y=-.024-fall*.47;
       fleck.position.z=.08-i*.008-3*fall*fall;
       fleck.visible=fall<.18;
-      // Clear only once the rear half of the brush has swept over the spot.
-      const spot = this.dirt.children[i];
-      spot.visible=k===0 || .45-furthest+.085 > spot.position.z;
     }
     // Seat the saddle before bringing the girth up under the barrel.
     const seated = THREE.MathUtils.smoothstep(p,0,.51);
-    this.saddle.position.y=k===2 ? .56*(1-seated) : 0;
+    this.saddle.position.y=k===2 ? .56*(1-seated) + .98*(1-THREE.MathUtils.smoothstep(approach,0,1)) : 0;
     this.saddle.position.z=k===2 ? .115*(1-THREE.MathUtils.smoothstep(p,.4,.6)) : 0;
     this.girth.visible=k>2 || (k===2 && p>=.6);
     const tighten = k===2 ? THREE.MathUtils.smoothstep(p,.6,.91)-1 : 0;
     this.girth.position.y=.024*tighten;
     this.buckles.position.y=.070*tighten;
     this.buckles.scale.x=1-.028*tighten/.403;
-    this.bridle.position.z=.42*(1-THREE.MathUtils.smoothstep(p,0,.76));
+    this.bridle.position.z=.42*(1-THREE.MathUtils.smoothstep(p,0,.76)) + .78*(1-THREE.MathUtils.smoothstep(approach,0,1));
     if(k===3 && this.head) {
       this.head.updateWorldMatrix(true,false);
       this.tmp.copy(this.horse.matrixWorld).invert().multiply(this.head.matrixWorld).multiply(this.bind);
@@ -439,7 +443,9 @@ export class LegRinse {
   private first = 1;
   private lift = .36;
 
-  constructor(pony: THREE.Group) {
+  private readonly coatInverse = new THREE.Matrix4();
+
+  constructor(pony: THREE.Group, mudEdge: THREE.Vector2) {
     this.legs = ["BackLowerLegR","FrontLowerLegR"].map(name => pony.getObjectByName(name));
     // HorseActor owns these materials. Shade only the rinsed patches of the
     // animated mesh, after skinning, without touching shared coat textures.
@@ -447,10 +453,43 @@ export class LegRinse {
       if (!(obj instanceof THREE.SkinnedMesh) || !(obj.material instanceof THREE.MeshPhysicalMaterial)) return;
       obj.material.onBeforeCompile = shader => {
         shader.uniforms.rinsedLegs = {value:this.wet};
-        shader.vertexShader = "varying vec3 rinseWorld;\n" + shader.vertexShader.replace(
-          "#include <project_vertex>", "#include <project_vertex>\n rinseWorld = (modelMatrix * vec4(transformed,1.)).xyz;");
-        shader.fragmentShader = "varying vec3 rinseWorld; uniform vec4 rinsedLegs[2];\n" + shader.fragmentShader.replace(
+        shader.uniforms.mudEdge = { value: mudEdge };
+        shader.uniforms.coatInverse = { value: this.coatInverse };
+        shader.vertexShader = "uniform mat4 coatInverse; varying vec3 flank; varying vec3 rinseWorld;\n" + shader.vertexShader.replace(
+          "#include <project_vertex>", "#include <project_vertex>\n rinseWorld = (modelMatrix * vec4(transformed,1.)).xyz; flank = (coatInverse * vec4(rinseWorld,1.)).xyz;");
+        shader.fragmentShader = `
+          uniform vec2 mudEdge;
+          varying vec3 flank;
+          varying vec3 rinseWorld;
+          uniform vec4 rinsedLegs[2];
+          float coatHash(vec2 xy) {
+            vec3 p = fract(xy.xyx * vec3(.1031,.1030,.0973));
+            p += dot(p,p.yzx+33.33);
+            return fract((p.x+p.y)*p.z);
+          }
+          float coatNoise(vec2 xy) {
+            vec2 i = floor(xy);
+            vec2 f = smoothstep(vec2(0.),vec2(1.),fract(xy));
+            return mix(mix(coatHash(i),coatHash(i+vec2(1.,0.)),f.x),
+              mix(coatHash(i+vec2(0.,1.)),coatHash(i+vec2(1.)),f.x),f.y);
+          }
+        ` + shader.fragmentShader.replace(
           "#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+          // A mottled band on the skinned coat. The brush clears it from
+          // shoulder to rump without separate geometry hovering over the fur.
+          float edge = flank.x > 0. ? mudEdge.x : mudEdge.y;
+          float mud = smoothstep(.16,.27,abs(flank.x)) *
+            (1.-smoothstep(.35,.45,abs(flank.z))) *
+            (1.-smoothstep(edge-.025,edge,flank.z));
+          if (mud > .0) {
+            vec2 q = flank.zy + vec2(sign(flank.x)*7.,0.);
+            float grains = coatNoise(q * vec2(108.,165.));
+            float clumps = .56*coatNoise(q*vec2(7.,10.))
+                         + .29*coatNoise(q*vec2(26.,34.)) + .15*grains;
+            float band = abs(q.y-.915-.032*sin(flank.z*17.));
+            mud *= smoothstep(.3,.55,clumps - 2.45*band);
+            diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.125,.057,.024), mud*(.48+.38*grains));
+          }
           float wetPatch = 0.;
           for (int j=0;j<2;j++) {
             vec3 delta = rinseWorld - rinsedLegs[j].xyz;
@@ -474,9 +513,18 @@ export class LegRinse {
     oval(this.spray,0x263839,[-.817,0,0],[.022,.052,.052]);
   }
 
+  trackCoat(pony: THREE.Group) {
+    pony.updateWorldMatrix(true, false);
+    this.coatInverse.copy(pony.matrixWorld).invert();
+  }
+
+  dry(progress: number) {
+    for (const patch of this.wet) patch.w = 1 - progress;
+  }
+
   reset() {
     this.root.visible = false;
-    for (const patch of this.wet) patch.w = 0;
+    this.dry(1);
   }
 
   direct(direction:number, loft:number) {
