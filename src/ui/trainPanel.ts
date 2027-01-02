@@ -62,7 +62,7 @@ export class TrainPanel {
     );
     this.lastShot = shot;
     this.el("[data-station]").textContent = L("Utslag ", "Shot ") + shot + " / 5";
-    this.el("[data-element]").textContent = name + " ×10";
+    this.el("[data-element]").textContent = L("Boll · ", "Ball · ") + name;
     this.el(".train-dots").innerHTML = Array.from({ length: 5 }, (_, i) =>
       i < shot ? "<i class=lit></i>" : "<i></i>",
     ).join("");

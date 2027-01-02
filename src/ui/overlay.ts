@@ -715,12 +715,18 @@ export class Overlay {
       .map((p, i) => {
         const on = i === party.active;
         const eff = p.assist ?? playerAssistLevel(i);
-        const tally = p.shots + (sv ? " slag" : p.shots === 1 ? " shot" : " shots") + (party.scored ? " · " + (Math.round(p.points * 10) / 10) + " p" : "");
+        const bowling = this.root.dataset.mode === "bowling";
+        const unit = bowling ? (sv ? " klot" : p.shots === 1 ? " ball" : " balls")
+          : (sv ? " slag" : p.shots === 1 ? " shot" : " shots");
+        const shots = p.shots + unit;
+        const points = Math.round(p.points * 10) / 10 + " p";
+        const tally = party.scored ? shots + " · " + points : shots;
         const badge = `<button class="gf-assist-pill${p.assist !== null ? " custom" : ""}" data-party-assist="${i}" type="button" title="${sv ? "Byt svårighetsnivå för spelaren" : "Choose player assistance"}">${assistShort(eff)}</button>`;
-        return `<div class="gf-player${on ? " on" : ""}"><b style="border-color:${p.color}">${escapeHtml(p.name)}</b>${on ? '<strong>' + (sv ? 'Spelar nu' : 'Playing') + '</strong>' : ''}<span>${tally}</span>${badge}</div>`;
+        return `<div class="gf-player${on ? " on" : ""}"><b style="border-color:${p.color}">${escapeHtml(p.name)}</b>${on ? '<strong>' + (sv ? 'Spelar nu' : 'Playing') + '</strong>' : ''}<span title="${tally}">${!on && party.scored ? points : tally}</span>${badge}</div>`;
       })
       .join("");
     host.classList.toggle("single", party.count < 2);
+    host.classList.toggle("unscored", !party.scored);
     this.q("[data-robot-seat]").textContent = party.count > 1 ? party.players[party.active].name : "";
     this.syncRobotAssist();
   }

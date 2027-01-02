@@ -3087,7 +3087,12 @@ body[data-profile="adult"] .gsp-detail-hero img {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.gf-player:not(.on) b { grid-column: 1 / -1; }
+.gf-player:not(.on) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 4px;
+  padding: 2px 6px;
+  border-width: 1px;
+}
 .gf-player span {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -4818,3 +4823,45 @@ body:has([data-topbar]:not(.hidden)) :is(.bk-chapter-card, .bk-story-dialogue-to
 [data-mode="robotfaltet"] .step-hint:not(.hidden) ~ .train-panel :is([data-station], .train-dots) {
   display: none;
 }
+
+/* Bowling actions stay in the same left column as the sport selector.
+   Reserve the right column for players and shot data, even at four seats. */
+.bw-lane-btn, .bw-strike-btn {
+  position: fixed;
+  left: 12px;
+  z-index: 30;
+  width: clamp(204px, 17vw, 260px);
+  padding: 3px 6px;
+  height: clamp(42px, 5vh, 58px);
+  background: #10233ef5;
+  color: #fff;
+  border: 1px solid #8cc6ff85;
+  border-radius: 8px;
+  font: 800 clamp(14px, 1.52vh, 19px)/1.15 system-ui;
+  cursor: pointer;
+  box-shadow: 0 3px 12px #07132650;
+}
+.bw-lane-btn { top: 70px; }
+.bw-strike-btn { top: calc(76px + clamp(42px, 5vh, 58px)); }
+:is(.bw-lane-btn, .bw-strike-btn):is(:hover, :focus-visible) {
+  outline: 2px solid #ffe166;
+  outline-offset: 1px;
+}
+.gf-player:not(.on) .gf-assist-pill {
+  min-width: 46px;
+  min-height: 28px;
+  padding: 2px 5px;
+  border-radius: 6px;
+  font-size: clamp(13px, 1.65vh, 18px);
+}
+@media (max-height: 650px) {
+  .gf-player { padding: 3px 6px; gap: 1px 5px; }
+  .gf-player b { font-size: 16px; }
+  .gf-player strong { font-size: 13px; }
+  .gf-player span { font-size: 14px; }
+}
+/* The Players button keeps all seats editable. Keep standings visible once scoring begins. */
+@media (max-height: 700px) {
+  .gf-players.unscored .gf-player:not(.on) { display: none; }
+}
+.train-score [data-element] { font-size: clamp(17px, 2.4vh, 30px); }

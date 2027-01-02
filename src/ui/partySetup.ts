@@ -19,9 +19,11 @@ export function editParty(button: HTMLButtonElement, onSave?: (count: number) =>
   dialog.innerHTML = `<form method="dialog">
     <h2 id="party-title">${sv ? "Vilka spelar?" : "Who's playing?"}</h2>
     <div class="party-count" role="group" aria-label="${sv ? "Antal spelare" : "Player count"}"></div>
-    <p>${sv ? "Namn · Slaghjälp · HCP" : "Name · Assistance · HCP"}</p>
+    <div class="party-columns" aria-hidden="true">
+      <span>${sv ? "Namn" : "Name"}</span><span>${sv ? "Slaghjälp" : "Assistance"}</span><span>HCP</span>
+    </div>
     <div class="party-seats"></div>
-    <small>${sv ? "Golf · HCP 0–54 avrundas till hela slag och fördelas efter hålindex." : "Golf · HCP 0–54 rounds to whole strokes allocated by hole index."}</small>
+    <small>${sv ? "Golf · Handicap (HCP) 0–54 avrundas till hela slag och fördelas efter hålindex." : "Golf · Handicap (HCP) 0–54 rounds to whole strokes allocated by hole index."}</small>
     <footer><button value="cancel" formnovalidate>${sv ? "Avbryt" : "Cancel"}</button>
     <button value="save">${sv ? "Klar" : "Done"}</button></footer>
   </form>`;

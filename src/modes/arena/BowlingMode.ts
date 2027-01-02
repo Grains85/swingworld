@@ -344,9 +344,16 @@ export class BowlingMode implements GameMode, HqSource {
     this.ctx.setHint(text, { label: L("Klot", "Ball"), current: this.shots % CHEER_EVERY + 1, total: CHEER_EVERY });
   }
 
+  private updateLaneButton(): void {
+    if (!this.laneButton) return;
+    this.laneButton.textContent = this.level < 0
+      ? L("Hinderbana · 10 nivåer", "Challenge · 10 lanes")
+      : L("Vanlig bowling", "Classic bowling");
+  }
+
   private showLane() {
     this.challenge.build(this.level);
-    if (this.laneButton) this.laneButton.textContent = this.level<0 ? L("Hinderbana · 10 nivåer","Challenge · 10 lanes") : L("Vanlig bowling","Classic bowling");
+    this.updateLaneButton();
     if (this.level<0) {
       this.drawBanner(this.modeTitle(), this.modeLine(), false);
       this.showClassicGoal();
@@ -970,28 +977,13 @@ export class BowlingMode implements GameMode, HqSource {
       btn.className = "bw-strike-btn";
       btn.type = "button";
       btn.dataset.bowlingStrikeToggle = "1";
-      btn.style.position = "fixed";
-      // the golf HUD's language: a square slate tile, blue when on (and clear of the launch-monitor chip below it)
-      btn.style.bottom = "60px";
-      btn.style.right = "12px";
-      btn.style.zIndex = "30";
-      btn.style.padding = "10px 18px";
-      btn.style.borderRadius = "2px";
-      btn.style.fontFamily = "inherit";
-      btn.style.fontSize = "13px";
-      btn.style.fontWeight = "800";
-      btn.style.letterSpacing = "0.06em";
-      btn.style.textTransform = "uppercase";
-      btn.style.cursor = "pointer";
-      btn.style.boxShadow = "0 4px 16px rgba(0, 0, 0, 0.38)";
-      btn.style.transition = "transform 120ms ease, background 150ms ease, border-color 150ms ease";
       btn.addEventListener("pointerdown", (e) => e.stopPropagation());
       btn.addEventListener("click", (e) => { e.stopPropagation(); this.toggleStrikeRate(); });
       document.body.appendChild(btn);
       this.hudBtn = btn;
       const lane=document.createElement("button");
       lane.type="button";
-      lane.style.cssText="position:fixed;right:12px;bottom:116px;z-index:30;background:#082a42;color:#8effeb;border:2px solid #35e0d1;border-radius:12px;padding:12px 18px;font:800 15px system-ui;cursor:pointer";
+      lane.className = "bw-lane-btn";
       lane.addEventListener("pointerdown",e=>e.stopPropagation());
       lane.onclick=e=>{
         e.stopPropagation();
@@ -1001,7 +993,10 @@ export class BowlingMode implements GameMode, HqSource {
       };
       this.laneButton=lane;
       document.body.appendChild(lane);
-      this.unsubLocale = onLocaleChange(() => this.updateHudButton());
+      this.unsubLocale = onLocaleChange(() => {
+        this.updateHudButton();
+        this.updateLaneButton();
+      });
     }
     this.updateHudButton();
 

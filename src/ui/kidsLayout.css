@@ -1753,7 +1753,7 @@ body[data-mode="robotfaltet"] .gf-players:not(.single) + .robot-profile,
 .party-setup :is(button[aria-pressed=true], button[value=save]) { background: #ffce52; color: #10233e; }
 
 .party-setup input[type=number] { flex: 0 0 5em; }
-.party-setup small { display: block; color: #c4d7ed; margin: 16px 0; font-size: 14px; }
+.party-setup small { display: block; color: #c4d7ed; margin: 16px 0; font-size: 16px; }
 @media (max-width: 580px) {
   .party-setup .party-seats > div:not([hidden]) { flex-wrap: wrap; }
   .party-setup input:not([type=number]) { flex-basis: 100%; }
@@ -1769,7 +1769,7 @@ body[data-mode="robotfaltet"] .gf-players:not(.single) + .robot-profile,
 .assist-picker h2 {margin:3px 0 0; font-size:1.55em}
 .assist-picker button {display:flex;align-items:center;gap:14px;cursor:pointer;text-align:left;background:#1c3758;color:inherit;font:inherit;border:2px solid transparent;border-radius:14px;padding:12px;width:100%}
 .assist-picker header button {width:44px;height:44px;justify-content:center;font-size:28px}
-.assist-picker p,.assist-picker footer,.assist-options button div div {color:#cbdcef;font-size:.92em}
+.assist-picker p,.assist-picker footer,.assist-options button div div {color:#cbdcef;font-size:max(16px,.92em)}
 .assist-options {display:grid;gap:8px}
 .assist-picker button:hover {background:#29496c}
 .assist-picker button:focus-visible {outline:3px solid white;outline-offset:1px}
@@ -1778,3 +1778,26 @@ body[data-mode="robotfaltet"] .gf-players:not(.single) + .robot-profile,
 .assist-options button[aria-pressed=true] span {background:#ffce52;color:#10233e}
 .assist-options b {color:#ffce52;margin-left:auto}
 .assist-picker footer {margin-top:14px}
+
+.party-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9em 5em;
+  gap: 10px;
+  margin-top: 18px;
+  color: #d3e6ff;
+}
+.party-columns span { padding-left: 12px; }
+@media (max-height: 620px) {
+  .party-setup, .assist-picker { padding: 14px 20px; font-size: 16px; }
+  .party-setup h2 { margin: 0 0 10px; }
+  .party-setup :is(.party-count, footer, .party-seats > div:not([hidden])) { margin-top: 8px; }
+  .party-setup small, .assist-picker p { margin: 10px 0; }
+  .party-columns { margin-top: 12px; }
+  .assist-picker .assist-options { gap: 5px; }
+  .assist-picker .assist-options button { padding: 5px 10px; }
+  .assist-picker footer { margin-top: 9px; }
+}
+@media (max-width: 580px) {
+  .party-columns { grid-template-columns: 1fr auto auto; }
+  .party-columns span { padding-left: 0; }
+}

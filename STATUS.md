@@ -1,5 +1,26 @@
 # Status, 2027-01-02
 
+## Four-player controls, Jan 2
+
+Bowling controls now sit below Menu, away from player four, and count
+balls. Robot Field identifies the ball type without a score-like distance
+multiplier. The player dialog labels each column and keeps assistance
+options readable at 960×540. Short screens show only the active player
+until there are points to show. The edit button still opens all seats.
+The bottom of the four-player panel moved from y=400 to 179 at opening.
+
+Checked four names and a second-seat assistance change in Garden, Robot
+Field and Bowling in Chrome at 960×540 and 1920×1080. Independent Codex
+reviews requested Astra (served model unknown) on the same small-screen
+views. First pass 7–9 by frame, second 8.1 overall, final 8.0 with no
+visible clipping or collisions. Keep for the overlap fix. No visual pass.
+Next try an expandable player strip and contextual strike help.
+
+Build, flow, party and player tests passed. Separate 1080p single-player
+shot samples in Garden, Robot Field, football and Bowling each had 241
+animation callback intervals, max 16.8 ms. This excludes warmup and
+does not verify presented frames, level changes or Unreal.
+
 ## Minigame objectives, Jan 2
 
 Football shows the next penalty and a separate sudden-death prompt.
