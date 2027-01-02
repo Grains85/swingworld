@@ -336,8 +336,9 @@ export class BowlingMode implements GameMode, HqSource {
   private crossed = false;
   private challenge = new BowlingChallenge();
   private previousRoll = new THREE.Vector3();
-  private level = -1;
-  private laneButton: HTMLButtonElement | null = null;
+  private level = 0;
+  private savedLevel = 0;
+  private laneButton: HTMLDivElement | null = null;
 
   private showClassicGoal(): void {
     const text = this.shots ? "Strikes · " + this.strikes : L("Fäll käglorna!", "Knock down the pins!");
@@ -346,9 +347,20 @@ export class BowlingMode implements GameMode, HqSource {
 
   private updateLaneButton(): void {
     if (!this.laneButton) return;
-    this.laneButton.textContent = this.level < 0
-      ? L("Hinderbana · 10 nivåer", "Challenge · 10 lanes")
-      : L("Vanlig bowling", "Classic bowling");
+    const active = this.level >= 0;
+    this.laneButton.setAttribute("aria-label", L("Välj bowlingläge", "Choose bowling mode"));
+    const buttons = this.laneButton.querySelectorAll("button");
+    buttons[0].textContent = L("Hinderbana", "Challenge");
+    buttons[1].textContent = L("Klassisk", "Classic");
+    buttons[0].setAttribute("aria-pressed", String(active));
+    buttons[1].setAttribute("aria-pressed", String(!active));
+  }
+
+  setChallenge(enabled: boolean): void {
+    if (this.phase !== "ready" || enabled === (this.level >= 0)) return;
+    if (!enabled) this.savedLevel = this.level;
+    this.level = enabled ? this.savedLevel : -1;
+    this.showLane();
   }
 
   private showLane() {
@@ -981,16 +993,19 @@ export class BowlingMode implements GameMode, HqSource {
       btn.addEventListener("click", (e) => { e.stopPropagation(); this.toggleStrikeRate(); });
       document.body.appendChild(btn);
       this.hudBtn = btn;
-      const lane=document.createElement("button");
-      lane.type="button";
+      const lane = document.createElement("div");
       lane.className = "bw-lane-btn";
-      lane.addEventListener("pointerdown",e=>e.stopPropagation());
-      lane.onclick=e=>{
-        e.stopPropagation();
-        if(this.phase!=="ready") return;
-        this.level=this.level<0 ? 0 : -1;
-        this.showLane();
-      };
+      lane.setAttribute("role", "group");
+      lane.addEventListener("pointerdown", e => e.stopPropagation());
+      for (const enabled of [true, false]) {
+        const option = document.createElement("button");
+        option.type = "button";
+        option.onclick = e => {
+          e.stopPropagation();
+          this.setChallenge(enabled);
+        };
+        lane.appendChild(option);
+      }
       this.laneButton=lane;
       document.body.appendChild(lane);
       this.unsubLocale = onLocaleChange(() => {
@@ -1053,14 +1068,7 @@ export class BowlingMode implements GameMode, HqSource {
     this.strikeRate = rate;
     saveStrikeRate(rate);
     this.updateHudButton();
-    if (this.phase === "ready") {
-      this.drawBanner(
-        this.modeTitle(),
-        this.modeLine(),
-        false,
-      );
-      if (this.level < 0) this.showClassicGoal();
-    }
+    if (this.phase === "ready") this.showLane();
   }
 
   toggleStrikeRate(): void {
@@ -1103,7 +1111,8 @@ export class BowlingMode implements GameMode, HqSource {
       this.modeLine(),
       false,
     );
-    if(this.level>=0) this.level=0;
+    this.savedLevel = 0;
+    if (this.level >= 0) this.level = 0;
     this.showLane();
   }
 
@@ -1699,7 +1708,9 @@ export class BowlingMode implements GameMode, HqSource {
 
   // Unreal HQ Integration (HqSource)
   hqKey(): string | null {
-    return "bowling/1/summer/day/";
+    // The HQ lane only synchronizes pins. Keep obstacle collisions and
+    // the visible geometry together until HQ also supports moving gates.
+    return this.level >= 0 ? null : "bowling/1/summer/day/";
   }
 
   hqHole(): ArrayBuffer {

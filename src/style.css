@@ -4851,7 +4851,13 @@ body:has([data-topbar]:not(.hidden)) :is(.bk-chapter-card, .bk-story-dialogue-to
   cursor: pointer;
   box-shadow: 0 3px 12px #07132650;
 }
-.bw-lane-btn { top: 70px; }
+.bw-lane-btn { top: 70px; display: flex; padding: 4px; gap: 3px; box-sizing: border-box; }
+.bw-lane-btn button {
+  flex: 1; background: transparent; color: #e4f4ff; border: 0; border-radius: 5px;
+  font: inherit; cursor: pointer; padding: 0 4px;
+}
+.bw-lane-btn button[aria-pressed="true"] { background: #64f1df; color: #062336; }
+.bw-lane-btn button:focus-visible { outline: 2px solid #ffe166; }
 .bw-strike-btn { top: calc(76px + clamp(42px, 5vh, 58px)); }
 :is(.bw-lane-btn, .bw-strike-btn):is(:hover, :focus-visible) {
   outline: 2px solid #ffe166;
@@ -4999,3 +5005,4 @@ body:is([data-mode="dart"], [data-mode="driving-range"], [data-mode="crystal-fro
 [data-mode="crystal-front"] .controls span { white-space: normal; }
 [data-mode="crystal-front"] [data-topbar] [data-back] { display: none; }
 [data-mode="crystal-front"] [data-topbar] { bottom: 130px; }
+.bw-lane-btn[hidden] { display: none; }

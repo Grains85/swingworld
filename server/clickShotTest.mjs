@@ -86,6 +86,7 @@ async function check(name, make, { ready = () => true, ball, over, spots, limit 
     for (const [u, v] of spots) {
       const mode = await make();
       mode.start();
+      if (name === "bowling") mode.setChallenge(false); // Unobstructed aiming calibration
       for (let i = 0; i < 3000 && !ready(mode); i++) mode.update(1 / 60);
       assert(ready(mode), name + ": gets ready");
       const spot = shiftClick(mode, u, v);
@@ -167,6 +168,13 @@ await check("bowling", async () => new (await load("arena/BowlingMode", "Bowling
 {
   const mode = new (await load("arena/BowlingMode","BowlingMode"))(audio,ctx);
   mode.start();
+  assert.equal(mode.level, 0);
+  mode.setStrikeRate(0);
+  mode.onShot({speed:.6,direction:0,loft:0,landAt:{x:-2.29,y:.28,z:-8.85661}});
+  for(let n=0;n<600&&mode.pos.z>-8.85;n++)mode.update(1/60);
+  assert(mode.pos.y>.4 && mode.pos.x>-2);
+  mode.restart();
+  mode.setChallenge(false);
   mode.setStrikeRate(0);
   for (const x of [-7.18,7.18,0]) {
     const score=mode.score;
@@ -178,8 +186,7 @@ await check("bowling", async () => new (await load("arena/BowlingMode", "Bowling
     for(let n=0;n<160;n++) mode.update(1/60);
     assert.equal(mode.sideHits.length,0);
   }
-  mode.level=0;
-  mode.showLane();
+  mode.setChallenge(true);
   for(let i=0;i<10;i++) {
     mode.onShot({speed:.6,direction:0,loft:0,landAt:{x:0,y:0,z:-17}});
     let jumps=0;
@@ -189,6 +196,12 @@ await check("bowling", async () => new (await load("arena/BowlingMode", "Bowling
       if(before<=4&&mode.vel.y>4) jumps++;
     }
     assert.equal(mode.level,(i+1)%10);
+    if (i===3) {
+      mode.setChallenge(false);
+      assert.equal(mode.level,-1);
+      mode.setChallenge(true);
+      assert.equal(mode.level,4);
+    }
     if(i===8) assert.equal(jumps,2);
   }
   mode.dispose();

@@ -1,5 +1,13 @@
 # Status, 2027-01-02
 
+## Obstacle bowling first
+
+Start on the ten-lane obstacle tour in WebGL. Classic remains selectable
+with native support. Build, flow/menu and click tests passed including
+gate deflection and classic accuracy. Chrome sampled 512 intervals up to
+16.8 ms. Requested Astra high (served model unknown) rated gate 8.5 and
+jump 7.8. Ramp separation and sustained performance remain open.
+
 ## Expedition distances and Desert Marksman assists, Jan 2
 
 Expedition now starts with the live aim and distance. Show distances

@@ -866,6 +866,15 @@ assert.equal(objective.current, 1);
 assert.equal(objective.total, 10);
 assert.equal(bw.strikeRate, 50, "Bowling ska börja i 50%-läge");
 
+// Obstacle bowling is the menu default. Verify it before the classic physics suite.
+assert.equal(bw.level, 0);
+assert.equal(bw.challenge.root.children.length, 2);
+assert.equal(bw.hqKey(), null);
+bw.setChallenge(false);
+assert.equal(bw.level, -1);
+assert.equal(bw.challenge.root.children.length, 0);
+assert.equal(bw.hqKey(), "bowling/1/summer/day/");
+
 // 11a. Angled shot genuinely bounces off the side bumpers and reaches pins
 bw.assistance.reset();
 await simShot({ speed: 0.65, direction: 0.58, loft: 0.04 });

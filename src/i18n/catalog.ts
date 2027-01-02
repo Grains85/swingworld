@@ -84,7 +84,7 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   },
   bowling: {
     name: "Bowling",
-    tagline: "Roll straight into the pocket and knock down all ten pins for a perfect strike",
+    tagline: "Jump ramps and curve past moving gates on ten lanes, or play classic bowling",
   },
   "blockkaos-story": {
     name: "Blockkaos Story",

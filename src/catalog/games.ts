@@ -86,7 +86,7 @@ export const GAMES: Record<string, GameDef> = {
   bowling: {
     id: "bowling",
     name: "Bowling",
-    tagline: "Rulla rakt i fickan och fäll alla tio käglor för en perfekt strike",
+    tagline: "Hoppa över hinder och skruva förbi rörliga portar på tio banor, eller spela klassisk bowling",
     group: "sports",
     status: "active",
     preview: "/assets/menu/bowling.webp",
