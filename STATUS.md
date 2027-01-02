@@ -1,5 +1,17 @@
 # Status, 2027-01-02
 
+## Horse Day — jump visibility and handoff
+
+Run riderless irons up, reshape the girth and ease the camera around Sol.
+Reuse twelve warm sparks at the standards. A long clicked roll now delays
+the next shot without stopping the canter and camera. Build, click shots,
+flow and menu passed, including a 60 m roll regression. Two 1080p Chrome
+cycles recorded 5,057 active frame intervals up to 16.8 ms. One of 745
+transition intervals took 33.4 ms entering the wash. Not stable yet.
+Astra requested via Codex on four new frames, 8/10 overall, action 8,
+body and tack 7, arena 8.5, UI 8. No overall gain. Inspect limb separation
+and mane/bridle overlap before further rig changes. Not visually approved.
+
 ## Horse Day jumping
 
 Sample Sol's ten leg tracks with course-controlled lift on fences and trail

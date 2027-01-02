@@ -24,7 +24,7 @@ function strap(g: THREE.Group, color: number, radius: number, ...points: Point[]
 }
 
 // Sol's local coordinates in metres, nose along +Z. The visible flank is -X.
-function makeSaddle(g: THREE.Group) {
+function makeSaddle(g: THREE.Group, runUp = false) {
   for (const sign of [-1,1]) {
     const x = .35*sign;
     // A quilted cloth with a rounded rear corner and a forward-cut leather flap.
@@ -59,10 +59,16 @@ function makeSaddle(g: THREE.Group) {
     oval(g,tan,[.466*sign,1.065,.191],[.024,.128,.052]).rotation.x=.26;
     strap(g,0xcd9257,.005,[.451*sign,1.2,-.18],[.47*sign,1,-.078],
       [.47*sign,.902,-.036],[.47*sign,.88,.072],[.47*sign,.925,.17]);
-    strap(g,brown,.025,[.12*sign,1.29,.03],[x*1.4,1.1,.06],[x*1.4,.73,.02]);
-    strap(g,gold,.013,[x*1.4,.74,.02],[x*1.4,.62,-.064],[x*1.4,.6,.02],
-      [x*1.4,.62,.104],[x*1.4,.74,.02]);
-    strap(g,brown,.035,[x,1,.2],[x,.75,.2],[.24*sign,.56,.2],[0,.54,.2]);
+    // With no rider, run the irons up the leathers against the flaps.
+    const iron = runUp ? .985 : .74;
+    const outer = x*1.41;
+    strap(g,brown,.021,[.12*sign,1.29,.03],[outer,1.13,.06],[outer,iron,.02]);
+    strap(g,gold,.013,[outer,iron,.02],[outer,iron-.12,-.064],[outer,iron-.14,.02],
+      [outer,iron-.12,.104],[outer,iron,.02]);
+    // Follow the barrel behind the elbow, with the buckle below the pad.
+    strap(g,brown,.033,[.377*sign,1,.145],[.39*sign,.81,.145],[.3*sign,.65,.145],
+      [.17*sign,.588,.145],[0,.57,.145]);
+    strap(g,tan,.009,[.397*sign,.82,.145],[.366*sign,.738,.145],[.304*sign,.642,.145]);
     for (let k=0;k<4;k++) oval(g,gold,[x*1.27,.94,-.24+.043*k],[.009,.012,.012]);
   }
   oval(g,teal,[0,1.205,-.03],[.416,.075,.34]);
@@ -87,7 +93,8 @@ function makeBridle(g: THREE.Group) {
 // Riding scenes reuse the same equipment, bound to the rig before the first stride.
 export function fitRidingTack(horse: THREE.Group) {
   const saddle = new THREE.Group(), bridle = new THREE.Group();
-  makeSaddle(saddle);
+  makeSaddle(saddle, true);
+  saddle.name = "RidingSaddle";
   makeBridle(bridle);
   horse.add(saddle,bridle);
   horse.getObjectByName("Torso2")?.attach(saddle);

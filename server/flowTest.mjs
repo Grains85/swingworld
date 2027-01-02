@@ -389,6 +389,8 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       until(() => mode.jumpTimer >= mode.jumpDuration * .5);
       assert.equal(sol.jumpJoints.length, 10);
       assert(!sol.groundContact.visible);
+      assert.equal(sol.root.getObjectByName("RidingSaddle").parent.name, "Torso2");
+      assert(Math.abs(mode.camera.position.x - sol.position.x) > 4);
       for (const prefix of ["Front", "Back"]) {
         const legs = sol.jumpJoints.filter(j => j.bone.name.startsWith(prefix));
         assert(legs.some(j => j.bone.quaternion.angleTo(j.rest) > .05), prefix + " legs articulate");
@@ -396,6 +398,9 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       assert(Math.abs(sol.position.y - mode.jumpHeight) < .02, "no double lift from the animation");
       until(() => mode.jumpTimer >= mode.jumpDuration * .65);
       assert(sol.root.getWorldDirection(forward).y < -.1, "shoulders descend on landing");
+      const fence = mode.obstacles[mode.currentIndex];
+      assert.equal(mode.sparkles.length,12);
+      assert(mode.sparkles.every(s => s.mesh.visible && Math.abs(s.mesh.position.x - fence.x) >= 2.54));
       until(() => mode.phase === "land");
       assert(sol.groundContact.visible && !sol.posing);
       assert.equal(mode.rosettes, attempts, "award on landing");
@@ -449,6 +454,17 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
     jumping.restart();
     assert.equal(jumping.obstacles[0], first);
     assert(jumping.obstacles.every(o => !o.cleared && o.rosette.visible));
+    // A long clicked roll must not freeze the canter and camera after landing.
+    jumping.onShot({source:"test",speed:.65,direction:0,loft:0,landAt:{x:0,y:0,z:-60}});
+    for (let frame=0; frame<118; frame++) jumping.update(1/60);
+    assert.equal(jumping.phase,"land");
+    assert(!jumping.roll.done && !jumping.gates().shot);
+    assert(jumping.horse.position.distanceTo(jumping.landing) > 2);
+    assert(jumping.camera.position.distanceTo(jumping.landingCamera) > 2);
+    for (let frame=0; frame<600 && !jumping.gates().shot; frame++) jumping.update(1/60);
+    assert.equal(jumping.currentIndex,1);
+    assert(jumping.gates().shot);
+    jumping.restart();
   }
 }
 assert.equal(day.stage, 0);

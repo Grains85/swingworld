@@ -14,6 +14,22 @@
    and Block destructible villages with residents, distinct from seasonal
    courses. Prototype a tiger retrieving the ball in casual play.
 
+## Blockkaos Story — Solbyn opening and stability (open)
+
+- Reproduce flashing blocks on a locked camera and slow pan, at the gate
+  and after destruction. Check overlapping faces, depth precision, texture
+  filtering and shadow crawl in Story, Bomb, Range and Block golf. Compare
+  frame sequences, not only stills. Remove spent markers on quest completion.
+- Give Solbyn a warm timber village by a stream, lit windows, planted paths,
+  roof silhouettes and cool distant hills. Separate foliage, stone, wood and
+  the playable target by light and colour. Keep one clear line to the bell.
+- Stage a roughly ten-second skippable in-engine opening. Establish a quiet
+  village, let a zombie wave break the entrance and strand a resident, then
+  follow their gaze to the bell and settle behind the ball. Only then cue
+  the first shot. Show the rescue and carry it into the next quest.
+- Recheck against the menu with Astra (intro baseline 5.8/10). Verify new
+  start, skip, replay, cleared gate, saved progress and 60 FPS in motion.
+
 ## Player controls and junior assistance — partially verified
 
 - Keep the Players icon reachable throughout menus, rounds and mini-games.

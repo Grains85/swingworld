@@ -87,6 +87,7 @@ export class ShowJumpingMode implements GameMode {
   private jumpLine = 0;
   private finishJump?: () => void;
   private jumpTimer = 0;
+  private releaseAfter = 0;
   private jumpDuration = 1.35;
   private jumpStart = new THREE.Vector3();
   private jumpEnd = new THREE.Vector3();
@@ -483,35 +484,29 @@ export class ShowJumpingMode implements GameMode {
     this.scene.add(this.horse.root);
   }
 
-  private spawnSparkles(center: THREE.Vector3, count = 24): void {
-    const colors = [0xffd23f, 0xff5964, 0x3bceac, 0x4ea8de, 0xffffff];
-    for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.13, 0),
-        new THREE.MeshBasicMaterial({ color: colors[i % colors.length] }),
-      );
-      mesh.position.copy(center);
+  private prepareSparkles(): void {
+    if (this.sparkles.length) return;
+    const geo = new THREE.OctahedronGeometry(.086);
+    const colors = [0xffd23f, 0xffab35, 0xfff1b3].map(color => new THREE.MeshBasicMaterial({color}));
+    for (let i=0; i<12; ++i) {
+      const mesh = new THREE.Mesh(geo, colors[i%3]);
+      mesh.visible = false;
       this.scene.add(mesh);
-      this.sparkles.push({
-        mesh,
-        vel: new THREE.Vector3(
-          (Math.random() - 0.5) * 6,
-          2.2 + Math.random() * 4.2,
-          (Math.random() - 0.5) * 5,
-        ),
-        life: 0,
-        maxLife: 1.0 + Math.random() * 0.6,
-      });
+      this.sparkles.push({mesh, vel:new THREE.Vector3(), life:0, maxLife:1});
     }
   }
 
-  private clearSparkles(): void {
-    for (const s of this.sparkles) {
-      this.scene.remove(s.mesh);
-      s.mesh.geometry.dispose();
-      (s.mesh.material as THREE.Material).dispose();
+  private celebrateFence(obs: {x:number; z:number; height:number}) {
+    // Keep the entire flight corridor clear, even with a wide approach.
+    for (const [i,s] of this.sparkles.entries()) {
+      const side = i%2 ? 1 : -1;
+      s.mesh.position.set(obs.x+side*2.55, obs.height+.65, obs.z);
+      s.vel.set(side*(.15+Math.random()*1.25), 1.8+Math.random()*2, Math.random()-.5);
+      s.life = 0;
+      s.maxLife = .58 + Math.random()*.32;
+      s.mesh.scale.setScalar(1);
+      s.mesh.visible = true;
     }
-    this.sparkles = [];
   }
 
   private positionForObstacle(index: number): void {
@@ -559,7 +554,8 @@ export class ShowJumpingMode implements GameMode {
     this.currentIndex = 0;
     this.ballState = null;
     this.trail.clear();
-    this.clearSparkles();
+    this.prepareSparkles();
+    for (const s of this.sparkles) s.mesh.visible = false;
     this.ctx.setChoice(null);
     this.ctx.showResults(false);
     this.ctx.showStats(null);
@@ -687,6 +683,7 @@ export class ShowJumpingMode implements GameMode {
     // Update sparkles
     for (let i = this.sparkles.length - 1; i >= 0; i--) {
       const s = this.sparkles[i];
+      if (!s.mesh.visible) continue;
       s.life += dt;
       s.vel.y -= 7.5 * dt;
       s.mesh.position.addScaledVector(s.vel, dt);
@@ -694,12 +691,7 @@ export class ShowJumpingMode implements GameMode {
       s.mesh.rotation.y += 4 * dt;
       const scale = Math.max(0.01, 1 - s.life / s.maxLife);
       s.mesh.scale.setScalar(scale);
-      if (s.life >= s.maxLife) {
-        this.scene.remove(s.mesh);
-        s.mesh.geometry.dispose();
-        (s.mesh.material as THREE.Material).dispose();
-        this.sparkles.splice(i, 1);
-      }
+      if (s.life >= s.maxLife) s.mesh.visible = false;
     }
 
     if (this.ballState) {
@@ -721,19 +713,20 @@ export class ShowJumpingMode implements GameMode {
         kidsResult(this.jumpOutcome === "tap" ? "miss" : "hit", kidsScreenOf(this.horse ? this.horse.position : null, this.camera));
         if (this.jumpOutcome === "tap") this.audio.blockHit();
         else {
-          this.spawnSparkles(new THREE.Vector3(obs.x, obs.height + 1.1, obs.z), 12);
+          this.celebrateFence(obs);
           this.audio.cheer();
         }
       }
 
-      const targetCam = new THREE.Vector3(
-        this.horse.position.x + 4.65,
-        3.05 + jumpY * 0.35,
-        this.horse.position.z + 5.4,
+      const sideView = THREE.MathUtils.smoothstep(t,0,.42);
+      const targetCam = this.camPos.set(
+        this.horse.position.x + 4.65 + 1.65*sideView,
+        2.85 + jumpY * .30,
+        this.horse.position.z + 5.4 - 2.15*sideView,
       );
       this.camera.position.lerp(targetCam, 1 - Math.exp(-5 * dt));
       this.camLook.lerp(
-        new THREE.Vector3(this.horse.position.x, 1.1 + jumpY * 0.45, this.horse.position.z - 1.5),
+        this.targetLook.set(this.horse.position.x, 1.1 + jumpY * .58, this.horse.position.z - 1.1),
         1 - Math.exp(-6 * dt),
       );
       this.camera.lookAt(this.camLook);
@@ -745,6 +738,7 @@ export class ShowJumpingMode implements GameMode {
         this.landingCamera.copy(this.camera.position);
         this.landingLook.copy(this.camLook);
         this.phase = "land";
+        this.releaseAfter = 0;
         this.finishJump?.();
         this.finishJump = undefined;
         this.jumpTimer = 0;
@@ -752,13 +746,14 @@ export class ShowJumpingMode implements GameMode {
     } else if (this.phase === "land") {
       this.jumpTimer += dt;
       // Let a clicked ball finish its roll, and show it at rest briefly, before the next fence puts down a new ball.
-      if (this.ballState && this.roll && !this.roll.done && this.jumpTimer > 0.2) {
-        this.jumpTimer = 0.2;
+      if (this.ballState && this.roll && !this.roll.done) {
+        this.releaseAfter = this.jumpTimer + .3;
       }
       const following = this.obstacles[this.currentIndex + 1];
       if (following && this.horse) {
         // Match the exact waiting pose before handing control back to the next tee.
         const u = THREE.MathUtils.smoothstep(this.jumpTimer, 0, 1.12);
+        if (this.jumpTimer >= .9) this.horse.play("Idle");
         const x = following.x - 2.3, z = following.z + 5.2;
         const yaw = Math.atan2(x - this.landing.x, this.landing.z - z);
         this.horse.position.lerpVectors(this.landing, this.targetLook.set(x, 0, z), u);
@@ -768,7 +763,7 @@ export class ShowJumpingMode implements GameMode {
         this.camLook.lerpVectors(this.landingLook, this.targetLook.set(following.x, 1.25, following.z - 2), u);
         this.camera.lookAt(this.camLook);
       } else this.horse?.play("Idle");
-      if (this.jumpTimer >= (following ? 1.12 : .5)) {
+      if (this.jumpTimer >= Math.max(this.releaseAfter, following ? 1.12 : .5)) {
         if (this.dayComplete) {
           this.phase = "ready";
           return;
@@ -805,7 +800,7 @@ export class ShowJumpingMode implements GameMode {
 
   dispose(): void {
     this.fx.dispose();
-    this.clearSparkles();
+    this.sparkles.length = 0;
     this.horse?.dispose();
     this.horse = null;
     disposeObject3D(this.scene);
