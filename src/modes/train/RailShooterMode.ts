@@ -748,7 +748,7 @@ export class RailShooterMode implements GameMode {
     this.ball.position.copy(BALL_HOME);
     this.ball.scale.setScalar(1);
     const n = this.boss.targets.length;
-    this.ctx.setHint(L("SLOW MOTION — slå nu! ", "SLOW MOTION — swing now! ") + (n === 1 ? L("Sikta mitt i tavlan", "Aim for the middle of the target") : n === 2 ? L("Sikta vänster eller höger", "Aim left or right") : L("Vänster, höger eller rakt fram", "Left, right or straight ahead")));
+    this.ctx.setHint(L("Tåget väntar på ditt slag. ", "The train waits for your shot. ") + (n === 1 ? L("Sikta mitt i tavlan", "Aim for the middle of the target") : n === 2 ? L("Sikta vänster eller höger", "Aim left or right") : L("Vänster, höger eller rakt fram", "Left, right or straight ahead")));
     this.syncHud();
   }
 
@@ -1128,10 +1128,10 @@ export class RailShooterMode implements GameMode {
     const h = this.hud;
     if (h) {
       h.veil.style.opacity = String(clamp((1 - ts) * 0.9, 0, 0.9));
-      const kmh = Math.round(KMH * clamp(ts, 0, 1));
+      const kmh = this.phase === "aim" ? 0 : Math.round(KMH * clamp(ts, 0, 1));
       if (kmh !== this.lastSpeed) {
         this.lastSpeed = kmh;
-        h.speed.textContent = kmh + " km/h";
+        h.speed.textContent = this.phase === "aim" ? L("Inväntar slag", "Awaiting shot") : kmh + " km/h";
       }
       if (this.callT > 0) {
         this.callT -= real;

@@ -240,12 +240,32 @@ function buildHole(id: string, hole: GolfHoleSpec): HoleLayout {
   };
 }
 
+const building = new Map<string, HoleLayout[]>();
+
+export function layoutPending(id: string): boolean {
+  return Object.prototype.hasOwnProperty.call(COURSE_HOLES, id) && !cache.has(id);
+}
+
+// One hole per idle turn. Round settings can finish an incomplete course synchronously.
+export function warmCourseHole(preferred?: string): string | null {
+  const id = preferred && layoutPending(preferred) ? preferred : Object.keys(COURSE_HOLES).find(layoutPending);
+  if (!id) return null;
+  const holes = building.get(id) ?? [];
+  const specs = COURSE_HOLES[id];
+  holes.push(buildHole(id, specs[holes.length]));
+  building.set(id, holes);
+  if (holes.length === specs.length) getCourseLayout(id);
+  return id;
+}
+
 export function getCourseLayout(id: string): CourseLayout | null {
   const cached = cache.get(id);
   if (cached) return cached;
   const specs = COURSE_HOLES[id];
   if (!specs) return null;
-  const holes = specs.map((h) => buildHole(id, h));
+  const holes = building.get(id) ?? [];
+  while (holes.length < specs.length) holes.push(buildHole(id, specs[holes.length]));
+  building.delete(id);
   let signature = holes[0]?.number ?? 1;
   let best = -1;
   for (const h of holes) {
@@ -305,6 +325,16 @@ export function metresLabel(m: number): string {
 function shownTee(): TeeId {
   const t = getRoundSetup().tee;
   return t === "auto" ? "white" : t;
+}
+
+/** White follows the design distances exactly. Other tees need terrain sampling. */
+export function menuLengthLabel(id: string, sv: boolean): string | null {
+  if (!layoutPending(id)) return courseLengthLabel(id, sv);
+  if (shownTee() !== "white") return sv ? "Laddar …" : "Loading …";
+  const holes = COURSE_HOLES[id];
+  const par = holes.reduce((sum, h) => sum + h.par, 0);
+  const total = thousands(holes.reduce((sum, h) => sum + Math.round(h.distanceM), 0));
+  return `${holes.length} ${sv ? "HÅL" : "HOLES"} · PAR ${par} · ${total} M`;
 }
 
 /** "18 HÅL · PAR 72 · 6 437 M" from the course's own holes, from the tee set for everyone. */

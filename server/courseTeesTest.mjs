@@ -32,6 +32,15 @@ const R = await import(F + "course/roundSetup.ts");
 const { holeCharacters } = await import(F + "course/courseFoliage.ts");
 const Map_ = await import("../src/ui/courseLayoutMap.ts");
 
+const coldLabels = new Map(Object.keys(COURSES).map(id => [id, Map_.menuLengthLabel(id, true)]));
+assert(Object.keys(COURSES).every(id => Map_.layoutPending(id)), "opening the list must not build maps");
+assert.equal(Map_.layoutPending("driving-range"), false);
+assert.equal(Map_.warmCourseHole("old-heath"), "old-heath");
+assert(Map_.layoutPending("old-heath"));
+for (let i = 0; i < 18; i++) assert.equal(Map_.warmCourseHole("wind-gate"), "wind-gate");
+assert(!Map_.layoutPending("wind-gate"));
+assert(Map_.layoutPending("old-heath"));
+
 let boxes = 0;
 let raised = 0;
 let grounded = 0;
@@ -43,6 +52,7 @@ for (const [id, [file, name]] of Object.entries(COURSES)) {
   field0 ??= fields[0];
   const lengths = courseTeeLengths(fields);
   const tot = TEE_IDS.map((t) => lengths[t].totalM);
+  assert.equal(coldLabels.get(id), Map_.courseLengthLabel(id, true), id + " cold length");
   // each tee is a course of its own length, clearly shorter than the one behind it
   assert.equal(tot[0], holes.reduce((a, h) => a + Math.round(h.distanceM), 0), `${id}: White is the course as drawn`);
   for (let k = 1; k < tot.length; k++) assert.ok(tot[k - 1] - tot[k] >= 200, `${id}: ${TEE_IDS[k]} (${tot[k]} m) is hardly shorter than ${TEE_IDS[k - 1]} (${tot[k - 1]} m)`);

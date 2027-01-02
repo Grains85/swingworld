@@ -2,7 +2,7 @@ import type { MenuChoice, MenuView, PlayableModeId } from "../catalog/types";
 import { COURSE_COPY } from "./courseCopy";
 import { RoundSettingsScreen } from "./roundSettings";
 import { ensureSwingFocusStyle, SWING_FOCUS_CLASS, swingHintHtml } from "./swingFocus";
-import { courseLengthLabel, renderCourseLayoutHtml } from "./courseLayoutMap";
+import { menuLengthLabel, renderCourseLayoutHtml, layoutPending, warmCourseHole } from "./courseLayoutMap";
 import { getRoundSetup, onRoundSetupChange, setRoundPlayer, setRoundSetup } from "../modes/fantasy/course/roundSetup";
 import type { TeeId } from "../modes/fantasy/course/courseTees";
 import { getLocale, L, onLocaleChange } from "../i18n/index";
@@ -315,6 +315,7 @@ export class GolfCourseSelector {
     this.roundSettings = new RoundSettingsScreen(this.root, {
       onPlay: () => this.callbacks.onSelectChoice(this.selectedChoiceIndex),
       onClose: () => {
+        this.syncCourseLengths();
         this.syncLaunchControls();
         this.renderDetails();
       },
@@ -382,7 +383,37 @@ export class GolfCourseSelector {
     if (!this.root.querySelector("[data-swing-hint]")) this.root.insertAdjacentHTML("beforeend", swingHintHtml());
   }
 
+  private cancelWarmup?: () => void;
+
+  setMenuActive(active: boolean): void {
+    this.cancelWarmup?.();
+    this.cancelWarmup = undefined;
+    if (!active) return;
+    const step = () => {
+      this.cancelWarmup = undefined;
+      const selected = this.visible ? this.currentView?.choices[this.selectedChoiceIndex]?.id : undefined;
+      const id = warmCourseHole(selected);
+      if (!id) return;
+      if (this.visible && !layoutPending(id)) {
+        this.syncCourseLengths();
+        if (selected === id) this.renderDetails();
+      }
+      schedule();
+    };
+    const schedule = () => {
+      if (typeof window.requestIdleCallback === "function") {
+        const handle = window.requestIdleCallback(step, { timeout: 100 });
+        this.cancelWarmup = () => window.cancelIdleCallback(handle);
+      } else {
+        const handle = window.setTimeout(step, 16);
+        this.cancelWarmup = () => window.clearTimeout(handle);
+      }
+    };
+    schedule();
+  }
+
   show(view: MenuView): void {
+    this.setMenuActive(true);
     this.currentView = view;
     this.swingOnBack = false;
     this.root.querySelector("." + SWING_FOCUS_CLASS)?.classList.remove(SWING_FOCUS_CLASS);
@@ -402,6 +433,7 @@ export class GolfCourseSelector {
   }
 
   dispose(): void {
+    this.setMenuActive(false);
     this.ac.abort();
     this.unsubLocale();
     this.unsubTee();
@@ -472,7 +504,7 @@ export class GolfCourseSelector {
   /** The lengths in the list are those from the tee set for everyone. */
   private syncCourseLengths(): void {
     this.listEl.querySelectorAll<HTMLElement>(".gsp-course-row").forEach((row) => {
-      const label = courseLengthLabel(row.dataset.courseId ?? "", getLocale() !== "en");
+      const label = menuLengthLabel(row.dataset.courseId ?? "", getLocale() !== "en");
       const meta = row.querySelector(".gsp-course-meta");
       if (label && meta) meta.textContent = label;
     });
@@ -492,8 +524,9 @@ export class GolfCourseSelector {
     const copy = COURSE_COPY[choice.id];
     const desc = copy ? (loc === "en" ? copy.en : copy.sv) : meta ? (loc === "en" ? meta.highlightEn : meta.highlightSv) : (choice.tagline ?? "");
     const pitch = copy ? (loc === "en" ? copy.pitchEn : copy.pitchSv) : "";
-    const holes = courseLengthLabel(choice.id, loc !== "en") ?? (loc === "en" ? "18 HOLES · PAR 72" : (meta?.lengthLabel ?? "18 HÅL · PAR 72"));
-    const layoutHtml = renderCourseLayoutHtml(choice.id, loc !== "en", getGolfLaunchOptions().startHole);
+    const pending = layoutPending(choice.id);
+    const holes = menuLengthLabel(choice.id, loc !== "en") ?? (loc === "en" ? "18 HOLES · PAR 72" : (meta?.lengthLabel ?? "18 HÅL · PAR 72"));
+    const layoutHtml = pending ? `<p role="status">${L("Laddar bankarta …", "Loading course map …")}</p>` : renderCourseLayoutHtml(choice.id, loc !== "en", getGolfLaunchOptions().startHole);
     const playLabel = L(`▶ SPELA ${choice.name.toUpperCase()}`, `▶ PLAY ${choice.name.toUpperCase()}`);
     el.style.setProperty("--course-accent", meta?.accent ?? "#1d8cf8");
     el.dataset.courseId = choice.id;
@@ -783,7 +816,7 @@ export class GolfCourseSelector {
       const copy = COURSE_COPY[choice.id];
       const desc = copy ? (loc === "en" ? copy.en : copy.sv) : loc === "en" ? meta.highlightEn : meta.highlightSv;
       const pitch = copy ? (loc === "en" ? copy.pitchEn : copy.pitchSv) : "";
-      const holesLabel = courseLengthLabel(choice.id, loc !== "en") ?? (loc === "en" ? "18 HOLES · PAR 72" : meta.lengthLabel);
+      const holesLabel = menuLengthLabel(choice.id, loc !== "en") ?? (loc === "en" ? "18 HOLES · PAR 72" : meta.lengthLabel);
 
       row.innerHTML = [
         '<div class="gsp-thumb-wrap">',

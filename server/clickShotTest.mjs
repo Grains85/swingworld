@@ -359,6 +359,11 @@ await check("robotfaltet", async () => {
     const mode = new M(audio, ctx);
     mode.start();
     for (let i = 0; i < 3000 && mode.phase !== "aim"; i++) mode.update(1 / 60);
+    assert.equal(mode.phase, "aim");
+    const station = [mode.stage, mode.ballsLeft, mode.bossHp];
+    for (let i = 0; i < 120 * 60; i++) mode.update(1 / 60);
+    assert.equal(mode.gates().shot, true);
+    assert.deepEqual([mode.stage, mode.ballsLeft, mode.bossHp], station);
     for (const [px, py] of [[600, 300], [900, 500], [1200, 420]]) {
       const w = mode.platePoint(px, py, new THREE.Vector3(), 0.5);
       mode.camera.updateMatrixWorld();

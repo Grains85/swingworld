@@ -178,6 +178,7 @@ export class WorldMenu {
 
   show(view: MenuView, prompt = t("menu.prompt")): void {
     this.visible = true;
+    if (view.groupId !== "fantasy-golf") this.golfSelector.setMenuActive(true);
     this.currentView = view;
     this.focusedIndex = -1;
     this.clearTransitionTimers();
@@ -258,6 +259,7 @@ export class WorldMenu {
   }
 
   hide(): void {
+    this.golfSelector.setMenuActive(false);
     this.visible = false;
     this.clearTransitionTimers();
     this.flight.stop();

@@ -2883,3 +2883,9 @@ Story stages 7–15 now have voxel valleys, glacier falls, floating citadels, oa
 Goal Shots uses each sport's own scene again. Chrome switched football to bandy to hockey and back with HQ selected. The football, bandy ball, puck and three keepers were visible without a pin. Build, flow and menu passed.
 
 Wind Gate uses a relaxed lower contour below the unchanged playable rim. Natural styles use the local Nordic Forest Cliff mesh over a continuous rock fallback. Clang syntax check passed against the Unreal response file, plus standalone windGateTest and web build. No native preview while the owner's editor is running. Visual acceptance and frame times pending.
+
+## Golf selector and Robot Train wait
+
+Menu warmup now builds one hole per idle callback, prioritises the highlighted course and stops on menu exit. White tee totals use design data immediately. A partial layout is reused if settings need it early. The former cold Node label loop took 4.807 s for 14 courses. Separately, an isolated Chrome selector test returned 15 rows, Play and loading status in 0.8 ms of synchronous JS and filled all 18 Wind Gate tiles after switching. This is not a full app click-to-paint measurement. Build, courseTeesTest, flow, menu and clickShotTest passed.
+
+Robot Train already gated shots. Replaced the urgent cue and moving speed readout with explicit waiting feedback. Simulated 120 seconds at station one with unchanged stage, ammo, boss health and open shot gate, then checked three click targets. Next check real input and make the train visible during travel to the giant robots. Also profile early Round Settings and frame times during idle work.
