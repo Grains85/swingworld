@@ -2877,3 +2877,5 @@ all three moving landings. Independent visual review remains open.
 Blockkaos Story now opens with ten additional seconds above Solbyn. Forward map changes lift away from the previous landmark and descend to the next tee. Build, blocks suite and chapter playthrough passed. Chrome restart checked. Later skyline detail and transition frame times still need review.
 
 Minigolf Väderkvarnen now has a longer axle and 0.60 m more clearance. The sails, moving collisions, reach and resting-ball correction share MILL.z. The build and miniGolfTest passed, including clearance and shot timing.
+
+Story stages 7–15 now have voxel valleys, glacier falls, floating citadels, oasis temples and a caldera. One worker builds the next map during play. Build and blocks suite passed. Checked Chrome arrivals and tees for all nine. Native review, dragon silhouette and measured transition frame times remain open.

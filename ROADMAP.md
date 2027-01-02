@@ -413,3 +413,6 @@ all 252 holes and all four styles. Compare real tee, approach and green
 views, route difficulty, shot visibility and frame pacing. Improve the
 weakest first, rebuilding layouts where needed. Preserve each course's
 identity and verify the result independently before wider adoption.
+
+## Robot train
+Reproduce a station apparently ending before a shot. Verify both the station state and moving view after a long wait. Combine visible train travel and robot arrival with the large machines.

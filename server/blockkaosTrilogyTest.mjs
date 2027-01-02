@@ -203,6 +203,7 @@ let openingPositions;
   const jobs = [];
   globalThis.Worker = class {
     constructor() { jobs.push(this); }
+    postMessage(stage) { this.stage = stage; }
     terminate() { this.stopped = true; }
   };
   try {
@@ -236,6 +237,16 @@ let openingPositions;
     jobs[2].onerror();
     assert.ok(jobs[2].stopped);
     assert.equal(pending.take(getRegion2Chunks()), undefined);
+    pending.start(6);
+    pending.start(7);
+    assert.ok(jobs[3].stopped);
+    assert.equal(jobs[4].stage, 7);
+    jobs[3].onmessage({ data: null });
+    jobs[4].onmessage({ data });
+    assert.equal(pending.realmChunks(6), undefined);
+    assert.equal(pending.realmChunks(7), data.chunks);
+    assert.ok(pending.take(data.chunks));
+    assert.equal(pending.realmChunks(7), undefined);
   } finally {
     if (previous === undefined) delete globalThis.Worker;
     else globalThis.Worker = previous;
@@ -257,6 +268,7 @@ checkOpeningView(story);
 for (let i = 0; i < STORY_STAGES.length; i++) {
   story.loadStage(i);
   assert(story.spec.voxels.length > 80, "Story stage " + i + " must have rich voxels");
+  if (i >= 6) assert.ok(story.spec.terrainChunks?.some(c => c.id.includes("_far")), "surrounding valley at " + i);
   if (story.spec.terrainChunks?.length) {
     // Count the actual scene, not just the stats from the last mesh build.
     let drawn = 0;

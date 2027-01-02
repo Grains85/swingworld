@@ -565,7 +565,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.travelToStage = normalizedStoryIdx;
       }
       if (this.trilogyMode === "story") {
-        this.spec = buildStoryStage(index);
+        this.spec = buildStoryStage(index, this.minePreload.realmChunks(normalizedStoryIdx));
       } else if (this.trilogyMode === "bomb") {
         const prepared = this.bombPreload?.take(index);
         this.spec = prepared?.spec ?? buildBombScene(index);
@@ -637,9 +637,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.sunLight) { const [tx, ty, tz] = this.spec.targetPos; this.sunLight.target.position.set(tx, ty, tz); this.sunLight.position.set(tx + 75, ty + 138, tz + 65); }
     this.scene.fog = (this.spec.regionId === REGION1_ID || this.spec.regionId === REGION2_ID) ? new THREE.FogExp2(this.spec.regionId === REGION2_ID ? 0xa4daff : 0x9cd6ff, 0.00052) : new THREE.Fog(this.spec.fogHex, 150, 440);
 
+    if (this.trilogyMode === "story" && this.stageIndex >= 6) {
+      this.scene.fog = new THREE.Fog(this.spec.fogHex, 65, 245);
+    }
     if (!seamlessRegion1) this.rebuildWebMeshes(opening, bombTerrain);
-    // The castle quest gives us time to generate the next region in parallel.
+    // Prepare the next map during play, including its mesh buffers.
     if (this.spec.regionId === REGION1_ID && this.stageIndex === 2) this.minePreload.start();
+    else if (this.trilogyMode === "story" && this.stageIndex >= 5 && this.stageIndex + 1 < STORY_STAGES.length) this.minePreload.start(this.stageIndex + 1);
     else this.minePreload.cancel();
     if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
       this.storyQuestProgress.region1.activeStage = this.spec.stageId;
@@ -2738,7 +2742,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const bridgeBroken = this.spec.regionId === REGION1_ID && !(r1p.tntLeft && r1p.tntRight);
       // loadStage already applied the quest cuts for both renderers.
       const chunks = this.spec.terrainChunks;
-      const prepared = this.spec.regionId === REGION2_ID ? this.minePreload.take(chunks) : undefined;
+      const prepared = this.trilogyMode === "story" && this.stageIndex >= 3 ? this.minePreload.take(chunks) : undefined;
       const built = prepared ?? bombTerrain ?? buildThreeChunkMeshes(chunks, opening);
       this.bridgeGapCut = bridgeBroken;
       this.worldGroup.add(built.group);
@@ -2760,7 +2764,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const chargeMap = primary || powder ? bombChargeTexture(primary) : null;
       const mat = new THREE.MeshStandardMaterial({
         map: chargeMap ?? (p.emissive < 0.35 && voxelTex ? voxelTex : null),
-        color: bomb || this.spec.regionId === REGION1_ID ? 0xffffff : p.hex,
+        color: bomb || this.spec.mode === "story" ? 0xffffff : p.hex,
         roughness: p.rough,
         metalness: p.metal,
         emissive: primary ? 0x441500 : p.emissive > 0 ? p.hex : 0x000000,
@@ -2769,7 +2773,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const mesh = new THREE.InstancedMesh(cubeGeo, mat, indices.length);
       const map = new Map<number, number>();
       const baseCol = new THREE.Color(chargeMap ? 0xffffff : p.hex);
-      const useJitter = !!this.spec.worldBuilt && p.emissive < 0.4;
+      const useJitter = (!!this.spec.worldBuilt || this.spec.mode === "story") && p.emissive < 0.4;
       for (let k = 0; k < indices.length; k++) {
         const vIdx = indices[k];
         const v = this.spec.voxels[vIdx];

@@ -5,18 +5,27 @@ import { buildThreeChunkMeshes, type ChunkSurface, type VoxelChunkData } from ".
 
 type MineData = { chunks: VoxelChunkData[]; surfaces: ChunkSurface[] };
 
-/** One upcoming mine transition. Immediate jumps still use the synchronous
- * builder. Never hold the expanded buffers after leaving the castle. */
+/** One upcoming Story map. Immediate jumps still use the synchronous builder. */
 export class MinePreload {
   private worker?: Worker;
   private prepared?: { chunks: VoxelChunkData[]; built: ReturnType<typeof buildThreeChunkMeshes> };
   private next = 0;
   private readonly hidden = new THREE.MeshBasicMaterial({ visible: false });
 
-  start(): void {
+  private stage = 3;
+
+  realmChunks(stage: number) {
+    return stage >= 6 && stage === this.stage ? this.prepared?.chunks : undefined;
+  }
+
+  start(stage = 3): void {
+    if (this.stage !== stage) this.cancel();
+    this.stage = stage;
     if (this.worker || this.prepared || typeof Worker === "undefined") return;
     try {
-      const job = new Worker(new URL("./mineTerrain.worker.ts", import.meta.url), { type: "module" });
+      const job = stage >= 6
+        ? new Worker(new URL("./realmTerrain.worker.ts", import.meta.url), { type: "module" })
+        : new Worker(new URL("./mineTerrain.worker.ts", import.meta.url), { type: "module" });
       this.worker = job;
       job.onerror = job.onmessageerror = () => {
         if (this.worker === job) this.cancel();
@@ -24,12 +33,13 @@ export class MinePreload {
       job.onmessage = ({ data }: MessageEvent<MineData>) => {
         if (this.worker !== job) return;
         this.cancel();
-        const chunks = installMineChunks(data.chunks);
+        const chunks = stage >= 6 ? data.chunks : installMineChunks(data.chunks);
         this.prepared = { chunks, built: buildThreeChunkMeshes(chunks, data.surfaces) };
       };
+      if (stage >= 6) job.postMessage(stage);
     } catch (error) {
       this.cancel();
-      console.warn("Mine preload unavailable, using local builder", error);
+      console.warn("Story preload unavailable, using local builder", error);
     }
   }
 

@@ -4,6 +4,7 @@
 // Waterfalls, Roaming Mobs, and Epic Voxel Bosses.
 // ============================================================================
 
+import { storyRealm } from "./storyRealms";
 import { VoxelBuilder } from "./builder";
 import { buildRegion1StoryStage } from "./storyRegion1World";
 import { buildRegion2StoryStage } from "./storyRegion2World";
@@ -54,7 +55,7 @@ export const STORY_STAGES: readonly StoryStageMeta[] = [
   { id: "act5-voxel-dragon", act: 5, chapter: 15, titleSv: "Voxeldrakens Tron", titleEn: "Voxel Dragon Finale", subtitleSv: "Akt 5 · Finalboss", subtitleEn: "Act 5 · Final Boss", objectiveSv: "Besegra Voxeldraken och spräng vulkanens hjärta!", objectiveEn: "Defeat the Voxel Dragon & detonate the volcano core!", parShots: 5, targetPct: 48 },
 ];
 
-export function buildStoryStage(index: number): VoxelSceneSpec {
+export function buildStoryStage(index: number, prepared?: VoxelSceneSpec["terrainChunks"]): VoxelSceneSpec {
   const clamped = ((index % STORY_STAGES.length) + STORY_STAGES.length) % STORY_STAGES.length;
   if (clamped < 3) return buildRegion1StoryStage(clamped);
   if (clamped >= 3 && clamped <= 5) return buildRegion2StoryStage(clamped);
@@ -62,49 +63,10 @@ export function buildStoryStage(index: number): VoxelSceneSpec {
   const meta = STORY_STAGES[safeIdx];
   const b = new VoxelBuilder(1000 + safeIdx * 97);
 
-  const isCave = meta.act === 2;
   const isSnow = meta.act === 3;
   const isDesert = meta.act === 4;
   const isVolcano = meta.act === 5;
-
-  const groundMat = isSnow
-    ? VoxelMat.SNOW
-    : isDesert
-      ? VoxelMat.SAND
-      : isVolcano
-        ? VoxelMat.STONE_DARK
-        : isCave
-          ? VoxelMat.COBBLE
-          : VoxelMat.GRASS;
-  const subMat = isDesert ? VoxelMat.SANDSTONE : isVolcano ? VoxelMat.OBSIDIAN : VoxelMat.DIRT;
-
-  b.addGroundAndTee(160, 220, groundMat, subMat, 0);
-  b.addMountainBackdrop(
-    -150,
-    220,
-    9,
-    isDesert ? VoxelMat.SANDSTONE : isVolcano ? VoxelMat.OBSIDIAN : VoxelMat.STONE,
-    isVolcano ? VoxelMat.LAVA : isDesert ? VoxelMat.GOLD : VoxelMat.SNOW,
-    30,
-    68,
-  );
-
-  for (let i = 0; i < 10; i++) {
-    const side = i % 2 === 0 ? -1 : 1;
-    const x = side * (32 + b.rand() * 28);
-    const z = -22 - i * 13;
-    if (isDesert) {
-      b.add(x, 4.5, z, 2.2, 9, 2.2, VoxelMat.GRASS_BRIGHT, VOXEL_FLAG_DESTRUCTIBLE);
-      b.add(x + 1.8, 5.5, z, 1.5, 3.2, 1.5, VoxelMat.GRASS_BRIGHT, VOXEL_FLAG_DESTRUCTIBLE);
-    } else if (isVolcano) {
-      b.add(x, 5.5, z, 2.8, 11, 2.8, VoxelMat.OBSIDIAN, 0);
-      b.add(x, 11.5, z, 1.8, 2.5, 1.8, VoxelMat.LAVA, VOXEL_FLAG_GLOW);
-    } else if (isCave) {
-      b.add(x, 5.0, z, 2.4, 10, 2.4, i % 3 === 0 ? VoxelMat.CRYSTAL_CYAN : VoxelMat.CRYSTAL_MAGENTA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW);
-    } else {
-      b.addTree(x, 0, z, 8 + Math.round(b.rand() * 5), isSnow ? VoxelMat.SNOW : i % 3 === 0 ? VoxelMat.LEAVES_GOLD : VoxelMat.LEAVES);
-    }
-  }
+  b.addTee();
 
   let targetPos: [number, number, number] = [0, 8, -72];
 
@@ -122,7 +84,6 @@ export function buildStoryStage(index: number): VoxelSceneSpec {
 
     case "act1-waterfall-bridge":
       b.addBridge(0, 0, -64, 34, 6.5, VoxelMat.COBBLE, VoxelMat.WATER, "bridge");
-      b.addWaterfall(0, 0, -96, 30, 12);
       b.addTower(-18, 0, -78, 3, 6, 1.8, VoxelMat.STONE, VoxelMat.GOLD, true, "tower");
       b.addTower(18, 0, -78, 3, 6, 1.8, VoxelMat.STONE, VoxelMat.GOLD, true, "tower");
       for (let i = 0; i < 10; i++) b.addMob(MobKind.ZOMBIE, -20 + i * 4.5, 0, -46);
@@ -169,10 +130,9 @@ export function buildStoryStage(index: number): VoxelSceneSpec {
       break;
 
     case "act3-eagle-bridge":
-      b.addBridge(0, 0, -68, 40, 7, VoxelMat.PLANKS, VoxelMat.ICE, "bridge");
+      b.addBridge(0, 0, -68, 40, 7, VoxelMat.PLANKS, null, "bridge");
       b.addTower(-16, 0, -72, 4, 9, 1.8, VoxelMat.STONE, VoxelMat.CRYSTAL_CYAN, true, "twin");
       b.addTower(16, 0, -72, 4, 9, 1.8, VoxelMat.STONE, VoxelMat.CRYSTAL_CYAN, true, "twin");
-      b.addWaterfall(0, 0, -104, 34, 14);
       for (let i = 0; i < 10; i++) b.addMob(MobKind.SKELETON, -18 + i * 4, 0, -48);
       targetPos = [-16, 9, -72];
       break;
@@ -187,16 +147,13 @@ export function buildStoryStage(index: number): VoxelSceneSpec {
       break;
 
     case "act3-sky-citadel":
-      b.addWaterfall(-24, 0, -98, 36, 10);
-      b.addWaterfall(24, 0, -98, 36, 10);
       b.addTower(0, 0, -78, 6, 11, 1.8, VoxelMat.SNOW, VoxelMat.GOLD, true, "citadel");
-      b.addBridge(0, 6, -62, 28, 5, VoxelMat.ICE, VoxelMat.WATER, "skybridge");
+      b.addBridge(0, 6, -62, 28, 5, VoxelMat.ICE, null, "skybridge");
       for (let i = 0; i < 16; i++) b.addMob(MobKind.CREEPER, -22 + i * 2.9, 0, -48);
       targetPos = [0, 12, -78];
       break;
 
     case "act4-oasis-village":
-      b.add(0, 0.1, -56, 26, 0.4, 14, VoxelMat.WATER, VOXEL_FLAG_GLOW);
       b.addCottage(-18, 0, -74, 1.7, VoxelMat.SANDSTONE, "oasis");
       b.addCottage(18, 0, -74, 1.7, VoxelMat.SANDSTONE, "oasis");
       b.addTower(-10, 0, -84, 3, 9, 1.8, VoxelMat.SANDSTONE, VoxelMat.GOLD, true, "obelisk");
@@ -244,7 +201,7 @@ export function buildStoryStage(index: number): VoxelSceneSpec {
       break;
 
     case "act5-lava-bridge":
-      b.addBridge(0, 0, -64, 38, 7, VoxelMat.OBSIDIAN, VoxelMat.LAVA, "bridge");
+      b.addBridge(0, 0, -64, 38, 7, VoxelMat.OBSIDIAN, null, "bridge");
       b.addTower(-16, 0, -76, 4, 9, 1.8, VoxelMat.OBSIDIAN, VoxelMat.LAVA, true, "lava-tower");
       b.addTower(16, 0, -76, 4, 9, 1.8, VoxelMat.OBSIDIAN, VoxelMat.LAVA, true, "lava-tower");
       for (let i = 0; i < 16; i++) b.addMob(MobKind.ZOMBIE, -20 + i * 2.6, 0, -46);
@@ -262,7 +219,6 @@ export function buildStoryStage(index: number): VoxelSceneSpec {
 
     case "act5-voxel-dragon":
     default:
-      b.add(0, 0.08, -62, 60, 0.4, 14, VoxelMat.LAVA, VOXEL_FLAG_GLOW);
       b.addVoxelBoss(0, 0, -80, VoxelMat.OBSIDIAN, VoxelMat.LAVA, 1.55, "boss");
       b.add(-14, 14, -82, 14, 2.5, 4.0, VoxelMat.BANNER_RED, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "boss");
       b.add(14, 14, -82, 14, 2.5, 4.0, VoxelMat.BANNER_RED, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "boss");
@@ -271,6 +227,18 @@ export function buildStoryStage(index: number): VoxelSceneSpec {
       for (let i = 0; i < 20; i++) b.addMob(MobKind.CREEPER, -24 + i * 2.5, 0, -48);
       targetPos = [0, 14, -80];
       break;
+  }
+
+  // Split tall expanses of masonry into decorated courses, retaining every
+  // original block, hit point, target flag and charge in the objective.
+  const towers = new Set(["twin", "fort", "citadel", "obelisk", "pillar", "lava-tower", "bastion", "spire", "rampart", "wall"]);
+  for (const v of b.voxels) {
+    if (!v.tag || !towers.has(v.tag) || v.flags !== VOXEL_FLAG_DESTRUCTIBLE) continue;
+    const row = Math.floor(v.y / v.sy);
+    if (row === 0 || row === 5) v.mat = isSnow ? VoxelMat.SLATE_BLUE : isDesert ? VoxelMat.WOOD : VoxelMat.BASALT_LIGHT;
+    if (row === 1 || row === 6) v.mat = isVolcano ? VoxelMat.LAVA_CRUST : VoxelMat.GOLD;
+    if ((row === 3 || row === 4) && Math.round(Math.abs(v.x) / v.sx) % 3 === 0)
+      v.mat = isVolcano ? VoxelMat.LAVA : isSnow ? VoxelMat.CRYSTAL_CYAN : VoxelMat.BANNER_BLUE;
   }
 
   return {
@@ -286,7 +254,7 @@ export function buildStoryStage(index: number): VoxelSceneSpec {
     objectiveEn: meta.objectiveEn,
     sunDir: [0.34, 0.85, 0.40],
     skyTopHex: isVolcano ? 0x2659b8 : isDesert ? 0x1680e8 : 0x1878e6,
-    skyHorizonHex: isVolcano ? 0xffb37a : isDesert ? 0xffe4a8 : 0xa6e0ff,
+    skyHorizonHex: isVolcano ? 0xff863b : isDesert ? 0x62dbff : 0x58d3ff,
     fogHex: isVolcano ? 0xf09c6e : isDesert ? 0xf5d698 : 0x9cd8ff,
     groundHex: isSnow ? 0xeaf4ff : isDesert ? 0xf2d16b : isVolcano ? 0x4b515c : 0x3eb836,
     waterLevel: -4,
@@ -295,6 +263,7 @@ export function buildStoryStage(index: number): VoxelSceneSpec {
     mechanic: "standard",
     parShots: meta.parShots,
     targetDestructionPct: meta.targetPct,
+    terrainChunks: prepared ?? storyRealm(safeIdx),
     voxels: b.voxels,
     mobs: b.mobs,
   };

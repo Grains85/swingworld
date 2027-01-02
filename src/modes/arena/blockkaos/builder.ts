@@ -77,6 +77,10 @@ export class VoxelBuilder {
           : groundMat;
       this.add(0, -0.5, z, widthM, 1.0, stripeD + 0.05, mat, 0);
     }
+    this.addTee(teeZ);
+  }
+
+  addTee(teeZ = 0): void {
     // Crisp tee box mat + golden corner markers
     this.add(0, 0.08, teeZ, 7.0, 0.22, 5.0, VoxelMat.GRASS_BRIGHT, 0);
     this.add(0, 0.04, teeZ, 7.6, 0.16, 5.6, VoxelMat.PLANKS, 0);
@@ -264,11 +268,11 @@ export class VoxelBuilder {
     spanX: number,
     depthZ: number,
     deckMat: VoxelMatId = VoxelMat.COBBLE,
-    fluidMat: VoxelMatId = VoxelMat.WATER,
+    fluidMat: VoxelMatId | null = VoxelMat.WATER,
     tag?: string,
   ): void {
     // River/lava below
-    this.add(cx, baseY - 0.15, cz, spanX + 34, 0.5, depthZ + 12, fluidMat, fluidMat === VoxelMat.LAVA ? VOXEL_FLAG_GLOW : 0);
+    if (fluidMat !== null) this.add(cx, baseY - 0.15, cz, spanX + 34, 0.5, depthZ + 12, fluidMat, fluidMat === VoxelMat.LAVA ? VOXEL_FLAG_GLOW : 0);
     // Bridge deck blocks (destructible!)
     const segs = Math.max(6, Math.round(spanX / 2.2));
     const segW = spanX / segs;
