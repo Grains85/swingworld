@@ -260,3 +260,132 @@ export class StableCare {
     disposeObject3D(this.root);
   }
 }
+
+/** Wash the two visible lower legs. Shot direction chooses the first hoof. */
+export class LegRinse {
+  readonly root = new THREE.Group();
+  private readonly spray = new THREE.Group();
+  private readonly drops = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(1, 6, 4),
+    new THREE.MeshBasicMaterial({ color: 0xb9edff, transparent: true, opacity: .8, depthWrite: false }),
+    96,
+  );
+  private readonly drop = new THREE.Object3D();
+  private readonly puddles = [-1,1].map(side => {
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(1,32), new THREE.MeshStandardMaterial({
+      color:0x528994, transparent:true, opacity:.36, roughness:.14, depthWrite:false,
+    }));
+    pool.rotation.x = -Math.PI/2;
+    pool.position.set(-.22,.006,side>0 ? .49 : -.69);
+    return pool;
+  });
+  private readonly aim = new THREE.Vector3();
+  private readonly eye = new THREE.Vector3();
+  private readonly wet = [new THREE.Vector4(),new THREE.Vector4()];
+  private readonly joint = new THREE.Vector3();
+  private readonly legs: (THREE.Object3D | undefined)[];
+  private first = 1;
+  private lift = .36;
+
+  constructor(pony: THREE.Group) {
+    this.legs = ["BackLowerLegR","FrontLowerLegR"].map(name => pony.getObjectByName(name));
+    // HorseActor owns these materials. Shade only the rinsed patches of the
+    // animated mesh, after skinning, without touching shared coat textures.
+    pony.traverse(obj => {
+      if (!(obj instanceof THREE.SkinnedMesh) || !(obj.material instanceof THREE.MeshPhysicalMaterial)) return;
+      obj.material.onBeforeCompile = shader => {
+        shader.uniforms.rinsedLegs = {value:this.wet};
+        shader.vertexShader = "varying vec3 rinseWorld;\n" + shader.vertexShader.replace(
+          "#include <project_vertex>", "#include <project_vertex>\n rinseWorld = (modelMatrix * vec4(transformed,1.)).xyz;");
+        shader.fragmentShader = "varying vec3 rinseWorld; uniform vec4 rinsedLegs[2];\n" + shader.fragmentShader.replace(
+          "#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+          float wetPatch = 0.;
+          for (int j=0;j<2;j++) {
+            vec3 delta = rinseWorld - rinsedLegs[j].xyz;
+            wetPatch = max(wetPatch, rinsedLegs[j].w * (1.-smoothstep(.10,.19,length(delta*vec3(1.,.51,1.)))));
+          }
+          diffuseColor.rgb *= mix(vec3(1.),vec3(.49,.58,.65),wetPatch);
+          roughnessFactor = mix(roughnessFactor,.24,wetPatch);`);
+      };
+    });
+    pony.add(this.root);
+    this.root.visible = false;
+    this.root.add(this.spray,...this.puddles);
+
+    this.spray.add(this.drops);
+    this.drops.frustumCulled = false;
+    this.drops.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    // Hose and brass coupling run out of frame towards the player.
+    strap(this.spray,0x114749,.027,[-3.4,.03,-.05],[-1.8,-.17,-.2],[-1.3,-.12,-.14],[-1.09,-.07,-.04],[-1,.00,0]);
+    strap(this.spray,teal,.048,[-1.06,-.045,0],[-.99,0,0],[-.86,0,0]);
+    strap(this.spray,gold,.054,[-.89,0,0],[-.86,0,0],[-.83,0,0]);
+    oval(this.spray,0x263839,[-.817,0,0],[.022,.052,.052]);
+  }
+
+  reset() {
+    this.root.visible = false;
+    for (const patch of this.wet) patch.w = 0;
+  }
+
+  direct(direction:number, loft:number) {
+    this.first = direction < 0 ? -1 : 1;
+    this.lift = THREE.MathUtils.clamp(.29 + loft * .34,.29,.46);
+  }
+
+  frame(t:number, camera:THREE.PerspectiveCamera, look:THREE.Vector3, center:THREE.Vector3, dt:number) {
+    const smooth = THREE.MathUtils.smoothstep;
+    const pass = smooth(t, .42, .61);
+    const leg = this.first * (1 - 2*pass);
+    const height = .16 + this.lift * Math.pow(Math.sin(Math.PI * smooth(t % .5, .04, .47)), 2);
+    this.root.visible = true;
+    this.spray.visible = t > .12 && t < .96;
+    for (const [i,pool] of this.puddles.entries()) {
+      const start = pool.position.z * this.first > 0 ? .24 : .61;
+      const wet = smooth(t,start,start+.24);
+      pool.scale.set(.28*wet,.37*wet,1);
+      const bone = this.legs[i];
+      if (bone) {
+        this.root.worldToLocal(bone.getWorldPosition(this.joint));
+        pool.position.z = this.joint.z;
+      }
+      this.joint.set(-.18,.27,pool.position.z);
+      this.root.localToWorld(this.joint);
+      this.wet[i].set(this.joint.x,this.joint.y,this.joint.z,wet);
+    }
+    const impact = THREE.MathUtils.lerp(this.puddles[0].position.z,this.puddles[1].position.z,(leg+1)/2);
+    // Mirror the hose at the halfway point so it stays outside the stance.
+    this.spray.rotation.y = leg*.79;
+    this.spray.position.set(-.075 - .35 * (1 - smooth(t,.12,.23) + smooth(t,.86,.96)),height+.16,impact-.18*leg);
+    this.drops.visible = t > .23 && t < .86 && Math.abs(leg) > .95;
+    if (t >= 1) this.root.visible = false;
+    for (let i=0;i<this.drops.count;i++) {
+      const u = (t*16 + i*.618034) % 1;
+      const a = i * 1.793;
+      const r = .012 + u*.024;
+      if (i < 64) {
+        this.drop.position.set(-.8 + .54*u, -.18*u*u + Math.cos(a)*r, Math.sin(a)*r);
+        this.drop.rotation.z = -.61*u;
+        this.drop.scale.set(.046,.009,.009);
+      } else {
+        this.drop.position.set(-.26 - u*(.04+.08*Math.cos(a)), -.18 + .04*u - (height+.02)*u*u, Math.sin(a)*(.022+u*.115));
+        this.drop.rotation.z = 0;
+        this.drop.scale.set(.008,.015,.008);
+      }
+      this.drop.updateMatrix();
+      this.drops.setMatrixAt(i,this.drop.matrix);
+    }
+    this.drops.instanceMatrix.needsUpdate = true;
+    const blend = 1 - Math.exp(-5.4*dt);
+    this.eye.set(leg*.19,1.05,3.21).add(center);
+    this.aim.set(leg*.19,.77,0).add(center);
+    camera.position.lerp(this.eye,blend);
+    look.lerp(this.aim,blend);
+    camera.lookAt(look);
+  }
+
+  dispose() {
+    this.root.removeFromParent();
+    this.drops.dispose();
+    disposeObject3D(this.root);
+  }
+}

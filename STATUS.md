@@ -1,5 +1,19 @@
 # Status, 2027-01-02
 
+## Horse Day leg rinse
+
+Shot direction picks the first of the two camera-side legs and loft adjusts
+spray height. Follow animated lower legs, shade wet patches and hold the
+wash view into hoof care. Solo spa keeps its four stations. Build, flow,
+menu, click shots and i18n passed. Local Chrome at 1920x1080 recorded all
+373 fade intervals at or below 16.8 ms and one 33.3 ms interval in paddock
+flight among 2,527 live intervals. No stable 60 FPS sign-off.
+Requested Astra high via Codex, served model unverified. Rinse 6.5 then 7.5
+(the second review misread riding experience as age). Latest review with
+clarified rider context 7.4, action clarity 9, water contact 7, anatomy 6.
+Next inspect Sol's unused Gallop_Jump clip for natural limb articulation
+without duplicating root motion. No visual acceptance yet.
+
 ## Horse Day frame pacing and built-game browser checks
 
 Draw each stationary pose once while CSS fades between activities. Invalidate

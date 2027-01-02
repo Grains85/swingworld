@@ -357,6 +357,7 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       bathYaw = day.inner.horse.root.rotation.y;
     } else {
       assert(day.camera.position.distanceTo(bathCamera) > 1, "grooming has a distinct viewpoint");
+      assert(day.inner.rinse.wet.every(p => p.w === 0));
       assert(Math.abs(day.inner.horse.root.rotation.y - bathYaw) > .5, "Sol turns side-on for the brush");
     }
     assert.deepEqual(day.inner.stations.filter(s => s.group.visible).map(s => s.id), stage === 1 ? ["bubbles"] : []);
@@ -366,6 +367,18 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
     attempts++;
     await simShot({});
     assert(!day.gates().shot);
+    if (stage === 1) {
+      const spa = day.inner;
+      until(() => spa.phase === "pamper" && spa.pamperTimer >= 1);
+      assert(spa.rinse.root.visible && !spa.ball.visible && !day.gates().shot);
+      const firstLeg = spa.rinse.spray.position.z;
+      until(() => spa.pamperTimer >= 2.65);
+      assert(firstLeg * spa.rinse.spray.position.z < 0);
+      until(() => day.elapsed >= 0);
+      assert(!spa.rinse.root.visible);
+      assert(spa.rinse.wet.every(p => p.w === 1));
+      assert(spa.camera.position.distanceTo(bathCamera) > 2, "hold wash closeup during transition");
+    }
     if (stage === 3) {
       const orchard = day.inner;
       until(() => orchard.phase === "munch");

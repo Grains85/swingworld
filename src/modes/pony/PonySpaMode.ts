@@ -1,4 +1,4 @@
-import { StableCare } from "./StableCare";
+import { LegRinse, StableCare } from "./StableCare";
 import * as THREE from "three";
 import { L } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
@@ -47,7 +47,7 @@ type SpaParticle = {
 };
 
 const TEE_POS = new THREE.Vector3(0, 0, 9.5);
-const PONY_POS = new THREE.Vector3(0, 0, -2.5);
+const PONY_POS = new THREE.Vector3(0, .08, -2.5); // Top of the stone wash pad
 
 export class PonySpaMode implements GameMode {
   readonly id = "ponnyspa" as const;
@@ -85,6 +85,7 @@ export class PonySpaMode implements GameMode {
 
   private readonly ambientBubbles = new THREE.Group();
   private care?: StableCare;
+  private rinse?: LegRinse;
   get carePending() { return this.dayStation === "brush" && (this.care?.step ?? 4) < 4; }
   get careHint() { return this.carePending ? this.care!.hint : ""; }
   private dayStation: StationId = "bubbles";
@@ -463,7 +464,10 @@ export class PonySpaMode implements GameMode {
     this.horse.play("Idle");
     this.horse.setLookTarget(TEE_POS.clone().setY(1.2));
     this.scene.add(this.horse.root);
-    if(this.day) this.care = new StableCare(this.horse.root);
+    if (this.day) {
+      this.care = new StableCare(this.horse.root);
+      this.rinse = new LegRinse(this.horse.root);
+    }
   }
 
   private attachFlowerCrown(): void {
@@ -564,6 +568,7 @@ export class PonySpaMode implements GameMode {
   private setupReady(): void {
     const grooming = this.day && this.dayStation === "brush";
     this.care?.restoreLeg();
+    this.rinse?.reset();
     if (this.care) this.care.root.visible = grooming;
     if (this.day) {
       this.clearParticles();
@@ -654,6 +659,7 @@ export class PonySpaMode implements GameMode {
       this.ctx.setHint(this.careHint.split(" · ").slice(0,2).join(" · "));
       return;
     }
+    this.rinse?.direct(event.direction,event.loft);
     const target = this.day
       ? this.stations.find(s => s.id === this.dayStation)?.pos
       : event.landAt;
@@ -684,6 +690,16 @@ export class PonySpaMode implements GameMode {
     this.happiness += 1;
     this.pamperTimer = 0;
     this.phase = "pamper";
+    if (this.rinse && station.id === "bubbles") {
+      this.ball.visible = false;
+      this.trail.clear();
+      this.ambientBubbles.visible = false;
+      station.group.visible = false;
+      this.horse?.setLookTarget(null);
+      this.horse?.play("Idle_Headlow");
+      this.ctx.setHint(L("Skölj benen på Sol", "Rinse Sol’s legs"));
+      return;
+    }
     this.spawnSpaParticles(station.id);
 
     if (station.id === "brush") {
@@ -722,7 +738,7 @@ export class PonySpaMode implements GameMode {
   update(dt: number): void {
     this.fx.update(dt);
     this.steamClock += dt;
-    if (this.steamClock >= 0.35 && (!this.day || this.dayStation === "bubbles")) {
+    if (this.steamClock >= 0.35 && !this.day) {
       this.steamClock = 0;
       this.fx.emitSteam(new THREE.Vector3(PONY_POS.x + 2.4, 0.35, PONY_POS.z - 0.6), 0xfff5fb, 1);
     }
@@ -801,6 +817,17 @@ export class PonySpaMode implements GameMode {
       }
     } else if (this.phase === "pamper" && this.horse) {
       this.pamperTimer += dt;
+      if (this.rinse && this.activeStation?.id === "bubbles") {
+        const t = Math.min(1,this.pamperTimer / 3.6);
+        this.horse.root.rotation.y = .3 + (Math.PI/2 - .3)*THREE.MathUtils.smoothstep(t,0,.2);
+        this.rinse.frame(t,this.camera,this.camLook,PONY_POS,dt);
+        if (t >= 1) {
+          this.audio.nicker();
+          // Hold the close shot until the day switches to hoof picking.
+          this.phase = "ready";
+        }
+        return;
+      }
       // Happy spin dance on sugar station, gentle joyful sway on others
       if (this.activeStation?.id === "sugar") {
         this.horse.root.rotation.y += dt * 3.8;
@@ -835,6 +862,7 @@ export class PonySpaMode implements GameMode {
   dispose(): void {
     this.fx.dispose();
     this.clearParticles();
+    this.rinse?.dispose();
     this.care?.dispose();
     this.horse?.dispose();
     this.horse = null;
