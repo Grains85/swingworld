@@ -14,7 +14,7 @@
    and Block destructible villages with residents, distinct from seasonal
    courses. Prototype a tiger retrieving the ball in casual play.
 
-## Player controls and junior assistance — requested, pending verification
+## Player controls and junior assistance — partially verified
 
 - Keep the Players icon reachable throughout menus, rounds and mini-games.
   Allow changes to player count and individual skill without restarting,
@@ -31,6 +31,9 @@
 - Late joiners start with two Stableford points per completed hole they
   missed. Keep these credits separate from strokes and played holes. Test
   joining on holes 1, 5 and 18, resuming and changing players mid-round.
+  Session tests cover these joins, restoring a parked seat and replaying
+  a missed hole. Chrome covered joins on 5 and 18. Verify live hardware
+  and Unreal HUD separately. No persistent round save is implied.
 
 ## Match gameplay to menu illustrations
 

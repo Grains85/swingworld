@@ -1,5 +1,4 @@
 import "./style.css";
-import { installKidsPlayHud } from "./ui/kidsPlayHud";
 import { Game } from "./core/Game";
 
 const canvas = document.querySelector("#view");
@@ -10,4 +9,3 @@ if (!(canvas instanceof HTMLCanvasElement) || !(ui instanceof HTMLElement)) {
 
 const game = new Game(canvas, ui);
 void game.boot();
-installKidsPlayHud();

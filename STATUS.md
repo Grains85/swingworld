@@ -1,5 +1,28 @@
 # Status, 2027-01-02
 
+## Shared controls and Robot Field regression, Jan 2
+
+Stopped mounting the retired junior HUD at startup. Its hidden DOM,
+listeners, 250 ms timer and animation loop were still active. Profile
+assistance and shot events remain separate. After the change, build and
+HUD checks passed. Chrome 1080p with junior profile confirmed shared
+layout, no legacy HUD node and a visible Players button in Garden 3D,
+Robot Field, Goal Shots, Bowling, Garden Adventure and Crystal Front.
+Independent Codex review requesting Astra (served model unknown) of
+the first four scored 7.3. Objectives 7, player controls 8, consistency
+7. No visual acceptance. Next unify the objective panel around Garden's
+progress bar, show Bowling progress, enlarge Robot attempts, shorten
+football copy and use an explicit edit players label. No new FPS claim.
+
+Before removing the inactive HUD, test:garden passed with five distinct
+rendered target samples replacing Robot Field's 300 ms polling. Same
+60 s limit, result checks and required miss. In separate SwiftShader
+runs first to fifth ready times were 30.8 to 26.9 s and 29.6 to 25.5 s.
+Random effects differed. This measures test waiting, not gameplay speed.
+CI timeout did not reproduce locally. Keep monitoring the new timing log.
+test:players and fantasyGolfTest passed. CI now also exercises returning
+and new golfers together, credit replacement and podium ties.
+
 ## Bomb festival aiming and blast, Jan 2
 
 The hovering click target on level 19 used to send shots 24 m beyond the

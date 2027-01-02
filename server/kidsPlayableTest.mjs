@@ -110,19 +110,28 @@ async function waitReady(mode) {
   // Observe the target in the page. Five round trips through a busy
   // software renderer can miss the whole stationary part of a turn.
   return ev(`(async () => {
-    let stable = 0, last = "";
-    for (let i = 0; i < 150; i++) {
+    const robot = ${mode === "robotfaltet"};
+    let stable = 0, last = "", previousTarget;
+    const deadline = performance.now() + 45000;
+    for (let i = 0; robot ? performance.now() < deadline : i < 150; i++) {
       const phase = window.__swingworld.getMode().phase;
       const t = window.__kidsTarget;
       if (phase === "results") return { phase };
       const key = t ? [phase, Math.round(t.x), Math.round(t.y)].join("/") : "";
-      stable = key && key === last ? stable + 1 : 0;
+      // Robot Field can simulate several ticks between software draws.
+      // Require five distinct rendered samples instead of polling the
+      // same target every 300 ms while the camera is stationary.
+      if (!robot || !t || t !== previousTarget) {
+        stable = key && key === last ? stable + 1 : 0;
+        previousTarget = t;
+      }
       if ((phase === "ready" || phase === "wait") && t && stable >= 4) {
         window.__res = [];
         return { phase, target: [t.x, t.y] };
       }
       last = key;
-      await new Promise(resolve => setTimeout(resolve, ${mode === "garden-adventure" ? 100 : 300}));
+      if (robot) await new Promise(requestAnimationFrame);
+      else await new Promise(resolve => setTimeout(resolve, ${mode === "garden-adventure" ? 100 : 300}));
     }
     return { timeout: true };
   })()`);
@@ -145,12 +154,17 @@ function completed(mode, state, shots, startStop) {
 
 async function run(mode, bad, savedStop = null) {
   const generation = ++currentRun;
+  const started = performance.now();
   await load(mode, savedStop);
   const outcomes = [];
   const n = bad && mode !== "robotfaltet" ? 6 : 5;
   for (let i = 0; i < n; i++) {
     const r = await waitReady(mode);
     if (generation !== currentRun || r.timeout || r.phase === "results") break;
+    if (mode === "robotfaltet") {
+      console.log(mode, bad ? "miss round" : "aimed round", "ready for shot", i + 1,
+        Math.round(performance.now() - started), "ms since navigation");
+    }
     const target = r.target;
     const at = (bad && i === 1) ? [250, 700] : target;
     if (!at) break;

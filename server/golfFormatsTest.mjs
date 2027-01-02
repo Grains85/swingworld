@@ -59,7 +59,6 @@ assert.deepEqual(F.holeLine(F.newFormatState("stroke", 3), { winner: null, worth
   assert.equal(F.roundLine(m, names).en, "Pappa wins with 2 holes!");
 }
 
-console.log("golfFormatsTest PASS (skins with carry-over, hole play, leaders, the round's winner)");
 
 {
   const { handicapStrokes, netStrokes, createFantasySession, getFantasyPodium } =
@@ -87,3 +86,43 @@ console.log("golfFormatsTest PASS (skins with carry-over, hole play, leaders, th
     assert.equal(F.scoreHole(F.newFormatState(format,2),[3,4],[0,1]).winner,null);
   }
 }
+
+// A player can leave, miss a hole, and rejoin alongside a new player.
+// Only completed holes award neutral credit. Replaying a missed hole
+// replaces that credit, including on a restored session.
+{
+  const { createFantasySession, recordGolfHoleScore, selectFantasyHole, setFantasyPlayerCount,
+    stablefordPoints, getFantasyPodium, getPlayerTotalStrokes } =
+    await import("../src/modes/fantasy/fantasyMultiplayer.ts");
+  const pars = Array(18).fill(4);
+  const round = createFantasySession(2, 18);
+  recordGolfHoleScore(round, 4, 4);
+  round.activePlayerIndex = 1;
+  recordGolfHoleScore(round, 3, 4);
+  setFantasyPlayerCount(round, 1);
+  selectFantasyHole(round, 1);
+  recordGolfHoleScore(round, 4, 4);
+  selectFantasyHole(round, 2);
+  round.shotsOnCurrentHole = 1;
+  const restored = JSON.parse(JSON.stringify(round));
+  setFantasyPlayerCount(restored, 3);
+  const [host, returning, newcomer] = restored.players;
+  assert.equal(restored.shotsOnCurrentHole, 1);
+  assert.deepEqual(returning.missedHoles, [1]);
+  assert.deepEqual(newcomer.missedHoles, [0, 1]);
+  assert.equal(getPlayerTotalStrokes(returning), 3);
+  assert.equal(getPlayerTotalStrokes(newcomer), 0);
+  assert.deepEqual(restored.players.map(p => stablefordPoints(p, pars)), [4, 5, 4]);
+  assert.deepEqual(getFantasyPodium(restored, pars).map(e => e.rank), [1, 2, 2]);
+  assert.equal(getFantasyPodium(restored, pars)[0].player, returning);
+  selectFantasyHole(restored, 1);
+  restored.activePlayerIndex = 1;
+  recordGolfHoleScore(restored, 6, 4);
+  assert.deepEqual(returning.missedHoles, []);
+  assert.equal(stablefordPoints(returning, pars), 3);
+  assert.equal(getFantasyPodium(restored, pars)[0].player, host);
+  restored.holesWon = [0, 1, 0];
+  assert.equal(getFantasyPodium(restored, pars)[0].player, returning, "Match wins still decide match play");
+}
+
+console.log("golfFormatsTest PASS (skins with carry-over, hole play, handicap, late joins, returning seats and podium)");

@@ -92,6 +92,12 @@ Run npm run test:players for scoring. Reload a course after saving
 receives two on indexes 1 and 2, one elsewhere. Check partial cards, a
 net tie and a gross one with three strokes received.
 
+Run `node --experimental-strip-types server/golfFormatsTest.mjs` to check
+a returning seat and a newcomer in the same round. The returning player
+keeps the first result and earns two points for the missed second hole.
+The new player starts with four points and zero strokes. Replaying a
+missed hole replaces its credit. Match wins still decide match play.
+
 Use Players on the main menu. Save two names with Adult and Kids.
 Verify the tees tab shows both, with no second count or name form.
 Cancel an edit and confirm the names persist. In Robotfältet check the
@@ -110,8 +116,12 @@ npm run test:minigolf and node --experimental-strip-types server/crystalFrontTes
 The old prompt assertions described superseded behaviour. Check that
 shot eleven is playable without a decision, the round resets only after
 the result and a manual exit never causes a later automatic restart.
-For Robotfältet verify normal, bomb and TNT separately, including the
-pre-blast delay and the kids HUD resetting after five shots.
+For Robotfältet verify normal, bomb, vortex and TNT separately, including
+the pre-blast delay and the shared HUD resetting after five shots.
+The browser test logs time from navigation to each shot. Each round
+must finish within 60 seconds. Check five distinct rendered target samples
+at the same rounded position before firing. A long first interval includes
+startup. Later gaps include ball flight, effects and travel.
 Run npm run test:hq to check delivery of built, lit and shown for the
 same hole. Inspect progress with the host connected and on web.
 
