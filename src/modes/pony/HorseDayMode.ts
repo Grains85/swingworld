@@ -50,6 +50,8 @@ export class HorseDayMode implements GameMode {
     this.scenes.set(0, this.inner);
     if (this.veil) {
       this.veil.className = "horse-day-change";
+      this.veil.setAttribute("role", "status");
+      this.veil.setAttribute("aria-atomic", "true");
       document.body.append(this.veil);
       this.mountPicker();
     }
@@ -253,7 +255,22 @@ export class HorseDayMode implements GameMode {
     if (this.celebrating) {
       this.veil?.classList.replace("podium", "finale");
     } else if (this.veil) {
-      this.veil.textContent = (next + 1) + " / " + this.names.length + "  ·  " + this.names[next];
+      const transition = document.createElement("div");
+      transition.className = "hd-handoff";
+      const progress = document.createElement("small");
+      progress.textContent = L("Hästdagen", "Horse Day") + " · " + (next + 1) + " / " + this.names.length;
+      const title = document.createElement("strong");
+      title.textContent = this.names[next];
+      const track = document.createElement("span");
+      track.setAttribute("aria-hidden", "true");
+      this.names.forEach((_, i) => {
+        const step = document.createElement("i");
+        if (i === next) step.className = "current";
+        else if (i < next) step.className = "past";
+        track.append(step);
+      });
+      transition.append(progress, title, track);
+      this.veil.replaceChildren(transition);
       this.veil.classList.add("show");
     }
   }

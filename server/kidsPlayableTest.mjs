@@ -9,7 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { existsSync, openSync, writeSync, closeSync, readFileSync, unlinkSync } from "node:fs";
 
 const APP_PORT = +(process.env.SW_PORT || 5267);
-const PORT = +(process.env.SW_CDP_PORT || 9387);
+const PORT = +(process.env.SW_CDP_PORT || 0);
 const BASE = "http://127.0.0.1:" + APP_PORT;
 const chromePath = process.env.CHROME || (process.platform === "linux" ? "/usr/bin/google-chrome" : "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
 // Do not let a timed-out sequence keep clicking in the next game.
@@ -45,14 +45,48 @@ process.on("exit", () => { try { if (readFileSync(LOCK, "utf8") === String(proce
 
 if (!existsSync(chromePath)) { console.error("kidsPlayableTest: Chrome not found at " + chromePath); process.exit(1); }
 
-const chrome = launchTestChrome(chromePath, ["--headless=new", "--remote-debugging-port=" + PORT, "--window-size=1920,1080", "--no-first-run", ...(process.platform === "darwin" ? ["--use-angle=metal"] : []), "--enable-unsafe-swiftshader", "about:blank"], { stdio: "ignore" });
+// Connect only to the browser we launched. Chrome selects a free port by
+// default, and reports its endpoint on stderr before the first tab is ready.
+const chrome = launchTestChrome(chromePath, [
+  "--headless=new", "--remote-debugging-port=" + PORT, "--window-size=1920,1080",
+  "--no-first-run", "--disable-background-networking", "--no-default-browser-check",
+  ...(process.platform === "darwin" ? ["--use-angle=metal"] : []),
+  "--enable-unsafe-swiftshader", "about:blank",
+], { stdio: ["ignore","ignore","pipe"] });
 const cleanup = () => { chrome.kill("SIGTERM"); if (vite) vite.kill("SIGTERM"); };
 process.on("exit", cleanup);
-
+let debuggerPort, diagnostics = "", launchError;
+chrome.once("error", err => { launchError = err; });
+chrome.stderr.setEncoding("utf8");
+chrome.stderr.on("data", chunk => {
+  diagnostics = (diagnostics + chunk).slice(-4096);
+  debuggerPort ??= diagnostics.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//)?.[1];
+});
 let ws;
-for (let i = 0; i < 60; i++) { try { const l = await (await fetch("http://127.0.0.1:" + PORT + "/json/list")).json(); const p = l.find(t => t.type === "page"); if (p) { ws = new WebSocket(p.webSocketDebuggerUrl); break; } } catch {} await delay(200); }
-if (!ws) { console.error("kidsPlayableTest: Chrome debugger did not start"); process.exit(1); }
-await new Promise((res) => ws.addEventListener("open", res));
+const startupDeadline = performance.now() + 12000;
+while (performance.now() < startupDeadline && !launchError && chrome.exitCode === null && !chrome.signalCode) {
+  if (debuggerPort) {
+    try {
+      const tabs = await (await fetch("http://127.0.0.1:" + debuggerPort + "/json/list",
+        {signal: AbortSignal.timeout(1000)})).json();
+      const page = tabs.find(t => t.type === "page" && t.url === "about:blank");
+      if (page) {
+        ws = new WebSocket(page.webSocketDebuggerUrl);
+        break;
+      }
+    } catch { /* Chrome may still be opening its first tab. */ }
+  }
+  await delay(100);
+}
+if (!ws) {
+  console.error("kidsPlayableTest: Chrome debugger did not start", launchError ?? chrome.signalCode ?? chrome.exitCode ?? "timeout",
+    diagnostics.replace(/ws:\/\/[^\s]+/g, "[local debugger]"));
+  process.exit(1);
+}
+await new Promise((res,rej) => {
+  ws.addEventListener("open",res,{once:true});
+  ws.addEventListener("error",()=>rej(new Error("Chrome debugger connection failed")),{once:true});
+});
 let seq = 1;
 // every browser call answers within 20 s, otherwise the test fails loudly instead of waiting forever
 const rpc = (method, params = {}) => new Promise((res, rej) => {
@@ -220,13 +254,17 @@ async function run(mode, bad, savedStop = null) {
       await ev(`(()=>{const m=window.__swingworld.getMode();m.effect="normal";
         m.onShot({source:"hardware",side:"straight",speed:.01,direction:0,loft:.1,launchAngle:.1,ballSpeedMs:1,totalDistance:.05});})()`);
     } else await click(at[0], at[1]);
-    const res = await ev(`(async () => {
-      for (let t = 0; t < 50; t++) {
-        if (window.__res?.length) break;
-        await new Promise(resolve => setTimeout(resolve, 300));
-      }
-      return window.__res;
-    })()`);
+    // The persistent hook also captures results dispatched before click()
+    // resolves. Wait on the actual event instead of sleeping 300 ms per poll.
+    const res = await ev(`window.__res?.length ? window.__res : new Promise(resolve => {
+      const finish = () => {
+        clearTimeout(timeout);
+        window.removeEventListener("swingworld:kids-result",finish);
+        resolve(window.__res);
+      };
+      const timeout = setTimeout(finish,15000);
+      window.addEventListener("swingworld:kids-result",finish);
+    })`);
     outcomes.push(Array.isArray(res) && res.length === 1 ? res[0] : "missing or duplicate result");
     // Robot and garden both publish readiness and a stable target before the next click.
     if (mode === "crystal-front") await delay(400);

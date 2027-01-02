@@ -2562,3 +2562,16 @@ added an S bend on 13 and a shorter route to the final green on 18.
 The authored route totals 6,289 m. Both forks and continuous 150 m
 plateau spans pass automated checks. Build and 1,080 tee previews pass.
 Latest changes await playtesting and review.
+
+## Horse Day handoff and playable checks
+
+A short six-stage indicator announces the next activity, with reduced-motion
+support. A local Chrome run went from paddock to wash automatically and
+accepted the next shot. Its 70 sampled animation intervals peaked at 16.8 ms.
+Build, flow, menu and obstacle bowling checks passed. Visual review pending.
+Two Linux jobs failed at Chrome startup. Use the launched browser's own
+debugging endpoint, log startup failures and await actual shot results.
+No test deadlines or aim requirements changed. Local production-browser
+suite passed, including five aimed hits each in Garden Adventure (30.6 s),
+Robot Field (30.4 s) and Crystal Front (25.5 s), plus miss rounds.
+Linux confirmation pending.

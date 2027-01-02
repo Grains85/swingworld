@@ -5014,6 +5014,17 @@ body:is([data-mode="dart"], [data-mode="driving-range"], [data-mode="crystal-fro
   opacity: 0; transition: opacity .32s ease; pointer-events: none;
 }
 .horse-day-change.show { opacity: 1; }
+.hd-handoff { display: grid; justify-items: center; gap: .3em; text-align: center; }
+.hd-handoff small { color: #b6efda; font-size: .48em; letter-spacing: .08em; }
+.hd-handoff strong { font-weight: 850; }
+.hd-handoff span { display: flex; gap: .12em; margin-top: .12em; }
+.hd-handoff i { width: .84em; height: .11em; border-radius: 1em; background: #ffffff36; }
+.hd-handoff .past { background: #70deb3; }
+.hd-handoff .current { background: #ffd868; transform-origin: left; }
+@media (prefers-reduced-motion: no-preference) {
+  .horse-day-change.show .hd-handoff .current { animation: hd-advance .68s ease-out; }
+  @keyframes hd-advance { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+}
 .horse-day-change:is(.podium,.finale) {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   text-shadow: 0 .06em .12em #10283b; gap: 1.5vh;
