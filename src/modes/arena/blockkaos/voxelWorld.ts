@@ -548,7 +548,7 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
   fillHeightfieldCrust(
     nearVol,
     -44,
-    44,
+    43.5,
     -94,
     10,
     l1TerrainHeight,
@@ -691,6 +691,26 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
   // Old boxy slab clouds removed — sculpted cumulus puffs built in cloudVol below.
   stampSoaringBirds(nearVol, [[-18, 28, -72], [-12, 31, -78], [16, 29, -68], [24, 33, -82]]);
 
+  // The aerial view sees beyond both sides of the fine clearing. Continue
+  // the slopes into the forest up to the rear ridge.
+  for (const side of [-1,1]) {
+    fillHeightfieldCrust(midVol, side<0 ? -136 : 44, side<0 ? -46 : 134, -82, 12,
+      (x,z) => l1TerrainHeight(side*44,z) + Math.min(20,(Math.abs(x)-44)*.37)
+        + 4*Math.sin(z*.12)*Math.min(1,(Math.abs(x)-44)/20),
+      (x,_y,z) => ({hex: noise2D(x*.06,z*.06,613)>.5 ? 0x3f8a34 : 0x357a2e,vary:10,warm:4}), 3, 10);
+  }
+  // Close the exposed front of the two-metre ridge down to the valley floor.
+  // Its normal one-cell surface is visible from below on the return to tee.
+  const ridgeHeight = (x:number,z:number) => {
+    const dist = clamp((-z - 84) / 92, 0, 1);
+    const ridge = 1 - 0.18 * Math.exp(-(x * x) / (70 * 70));
+    const roll = fbm2D(x * 0.016, z * 0.016, 419, 3);
+    return (7 + dist * 20) * ridge + roll * 16 + Math.sin(x * 0.045 + 1.2) * 3.5 - 3;
+  };
+  for (let gx=-68; gx<68; gx++) {
+    const top = Math.round(ridgeHeight(gx*2+1,-83)/2);
+    for (let gy=-2; gy<top; gy++) midVol.setCellHex(gx,gy,-42,0x357a2e,CHUNK_MAT_OPAQUE,12,4);
+  }
   // Layer 1: rounded wooded hills in warm green directly behind the lodge (opaque, varied heights)
   fillHeightfieldCrust(
     midVol,
@@ -698,12 +718,7 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
     135,
     -180,
     -84,
-    (x, z) => {
-      const dist = clamp((-z - 84) / 92, 0, 1);
-      const ridge = 1 - 0.18 * Math.exp(-(x * x) / (70 * 70));
-      const roll = fbm2D(x * 0.016, z * 0.016, 419, 3);
-      return (7 + dist * 20) * ridge + roll * 16 + Math.sin(x * 0.045 + 1.2) * 3.5 - 3;
-    },
+    ridgeHeight,
     (x, y, z) => {
       const n = noise2D(x * 0.07, z * 0.07, 613);
       if (y > 30) return { hex: n > 0.5 ? 0x6f7a70 : 0x626d64, vary: 10, warm: 3 };

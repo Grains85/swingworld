@@ -119,6 +119,19 @@ setPlayerProfile("adult");
   }
 }
 
+// Both arcade modes must accept a real shot during construction.
+for (const type of ["bomb","range"]) {
+  const opening = new BlockkaosTrilogyMode(audio,ctx,type,"blockkaos-"+type);
+  assert(opening.camera.position.y>30);
+  structureFrame(opening,false);
+  for(let i=0;i<34;i++) opening.update(1/60);
+  const [x,y,z]=opening.spec.targetPos;
+  opening.onShot({speed:.7,direction:0,loft:.16,landAt:{x,y,z}});
+  assert.equal(opening.phase,"flight");
+  structureFrame(opening,true);
+  assert(!opening.hqFrame().voxel.moved);
+  opening.dispose();
+}
 const cabin = stage("bomb", 0);
 assertCentred(cabin);
 assert.ok(cabin.spec.teePos[1] > .5, "tee above the terrain");
@@ -181,6 +194,7 @@ cabin.dispose();
 for (const n of [0, 3]) {
   const range = stage("range", n);
   assertCentred(range);
+  assert.equal(range.assembly.length,range.spec.greens.length*4,"each green assembles its surface, centre, pole and flag");
   assert.equal(range.spec.greens.length, n === 0 ? 5 : 7);
   for (const g of range.spec.greens) {
     shoot(range, g.x, g.y + 0.66, g.z);

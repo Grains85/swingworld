@@ -448,7 +448,27 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private prepareAssembly(): void {
     this.assembly = [];
     this.assemblyWebActive = this.assemblyHqActive = false;
-    if (!this.travelDuration || this.trilogyMode !== "story" || this.travelToStage < 6) return;
+    if (!this.travelDuration) return;
+    if (this.trilogyMode !== "story") {
+      // Keep terrain and trees as a stable backdrop. On precision ranges the
+      // flag and putting surface share a tag, but the supporting rock stays put.
+      const greens = new Set(this.spec.greens?.map(g=>this.spec.stageId === "classic" ? "green-"+g.distM : g.name));
+      let height = 1;
+      this.spec.voxels.forEach((v,i) => {
+        if (v.tag === "tree" || v.tag === "scenery" || !v.alive) return;
+        if (!(v.flags & VOXEL_FLAG_DESTRUCTIBLE) && !(v.tag && greens.has(v.tag))) return;
+        height = Math.max(height,v.y);
+        this.assembly.push({i,delay:0,spin:Math.sin(i*17.53)});
+      });
+      for (const part of this.assembly) {
+        const v = this.spec.voxels[part.i];
+        // Sweep across the scene, with low blocks leading each column.
+        const wave = .5+.5*Math.sin(.072*v.x+.046*v.z);
+        part.delay = .025+.29*Math.max(0,v.y)/height+.13*wave+.02*part.spin;
+      }
+      return;
+    }
+    if (this.travelToStage < 6) return;
     const tags = new Set(["bridge","twin","wall","fort","citadel","skybridge","oasis","obelisk",
       "pyramid","pillar","lava-tower","forge-lock","forge-frame","bastion","rampart","spire","keep-heart","keep-gem"]);
     this.spec.voxels.forEach((v,i) => {
@@ -824,7 +844,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       // Restoring a saved game has no outgoing scene. Start at the
       // landmark reveal, or follow the previous road inside a shared map.
       const resume = !this.spec && this.trilogyMode === "story" && normalizedStoryIdx > 0;
-      this.travelDuration = forward || resume ? 5.2 : 0;
+      this.travelDuration = this.trilogyMode !== "story" ? 2.4 : forward || resume ? 5.2 : 0;
       if (forward || resume) {
         this.travelFromStage = normalizedStoryIdx - 1;
         this.travelToStage = normalizedStoryIdx;
@@ -1123,7 +1143,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   // Plain click turns the spectator camera and the actual launch axis together.
   onCanvasPointer(event: PointerEvent): boolean {
     if (this.trilogyMode !== "range" || event.shiftKey || event.button !== 0) return false;
-    if (this.phase !== "ready" || this.travelTimer < this.travelDuration) return true;
+    if (this.phase !== "ready") return true;
+    if (this.travelTimer < this.travelDuration) {
+      this.finishTravel();
+      return true;
+    }
     const spot = this.clickTarget(event);
     if (!spot) return true;
     const [, , tz] = this.spec.teePos;
@@ -2432,6 +2456,20 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const leaving = this.trilogyMode === "story" && this.phase === "stageClear" &&
       this.autoAdvanceTimer >= 0 && this.autoAdvanceTimer < 2.65 &&
       (this.stageIndex === 2 || this.stageIndex >= 5) && this.stageIndex+1 < this.spec.stageCount;
+    const overview = this.trilogyMode !== "story" && this.travelTimer < this.travelDuration;
+    if (overview) {
+      const t = this.travelTimer / this.travelDuration;
+      const ease = THREE.MathUtils.smoothstep;
+      const blend = 1-ease(t,.04,1);
+      const [x,y,z] = this.spec.targetPos;
+      const range = this.trilogyMode === "range";
+      const side = this.stageIndex % 2 ? -1 : 1;
+      const arc = side*(36-52*ease(t,.02,.83));
+      this.flightEye.set(x*.4+arc,range ? 49 : 39+y*.55,Math.max(-24,z+49));
+      this.flightFocus.set(x*.55,range ? 10 : 14+y*.45,Math.min(-48,z));
+      targetPos.lerp(this.flightEye,blend);
+      targetLook.lerp(this.flightFocus,1-ease(t,.28,1));
+    }
     const arriving = this.travelTimer < this.travelDuration &&
       (this.travelToStage === 3 || this.travelToStage >= 6);
     let mist = 0;
@@ -2459,7 +2497,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       }
     }
     if (this.cloudVeil) this.cloudVeil.style.opacity = String(mist);
-    const lerpRate = this.gateTime >= 0 || arriving || leaving || escort || reveal ? 1 : Math.min(1, dt * (this.epicCamActive ? 2.5 : 5.5));
+    const lerpRate = this.gateTime >= 0 || overview || arriving || leaving || escort || reveal ? 1 : Math.min(1, dt * (this.epicCamActive ? 2.5 : 5.5));
     this.camPos.lerp(targetPos, lerpRate);
     this.camLook.lerp(targetLook, lerpRate);
 
@@ -2475,7 +2513,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   private markerTarget(): [number, number, number] | null {
-    if (this.gateTime >= 0 || this.phase !== "ready" || this.travelTimer < this.travelDuration || this.camOverride) return null;
+    if (this.gateTime >= 0 || this.phase !== "ready" || (this.trilogyMode === "story" && this.travelTimer < this.travelDuration) || this.camOverride) return null;
     if (this.spec.mechanic === "mobs-blast-500") {
       const pad = this.spec.voxels.find(v => v.tag === "festival-pad");
       if (pad) return [pad.x,.72,pad.z];
@@ -3663,7 +3701,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       { id: "bomb", label: "BOMB (20)" },
       { id: "range", label: "RANGE (5)" },
     ];
-    const traveling = this.travelDuration > this.travelTimer && this.stageIndex >= 3;
+    const traveling = this.trilogyMode === "story" && this.travelDuration > this.travelTimer && this.stageIndex >= 3;
     const journey = this.stageIndex === 4 ? L("Följ malmvagnen", "Follow the minecart")
       : this.stageIndex === 5 ? L("Följ kristallernas ljus", "Follow the crystal light")
       : L("Vidare till", "Onward to");

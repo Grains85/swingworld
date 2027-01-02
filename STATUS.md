@@ -3025,3 +3025,10 @@ Chrome cleared 14 in two aimed shots. Codex review requesting Astra (model uncon
 Landmarks assemble in staggered courses during the existing 5.2 second flights. The camera looks higher before descending to the playable target. A click or early shot settles the geometry. The keep drops its bars and lock after the towers. The collision layout stays fixed throughout.
 
 Reviewed three Chrome frames during the approach to 14 and cleared it with two aimed shots. Journey tests cover the opening, settled transforms, partial assembly and an early shot. HQ packet tests do not establish native frame rate or appearance. Next adapt the sequence to Bomb and Range.
+
+### Bomb and Range openings
+
+All 20 Bomb maps and five Range layouts use a 2.4 s overview with falling targets and a short rebound. Early shots settle the visual transforms immediately. Precision greens build their tops and flags. The cabin flyover exposed missing ground beside the clearing and beneath the ridge. Extended the forest and closed the ridge face. The blue openings disappeared in three new Chrome views.
+
+The blocks suite passed before the terrain adjustment. Chrome measured 141 frame intervals in the cabin approach, median and p95 both 16.7 ms before the terrain extension. Codex review requesting Astra (model unconfirmed) scored the earlier stills 8.5 Bomb and 8.3 Range and misread the build as destruction. No visual approval. Check native HQ motion, target contrast, Range environment and performance. Next tackle the first six Story levels while preserving the village raid and quarry events.
+After the terrain adjustment, the production build and Journey test passed, including first-shot HQ transforms in Bomb and Range. The build still warns about large chunks.
