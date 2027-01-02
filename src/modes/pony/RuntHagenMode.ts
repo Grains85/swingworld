@@ -38,7 +38,7 @@ import {
   type RouteCheckpoint,
 } from "./runtHagen/route";
 import { kidsRoundStarted, kidsResult, kidsScreenOf } from "../../ui/kidsResult";
-import { kidsTarget } from "../../ui/kidsResult";
+import { kidsClearTarget, kidsTarget } from "../../ui/kidsResult";
 
 type Phase = "ready" | "flight" | "follow" | "milestone";
 
@@ -86,7 +86,10 @@ export class RuntHagenMode implements GameMode {
   private readonly chaseCamPos = new THREE.Vector3();
   private readonly desiredLook = new THREE.Vector3();
 
-  constructor(assets: HorseAssets, audio: GameAudio, ctx: ModeContext) {
+  private readonly dayRound: boolean;
+
+  constructor(assets: HorseAssets, audio: GameAudio, ctx: ModeContext, dayRound = false) {
+    this.dayRound = dayRound;
     this.assets = assets;
     this.audio = audio;
     this.ctx = ctx;
@@ -129,24 +132,22 @@ export class RuntHagenMode implements GameMode {
       this.world.prepGateGlow.visible = true;
     }
 
-    if (this.horse) {
-      this.horse.dispose();
-      this.horse = null;
-
+    // Horse Day keeps one unsaddled Sol until the wash and tack stations.
+    // Free play still starts a fresh lap with its own saddle progression.
+    if (!this.dayRound || !this.horse) {
+      this.horse?.dispose();
+      this.horse = new HorseActor(this.assets.sol, "sol");
+      this.horse.onHoof = () => this.audio.gallop();
+      this.scene.add(this.horse.root);
     }
-    this.horse = new HorseActor(this.assets.sol, "sol");
-    this.horse.position.set(START_POS.x - 2.6, 0, START_POS.z + 1.2);
-    this.horse.onHoof = () => this.audio.gallop();
-    this.horse.play("Idle");
-    this.scene.add(this.horse.root);
-
-    if (this.saddled) {
-      this.attachSaddle();
-    }
+    this.horse.stopMoving();
+    this.horse.play("Idle", 0);
+    if (this.saddled) this.attachSaddle();
 
     this.phase = "ready";
+    this.world.beaconGroup.visible = true;
+    this.horse.position.copy(this.computeAimAndTargets().horseSide);
     this.snapCameraBehindBall();
-    if (this.horse) this.horse.position.copy(this.computeAimAndTargets().horseSide);
     const firstCp = this.activeCheckpoint();
     const stageMeta = STAGES[firstCp.stage];
     const lapPrefix = this.lap > 1 ? `${L("Varv", "Lap")} ${this.lap} · ` : "";
@@ -190,10 +191,11 @@ export class RuntHagenMode implements GameMode {
     const leftZ = -Math.sin(this.aimHeading) * 3.2;
     const horseSide = new THREE.Vector3(
       this.ballPos.x + leftX + Math.sin(this.aimHeading) * 4.6,
-      groundHeightAt(this.ballPos.x + leftX, this.ballPos.z + leftZ),
+      0,
       this.ballPos.z + leftZ - Math.cos(this.aimHeading) * 4.6,
     );
 
+    horseSide.y = groundHeightAt(horseSide.x, horseSide.z);
     return { cp, horseSide, camPos, lookAt };
   }
 
@@ -274,6 +276,7 @@ export class RuntHagenMode implements GameMode {
     this.phase = "flight";
     this.fx.burstTurfDivots(this.ballPos, 14);
     this.audio.whoosh();
+    this.horse?.setLookTarget(null);
     this.horse?.play("Gallop");
     this.ctx.setHint(event.speed < 0.25 ? L("Fint rull längs stigen!", "Nice roll along the trail!") : L("Bollen flyger framåt runt gården!", "The ball flies ahead around the farm!"));
   }
@@ -327,8 +330,10 @@ export class RuntHagenMode implements GameMode {
       this.waypointIndex += 1;
 
       if (cp.index === 0 && !this.saddled) {
-        this.saddled = true;
-        this.attachSaddle();
+        if (!this.dayRound) {
+          this.saddled = true;
+          this.attachSaddle();
+        }
         this.world.prepGateGlow.visible = false;
         this.audio.nicker();
         this.audio.gate();
@@ -342,7 +347,7 @@ export class RuntHagenMode implements GameMode {
         );
         this.fx.spawnShockwave(new THREE.Vector3(cp.x, 0.25, cp.z), 0xffd24a, 5.5);
         this.fx.burstSparks(new THREE.Vector3(cp.x, 1.6, cp.z), 0xffe46b, 22);
-        this.pendingBanner = L("Ponnyn är sadlad och redo! Ut mot Rodeon!", "The pony is saddled and ready! Off to the Rodeo!");
+        if (!this.dayRound) this.pendingBanner = L("Ponnyn är sadlad och redo! Ut mot Rodeon!", "The pony is saddled and ready! Off to the Rodeo!");
       } else if (cp.isFinish) {
         completedLap = true;
         break;
@@ -490,7 +495,7 @@ export class RuntHagenMode implements GameMode {
           distanceM: Math.round(shotDist * 10) / 10,
           ballSpeedMs: Math.max(4, shotDist * 0.9),
           launchAngleDeg: 14,
-          scoreLabel: `${L("Etapp", "Stage")} ${stage.id}/5`,
+          scoreLabel: this.dayRound ? "Sol" : `${L("Etapp", "Stage")} ${stage.id}/5`,
           scoreValue: `${this.apples} ${L("äpplen", "apples")} · ${this.straightEntries} ${L("raka passager", "straight entries")}`,
         });
 
@@ -501,23 +506,36 @@ export class RuntHagenMode implements GameMode {
 
         this.phase = "follow";
         this.followTimer = 0;
-        this.world.moveBeaconTo(cp.x, groundHeightAt(cp.x, cp.z), cp.z);
+        if (this.dayRound) {
+          this.trail.clear();
+          this.world.beaconGroup.visible = false;
+          this.world.prepGateGlow.visible = false;
+          this.ctx.setHint(L("Dags att tvätta Sol", "Time to wash Sol"));
+        } else this.world.moveBeaconTo(cp.x, groundHeightAt(cp.x, cp.z), cp.z);
       }
     } else if (this.phase === "follow") {
       this.followTimer += safeDt;
       const { horseSide, camPos, lookAt } = this.computeAimAndTargets();
-      this.camLookTarget.copy(lookAt);
-
-      // Smoothly glide camera behind new lie aimed toward next checkpoint
-      this.camera.position.lerp(camPos, 1 - Math.exp(-6.5 * safeDt));
-      this.camera.lookAt(lookAt);
-
       let horseArrived = true;
       if (this.horse) {
         const rem = this.horse.moveToward(horseSide, 11.0, safeDt);
         this.horse.position.y = groundHeightAt(this.horse.position.x, this.horse.position.z);
         horseArrived = rem < 0.35;
       }
+
+      if (this.dayRound && this.horse) {
+        // Follow the actual pony into the wash transition. No teleport to
+        // another tee when a long drive leaves Sol behind the ball.
+        const sol = this.horse.position;
+        const sin = Math.sin(this.aimHeading), cos = Math.cos(this.aimHeading);
+        camPos.set(sol.x - 5*sin + 4*cos, sol.y + 2.2, sol.z + 5*cos + 4*sin);
+        lookAt.copy(sol);
+        lookAt.y += 1.05;
+      }
+      if (this.dayRound) this.camLookTarget.lerp(lookAt, 1 - Math.exp(-6 * safeDt));
+      else this.camLookTarget.copy(lookAt);
+      this.camera.position.lerp(camPos, 1 - Math.exp(-6.5 * safeDt));
+      this.camera.lookAt(this.camLookTarget);
 
       // Munch any dropped golden apples near the ball/horse!
       for (const apple of this.world.droppedApples) {
@@ -536,6 +554,11 @@ export class RuntHagenMode implements GameMode {
 
       if ((horseArrived && this.followTimer >= 0.4) || this.followTimer >= 1.35) {
         this.phase = "ready";
+        if (this.dayRound) {
+          this.horse?.stopMoving();
+          this.horse?.play("Idle");
+          return;
+        }
         if (this.horse) {
           this.horse.position.copy(horseSide);
           this.horse.play("Idle");
@@ -548,7 +571,8 @@ export class RuntHagenMode implements GameMode {
 
   render(renderer: THREE.WebGLRenderer): void {
     cosyRender(renderer, this.scene);
-    { const cp = this.activeCheckpoint(); kidsTarget(new THREE.Vector3(cp.x, groundHeightAt(cp.x, cp.z) + 1.4, cp.z), this.camera, undefined, renderer.domElement); }
+    if (this.dayRound && this.lapShots > 0) kidsClearTarget();
+    else { const cp = this.activeCheckpoint(); kidsTarget(new THREE.Vector3(cp.x, groundHeightAt(cp.x, cp.z) + 1.4, cp.z), this.camera, undefined, renderer.domElement); }
     renderer.render(this.scene, this.camera);
   }
 

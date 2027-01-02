@@ -46,7 +46,7 @@ export class HorseDayMode implements GameMode {
   constructor(ctx: ModeContext) {
     this.ctx = ctx;
     this.activity = { ...ctx, setHint: text => this.hint(text) };
-    this.inner = new RuntHagenMode(ctx.assets, ctx.audio, this.activity);
+    this.inner = new RuntHagenMode(ctx.assets, ctx.audio, this.activity, true);
     this.scenes.set(0, this.inner);
     if (this.veil) {
       this.veil.className = "horse-day-change";

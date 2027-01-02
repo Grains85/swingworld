@@ -2740,3 +2740,14 @@ The trilogy test and build passed. Native motion still needs review.
 Four paired draws had identical RGBA pixels. Triangle counts for front,
 right and left views were 657095 to 579065, 417090 to 306080 and 455440
 to 322730. No frame rate claim.
+
+### Horse Day paddock to wash
+The first outing now keeps Sol unsaddled until the actual grooming stage.
+After the ball lands, the camera follows Sol into the handoff without
+teleporting the pony, prompting another shot or advertising a free-play
+lap. Reuse the paddock skeleton across days and place the hooves at the
+actual ground height. Added stands to the floating practice rail.
+Build, flow (including obstacle bowling), menu and click tests passed.
+Two Chrome runs without screenshot capture recorded 70 intervals up to
+16.8 ms and 69 up to 33.3 ms. One missed refresh at interval 23 entering
+the wash remains open. Both runs unlocked the wash automatically.

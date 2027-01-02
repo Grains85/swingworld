@@ -403,6 +403,7 @@ await menuPick(0);
 const day = game.mode;
 assert.equal(day.id, "horse-day");
 const firstPaddock = day.inner;
+const paddockSol = firstPaddock.horse;
 let bathCamera, bathYaw;
 day.selectStage(2);
 assert.equal(day.inner.id, "ponnyspa");
@@ -446,6 +447,9 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
     if (stage === 0) {
       until(() => day.elapsed >= 0);
       const paddock = day.inner;
+      assert.equal(paddock.horse, paddockSol);
+      assert(!paddock.saddled && !paddock.horse.removeTack, "wash before saddling");
+      assert(!paddock.readyRing.visible && !paddock.world.beaconGroup.visible, "no second tee on the way to the wash");
       const draw = paddock.render;
       let frames = 0;
       paddock.render = () => { frames++; };
@@ -664,6 +668,8 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
 }
 assert.equal(day.stage, 0);
 assert.equal(day.inner, firstPaddock);
+assert.equal(day.inner.horse, paddockSol, "reuse the paddock skeleton across days");
+assert(day.inner.readyRing.visible && day.inner.world.beaconGroup.visible);
 // A new day resets gameplay without cloning the same skinned character again.
 const race = day.scenes.get(5);
 const {derbyPoint, DERBY_LAP} = await import("../src/modes/pony/derbyOval.ts");

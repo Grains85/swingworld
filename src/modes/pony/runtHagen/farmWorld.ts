@@ -522,7 +522,24 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
   );
   railPole.rotation.z = Math.PI / 2;
   railPole.position.set(-14, 0.52, -29);
+  railPole.castShadow = true;
   scene.add(railPole);
+  // A pair of low standards cradle the rail just below its end caps.
+  for (const sign of [-1, 1]) {
+    const x = -14 + sign * 2;
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(.32, .12, 1.15), woodMat);
+    foot.position.set(x, .06, -29);
+    const support = new THREE.Mesh(new THREE.BoxGeometry(.24, .33, .24), whiteTrim);
+    support.position.set(x, .28, -29);
+    foot.castShadow = support.castShadow = true;
+    scene.add(foot, support);
+  }
+  for (const offset of [-1.4, 0, 1.4]) {
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(.083, .083, .54, 10), whiteTrim);
+    stripe.rotation.z = Math.PI / 2;
+    stripe.position.set(-14 + offset, .52, -29);
+    scene.add(stripe);
+  }
 
   // Festive bunting flags around the Rodeo corners
   const buntingFlags: THREE.Mesh[] = [];
