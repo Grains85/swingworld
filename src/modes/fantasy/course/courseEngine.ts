@@ -1,6 +1,6 @@
 import { setPartyCount } from "../../../core/party";
 import { SKY_TEE_CAMERA, SKY_ROUTES, onRouteLabel } from "./skyIslands";
-import { greenExit, juniorRecovery, juniorApproachSpeed, juniorPuttSpeed } from "./juniorPace";
+import { greenExit, juniorRecovery, sampleShelfRescue, shelfLift, juniorApproachSpeed, juniorPuttSpeed } from "./juniorPace";
 import { ridgeCanopy } from "./ridgeStudio";
 import { naturalStand } from "./nativeStand";
 import { describeLandform } from "./courseLandform";
@@ -300,7 +300,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private readonly parkedWins = new Map<number, number>();
   private ballPos = new THREE.Vector3();
   private ballVel = new THREE.Vector3();
-  private rescue: { from: THREE.Vector3; to: THREE.Vector3; elapsed: number; duration: number } | null = null;
+  private rescue: { from: THREE.Vector3; to: THREE.Vector3; shelfLift?: number; elapsed: number; duration: number } | null = null;
   private safeDropPos = new THREE.Vector3();
   private inFlight = false;
   private flightTime = 0;
@@ -2992,11 +2992,14 @@ export class FantasyCourseMode implements GameMode, HqSource {
       const dirX = Math.sin(this.aimHeading);
       const dirZ = -Math.cos(this.aimHeading);
       // (the camera follows the ball as it is drawn: see drawnBall)
-      const wide = this.visualStyle === "block" && !this.putting;
-      const back = wide ? 17 : 10.5;
+      // During a shelf rescue the ball can cross the shot line sideways.
+      // Keep the landing in view and track the ball through the direction change.
+      const lifting = this.rescue?.shelfLift !== undefined;
+      const wide = lifting || (this.visualStyle === "block" && !this.putting);
+      const back = lifting ? 21 : wide ? 17 : 10.5;
       const chasePos = this.camChase.set(
         ball.x - dirX * back,
-        Math.max(ball.y + (wide ? 8.5 : 4.4), this.field.sampleHeight(ball.x - dirX * (wide ? back : 0), ball.z - dirZ * (wide ? back : 0)) + 3.8),
+        Math.max(ball.y + (lifting ? 16 : wide ? 8.5 : 4.4), this.field.sampleHeight(ball.x - dirX * (wide ? back : 0), ball.z - dirZ * (wide ? back : 0)) + 3.8),
         ball.z - dirZ * back,
       );
       // A downhill landing can be behind a ridge even if the camera itself clears it.
@@ -3009,7 +3012,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       }
       const desired = this.camDesired.copy(this.camTargetPos).lerp(chasePos, blend);
       this.camera.position.lerp(desired, 1 - Math.exp(-5.5 * clampedDt));
-      this.camCurrentLook.lerp(ball, 1 - Math.exp(-7.5 * clampedDt));
+      this.camCurrentLook.lerp(ball, 1 - Math.exp(-(lifting ? 19 : 7.5) * clampedDt));
     } else {
       this.camera.position.lerp(this.camTargetPos, 1 - Math.exp(-3.8 * clampedDt));
       this.camCurrentLook.lerp(this.camLookAt, 1 - Math.exp(-4.2 * clampedDt));
@@ -3028,6 +3031,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.hqTracer.update(clampedDt, this.ballPos, this.inFlight, this.camera, this.field ? this.field.sampleHeight(this.ballPos.x, this.ballPos.z) : this.ballPos.y, !!this.flyover || this.session.roundFinished);
   }
 
+  private rescueRing?: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private readonly routeTags: HTMLDivElement[] = [];
 
   private showSkyRoutes(): boolean {
@@ -3131,8 +3135,17 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private rescueJunior(): void {
     const {x,z} = juniorRecovery(this.field, this.ballPos, this.safeDropPos);
     const to = new THREE.Vector3(x, this.field.sampleHeight(x,z)+.15, z);
-    this.rescue = {from:this.ballPos.clone(), to, elapsed:0,
-      duration:THREE.MathUtils.clamp(this.ballPos.distanceTo(to)/42,.45,1.35)};
+    const lift = this.field.hole.skyIslands ? shelfLift(this.field, this.ballPos, to) : undefined;
+    const distance = this.ballPos.distanceTo(to);
+    if (lift !== undefined) {
+      this.tracer.clear();
+      this.trailPts.length = 0;
+      this.trailPts.push(this.ballPos.clone());
+      this.hqTracer.reset();
+    }
+    this.rescue = {from:this.ballPos.clone(), to, elapsed:0, shelfLift:lift,
+      duration:lift === undefined ? THREE.MathUtils.clamp(distance/42,.45,1.35)
+        : THREE.MathUtils.clamp((distance + lift)/45,.55,2.2)};
     this.ballVel.set(0,0,0);
     this.ballSpin.x = this.ballSpin.y = this.ballSpin.z = 0;
     this.shotDropped = true;
@@ -3144,10 +3157,23 @@ export class FantasyCourseMode implements GameMode, HqSource {
       const r = this.rescue;
       r.elapsed += dt;
       const t = Math.min(1,r.elapsed/r.duration);
-      this.ballPos.lerpVectors(r.from,r.to,t*t*(3-2*t));
-      this.ballPos.y += 4*t*(1-t)*Math.min(15,2+r.from.distanceTo(r.to)*.2);
+      if (r.shelfLift !== undefined) {
+        sampleShelfRescue(this.ballPos, r.from, r.to, r.shelfLift, t);
+        if (this.trailPts[this.trailPts.length-1].distanceToSquared(this.ballPos) > .25) {
+          this.trailPts.push(this.ballPos.clone());
+          this.tracer.updatePoints(this.trailPts);
+        }
+      } else {
+        this.ballPos.lerpVectors(r.from,r.to,t*t*(3-2*t));
+        this.ballPos.y += 4*t*(1-t)*Math.min(15,2+r.from.distanceTo(r.to)*.2);
+      }
       this.ballMesh.position.copy(this.ballPos);
       if (t===1) {
+        // A recovery curve is not an aim line for the next shot.
+        if (r.shelfLift !== undefined) {
+          this.tracer.clear();
+          this.hqTracer.reset();
+        }
         this.rescue=null;
         this.finishShot();
       }
@@ -4811,6 +4837,17 @@ export class FantasyCourseMode implements GameMode, HqSource {
       }
     }
     this.ballMesh.position.set(at.x, at.y - BALL_CARRY_M + lift, at.z);
+    if (this.rescue?.shelfLift !== undefined) {
+      if (!this.rescueRing) {
+        this.rescueRing = new THREE.Mesh(new THREE.RingGeometry(.78, 1, 40),
+          new THREE.MeshBasicMaterial({ color: 0xffc42c, toneMapped: false, depthWrite: false }));
+        this.scene.add(this.rescueRing);
+      }
+      this.rescueRing.visible = true;
+      this.rescueRing.position.copy(this.ballMesh.position);
+      this.rescueRing.quaternion.copy(this.camera.quaternion);
+      this.rescueRing.scale.setScalar(radius * 2.8);
+    } else if (this.rescueRing) this.rescueRing.visible = false;
     return radius;
   }
 
@@ -4851,6 +4888,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.minimap.dispose();
     this.aimClick.dispose();
     for (const tag of this.routeTags) tag.remove();
+    this.rescueRing?.geometry.dispose();
+    this.rescueRing?.material.dispose();
     this.tracer.dispose();
     this.hqTracer.dispose();
     this.hqPuttGrid.dispose();

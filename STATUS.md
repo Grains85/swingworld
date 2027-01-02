@@ -1,5 +1,28 @@
 # Status, 2027-01-02
 
+## Wind Gate junior recovery, Jan 2
+
+A dry destination was not enough. The return arc crossed cliffs on 57
+of 796 sampled misses, up to 24 m below terrain. Sample the horizontal
+path once to solve the required lift, leaving room for vertical takeoff
+and descent. Same grid now has zero buried paths. In Chrome three staged
+misses previously passed 3.85, 11.08 and 24.00 m below the island. All
+three and a bounds miss reached fairway for one stroke without penalty.
+An adult control retained the water decision. Landing rules unchanged.
+
+A wider chase view tracks the rescue, WebGL adds a gold ring and restarts
+the trail, and the curve clears before aiming again. One 1080p Chrome
+Metal shot at 25 m/s recorded 343 callbacks, 40 during rescue, maximum
+interval 16.8 ms. No native Unreal capture or sustained FPS claim.
+Build, physics and Wind Gate including 572 adult flights passed. The HQ
+suite also passed before the final web camera and trail refinements.
+
+Same review prompt on three real WebGL sequences, Astra requested via
+Codex (returned model unavailable). 5.7 then 6.3 then 7 overall, tracking
+and rescue clarity both 8 on the final pass. Art 5. Next address the
+black abyss, stretched grass cliffs and abrupt panorama boundary before
+further camera tuning. This is not a visual sign-off.
+
 ## Robot Field vertex reuse, Jan 2
 
 Preserve geometry indices when merging robot parts. With 713 nearby and

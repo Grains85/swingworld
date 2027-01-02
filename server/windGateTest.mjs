@@ -9,7 +9,7 @@ const { SKY_HOLES, shelfSupports, SKY_ROUTES, onRouteLabel } = await import("../
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { teeSpot, TEE_IDS } = await import("../src/modes/fantasy/course/courseTees.ts");
 const field = new CourseField(SKY_HOLES[0], "magic-golf");
-const { juniorRecovery } = await import("../src/modes/fantasy/course/juniorPace.ts");
+const { juniorRecovery, sampleShelfRescue, shelfLift } = await import("../src/modes/fantasy/course/juniorPace.ts");
 for (const [x,z] of [[0,-81],[0,-223],[-140,-150],[field.bounds.maxX+10,-195]]) {
   const lie = juniorRecovery(field, {x,z}, teeSpot(field, "white"));
   assert.ok(field.sampleHeight(lie.x,lie.z)>48);
@@ -17,6 +17,27 @@ for (const [x,z] of [[0,-81],[0,-223],[-140,-150],[field.bounds.maxX+10,-195]]) 
   assert.ok(lie.x >= field.bounds.minX && lie.x <= field.bounds.maxX &&
             lie.z >= field.bounds.minZ && lie.z <= field.bounds.maxZ);
 }
+// Include both sides of the high route and a path crossing a taller
+// neighbouring island. The rescue must stay visible above the shelves.
+const start = teeSpot(field, "white");
+let gaps = 0;
+for (let z = -20; z >= -340; z -= 8) for (let x = -108; x <= 108; x += 9) {
+  if (field.sampleSurface(x,z) !== "water") continue;
+  const from = { x, y: 48, z };
+  const lie = juniorRecovery(field, from, start);
+  const to = { ...lie, y: field.sampleHeight(lie.x,lie.z) + .15 };
+  const lift = shelfLift(field, from, to);
+  const p = { ...from };
+  for (let frame = 0; frame <= 100; frame++) {
+    sampleShelfRescue(p, from, to, lift, frame / 100);
+    assert.ok(p.y >= field.sampleHeight(p.x,p.z) + .1, "buried recovery from " + x + "," + z);
+    if (!frame) assert.deepEqual(p, from);
+  }
+  assert.ok(Math.hypot(p.x-to.x, p.y-to.y, p.z-to.z) < 1e-8);
+  gaps++;
+}
+assert.ok(gaps > 700);
+console.log("Wind Gate unobstructed junior rescue paths", gaps);
 for (const id of TEE_IDS) {
   const {x,z} = teeSpot(field, id);
   console.log(id, x,z,field.sampleHeight(x,z),field.sampleSurface(x,z));

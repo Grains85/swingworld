@@ -73,3 +73,38 @@ export function juniorRecovery(field: JuniorField, hit: Point, start: Point): Po
   }
   return fallback;
 }
+
+type Lie = Point & { y: number };
+const ease = (t: number) => t * t * (3 - 2 * t);
+
+// Begin with a vertical lift so even a miss touching a cliff can clear it.
+// End above the dry lie before descending onto the target.
+const departure = .22, crossing = .64;
+function shelfTravel(t: number): number {
+  return ease(Math.max(0, Math.min(1, (t - departure) / crossing)));
+}
+
+export function sampleShelfRescue(out: Lie, from: Lie, to: Lie, lift: number, t: number): void {
+  const k = shelfTravel(t);
+  out.x = from.x + (to.x - from.x) * k;
+  out.z = from.z + (to.z - from.z) * k;
+  out.y = from.y + (to.y - from.y) * ease(t) + 4*t*(1-t)*lift;
+}
+
+// Solve the minimum parabolic lift along the actual horizontal path. A
+// neighbouring island can be much higher than either endpoint. Sample once
+// per rescue, never per frame, and keep the original landing coordinates.
+export function shelfLift(field: Pick<JuniorField, "sampleHeight">, from: Lie, to: Lie): number {
+  const dx = to.x - from.x, dz = to.z - from.z;
+  const distance = Math.hypot(dx, dz);
+  const steps = Math.max(32, Math.ceil(distance * 4));
+  let lift = Math.min(15, 2 + distance * .2);
+  for (let i = 0; i <= steps; i++) {
+    const t = departure + crossing * i / steps;
+    const k = shelfTravel(t);
+    const floor = field.sampleHeight(from.x + dx*k, from.z + dz*k);
+    const baseline = from.y + (to.y - from.y) * ease(t);
+    lift = Math.max(lift, (floor + 1 - baseline) / (4*t*(1-t)));
+  }
+  return lift;
+}
