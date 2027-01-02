@@ -2628,3 +2628,13 @@ One five-hit run each, excluding the initial load interval, had median
 draw intervals of 198 vs 175.5 ms and p95 of 314 vs 275 ms. Total runtime
 was essentially unchanged at 35.8 vs 36.0 s. This does not establish a
 Linux timeout fix or 60 FPS. Build and 98-stop simulation passed.
+
+## Horse Day — shaped saddle
+
+Replaced three overlapping ovals with one continuous leather seat, a
+narrower waist and raised pommel and cantle. Slimmed the knee rolls and
+added a seam and stirrup leather fastener. The same saddle follows Sol
+into riding activities. A ray test checks the seat profile and winding.
+Local build, flow and click tests passed. Checked Chrome captures from
+grooming through bridling and the handoff to the orchard. Forelock
+clearance remains open. No new independent score or frame-rate claim.

@@ -62,13 +62,17 @@ function makeSaddle(g: THREE.Group) {
     flap.quadraticCurveTo(.313,1.26,.172,1.245);
     flap.lineTo(-.237,1.239);
     panel(flap,.463,brown);
-    oval(g,tan,[.466*sign,1.065,.191],[.024,.128,.052]).rotation.x=.26;
+    // Place the roll on the outside of the flap, with a sewn leather border.
+    oval(g,tan,[.475*sign,1.066,.172],[.024,.12,.044]).rotation.x=.24;
+    strap(g,0xbd8250,.004,[.476*sign,1.183,.178],[.48*sign,1.12,.135],
+      [.484*sign,1.01,.113],[.48*sign,.948,.14]);
     strap(g,0xcd9257,.005,[.451*sign,1.2,-.18],[.47*sign,1,-.078],
       [.47*sign,.902,-.036],[.47*sign,.88,.072],[.47*sign,.925,.17]);
     // With no rider, run the irons up the leathers against the flaps.
     const iron = .985;
     const outer = x*1.41;
-    strap(g,brown,.021,[.12*sign,1.29,.03],[outer,1.13,.06],[outer,iron,.02]);
+    strap(g,brown,.021,[.44*sign,1.196,.06],[outer,1.15,.06],[outer,iron,.02]);
+    oval(g,gold,[.51*sign,1.15,.06],[.01,.012,.012]);
     strap(g,gold,.013,[outer,iron,.02],[outer,iron-.12,-.064],[outer,iron-.14,.02],
       [outer,iron-.12,.104],[outer,iron,.02]);
     // Follow the barrel behind the elbow, with the buckle below the pad.
@@ -90,9 +94,37 @@ function makeSaddle(g: THREE.Group) {
   arch.closePath();
   piece(g,new THREE.ExtrudeGeometry(arch,{depth:.625,bevelSize:.009,bevelThickness:.008,
     curveSegments:24,bevelSegments:3}),teal,[0,0,-.364]);
-  oval(g,brown,[0,1.274,-.018],[.29,.081,.31]);
-  oval(g,tan,[0,1.326,-.27],[.26,.084,.093]);
-  oval(g,tan,[0,1.31,.204],[.225,.07,.07]);
+  // One continuous leather seat. Each section runs across the back
+  // from left to right, narrowing at the waist behind the pommel.
+  const sections: [number,number,number,number][] = [
+    // z, half width, crown height, side drop
+    [-.344,.186,1.325,.05],[-.322,.245,1.395,.102],[-.286,.274,1.406,.113],
+    [-.24,.288,1.368,.09],[-.17,.284,1.334,.076],[-.08,.258,1.32,.066],
+    [.015,.209,1.323,.064],[.10,.175,1.337,.068],[.17,.19,1.376,.093],
+    [.212,.216,1.384,.104],[.242,.215,1.325,.058],
+  ];
+  const vertices:number[] = [], indices:number[] = [];
+  const sides=24;
+  for (const [j,[z,width,top,drop]] of sections.entries()) {
+    for(let i=0;i<sides;i++) {
+      const angle=i*2*Math.PI/sides;
+      const x=Math.sin(angle), y=Math.cos(angle);
+      vertices.push(width*x,y>=0 ? top-drop*x*x : top-drop+(top-drop-1.228)*y,z);
+      if(j===0) continue;
+      const a=(j-1)*sides+i, b=(j-1)*sides+(i+1)%sides;
+      indices.push(a,a+sides,b,b,a+sides,b+sides);
+    }
+  }
+  const end=(sections.length-1)*sides;
+  for(let i=1;i<sides-1;i++) indices.push(0,i,i+1,end,end+i+1,end+i);
+  const seat=new THREE.BufferGeometry();
+  seat.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));
+  seat.setIndex(indices);
+  seat.computeVertexNormals();
+  piece(g,seat,brown,[0,0,0]).name="SaddleSeat";
+  for(const sign of [-1,1]) {
+    strap(g,tan,.006,...sections.map(([z,width,top,drop]):Point=>[sign*width,top-drop,z]));
+  }
   g.scale.x = .94;
   return {girth, buckles};
 }

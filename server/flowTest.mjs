@@ -97,7 +97,7 @@ const { robotEffect } = await import("../src/modes/train/robotEffect.ts");
 assert.deepEqual([0,.00999,.01,.04999,.05,.24999,.25,.99999].map(robotEffect),
   ["tnt","tnt","vortex","vortex","bomb","bomb","normal","normal"]);
 const { trajectory } = await import("../src/modes/train/trajectory.ts");
-const { Vector3 } = await import("three");
+const { Vector3, Raycaster } = await import("three");
 // Welding must preserve triangle order, UV seams and normals even when
 // indexed figures share a material with a non-indexed decorative part.
 {
@@ -513,6 +513,18 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       until(() => spa.pamperTimer >= .95);
       assert.equal(saddle.position.y,0);
       assert(!girth.visible, "seat saddle before bringing up the girth");
+      const seat = saddle.getObjectByName("SaddleSeat");
+      const ray = new Raycaster();
+      function surface(z) {
+        const origin = seat.localToWorld(new Vector3(0,2,z));
+        ray.set(origin, new Vector3(0,-1,0).transformDirection(seat.matrixWorld));
+        const hit = ray.intersectObject(seat)[0];
+        assert(hit, "continuous seat with outward-facing surface");
+        return seat.worldToLocal(hit.point).y;
+      }
+      const centre = surface(-.06);
+      assert(surface(-.29) > centre + .06, "raised cantle");
+      assert(surface(.19) > centre + .04, "raised pommel");
       until(() => spa.pamperTimer >= 1.24);
       assert(girth.visible && girth.position.y < 0);
       until(() => spa.care.step === 3);
