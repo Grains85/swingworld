@@ -3060,9 +3060,12 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private rescueOutline?: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private rescueRing?: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private readonly routeTags: HTMLDivElement[] = [];
+  // The study labels and their click targets must always agree in both renderers.
+  private readonly studyRoutes = !!import.meta.env?.DEV && typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("studyRoutes") === "1";
 
   private showSkyRoutes(): boolean {
-    return !!this.field?.hole.skyIslands && !this.inFlight && !this.flyover && !this.session.roundFinished
+    return this.studyRoutes && !!this.field?.hole.skyIslands && !this.inFlight && !this.flyover && !this.session.roundFinished
       && this.standingOnTee() && Math.abs(this.ballPos.z) < 6
       && Math.hypot(this.camera.position.x, this.camera.position.z) < 30;
   }
@@ -4695,6 +4698,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       });
     }
     return buildHqHole(this.field, this.hqKey() ?? "", {
+      studyRoutes: this.studyRoutes,
       autumn: getSeason(this.defaultSeason()) === "autumn",
       block: this.visualStyle === "block",
       cartoon: this.visualStyle === "cartoon",

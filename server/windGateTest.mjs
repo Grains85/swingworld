@@ -329,7 +329,12 @@ for (const [i,h] of SKY_HOLES.entries()) {
     autumn:false, timeOfDay:"day", sun:{x:.5,y:.8,z:.2}, surfaceRes:128,
   });
   const head = JSON.parse(Buffer.from(packet,8,new DataView(packet).getUint32(4,true)).toString());
-  assert.deepEqual([head.skyWide,head.skyHigh],routesFor(h.holeNumber));
+  assert.ok(!("skyWide" in head || "skyHigh" in head), "no study labels in normal play");
+  const study = buildHqHole(f, "wind-gate/"+h.holeNumber, {
+    autumn:false, timeOfDay:"day", sun:{x:.5,y:.8,z:.2}, surfaceRes:128, studyRoutes:true,
+  });
+  const debug = JSON.parse(Buffer.from(study,8,new DataView(study).getUint32(4,true)).toString());
+  assert.deepEqual([debug.skyWide,debug.skyHigh],routesFor(h.holeNumber));
   assert.equal(head.hole,h.holeNumber);
   assert.equal(head.par,h.par);
   const check = (x,z,label) => {

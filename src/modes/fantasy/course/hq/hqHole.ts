@@ -62,6 +62,7 @@ export type HqTeeMarker = {
 };
 
 export type HqHoleOptions = {
+  studyRoutes?: boolean;
   autumn: boolean;
   block?: boolean;
   cartoon?: boolean;
@@ -628,8 +629,8 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
   const head: HqHoleHead = {
     v: HQ_VERSION,
     key,
-    skyWide: hole.skyIslands ? routesFor(hole.holeNumber)[0] : undefined,
-    skyHigh: hole.skyIslands ? routesFor(hole.holeNumber)[1] : undefined,
+    skyWide: o.studyRoutes && hole.skyIslands ? routesFor(hole.holeNumber)[0] : undefined,
+    skyHigh: o.studyRoutes && hole.skyIslands ? routesFor(hole.holeNumber)[1] : undefined,
     course: theme,
     hole: hole.holeNumber,
     par: hole.par,

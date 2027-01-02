@@ -3040,3 +3040,7 @@ Story 1–6 animate selected objects in the current quest during the camera tour
 ### Open-world block challenges
 
 Added a 2.8 s overview for regular challenges with staggered target parts. Bosses keep the existing rise. The normal tee pose and all target parts are restored on an immediate shot. The first Chrome run showed the large help card covering the dominoes. Moved it to the right, shortened the long display and confirmed a clear tee in a second capture. The 32 challenge mission suite passed for junior and adult profiles, including new checks for target assembly and camera return. Blocks test and production build passed. No independent approval. Large terrain buildings remain static. Next review Block golf.
+
+### Himmelsöarna study markers
+
+Removed the WIDE/HIGH island cards and their click interception from normal play. Only development with studyRoutes=1 requests those coordinates. Missing route vectors decode to zero in Unreal, disabling its overlay. Browser verified first hole from both white and orange tees, including 0 labels on white. Production build and HQ tests passed, including 18 sky holes with normal and study packets. Native window not checked. Investigate oversized left tree on the Cartoon opening and the Block camera.
