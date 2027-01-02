@@ -2891,11 +2891,17 @@ void AHqWorld::BuildGround()
                     {
                         const FVector Out=Shelves.N[I+1].GetSafeNormal2D();
                         if (Out.IsNearlyZero()) continue;
-                        const double H=Shape.FRandRange(620.f,1150.f);
-                        const double Span=Shape.FRandRange(740.f,1360.f);
-                        const FVector Scale=Size.X>Size.Y ? FVector(Span/Size.X,460./Size.Y,H/Size.Z) : FVector(460./Size.X,Span/Size.Y,H/Size.Z);
-                        const FQuat Rotation=FRotator(0.,Out.Rotation().Yaw+(Size.X>Size.Y ? 90. : 0.)+Shape.FRandRange(-14.f,14.f),0.).Quaternion();
-                        const FVector Mid=Shelves.P[I+2]-Out*60.-FVector(0,0,H*.5);
+                        // Follow the local shelf depth. Broad overlapping faces taper
+                        // into the rock instead of hanging like equal length posts.
+                        const FVector Lip=Shelves.P[I+2];
+                        const double Drop=Lip.Z-Shelves.P[I+1].Z;
+                        if (Drop<240.) continue;
+                        const double H=FMath::Min(1480.,Drop*Shape.FRandRange(.56f,.98f));
+                        const double Span=Shape.FRandRange(1340.f,2280.f);
+                        const double Thick=Shape.FRandRange(510.f,820.f);
+                        const FVector Scale=Size.X>Size.Y ? FVector(Span/Size.X,Thick/Size.Y,H/Size.Z) : FVector(Thick/Size.X,Span/Size.Y,H/Size.Z);
+                        const FQuat Rotation=FRotator(0.,Out.Rotation().Yaw+(Size.X>Size.Y ? 90. : 0.)+Shape.FRandRange(-12.f,12.f),0.).Quaternion();
+                        const FVector Mid=Lip-Out*(Thick*.15)-FVector(0,0,H*.5);
                         Instances.Emplace(Rotation,Mid-Rotation.RotateVector(Bounds.GetCenter()*Scale),Scale);
                     }
                     Faces->AddInstances(Instances,false,true,false);

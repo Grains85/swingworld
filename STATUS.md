@@ -2947,3 +2947,9 @@ Web terrain now uses a single additional instanced draw for sloping fractured st
 Added shelf and underside cameras to the native H1 capture batch. All three capture check tests passed. Rebuilt HQ and reviewed standalone views across four styles. Reference 7 remains the goal. The natural shelves still show regular stone posts and horizontal stripes. The captures also revealed distinct rings in the ocean below the natural islands.
 
 Skipped pond shoreline decoration on Wind Gate only. A second locked Unreal build and eight matching H1 captures succeeded. Summer shelf and autumn underside now show clear water where the rings used to be. Static frame samples ranged from 8.26 to 13.90 ms. These are standalone snapshots, not sustained play or installed app measurements. Next vary the cliff anchors and soften the native rock bands, then inspect the grass transition and shadow edges.
+
+### Sky Islands • native shelf depth and flight timing
+
+Made natural Nordic cliff faces wider and sized their vertical extent to each shelf instead of using a fixed random range. Locked Mac editor build and eight H1 captures succeeded. Summer and autumn comparisons show shorter outcrops. Horizontal stripes remain in the shared M_Rock shader. The planar corridor audit flags 84 objects per natural style on H1 (previously 80). Samples point to cliff meshes and the check ignores elevation. Verify clearance against native surfaces before sign-off. Keep the audit intact.
+
+Two five-second synthetic flights at 1920×1080 with focus held measured H1 summer 101.4 FPS (1% low 85.3) and H18 autumn 109.7 FPS (1% low 88.3). No frames over 16.67 ms among 1,061 frames. This covers standalone field packets, not installed gameplay, cold loads or all holes.
