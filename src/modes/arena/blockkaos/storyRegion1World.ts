@@ -2043,7 +2043,24 @@ function getStoryStageTerrain(): VoxelChunkData[] {
   return getOrBuildRegion1Chunks();
 }
 
-function getOrBuildRegion1Chunks(): VoxelChunkData[] {
+// Both the meshed scenery and the breakable trees belong to the same build.
+export type StoryTerrain = { chunks: VoxelChunkData[]; trees: VoxelBuilder["voxels"] };
+
+export function storyTerrainReady(): boolean {
+  return cachedTerrainChunks !== null;
+}
+
+export function buildStoryTerrain(progress: (step: number) => void): StoryTerrain {
+  return { chunks: getOrBuildRegion1Chunks(progress), trees: valleyTrees.voxels };
+}
+
+export function installStoryTerrain(data: StoryTerrain): void {
+  if (cachedTerrainChunks) return;
+  for (const tree of data.trees) valleyTrees.voxels.push(tree);
+  cachedTerrainChunks = data.chunks;
+}
+
+function getOrBuildRegion1Chunks(progress?: (step: number) => void): VoxelChunkData[] {
   if (cachedTerrainChunks) return cachedTerrainChunks;
 
   const heroVol = new VoxelVolume(0.5);
@@ -2052,6 +2069,7 @@ function getOrBuildRegion1Chunks(): VoxelChunkData[] {
 
   storyHeightCache = new Float64Array(heightColumns * 1341).fill(NaN);
   const valleyChunks = buildInnerValleyAndForests();
+  progress?.(1);
 
   const foothillChunks = emitHeightfieldRing(
     "foothills2m", 1,
@@ -2066,12 +2084,14 @@ function getOrBuildRegion1Chunks(): VoxelChunkData[] {
   );
 
   const mountainLedgeChunks = buildStoryMountainLedges();
+  progress?.(2);
   storyHeightCache = undefined;
 
   const castle025Chunks = buildGrandFairytaleCastle025(18, 20.0, -282);
   const meadow025Chunks = buildSunlitMeadow025(-60, 64, -262, -176, region1GroundY);
   const village025Chunks = buildVillageAndMill025(region1GroundY);
   const horizonChunks = buildHorizonLandmarksAndClouds();
+  progress?.(3);
 
   cachedTerrainChunks = calmStoryChunkColours(optimizeStoryChunks([
     ...heroChunks,

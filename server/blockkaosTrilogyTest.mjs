@@ -88,6 +88,27 @@ function startOpening(mode) {
   assert.equal(mode.hqKey(), key, "first entry does not invalidate the opening HQ packet");
 }
 
+// A separate module instance models the worker's independent cache. A
+// transferable detaches the buffers there, but scenery AND trees must be
+// available to the main thread without building the valley a second time.
+{
+  const path = "../src/modes/arena/blockkaos/storyRegion1World.ts";
+  const worker = await import(path + "?terrainWorker");
+  const main = await import(path);
+  const steps = [];
+  const data = worker.buildStoryTerrain(step => steps.push(step));
+  assert.deepEqual(steps, [1, 2, 3]);
+  assert.ok(data.trees.length && data.chunks.length);
+  const packet = structuredClone(data, { transfer: [...new Set(data.chunks.map(c => c.quads))] });
+  assert.equal(data.chunks[0].quads.byteLength, 0);
+  main.installStoryTerrain(packet);
+  main.installStoryTerrain(packet);
+  assert.equal(main.storyTerrainReady(), true);
+  const stage = main.buildRegion1StoryStage(0);
+  assert.equal(stage.terrainChunks, packet.chunks);
+  assert.deepEqual(stage.voxels, worker.buildRegion1StoryStage(0).voxels);
+}
+
 const story = new BlockkaosTrilogyMode(audio, ctx, "story", "blockkaos-story");
 startOpening(story);
 checkOpeningView(story);

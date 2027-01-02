@@ -1,3 +1,4 @@
+import { prepareStoryTerrain } from "../modes/arena/blockkaos/prepareStoryTerrain";
 import { terrainLayersPending } from "../modes/fantasy/course/realistic/terrainTextures";
 import * as THREE from "three";
 import type { PlayableModeId } from "../catalog/types";
@@ -76,12 +77,13 @@ export class Game {
   private softwareGL: WebGL2RenderingContext | null = null;
   private drawFence: WebGLSync | null = null;
   private loadToken = 0;
+  private storyLoad?: AbortController;
   /** True between a course being made and its first hole being laid out: nothing is drawn or stepped yet. */
   private building = false;
   /** The course loading page is held until the HQ loading curtain covers the window (Unreal HQ host). */
   private hqLoaderHold: number | null = null;
   /** A course being drawn under its loading page (see loadCourse). */
-  private warm: { frames: number; calm: number; since: number } | null = null;
+  private warm: { count: number; frames: number; calm: number; since: number } | null = null;
   /** True while pictures and other files are still coming in. */
   private assetsLoading = false;
   private raf = 0;
@@ -342,6 +344,10 @@ export class Game {
   private goBack(confirmed = false): void {
     if (!this.started) return;
     if (this.menuLock) return;
+    if (this.storyLoad) {
+      this.enter("menu");
+      return;
+    }
     if (this.navigator.currentGamePreview()) {
       this.clearPreviewTimer();
       this.navigator.closePreview();
@@ -453,6 +459,13 @@ export class Game {
 
   private enter(id: ModeId, startNow = true): void {
     if (!this.assets) return;
+    if (this.storyLoad) {
+      this.storyLoad.abort();
+      this.storyLoad = undefined;
+      this.loadToken++;
+      this.building = false;
+      if (id !== "menu") this.overlay.hideCourseLoading(false);
+    }
     this.clearNextPlayerTimer();
     this.audio.stopAll?.();
     this.mode?.dispose();
@@ -858,7 +871,7 @@ export class Game {
 
   /** Games built as heavily as a golf course: the photoreal ground, trees and sky. They start behind the loading page too. */
   private isHeavy(def: { id: string; group: string } | undefined): boolean {
-    return def !== undefined && (def.group === "fantasy-golf" || def.id === "bullseye");
+    return def !== undefined && (def.group === "fantasy-golf" || def.id === "bullseye" || def.id === "blockkaos-story");
   }
 
   /** Start a game: a golf course (or a game as heavy as one) behind its loading page, anything else at once. */
@@ -876,28 +889,42 @@ export class Game {
    */
   private loadCourse(mode: ModeId, name: string, id: string): void {
     const native = isHqHost() && hqDraws(id);
-    const count = native ? 5 : 3;
+    const story = id === "blockkaos-story";
+    const count = story ? 7 : native ? 5 : 3;
+    const startStep = story ? 6 : 2;
+    const label = (step: number, title: string) => L(`Steg ${step} av ${count} · `, `Step ${step} of ${count} · `) + title;
     dressCourseLoader(native);
     this.overlay.showCourseLoading({
       title: name,
-      art: getLoadingArtUrl(id, getCourseLookPreset(), getGolfLaunchOptions().startHole),
+      // The Story play frame includes a reticle and a pickup that look interactive.
+      art: story ? getCardArtUrl(id) : getLoadingArtUrl(id, getCourseLookPreset(), getGolfLaunchOptions().startHole),
       fallbackArt: getCardArtUrl(id),
       kicker: courseLoadingKicker(id),
+      segments: story ? count : undefined,
       step: L(`Steg 1 av ${count} · Förbereder spelet`, `Step 1 of ${count} · Preparing game`),
       progress: 0,
     });
+    this.storyLoad?.abort();
+    this.storyLoad = undefined;
     const token = ++this.loadToken;
     this.warm = null;
     // (a moment for the page to be painted before the build holds the browser)
-    window.setTimeout(() => {
+    window.setTimeout(async () => {
       if (token !== this.loadToken) return;
       // the course itself, then its first hole — the page says which, between the two
       this.building = true;
+      if (story) {
+        const controller = this.storyLoad = new AbortController();
+        const labels = [L("Bygger dalen", "Building valley"), L("Reser bergen", "Raising mountains"),
+          L("Bygger byn", "Building village"), L("Sammanfogar landskapet", "Assembling terrain")];
+        const report = (step: number) => this.overlay.setCourseLoading((step + 1) / count, label(step + 2, labels[step]));
+        report(0);
+        await prepareStoryTerrain(controller.signal, report);
+        if (controller.signal.aborted || token !== this.loadToken) return;
+        this.storyLoad = undefined;
+      }
       this.enter(mode, false);
-      this.overlay.setCourseLoading(
-        1 / count,
-        L(`Steg 2 av ${count} · Startar spelvärlden`, `Step 2 of ${count} · Starting world`),
-      );
+      this.overlay.setCourseLoading((startStep - 1) / count, label(startStep, L("Startar spelvärlden", "Starting world")));
       window.setTimeout(() => {
         if (token !== this.loadToken) return;
         this.mode?.start();
@@ -910,8 +937,8 @@ export class Game {
           this.overlay.setCourseLoading(2 / 5, L("Steg 3 av 5 · Bygger hålet", "Step 3 of 5 · Building hole"));
           this.hqLoaderHold = performance.now();
         } else {
-          this.overlay.setCourseLoading(2 / 3, L("Steg 3 av 3 · Värmer upp grafiken", "Step 3 of 3 · Warming graphics"));
-          this.warm = { frames: 0, calm: 0, since: performance.now() };
+          this.overlay.setCourseLoading((count - 1) / count, label(count, L("Värmer upp grafiken", "Warming graphics")));
+          this.warm = { count, frames: 0, calm: 0, since: performance.now() };
         }
       }, 40);
     }, 60);
@@ -929,7 +956,7 @@ export class Game {
       : this.assetsLoading ? L("Hämtar filer", "Loading files")
       : more ? L("Värmer upp grafiken", "Warming graphics")
       : L(`${Math.min(5,w.calm)}/5 stabila bildrutor`, `${Math.min(5,w.calm)}/5 stable frames`);
-    this.overlay.setCourseLoading(2 / 3, L("Steg 3 av 3 · ", "Step 3 of 3 · ") + detail);
+    this.overlay.setCourseLoading((w.count - 1) / w.count, L(`Steg ${w.count} av ${w.count} · `, `Step ${w.count} of ${w.count} · `) + detail);
     const settled = w.frames >= 8 && w.calm >= 5 && !this.assetsLoading && terrainLayersPending() === 0 && !more;
     // (a game that warms itself up is given the time it takes, within reason)
     if (settled || waited > (this.mode?.warmUp ? 20000 : 5000)) {
@@ -1135,6 +1162,8 @@ export class Game {
   }
 
   dispose(): void {
+    this.loadToken += 1;
+    this.storyLoad?.abort();
     cancelAnimationFrame(this.raf);
     this.clearMenuTimers();
     this.clearNextPlayerTimer();
@@ -1161,7 +1190,7 @@ export class Game {
 
 /** The kicker of the course loading page: "HÅL 5 · HÖST" for a golf course (same as the HQ curtain), else what is loading. */
 function courseLoadingKicker(id: string): string {
-  if (id === "bullseye") return L("LADDAR SPELET", "LOADING THE GAME");
+  if (id === "bullseye" || id === "blockkaos-story") return L("LADDAR SPELET", "LOADING THE GAME");
   if (id === "driving-range") return L("LADDAR BANAN", "LOADING THE COURSE");
   const hole = Math.max(1, Math.round(getGolfLaunchOptions().startHole || 1));
   const look = getCourseLookPreset(id === "autumn-ridge" ? "autumn" : "summer");

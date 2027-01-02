@@ -1,5 +1,25 @@
 # Status, 2027-01-02
 
+## Blockkaos Story startup, Jan 2
+
+The initial valley now builds in a module worker. Transfer 146 chunks
+and 2,262 tree voxels before constructing the stage. Cancel on menu
+return, reuse the cache on replay, fall back to local construction where
+workers are unavailable. No new loading page during quest transitions.
+
+1080p Chrome dev server cold runs, longest main-thread task 6,255 ms
+before and 468 ms after (steps458). Total startup still about seven
+seconds. Production preview also received all chunks and trees. Tested
+cancel and relaunch, production build, trilogy including transfer parity,
+and journey. Profile the remaining mount and first render stalls next.
+Unreal embedded browser and stable 60 FPS are unverified.
+
+The shared loader has larger text. Story uses seven real milestones and
+the cover art. Independent loading screen review 8.7/10, progress 8,
+other categories 9. Held the segmented version without a play triangle.
+Visual target still open after six valid reviews. Requested gpt-6.3-astra
+through Codex, which did not return an independent model ID.
+
 ## Mini Golf tunnel aim, Jan 2
 
 Reproduced the 1.72 m shortfall seen on main CI at the Lighthouse

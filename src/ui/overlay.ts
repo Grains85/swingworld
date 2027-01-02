@@ -562,7 +562,7 @@ export class Overlay {
   private turnTimer: number | null = null;
 
   /** The loading page: shown at once when a course is chosen, with what is being done and how far it has come. */
-  showCourseLoading(info: { title: string; art?: string; fallbackArt?: string; kicker: string; step: string; progress: number }): void {
+  showCourseLoading(info: { segments?: number; title: string; art?: string; fallbackArt?: string; kicker: string; step: string; progress: number }): void {
     const q = (sel: string) => this.loaderEl.querySelector<HTMLElement>(sel);
     const art = this.loaderEl.querySelector<HTMLImageElement>("img[data-cl-art]");
     if (art) {
@@ -600,6 +600,12 @@ export class Overlay {
     if (title) title.textContent = info.title;
     const kicker = q("[data-cl-kicker]");
     if (kicker) kicker.textContent = info.kicker;
+    const bar = q(".course-loader-bar");
+    if (bar) {
+      bar.querySelectorAll("span").forEach(segment => segment.remove());
+      bar.classList.toggle("segmented", !!info.segments);
+      for (let i = 0; i < (info.segments ?? 0); i++) bar.appendChild(document.createElement("span"));
+    }
     this.loaderEl.classList.remove("hidden", "leaving");
     this.setCourseLoading(info.progress, info.step);
   }
@@ -607,6 +613,12 @@ export class Overlay {
   setCourseLoading(progress: number, step?: string): void {
     const fill = this.loaderEl.querySelector<HTMLElement>("[data-cl-fill]");
     if (fill) fill.style.width = Math.round(Math.max(0, Math.min(1, progress)) * 100) + "%";
+    const segments = this.loaderEl.querySelectorAll(".course-loader-bar span");
+    const complete = Math.round(progress * segments.length);
+    segments.forEach((segment, i) => {
+      segment.classList.toggle("done", i < complete);
+      segment.classList.toggle("current", i === complete);
+    });
     if (step !== undefined) {
       const el = this.loaderEl.querySelector<HTMLElement>("[data-cl-step]");
       if (el) el.textContent = step;
@@ -615,7 +627,7 @@ export class Overlay {
 
   hideCourseLoading(complete = true): void {
     if (this.loaderEl.classList.contains("hidden")) return;
-    if (complete) this.setCourseLoading(1, L("3 av 3 klara", "3 of 3 complete"));
+    if (complete) this.setCourseLoading(1, L("Klart!", "Ready!"));
     this.loaderEl.classList.add("leaving");
     window.setTimeout(() => this.loaderEl.classList.add("hidden"), 280);
   }
