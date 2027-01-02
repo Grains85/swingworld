@@ -2508,3 +2508,17 @@ Three Codex reviews requesting Astra, served model unverified. Finish /
 fade / paddock went 6.2/4.8/7.1 then 6.6/7.3/7.6 then 6.4/5.8/7.1.
 Functional fix only, no visual approval. Next change the presentation
 itself to keep the race visible longer and separate the winner from the pack.
+
+## Horse Day — visible finishing order
+
+The old run-out stopped three horses at exactly the same spot. Give each
+finisher a stopping point by crossing order after the line, with no change to
+scoring or approach. Frame Sol on wins and carry the placing rosette into
+the next paddock. Flow covers both first and fourth, plus standalone racing.
+Build, flow (including obstacle bowling) and click tests passed.
+Fourth requested Codex/Astra review on actual frames (model unverified)
+gave 7.8 finish, 7.3 transition, 7.6 paddock. Still below 9. Remaining issues
+include paddock aim visibility and competing HUD. Chrome Metal 1080p had
+469 callback intervals up to 16.8 ms in a run without capture. During a
+separate screenshot run two intervals reached 33.3 and 233.4 ms. Both
+runs held 60 Hz across 112 transition intervals. No general FPS sign-off.

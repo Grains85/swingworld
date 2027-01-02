@@ -575,6 +575,9 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       until(() => finalRace.phase === "finish");
       const finishView = finalRace.camera.position.clone();
       const finishZ = finalRace.player().z;
+      const rivals = finalRace.racers.filter(r => !r.isPlayer);
+      assert.equal(1 + rivals.filter(r => r.z < finishZ).length, finalRace.lastPlace);
+      if (finalRace.lastPlace === 1) assert(rivals.every(r => r.z > finishZ), "winner visibly leads in the finish shot");
       until(() => day.elapsed >= 0);
       assert.equal(finalRace.player().z, finishZ, "keep Sol at the finish under the fade");
       assert(finalRace.camera.position.equals(finishView), "do not jump back to the starting gate");
@@ -618,6 +621,14 @@ assert.equal(day.inner, firstPaddock);
 // A new day resets gameplay without cloning the same skinned character again.
 const race = day.scenes.get(5);
 const mounts = race.racers.map(r => r.actor);
+race.restart();
+while (race.phase === "ready" && race.shots < 6) {
+  race.onShot({source:"test", speed:.1, direction:0, loft:.04});
+  for (let frame=0; frame<300 && race.phase === "gallop"; frame++) race.update(1/60);
+}
+assert.equal(race.phase, "finish");
+assert.equal(race.lastPlace, 4);
+assert(race.racers.filter(r => !r.isPlayer).every(r => r.z < race.player().z), "earlier finishers stay ahead");
 race.restart();
 assert.equal(race.racers.length, 4);
 race.racers.forEach((r, i) => {

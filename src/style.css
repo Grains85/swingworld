@@ -5021,23 +5021,37 @@ body:is([data-mode="dart"], [data-mode="driving-range"], [data-mode="crystal-fro
 .horse-day-change.podium {
   background: transparent; flex-direction: row; align-items: flex-start; padding-top: 11vh;
 }
-.horse-day-change.finale { background: radial-gradient(ellipse, #17425de6, #135455bf); }
+.horse-day-change.finale { background: radial-gradient(ellipse, #103953a8, #10395383); }
 .horse-day-change.podium small { display: none; }
 .horse-day-change.podium strong {
   background: #10283bf2; color: #fff3cc; padding: 1vh 3vh 1vh 6vh;
   border-radius: 0 9vh 9vh 0; font-size: 4.5vh; margin: 1vh 0 0 -6vh;
 }
 .horse-day-change b {
-  --medal: #ffcb41; position: relative; z-index: 1; display: grid; place-items: center;
+  --medal: #ffcb41; isolation: isolate; position: relative; z-index: 1; display: grid; place-items: center;
   width: 10vh; height: 10vh; font-size: 6vh; border-radius: 50%;
   color: #152d47; background: linear-gradient(140deg, #fff8cc, var(--medal) 60%);
   border: .6vh solid var(--medal); box-shadow: inset 0 0 0 .3vh #85572866, 0 .55vh 1vh #08192c66;
   text-shadow: none;
 }
+.horse-day-change b::before, .horse-day-change b::after {
+  content: ""; position: absolute; z-index: -1;
+}
+.horse-day-change b::before {
+  inset: -23%; border-radius: 50%;
+  background: radial-gradient(circle, #fff5b8 0%, var(--medal) 45%, #865329 48%, transparent 49%),
+    repeating-conic-gradient(var(--medal) 0deg, #fff6cf 5deg, var(--medal) 9deg, #ab6938 12deg);
+  box-shadow: 0 .45vh .5vh #071c3390;
+}
+.horse-day-change b::after {
+  width: 110%; height: 65%; top: 105%; z-index: -2;
+  background: linear-gradient(90deg, #ae243e, #ff6470 30%, #a51432 55%, #ff5260 85%, #c81f41);
+  clip-path: polygon(16% 0,84% 0,100% 100%,74% 77%,60% 100%,50% 30%,40% 100%,26% 77%,0 100%);
+}
 .horse-day-change b[data-place="2"] { --medal: #cbd9ed; }
 .horse-day-change b[data-place="3"] { --medal: #eb9c62; }
 .horse-day-change b[data-place="4"] { --medal: #5de0c9; }
-.horse-day-change.finale b { width: 13vh; height: 13vh; font-size: 8vh; margin-bottom: 2vh; }
+.horse-day-change.finale b { width: 12vh; height: 12vh; font-size: 7vh; margin-bottom: 8vh; }
 .horse-day-change.finale small { color: #acefe0; font-size: 3.8vh; }
 
 .hd-choose, .hd-picker button {

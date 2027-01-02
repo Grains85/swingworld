@@ -32,6 +32,7 @@ type Racer = {
   z: number;
   startZ: number;
   targetZ: number;
+  brakeZ: number;
   advance: number;
   isPlayer: boolean;
 };
@@ -363,6 +364,7 @@ export class GallopRaceMode implements GameMode {
         z: 0,
         startZ: 0,
         targetZ: 0,
+        brakeZ: 0,
         advance: 0,
         isPlayer,
       });
@@ -440,6 +442,7 @@ export class GallopRaceMode implements GameMode {
       r.z = 0;
       r.startZ = 0;
       r.targetZ = 0;
+      r.brakeZ = 0;
       r.actor.position.set(r.laneX, 0, 0);
       r.actor.root.position.set(r.laneX, 0, 0);
       r.actor.root.rotation.y = Math.PI;
@@ -529,9 +532,20 @@ export class GallopRaceMode implements GameMode {
       r.startZ = r.z;
       r.advance = advances[i];
       r.targetZ = Math.max(FINISH_Z - 5, r.z - r.advance);
-      if (r.z > FINISH_Z - 5) r.actor.play("Gallop");
     }
-    player.actor.play("Gallop");
+    // Preserve the order in which the noses crossed the line. A shared
+    // five-metre run-out parked every finisher side by side for the photo.
+    // Only shorten the run-out after crossing, never the approach.
+    for (const r of this.racers) {
+      if (this.dayRound && r.startZ > FINISH_Z && r.targetZ <= FINISH_Z) {
+        const ahead = this.racers.filter(other => other.startZ <= FINISH_Z ||
+          timeToLine(other, other.advance) < timeToLine(r, r.advance)).length;
+        r.brakeZ = FINISH_Z - [5, 2.4, 1.4, .6][ahead];
+      }
+      // A runner that barely crossed last turn can still coast to its mark.
+      if (this.dayRound && r.targetZ <= FINISH_Z) r.targetZ = Math.max(r.targetZ, r.brakeZ);
+      if (r.targetZ < r.startZ) r.actor.play("Gallop");
+    }
 
     this.moveDuration = 1.45;
     this.moveTimer = 0;
@@ -625,9 +639,11 @@ export class GallopRaceMode implements GameMode {
           // A single broadcast cut for the last stride. Stay beyond the
           // finish arch, keeping the outer lanes in frame on narrow screens.
           if (this.dayRound) this.finishFill.intensity = 1.15;
-          const back = this.dayRound ? Math.max(5.3, 11.6 / this.camera.aspect) : Math.max(5.3, 9.8 / this.camera.aspect);
-          this.camera.position.set(this.dayRound ? 0 : -.65, 1.07, Math.min(FINISH_Z - 1, p.z - back));
-          this.camLook.set(this.dayRound ? 0 : -.25, 1.05, p.z);
+          const focus = this.dayRound && this.finishPlace === 1;
+          const back = focus ? Math.max(4.95, 8.9 / this.camera.aspect) : Math.max(5.3, 9.8 / this.camera.aspect);
+          const cameraZ = this.dayRound && !focus ? Math.min(...this.racers.map(r => r.z)) - 11.6 / this.camera.aspect : p.z - back;
+          this.camera.position.set(focus ? p.laneX : this.dayRound ? 0 : -.65, 1.07, Math.min(FINISH_Z - 1, cameraZ));
+          this.camLook.set(focus ? p.laneX : this.dayRound ? 0 : -.25, 1.05, p.z);
         } else {
           const desiredCam = new THREE.Vector3(p.laneX + 1.8, 3.0, p.z + 7.2);
           this.camera.position.lerp(desiredCam, 1 - Math.exp(-5.5 * dt));
