@@ -24,7 +24,13 @@ function strap(g: THREE.Group, color: number, radius: number, ...points: Point[]
 }
 
 // Sol's local coordinates in metres, nose along +Z. The visible flank is -X.
-function makeSaddle(g: THREE.Group, runUp = false) {
+function makeSaddle(g: THREE.Group) {
+  const girth = new THREE.Group();
+  girth.name = "Girth";
+  const buckles = new THREE.Group();
+  buckles.name = "GirthBuckles";
+  girth.add(buckles);
+  g.add(girth);
   for (const sign of [-1,1]) {
     const x = .35*sign;
     // A quilted cloth with a rounded rear corner and a forward-cut leather flap.
@@ -60,29 +66,42 @@ function makeSaddle(g: THREE.Group, runUp = false) {
     strap(g,0xcd9257,.005,[.451*sign,1.2,-.18],[.47*sign,1,-.078],
       [.47*sign,.902,-.036],[.47*sign,.88,.072],[.47*sign,.925,.17]);
     // With no rider, run the irons up the leathers against the flaps.
-    const iron = runUp ? .985 : .74;
+    const iron = .985;
     const outer = x*1.41;
     strap(g,brown,.021,[.12*sign,1.29,.03],[outer,1.13,.06],[outer,iron,.02]);
     strap(g,gold,.013,[outer,iron,.02],[outer,iron-.12,-.064],[outer,iron-.14,.02],
       [outer,iron-.12,.104],[outer,iron,.02]);
     // Follow the barrel behind the elbow, with the buckle below the pad.
-    strap(g,brown,.033,[.377*sign,1,.145],[.39*sign,.81,.145],[.3*sign,.65,.145],
-      [.17*sign,.588,.145],[0,.57,.145]);
-    strap(g,tan,.009,[.397*sign,.82,.145],[.366*sign,.738,.145],[.304*sign,.642,.145]);
+    strap(girth,brown,.033,[.377*sign,1,.145],[.39*sign,.81,.145],[.3*sign,.65,.145],
+      [.17*sign,.611,.145],[0,.593,.145]);
+    strap(girth,tan,.009,[.397*sign,.82,.145],[.366*sign,.738,.145],[.304*sign,.642,.145]);
+    const buckle = piece(buckles,new THREE.TorusGeometry(.026,.006,6,16),gold,
+      [.403*sign,.795,.145]);
+    buckle.rotation.y=Math.PI/2;
+    buckle.scale.y=.74;
     for (let k=0;k<4;k++) oval(g,gold,[x*1.27,.94,-.24+.043*k],[.009,.012,.012]);
   }
-  oval(g,teal,[0,1.205,-.03],[.416,.075,.34]);
+  // A continuous padded arch overlaps both panels all the way to their corners.
+  const arch = new THREE.Shape();
+  arch.moveTo(-.397,1.174);
+  arch.bezierCurveTo(-.39,1.309,.39,1.309,.397,1.174);
+  arch.lineTo(.367,1.158);
+  arch.bezierCurveTo(.36,1.27,-.36,1.27,-.367,1.158);
+  arch.closePath();
+  piece(g,new THREE.ExtrudeGeometry(arch,{depth:.625,bevelSize:.009,bevelThickness:.008,
+    curveSegments:24,bevelSegments:3}),teal,[0,0,-.364]);
   oval(g,brown,[0,1.274,-.018],[.29,.081,.31]);
   oval(g,tan,[0,1.326,-.27],[.26,.084,.093]);
   oval(g,tan,[0,1.31,.204],[.225,.07,.07]);
   g.scale.x = .94;
+  return {girth, buckles};
 }
 
 function makeBridle(g: THREE.Group) {
   for (const s of [-1,1]) {
-    strap(g,brown,.015,[0,1.56,.9],[.263*s,1.47,.967],[.232*s,1.325,1.046],
+    strap(g,brown,.015,[0,1.56,.9],[.263*s,1.47,.967],[.205*s,1.33,1.058],
       [.19*s,1.235,1.13],[.141*s,1.169,1.205]);
-    strap(g,teal,.017,[.263*s,1.47,.967],[.239*s,1.49,1.106],[0,1.491,1.235]);
+    strap(g,teal,.017,[.263*s,1.47,.967],[.212*s,1.474,1.052],[.133*s,1.472,1.094],[0,1.466,1.115]);
     strap(g,brown,.018,[0,1.127,1.205],[.137*s,1.207,1.235],[.111*s,1.282,1.247],[0,1.312,1.246]);
     oval(g,gold,[.272*s,1.47,.967],[.015,.026,.026]);
     oval(g,gold,[.226*s,1.31,1.057],[.012,.013,.013]);
@@ -93,7 +112,7 @@ function makeBridle(g: THREE.Group) {
 // Riding scenes reuse the same equipment, bound to the rig before the first stride.
 export function fitRidingTack(horse: THREE.Group) {
   const saddle = new THREE.Group(), bridle = new THREE.Group();
-  makeSaddle(saddle, true);
+  makeSaddle(saddle);
   saddle.name = "RidingSaddle";
   makeBridle(bridle);
   horse.add(saddle,bridle);
@@ -113,6 +132,8 @@ export class StableCare {
   readonly root = new THREE.Group();
   readonly saddle = new THREE.Group();
   readonly bridle = new THREE.Group();
+  private girth: THREE.Group;
+  private buckles: THREE.Group;
   private pick = new THREE.Group();
   private brush = new THREE.Group();
   private dirt = new THREE.Group();
@@ -145,17 +166,19 @@ export class StableCare {
     for (const sign of [-1,1]) {
       for (const z of [-.055,-.015,.025]) oval(this.shoe,0x454441,[sign*.089,-.038,z],[.005,.003,.005]);
     }
-    makeSaddle(this.saddle);
+    ({girth:this.girth,buckles:this.buckles} = makeSaddle(this.saddle));
     makeBridle(this.bridle);
     this.pick.scale.setScalar(.85);
     oval(this.pick,teal,[-.14,-.095,0],[.112,.025,.026]).rotation.z=.42;
-    strap(this.pick,0xb7c9d4,.012,[-.09,-.076,0],[.01,-.06,0],[.037,-.05,.006],[.037,-.018,.01]);
+    const hook = strap(this.pick,0xd3e0ee,.009,[-.09,-.076,0],[-.018,-.073,-.025],
+      [.026,-.058,-.026],[.041,-.044,-.012],[.037,-.018,.01]);
+    hook.material.emissive.setHex(0x42454b);
     oval(this.brush,teal,[0,0,0],[.033,.079,.135]);
     strap(this.brush,gold,.018,[0,0,-.09],[-.07,0,0],[0,0,.09]);
     for(let i=0;i<7;i++) oval(this.brush,0xffdb94,[.044,0,(i-3)*.03],[.04,.053,.016]);
     for(let i=0;i<18;i++) {
       const z = .44 - i*.048;
-      oval(this.dirt,i%2 ? 0x743c1f : 0x925432,[-(z<-.26?.405:.338),.91+.065*Math.sin(i*2),z],[.009,.019+.009*Math.sin(i),.046]);
+      oval(this.dirt,i%2 ? 0x743c1f : 0x925432,[-(z<-.26?.395:.331),.91+.065*Math.sin(i*2),z],[.003,.011+.005*Math.sin(i),.035+.014*Math.cos(i)]).rotation.x=.45*Math.sin(i*3);
       const grit = piece(this.mud,new THREE.DodecahedronGeometry(1),i%2 ? 0xa27546 : 0xc28b52,
         [.042*Math.cos(i*2),-.024,.08-i*.008]);
       grit.material.emissive.setHex(0x301907);
@@ -224,9 +247,9 @@ export class StableCare {
     const cursor = THREE.MathUtils.clamp((p-.024)/.038,0,17);
     const flick = Math.sin((cursor%1)*Math.PI);
     this.pick.position.set(.042*Math.cos(cursor*2)-.031, -.011-.022*flick, .0715-.008*cursor);
-    this.brush.position.set(-.384-.05*THREE.MathUtils.smoothstep(sweep,.69,.88),this.brushHeight+.063*wave,.45-.93*sweep+.063*wave);
+    this.brush.position.set(-.369-.05*THREE.MathUtils.smoothstep(sweep,.69,.88),this.brushHeight+.063*wave,.45-.93*sweep+.063*wave);
     this.brush.rotation.x=.25*wave;
-    this.brush.rotation.z=(.935-this.brush.position.y)*1.25;
+    this.brush.rotation.z=.33+(.935-this.brush.position.y)*1.25;
     for(let i=0;i<18;i++){
       const fleck=this.mud.children[i];
       const fall=Math.max(0,p-.024-i*.038);
@@ -235,7 +258,15 @@ export class StableCare {
       fleck.visible=fall<.18;
       this.dirt.children[i].visible=k===0 || p<((this.reverse?17-i:i)+1)/19;
     }
-    this.saddle.position.y=k===2 ? .56*(1-THREE.MathUtils.smoothstep(p,0,.78)) : 0;
+    // Seat the saddle before bringing the girth up under the barrel.
+    const seated = THREE.MathUtils.smoothstep(p,0,.51);
+    this.saddle.position.y=k===2 ? .56*(1-seated) : 0;
+    this.saddle.position.z=k===2 ? .115*(1-THREE.MathUtils.smoothstep(p,.4,.6)) : 0;
+    this.girth.visible=k>2 || (k===2 && p>=.6);
+    const tighten = k===2 ? THREE.MathUtils.smoothstep(p,.6,.91)-1 : 0;
+    this.girth.position.y=.024*tighten;
+    this.buckles.position.y=.070*tighten;
+    this.buckles.scale.x=1-.028*tighten/.403;
     this.bridle.position.z=.42*(1-THREE.MathUtils.smoothstep(p,0,.76));
     if(k===3 && this.head) {
       this.head.updateWorldMatrix(true,false);

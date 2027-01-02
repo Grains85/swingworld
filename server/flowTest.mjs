@@ -379,6 +379,18 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       assert(spa.rinse.wet.every(p => p.w === 1));
       assert(spa.camera.position.distanceTo(bathCamera) > 2, "hold wash closeup during transition");
     }
+    if (stage === 2 && attempts === 3) {
+      const spa = day.inner;
+      const { saddle, girth } = spa.care;
+      until(() => spa.pamperTimer >= .95);
+      assert.equal(saddle.position.y,0);
+      assert(!girth.visible, "seat saddle before bringing up the girth");
+      until(() => spa.pamperTimer >= 1.24);
+      assert(girth.visible && girth.position.y < 0);
+      until(() => spa.care.step === 3);
+      assert.equal(girth.position.y,0);
+      assert.equal(saddle.position.z,0);
+    }
     if (stage === 4) {
       const mode = day.inner;
       const sol = mode.horse;

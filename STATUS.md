@@ -1,5 +1,19 @@
 # Status, 2027-01-02
 
+## Horse Day — fit the saddle before tightening the girth
+
+Care seats the saddle, slides it back and then raises the girth buckles.
+Use the same raised irons for riding and preparation, a continuous curved
+pad, shorter browband, curved hook and flatter coat dirt. Build, flow,
+menu and click tests passed. New assertions cover order and final fit.
+Astra requested via Codex on four live views before mirroring the far buckle.
+Overall 8.3/10, unchanged from 531. Picking 8, brushing 8.8, saddle 8.5,
+bridle 8. Six care reviews complete. Visual approval blocked on the rig and
+mane occlusion. Inspect skinned contact points before another art pass.
+Chrome at 1080p recorded 373 fade intervals up to 16.8 ms and one 33.3 ms
+paddock follow interval among 2,527 live intervals. No stable 60 FPS claim.
+Older CI run 53282070913 timed out on Garden Adventure and Crystal Front.
+
 ## Horse Day — jump visibility and handoff
 
 Run riderless irons up, reshape the girth and ease the camera around Sol.
