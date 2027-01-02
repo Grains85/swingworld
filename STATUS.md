@@ -1,5 +1,16 @@
 # Status, 2027-01-02
 
+## Junior shots in Garden Defence 3D, Jan 2
+
+A zombie at 15 m intercepted straight swings meant for the boss at
+28.5 m. With a junior shooter, the ball now carries to the boss row
+only when the line already passes within blast range on the lawn.
+The side angle stays intact. Explicit click targets take precedence.
+In the staged level-one obstruction test at 3, 8, 15, 28, 45 and 65 m/s,
+junior boss hits went from 0/6 to 6/6. Adult results stayed at 0/6.
+Build, 99 simulated levels, mixed-seat regression (including wide miss
+and explicit click) and test:players passed. No hardware or FPS claim.
+
 ## Garden Defence targets, Jan 2
 
 One instanced mesh marks standing objectives. When bosses arrive, the

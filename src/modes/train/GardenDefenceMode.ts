@@ -25,6 +25,7 @@ import {
 } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
+import { playerAssistLevel } from "../fantasy/course/roundSetup";
 import { getParty } from "../../core/party";
 import { BOMB_COLOR, buildBomb, buildBoss, buildFriend, type BombKind, type BossModel, type FriendKind } from "./garden/cast";
 import { GardenHud } from "./garden/hud";
@@ -117,6 +118,7 @@ const FINALE_HOLD = 6;
 const TEE_POS = new THREE.Vector3(0, 0.22, 0);
 const FENCE_LIMIT_Z = -6.2;
 const LAWN_HALF_W = 12.0;
+const SPLASH_RADIUS = 7;
 
 export class GardenDefenceMode implements GameMode {
   readonly id = "garden-3d" as const;
@@ -1131,9 +1133,8 @@ export class GardenDefenceMode implements GameMode {
     }
 
     // Generous splash knockdown around the ball impact
-    const splashRadius = 7.0;
     for (const z of this.zombies) {
-      if (!z.knocked && Math.hypot(z.x - pos.x, z.z - pos.z) <= splashRadius + (z.boss ? z.boss.model.radius * z.boss.scale : 0)) {
+      if (!z.knocked && Math.hypot(z.x - pos.x, z.z - pos.z) <= SPLASH_RADIUS + (z.boss ? z.boss.model.radius * z.boss.scale : 0)) {
         this.launchZombie(z, pos, 1.1);
       }
     }
@@ -1290,6 +1291,25 @@ export class GardenDefenceMode implements GameMode {
     return spot;
   }
 
+  // A low shot can otherwise be intercepted by the same foreground crowd
+  // forever. Carry to the marked row only when the swing already points
+  // within splash range. Leave the horizontal line and explicit clicks alone.
+  private juniorBossLanding(direction: number): ClickSpot | null {
+    if (!this.bossOut || playerAssistLevel(getParty().shooter) < 3) return null;
+    const slope = Math.tan(direction);
+    let landing: ClickSpot | null = null;
+    let closest = SPLASH_RADIUS;
+    for (const z of this.zombies) {
+      if (!z.boss || z.knocked || z.z >= 0) continue;
+      const x = -z.z * slope;
+      const gap = Math.abs(x - z.x);
+      if (gap > closest || Math.abs(x) > LAWN_HALF_W) continue;
+      closest = gap;
+      landing = { x, y: 0, z: z.z };
+    }
+    return landing;
+  }
+
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
 
@@ -1309,7 +1329,7 @@ export class GardenDefenceMode implements GameMode {
     const effectiveAngle = clamp(Math.max(launch.launchAngle, 0.14), 0.12, 0.44);
     const effectiveDir = clamp(launch.direction * 0.62, -0.44, 0.44);
 
-    this.landAt = event.landAt ?? null;
+    this.landAt = event.landAt ?? this.juniorBossLanding(effectiveDir);
     this.ballState = (this.landAt && planToRest(TEE_POS, this.landAt, { carry: true }).ball) ?? createBallState(
       { x: TEE_POS.x, y: TEE_POS.y, z: TEE_POS.z },
       effectiveSpeed,

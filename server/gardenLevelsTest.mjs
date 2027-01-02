@@ -204,3 +204,43 @@ mode.dispose();
 }
 
 console.log(`gardenLevelsTest OK: 99 levels, ${Math.min(...swings)}-${Math.max(...swings)} swings each (${mean.toFixed(1)} on average), longest wait ${longest.toFixed(1)} s, ${fewest}-${most} zombies`);
+
+// A marked boss behind a nearer zombie must be reachable by a junior.
+// The party advances before onShot, so exercise actual alternating seats.
+{
+  const party = await import("../src/core/party.ts");
+  const { setRoundPlayer } = await import("../src/modes/fantasy/course/roundSetup.ts");
+  const { applyPlayerProfileToShot } = await import("../src/core/playerProfile.ts");
+  party.setPartyCount(2);
+  party.resetParty();
+  setRoundPlayer(0, { assist: 1 });
+  setRoundPlayer(1, { assist: 3 });
+  const click = { x: 4, y: 0, z: -16 };
+  for (const [seat, direction, landAt] of [[0, 0], [1, .05], [0, 0], [1, 1], [0, 0], [1, 0, click]]) {
+    disk.clear();
+    const lawn = new GardenDefenceMode(audio, ctx);
+    lawn.start();
+    lawn.levelKnocked = ZOMBIES_PER_LEVEL;
+    lawn.carryOn();
+    const boss = lawn.alive(true)[0];
+    const front = lawn.alive(false)[0];
+    front.x = 0;
+    front.z = -15;
+    for (let frame = 0; frame < 160; frame++) lawn.update(1 / 60);
+    party.partyShot();
+    assert.equal(party.getParty().shooter, seat);
+    const shot = { source: "hardware", speed: .1, ballSpeedMs: 7, direction, loft: .2, launchAngle: .2, landAt };
+    lawn.onShot(applyPlayerProfileToShot(shot, seat ? "kids" : "adult"));
+    party.partyShotDelivered();
+    if (landAt) assert.deepEqual(lawn.landAt, click);
+    else if (!seat || direction === 1) assert.equal(lawn.landAt, null);
+    else {
+      assert.equal(lawn.landAt.z, boss.z);
+      assert.ok(lawn.landAt.x > 0, "assistance retains the swing's lateral direction");
+      for (let frame = 0; frame < 480 && lawn.phase === "shot"; frame++) lawn.update(1 / 60);
+      assert.equal(boss.boss.hearts, 2, "one hit through the foreground crowd");
+    }
+    lawn.dispose();
+  }
+  console.log("Garden junior carry OK: mixed seats, interception, wide miss and click");
+}
