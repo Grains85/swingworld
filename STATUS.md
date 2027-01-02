@@ -1,5 +1,31 @@
 # Status, 2027-01-02
 
+## Garden Defence target visibility, Jan 2
+
+The renderer submitted nine chevrons, but scenery could paint over
+nearer markers because the markers do not write depth. Draw them after
+opaque scenery and keep foreground depth testing. Exclude them from
+fog. No movement or collision changes. Added regression checks for draw
+order and target alignment. Build, all 99 levels, mixed junior shots,
+Garden Adventure and Garden War passed.
+
+Independent Codex reviews requesting Astra (served model unknown), same
+prompt and staged level 10 frames. Normal wave 6.3 to 8.2, boss 1080p
+8.3 to 8.8 and boss 720p 7.7 to 8.3. All nine markers visible, but
+two are close together. Discarded two screen-space separation variants
+(8.0 normal wave and 8.2 overall). Offsetting the arrows made it harder
+to identify the owner. Not a visual pass.
+
+Next priority is the three-boss entrance. Chrome 1080p, staged level
+10 to 11, 510 callback intervals. Max 16.8 ms during normal wave and
+level change but one 33.3 ms interval on boss entry. Reproduced in a
+second run. Entry cost 10.1 ms plus first render 32.4 ms. An isolated
+browser experiment preparing one boss at a time under the lawn reduced
+entry to 2.3 ms plus 3.8 ms render, max interval 16.8 ms. First warmup
+render still took 21.7 ms. Investigate shader preparation before play.
+The experiment is not shipped. Reuse studio/profile476.mjs and fps476.mjs
+in the local reference folder. Check disposal and restart paths.
+
 ## Expandable standings and bowling help, Jan 2
 
 At up to 700 px height the shared multiplayer HUD keeps the active seat

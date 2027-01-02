@@ -24,9 +24,12 @@ export class GardenTargets {
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
     geometry.setIndex(indices);
-    const material = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, depthWrite: false });
+    const material = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false, depthWrite: false });
     this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    // With no depth writes, opaque scenery drawn later can paint over even
+    // a nearer marker. Draw after the lawn, still testing foreground depth.
+    this.mesh.renderOrder = 50;
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
   }

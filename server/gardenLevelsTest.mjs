@@ -73,6 +73,17 @@ const DT = 1 / 20;
   const markers = () => trial.targets.update(trial.zombies, trial.bossOut, trial.camera);
   assert.equal(markers().boss, null);
   assert.equal(trial.targets.mesh.count, trial.alive(false).length);
+  // Instance count alone passed when the row of trees painted over the
+  // nearer markers. Check the actual draw order and hat alignment as well.
+  const mesh = trial.targets.mesh;
+  assert.ok(mesh.renderOrder > trial.zombieContainer.renderOrder);
+  assert.equal(mesh.material.depthTest, true, "respect foreground depth");
+  assert.equal(mesh.material.fog, false, "preserve the objective colour");
+  trial.alive(false).forEach((z, i) => {
+    const matrix = mesh.instanceMatrix.array;
+    assert.ok(Math.abs(matrix[i * 16 + 12] - z.group.position.x) < 1e-5);
+    assert.ok(Math.abs(matrix[i * 16 + 14] - z.group.position.z) < 1e-5);
+  });
   const target = kind => trial.powerUps.find(p => p.kind === kind && p.active);
   assert.ok(!target("tnt"));
   trial.triggerPowerUp(target("slime"));
