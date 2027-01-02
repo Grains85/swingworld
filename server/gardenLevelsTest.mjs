@@ -142,6 +142,48 @@ const DT = 1 / 20;
   trial.dispose();
   disk.clear();
 }
+// Keep the tee sightlines clear at the opening and after replenishment.
+{
+  const trial = new GardenDefenceMode(audio, ctx);
+  trial.start();
+  const slope = o => o.x / (trial.teeCamPos.z - o.z);
+  const spacing = () => {
+    const lanes = trial.alive(false).map(slope).sort((a, b) => a - b);
+    const pairs = lanes.slice(1).filter((x, i) => x - lanes[i] < .05).length;
+    const obscured = lanes.filter(x => trial.powerUps.some(p => p.active && Math.abs(slope(p) - x) < .04)).length;
+    return { pairs, obscured };
+  };
+  assert.equal(spacing().pairs, 0, "no overlapping chevrons in the first formation");
+  const slime = trial.powerUps.find(p => p.kind === "slime");
+  assert.ok(Math.abs(Math.atan2(slime.x, -slime.z)) < .44, "slime centre reachable inside the swing limit");
+  assert.ok(trial.alive(false).every(z => Math.abs(slope(slime) - slope(z)) > .05), "slime has a clear opening");
+  let seed = 247;
+  const original = Math.random;
+  let pairs = 0, obscured = 0;
+  try {
+    Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    for (let i = 0; i < 100; i++) {
+      trial.clearLawn();
+      trial.enterLevel(i % LAST_LEVEL + 1, true);
+      trial.shots = i;
+      trial.fillLawn();
+      for (let t = 0; t < 2; t++) {
+        for (let frame = 0; frame < 40; frame++) trial.update(DT);
+        assert.equal(trial.alive(false).length, 10);
+        const snapshot = spacing();
+        pairs += snapshot.pairs;
+        obscured += snapshot.obscured;
+      }
+    }
+  } finally {
+    Math.random = original;
+    trial.dispose();
+    disk.clear();
+  }
+  assert.ok(pairs < 300 && obscured < 350, "avoid bunching up behind other targets");
+  console.log("Garden tee projections at 2s and 4s", { pairs, obscured });
+}
+
 // Render preparation must not create live targets. A fast clear can happen
 // before all three models have been staged, and a restart may abandon them.
 {

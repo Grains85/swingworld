@@ -582,13 +582,18 @@ export class GardenDefenceMode implements GameMode {
     return group;
   }
 
+  private zombieSpeed(index: number): number {
+    const small = this.plan.level > 1 && index % 7 === 5;
+    return (0.72 + (index % 4) * 0.1) * (small ? 1.5 : 1) * this.plan.zombieSpeed;
+  }
+
   private createZombie(kind: Exclude<ZombieKind, "boss">, x: number, z: number, index: number, look = this.plan.look): ZombieEntity {
     const group = this.zombieMould(kind, index % 6, look).clone(true);
     // (a few hop and a few are small and quick, from the second level on: just for the look of it)
     const later = this.plan.level > 1;
     const small = later && index % 7 === 5;
     group.scale.setScalar(small ? 0.86 : 1.14);
-    return this.enlist(kind, group, x, z, (0.72 + (index % 4) * 0.1) * (small ? 1.5 : 1) * this.plan.zombieSpeed, index, later && index % 5 === 3 ? "hop" : "walk", null);
+    return this.enlist(kind, group, x, z, this.zombieSpeed(index), index, later && index % 5 === 3 ? "hop" : "walk", null);
   }
 
   // Compile and upload just one upcoming model in a frame. A tiny copy
@@ -735,11 +740,14 @@ export class GardenDefenceMode implements GameMode {
   /** The first zombies of an evening stand on the lawn when the game opens. */
   private firstCrowd(): void {
     this.clearLawn();
-    for (let i = 0; i < 9; i++) {
-      const x = clamp(-8.2 + (i % 4) * 5.4 + Math.sin(3.1 + i * 2.3) * 1.3, -10.5, 10.5);
-      this.createZombie(this.nextKind(i), x, -19 - Math.floor(i / 4) * 10.5 - (i % 2) * 3.2, i);
-    }
-    this.spawned = 9;
+    // Stagger the rows as seen from the tee, reserving the centre for
+    // ice and the gaps on both sides for the other power-ups.
+    const opening = [
+      [-9.9, -19], [-4.7, -30], [4.1, -28], [9.4, -19],
+      [-8.9, -29], [-2.7, -40], [2.4, -36], [8.4, -29], [8.8, -22],
+    ] as const;
+    opening.forEach(([x, z], i) => this.createZombie(this.nextKind(i), x, z, i));
+    this.spawned = opening.length;
     this.layBombs();
   }
 
@@ -747,19 +755,59 @@ export class GardenDefenceMode implements GameMode {
   private fillLawn(): void {
     const crowd = this.bossOut ? CROWD_WITH_BOSS : CROWD;
     const there = this.alive(false).length;
-    if (there > crowd.low) return this.layBombs();
+    this.layBombs();
+    if (there > crowd.low) return;
     for (let n = there; n < crowd.full; n++) {
-      let x = 0;
-      let z = 0;
-      for (let tries = 0; tries < 12; tries++) {
-        x = (Math.random() - 0.5) * 20;
-        z = -20 - Math.random() * 28;
-        if (this.zombies.every((o) => o.knocked || Math.hypot(o.x - x, o.z - z) > (o.boss ? 5 : 3.2))) break;
-      }
       const i = this.spawned++;
+      const { x, z } = this.reinforcementSpot(i);
       this.climbOut(this.createZombie(this.nextKind(i), x, z, i), RISE_SECONDS + (n - there) * 0.12);
     }
-    this.layBombs();
+  }
+
+  // Compare sightlines after the climb, when the player is lining up
+  // the next swing. Never move a target or marker to resolve an overlap.
+  private reinforcementSpot(index: number): { x: number; z: number } {
+    const eye = this.teeCamPos.z;
+    const lookAhead = 3;
+    const advance = lookAhead * this.zombieSpeed(index);
+    // 15 angular lanes accommodate ten enemies, four powers and TNT.
+    // The .063 slope step clears the .050-wide chevrons at the tee.
+    const lanes = 15;
+    let best = -Infinity;
+    let x = 0;
+    let z = 0;
+    // Give the outer lanes a chance too. Uniform random world positions
+    // bunch up in the middle when seen in perspective.
+    for (let i = 0; i < lanes * 4; i++) {
+      const slope = ((i % lanes) - Math.floor(lanes / 2)) * .063 + (Math.random() - .5) * .009;
+      const far = Math.min(48, 10.5 / Math.abs(slope) - eye + advance);
+      if (far < 18) continue;
+      const pz = -18 - Math.random() * (far - 18);
+      const px = slope * (eye - pz - advance);
+      let gap = Infinity;
+      for (const other of this.zombies) {
+        if (other.knocked) continue;
+        const radius = other.boss ? 5 : 3.2;
+        const space = Math.hypot(px - other.x, pz - other.z) - radius;
+        if (space < 0) {
+          gap = Math.min(gap, space / radius);
+          continue;
+        }
+        const projected = other.x / (eye - other.z - lookAhead * other.speed);
+        gap = Math.min(gap, Math.abs(slope - projected) / (other.boss ? 2 : 1));
+      }
+      for (const item of this.powerUps) {
+        if (!item.active) continue;
+        const space = Math.hypot(px - item.x, pz - item.z) - 2.1;
+        gap = Math.min(gap, space < 0 ? space / 2.1 : Math.abs(slope - item.x / (eye - item.z)));
+      }
+      if (gap > best) {
+        best = gap;
+        x = px;
+        z = pz;
+      }
+    }
+    return { x, z };
   }
 
   private layBombs(): void {
@@ -767,7 +815,7 @@ export class GardenDefenceMode implements GameMode {
       ["rocket", -6.2, -26],
       ["ice", 0.0, -23],
       ["tomato", 6.2, -28],
-      ["slime", -3.8, -15],
+      ["slime", -9, -20.2],
     ];
     // One chance every five swings, never an unused TNT carried into the next turn.
     const previous = this.powerUps.findIndex(p => p.kind === "tnt");
@@ -798,7 +846,7 @@ export class GardenDefenceMode implements GameMode {
         this.powerUps.splice(old, 1);
       }
       const shift = kind === "slime" || kind === "tnt" ? 0 : (((this.spawned + i) % 3) - 1) * 1.2;
-      this.powerUps.push(this.createPowerUp(kind, clamp(px + shift, -9.5, 9.5), kind === "tnt" ? pz : pz - (this.spawned % 2) * 2.5, i));
+      this.powerUps.push(this.createPowerUp(kind, clamp(px + shift, -9.5, 9.5), kind === "tnt" || kind === "slime" ? pz : pz - (this.spawned % 2) * 2.5, i));
     });
   }
 

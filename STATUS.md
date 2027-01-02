@@ -1,5 +1,25 @@
 # Status, 2027-01-02
 
+## Garden Defence sightlines, Jan 2
+
+Stagger the first nine attackers and keep slime on a fixed left lane
+inside the swing direction limit. Replenish power-ups before selecting
+new enemy positions. Compare prospective sightlines three seconds
+ahead, leaving existing hitboxes and ball behaviour alone.
+
+In a seeded comparison against d07c9dd across 100 full refills, measured
+at two and four seconds (2,000 enemy observations), close adjacent marker
+pairs fell from 948 to 138. Power-up alignments fell from 974 to 193.
+These are horizontal projection proxies, not actual occlusion or hit
+rates. Build, all 99 levels, junior carry, Adventure, War and click shots
+passed. Four staged refills at 1080p took 1.3–2.8 ms each. Max animation
+callback interval 16.8 ms over 630 samples, not a full-game FPS pass.
+
+Independent Codex review requesting Astra (served model unknown) confirmed
+nine markers. Wave 8, bosses 9 at 1080p and 8.3 at 720p. Still some
+central ambiguity. Discarded uniform marker height. Leave marker tweaks
+for now. Next check Bomb scenery collisions and children’s access to targets.
+
 ## Garden Defence boss entrance, Jan 2
 
 Prepare only the current level's bosses while ready, one model at a time
