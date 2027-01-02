@@ -488,7 +488,7 @@ export function buildHoleStage(hole: Hole, number: number): HoleStage {
     const cap = mesh(new THREE.SphereGeometry(0.86, 28, 14, 0, TAU, 0, Math.PI / 2), std(0x3c3a3a, 0.6), [0, 3.7, -7.6], mill);
     cap.scale.y = 1.05;
     mesh(new THREE.SphereGeometry(0.08, 12, 10), std(0xffc93f, 0.3, { metalness: 0.6 }), [0, 4.65, -7.6], mill);
-    const axle = mesh(cyl(0.09, 0.09, 1.1, 14), std(0x5a4632, 0.7), [0, MILL.hub, -6.9], mill);
+    const axle = mesh(cyl(0.09, 0.09, MILL.z + 7.6, 14), std(0x5a4632, 0.7), [0, MILL.hub, (MILL.z - 7.6) / 2], mill);
     axle.rotation.x = Math.PI / 2;
     const sails = new THREE.Group();
     sails.position.set(0, MILL.hub, MILL.z);

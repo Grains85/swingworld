@@ -2875,3 +2875,5 @@ mismatch on moving landing frames fall from 55.47 to 2.93 degrees,
 all three moving landings. Independent visual review remains open.
 
 Blockkaos Story now opens with ten additional seconds above Solbyn. Forward map changes lift away from the previous landmark and descend to the next tee. Build, blocks suite and chapter playthrough passed. Chrome restart checked. Later skyline detail and transition frame times still need review.
+
+Minigolf Väderkvarnen now has a longer axle and 0.60 m more clearance. The sails, moving collisions, reach and resting-ball correction share MILL.z. The build and miniGolfTest passed, including clearance and shot timing.

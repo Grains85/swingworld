@@ -11,7 +11,7 @@ registerHooks({
 });
 
 const P = await import("../src/modes/arena/minigolf/physics.ts");
-const { HOLES, BRIDGE, CAROUSEL, bridgeUp } = await import("../src/modes/arena/minigolf/holes.ts");
+const { HOLES, MILL, BRIDGE, CAROUSEL, bridgeUp } = await import("../src/modes/arena/minigolf/holes.ts");
 const R = await import("../src/modes/arena/minigolf/round.ts");
 const hole = (id) => HOLES.find((h) => h.id === id);
 
@@ -98,6 +98,10 @@ for (const h of HOLES) assert.deepEqual(P.tryShot(h, 0, 0, 0.07, 6.3, 1.3), P.tr
 // 5. What each hole is about
 {
   const mill = hole("windmill");
+  // The widest ledge is the octagonal balcony, turned by pi/8.
+  const ledgeFront = -7.6 + 1.62 * Math.cos(Math.PI / 8);
+  assert.ok(MILL.z - 0.035 > ledgeFront + 0.1, "spars clear the balcony throughout rotation");
+  assert.equal(mill.movers(0)[0].az, MILL.z);
   const ends = new Set();
   for (let t = 0; t < 2.2; t += 0.1) ends.add(P.tryShot(mill, 0, 0, 0, 5.4, t).z < -8);
   assert.equal(ends.size, 2, "the sails let some balls through and stop others");

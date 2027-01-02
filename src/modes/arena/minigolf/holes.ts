@@ -48,7 +48,7 @@ const plain = {
 };
 
 /** The windmill: four sails turning in front of the archway. */
-export const MILL = { z: -6.45, hub: 2.55, sail: 2.45, speed: 0.72 };
+export const MILL = { z: -5.85, hub: 2.55, sail: 2.45, speed: 0.72 };
 export const millAngle = (t: number) => t * MILL.speed;
 
 const windmill: Hole = {
