@@ -83,6 +83,35 @@ setPlayerProfile("adult");
     assert.equal(jobs.at(-1).index, 0);
     jobs.at(-1).onerror();
     assert.ok(jobs.at(-1).stopped);
+
+    // Skip a cold map before its worker finishes. Only the last request
+    // can change the scene, even after input or a late worker response.
+    bomb.prevStage();
+    const skipped = jobs.at(-1);
+    assert.equal(skipped.index, 18);
+    assert.equal(bomb.stageIndex, 19);
+    assert.deepEqual(bomb.gates(), { ready: false, shot: false });
+    assert.equal(bomb.consumeTransitionShot(), true);
+    bomb.requestStage(7);
+    assert.ok(skipped.stopped);
+    skipped.onmessage({data});
+    assert.equal(bomb.stageIndex, 19);
+    const dam = buildBombScene(7);
+    jobs.at(-1).onmessage({data: {spec: dam, surfaces: prepareChunkSurfaces(dam.terrainChunks)}});
+    assert.equal(bomb.spec, dam);
+    assert.equal(bomb.stageIndex, 7);
+    assert.equal(bomb.consumeTransitionShot(), false);
+    bomb.rebuild();
+    const failed = jobs.at(-1);
+    failed.onerror();
+    assert.equal(bomb.stageIndex, 7);
+    assert.notEqual(bomb.spec, dam, "worker failure rebuilds synchronously");
+    bomb.prevStage();
+    const abandoned = jobs.at(-1);
+    bomb.stop();
+    assert.ok(abandoned.stopped);
+    abandoned.onmessage({data});
+    assert.equal(bomb.stageIndex, 7);
   } finally {
     bomb.dispose();
     if (previous === undefined) delete globalThis.Worker;

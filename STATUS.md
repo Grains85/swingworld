@@ -1,5 +1,28 @@
 # Status, 2027-01-02
 
+## Bomb cold jumps, Jan 2
+
+A manual jump, restart or back step missed the normal sequential
+preload. Keep the current world drawing while the worker builds the
+requested stage. Queue the biggest terrain uploads first without
+changing draw order. Stop stale jobs when leaving or changing target,
+gate shots during handoff and fall back to a synchronous build on
+worker failure or timeout. Fixed inactive arrows inside the menu.
+
+1920x1080 headless Chrome WebGL, 12 non-sequential changes, 792
+animation intervals per pass. Before, 14 exceeded 17 ms and the
+worst was 350 ms. Worker alone still left a 33.3 ms cabin hitch.
+After prioritising uploads, two passes peaked at 16.8 ms. Final pass
+took 134–569 ms per request until the new stage was observed, with
+the old scene still moving. This is not zero latency or an Unreal
+FPS measurement. Check first-visible work on Unreal separately.
+
+Build and test:blocks passed. After guarding a repeated request during
+upload, repeated the build, journey tests and cold pass. Chrome also
+verified drawer arrows, restart and rapid opposite taps. No visual
+rating change. Next compare Story opening guidance with the menu
+illustration and check how clearly it shows the first rescue.
+
 ## Snail Trail tee and full marker grid, Jan 2
 
 A nearby stream cut into Giant Garden 11 after the white tee had

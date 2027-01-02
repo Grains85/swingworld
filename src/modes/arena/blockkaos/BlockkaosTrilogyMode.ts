@@ -395,11 +395,23 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.ballMesh = next === "bomb" ? createRealGolfBall() : createGolfBall();
       this.scene.add(this.ballMesh);
     }
+    if (next !== "bomb") {
+      this.bombPreload?.cancel();
+      this.bombPreload = undefined;
+    } else this.bombPreload ??= new BombPreload();
     this.trilogyMode = next;
     this.loadStage(stageIdx);
   }
 
+  private requestStage(index: number, rebuild = false): void {
+    if (!this.bombPreload || this.trilogyMode !== "bomb") return this.loadStage(index, rebuild);
+    this.autoAdvanceTimer = -1;
+    this.bombPreload.request(index, () => this.loadStage(index, rebuild));
+  }
+
   loadStage(index: number, forceRebuild = false): void {
+    // A direct stage load supersedes an outstanding menu jump.
+    if (this.bombPreload?.switching) this.bombPreload.cancel();
     // The shot panel includes the old stage name. Clear it on both
     // automatic progression and manual changes, without posting a score.
     if (this.spec) this.ctx.showStats(null);
@@ -545,16 +557,16 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         r.golemCoreHits = 0;
       }
     }
-    this.loadStage(this.stageIndex, true);
+    this.requestStage(this.stageIndex, true);
   }
 
   nextStage(): void {
     if (this.bellBlocksTravel()) return;
-    this.loadStage(this.stageIndex + 1);
+    this.requestStage(this.stageIndex + 1);
   }
 
   prevStage(): void {
-    this.loadStage(this.stageIndex - 1);
+    this.requestStage(this.stageIndex - 1);
   }
 
   get destructionPct(): number {
@@ -814,8 +826,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   onBallReady(event: BallReadyEvent): void {
     // Keyboard and direct shots can synthesize readiness. Keep the shot
     // reserved for navigation even if the stage timer fires before impact.
-    this.skipPendingShot = !!event?.forShot && this.phase === "stageClear";
-    if (this.skipPendingShot) return;
+    this.skipPendingShot = !!event?.forShot && (this.phase === "stageClear" || !!this.bombPreload?.switching);
+    if (this.skipPendingShot || this.bombPreload?.switching) return;
     if (this.phase === "stageClear") {
       this.advanceFromClear();
     } else if (this.phase !== "ready" && this.phase !== "charging" && this.phase !== "detonating") {
@@ -846,6 +858,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   consumeTransitionShot(): boolean {
+    if (this.bombPreload?.switching) {
+      this.skipPendingShot = false;
+      return true;
+    }
     if (!this.skipPendingShot && this.phase !== "stageClear") return false;
     this.skipPendingShot = false;
     this.advanceFromClear();
@@ -954,6 +970,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   gates(): { ready: boolean; shot: boolean } {
+    if (this.bombPreload?.switching) return { ready: false, shot: false };
     return { ready: this.phase !== 'flight', shot: this.phase === 'ready' || this.phase === 'stageClear' };
   }
 
@@ -1720,7 +1737,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   /** Advance exactly once from a cleared stage (timer, ball-ready, key or shot); later triggers are ignored. */
   private advanceFromClear(): void {
-    if (this.phase !== "stageClear") return;
+    if (this.phase !== "stageClear" || this.bombPreload?.switching) return;
     if (this.bellBlocksTravel()) { this.autoAdvanceTimer = 0.1; return; }
     this.autoAdvanceTimer = -1;
     this.nextStage();
@@ -3036,13 +3053,16 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       btn.onclick = () => this.setTrilogyMode(btn.dataset.bkMode as TrilogyModeId);
     });
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-stage]").forEach((btn) => {
-      btn.onclick = () => this.loadStage(Number(btn.dataset.bkStage));
+      btn.onclick = () => this.requestStage(Number(btn.dataset.bkStage));
     });
     if (this.hudEl.isConnected) this.dockHint();
-    const prev = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-prev]");
-    if (prev) prev.onclick = () => this.prevStage();
-    const next = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-next]");
-    if (next) next.onclick = () => this.nextStage();
+    // Both the top strip and the open menu have navigation arrows.
+    this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-prev]").forEach(btn => {
+      btn.onclick = () => this.prevStage();
+    });
+    this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-next]").forEach(btn => {
+      btn.onclick = () => this.nextStage();
+    });
     const reb = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-rebuild]");
     if (reb) reb.onclick = () => this.rebuild();
     if (this.hudEl) this.hudEl.style.visibility = this.storyChapterHud.introOpen ? "hidden" : "";
