@@ -395,7 +395,7 @@ export class GolfCourseSelector {
       const id = warmCourseHole(selected);
       if (!id) return;
       if (this.visible && !layoutPending(id)) {
-        this.syncCourseLengths();
+        this.syncCourseLengths(id);
         if (selected === id) this.renderDetails();
       }
       schedule();
@@ -502,11 +502,12 @@ export class GolfCourseSelector {
   }
 
   /** The lengths in the list are those from the tee set for everyone. */
-  private syncCourseLengths(): void {
+  private syncCourseLengths(completedId?: string): void {
     this.listEl.querySelectorAll<HTMLElement>(".gsp-course-row").forEach((row) => {
+      if (completedId && row.dataset.courseId !== completedId) return;
       const label = menuLengthLabel(row.dataset.courseId ?? "", getLocale() !== "en");
       const meta = row.querySelector(".gsp-course-meta");
-      if (label && meta) meta.textContent = label;
+      if (label && meta && meta.textContent !== label) meta.textContent = label;
     });
   }
 

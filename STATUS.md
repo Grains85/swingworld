@@ -2995,3 +2995,7 @@ The existing banks were behind the peaks. Added two staggered layers in front an
 Rebuilt the editor and checked six views of 1, 6, 9, 12 and 18. Final audits show zero backdrop intrusions or 120 m warnings. All 597 planar overlaps were below turf. npm run test:hq passed including 252 standard holes, 18 sky holes and 36 targets. The four-view Codex review requesting Astra (model unconfirmed) scored 6.9/10 against the prior 7.2. No visual approval. Isolate the blue valley surface on 6, 9 and 18 before adding more fog. Then address the sawtooth grass rim and cliff joins.
 
 Found that the capture runner parsed --warmup but ignored the job delay. It now honors it and keeps --warm as fallback. Verified both 1200 ms waits in a new 1080p run. Two focused five-second flights averaged 70.7 and 71.9 FPS with 1% lows of 64.5 and 65.0. These short editor samples do not certify installed gameplay.
+
+### Golf picker • early tee choice
+
+Non-white tees now show the hole count, par and chosen tee immediately while the exact length loads. Incremental map preparation updates only the row that finished and skips identical text. Verified cold and completed Swedish and English blue tee labels, including that reading them on the cold path leaves the map unbuilt. courseTeesTest passed for 14 regular courses and 583 forward boxes. Production build passed with the existing chunk warning. Installed click timing and the early Round Settings handoff still need a live check.

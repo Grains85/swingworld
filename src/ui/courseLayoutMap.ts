@@ -330,11 +330,16 @@ function shownTee(): TeeId {
 /** White follows the design distances exactly. Other tees need terrain sampling. */
 export function menuLengthLabel(id: string, sv: boolean): string | null {
   if (!layoutPending(id)) return courseLengthLabel(id, sv);
-  if (shownTee() !== "white") return sv ? "Laddar …" : "Loading …";
+  const tee = shownTee();
   const holes = COURSE_HOLES[id];
   const par = holes.reduce((sum, h) => sum + h.par, 0);
+  const summary = `${holes.length} ${sv ? "HÅL" : "HOLES"} · PAR ${par}`;
+  if (tee !== "white") {
+    const name = (sv ? TEE_INFO[tee].sv : TEE_INFO[tee].en).toUpperCase();
+    return `${summary} · ${name} · ${sv ? "Laddar längd …" : "Loading length …"}`;
+  }
   const total = thousands(holes.reduce((sum, h) => sum + Math.round(h.distanceM), 0));
-  return `${holes.length} ${sv ? "HÅL" : "HOLES"} · PAR ${par} · ${total} M`;
+  return `${summary} · ${total} M`;
 }
 
 /** "18 HÅL · PAR 72 · 6 437 M" from the course's own holes, from the tee set for everyone. */

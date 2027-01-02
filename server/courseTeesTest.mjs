@@ -32,6 +32,12 @@ const R = await import(F + "course/roundSetup.ts");
 const { holeCharacters } = await import(F + "course/courseFoliage.ts");
 const Map_ = await import("../src/ui/courseLayoutMap.ts");
 
+const initialTee = R.getRoundSetup().tee;
+R.setRoundSetup({ tee: "blue" });
+assert.match(Map_.menuLengthLabel("wind-gate", true), /^18 HÅL · PAR 72 · BLÅ · Laddar längd/);
+assert.match(Map_.menuLengthLabel("wind-gate", false), /^18 HOLES · PAR 72 · BLUE · Loading length/);
+assert(Map_.layoutPending("wind-gate"));
+R.setRoundSetup({ tee: initialTee });
 const coldLabels = new Map(Object.keys(COURSES).map(id => [id, Map_.menuLengthLabel(id, true)]));
 assert(Object.keys(COURSES).every(id => Map_.layoutPending(id)), "opening the list must not build maps");
 assert.equal(Map_.layoutPending("driving-range"), false);
@@ -39,6 +45,10 @@ assert.equal(Map_.warmCourseHole("old-heath"), "old-heath");
 assert(Map_.layoutPending("old-heath"));
 for (let i = 0; i < 18; i++) assert.equal(Map_.warmCourseHole("wind-gate"), "wind-gate");
 assert(!Map_.layoutPending("wind-gate"));
+R.setRoundSetup({ tee: "blue" });
+assert.match(Map_.menuLengthLabel("wind-gate", true), /^18 HÅL · PAR 72 · [0-9\s]+ M \(BLÅ\)$/);
+assert.match(Map_.menuLengthLabel("wind-gate", false), /^18 HOLES · PAR 72 · [0-9\s]+ M \(BLUE\)$/);
+R.setRoundSetup({ tee: initialTee });
 assert(Map_.layoutPending("old-heath"));
 
 let boxes = 0;
