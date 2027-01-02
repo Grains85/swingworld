@@ -1,5 +1,5 @@
-import { isKidsMode } from "../../core/playerProfile";
-import { KidsToyStage } from "../shared/kidsToyStage";
+import { getParty } from "../../core/party";
+import { playerAssistLevel } from "../fantasy/course/roundSetup";
 import * as THREE from "three";
 import { L, onLocaleChange } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
@@ -26,7 +26,7 @@ import {
 } from "./crystalFront/mapLayout";
 import { buildCrystalFrontWorld, type CrystalFrontWorldHandle } from "./crystalFront/mapVisuals";
 import { kidsRoundStarted, kidsResult, kidsScreenOf } from "../../ui/kidsResult";
-import { kidsClearTarget, kidsTarget, kidsTargetScreen } from "../../ui/kidsResult";
+import { kidsClearTarget, kidsTarget } from "../../ui/kidsResult";
 
 type NearClick = {
   x: number;
@@ -241,6 +241,7 @@ export class CrystalFrontMode implements GameMode {
   private shotFlightTime = 0;
 
   // The aim on the ground, and the beam over it when a shooting star is ready
+  private readonly sight = new THREE.Group();
   private readonly reticleGroup = new THREE.Group();
   /** Distance tags (Conquest): one over the aim point, one over every nest still standing. */
   private readonly aimTag = createDistanceTag("#ffd23f", 0.105);
@@ -360,6 +361,16 @@ export class CrystalFrontMode implements GameMode {
     this.starBeam.visible = false;
     this.reticleGroup.add(this.starBeam);
     this.scene.add(this.reticleGroup);
+    // Billboard at the actual aim point. A dark rim separates the gold
+    // ring from pale ground without obscuring what the shot will hit.
+    for (const [inner, outer, color] of [[22, 33, 0x17152a], [25, 30, 0xffda28]]) {
+      const rim = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 64),
+        new THREE.MeshBasicMaterial({ color, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+      rim.renderOrder = 45 + this.sight.children.length;
+      this.sight.add(rim);
+    }
+    this.sight.visible = false;
+    this.scene.add(this.sight);
     if (this.aimTag) this.scene.add(this.aimTag.sprite);
     for (let i = 0; i < 9; i++) {
       const tag = createDistanceTag("#ffc4f0", 0.082);
@@ -418,79 +429,19 @@ export class CrystalFrontMode implements GameMode {
     this.resetModeState();
   }
 
-  /** Kids: no distance/name labels, no greenhouse "round map" clutter, enemies and crystals about twice as big. */
-  private applyKidsLook(): void {
-    this.scene.traverse((o) => {
-      if ((o as THREE.Sprite).isSprite) o.visible = false;
-    });
-    const site = this.scene.getObjectByName("cf-landing-site");
-    if (site) {
-      for (const c of site.children) {
-        const m = c as THREE.Mesh;
-        const col = (m.material as THREE.MeshStandardMaterial | undefined)?.color?.getHex();
-        const near = Math.hypot(c.position.x - 17, c.position.z + 2) < 5.5;
-        if (near || col === 0xd6f6ff || col === 0xff6a5a || col === 0x4fb45a) c.visible = false;
-      }
-    }
-    for (const e of this.sim.enemies) {
-      if (e.mesh.userData.kidsBig) continue;
-      e.mesh.userData.kidsBig = true;
-      e.mesh.scale.multiplyScalar(2);
-    }
-    if (!this.kidsCrystalsBig) {
-      this.kidsCrystalsBig = true;
-      this.scene.traverse((o) => {
-        if (o.name === "cf-great-crystal") o.scale.multiplyScalar(1.8);
-      });
-    }
-  }
-  private kidsCrystalsBig = false;
-  private kidsStage: KidsToyStage | null = null;
-
   render(renderer: THREE.WebGLRenderer): void {
-    if (isKidsMode()) {
-      this.applyKidsLook();
-      if (!this.kidsStage) this.kidsStage = new KidsToyStage("crystal");
-      const c = this.scene.getObjectByName("cf-great-crystal");
-      let flight: number | null = null;
-      let miss = 0;
-      if (this.phase === "flying") {
-        const total = Math.hypot(this.aimX - this.shotStartPos.x, this.aimZ - this.shotStartPos.z);
-        const gone = Math.hypot(this.ballState.pos.x - this.shotStartPos.x, this.ballState.pos.z - this.shotStartPos.z);
-        flight = THREE.MathUtils.clamp(gone / Math.max(1, total), 0, 1);
-      }
-      if (c) {
-        const dx = this.ballState.pos.x - c.position.x;
-        const aimDx = this.aimX - c.position.x;
-        if (Math.abs(aimDx) > 12) miss = THREE.MathUtils.clamp(aimDx / 80, -.4, .4);
-        else if (Math.abs(dx) > 12 && flight !== null) {
-          // manual shots can deviate from the aim point; show that deviation near the end
-          miss = THREE.MathUtils.clamp(dx / 100, -.4, .4) * flight;
-        }
-      }
-      if (miss !== 0 && Math.abs(miss) <= .08) miss = Math.sign(miss) * .10;
-      const ready = this.phase === "ready";
-      this.kidsStage.render(renderer, this.camera.aspect, { ready, flight, miss, hero: true });
-      if (ready && c) {
-        const t = this.kidsStage.target();
-        kidsTargetScreen(t, t.r * 2);
-      } else kidsClearTarget();
-      return;
-    }
     this.aaa.ensure(renderer);
-    if (isKidsMode()) this.applyKidsLook();
-    if (isKidsMode()) {
-      // kids: the ring marks the great crystal the children defend
-      const c = this.scene.getObjectByName("cf-great-crystal");
-      if (c) kidsTarget(c.getWorldPosition(new THREE.Vector3()).setY(c.position.y + 6), this.camera, undefined, renderer.domElement);
-    } else {
-      let best = null; let bd = Infinity; for (const e of this.sim.enemies) { if (e.alive === false) continue; const d = Math.hypot(e.x - this.playerX, e.z - this.playerZ); if (d < bd) { bd = d; best = e; } } if (best) kidsTarget(new THREE.Vector3(best.x, 1.2, best.z), this.camera, undefined, renderer.domElement);
-    }
+    // Report the same target the rover is aiming at, including manual aim.
+    if (this.phase === "ready") {
+      const y = getCrystalFrontMapHeight(this.aimX, this.aimZ);
+      kidsTarget(new THREE.Vector3(this.aimX, y + 1.2, this.aimZ), this.camera, undefined, renderer.domElement);
+    } else kidsClearTarget();
     renderer.render(this.scene, this.camera);
   }
 
   resize(width: number, height: number): void {
     if (height <= 0) return;
+    this.viewHeight = height;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
   }
@@ -512,7 +463,6 @@ export class CrystalFrontMode implements GameMode {
   }
 
   restart(): void {
-    this.kidsStage?.reset();
     this.audio.retry();
     this.resetModeState();
   }
@@ -627,9 +577,8 @@ export class CrystalFrontMode implements GameMode {
     const dirX = dx / len;
     const dirZ = dz / len;
     const py = getCrystalFrontMapHeight(this.playerX, this.playerZ);
-    const kidsCam = isKidsMode();
-    const camHeight = kidsCam ? 8.5 : this.playMode === "survival" ? 17 : 15.0;
-    const camBack = kidsCam ? 11 : this.playMode === "survival" ? 17.5 : 18.5;
+    const camHeight = this.playMode === "survival" ? 17 : 15.0;
+    const camBack = this.playMode === "survival" ? 17.5 : 18.5;
     this.camPos.set(this.playerX - dirX * camBack, py + camHeight, this.playerZ - dirZ * camBack);
     this.camLook.set(this.playerX + dirX * 42, py + 1.5, this.playerZ + dirZ * 42);
     this.camera.position.copy(this.camPos);
@@ -646,9 +595,9 @@ export class CrystalFrontMode implements GameMode {
     const best = this.bestTarget();
     this.tracked = best;
     if (!best) return false;
-    const aimed = this.aimAtWorldPoint(best.x, best.z, false);
+    this.aimAtWorldPoint(best.x, best.z, false);
     if (announce) {
-      this.hud.showToast(L("Uppställd mot nästa mål · ", "Lined up on the next target · ") + Math.round(aimed.distanceM) + " m", 2.0);
+      this.hud.showToast(L("Sikta på den gula ringen", "Aim for the yellow ring"), 2.0);
     }
     return true;
   }
@@ -658,14 +607,17 @@ export class CrystalFrontMode implements GameMode {
     if (!u.alive) return null;
     const d = Math.hypot(u.x - this.playerX, u.z - this.playerZ);
     if (d < 20 || d > 235) return null;
+    // Estimate flight time from the same launch bands as solveCarry.
+    // Lead charging packs before launch. The projectile remains ballistic.
+    const seconds = Math.min(4.5, Math.sqrt(2 * d * Math.tan((d < 65 ? 28 : d < 130 ? 22 : 16) * Math.PI / 180) / 9.81) + .5);
     let n = 0;
     let cx = 0;
     let cz = 0;
     for (const o of this.sim.enemies) {
       if (!o.alive || Math.hypot(o.x - u.x, o.z - u.z) > 9) continue;
       n += 1;
-      cx += o.x;
-      cz += o.z;
+      cx += o.x + o.vx * seconds;
+      cz += o.z + o.vz * seconds;
     }
     return { x: cx / n, z: cz / n, score: Math.min(n, 4) * 6 + (u.aggro ? 15 : 0) - d * 0.5, unit: u };
   }
@@ -725,11 +677,60 @@ export class CrystalFrontMode implements GameMode {
     return Number.isFinite(best) ? best : null;
   }
 
+  private viewHeight = 1080;
+
+  // Non-attenuating sprite size in CSS pixels. Keep the live aim first,
+  // then raised enemy names, then optional range references.
+  private layoutTags(): void {
+    this.camera.updateMatrixWorld();
+    const h = this.viewHeight;
+    const w = h * this.camera.aspect;
+    const scale = h * this.camera.projectionMatrix.elements[5] / 2;
+    const occupied: { x: number; y: number; rx: number; ry: number }[] = [];
+    // Reserve the shared roster area with 12px clearance, without a DOM read per frame.
+    const rosterWidth = Math.min(344, w * .24);
+    occupied.push({ x: w - 12 - rosterWidth / 2, y: 396, rx: rosterWidth / 2 + 4, ry: 90 });
+    const projected = new THREE.Vector3();
+    if (this.sight.visible) {
+      this.sight.position.copy(this.reticleGroup.position);
+      this.sight.position.y += 1;
+      this.sight.quaternion.copy(this.camera.quaternion);
+      const depth = -projected.copy(this.sight.position).applyMatrix4(this.camera.matrixWorldInverse).z;
+      this.sight.scale.setScalar(Math.max(0, depth / scale));
+      projected.copy(this.sight.position).project(this.camera);
+      occupied.push({ x: (1 + projected.x) * w / 2, y: (1 - projected.y) * h / 2, rx: 33, ry: 33 });
+    }
+    const place = ({ sprite }: DistanceTag, lift: boolean) => {
+      if (!sprite.visible) return;
+      projected.copy(sprite.position).project(this.camera);
+      const x = (1 + projected.x) * w / 2;
+      const top = (1 - projected.y) * h / 2;
+      const rx = sprite.scale.x * scale / 2;
+      const ry = sprite.scale.y * scale / 2;
+      sprite.visible = false;
+      if (projected.z < -1 || projected.z > 1 || x < rx || x > w - rx) return;
+      for (let step = 0; step <= (lift ? 2 : 0); step++) {
+        const offset = step * (2 * ry + 8);
+        const y = top - offset;
+        if (y < ry || y > h - ry) continue;
+        if (occupied.some(b => Math.abs(x - b.x) < rx + b.rx + 8 && Math.abs(y - b.y) < ry + b.ry + 8)) continue;
+        sprite.center.y = 0.5 - offset / (2 * ry);
+        sprite.visible = true;
+        occupied.push({ x, y, rx, ry });
+        break;
+      }
+    };
+    if (this.aimTag) place(this.aimTag, true);
+    for (const tag of this.baseTags) place(tag, true);
+    for (const tag of this.ringTags) place(tag, false);
+  }
+
   private updateDistanceTags(): void {
     const conquest = this.playMode === "conquest" && this.phase !== "victory";
     if (this.playMode === "survival" && this.aimTag) {
       // the thickest band ahead, and how far it is
       const best = this.phase === "ready" ? this.siege.best() : null;
+      this.aimTag.sprite.center.y = 0.5;
       this.aimTag.sprite.visible = best !== null;
       if (best) {
         this.markX += (best.x - this.markX) * (Math.hypot(best.x - this.markX, best.z - this.markZ) > 14 ? 1 : 0.12);
@@ -794,6 +795,8 @@ export class CrystalFrontMode implements GameMode {
       tag.sprite.visible = true;
     }
     for (; i < this.baseTags.length; i++) this.baseTags[i].sprite.visible = false;
+    this.sight.visible = conquest && this.phase === "ready" && !!this.aimTag;
+    if (conquest && this.aimTag) this.layoutTags();
   }
 
   aimAtWorldPoint(wx: number, wz: number, manual = true): { x: number; z: number; distanceM: number } {
@@ -895,14 +898,16 @@ export class CrystalFrontMode implements GameMode {
   onShot(ev: ShotEvent): void {
     if (this.phase !== "ready") return;
     const launch = launchFromShot(ev);
-    const forgiveness = getProfileForgiveness();
-    this.fireShellWithLaunch(
-      launch.ballSpeedMs,
-      launch.launchAngle,
-      launch.direction * forgiveness.directionScale,
-      launch.backspinRpm,
-      launch.sidespinRpm * forgiveness.sidespinScale,
-    );
+    // Game has already softened direction and advanced the party at dispatch.
+    // Use the shooter, and solve carry on this terrain without straightening misses.
+    if (playerAssistLevel(getParty().shooter) >= 3) {
+      const distance = Math.hypot(this.aimX - this.playerX, this.aimZ - this.playerZ);
+      const { speed, angle } = this.solveCarry(distance);
+      this.fireShellWithLaunch(speed, angle, launch.direction, 2200,
+        launch.sidespinRpm * getProfileForgiveness("kids").sidespinScale);
+      return;
+    }
+    this.fireShellWithLaunch(launch.ballSpeedMs, launch.launchAngle, launch.direction, launch.backspinRpm, launch.sidespinRpm);
   }
 
   /**
@@ -963,7 +968,12 @@ export class CrystalFrontMode implements GameMode {
       this.nearClickFlight = { ...near, point: near.point.clone(), duration };
       return;
     }
-    const d = clamp(distanceM, 18, 235);
+    const { speed, angle } = this.solveCarry(distanceM);
+    this.fireShellWithLaunch(speed, angle, 0, 2200, 0);
+  }
+
+  private solveCarry(distanceM: number): { speed: number; angle: number } {
+    const d = clamp(distanceM, 5, 235);
     const vlaDeg = d < 65 ? 28 : d < 130 ? 22 : 16;
     const launchAngleRad = (vlaDeg * Math.PI) / 180;
     const dx = this.aimX - this.playerX;
@@ -989,7 +999,7 @@ export class CrystalFrontMode implements GameMode {
       if (landedDist < d) lo = mid;
       else hi = mid;
     }
-    this.fireShellWithLaunch(best, launchAngleRad, 0, 2200, 0);
+    return { speed: best, angle: launchAngleRad };
   }
 
   private fireShellWithLaunch(
@@ -1025,7 +1035,6 @@ export class CrystalFrontMode implements GameMode {
     this.shotIsStar = this.starArmed;
     if (this.shotIsStar) this.starArmed = false;
 
-    if (isKidsMode()) this.kidsStage?.reset();
     this.nearClickFlight = null;
     this.phase = "flying";
     this.shotFlightTime = 0;
@@ -1056,9 +1065,8 @@ export class CrystalFrontMode implements GameMode {
     const shotDist = Math.hypot(impactPos.x - this.playerX, impactPos.z - this.playerZ);
     this.lastShotDistM = shotDist;
 
-    const forgiveness = getProfileForgiveness();
     const survival = this.playMode === "survival";
-    const baseRadius = (survival ? 13.5 : 11.5) * forgiveness.hitRadiusScale;
+    const baseRadius = (survival ? 13.5 : 11.5);
     const outcome = this.sim.applyArtilleryImpact(impactPos.x, impactPos.z, baseRadius, 1.0, this.shotIsStar);
 
     // The allied rovers fire along
@@ -1145,8 +1153,7 @@ export class CrystalFrontMode implements GameMode {
 
       // The rover rolls on over ground that is clear, as one walks on along a golf course
       const dest = clampToPlayableMap(impactPos.x, impactPos.z);
-      // kids: the rover stays at the first tee for the whole round, the crystal is always the target
-      if (!isKidsMode() && shotDist >= 16 && isPlayableGround(dest.x, dest.z) && this.sim.isAreaCleared(dest.x, dest.z, 17)) {
+      if (shotDist >= 16 && isPlayableGround(dest.x, dest.z) && this.sim.isAreaCleared(dest.x, dest.z, 17)) {
         const stepDist = Math.min(shotDist, 62);
         const nx = this.playerX + ((dest.x - this.playerX) / Math.max(1, shotDist)) * stepDist;
         const nz = this.playerZ + ((dest.z - this.playerZ) / Math.max(1, shotDist)) * stepDist;
@@ -1173,10 +1180,8 @@ export class CrystalFrontMode implements GameMode {
       this.tell(news);
     }
 
-    // kids: a ball that lands on the great crystal counts as a hit with the reward
-    const crystalHit = isKidsMode() && (() => { const c = this.scene.getObjectByName("cf-great-crystal"); return !!c && Math.hypot(impactPos.x - c.position.x, impactPos.z - c.position.z) <= 12; })();
-    if (crystalHit) this.kidsCrystalStruck();
-    kidsResult(totalKillsHere > 0 || outcome.structuresDestroyed > 0 || crystalHit ? "hit" : "miss", kidsScreenOf(impactPos, this.camera));
+    // Report real damage even when armor survives. Kills and currency stay separate.
+    kidsResult(outcome.damaged || volley?.damaged ? "hit" : "miss", kidsScreenOf(impactPos, this.camera));
     this.syncHud();
   }
 
@@ -1334,7 +1339,6 @@ export class CrystalFrontMode implements GameMode {
     const showStar = this.starArmed;
     this.reticleGroup.visible = this.playMode === "conquest" || this.manualAim || showStar;
     this.reticleRingMat.color.setHex(showStar ? 0xffa51f : 0xffd23f);
-    this.updateDistanceTags();
     this.starBeam.visible = showStar;
 
     if (this.playMode === "survival") {
@@ -1344,7 +1348,8 @@ export class CrystalFrontMode implements GameMode {
     }
 
     // Crabs and expedition
-    const simRes = this.sim.update(safeDt, this.elapsed, this.playerX, this.playerZ);
+    const simRes = this.sim.update(safeDt, this.elapsed, this.playerX, this.playerZ,
+      this.playMode === "conquest" && this.phase === "flying" ? this.reticleGroup.position : undefined);
     if (simRes.autoKills > 0) {
       this.totalKills += simRes.autoKills;
       if (this.playMode === "conquest") {
@@ -1405,11 +1410,7 @@ export class CrystalFrontMode implements GameMode {
       this.impactTimer -= safeDt;
       if (this.impactTimer <= 0) {
         this.phase = this.playMode === "conquest" && this.sim.remainingEnemyBases() === 0 ? "victory" : "ready";
-        if (isKidsMode() && this.phase === "ready") {
-          // kids: the crystal stays the target, so the camera stays on it between shots
-          const c = this.scene.getObjectByName("cf-great-crystal");
-          if (c) this.aimAtWorldPoint(c.position.x, c.position.z, true);
-        } else if (this.playMode === "conquest" && this.phase === "ready") {
+        if (this.playMode === "conquest" && this.phase === "ready") {
           // Auto line-up for the next ball. A spot the player picked is kept for as long as there is
           // still something to hit there; otherwise the rover turns to the best next target.
           const distToAim = Math.hypot(this.aimX - this.playerX, this.aimZ - this.playerZ);
@@ -1426,6 +1427,7 @@ export class CrystalFrontMode implements GameMode {
 
     // Update camera (tee-hold during flight -> smooth follow -> back to rover)
     this.updateCamera(safeDt);
+    this.updateDistanceTags();
 
     // Light, shards and sparks
     this.updateShockwaves(safeDt);
@@ -1450,9 +1452,8 @@ export class CrystalFrontMode implements GameMode {
     const dirZ = dz / len;
     const py = getCrystalFrontMapHeight(this.playerX, this.playerZ);
 
-    const kidsCam = isKidsMode();
-    const camHeight = kidsCam ? 8.5 : this.playMode === "survival" ? 17 : 15.0;
-    const camBack = kidsCam ? 11 : this.playMode === "survival" ? 17.5 : 18.5;
+    const camHeight = this.playMode === "survival" ? 17 : 15.0;
+    const camBack = this.playMode === "survival" ? 17.5 : 18.5;
     const teeCam = new THREE.Vector3(this.playerX - dirX * camBack, py + camHeight, this.playerZ - dirZ * camBack);
     const teeLook = new THREE.Vector3(this.playerX + dirX * 42, py + 1.5, this.playerZ + dirZ * 42);
 
@@ -1549,13 +1550,24 @@ export class CrystalFrontMode implements GameMode {
       -((ev.clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(ndc, this.camera);
-    const crystal = isKidsMode() ? this.kidsCrystalUnderPointer(ev) : null;
-    const hits = crystal ? [] : this.raycaster.intersectObject(this.world.terrain, false);
-    if (crystal || hits.length > 0) {
+    // The reticle is above the ground. Its centre ray can otherwise
+    // overshoot a distant target or pick the hillside behind it.
+    if (this.sight.visible) {
+      const centre = this.sight.position.clone().project(this.camera);
+      if (centre.z >= -1 && centre.z <= 1 &&
+          Math.hypot((ndc.x - centre.x) * rect.width, (ndc.y - centre.y) * rect.height) <= 66) {
+        if (ev.shiftKey && this.phase === "ready") {
+          this.fireDebugShotToDistance(Math.hypot(this.aimX - this.playerX, this.aimZ - this.playerZ));
+        }
+        return true;
+      }
+    }
+    const hits = this.raycaster.intersectObject(this.world.terrain, false);
+    if (hits.length > 0) {
       // Same rule as the other games: the first visible surface, or the playable ground in front of scenery.
       const from = { x: this.playerX, z: this.playerZ };
       const canvasLike = { getBoundingClientRect: () => rect };
-      const p = crystal?.clone() ?? groundUnderPointer(
+      const p = groundUnderPointer(
         { clientX: ev.clientX, clientY: ev.clientY, currentTarget: canvasLike } as unknown as PointerEvent,
         this.camera, from, { ground: getCrystalFrontMapHeight, reach: 235, scene: this.scene },
       );
@@ -1570,7 +1582,7 @@ export class CrystalFrontMode implements GameMode {
         p.x = from.x + dx * lo;
         p.z = from.z + dz * lo;
       }
-      const direct = crystal ? null : this.nearClickTarget(ev);
+      const direct = this.nearClickTarget(ev);
       if (direct) {
         p.x = direct.x;
         p.z = direct.z;
@@ -1600,50 +1612,6 @@ export class CrystalFrontMode implements GameMode {
       }
     }
     return true;
-  }
-
-  /**
-   * Kids: a click on the ringed great crystal (its body or the target ring) aims at the crystal itself.
-   * Kept in one small function so it can move to the shared click handling.
-   */
-  private kidsCrystalUnderPointer(ev: PointerEvent): THREE.Vector3 | null {
-    const c = this.scene.getObjectByName("cf-great-crystal");
-    if (!c) return null;
-    const at = c.getWorldPosition(new THREE.Vector3());
-    if (this.kidsStage) {
-      if (this.kidsStage.contains(ev)) return new THREE.Vector3(at.x, at.y, at.z);
-      const dx = (ev.clientX / Math.max(1, window.innerWidth) - .5) * 2;
-      return new THREE.Vector3(at.x + dx * 65, at.y, at.z);
-    }
-    const onBody = this.raycaster.intersectObject(c, true).some((h) => {
-      for (let o: THREE.Object3D | null = h.object; o; o = o.parent) if (!o.visible) return false;
-      return true;
-    });
-    const centre = kidsScreenOf(at.clone().setY(c.position.y + 6), this.camera);
-    const k = Math.min(1.25, Math.max(0.7, (window.innerHeight || 1080) / 1080));
-    const inRing = !!centre && Math.hypot(ev.clientX - centre.x, ev.clientY - centre.y) <= 130 * k;
-    return onBody || inRing ? new THREE.Vector3(at.x, at.y, at.z) : null;
-  }
-
-  private kidsCrystalHits = 0;
-  /** Kids: each hit on the great crystal breaks off one of its orbiting shards and makes it glow brighter; the fifth finishes it. */
-  private kidsCrystalStruck(): void {
-    this.kidsCrystalHits++;
-    const c = this.scene.getObjectByName("cf-great-crystal");
-    if (!c) return;
-    const shards: THREE.Mesh[] = [];
-    c.traverse((o) => { const mm = o as THREE.Mesh; if (mm.isMesh && mm.geometry?.type === "OctahedronGeometry") shards.push(mm); });
-    const gone = shards[this.kidsCrystalHits - 1];
-    if (gone) gone.visible = false;
-    for (const mm of shards) {
-      const mat = mm.material as THREE.MeshStandardMaterial;
-      if (mat && "emissiveIntensity" in mat) mat.emissiveIntensity = 0.65 + 0.45 * this.kidsCrystalHits;
-    }
-    c.traverse((o) => { const mm = o as THREE.Mesh; if (mm.isMesh && mm.geometry?.type === "LatheGeometry") { const mat = mm.material as THREE.MeshStandardMaterial; mat.emissiveIntensity = 0.65 + 0.45 * this.kidsCrystalHits; } });
-    if (this.kidsCrystalHits >= 5) {
-      this.audio.cheer();
-      this.spawnShockwave(c.getWorldPosition(new THREE.Vector3()).setY(c.position.y + 6), 36, 0xffa51f, true);
-    }
   }
 
   private bindInputs(): void {
@@ -1729,8 +1697,11 @@ export class CrystalFrontMode implements GameMode {
   }
 
   dispose(): void {
-    this.kidsStage?.dispose();
-    this.kidsStage = null;
+    kidsClearTarget();
+    for (const mesh of this.sight.children as THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>[]) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
     this.atmosphere.dispose();
     this.hud.dispose();
     if (this.unsubLocale) {

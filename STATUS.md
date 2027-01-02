@@ -1,5 +1,31 @@
 # Status, 2027-01-02
 
+## Crystal Front shared expedition, Jan 2
+
+Retired the alternate toy stage, camera and reduced enemy count. One
+map, party editor, progress and damage rules. Junior carry solves
+for the selected distance with softened sidespin. Aim still matters.
+Pro retains measured speed. The live ring accepts clicks at its actual
+screen position. Lead charging packs before launch. Allies cover the
+flanks while the shell is airborne. Hits include nonlethal damage.
+No changes to golf physics. Labels avoid the aim and roster region.
+
+Build, flow/menu and Crystal Front tests passed, including 15 survival
+waves and both profiles. The isolated Crystal Front browser sequence
+now samples five distinct frames for moving aim. First trials missed
+moving packs and packs cleared by allies. Final run hit 5/5 then 5/6
+with exactly the deliberate miss. Chrome 1080p editor saved two seats.
+Two simulated 10 m/s launches produced 9.66 m Pro and 96.16 m junior.
+Turn text and speed changed correctly. The harness's separate dynamic
+party import reported seat zero twice, so use the UI and Node test for
+turn evidence. 644 frame intervals peaked at 16.8 ms in isolation.
+Concurrent browser trials had hitches. No sustained FPS approval.
+
+Codex requesting gpt-6.3-astra high, served model unknown. Actual
+frames cf499, b, d and g scored 8.0 each. Final player controls 9,
+world 8, objective and HUD 7. Next try showing secondary labels only
+when requested and removing redundant hints. No visual acceptance.
+
 ## Boss Battle reward ownership, Jan 2
 
 Blocked on visual approval after six layouts. The last two inline

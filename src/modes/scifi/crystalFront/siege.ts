@@ -281,6 +281,7 @@ export class Siege {
 
 /** Two blasts as one. */
 export function addOutcome(to: ImpactOutcome, from: ImpactOutcome): void {
+  to.damaged ||= from.damaged;
   to.kills += from.kills;
   to.structuresDestroyed += from.structuresDestroyed;
   to.killedPositions.push(...from.killedPositions);

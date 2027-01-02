@@ -1,4 +1,3 @@
-import { isKidsMode } from "../../../core/playerProfile";
 import * as THREE from "three";
 import { clampToPlayableMap, CRYSTAL_FRONT_BASES, fromBase, getCrystalFrontMapHeight, RANGE_TEE_POS, type BaseId } from "./mapLayout";
 import { makeFigure, type EnemyStructureKind, type EnemyUnitKind, type FigureKind, type FriendlyUnitKind } from "./figures";
@@ -97,6 +96,7 @@ export type ImpactOutcome = {
   shardsEarned: number;
   glowEarned: number;
   directHit: boolean;
+  damaged: boolean;
   killedPositions: THREE.Vector3[];
   destroyedStructurePositions: THREE.Vector3[];
 };
@@ -279,8 +279,6 @@ export class ConquestSim {
   }
 
   spawnPack(kind: EnemyUnitKind, cx: number, cz: number, count: number, spread: number): void {
-    // kids: few, big enemies instead of swarms
-    if (isKidsMode() && count > 1) count = Math.max(1, Math.round(count / 5));
     for (let i = 0; i < count; i++) {
       const a = (i / Math.max(1, count)) * Math.PI * 2 + (this.nextId % 7) * 0.3;
       const r = count === 1 ? 0 : (0.28 + ((i * 37) % 100) / 135) * spread;
@@ -484,7 +482,7 @@ export class ConquestSim {
     let structuresDestroyed = 0;
     let shardsEarned = 0;
     let glowEarned = 0;
-    let directHit = false;
+    let directHit = false, damaged = false;
     const basesCaptured: BaseId[] = [];
     const killedPositions: THREE.Vector3[] = [];
     const destroyedStructurePositions: THREE.Vector3[] = [];
@@ -495,6 +493,7 @@ export class ConquestSim {
       if (d <= radius + u.hitRadius) {
         if (d <= u.hitRadius + 3.2) directHit = true;
         const falloff = isStar ? 1.0 : clamp(1 - (d / (radius + u.hitRadius)) * 0.65, 0.35, 1.0);
+        damaged = true;
         u.hp -= unitDamage * falloff;
         if (u.hpFill && u.hpWidth) {
           this.updateHealthBarVisual(u.hpFill, u.hpWidth, u.hp, u.maxHp);
@@ -519,6 +518,7 @@ export class ConquestSim {
       if (d <= radius + s.hitRadius) {
         if (d <= s.hitRadius + 4.5) directHit = true;
         const falloff = isStar ? 1.0 : clamp(1 - (d / (radius + s.hitRadius)) * 0.55, 0.45, 1.0);
+        damaged = true;
         s.hp -= structDamage * falloff;
         this.updateStructureHpBar(s);
         if (s.hp <= 0) {
@@ -543,7 +543,7 @@ export class ConquestSim {
       basesCaptured,
       shardsEarned,
       glowEarned,
-      directHit,
+      directHit, damaged,
       killedPositions,
       destroyedStructurePositions,
     };
@@ -565,7 +565,7 @@ export class ConquestSim {
       basesCaptured: [],
       shardsEarned: 0,
       glowEarned: 0,
-      directHit: false,
+      directHit: false, damaged: false,
       killedPositions: [],
       destroyedStructurePositions: [],
     };
@@ -586,6 +586,7 @@ export class ConquestSim {
       combined.basesCaptured.push(...res.basesCaptured);
       combined.shardsEarned += res.shardsEarned;
       combined.glowEarned += res.glowEarned;
+      combined.damaged ||= res.damaged;
       combined.directHit = combined.directHit || res.directHit;
       combined.killedPositions.push(...res.killedPositions);
       combined.destroyedStructurePositions.push(...res.destroyedStructurePositions);
@@ -626,7 +627,7 @@ export class ConquestSim {
     return n;
   }
 
-  update(dt: number, elapsed: number, playerX: number, playerZ: number): { autoKills: number; shards: number; glow: number } {
+  update(dt: number, elapsed: number, playerX: number, playerZ: number, incoming?: THREE.Vector3): { autoKills: number; shards: number; glow: number } {
     let autoKills = 0;
     let shards = 0;
     let glow = 0;
@@ -722,6 +723,9 @@ export class ConquestSim {
       let bestUnitDist = 9999;
       for (const u of this.enemies) {
         if (!u.alive) continue;
+        // Leave the incoming shell's target to the player. Cover the flanks
+        // instead of clearing a whole pack while the ball is still airborne.
+        if (incoming && Math.hypot(u.x - incoming.x, u.z - incoming.z) <= 16) continue;
         const d = Math.hypot(u.x - f.x, u.z - f.z);
         if (d < bestUnitDist) {
           bestUnitDist = d;
@@ -846,7 +850,14 @@ export class ConquestSim {
       const dz = gz - u.z;
       const dist = Math.hypot(dx, dz);
       const stopDist = targetF && u.kind === "spitter" ? 15.0 : 1.2;
+      // Project only committed movement, never extrapolate idle wandering.
+      u.vx = u.vz = 0;
       if (dist > stopDist) {
+        if (targetF || u.aggro) {
+          const speed = Math.min(spd, (dist - stopDist) / 3.5);
+          u.vx = dx / dist * speed;
+          u.vz = dz / dist * speed;
+        }
         u.x = clamp(u.x + (dx / dist) * spd * dt, -118, 118);
         u.z = clamp(u.z + (dz / dist) * spd * dt, -118, 118);
         u.mesh.rotation.y = Math.atan2(dx, dz);

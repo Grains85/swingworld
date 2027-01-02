@@ -110,18 +110,18 @@ async function waitReady(mode) {
   // Observe the target in the page. Five round trips through a busy
   // software renderer can miss the whole stationary part of a turn.
   return ev(`(async () => {
-    const robot = ${mode === "robotfaltet"};
+    const moving = ${mode === "robotfaltet" || mode === "crystal-front"};
     let stable = 0, last = "", previousTarget;
     const deadline = performance.now() + 45000;
-    for (let i = 0; robot ? performance.now() < deadline : i < 150; i++) {
+    for (let i = 0; moving ? performance.now() < deadline : i < 150; i++) {
       const phase = window.__swingworld.getMode().phase;
       const t = window.__kidsTarget;
       if (phase === "results") return { phase };
       const key = t ? [phase, Math.round(t.x), Math.round(t.y)].join("/") : "";
-      // Robot Field can simulate several ticks between software draws.
+      // Robot Field and Crystal Front can simulate several ticks between software draws.
       // Require five distinct rendered samples instead of polling the
       // same target every 300 ms while the camera is stationary.
-      if (!robot || !t || t !== previousTarget) {
+      if (!moving || !t || t !== previousTarget) {
         stable = key && key === last ? stable + 1 : 0;
         previousTarget = t;
       }
@@ -130,7 +130,7 @@ async function waitReady(mode) {
         return { phase, target: [t.x, t.y] };
       }
       last = key;
-      if (robot) await new Promise(requestAnimationFrame);
+      if (moving) await new Promise(requestAnimationFrame);
       else await new Promise(resolve => setTimeout(resolve, ${mode === "garden-adventure" ? 100 : 300}));
     }
     return { timeout: true };

@@ -659,7 +659,7 @@ export class Overlay {
 
   private usesPartyButton(): boolean {
     const mode = this.root.dataset.mode;
-    return mode === "dart" || mode === "driving-range";
+    return mode === "dart" || mode === "crystal-front" || mode === "driving-range";
   }
 
   /** Show the shared frame for a game (null: the game has its own, as golf does). */
@@ -730,7 +730,7 @@ export class Overlay {
     const before = getParty(getLocale() === "sv");
     this.clearTurn();
     const next = partyShot();
-    this.showingShooter = before.count > 1 && (this.root.dataset.mode === "garden-3d" || this.root.dataset.mode === "driving-range");
+    this.showingShooter = before.count > 1 && (this.root.dataset.mode === "garden-3d" || this.root.dataset.mode === "crystal-front" || this.root.dataset.mode === "driving-range");
     this.renderParty();
     if (!this.frame || before.count < 2 || this.showingShooter) return;
     this.turnTimer = window.setTimeout(() => {

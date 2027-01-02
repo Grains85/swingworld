@@ -34,7 +34,7 @@ import { getRoundSetup, PLAYER_COLORS, playerAssistLevel } from "../modes/fantas
 import { getCourseLookPreset, getGolfLaunchOptions } from "../modes/fantasy/course/golfLaunchOptions";
 import { assistProfile } from "../modes/fantasy/course/ballDynamics";
 import { Narrator } from "./narrator";
-import { getParty, onPartyPoints } from "./party";
+import { activePartySeat, getParty, onPartyPoints } from "./party";
 import { awardCoins, noteHit, noteSwing, personalScaleFor, SWINGS_TO_CALIBRATE } from "./players";
 
 /** Modes with no shot panel of their own: they get the plain one, so club data shows in every game. */
@@ -1096,8 +1096,8 @@ export class Game {
       mode.update(span / steps);
       if (this.mode !== mode || this.building) return;
     }
-    if (mode.id === "boss-battle") {
-      const seat = mode.activeSeat?.() ?? 0;
+    if (mode.id === "boss-battle" || mode.id === "crystal-front") {
+      const seat = mode.activeSeat?.() ?? activePartySeat();
       this.playerHud.setBallTurn(seat, getRoundSetup().players[seat]?.name ?? "");
     }
     if (!this.warm) this.hq.tick("hqKey" in this.mode ? (this.mode as GameMode & HqSource) : null);

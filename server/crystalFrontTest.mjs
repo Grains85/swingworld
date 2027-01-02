@@ -18,8 +18,7 @@ const {
 } = await import("../src/modes/scifi/crystalFront/mapLayout.ts");
 const { BUILD_COSTS } = await import("../src/modes/scifi/crystalFront/conquestSim.ts");
 const { setPlayerProfile } = await import("../src/core/playerProfile.ts");
-// Node starts in the kids profile, which deliberately spawns fewer crabs and keeps the aim on the crystal.
-// This suite checks the adult conquest map, so run it as adult.
+// Both legacy profile values must load the full expedition.
 setPlayerProfile("adult");
 
 function makeStubAudio() {
@@ -298,6 +297,28 @@ assert.equal(mode.getStateSnapshot().rangeOverlayVisible, false);
 // 7. Restart & clean dispose
 mode.restart();
 assert.equal(mode.getStateSnapshot().totalShots, 0);
+// Shared party advances just before onShot. Only the shooter gets the carry assist.
+const party = await import("../src/core/party.ts");
+const setup = await import("../src/modes/fantasy/course/roundSetup.ts");
+party.setPartyCount(2);
+party.resetParty();
+setup.setRoundPlayer(0, { name: "Pro", assist: 1 });
+setup.setRoundPlayer(1, { name: "Junior", assist: 3 });
+const swing = { source: "hardware", direction: 0, speed: .16, loft: .28, launchAngle: .28, ballSpeedMs: 10, backspinRpm: 1000, sidespinRpm: 0 };
+for (const seat of [0, 1]) {
+  setPlayerProfile(seat ? "adult" : "kids");
+  mode.restart();
+  assert.equal(mode.getStateSnapshot().crabsAlive, s0.crabsAlive);
+  const target = mode.aimAtWorldPoint(0, 0).distanceM;
+  assert.equal(party.partyShot(), 1 - seat);
+  mode.onShot(swing);
+  party.partyShotDelivered();
+  stepMode(mode, 9);
+  const distance = mode.getStateSnapshot().lastShotDistM;
+  assert(distance > 0);
+  if (seat === 0) assert(distance < 15, "Pro retains the small measured swing");
+  else assert(Math.abs(distance - target) < 3, "Junior lands at the selected target: " + distance + " vs " + target);
+}
 mode.dispose();
 
 console.log("Kristallfronten: expedition, call-ins, chart, shooting star, victory and survival OK");

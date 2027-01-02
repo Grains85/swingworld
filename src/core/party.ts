@@ -41,6 +41,9 @@ function nameOf(i: number, sv: boolean): string {
   return n ? n : (sv ? "Spelare " : "Player ") + (i + 1);
 }
 
+/** Turn lookup for the render loop, without rebuilding the roster. */
+export function activePartySeat(): number { return active; }
+
 export function getParty(sv = true): PartyState {
   const setup = getRoundSetup();
   return {
