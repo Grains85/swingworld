@@ -6,6 +6,10 @@ struct FHqSkyShelves
 {
 	int32 Width = 0, Depth = 0;
 	TArray<int32> Steps;
+	// Shared lower vertices across tile boundaries. Keep a separate normal
+	// at the lip so the horizontal rock bed doesn't shade the cliff face.
+	struct FCorner { int32 Bed, Lip, Foot; };
+	TArray<FCorner> Corners;
 	TArray<FVector> P, N;
 	TArray<FVector2D> UV;
 	TArray<int32> Tri;
@@ -16,10 +20,11 @@ struct FHqSkyShelves
 	}
 
 	template<class Sample>
-	void Init(int32 W, int32 D, Sample Height)
+	void Init(int32 W, int32 D, Sample Height,bool bNatural=false)
 	{
 		Width=W; Depth=D;
 		Steps.SetNumZeroed(W*D);
+		if (bNatural) Corners.Init(FCorner{-1,-1,-1},W*D);
 		for (int32 J=1; J<D-1; ++J)
 		for (int32 I=1; I<W-1; ++I)
 		{
@@ -55,8 +60,72 @@ struct FHqSkyShelves
 			UV.Add(FVector2D(V.X+.45*V.Z,V.Y+.51*V.Z)*.002);
 	}
 
+	void NaturalCell(int32 I,int32 J,FVector A,FVector B,FVector C,FVector D)
+	{
+		const FVector East=B-A, South=C-A;
+		auto Vertex=[this](FVector V)
+		{
+			const int32 Id=P.Num();
+			P.Add(V);
+			N.Add(FVector::ZeroVector);
+			UV.Add(FVector2D(V.X+.45*V.Z,V.Y+.51*V.Z)*.002);
+			return Id;
+		};
+		auto Corner=[&](int32 X,int32 Z,FVector V) -> FCorner&
+		{
+			FCorner& Out=Corners[X+Z*Width];
+			if (Out.Bed>=0) return Out;
+			// Relax only the lower contour towards neighbouring land. Leave
+			// every point on the playable rim exactly on its original grid.
+			const int32 NW=Land(X-1,Z-1), NE=Land(X,Z-1), SW=Land(X-1,Z), SE=Land(X,Z);
+			const int32 Count=NW+NE+SW+SE;
+			FVector Low=Base(V,X,Z);
+			if (Count<4)
+			{
+				const double Pull=.39/Count;
+				Low.X+=South.X*(SW+SE-NW-NE)*Pull;
+				Low.Y+=East.Y*(NE+SE-NW-SW)*Pull;
+				Out.Lip=Vertex(V);
+				Out.Foot=Vertex(Low);
+			}
+			Out.Bed=Vertex(Low);
+			return Out;
+		};
+		auto Triangle=[this](int32 U,int32 V,int32 W)
+		{
+			const FVector Area=FVector::CrossProduct(P[W]-P[U],P[V]-P[U]);
+			N[U]+=Area; N[V]+=Area; N[W]+=Area;
+			Tri.Append({U,V,W});
+		};
+		const FCorner& E=Corner(I,J,A);
+		const FCorner& F=Corner(I+1,J,B);
+		const FCorner& G=Corner(I,J+1,C);
+		const FCorner& H=Corner(I+1,J+1,D);
+		Triangle(E.Bed,F.Bed,G.Bed); Triangle(F.Bed,H.Bed,G.Bed);
+		auto Wall=[&](const FCorner& U,const FCorner& V)
+		{
+			Triangle(V.Lip,U.Lip,U.Foot); Triangle(V.Lip,U.Foot,V.Foot);
+		};
+		if (!Land(I-1,J)) Wall(E,G);
+		if (!Land(I+1,J)) Wall(H,F);
+		if (!Land(I,J-1)) Wall(F,E);
+		if (!Land(I,J+1)) Wall(G,H);
+	}
+
+	void Finish()
+	{
+		if (!Corners.IsEmpty())
+			for (FVector& Direction:N)
+			{
+				// Diagonally touching islands can have opposite wall normals.
+				Direction=Direction.GetSafeNormal();
+				if (Direction.IsNearlyZero()) Direction=FVector(0,0,-1);
+			}
+	}
+
 	void Cell(int32 I,int32 J,FVector A,FVector B,FVector C,FVector D)
 	{
+		if (!Corners.IsEmpty()) return NaturalCell(I,J,A,B,C,D);
 		const FVector E=Base(A,I,J), F=Base(B,I+1,J), G=Base(C,I,J+1), H=Base(D,I+1,J+1);
 		Face(E,F,G); Face(F,H,G);
 		auto Wall=[this](FVector U,FVector V,FVector L,FVector R)

@@ -2687,3 +2687,14 @@ afterwards for both profiles, including skip by shot and timeout.
 Native playback, frame pacing, independent grading, stronger cottage detail
 and a more explicit rescue scene remain open. No Unreal launch while the
 owner's editor was active. Himmelsöarna underside work recorded in ROADMAP.
+
+### Himmelsöarna rock mesh (Summer and Autumn)
+The two realistic seasons now share lower vertices across tiles, with
+area-weighted normals and a recessed lower contour. The playable rim,
+landing grid and stylized variants keep their coordinates. A standalone
+Clang harness exercised the actual shelf header with vector/array stubs
+on 100 synthetic outlines. Vertex count fell from 807870 to 165336
+with equal triangle counts, valid indices and unit normals. The 18-hole
+Wind Gate test passed. Native compilation, visual review and FPS remain
+pending while the owner's Unreal session is open. The previous GitHub run
+53307092543 timed out in Garden Adventure after four of five shots.

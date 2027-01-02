@@ -2739,7 +2739,7 @@ void AHqWorld::BuildGround()
 	for (auto& Edge : SkyLandingEdges) Edge.Reset();
 	if (bSkyShelves)
 	{
-		Shelves.Init(Hole.Nx-1,Hole.Nz-1,Height);
+		Shelves.Init(Hole.Nx-1,Hole.Nz-1,Height,!Hole.bBlock && !Hole.bCartoon);
 		// Cache a conservative landing outline. Stop at rough, bunker or
 		// cliff, whichever comes first, and leave room for a short roll.
 		for (int32 Route=0; Route<2; ++Route)
@@ -2858,6 +2858,7 @@ void AHqWorld::BuildGround()
 	if (bIndependent) Section=0;
 	if (!Shelves.Tri.IsEmpty())
 	{
+		Shelves.Finish();
 		auto* Rock = NewTerrainPart();
 		Rock->CreateMeshSection_LinearColor(0,Shelves.P,Shelves.Tri,Shelves.N,Shelves.UV,None,None,None,NoColour,NoTangent,false);
 		if (auto* Mat = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Rock.M_Rock"))) Rock->SetMaterial(0,Mat);
