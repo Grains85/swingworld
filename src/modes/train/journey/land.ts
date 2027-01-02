@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { castShadows, Kit, weld } from "../../shared/figureKit";
 import { makeCanvasTexture } from "../../../render/sky";
 import type { WeatherKind } from "../garden/levels";
-import { buildGround, dice, plantForest, mountainMaterial, plantPalms, RealSky, rock, rockMaterial, tellNature, Undergrowth, weather as wear, type Clearing } from "./nature";
+import { buildGround, clipGround, dice, plantForest, mountainMaterial, plantPalms, RealSky, rock, rockMaterial, tellNature, Undergrowth, weather as wear, type Clearing } from "./nature";
 import { BORDERS, deedZ, groundY, inBeach, landAt, ROAD_END, roadX, roadY, SEA_Y, STREAMS, stopZ } from "./road";
 import { firstStopOf, LANDS, STOPS, type LandId } from "./story";
 
@@ -341,6 +341,7 @@ export class JourneyWorld {
   private readonly hemi = new THREE.HemisphereLight(0xffffff, 0x4a8a3a, 1);
   private readonly fog = new THREE.Fog(0xc6ebf6, 70, 400);
   private readonly sky = new RealSky();
+  private readonly ground: THREE.Mesh;
   private readonly forest;
   private software?: boolean;
   private readonly stoneWalls = new Map<THREE.InstancedMesh, number>();
@@ -360,12 +361,13 @@ export class JourneyWorld {
   hour = 0;
   private readonly scene: THREE.Scene;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, software = false) {
     this.scene = scene;
     const clearings: Clearing[] = LANDS.map((l, i) => ({ ...landmarkAt(i), r: l.id === "castle" ? 0 : l.id === "snow" ? 15 : 14 }));
     const end = deedZ(STOPS.length - 1) - 9;
     clearings.push({ x: roadX(end), z: end - 4, r: 48 });
-    this.group.add(buildGround());
+    this.ground = buildGround(software);
+    this.group.add(this.ground);
     this.forest = plantForest(clearings);
     this.palms = plantPalms();
     this.growth = new Undergrowth(clearings);
@@ -657,6 +659,7 @@ export class JourneyWorld {
     this.sea.visible = inBeach(at.z);
     for (const s of this.spin) s.rotation.z += dt * 0.35;
     this.waves.forEach((w, n) => w.offset.set(this.clock * (n ? 0.05 : 0.09), this.clock * (n ? 0.03 : 0.012)));
+    if (this.software) clipGround(this.ground, at.z, this.fog.far);
     this.growth.update(this.clock, at.z, this.software);
     this.forest.update(this.clock, this.software);
     this.palms?.update(this.clock);
@@ -682,10 +685,10 @@ export class JourneyWorld {
       const info = gl.getExtension("WEBGL_debug_renderer_info");
       this.software = !!info && /SwiftShader|llvmpipe|softpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
       if (this.software) {
-        // Keep every stone in the wall, with 80 faces instead of 320.
+        // Keep every stone in the wall, with 20 faces instead of 320.
         for (const [wall, seed] of this.stoneWalls) {
           wall.geometry.dispose();
-          wall.geometry = rock(seed, 1);
+          wall.geometry = rock(seed, 0);
           wall.computeBoundingSphere();
         }
       }

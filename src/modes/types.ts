@@ -47,6 +47,7 @@ export type ModeContext = {
   assets: HorseAssets;
   audio: GameAudio;
   renderer: THREE.WebGLRenderer;
+  softwareRenderer?: boolean;
   overlay: Overlay;
   setHint: (text: string, step?: ObjectiveStep) => void;
   setChoice: (choice: ChoiceSpec | null) => void;

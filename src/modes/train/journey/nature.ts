@@ -47,8 +47,9 @@ export const inStream = (z: number): boolean => STREAMS.some((s) => z < s + 4.6 
 export const wetness = (x: number, z: number): number => STREAMS.reduce((w, s) => Math.max(w, 1 - smooth(3, 7, Math.abs(z - s + (x - roadX(s)) * 0.12))), 0);
 
 /** The scanned pictures say what the ground is like, the land says which colour it has. */
-export function buildGround(): THREE.Mesh {
-  const step = 1.6;
+const GROUND_STEP = 1.6;
+export function buildGround(software = false): THREE.Mesh {
+  const step = GROUND_STEP;
   const rows = Math.round((ROAD_START - ROAD_END) / step);
   const w = COLUMNS.length;
   const n = (rows + 1) * w;
@@ -100,10 +101,28 @@ export function buildGround(): THREE.Mesh {
   g.setIndex(index);
   g.computeVertexNormals();
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, color: 0xffffff });
-  if (LIVE) dressGround(mat);
+  if (software) {
+    // At software resolution the six ground layers cost dozens of texture
+    // fetches per pixel. Bake the same local track and verge tints per vertex.
+    for (let i = 0; i < n; i++) {
+      const path = 1 - smooth(2.6, 4.5, Math.abs(off[i]));
+      c.fromArray(tone, 3 * i).lerp(d.fromArray(road, 3 * i), path).toArray(tone, 3 * i);
+    }
+    mat.vertexColors = true;
+    g.setAttribute("color", g.getAttribute("aTone"));
+  } else if (LIVE) dressGround(mat);
   const mesh = new THREE.Mesh(g, mat);
   mesh.receiveShadow = true;
   return mesh;
+}
+
+// Indices are in road order. Leave a margin for the camera retreat and
+// bridges, and skip the track behind us and past the fog horizon.
+export function clipGround(mesh: THREE.Mesh, z: number, far: number): void {
+  const row = (COLUMNS.length - 1) * 6;
+  const start = Math.max(0, Math.floor((ROAD_START - z - 40) / GROUND_STEP)) * row;
+  const end = Math.ceil((ROAD_START - z + far + 40) / GROUND_STEP) * row;
+  mesh.geometry.setDrawRange(start, Math.max(0, Math.min(end, mesh.geometry.index!.count) - start));
 }
 
 /** Kids mode in Garden Adventure: 1 turns the ground into sunny grass and a bright lane (set per frame). */

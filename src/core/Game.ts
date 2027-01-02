@@ -388,6 +388,7 @@ export class Game {
       assets: this.assets!,
       audio: this.audio,
       renderer: this.renderer,
+      softwareRenderer: !!this.softwareGL,
       overlay: this.overlay,
       setHint: (text, step) => this.overlay.setHint(text, step),
       setChoice: (choice) => (choice ? this.setChoice(choice) : this.clearChoice()),

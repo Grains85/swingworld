@@ -976,7 +976,7 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
         else want = d < t1 * LOD_IN ? (d < t0 * LOD_IN ? 0 : 1) : 2;
         // Software rendering cannot afford baking every species into an atlas.
         // Keep the actual lower-detail mesh through the near stand instead.
-        if (nearbyOnly && want === 2) want = 1;
+        if (nearbyOnly && vg.lods[1].length) want = 1;
         if (snap) {
           vg.lod[i] = want;
           vg.fade[i] = 1;

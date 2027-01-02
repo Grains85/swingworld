@@ -2522,3 +2522,13 @@ include paddock aim visibility and competing HUD. Chrome Metal 1080p had
 469 callback intervals up to 16.8 ms in a run without capture. During a
 separate screenshot run two intervals reached 33.3 and 233.4 ms. Both
 runs held 60 Hz across 112 transition intervals. No general FPS sign-off.
+
+## Garden Adventure — CPU path
+
+Kept full graphics on hardware. On software WebGL, use two visible stops,
+simpler crowd sculptures cached per detail, nearby mesh trees, vertex-tinted
+ground and clip the track beyond the fog. Both profiles passed 98 stops in
+Node. Built SwiftShader five-shot run passed in 35.1 s vs 36.1 s before.
+First ready draw fell from about 953k triangles to 455k. Linux timeout is
+not verified fixed. A separate Crystal Front SwiftShader run hit four then
+timed out waiting for a fifth stationary aim. Investigate moving targets.

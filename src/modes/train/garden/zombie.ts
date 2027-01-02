@@ -313,14 +313,17 @@ function skull(b: ZombieBuild): Sculpture {
 }
 
 type Parts = { torso: Sculpture; legs: [Sculpture, Sculpture]; arms: [Sculpture, Sculpture]; head: Sculpture };
-const made: (Parts | undefined)[] = [];
+const sculptures = new Map<number, (Parts | undefined)[]>();
 
 /** The sculptures of one of the three (made once, for every game that has them). */
 export function zombieParts(who: number | "giant", coarse = 1): Parts {
   const i = who === "giant" ? ZOMBIES.length : who % ZOMBIES.length;
   const b = who === "giant" ? GIANT : ZOMBIES[i];
   grain = coarse;
-  return (made[i + (coarse > 1 ? 10 : 0)] ??= { torso: torso(b), legs: [leg(b, -1), leg(b, 1)], arms: [arm(b, -1), arm(b, 1)], head: skull(b) });
+  // Keep the first game loaded from setting every subsequent crowd's detail.
+  let made = sculptures.get(coarse);
+  if (!made) sculptures.set(coarse, made = []);
+  return (made[i] ??= { torso: torso(b), legs: [leg(b, -1), leg(b, 1)], arms: [arm(b, -1), arm(b, 1)], head: skull(b) });
 }
 
 /** What the clay cannot do: glowing eyes, teeth, stitches. */

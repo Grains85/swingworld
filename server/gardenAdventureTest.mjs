@@ -57,6 +57,16 @@ mode.start();
 assert.equal(mode.phase, "ready");
 assert.equal(mode.journey.stop, 0);
 
+// A CPU renderer must not reuse the high-density sculpture warmed by another game.
+{
+  const { zombieParts } = await import("../src/modes/train/garden/zombie.ts");
+  const detailed = zombieParts(0, 1.5);
+  const draft = zombieParts(0, 3);
+  assert(draft.head.index.length < detailed.head.index.length);
+  assert.equal(zombieParts(0, 1.5), detailed);
+  assert.equal(zombieParts(0, 3), draft);
+}
+
 // Software detail changes draw counts only. Restoring full detail must
 // preserve the original seeded positions, including flowers and stalks.
 {

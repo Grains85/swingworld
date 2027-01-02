@@ -33,6 +33,7 @@ type Phase = "ready" | "flight" | "sparks" | "blast" | "travel" | "finale" | "aw
 
 /** There may be forty zombies along the road at once: each is modelled a little coarser than in the garden. */
 const CROWD_GRAIN = 1.5;
+const SOFTWARE_GRAIN = 3;
 /** Reach of the bang where the ball comes down, and of the one that does the deed. */
 const BANG = 9.5;
 /** The clock has been ringing this long before a ball begins the next journey. */
@@ -107,6 +108,7 @@ export class GardenAdventureMode implements GameMode {
   private readonly kit = new Kit();
   private curtain = 1;
   private waited = 0;
+  private readonly crowdGrain: number;
   private readonly sleepers: Sleeper[] = [];
   private readonly flyers: Flyer[] = [];
   private readonly deeds = new Map<number, Deed>();
@@ -142,8 +144,9 @@ export class GardenAdventureMode implements GameMode {
   constructor(audio: GameAudio, ctx: ModeContext) {
     this.audio = audio;
     this.ctx = ctx;
-    modelZombies(CROWD_GRAIN);
-    this.world = new JourneyWorld(this.scene);
+    this.crowdGrain = ctx.softwareRenderer ? SOFTWARE_GRAIN : CROWD_GRAIN;
+    modelZombies(this.crowdGrain);
+    this.world = new JourneyWorld(this.scene, ctx.softwareRenderer);
     this.ball = new THREE.Group();
     this.ball.add(createGolfBall(0.15));
     const glow = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 12), new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0.3, depthWrite: false }));
@@ -228,7 +231,10 @@ export class GardenAdventureMode implements GameMode {
       this.sleepers.splice(i, 1);
     }
     this.toBuild.length = 0;
-    for (let i = n; i < Math.min(STOPS.length, n + 3); i++) {
+    // Keep the next stop ready for the travelling camera. On CPU rasterizers,
+    // a third crowd beyond it costs hundreds of thousands of tiny triangles.
+    const lookahead = this.ctx.softwareRenderer ? 2 : 3;
+    for (let i = n; i < Math.min(STOPS.length, n + lookahead); i++) {
       if (this.deeds.has(i)) continue;
       const { land } = STOPS[i];
       for (let z = 0; z < 8; z++) this.toBuild.push(() => this.mould(land, z) === null);
@@ -269,7 +275,7 @@ export class GardenAdventureMode implements GameMode {
     const hat = i % 4 === 1 ? "flowerpot" : i % 4 === 2 ? "birdhouse" : i % 4 === 3 ? "moss" : l.hats[(i >> 2) % 2];
     const c = new THREE.Color(l.clothes[i % 2]);
     if (shift) c.offsetHSL(shift * 0.31, 0, 0);
-    this.moulds.set(key, buildZombie(hat, c.getHex(), i + land, CROWD_GRAIN));
+    this.moulds.set(key, buildZombie(hat, c.getHex(), i + land, this.crowdGrain));
     return null;
   }
 
