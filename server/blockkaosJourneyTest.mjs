@@ -323,9 +323,26 @@ function clearLandmark(mode) {
   for (let shot=0; shot<mode.spec.parShots && mode.phase==="ready"; shot++) {
     const [x,y,z] = mode.spec.targetPos;
     assert(mode.spec.voxels.some(v => v.alive && v.x===x && v.y===y && v.z===z), "aim at a live block");
+    const forge = mode.spec.stageId === "act5-lava-bridge";
+    if (forge) {
+      assert.equal(x,shot===0 ? -16 : 16,"aim follows the surviving tower charge");
+      assert.equal(z,-71);
+    }
     const before = mode.destroyedCount;
     mode.onShot({speed:.7, direction:0, loft:.16, landAt:{x,y,z}});
     for (let i=0; i<620 && mode.phase==="flight"; i++) mode.update(1/60);
+    if (forge) {
+      assert.equal(mode.phase,shot===0 ? "ready" : "stageClear");
+      for (let frame=0;frame<65;frame++) mode.update(1/60);
+      const moved = mode.hqFrame().voxel.moved ?? [];
+      assert.equal(moved.length,24*8,"only the defeated tower extinguishes its flames");
+      for(let j=0;j<moved.length;j+=8) {
+        const part = mode.spec.voxels[moved[j]];
+        assert.equal(part.tag,"forge-fire");
+        assert.equal(Math.sign(part.x),Math.sign(x));
+        assert(moved[j+2]<0);
+      }
+    }
     assert(mode.destroyedCount > before, mode.spec.stageId + " marked shot must damage the structure");
   }
   assert.equal(mode.phase,"stageClear",mode.spec.stageId + " can be cleared within par");
@@ -342,6 +359,11 @@ for (let n=7; n<mine.spec.stageCount; n++) {
   function armPose() {
     const moved = mine.hqFrame().voxel.moved ?? [];
     for(let i=0;i<moved.length;i+=8) if(moved[i]===arm) return moved.slice(i,i+8);
+  }
+  if(n===12) {
+    const moved=mine.hqFrame().voxel.moved;
+    assert.equal(moved.length,48*8);
+    assert(moved.every((v,i)=>i%8!==2 || v<0),"road clear before ignition");
   }
   if(n===11) {
     assert(arm>=0);
@@ -361,6 +383,12 @@ for (let n=7; n<mine.spec.stageCount; n++) {
     assert.equal(pose[4],0);
     assert(Math.abs(pose[2]-mine.spec.voxels[arm].y)<.01,"arm returns to collision pose");
     assert.equal(armPose(),undefined);
+  }
+  if(n===12) {
+    const moved=mine.hqFrame().voxel.moved;
+    assert.equal(moved.length,48*8);
+    assert(moved.every((v,i)=>i%8!==2 || v>0),"fire blocks the road");
+    assert(!mine.hqFrame().voxel.moved,"static fire sends no duplicate transforms");
   }
   clearLandmark(mine);
   if(n===11) {

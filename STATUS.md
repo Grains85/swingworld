@@ -3007,3 +3007,9 @@ Hiding the water plane in a diagnostic build left the pale blue area visible. Re
 A standalone C++ test of the extracted rim function covered 6,400 masks and grid sizes with no inverted triangles or changed heights. Rebuilt and inspected all 18 tee views alternating summer and autumn. All 1,613 planar overlaps were below turf and both backdrop counts were zero. Four-view Codex review requesting Astra (serving model unconfirmed) rated 7.1/10. No continuous hard cuts identified, some abrupt transitions remain on 6 and 18. Still below visual target. Investigate vertical grass/rock serration on 5 and 9, grass colour range and the floating shrine bases on 11 and 15.
 
 Focused 1080p synthetic flights on summer 1 and autumn 18 averaged 70.7 and 72.0 FPS with 1% lows of 63.8 and 65.9 over five seconds each. Sustained installed play remains unverified.
+
+### Story 13 • Lavabron
+
+Two exposed tower charges feed a rising fire wall during arrival. Each hit extinguishes its own half and aim follows the surviving charge. Both must fall to win. A cyan arch and two outlying falls replace the central permanent lava fall that made the road look closed even after victory.
+
+The full block suite passed. A Codex visual review requesting Astra (serving model unconfirmed) rated the three Chrome frames 8/10 overall and 7/10 for projector readability. Enlarged the targets and switched the frames to glowing cyan after that review. Replayed in Chrome with two aimed shots, verified both halves and the open road. The journey test checks the entrance, both hit states and suppression of repeated HQ transforms. It and the production build passed again after the target adjustment, with the existing bundle warning. No native visual approval or hardware test yet. Next stage 14 needs a visible breach. Check the last dragon with real inputs because the mixed-shot suite took 24 adult and 30 junior attempts.

@@ -138,7 +138,22 @@ export function storyRealm(stage: number): VoxelChunkData[] {
       box(side*23,y,-98,20-y,1,y>17 ? light : y%4 ? wall : trim,y>17);
   }else{
     // Glacier falls or a volcanic fissure, framed by dark rock shelves.
-    const centers=stage===8 ? [-22,22] : stage===7 || stage===13 ? [] : [0];
+    // Keep the passage behind the two fire curtains open. A second,
+    // permanent lava fall there made the road still look blocked after victory.
+    if(stage===12){
+      for(const side of [-1,1]){
+        spire(side*11,-94,18,3);
+        for(let i=0;i<8;i++){
+          const y=12+floor(Math.sqrt(64-i*i));
+          box(side*(8-i),y,-94,0,9,stone,false,2);
+          box(side*(8-i),y,-91,0,1,0x55eaff,true);
+        }
+        for(let j=0;j<7;j++) box(side*7,1+j*2,-91,0,1,0x55eaff,true);
+      }
+      box(0,20,-94,0,9,trim,false,2);
+      box(0,19,-91,1,3,0x55eaff,true);
+    }
+    const centers=stage===12 ? [-40,40] : stage===8 ? [-22,22] : stage===7 || stage===13 ? [] : [0];
     for(const x of centers){
       for(let y=0;y<35;y+=3) box(x,y,-106,9+floor(2*sin(y)),3,stone,false,6);
       for(let i=-5;i<=5;i++){

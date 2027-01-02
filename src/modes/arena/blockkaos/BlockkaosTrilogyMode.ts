@@ -431,6 +431,27 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
   }
 
+  private forgeGates: { lock: number; flames: number[]; cooled: number; last: number }[] = [];
+
+  private poseForge(dt: number, hq: boolean): void {
+    for (const gate of this.forgeGates) {
+      const active = this.spec.voxels[gate.lock].alive;
+      if (!active && !hq) gate.cooled = Math.min(1,gate.cooled+dt);
+      const entry = this.travelDuration ? this.travelTimer / this.travelDuration : 1;
+      const heat = THREE.MathUtils.smoothstep(entry,.12,.55)*(1-THREE.MathUtils.smoothstep(gate.cooled,0,1));
+      if (!hq && gate.last === heat) continue;
+      if (!hq) gate.last = heat;
+      for (const i of gate.flames) {
+        const v = this.spec.voxels[i];
+        // Fire spreads from each tower toward the middle and drains back.
+        const scale = THREE.MathUtils.smoothstep(heat*1.35-(12-Math.abs(v.x))*.029,0,1);
+        const y = scale === 0 ? -100 : v.y*scale;
+        if (hq) this.hqMove(i,v.x,y,v.z,0,1,scale || .001,1);
+        else this.rxSetVoxel(i,v.x,y,v.z,v.sx,v.sy*(scale || .001),v.sz);
+      }
+    }
+  }
+
   private realmBossParts: number[] = [];
   private realmBossMoving = false;
 
@@ -743,6 +764,17 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         if (v.tag?.startsWith("vault-")) this.vaultParts.push(i);
         if (v.tag === "ore-cart" || v.tag === "ore-passenger") this.cartParts.push(i);
       });
+      this.forgeGates = [];
+      if (this.spec.stageId === "act5-lava-bridge") {
+        this.spec.voxels.forEach((v,lock) => {
+          if (v.tag !== "forge-lock") return;
+          const flames: number[] = [];
+          this.spec.voxels.forEach((f,i) => {
+            if (f.tag === "forge-fire" && f.x*v.x>0) flames.push(i);
+          });
+          this.forgeGates.push({lock,flames,cooled:0,last:-1});
+        });
+      }
       this.realmBossParts = [];
       this.realmBossMoving = false;
       if (this.spec.stageId === "act5-voxel-dragon" || this.spec.stageId === "act4-pharaoh-colossus") this.spec.voxels.forEach((v,i) => {
@@ -902,10 +934,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     // above a bridge. Lead with a real charge, then follow surviving blocks.
     if (this.spec.mode === "story" && !this.spec.regionId) {
       const [x,y,z] = this.spec.targetPos;
+      const lock = this.forgeGates.find(g => this.spec.voxels[g.lock].alive);
       let best = Infinity;
       let charge = false;
       for (const v of this.spec.voxels) {
         if (!v.alive || !(v.flags & VOXEL_FLAG_DESTRUCTIBLE) || v.tag === "tree" || v.tag === "scenery") continue;
+        if (lock && v !== this.spec.voxels[lock.lock]) continue;
         const tnt = !!(v.flags & VOXEL_FLAG_TNT);
         if (charge && !tnt) continue;
         const distance = (v.x-x)**2 + (v.y-y)**2 + (v.z-z)**2;
@@ -1387,6 +1421,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.updateVault(false);
     this.updateGolem(dt);
     this.poseRealmBoss(false);
+    this.poseForge(dt,false);
     // 5. Update camera (including dramatic zoom-out for 500-TNT Globe & 500-Mobs Blast!)
     const animT = performance.now() * 0.003;
     for (let i = 0; i < this.tureNpcs.length; i++) {
@@ -2048,7 +2083,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       (isRegion2Stage(this.stageIndex) && isRegion2StageDone(this.storyQuestProgress, this.stageIndex))
     );
     // One switch accounts for almost half the quarry. Travel only after its quest is complete.
-    const clearedByDamage = this.spec.regionId !== REGION2_ID && this.destructionPct >= targetPct &&
+    const clearedByDamage = this.forgeGates.length
+      ? this.forgeGates.every(g => !this.spec.voxels[g.lock].alive)
+      : this.spec.regionId !== REGION2_ID && this.destructionPct >= targetPct &&
       !this.realmBossParts.some(i => this.spec.voxels[i].alive && (this.spec.voxels[i].flags & VOXEL_FLAG_TNT));
     if (this.trilogyMode !== "range" && (clearedByDamage || questStageCleared)) {
       if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
@@ -2078,6 +2115,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     } else {
       this.resetBallToTee();
       if (this.spec.mode === "story") this.aimAtTarget();
+      if (this.forgeGates.length && this.forgeGates.filter(g => this.spec.voxels[g.lock].alive).length === 1)
+        this.ctx.setHint(L("Ett torn kvar!", "One tower left!"));
       if (this.spec.regionId) this.updateCamera(1);
       if (this.spec.mechanic === "range-aerial") {
         const next = this.spec.voxels.find(v => v.alive && v.tag?.endsWith("-bull"));
@@ -2531,7 +2570,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const hqKeyNow = this.hqKey();
     if (hqKeyNow !== this.hqMovedKey) {
       this.hqMovedKey = hqKeyNow;
-      const size = this.spec.regionId === REGION1_ID || this.realmBossParts.length || this.cartParts.length ? this.spec.voxels.length * 7 : 0;
+      const size = this.spec.regionId === REGION1_ID || this.realmBossParts.length || this.cartParts.length || this.forgeGates.length ? this.spec.voxels.length * 7 : 0;
       if (this.hqMovedLast.length !== size) this.hqMovedLast = new Float64Array(size);
       this.hqMovedLast.fill(NaN);
       // A new hole key rebuilds every voxel instance from the packet, which still holds voxels
@@ -2552,6 +2591,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.updateVault(true);
     this.updateGolem(0,true);
     this.poseRealmBoss(true);
+    this.poseForge(0,true);
     this.syncChapterHq();
     const moved = this.hqMovedQueue.length > 0 ? this.hqMovedQueue.splice(0, 8 * 12000) : undefined;
     const explosions =

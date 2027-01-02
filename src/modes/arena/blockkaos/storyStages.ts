@@ -50,7 +50,7 @@ export const STORY_STAGES: readonly StoryStageMeta[] = [
   { id: "act4-sun-pyramid", act: 4, chapter: 11, titleSv: "Solpyramiden", titleEn: "Sun Pyramid TNT Vault", subtitleSv: "Akt 4 · Gyllene Öknen", subtitleEn: "Act 4 · Golden Desert", objectiveSv: "Tänd krutkamrarna inne i Solpyramiden!", objectiveEn: "Ignite the hidden TNT vaults inside the Sun Pyramid!", parShots: 4, targetPct: 45 },
   { id: "act4-pharaoh-colossus", act: 4, chapter: 12, titleSv: "Faraos Koloss", titleEn: "Pharaoh Colossus Boss", subtitleSv: "Akt 4 · Boss-strid", subtitleEn: "Act 4 · Boss Battle", objectiveSv: "Fäll den gyllene Ökenkolossen!", objectiveEn: "Bring down the giant Golden Desert Colossus!", parShots: 4, targetPct: 45 },
   // Act 5: Obsidian Volcano & Dragon Keep
-  { id: "act5-lava-bridge", act: 5, chapter: 13, titleSv: "Lavabron", titleEn: "Magma Bridge & Gate", subtitleSv: "Akt 5 · Vulkantronen", subtitleEn: "Act 5 · Dragon Keep", objectiveSv: "Spräng obsidiantornen över lavaklyftan!", objectiveEn: "Smash the twin obsidian towers over the lava canyon!", parShots: 4, targetPct: 40 },
+  { id: "act5-lava-bridge", act: 5, chapter: 13, titleSv: "Lavabron", titleEn: "Magma Bridge & Gate", subtitleSv: "Akt 5 · Vulkantronen", subtitleEn: "Act 5 · Dragon Keep", objectiveSv: "Släck eldmuren! Träffa båda tornens laddningar.", objectiveEn: "Hit both tower charges to extinguish the wall of fire!", parShots: 4, targetPct: 40 },
   { id: "act5-dragon-ramparts", act: 5, chapter: 14, titleSv: "Drakfästningens Mur", titleEn: "Dragon Ramparts & Legion", subtitleSv: "Akt 5 · Vulkantronen", subtitleEn: "Act 5 · Dragon Keep", objectiveSv: "Bryt igenom fästningsmuren och mob-legionen!", objectiveEn: "Breach the fortress wall & clear the mob legion!", parShots: 4, targetPct: 42 },
   { id: "act5-voxel-dragon", act: 5, chapter: 15, titleSv: "Voxeldrakens Tron", titleEn: "Voxel Dragon Finale", subtitleSv: "Akt 5 · Finalboss", subtitleEn: "Act 5 · Final Boss", objectiveSv: "Besegra Voxeldraken och spräng vulkanens hjärta!", objectiveEn: "Defeat the Voxel Dragon & detonate the volcano core!", parShots: 5, targetPct: 48 },
 ];
@@ -214,6 +214,19 @@ export function buildStoryStage(index: number, prepared?: VoxelSceneSpec["terrai
       b.addBridge(0, 0, -64, 38, 7, VoxelMat.OBSIDIAN, null, "bridge");
       b.addTower(-16, 0, -76, 4, 9, 1.8, VoxelMat.OBSIDIAN, VoxelMat.LAVA, true, "lava-tower");
       b.addTower(16, 0, -76, 4, 9, 1.8, VoxelMat.OBSIDIAN, VoxelMat.LAVA, true, "lava-tower");
+      // Each exposed charge feeds half the curtain across the road.
+      for (const side of [-1,1]) {
+        const x=side*16;
+        b.add(x,9,-72,5.6,5.6,.65,VoxelMat.CRYSTAL_CYAN,VOXEL_FLAG_DESTRUCTIBLE|VOXEL_FLAG_GLOW,"forge-frame");
+        b.add(x,9,-71,4,4,1.3,VoxelMat.TNT,VOXEL_FLAG_DESTRUCTIBLE|VOXEL_FLAG_TNT|VOXEL_FLAG_GLOW,"forge-lock");
+        for (let j=0;j<8;j++) {
+          const px=side*(j+.5)*1.5;
+          const h=7+j*.65+1.4*Math.cos(j*2.7);
+          b.add(px,h/2,-78,1.42,h,1.4,VoxelMat.LAVA,VOXEL_FLAG_GLOW,"forge-fire");
+          b.add(px,h+.5,-78,1.18,.92,1.18,VoxelMat.GOLD,VOXEL_FLAG_GLOW,"forge-fire");
+          b.add(px,h+2,-78,.52,.52,.52,VoxelMat.LAVA,VOXEL_FLAG_GLOW,"forge-fire");
+        }
+      }
       for (let i = 0; i < 16; i++) b.addMob(MobKind.ZOMBIE, -20 + i * 2.6, 0, -46);
       targetPos = [0, 9, -74];
       break;
