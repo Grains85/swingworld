@@ -4705,7 +4705,8 @@ body:has(.sw-selector:not(.hidden)) .sim-status { top: 13px !important; left: 15
 
 /* Keep the quest next to Ture and clear of the ball and test controls. */
 .bk-chapter-card { left: 14px; bottom: 14px; max-width: 46vw; }
-body:has([data-topbar]:not(.hidden)) .bk-chapter-card { bottom: 122px; }
+.bk-story-dialogue-toast { bottom: 22px; }
+body:has([data-topbar]:not(.hidden)) :is(.bk-chapter-card, .bk-story-dialogue-toast) { bottom: 122px; }
 @media (max-height: 1000px) {
   body:has(.bk-chapter-card.is-visible) [data-topbar] {
     top: 128px; bottom: auto; right: 12px; left: auto;

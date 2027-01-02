@@ -525,6 +525,7 @@ export function getVoxelMicroTexture(): THREE.CanvasTexture | null {
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
+  tex.userData.shared = true; // Active and preloaded terrain use the same singleton.
   cachedVoxelTex = tex;
   return tex;
 }
@@ -545,54 +546,24 @@ export type ChunkMeshStats = {
   triangleCount: number;
 };
 
-export function buildThreeChunkMeshes(chunks: readonly VoxelChunkData[]): {
-  group: THREE.Group;
-  stats: ChunkMeshStats;
-} {
-  const group = new THREE.Group();
-  const tex = getVoxelMicroTexture();
+// Plain typed arrays and bounding data can move from a worker without
+// serializing Three.js objects or recomputing bounds on the render thread.
+export type ChunkSurface = {
+  id: string;
+  bucket: number;
+  positions: Float32Array;
+  normals: Float32Array;
+  colors: Float32Array;
+  uv: Float32Array;
+  index: Uint16Array | Uint32Array;
+  bounds: [number, number, number, number];
+};
 
-  const opaqueMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    vertexColors: true,
-    roughness: 0.84,
-    metalness: 0.03,
-    map: tex ?? null,
-  });
-
-  const waterMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    vertexColors: true,
-    roughness: 0.08,
-    metalness: 0.26,
-    map: tex ?? null,
-    emissive: new THREE.Color(0x10648c),
-    emissiveIntensity: 0.28,
-  });
-
-  const emissiveMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    vertexColors: true,
-    roughness: 0.28,
-    metalness: 0.08,
-    emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: 0.62,
-  });
-  // Emissive uses vertex color via onBeforeCompile or Basic-like boost; MeshBasicMaterial-free PBR works well with emissiveMap=null,
-  // or we use MeshLambertMaterial/MeshBasicMaterial for pure bright glowing crystals/lava/lanterns so they pop!
-  const glowMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
-    vertexColors: true,
-  });
-  emissiveMat.dispose();
-
-  let totalQuads = 0;
-  let meshCount = 0;
-
+export function prepareChunkSurfaces(chunks: readonly VoxelChunkData[]): ChunkSurface[] {
+  const surfaces: ChunkSurface[] = [];
   // Separate buckets per chunk: 0=opaque, 1=water, 2=emissive
   for (const chunk of chunks) {
     if (chunk.quadCount <= 0) continue;
-    totalQuads += chunk.quadCount;
     const dv = new DataView(chunk.quads);
     const u8 = new Uint8Array(chunk.quads);
 
@@ -694,34 +665,91 @@ export function buildThreeChunkMeshes(chunks: readonly VoxelChunkData[]): {
       }
     }
 
-    const mats = [opaqueMat, waterMat, glowMat];
     for (let b = 0; b < 3; b++) {
       if (counts[b] === 0) continue;
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.BufferAttribute(posArrs[b], 3));
-      geo.setAttribute("normal", new THREE.BufferAttribute(normArrs[b], 3));
-      geo.setAttribute("color", new THREE.BufferAttribute(colArrs[b], 3));
-      geo.setAttribute("uv", new THREE.BufferAttribute(uvArrs[b], 2));
-      geo.setIndex(new THREE.BufferAttribute(idxArrs[b], 1));
       geo.computeBoundingSphere();
-
-      const isFarMtnMesh = b === 0 && (chunk.id.startsWith("mountains") || chunk.id.startsWith("foothills"));
-      const meshMat = isFarMtnMesh
-        ? new THREE.MeshBasicMaterial({ vertexColors: true, fog: true })
-        : mats[b];
-      const mesh = new THREE.Mesh(geo, meshMat);
-      mesh.castShadow = b === 0 && !chunk.id.includes("mountains") && !chunk.id.includes("horizon") && !chunk.id.includes("_far");
-      mesh.receiveShadow = b !== 2;
-      group.add(mesh);
-      meshCount++;
+      const { center, radius } = geo.boundingSphere!;
+      surfaces.push({
+        id: chunk.id, bucket: b, positions: posArrs[b], normals: normArrs[b],
+        colors: colArrs[b], uv: uvArrs[b], index: idxArrs[b],
+        bounds: [center.x, center.y, center.z, radius],
+      });
     }
+  }
+  return surfaces;
+}
+
+export function buildThreeChunkMeshes(chunks: readonly VoxelChunkData[], prepared?: ChunkSurface[]): {
+  group: THREE.Group;
+  stats: ChunkMeshStats;
+} {
+  const group = new THREE.Group();
+  const tex = getVoxelMicroTexture();
+
+  const opaqueMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.84,
+    metalness: 0.03,
+    map: tex ?? null,
+  });
+
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.08,
+    metalness: 0.26,
+    map: tex ?? null,
+    emissive: new THREE.Color(0x10648c),
+    emissiveIntensity: 0.28,
+  });
+
+  const emissiveMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.28,
+    metalness: 0.08,
+    emissive: new THREE.Color(0xffffff),
+    emissiveIntensity: 0.62,
+  });
+  // Emissive uses vertex color via onBeforeCompile or Basic-like boost; MeshBasicMaterial-free PBR works well with emissiveMap=null,
+  // or we use MeshLambertMaterial/MeshBasicMaterial for pure bright glowing crystals/lava/lanterns so they pop!
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+  });
+  emissiveMat.dispose();
+
+  const mats = [opaqueMat, waterMat, glowMat];
+  const surfaces = prepared ?? prepareChunkSurfaces(chunks);
+  const totalQuads = chunks.reduce((sum, chunk) => sum + chunk.quadCount, 0);
+  for (const chunk of surfaces) {
+    const b = chunk.bucket;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(chunk.positions, 3));
+    geo.setAttribute("normal", new THREE.BufferAttribute(chunk.normals, 3));
+    geo.setAttribute("color", new THREE.BufferAttribute(chunk.colors, 3));
+    geo.setAttribute("uv", new THREE.BufferAttribute(chunk.uv, 2));
+    geo.setIndex(new THREE.BufferAttribute(chunk.index, 1));
+    const [x, y, z, radius] = chunk.bounds;
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y, z), radius);
+    const isFarMtnMesh = b === 0 && (chunk.id.startsWith("mountains") || chunk.id.startsWith("foothills"));
+    const meshMat = isFarMtnMesh
+      ? new THREE.MeshBasicMaterial({ vertexColors: true, fog: true })
+      : mats[b];
+    const mesh = new THREE.Mesh(geo, meshMat);
+    mesh.castShadow = b === 0 && !chunk.id.includes("mountains") && !chunk.id.includes("horizon") && !chunk.id.includes("_far");
+    mesh.receiveShadow = b !== 2;
+    group.add(mesh);
   }
 
   return {
     group,
     stats: {
       chunkCount: chunks.length,
-      meshCount,
+      meshCount: surfaces.length,
       quadCount: totalQuads,
       triangleCount: totalQuads * 2,
     },

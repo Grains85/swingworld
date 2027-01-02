@@ -405,7 +405,11 @@ function buildOuterCrystalMountains(): VoxelChunkData[] {
 }
 
 let cachedRegion2Chunks: VoxelChunkData[] | null = null;
-function getRegion2Chunks(): VoxelChunkData[] {
+export function installMineChunks(chunks: VoxelChunkData[]): VoxelChunkData[] {
+  return cachedRegion2Chunks ??= chunks;
+}
+
+export function getRegion2Chunks(): VoxelChunkData[] {
   if (!cachedRegion2Chunks) {
     cachedRegion2Chunks = [...buildInnerGorgeTerrain(), ...buildOuterCrystalMountains()];
   }

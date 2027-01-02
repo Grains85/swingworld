@@ -1,3 +1,4 @@
+import { MinePreload } from "./minePreload";
 import { getParty } from "../../../core/party";
 import { buildVictoryDebrisBurst } from "./voxelHeroKit";
 // ============================================================================
@@ -165,6 +166,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private hqMobSyncAccum = 0;
 
   // Three.js Web fallback objects
+  private readonly minePreload = new MinePreload();
   private readonly worldGroup = new THREE.Group();
   private readonly mobGroup = new THREE.Group();
   private readonly fxGroup = new THREE.Group();
@@ -314,6 +316,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.ballMesh = initialMode === "bomb" ? createRealGolfBall() : createGolfBall();
     this.teeMesh = createGolfTee();
     this.readyRing = createReadyRing();
+    // Keep the tee legible against pale sand without changing the ball.
+    this.readyRing.add(new THREE.Mesh(
+      new THREE.RingGeometry(0.28, 0.315, 32),
+      new THREE.MeshBasicMaterial({ color: 0x182535, side: THREE.DoubleSide }),
+    ));
     this.scene.add(this.ballMesh, this.teeMesh, this.readyRing);
 
     // Pooled debris InstancedMesh for Web fallback
@@ -455,6 +462,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.scene.fog = (this.spec.regionId === REGION1_ID || this.spec.regionId === REGION2_ID) ? new THREE.FogExp2(this.spec.regionId === REGION2_ID ? 0xa4daff : 0x9cd6ff, 0.00052) : new THREE.Fog(this.spec.fogHex, 150, 440);
 
     if (!seamlessRegion1) this.rebuildWebMeshes();
+    // The castle quest gives us time to generate the next region in parallel.
+    if (this.spec.regionId === REGION1_ID && this.stageIndex === 2) this.minePreload.start();
+    else this.minePreload.cancel();
     if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
       this.storyQuestProgress.region1.activeStage = this.spec.stageId;
       saveStoryQuestProgress(this.storyQuestProgress);
@@ -571,6 +581,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   stop(): void {
+    this.minePreload.cancel();
     this.autoAdvanceTimer = -1;
     this.unmountHud();
     this.storyQuestHud.unmount();
@@ -844,7 +855,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
-    renderer.render(this.scene, this.camera);
+    const proxy = this.minePreload.warm(this.scene);
+    try {
+      renderer.render(this.scene, this.camera);
+    } finally {
+      proxy?.removeFromParent();
+    }
   }
 
   onImpact(_event: ShotImpactEvent): void {
@@ -860,6 +876,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     disposeObject3D(this.worldGroup);
     disposeObject3D(this.mobGroup);
     disposeObject3D(this.fxGroup);
+    disposeObject3D(this.readyRing);
   }
 
   gates(): { ready: boolean; shot: boolean } {
@@ -2357,7 +2374,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const r1p = this.storyQuestProgress.region1;
       const bridgeBroken = this.spec.regionId === REGION1_ID && !(r1p.tntLeft && r1p.tntRight);
       // loadStage already applied the quest cuts for both renderers.
-      const built = buildThreeChunkMeshes(this.spec.terrainChunks);
+      const chunks = this.spec.terrainChunks;
+      const prepared = this.spec.regionId === REGION2_ID ? this.minePreload.take(chunks) : undefined;
+      const built = prepared ?? buildThreeChunkMeshes(chunks);
       this.bridgeGapCut = bridgeBroken;
       this.worldGroup.add(built.group);
       this.chunkStats = built.stats;

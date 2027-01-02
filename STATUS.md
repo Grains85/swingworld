@@ -1,5 +1,26 @@
 # Status, 2027-01-02
 
+## Crystal Mines transition, Jan 2
+
+The castle now starts a cancellable worker to prepare the mine terrain,
+web vertex buffers and bounds. Warm one invisible mesh per drawn frame.
+A direct jump or missing worker still builds locally. Regression tests
+cover stale results, cancellation, failure, transfer and geometry reuse.
+
+1080p production Chrome preview, stage 2 to 3 with travel skipped for
+comparison. One cold baseline and one prepared run gave 308.4 to 6.0 ms
+for loadStage and 385.6 to 68.2 ms through two animation callbacks.
+With normal travel enabled the prepared call took 5.8 ms, but the
+first render still had a 57 ms long task and a 50 ms frame interval.
+Those timings exclude native Unreal. Next profile first-render costs.
+The extra web geometry is held during the castle quest until use or exit.
+
+Build, trilogy, journey, Chapter 1 (adult and junior), three click suites
+and seven unchanged HQ packet hashes passed. The ball's tee ring now
+has a charcoal rim and Maja clears the dev controls. Independent web
+review 8.5/10 (environment 9, readability 8, cues 8, HUD 8.5). Discarded
+an experimental switch outline rated 8. No visual or 60 FPS sign-off.
+
 ## Story terrain and quest panel, Jan 2
 
 Removed duplicate terrain meshes and repeated bridge cuts. Cache cuts on

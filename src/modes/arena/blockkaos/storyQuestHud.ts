@@ -36,7 +36,7 @@ export class StoryQuestHud {
     const toast = document.createElement("div");
     toast.className = "bk-story-dialogue-toast";
     toast.style.cssText =
-      "position:fixed;bottom:22px;left:18px;z-index:21;max-width:360px;pointer-events:none;font-family:'Segoe UI','Inter',system-ui,-apple-system,sans-serif;transition:opacity 0.5s ease;";
+      "position:fixed;left:18px;z-index:21;max-width:360px;pointer-events:none;font-family:'Segoe UI','Inter',system-ui,-apple-system,sans-serif;transition:opacity 0.5s ease;";
     document.body.append(toast);
     this.toastRoot = toast;
   }

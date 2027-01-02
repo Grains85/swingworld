@@ -130,6 +130,58 @@ function startOpening(mode) {
   assert.equal(original.quadCount, 5);
 }
 
+// A cancelled mine job cannot displace the next one. Geometry warmed
+// under the castle must be the same geometry consumed at the mine tee.
+{
+  const { MinePreload } = await import("../src/modes/arena/blockkaos/minePreload.ts");
+  const { getRegion2Chunks } = await import("../src/modes/arena/blockkaos/storyRegion2World.ts");
+  const worker = await import("../src/modes/arena/blockkaos/storyRegion2World.ts?mineWorker");
+  const { prepareChunkSurfaces } = await import("../src/modes/arena/blockkaos/voxelChunkMesher.ts");
+  const { Scene } = await import("three");
+  const previous = globalThis.Worker;
+  const jobs = [];
+  globalThis.Worker = class {
+    constructor() { jobs.push(this); }
+    terminate() { this.stopped = true; }
+  };
+  try {
+    const pending = new MinePreload();
+    pending.start();
+    pending.start();
+    assert.equal(jobs.length, 1);
+    pending.cancel();
+    assert.ok(jobs[0].stopped);
+    pending.start();
+    jobs[0].onmessage({ data: null });
+    assert.ok(!jobs[1].stopped);
+    const chunks = worker.getRegion2Chunks();
+    const surfaces = prepareChunkSurfaces(chunks);
+    const transfer = chunks.map(c => c.quads);
+    for (const s of surfaces) transfer.push(s.positions.buffer, s.normals.buffer, s.colors.buffer, s.uv.buffer, s.index.buffer);
+    const data = structuredClone({ chunks, surfaces }, { transfer });
+    jobs[1].onmessage({ data });
+    assert.ok(jobs[1].stopped);
+    const scene = new Scene();
+    const proxy = pending.warm(scene);
+    assert.equal(proxy.material.visible, false);
+    assert.equal(proxy.castShadow, false);
+    proxy.removeFromParent();
+    const ready = pending.take(getRegion2Chunks());
+    assert.equal(ready.stats.meshCount, surfaces.length);
+    assert.equal(ready.group.children[0].geometry, proxy.geometry);
+    assert.equal(proxy.geometry.attributes.position.array, data.surfaces[0].positions);
+    assert.equal(pending.take(getRegion2Chunks()), undefined);
+    assert.equal(pending.warm(scene), undefined);
+    pending.start();
+    jobs[2].onerror();
+    assert.ok(jobs[2].stopped);
+    assert.equal(pending.take(getRegion2Chunks()), undefined);
+  } finally {
+    if (previous === undefined) delete globalThis.Worker;
+    else globalThis.Worker = previous;
+  }
+}
+
 const story = new BlockkaosTrilogyMode(audio, ctx, "story", "blockkaos-story");
 startOpening(story);
 checkOpeningView(story);
