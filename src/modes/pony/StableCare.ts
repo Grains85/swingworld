@@ -187,12 +187,27 @@ export class StableCare {
     strap(this.brush,gold,.018,[0,0,-.09],[-.07,0,0],[0,0,.09]);
     // A flat bed of short tufts, on the coat side of the wooden back.
     const tufts = new THREE.InstancedMesh(new THREE.CylinderGeometry(.009,.011,.036,7),
-      new THREE.MeshStandardMaterial({color:0xe9ba79,roughness:.94}), 27);
+      new THREE.MeshStandardMaterial({color:0xe9ba79,roughness:.94}), 27 + 32);
     const tuft = new THREE.Matrix4().makeRotationZ(-Math.PI/2);
     for(let i=0;i<27;i++) {
       const row = i%3-1, col = Math.floor(i/3)-4;
       tuft.setPosition(.034-.003*Math.abs(row),row*.039,col*.025);
       tufts.setMatrixAt(i,tuft);
+    }
+    // A flared outer row projects 7 mm beyond the oval back. Keep the
+    // roots inside the back and the tips level with the inner tufts.
+    const tip = new THREE.Vector3();
+    const root = new THREE.Vector3();
+    const up = new THREE.Vector3(0,1,0);
+    for(let i=0;i<32;i++) {
+      const a=i*Math.PI/16, y=Math.sin(a), z=Math.cos(a);
+      root.set(.012,.065*y,.115*z);
+      tip.set(.051,.086*y,.142*z);
+      const length = root.distanceTo(tip);
+      tuft.makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(up,tip.clone().sub(root).normalize()));
+      tuft.scale(new THREE.Vector3(1,length/.036,1));
+      tuft.setPosition(root.lerp(tip,.5));
+      tufts.setMatrixAt(27+i,tuft);
     }
     this.tufts = tufts;
     this.brush.add(tufts);
@@ -284,7 +299,7 @@ export class StableCare {
     const sweep = cleaned-(pass+1<this.strokes ? .36/(this.strokes+.36)*back : 0);
     const offCoat = pass+1<this.strokes ? Math.sin(back*Math.PI) : back;
     this.brush.position.set(-.376-.05*THREE.MathUtils.smoothstep(sweep,.69,.88)-.1*offCoat,
-      .91+.26*(this.brushHeight-.91)+.018*(1-2*contact+2*back),.45-.93*sweep);
+      .91+.26*(this.brushHeight-.91)+.018*(1-2*contact+2*back),.45-1.0*sweep);
     this.brush.rotation.x=this.brushTilt+.24*Math.sin(t*Math.PI*2);
     this.brush.rotation.z=.13+(.935-this.brush.position.y)*.65+.3*offCoat;
     // Preserve the cleaned area while the brush returns for the next stroke.
@@ -295,7 +310,9 @@ export class StableCare {
       fleck.position.y=-.024-fall*.47;
       fleck.position.z=.08-i*.008-3*fall*fall;
       fleck.visible=fall<.18;
-      this.dirt.children[i].visible=k===0 || furthest<(i+1)/19;
+      // Clear only once the rear half of the brush has swept over the spot.
+      const spot = this.dirt.children[i];
+      spot.visible=k===0 || .45-furthest+.085 > spot.position.z;
     }
     // Seat the saddle before bringing the girth up under the barrel.
     const seated = THREE.MathUtils.smoothstep(p,0,.51);

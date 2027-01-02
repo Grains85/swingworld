@@ -2595,3 +2595,11 @@ orchard to jumping with controls ready (70 transition intervals, max
 16.8 ms in one run). This is not a sustained frame rate measurement.
 Build, flow, horse walk and click tests passed. The Robot Field click
 fixture now supplies both missing rainbow vectors and exercises the sweep.
+
+## Horse Day — visible brush contact
+
+A flared perimeter of bristles shares the existing instanced draw.
+The brush now sweeps past each dirt patch before clearing it. The
+return stroke stays off the coat. Verified the rim in a local Chrome
+capture and the automatic transition to the orchard after bridling.
+Build, flow and click tests passed. No new independent visual score.

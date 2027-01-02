@@ -494,6 +494,11 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
         if (spa.care.step !== 1) return true;
         const now = dirt.children.filter(o => o.visible).length;
         assert(now <= remaining, "dirt must not return between strokes");
+        for (let i=now;i<remaining;i++) {
+          const spot = dirt.children[17-i];
+          assert(brush.position.z < spot.position.z, "brush must pass each patch before it disappears");
+          assert(brush.position.x > -.45, "never clean on the lifted return");
+        }
         if (brush.position.z > lastZ && brush.position.x < -.45) lifted = true;
         lastZ = brush.position.z;
         remaining = now;
