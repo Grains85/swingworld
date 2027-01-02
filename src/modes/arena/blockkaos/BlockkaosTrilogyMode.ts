@@ -53,6 +53,7 @@ import {
   completeRegion1StageByDestruction,
   isRegion1Stage, isStageQuestDone,
   isRegion1StageComplete,
+  freshStoryQuestProgress,
   loadStoryQuestProgress,
   resetStoryQuestProgress,
   resetRegion1StageObjectives,
@@ -487,6 +488,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         ? isStageQuestDone(this.storyQuestProgress,openingStage)
         : isRegion2StageDone(this.storyQuestProgress,openingStage))) openingStage++;
     }
+    if (openingStage === 6) {
+      const checkpoint = STORY_STAGES.findIndex(stage => stage.id === this.storyQuestProgress.nextLandmarkId);
+      if (checkpoint >= 6) openingStage = checkpoint;
+    }
     this.loadStage(openingStage);
     this.openingReady = true;
   }
@@ -559,9 +564,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.travelToStage = -1;
       this.travelTimer = 0;
       const forward = !forceRebuild && this.spec?.mode === "story" && this.trilogyMode === "story" && normalizedStoryIdx === prevStage + 1;
-      this.travelDuration = forward ? 5.2 : 0;
-      if (forward) {
-        this.travelFromStage = prevStage;
+      // Restoring a saved game has no outgoing scene. Start at the
+      // landmark reveal, or follow the previous road inside a shared map.
+      const resume = !this.spec && this.trilogyMode === "story" && normalizedStoryIdx > 0;
+      this.travelDuration = forward || resume ? 5.2 : 0;
+      if (forward || resume) {
+        this.travelFromStage = normalizedStoryIdx - 1;
         this.travelToStage = normalizedStoryIdx;
       }
       if (this.trilogyMode === "story") {
@@ -1871,6 +1879,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         completeRegion1StageByDestruction(this.storyQuestProgress, this.stageIndex);
         if (this.stageIndex === 2) this.region1BannerTimer = 8.0;
       }
+      if (this.trilogyMode === "story" && this.stageIndex >= 6) {
+        const next = STORY_STAGES[this.stageIndex + 1];
+        const saved = STORY_STAGES.findIndex(stage => stage.id === this.storyQuestProgress.nextLandmarkId);
+        if (next && this.stageIndex + 1 > saved) {
+          this.storyQuestProgress.nextLandmarkId = next.id;
+          saveStoryQuestProgress(this.storyQuestProgress);
+        }
+      }
       this.phase = "stageClear";
       this.starsEarned = this.shotsTaken <= this.spec.parShots ? 3 : this.shotsTaken <= this.spec.parShots + 2 ? 2 : 1;
       this.audio.cheer?.();
@@ -1907,6 +1923,18 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.phase !== "stageClear" || this.bombPreload?.switching) return;
     if (this.bellBlocksTravel()) { this.autoAdvanceTimer = 0.1; return; }
     this.autoAdvanceTimer = -1;
+    if (this.trilogyMode === "story" && this.stageIndex === STORY_STAGES.length - 1) {
+      // The victory message promises a new run. Keep earned rewards but
+      // rebuild the gate and quarry with playable objectives.
+      const fresh = freshStoryQuestProgress();
+      fresh.region1.rewardsClaimed = this.storyQuestProgress.region1.rewardsClaimed;
+      this.storyQuestProgress.region1 = fresh.region1;
+      this.storyQuestProgress.region2 = fresh.region2;
+      delete this.storyQuestProgress.nextLandmarkId;
+      this.loadStage(0, true);
+      this.introduceGate();
+      return;
+    }
     this.nextStage();
   }
 

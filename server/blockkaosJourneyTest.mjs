@@ -298,5 +298,39 @@ for (let n=7; n<mine.spec.stageCount; n++) {
   assertCentred(mine);
   clearLandmark(mine);
 }
+// A returning player who closed the game after the penultimate win
+// must see the final landmark, not the first one after the quarry.
+const quest = await import("../src/modes/arena/blockkaos/storyQuest.ts");
+const storage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+const saves = new Map();
+Object.defineProperty(globalThis, "localStorage", { configurable:true, value:{
+  getItem:key => saves.get(key), setItem:(key, value) => saves.set(key,value),
+}});
+try {
+  const progress = mine.storyQuestProgress;
+  Object.assign(progress.region1,{bellRung:true,tntLeft:true,tntRight:true,bossDefeated:true});
+  quest.saveStoryQuestProgress(progress);
+  const resumed = new BlockkaosTrilogyMode(audio, ctx, "story", "blockkaos-story");
+  assert.equal(resumed.stageIndex,14);
+  assert(resumed.travelDuration > 0 && resumed.camera.position.y > 30);
+  for (let i=0;i<330;i++) resumed.update(1/60);
+  assertCentred(resumed);
+  assert.equal(resumed.shotsTaken,0);
+  const xp = resumed.storyQuestProgress.xp;
+  clearLandmark(resumed);
+  for (let i=0;i<345;i++) resumed.update(1/60);
+  assert.equal(resumed.stageIndex,0);
+  const replay = quest.loadStoryQuestProgress();
+  assert.equal(replay.region1.bellRung,false);
+  assert.equal(replay.region2.stage2Done,false);
+  assert.equal(replay.nextLandmarkId,undefined);
+  assert.equal(replay.xp,xp);
+  resumed.dispose();
+  quest.resetStoryQuestProgress();
+  assert.equal(quest.loadStoryQuestProgress().nextLandmarkId,undefined);
+} finally {
+  if (storage) Object.defineProperty(globalThis,"localStorage",storage);
+  else delete globalThis.localStorage;
+}
 mine.dispose();
 console.log("12 raised greens, both switches, three pillars, two shoulders, two heart shots, spectator camera and nine later Story landmarks OK");

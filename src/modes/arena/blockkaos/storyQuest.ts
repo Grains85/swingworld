@@ -138,6 +138,7 @@ export type Region1QuestState = {
 };
 
 export type StoryQuestProgress = {
+  nextLandmarkId?: string;
   version: 1;
   xp: number;
   region1: Region1QuestState;
@@ -187,6 +188,7 @@ export function loadStoryQuestProgress(): StoryQuestProgress {
       ...parsed,
       version: 1,
       xp: typeof parsed.xp === "number" ? parsed.xp : 0,
+      region2: { ...fresh.region2, ...(parsed.region2 ?? {}) },
       region1: { ...fresh.region1, ...(parsed.region1 ?? {}) },
     };
   } catch {

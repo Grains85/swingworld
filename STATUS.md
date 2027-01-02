@@ -2915,3 +2915,7 @@ The original windmill cleared its balcony. The cinnamon tower extended into the 
 ## Story aim on stages 7–15
 
 Six stages stalled within eight simulated shots at the marker, including two with zero damage. Aim now follows surviving charges and destructible targets after each hit. The journey regression clears the nine stages in 1, 2, 1, 3, 1, 2, 2, 2 and 2 targeted shots respectively. Build and game flow passed. Real shot dispersion, visual storytelling and projector readability still need testing.
+
+## Story continuation and replay
+
+Resume now follows saved landmark IDs beyond the quarry. Existing saves without IDs still use the first six quest flags. Returning players see the incoming camera path. The automatic finale loop restores playable quests and keeps XP and earned unlocks. Manual restart remains a full reset. The journey regression loads the final checkpoint from simulated storage, waits for the camera, completes the finale and verifies the next run opens with a closed gate and XP intact. Build passed with the existing bundle size warning. Inspect the saved-game camera on the installed client.
