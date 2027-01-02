@@ -98,6 +98,30 @@ assert.deepEqual([0,.00999,.01,.04999,.05,.24999,.25,.99999].map(robotEffect),
   ["tnt","tnt","vortex","vortex","bomb","bomb","normal","normal"]);
 const { trajectory } = await import("../src/modes/train/trajectory.ts");
 const { Vector3 } = await import("three");
+// Welding must preserve triangle order, UV seams and normals even when
+// indexed figures share a material with a non-indexed decorative part.
+{
+  const {weld}=await import("../src/modes/shared/figureKit.ts");
+  const {Group,Mesh,MeshStandardMaterial,SphereGeometry,BoxGeometry}=await import("three");
+  const mat=new MeshStandardMaterial(), group=new Group();
+  const expected={position:[],normal:[],uv:[]};
+  for(const geo of [new SphereGeometry(.5,20,14),new BoxGeometry().toNonIndexed()]){
+    const mesh=new Mesh(geo,mat);
+    mesh.position.set(group.children.length,.3,-1);
+    mesh.rotation.x=.25;
+    mesh.scale.set(1,2,.8);
+    mesh.updateMatrix();
+    group.add(mesh);
+    const expanded=(geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(mesh.matrix);
+    for(const key in expected) expected[key].push(...expanded.attributes[key].array);
+  }
+  weld(group);
+  assert.equal(group.children.length,1);
+  const merged=group.children[0].geometry;
+  assert(merged.attributes.position.count < merged.index.count/2);
+  const expanded=merged.toNonIndexed();
+  for(const key in expected) assert.deepEqual([...expanded.attributes[key].array],expected[key]);
+}
 const testLaunch={ballSpeedMs:42,launchAngle:.25,backspinRpm:3200,sidespinRpm:800,direction:0};
 const origin=new Vector3(0,.48,0);
 const flight=trajectory(testLaunch,origin);

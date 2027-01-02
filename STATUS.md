@@ -2457,3 +2457,8 @@ Three in-engine bonus films (Bomb, Vortex, TNT), stabilised 1280×720 captures a
 Chrome forced all three cuts. Hits were 291, 1,277 and 7,101. Each time the next station was ready with no video in the DOM. Build, flow, clickShot and asset inventory passed. The clickShot harness bypasses the TrainMode constructor and now initializes the highlight controller and fuse duration explicitly. The register also includes 659 pre-existing public paths and three Unreal references missed by the old inventory. No licence inferred. Release audit remains blocked on 1,407 entries awaiting evidence. The clips' frame rate is not a game performance measurement.
 
 Two CLI reviews requested Astra. Returned model not independently confirmed. Bomb 8.8 in both, kept the raised camera. Vortex 8.8 to 9.3 after spreading the swarm. TNT 9.3 to 8.5, retained the earlier tested TNT film. Both sets played through in Chrome. No overall visual acceptance.
+
+### 2027-01-02 · Steadier aim and indexed figures
+- Crystal Front holds its automatic aim inside a 2.6 m deadband and smoothly follows larger pack movements. Manual aim and trajectory are unchanged. The regression checks both small movement and a 22 m relocation.
+- Shared figure welding preserves indexed vertices. Mixed indexed and flat parts are checked against the exact expanded positions, normals and UVs.
+- On this Mac with forced SwiftShader, the five-shot Crystal Front sequence previously exceeded 180 s. With both changes it took 57.1 s including navigation, with five hits. A deliberate miss also registered between five hits. These are browser test timings, not FPS. Build, flow, click shots and Crystal Front simulation passed. No visual approval claimed.

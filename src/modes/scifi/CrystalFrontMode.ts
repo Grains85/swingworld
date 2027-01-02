@@ -258,6 +258,7 @@ export class CrystalFrontMode implements GameMode {
   /** What the rover has lined itself up on (Conquest), followed while it moves. */
   private tracked: TrackedTarget | null = null;
   private retargetIn = 0;
+  private recentring = false;
   private readonly reticleRingMat: THREE.MeshBasicMaterial;
   private readonly starBeam: THREE.Mesh;
 
@@ -659,7 +660,16 @@ export class CrystalFrontMode implements GameMode {
       if (best && (!cur || best.score > cur.score + 8)) cur = best;
     }
     this.tracked = cur;
-    if (!cur) return;
+    if (!cur) { this.recentring = false; return; }
+    // A restless pack used to steer the camera even while its predicted
+    // centre stayed inside the gold ring. Hold the line until it leaves
+    // the inner radius, then ease back towards centre before locking again.
+    const error = Math.hypot(cur.x - this.aimX, cur.z - this.aimZ);
+    if (error <= (this.recentring ? .45 : 2.6)) {
+      this.recentring = false;
+      return;
+    }
+    this.recentring = true;
     const k = Math.min(1, dt * 5);
     const nx = this.aimX + (cur.x - this.aimX) * k;
     const nz = this.aimZ + (cur.z - this.aimZ) * k;
@@ -808,6 +818,7 @@ export class CrystalFrontMode implements GameMode {
 
   aimAtWorldPoint(wx: number, wz: number, manual = true): { x: number; z: number; distanceM: number } {
     this.manualAim = manual;
+    this.recentring = false;
     this.nearClick = null;
     if (manual) this.tracked = null;
     const dist = this.moveAim(wx, wz);

@@ -113,6 +113,20 @@ if (mode.sim.isAreaCleared(60, 60, 16)) {
   assert(typeof before.nearestEnemyM === "number" && before.nearestEnemyM > 0, "the nearest enemy's distance is reported");
   const pack = mode.sim.enemies.filter((u) => u.alive && Math.hypot(u.x - before.aimX, u.z - before.aimZ) < 12);
   assert(pack.length > 0, "the aim sits on a pack");
+  // Small changes inside the ring should not rotate the entire view.
+  const original = mode.packTarget;
+  try {
+    mode.retargetIn = 1;
+    mode.recentring = false;
+    mode.tracked = {unit:pack[0]};
+    mode.packTarget = u => ({unit:u, score:1,x:before.aimX+1.9,z:before.aimZ-.3});
+    for(let i=0;i<30;i++) mode.followTarget(1/60);
+    assert.equal(mode.aimX,before.aimX);
+    assert.equal(mode.aimZ,before.aimZ);
+  } finally {
+    mode.packTarget = original;
+    mode.retargetIn = 0;
+  }
   // (the simulation moves units about; hold them at their new place while the aim catches up)
   const moved = pack.map((u) => ({ u, x: u.x + 22, z: u.z }));
   for (let i = 0; i < 120; i++) {

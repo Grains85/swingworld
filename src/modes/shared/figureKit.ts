@@ -12,13 +12,24 @@ export function weld(group: THREE.Object3D): void {
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh || mesh.children.length || mesh.name || mesh.renderOrder) continue;
     const m = mesh.material as THREE.Material;
-    byMat.set(m, [...(byMat.get(m) ?? []), mesh]);
+    const batch = byMat.get(m);
+    if (batch) batch.push(mesh);
+    else byMat.set(m, [mesh]);
   }
   for (const [mat, meshes] of byMat) {
     if (meshes.length < 2) continue;
+    // Keep shared vertices on rounded figures. mergeGeometries requires
+    // consistent indexing, so give unindexed parts their original draw order.
+    const indexed = meshes.some(mesh => mesh.geometry.index !== null);
     const parts = meshes.map((mesh) => {
       mesh.updateMatrix();
-      const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+      const g = mesh.geometry.clone();
+      if (indexed && !g.index) {
+        const count = g.getAttribute("position").count;
+        const order = count > 65535 ? new Uint32Array(count) : new Uint16Array(count);
+        for (let i = 0; i < count; ++i) order[i] = i;
+        g.setIndex(new THREE.BufferAttribute(order, 1));
+      }
       g.applyMatrix4(mesh.matrix);
       return g;
     });
