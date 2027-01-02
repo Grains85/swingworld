@@ -2545,3 +2545,10 @@ score yet. Loading artwork and stills are route illustrations.
 Build, flow, menu, 1080 tee preview combinations and windGateTest passed,
 including 18 HQ packets, 90 tee placements and 36 targets. Unreal is already
 running. Native rebuild, gameplay captures, FPS and visual approval pending.
+
+## Robot Field — rainbow sweep
+
+5% of stations. A seven-colour funnel follows the shot heading and clears
+a 32 m strip. Robots launch sideways once each. No bonus movie for this
+effect. Build, flow, menu, click shots and a forced local Chrome shot
+passed. No native FPS or visual approval claim.

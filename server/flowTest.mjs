@@ -884,6 +884,30 @@ assert.equal(game.choice,null);
 assert.equal(train.shots, 5);
 until(()=>train.shots===0);
 assert.equal(train.shots, 0);
+// Only the rainbow lane is swept. The same robots cannot score twice.
+{
+  assert.deepEqual([.29999,.30,.34999,.35].map(robotEffect),["normal","rainbow","rainbow","normal"]);
+  assert(!qualifiesForHighlight("rainbow",7101,0));
+  const random=Math.random;
+  try {
+    Math.random=()=>.32;
+    train.nextStation();
+  } finally { Math.random=random; }
+  until(()=>train.phase==="wait");
+  assert.equal(train.effect,"rainbow");
+  assert(train.world.rainbow.visible);
+  train.onShot({source:"test", speed:.52, loft:.4, direction:0, landAt:{x:12,y:.48,z:-52}});
+  until(()=>train.phase==="resolve");
+  const direct=train.hits;
+  until(()=>train.fuse===0);
+  assert(train.hits>direct+40 && train.hits<train.world.swarm.size/2);
+  assert.equal(train.knockedTotal,train.hits);
+  assert(!train.world.rainbow.visible);
+  assert.equal(train.blastAge,-1);
+  assert(train.world.rainbow.position.x>12);
+  assert.equal(train.world.swarm.rainbowSweep(train.rainbowStart,train.world.rainbow.position,train.rainbowDir),0);
+  train.restart();
+}
 // Exercise the entire vortex station, including the delay and score handoff.
 {
   const random = Math.random;

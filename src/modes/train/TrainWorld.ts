@@ -1,3 +1,4 @@
+import { rainbowFunnel } from "./rainbow";
 import * as THREE from "three";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { AaaFxSystem } from "../shared/aaaVisuals";
@@ -63,6 +64,7 @@ export class TrainWorld {
     golfGeometry(),
     new THREE.MeshStandardMaterial({ roughness: 0.44, vertexColors: true }),
   );
+  readonly rainbow = rainbowFunnel();
   readonly vortex = new THREE.Group();
   private readonly tnt = new THREE.Group();
   private tntLabel?: THREE.CanvasTexture;
@@ -100,7 +102,8 @@ export class TrainWorld {
     this.train.add(this.crew.group);
     this.trail.frustumCulled = false;
     this.energy.scale.setScalar(0.52);
-    this.scene.add(this.lamp);
+    this.scene.add(this.lamp,this.rainbow);
+    this.rainbow.visible=false;
     this.energy.add(this.core, ...this.forms, this.tnt);
     this.energy.add(this.vortex);
     this.vortex.visible = false;
@@ -227,6 +230,13 @@ export class TrainWorld {
   }
 
   animate(dt: number, teed: boolean) {
+    if (this.rainbow.visible) {
+      this.rainbow.rotation.y -= dt*5;
+      if (this.energy.visible) {
+        this.rainbow.position.copy(this.energy.position);
+        this.rainbow.position.y -= .43;
+      }
+    }
     this.scenery.update(dt);
     this.atmosphere.update(dt);
     this.fx.update(dt);
@@ -271,13 +281,16 @@ export class TrainWorld {
     if (this.tnt.visible) this.tnt.quaternion.copy(camera.quaternion);
   }
 
-  prepare(index: number, z: number, tnt = false, vortex = false) {
+  prepare(index: number, z: number, tnt = false, vortex = false, rainbow = false) {
+    this.rainbow.visible=rainbow;
+    this.rainbow.scale.set(.18,.12,.18);
+    this.rainbow.position.set(0,.05,z);
     const { color } = elements[index];
     this.tnt.visible = tnt;
     this.vortex.visible = vortex;
     this.vortex.scale.setScalar(1);
     this.core.visible = !tnt && !vortex;
-    this.forms.forEach((form, i) => (form.visible = !tnt && !vortex && i === index));
+    this.forms.forEach((form, i) => (form.visible = !rainbow && !tnt && !vortex && i === index));
 
     this.lamp.color.setHex(vortex ? 0xad44ff : tnt ? 0xff3721 : color);
     this.trail.material.color.setHex(vortex ? 0xad44ff : tnt ? 0xff3721 : color).multiplyScalar(1.75);

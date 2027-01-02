@@ -357,6 +357,29 @@ export class Swarm {
     }
   }
 
+  // A swept cylinder, so even a long frame cannot skip a rank.
+  rainbowSweep(from: THREE.Vector3, to: THREE.Vector3, dir: THREE.Vector3) {
+    const len=(to.x-from.x)*dir.x+(to.z-from.z)*dir.z;
+    let hits=0;
+    for(let i=0;i<this.size;i++) {
+      const a=this.actors[i];
+      if(a.life!==0) continue;
+      const x=a.pos.x-from.x, z=a.pos.z-from.z;
+      const along=x*dir.x+z*dir.z;
+      const side=z*dir.x-x*dir.z;
+      const off=along-THREE.MathUtils.clamp(along,0,len);
+      if(side*side+off*off>36) continue;
+      hits++;
+      const spin=side<0?-1:1;
+      a.blown=true;
+      a.delay=0;
+      a.life=1.35;
+      a.spin=spin*9;
+      a.vel.set(6*dir.x-14*spin*dir.z, 20-Math.abs(side), 6*dir.z+14*spin*dir.x);
+    }
+    return hits;
+  }
+
   blast(at: THREE.Vector3, eye: THREE.Vector3, radius = 11, vortex = false) {
     if (this.kidsLayout) {
       // Child formations are screen-spaced, so take the nearest two

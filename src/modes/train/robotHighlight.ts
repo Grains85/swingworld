@@ -4,6 +4,7 @@ import type { RobotEffect } from "./robotEffect";
 // Even perfect aim gives at most 5.5% of all stations before cooldown.
 export function qualifiesForHighlight(effect: RobotEffect, hits: number, roll: number) {
   switch (effect) {
+    case "rainbow":
     case "normal": return false;
     case "bomb": return hits >= 180 && roll < .15;
     case "vortex": return hits >= 650 && roll < .50;
@@ -21,7 +22,7 @@ export class RobotHighlight {
   prepare(effect: RobotEffect) {
     if (this.skip > 0) { this.skip--; return; }
     this.clear();
-    if (effect === "normal" || typeof HTMLVideoElement === "undefined" ||
+    if (effect === "rainbow" || effect === "normal" || typeof HTMLVideoElement === "undefined" ||
         window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const video = document.createElement("video");
     if (!video.canPlayType("video/mp4")) return;

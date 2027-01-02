@@ -67,6 +67,8 @@ export class TrainMode implements GameMode {
   /** What the ball itself ran over, before it blew up: that is what the praise is for. */
   private swept = 0;
   private readonly highlight = new RobotHighlight();
+  private readonly rainbowDir = new THREE.Vector3();
+  private readonly rainbowStart = new THREE.Vector3();
   private readonly vortexDuration = 1.4;
   private effect: RobotEffect = "normal";
   private fuse = 0;
@@ -140,6 +142,7 @@ export class TrainMode implements GameMode {
   private prompt() {
     this.hud.setHint(this.effect === "tnt" ? L("TNT · Hela fältet!", "TNT · Entire field!")
       : this.effect === "vortex" ? L("Svart hål · Sikta mitt i gruppen!", "Black hole · Aim into the crowd!")
+      : this.effect === "rainbow" ? L("Regnbåge · Svep genom leden!", "Rainbow · Sweep the ranks!")
       : this.effect === "bomb" ? L("Bomb · Träffa en grupp!", "Bomb · Hit a group!")
       : L("Träffa robotarna!", "Hit the robots!"),
       this.id === "robotfaltet" ? { label: L("Slag", "Shot"), current: this.shots + 1, total: 5 } : undefined);
@@ -225,6 +228,19 @@ export class TrainMode implements GameMode {
           const t = 1 - this.fuse / this.vortexDuration;
           w.swarm.pullIntoVortex(w.energy.position, 1 - before / this.vortexDuration, t);
           w.vortex.scale.setScalar(1 + 6 * Math.sin(Math.PI * t));
+        }
+        if (this.effect === "rainbow") {
+          const t=1-this.fuse/this.vortexDuration;
+          const p=w.rainbow.position;
+          this.previous.copy(p);
+          p.copy(this.rainbowStart).addScaledVector(this.rainbowDir,32*THREE.MathUtils.smoothstep(t,.12,.92));
+          w.rainbow.scale.setScalar(Math.min(1,.18+7*t,(1-t)*10));
+          const hits=w.swarm.rainbowSweep(this.previous,p,this.rainbowDir);
+          this.swept+=hits;
+          this.hits=this.swept;
+          this.knockedTotal+=hits;
+          this.hud.score(this.hits,this.knockedTotal,this.cursor-1);
+          if (!this.fuse) w.rainbow.visible=false;
         }
         if (!this.fuse) this.finishShot();
       } else this.timer -= dt;
@@ -326,11 +342,11 @@ export class TrainMode implements GameMode {
     this.element = Math.floor(Math.random() * elements.length);
     this.hud.station(
       this.shots + 1,
-      this.effect === "normal" ? L(elements[this.element].name, elements[this.element].nameEn) : this.effect === "bomb" ? "Bomb" : this.effect === "vortex" ? L("Svart hål", "Black hole") : "TNT",
-      this.effect === "normal" ? elements[this.element].color : this.effect === "bomb" ? 0xffb52c : this.effect === "vortex" ? 0xc36aff : 0xff3838,
+      this.effect === "normal" ? L(elements[this.element].name, elements[this.element].nameEn) : this.effect === "rainbow" ? L("Regnbågsvirvel","Rainbow vortex") : this.effect === "bomb" ? "Bomb" : this.effect === "vortex" ? L("Svart hål", "Black hole") : "TNT",
+      this.effect === "normal" ? elements[this.element].color : this.effect === "rainbow" ? 0x45ffdf : this.effect === "bomb" ? 0xffb52c : this.effect === "vortex" ? 0xc36aff : 0xff3838,
     );
     this.world.swarm.eye.set(0, 2, -this.shots * 100 - 2);
-    this.world.prepare(this.element, -this.shots * 100 - 8, this.effect === "tnt", this.effect === "vortex");
+    this.world.prepare(this.element, -this.shots * 100 - 8, this.effect === "tnt", this.effect === "vortex", this.effect === "rainbow");
     this.hud.setHint(L("Tåget rullar vidare", "The train rolls on"));
   }
 
@@ -370,7 +386,21 @@ export class TrainMode implements GameMode {
       this.swept = this.hits + hits;
       this.phase = "resolve";
       this.timer = 1.65;
-      if (this.effect === "tnt" || this.effect === "vortex") {
+      if (this.effect === "rainbow") {
+        this.fuse = this.vortexDuration;
+        this.pullFrom.copy(this.camera.position);
+        this.camera.getWorldDirection(this.lookFrom).multiplyScalar(15).add(this.pullFrom);
+        const origin=this.path[0];
+        this.rainbowDir.subVectors(ball,origin).setY(0);
+        const range=this.rainbowDir.length();
+        if (range<.001) this.rainbowDir.set(0,0,-1);
+        else this.rainbowDir.normalize();
+        this.rainbowStart.copy(origin).setY(0).addScaledVector(this.rainbowDir,THREE.MathUtils.clamp(range-6,4,65));
+        w.energy.visible=false;
+        w.rainbow.position.copy(this.rainbowStart);
+        this.hud.setHint(L("Regnbågsvirvel!", "Rainbow vortex!"));
+        this.audio.explode();
+      } else if (this.effect === "tnt" || this.effect === "vortex") {
         this.fuse = this.effect === "vortex" ? this.vortexDuration : .8;
         this.pullFrom.copy(this.camera.position);
         this.camera.getWorldDirection(this.lookFrom).multiplyScalar(15).add(this.pullFrom);
@@ -392,7 +422,7 @@ export class TrainMode implements GameMode {
     const w = this.world;
     const ball = w.energy.position;
     const tnt = this.effect === "tnt";
-    const detonate = this.effect !== "normal";
+    const detonate = this.effect !== "normal" && this.effect !== "rainbow";
     const extra = detonate ? w.swarm.blast(ball, this.camera.position, tnt ? Infinity : 11, this.effect === "vortex") : 0;
     this.hits = this.swept + extra;
     this.knockedTotal += extra;
@@ -417,7 +447,12 @@ export class TrainMode implements GameMode {
   private placeCamera(dt: number) {
     const w = this.world;
     const ball = w.energy.position;
-    if (this.phase === "resolve" && this.effect === "vortex") {
+    if (this.phase === "resolve" && this.effect === "rainbow") {
+      const t=THREE.MathUtils.smoothstep(1-this.fuse/this.vortexDuration,0,.32);
+      const focus=w.rainbow.position;
+      this.camera.position.lerpVectors(this.pullFrom,new THREE.Vector3(focus.x+11,18,focus.z+23),t);
+      this.camera.lookAt(new THREE.Vector3(focus.x,5,focus.z).lerp(this.lookFrom,1-t));
+    } else if (this.phase === "resolve" && this.effect === "vortex") {
       const t = THREE.MathUtils.smoothstep(1 - this.fuse / this.vortexDuration, 0, .66);
       this.camera.position.lerpVectors(this.pullFrom, new THREE.Vector3(ball.x, ball.y+24, ball.z+32), t);
       this.camera.lookAt(new THREE.Vector3(ball.x, ball.y+4, ball.z).lerp(this.lookFrom, 1-t));
