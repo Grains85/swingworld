@@ -269,10 +269,11 @@ for (const n of [4, 5, 6]) {
   assert.equal(mine.hqResidentKey(), n < 6 ? initialScene : null, "keep quarry resident until crossing chapters");
   assert.ok(mine.travelDuration > 0);
   const start = mine.camera.position.clone();
+  if (n === 6) structureFrame(mine,false);
   for (let i = 0; i < 330; i++) mine.update(1 / 60);
   assert.equal(mine.travelTimer, mine.travelDuration);
   assert.ok(mine.camera.position.distanceTo(start) > 5);
-  if (n === 6) { clearLandmark(mine); break; }
+  if (n === 6) { structureFrame(mine,true); clearLandmark(mine); break; }
   const shots = n === 4 ? 3 : 4;
   mine.hqFrame(); // consume the newly loaded scene
 
@@ -364,6 +365,44 @@ function clearLandmark(mode) {
   assert.equal(mode.phase,"stageClear",mode.spec.stageId + " can be cleared within par");
 }
 
+function structureFrame(mode, settled, previous = []) {
+  const moved = mode.hqFrame().voxel.moved ?? [];
+  const parts = new Set(mode.assembly.map(part=>part.i));
+  assert(parts.size > 0,mode.spec.stageId+" has a landmark to build");
+  const other = [];
+  for(let j=0;j<moved.length;j+=8) {
+    const v=mode.spec.voxels[moved[j]];
+    if(!parts.delete(moved[j])) other.push(...moved.slice(j,j+8));
+    else if(settled) {
+      assert.equal(moved[j+2],Math.round(v.y*100)/100);
+      assert.equal(moved[j+1],Math.round(v.x*100)/100);
+      assert.equal(Math.abs(moved[j+4]),0);
+    } else assert(moved[j+2]>v.y+30);
+  }
+  // HQ sends only changed transforms. Earlier courses may already be at rest.
+  for(let j=0;j<previous.length;j+=8) {
+    if(!parts.delete(previous[j])) continue;
+    const v=mode.spec.voxels[previous[j]];
+    assert.equal(previous[j+2],Math.round(v.y*100)/100);
+    assert.equal(previous[j+1],Math.round(v.x*100)/100);
+    assert.equal(Math.abs(previous[j+4]),0);
+  }
+  assert.equal(parts.size,0);
+  return other;
+}
+
+{
+  const fast=stage("story",12);
+  fast.nextStage();
+  structureFrame(fast,false);
+  for(let i=0;i<60;i++) fast.update(1/60);
+  const [x,y,z]=fast.spec.targetPos;
+  fast.onShot({speed:.7,direction:0,loft:.16,landAt:{x,y,z}});
+  assert.equal(fast.phase,"flight");
+  structureFrame(fast,true);
+  assert(!fast.hqFrame().voxel.moved);
+}
+
 // Exercise every remaining stage in order. Separate worlds must open on
 // the new landmark, and settle behind the ball without consuming a shot.
 for (let n=7; n<mine.spec.stageCount; n++) {
@@ -376,13 +415,14 @@ for (let n=7; n<mine.spec.stageCount; n++) {
     const moved = mine.hqFrame().voxel.moved ?? [];
     for(let i=0;i<moved.length;i+=8) if(moved[i]===arm) return moved.slice(i,i+8);
   }
+  if(n!==12 && n!==13 && n!==11) structureFrame(mine,false);
   if(n===13) {
-    const moved=mine.hqFrame().voxel.moved;
+    const moved=structureFrame(mine,false);
     assert.equal(moved.length,28*8);
     assert(moved.every((v,i)=>i%8!==2 || v>15),"portcullis starts raised");
   }
   if(n===12) {
-    const moved=mine.hqFrame().voxel.moved;
+    const moved=structureFrame(mine,false);
     assert.equal(moved.length,48*8);
     assert(moved.every((v,i)=>i%8!==2 || v<0),"road clear before ignition");
   }
@@ -390,7 +430,20 @@ for (let n=7; n<mine.spec.stageCount; n++) {
     assert(arm>=0);
     assert(armPose()[2]<0,"colossus starts below sand");
   }
+  let midFlight;
   for (let i=0;i<330;i++) {
+    if(n===13 && i===135) {
+      const moved=mine.hqFrame().voxel.moved;
+      midFlight=moved;
+      let landed=0, falling=0;
+      for(let j=0;j<moved.length;j+=8) {
+        const v=mine.spec.voxels[moved[j]];
+        if(v.tag!=="rampart") continue;
+        if(v.y<4 && Math.abs(moved[j+2]-v.y)<.01) landed++;
+        if(v.y>10 && moved[j+2]>v.y+1) falling++;
+      }
+      assert(landed && falling,"tower foundations settle before the crown");
+    }
     if(n===11 && i===203) assert(armPose()[4]>1.8,"arms rise during flyover");
     mine.update(1/60);
     assert(mine.camera.position.distanceTo(previous)<.8, "continuous arrival at stage "+n);
@@ -399,6 +452,7 @@ for (let n=7; n<mine.spec.stageCount; n++) {
   assert.equal(mine.travelTimer,mine.travelDuration);
   assert.equal(mine.shotsTaken,0);
   assertCentred(mine);
+  if(n!==12 && n!==13 && n!==11) structureFrame(mine,true);
   if(n===11) {
     const pose=armPose();
     assert.equal(pose[4],0);
@@ -406,13 +460,13 @@ for (let n=7; n<mine.spec.stageCount; n++) {
     assert.equal(armPose(),undefined);
   }
   if(n===12) {
-    const moved=mine.hqFrame().voxel.moved;
+    const moved=structureFrame(mine,true);
     assert.equal(moved.length,48*8);
     assert(moved.every((v,i)=>i%8!==2 || v>0),"fire blocks the road");
     assert(!mine.hqFrame().voxel.moved,"static fire sends no duplicate transforms");
   }
   if(n===13) {
-    const moved=mine.hqFrame().voxel.moved;
+    const moved=structureFrame(mine,true,midFlight);
     assert.equal(moved.length,28*8);
     for(let i=0;i<moved.length;i+=8)
       assert(Math.abs(moved[i+2]-mine.spec.voxels[moved[i]].y)<.01,"portcullis closes before play");

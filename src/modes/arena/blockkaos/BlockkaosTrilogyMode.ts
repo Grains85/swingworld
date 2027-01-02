@@ -291,6 +291,15 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.renderHud();
   }
 
+  private finishTravel(): void {
+    if (this.travelTimer >= this.travelDuration) return;
+    this.travelTimer = this.travelDuration;
+    this.poseAssembly(false);
+    this.poseKeep(0,false);
+    this.updateCamera(1);
+    this.hudDirty = true;
+  }
+
   private finishIntro(): void {
     if (this.gateTime < 0) return;
     this.gateTime = -1;
@@ -431,6 +440,51 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
   }
 
+  // Visual transforms only. Physics and shot targeting use the authored positions.
+  private assembly: {i:number; delay:number; spin:number}[] = [];
+  private assemblyWebActive = false;
+  private assemblyHqActive = false;
+
+  private prepareAssembly(): void {
+    this.assembly = [];
+    this.assemblyWebActive = this.assemblyHqActive = false;
+    if (!this.travelDuration || this.trilogyMode !== "story" || this.travelToStage < 6) return;
+    const tags = new Set(["bridge","twin","wall","fort","citadel","skybridge","oasis","obelisk",
+      "pyramid","pillar","lava-tower","forge-lock","forge-frame","bastion","rampart","spire","keep-heart","keep-gem"]);
+    this.spec.voxels.forEach((v,i) => {
+      if (!v.tag || !tags.has(v.tag)) return;
+      // Build low courses first, rippling out along the walls in both directions.
+      const wave = .5+.5*Math.sin(v.x*.77+v.z*.45);
+      const delay = .055 + Math.min(.32,Math.max(0,v.y)*.016) + .086*wave;
+      this.assembly.push({i,delay,spin:Math.sin(i*17.53)});
+    });
+  }
+
+  private dropHeight(t:number): number {
+    if (t <= 0) return 38;
+    if (t < .21) return 38*(1-(t/.21)**2);
+    const bounce = (t-.21)/.055;
+    return bounce < 1 ? 1.6*bounce*(1-bounce) : 0;
+  }
+
+  private poseAssembly(hq:boolean): void {
+    if (!this.assembly.length) return;
+    const u = this.travelDuration ? this.travelTimer/this.travelDuration : 1;
+    const active = u < .74;
+    if (!active && !(hq ? this.assemblyHqActive : this.assemblyWebActive)) return;
+    if (hq) this.assemblyHqActive = active;
+    else this.assemblyWebActive = active;
+    for (const {i,delay,spin} of this.assembly) {
+      const v = this.spec.voxels[i];
+      if (!v.alive) continue;
+      const h = this.dropHeight(u-delay);
+      const tilt = spin*h*.017;
+      const x = v.x+tilt*4;
+      if (hq) this.hqMove(i,x,v.y+h,v.z,tilt,1,1,1);
+      else this.rxSetVoxel(i,x,v.y+h,v.z,v.sx,v.sy,v.sz,tilt);
+    }
+  }
+
   private keep?: { lock: number; heart: number; bars: number[]; gem: number[]; opening: number; last: number };
 
   private poseKeep(dt: number, hq: boolean): void {
@@ -439,7 +493,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const locked = this.spec.voxels[gate.lock].alive;
     if (!locked && !hq) gate.opening = Math.min(1,gate.opening + dt*1.35);
     const entry = this.travelDuration ? this.travelTimer / this.travelDuration : 1;
-    const lift = 16*(1-THREE.MathUtils.smoothstep(entry,.19,.53) - THREE.MathUtils.smoothstep(gate.opening,0,1));
+    const opening = -16*THREE.MathUtils.smoothstep(gate.opening,0,1);
     // A small pulse links the newly exposed gem to the next objective.
     if (!locked && this.spec.voxels[gate.heart].alive) {
       const k = 1+.08*Math.sin(5*this.elapsed);
@@ -451,11 +505,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         else this.rxSetVoxel(i,v.x*k,y,v.z,v.sx*k,v.sy*k,v.sz);
       }
     }
-    if (!hq && gate.last === lift) return;
-    if (!hq) gate.last = lift;
+    const pose = entry < .75 ? entry : 1+opening;
+    if (!hq && gate.last === pose) return;
+    if (!hq) gate.last = pose;
     for (const i of gate.bars) {
       const v = this.spec.voxels[i];
       if (!v.alive) continue;
+      const delay = i === gate.lock ? .47 : v.sx > 5 ? .415 : .29+.015*Math.abs(v.x);
+      const lift = opening + this.dropHeight(entry-delay);
       if (hq) this.hqMove(i,v.x,v.y+lift,v.z,0,1,1,1);
       else this.rxSetVoxel(i,v.x,v.y+lift,v.z,v.sx,v.sy,v.sz);
     }
@@ -888,7 +945,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.trilogyMode === "story" && this.stageIndex >= 6) {
       this.scene.fog = new THREE.Fog(this.spec.fogHex, 65, 245);
     }
+    this.prepareAssembly();
     if (!seamlessRegion1) this.rebuildWebMeshes(opening, bombTerrain);
+    this.poseAssembly(false);
+    this.poseKeep(0,false);
     if (this.cartParts.length) {
       this.clearSpentControls();
       this.updateCart(false);
@@ -1019,9 +1079,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         if (t && t.closest && t.closest("button")) return;
         this.finishIntro();
         if (this.travelDuration > 0 && this.travelTimer < this.travelDuration && this.travelTimer > 0.25) {
-          this.travelTimer = this.travelDuration;
-          this.updateCamera(1);
-          this.hudDirty = true;
+          this.finishTravel();
         }
       };
       window.addEventListener("pointerdown", this.travelSkipHandler, true);
@@ -1282,10 +1340,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.shotKids = playerAssistLevel(this.shotSeat) >= 3;
     this.shotsTaken++;
     this.shotSerial++;
-    if (this.travelTimer < this.travelDuration) {
-      this.travelTimer = this.travelDuration;
-      this.updateCamera(1);
-    }
+    this.finishTravel();
     this.travelDuration = 0;
     this.lastShotHitSomething = false;
     this.shotBanners.clear();
@@ -1478,6 +1533,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.updateGolem(dt);
     this.poseRealmBoss(false);
     this.poseForge(dt,false);
+    this.poseAssembly(false);
     this.poseKeep(dt,false);
     // 5. Update camera (including dramatic zoom-out for 500-TNT Globe & 500-Mobs Blast!)
     const animT = performance.now() * 0.003;
@@ -2396,8 +2452,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         const radius = mine ? 26 : 22;
         this.flightEye.set(x+side*radius,y+(mine ? 52 : 34),z+(mine ? radius : 49));
         targetPos.lerp(this.flightEye,descend);
-        targetPos.x += side*8*Math.sin(2*Math.PI*u)*descend;
-        targetLook.lerp(this.flightFocus.set(x,y+(mine ? 9 : 0),z-(mine ? 52 : 0)),1-ease(u,.22,1));
+        const building = this.assembly.length > 0;
+        targetPos.x += side*(building ? 14 : 8)*Math.sin(2*Math.PI*u)*descend;
+        targetLook.lerp(this.flightFocus.set(building ? x*ease(u,.32,.78) : x,y+(mine ? 9 : building ? 10*descend : 0),z-(mine ? 52 : 0)),1-ease(u,.22,1));
         mist = 1-ease(u,.02,.18);
       }
     }
@@ -2650,7 +2707,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const hqKeyNow = this.hqKey();
     if (hqKeyNow !== this.hqMovedKey) {
       this.hqMovedKey = hqKeyNow;
-      const size = this.spec.regionId === REGION1_ID || this.realmBossParts.length || this.cartParts.length || this.forgeGates.length || this.keep ? this.spec.voxels.length * 7 : 0;
+      const size = this.spec.regionId === REGION1_ID || this.realmBossParts.length || this.cartParts.length || this.forgeGates.length || this.keep || this.assembly.length ? this.spec.voxels.length * 7 : 0;
       if (this.hqMovedLast.length !== size) this.hqMovedLast = new Float64Array(size);
       this.hqMovedLast.fill(NaN);
       // A new hole key rebuilds every voxel instance from the packet, which still holds voxels
@@ -2672,6 +2729,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.updateGolem(0,true);
     this.poseRealmBoss(true);
     this.poseForge(0,true);
+    this.poseAssembly(true);
     this.poseKeep(0,true);
     this.syncChapterHq();
     const moved = this.hqMovedQueue.length > 0 ? this.hqMovedQueue.splice(0, 8 * 12000) : undefined;

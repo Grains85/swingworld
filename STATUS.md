@@ -3019,3 +3019,9 @@ The full block suite passed. A Codex visual review requesting Astra (serving mod
 The portcullis closes during arrival. Breaking its lock sinks the gate, exposes a pulsing magenta tower heart and redirects aim. Victory collapses the crown and scatters the legion. Cleared lingering camera shake on stage changes. The dragon has a larger exposed heart. Junior swings get vertical carry help in 13–15 while retaining horizontal aim.
 
 Chrome cleared 14 in two aimed shots. Codex review requesting Astra (model unconfirmed) rated the revised sequence 8/10. Journey tests checked HQ poses, no damage behind the lock, troop defeat and short junior swings on all three stages. Production build passed with a chunk warning. Simulated straight swings with varying loft cleared 13–15 in 2/2/4 adult and 2/2/3 junior shots. The mixed test with deliberately redirected aim still took 24 adult shots on the dragon, 3 junior. No hardware verification. Next build objects from falling cubes and improve arrival framing across block modes.
+
+### Story arrivals on stages 7–15
+
+Landmarks assemble in staggered courses during the existing 5.2 second flights. The camera looks higher before descending to the playable target. A click or early shot settles the geometry. The keep drops its bars and lock after the towers. The collision layout stays fixed throughout.
+
+Reviewed three Chrome frames during the approach to 14 and cleared it with two aimed shots. Journey tests cover the opening, settled transforms, partial assembly and an early shot. HQ packet tests do not establish native frame rate or appearance. Next adapt the sequence to Bomb and Range.
