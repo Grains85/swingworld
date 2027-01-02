@@ -4609,7 +4609,11 @@ export function buildVoxelTreesAndClouds(
     topInst.instanceMatrix.needsUpdate = true;
     if (lowInst.instanceColor) lowInst.instanceColor.needsUpdate = true;
     if (topInst.instanceColor) topInst.instanceColor.needsUpdate = true;
-    for (const mesh of [trunkInst,lowInst,topInst,tipInst]) if (mesh) mesh.userData.breakableTree = true;
+    [trunkInst,lowInst,topInst,tipInst].forEach((mesh,layer) => {
+      if (!mesh) return;
+      mesh.userData.breakableTree = true;
+      mesh.userData.arrivalLayer = layer;
+    });
     parent.add(trunkInst, lowInst, topInst);
     if (tipInst) {
       tipInst.instanceMatrix.needsUpdate = true;

@@ -3048,3 +3048,7 @@ Removed the WIDE/HIGH island cards and their click interception from normal play
 ### Floating mainland obstacles
 
 Traced the oversized trunk in Chrome on Wind Gate 1 to the 150 m Magic Golf colonnade. Excluded mainland layouts at the shared set-piece source. White tee before and after captures confirmed the obstructing trunk was gone. Wind Gate tests passed across 18 holes and native payloads. The separate mainland check passed on 198 holes. Production build passed with existing size warning. Next check the block-style approach.
+
+### Block golf tee overview
+
+The camera descends over 4.65 s to match the existing native ground sequence. Web trees land trunk first, with separate foliage tiers. Reduced motion skips the arrival. Early shots, aim and full flyovers restore the scene. The first Chrome attempt showed an entire tree hanging over an island, so the layers now appear as they begin falling. Chrome on Wind Gate 1 confirmed an early swing at 0.9 s and a manual flyover at 0.77 s, with zero position error on return. Tree obstacle tests, 855 flyover cases and production build passed. Native timing and independent rating are still open. Next review the terrain edge and the remaining visual queue.

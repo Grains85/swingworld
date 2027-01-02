@@ -657,6 +657,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.closeZoomCamera();
     if (this.visualStyle === style) return;
     // from now on the look just left is kept ready on every hole, so switching back is instant
+    this.finishBlockView();
     this.warmStyle = this.visualStyle;
     this.visualStyle = style;
     setVisualStyle(style);
@@ -664,6 +665,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.hud.setSeason(getSeason(this.defaultSeason()));
     this.applyEnvironmentForVisualStyle();
     this.rebuildHoleVisuals();
+    this.beginBlockView();
   }
 
   /**
@@ -889,6 +891,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.placeFindBoard();
     this.placeForwardMarkers();
     this.syncBallToActivePlayer(true);
+    this.beginBlockView();
     this.hud.sync(this.session);
     // Results of the hole just played stay on this hole until its first shot
     const prevResults = this.prevHoleResults.holeLoaded(idx, naturalAdvance);
@@ -2434,6 +2437,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     if (this.inFlight || this.session.roundFinished) return;
     // A ball in water / OB whose Shot Options card is still open takes the standard drop when the
     // next shot is played, so the round never waits on the card.
+    this.finishBlockView();
     this.settlePendingHazard(false);
     this.shotOptions = null;
     this.hud.setShotOptions(false);
@@ -2736,6 +2740,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       }
     }
 
+    this.finishBlockView();
     if (aimedPoint && Math.hypot(aimedPoint.x - this.ballPos.x, aimedPoint.z - this.ballPos.z) > 4) {
       this.aimTarget = { x: aimedPoint.x, z: aimedPoint.z };
       this.aimHeading = Math.atan2(aimedPoint.x - this.ballPos.x, -(aimedPoint.z - this.ballPos.z));
@@ -2930,6 +2935,45 @@ export class FantasyCourseMode implements GameMode, HqSource {
     }
   }
 
+  // Native terrain lands over 4.65 s. Show the approach from above without
+  // changing the aim or stealing a shot. The web renderer assembles tree pieces.
+  private blockViewAge = -1;
+
+  private beginBlockView(): void {
+    this.blockViewAge = -1;
+    if (this.visualStyle !== "block" || this.inFlight || !this.standingOnTee() ||
+        typeof window === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    this.blockViewAge = 0;
+    if (!this.hqDrawsMarkers()) this.builtFoliage?.pieces?.beginArrival(this.ballPos,this.aimHeading);
+    this.stepBlockView(0);
+  }
+
+  private finishBlockView(): void {
+    if (this.blockViewAge < 0) return;
+    this.blockViewAge = -1;
+    this.builtFoliage?.pieces?.finishArrival();
+    this.camera.position.copy(this.camTargetPos);
+    this.camCurrentLook.copy(this.camLookAt);
+    this.camera.lookAt(this.camCurrentLook);
+  }
+
+  private stepBlockView(dt:number): void {
+    if (this.flyover || this.zoomCam.engaged || this.inFlight || !this.standingOnTee()) return this.finishBlockView();
+    if (!this.ctx.overlay?.courseLoadingShown && !document.hidden &&
+        document.querySelector<HTMLElement>("[data-hq-curtain]")?.style.display !== "block") this.blockViewAge += dt;
+    if (this.blockViewAge >= 4.65) return this.finishBlockView();
+    this.builtFoliage?.pieces?.arrive(this.blockViewAge);
+    const t = this.blockViewAge/4.65;
+    const blend = 1-THREE.MathUtils.smoothstep(t,.06,1);
+    const dx = Math.sin(this.aimHeading), dz = -Math.cos(this.aimHeading);
+    const side = Math.sin(Math.PI*t)*8;
+    this.camera.position.set(this.ballPos.x-14*dx-side*dz,this.ballPos.y+33,this.ballPos.z-14*dz+side*dx)
+      .lerp(this.camTargetPos,1-blend);
+    this.camCurrentLook.set(this.ballPos.x+dx*62,this.ballPos.y+4,this.ballPos.z+dz*62)
+      .lerp(this.camLookAt,1-blend);
+    this.camera.lookAt(this.camCurrentLook);
+  }
+
   private updateCourse(dt: number): void {
     const clampedDt = Math.min(dt, 0.05);
     if (this.fadeRelease > 0) this.fadeRelease = Math.max(0, this.fadeRelease - clampedDt / 0.3);
@@ -3043,6 +3087,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       this.camCurrentLook.lerp(this.camLookAt, 1 - Math.exp(-4.2 * clampedDt));
     }
 
+    if (this.blockViewAge >= 0) this.stepBlockView(clampedDt);
     this.shake.update(clampedDt);
     const sh = this.shake.offset;
     this.camera.position.add(sh);
@@ -4426,6 +4471,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   private startFlyover(): void {
+    this.finishBlockView();
     if (this.inFlight || !this.field || this.session.roundFinished) return;
     this.fadeRelease = 0;
     this.closeZoomCamera();

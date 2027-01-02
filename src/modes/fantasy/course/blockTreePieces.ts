@@ -12,6 +12,48 @@ export class BlockTreePieces {
   private point = new THREE.Vector3();
   private sweep = new THREE.Box3();
 
+  private incoming: { piece: Piece; rest: THREE.Matrix4; delay: number }[] = [];
+
+  beginArrival(tee: THREE.Vector3, heading: number): void {
+    this.finishArrival();
+    const dx = Math.sin(heading), dz = -Math.cos(heading);
+    const center = new THREE.Vector3();
+    for (const piece of this.pieces) {
+      if (piece.split) continue;
+      piece.bounds.getCenter(center).sub(tee);
+      const along = dx*center.x+dz*center.z;
+      if (along < 10 || along > 138 || Math.abs(dz*center.x-dx*center.z) > 24+along*.45) continue;
+      const rest = new THREE.Matrix4();
+      piece.mesh.getMatrixAt(piece.index,rest);
+      const layer = piece.mesh.userData.arrivalLayer ?? 0;
+      this.incoming.push({piece,rest,delay:.12+2.55*along/138+layer*.18});
+    }
+    this.arrive(0);
+  }
+
+  arrive(age: number): void {
+    if (!this.incoming.length) return;
+    if (age >= 4.4) return this.finishArrival();
+    for (const {piece,rest,delay} of this.incoming) {
+      const t = THREE.MathUtils.clamp((age-delay)/.9,0,1);
+      const bounce = THREE.MathUtils.clamp((age-delay-.9)/.24,0,1);
+      const attr = piece.mesh.instanceMatrix;
+      const offset = piece.index*16;
+      const scale = THREE.MathUtils.smoothstep(t,0,.22);
+      for (let i=0;i<12;i++) attr.array[offset+i] = rest.elements[i]*scale;
+      attr.array[offset+13] = rest.elements[13]+24*(1-t*t)+1.2*bounce*(1-bounce);
+      attr.needsUpdate = true;
+    }
+  }
+
+  finishArrival(): void {
+    for (const {piece,rest} of this.incoming) {
+      piece.mesh.setMatrixAt(piece.index,rest);
+      piece.mesh.instanceMatrix.needsUpdate = true;
+    }
+    this.incoming.length = 0;
+  }
+
   add(mesh: THREE.InstancedMesh): void {
     mesh.geometry.computeBoundingBox();
     const transform = new THREE.Matrix4();
@@ -23,6 +65,7 @@ export class BlockTreePieces {
   }
 
   cut(from: THREE.Vector3, to: THREE.Vector3): number {
+    this.finishArrival();
     const length = from.distanceTo(to);
     if (length < .001 || length > 40) return 0;
     this.ray.origin.copy(from);
@@ -62,6 +105,7 @@ export class BlockTreePieces {
   }
 
   dispose(): void {
+    this.finishArrival();
     for (const mesh of this.spawned) { mesh.removeFromParent(); mesh.dispose(); }
     this.unit.dispose();
     this.pieces.length = this.spawned.length = 0;

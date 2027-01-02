@@ -162,8 +162,16 @@ console.log("treeObstaclesTest PASS (trunk, crown, same shot same end, conifer, 
   trunk.setMatrixAt(0,new Matrix4().makeTranslation(0,3.5,0));
   trunk.setMatrixAt(1,new Matrix4().makeTranslation(5,3.5,0));
   pieces.add(trunk);
+  pieces.beginArrival(new Vector3(0,0,45),0);
+  assert(trunk.instanceMatrix.array[13]>25);
+  pieces.arrive(4.65);
+  assert.equal(trunk.instanceMatrix.array[13],3.5);
+  pieces.beginArrival(new Vector3(0,0,45),0);
+  pieces.arrive(1.25);
+  assert(trunk.instanceMatrix.array[13]>3.5);
   const fire = (x,y) => pieces.cut(new Vector3(x,y,-4),new Vector3(x,y,4));
   assert.equal(fire(0,9),0);
+  assert.equal(trunk.instanceMatrix.array[13],3.5,"an early shot restores the instance before collision");
   assert.equal(fire(0,2),1);
   assert.equal(fire(0,2),0);
   assert.ok(fire(0,6)>0);
