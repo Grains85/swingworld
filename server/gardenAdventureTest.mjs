@@ -67,6 +67,27 @@ assert.equal(mode.journey.stop, 0);
   assert.equal(zombieParts(0, 3), draft);
 }
 
+// Reduce tessellation without removing scenery, changing the seeded placement
+// or moving the bell target in the software-rendered journey.
+{
+  const { buildCastle } = await import("../src/modes/train/journey/land.ts");
+  const { buildHat } = await import("../src/modes/train/garden/cast.ts");
+  const triangles = root => {
+    let count = 0;
+    root.traverse(o => {
+      if (o.isMesh) count += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3;
+    });
+    return count;
+  };
+  const full = mode.world.castle;
+  const draft = buildCastle(true);
+  assert(draft.clock.position.equals(full.clock.position));
+  const layout = castle => castle.group.children.map(o => [...o.position, ...o.quaternion, ...o.scale]);
+  assert.deepEqual(layout(draft), layout(full));
+  assert(triangles(draft.group) < triangles(full.group));
+  assert(triangles(buildHat("moss", true)) < triangles(buildHat("moss")));
+}
+
 // Software culling compacts visible instances. Restoring full detail must
 // preserve the original seeded positions, including flowers and stalks.
 {

@@ -87,9 +87,9 @@ function wall(k: Kit, g: THREE.Object3D, x0: number, z0: number, x1: number, z1:
 }
 
 const GREY = () => rockMaterial(0x7c7a74);
-const boulders = (g: THREE.Object3D, seed: number, n: number, place: (i: number, r: () => number) => [number, number, number, number], mat: THREE.Material): void => {
+const boulders = (software: boolean, g: THREE.Object3D, seed: number, n: number, place: (i: number, r: () => number) => [number, number, number, number], mat: THREE.Material): void => {
   const r = dice(seed);
-  const shapes = [1, 2, 3].map((i) => rock(i + seed));
+  const shapes = [1, 2, 3].map((i) => rock(i + seed, software ? 2 : 9));
   for (let i = 0; i < n; i++) {
     const [x, y, z, s] = place(i, r);
     const m = new THREE.Mesh(shapes[i % 3], mat);
@@ -116,7 +116,7 @@ const roofed = (k: Kit, g: THREE.Object3D, w: number, h: number, d: number, wall
 };
 
 /** The one big thing each land has beside the road. Returns what turns, if anything does. */
-function landmark(id: LandId, k: Kit, g: THREE.Group, spin: THREE.Object3D[]): void {
+function landmark(software: boolean, id: LandId, k: Kit, g: THREE.Group, spin: THREE.Object3D[]): void {
   const stone = k.mat(STONE, 0.95);
   const dark = k.mat(STONE_DARK, 0.95);
   const timber = k.mat(TIMBER, 0.9);
@@ -126,7 +126,7 @@ function landmark(id: LandId, k: Kit, g: THREE.Group, spin: THREE.Object3D[]): v
     tower(k, g, 0, -2, 4.4, 13.5, 0, false, 0.32);
     wall(k, g, -4, -1, -17, 2, 4.6, 1.5);
     wall(k, g, 4, -1, 12, 1.5, 3.1, 1.5);
-    boulders(g, 5, 15, (i, r) => [-14 + i * 2.1, 0.2, 3 + r() * 3.4, 0.5 + r() * 0.9], GREY());
+    boulders(software, g, 5, 15, (i, r) => [-14 + i * 2.1, 0.2, 3 + r() * 3.4, 0.5 + r() * 0.9], GREY());
   } else if (id === "pumpkins") {
     // a barn of grey boards
     roofed(k, g, 12, 6.2, 15, timber, k.mat(0x5a4c44, 0.95), 0.95, 0, -4);
@@ -172,7 +172,7 @@ function landmark(id: LandId, k: Kit, g: THREE.Group, spin: THREE.Object3D[]): v
       for (let j = 0; j < 3; j++) k.box(g, 0.1 + (j % 2) * 0.32, 0.42, 0.08, k.mat(0x5ff0d0, 0.5, 0, 2.2), [Math.sin(a) * 7.52 , h * 0.42 + j * 0.62, Math.cos(a) * 7.52], [0, a, j * 0.6]);
       if (i % 3 === 0) k.box(g, 5.4, 0.9, 1.1, dark, [Math.sin(a + 0.35) * 6.6, 6.0, Math.cos(a + 0.35) * 6.6], [0, a + 0.35, 0.03]);
     }
-    boulders(g, 9, 6, (i, r) => [Math.sin(i * 1.05) * 3, 0.1, Math.cos(i * 1.05) * 3, 0.5 + r() * 0.8], GREY());
+    boulders(software, g, 9, 6, (i, r) => [Math.sin(i * 1.05) * 3, 0.1, Math.cos(i * 1.05) * 3, 0.5 + r() * 0.8], GREY());
   } else if (id === "snow") {
     // a hut in the lee, under the mountains
     roofed(k, g, 8, 3.2, 9, timber, k.mat(0xdfe8f0, 0.95), 0.85, 0, -4);
@@ -184,7 +184,7 @@ function landmark(id: LandId, k: Kit, g: THREE.Group, spin: THREE.Object3D[]): v
       k.box(g, 0.4, 3.4, 0.4, beam, [s * 3.95, 1.7, 0.55]);
     }
     k.box(g, 1.1, 3.4, 1.1, stone, [2, 5.4, -6]);
-    boulders(g, 17, 7, (i, r) => [(i - 3) * 3.4, 0, -11 + r() * 2, 1.2 + r() * 1.5], rockMaterial(0x7c8086, 0xe8eef4, 1));
+    boulders(software, g, 17, 7, (i, r) => [(i - 3) * 3.4, 0, -11 + r() * 2, 1.2 + r() * 1.5], rockMaterial(0x7c8086, 0xe8eef4, 1));
   } else if (id === "beach") {
     // a lighthouse of stone, weathered by the sea
     k.tube(g, 2.0, 3.3, 17, k.mat(0xb8b0a0, 0.95), [0, 8.5, 0], [0, 0, 0], 28);
@@ -195,10 +195,10 @@ function landmark(id: LandId, k: Kit, g: THREE.Group, spin: THREE.Object3D[]): v
     for (let i = 0; i < 6; i++) k.box(g, 0.12, 2.3, 0.12, k.mat(0x23262a, 0.6, 0.6), [Math.cos(i * 1.047) * 1.45, 18.5, Math.sin(i * 1.047) * 1.45]);
     k.add(g, new THREE.ConeGeometry(1.95, 1.7, 16), k.mat(SLATE, 0.85), [0, 20.4, 0]);
     k.box(g, 1.3, 2.5, 0.5, beam, [0, 1.25, 3.05], [-0.08, 0, 0]);
-    boulders(g, 21, 16, (i, r) => [Math.sin(i * 0.42) * (4.6 + r() * 3), 0.2, Math.cos(i * 0.42) * (4.6 + r() * 3), 0.7 + r() * 1.4], GREY());
+    boulders(software, g, 21, 16, (i, r) => [Math.sin(i * 0.42) * (4.6 + r() * 3), 0.2, Math.cos(i * 0.42) * (4.6 + r() * 3), 0.7 + r() * 1.4], GREY());
   } else if (id === "mine") {
-    boulders(g, 31, 15, (i, r) => [(i - 7) * 2.6 + r() * 2, 1.5 + Math.max(0, 6 - Math.abs(i - 7)) * 1.0 + r() * 2, -7 - r() * 5, 5 + r() * 3.4], rockMaterial(0x6a5a50, 0x4a4032, 0.3));
-    boulders(g, 33, 12, (i, r) => [(i < 6 ? -1 : 1) * (5.4 + (i % 6) * 1.6), 0.6, 1 - r() * 5 + (i % 3), 1.2 + r() * 1.7], rockMaterial(0x6a5a50, 0x4a4032, 0.3));
+    boulders(software, g, 31, 15, (i, r) => [(i - 7) * 2.6 + r() * 2, 1.5 + Math.max(0, 6 - Math.abs(i - 7)) * 1.0 + r() * 2, -7 - r() * 5, 5 + r() * 3.4], rockMaterial(0x6a5a50, 0x4a4032, 0.3));
+    boulders(software, g, 33, 12, (i, r) => [(i < 6 ? -1 : 1) * (5.4 + (i % 6) * 1.6), 0.6, 1 - r() * 5 + (i % 3), 1.2 + r() * 1.7], rockMaterial(0x6a5a50, 0x4a4032, 0.3));
     k.box(g, 6.6, 6.2, 3, k.mat(0x0a0807, 1), [0, 3.1, -1.6]);
     for (const [z, q] of [[1.2, 1], [-0.4, 0.97]] as const) {
       for (const s of [-1, 1]) k.box(g, 0.75, 6.6 * q, 0.75, beam, [s * 3.35 * q, 3.3 * q, z], [0, 0, s * 0.05]);
@@ -234,8 +234,8 @@ function mountains(at: readonly (readonly [number, number, number, number, numbe
 }
 
 /** The Dream Castle: a keep between towers on a crag, with the clock on its front. */
-export function buildCastle(): { group: THREE.Group; clock: THREE.Group } {
-  const k = new Kit();
+export function buildCastle(software = false): { group: THREE.Group; clock: THREE.Group } {
+  const k = new Kit(software);
   const g = new THREE.Group();
   const stone = k.mat(STONE, 0.95);
   const dark = k.mat(STONE_DARK, 0.95);
@@ -271,7 +271,7 @@ export function buildCastle(): { group: THREE.Group; clock: THREE.Group } {
   for (let i = 0; i < 6; i++) k.box(g, 6.4, 0.14, 0.14, k.mat(0x2a2d32, 0.6, 0.7), [0, 1.2 + i * 1.3, 0.5]);
   weld(g);
   wear(g, 0.3, true);
-  boulders(g, 41, 34, (i, r) => {
+  boulders(software, g, 41, 34, (i, r) => {
     const s = i % 2 ? 1 : -1;
     const x = s * (9 + (i >> 1) * 3.1 + r() * 3);
     return [x, -1.5 + r() * 1.4, 2.5 - Math.abs(x) * 0.25 + r() * 4 - 2, 2.2 + r() * 3];
@@ -368,7 +368,7 @@ export class JourneyWorld {
     clearings.push({ x: roadX(end), z: end - 4, r: 48 });
     this.ground = buildGround(software);
     this.group.add(this.ground);
-    this.forest = plantForest(clearings);
+    this.forest = plantForest(clearings, software);
     this.palms = plantPalms();
     this.growth = new Undergrowth(clearings);
     this.group.add(this.forest.group, this.growth.group);
@@ -414,11 +414,11 @@ export class JourneyWorld {
     this.group.add(this.sea);
 
     LANDS.forEach((_, i) => {
-      const g = this.raise(i);
+      const g = this.raise(i, software);
       this.lands.push(g);
       this.group.add(g);
     });
-    this.castle = buildCastle();
+    this.castle = buildCastle(software);
     this.castle.group.position.set(roadX(end), roadY(end), end);
     this.group.add(this.castle.group);
 
@@ -451,7 +451,7 @@ export class JourneyWorld {
   private readonly waves: THREE.Texture[] = [];
 
   /** What has been built in a land: its landmark, the gate one comes in by, walls and lights along the road. */
-  private raise(land: number): THREE.Group {
+  private raise(land: number, software: boolean): THREE.Group {
     const { id } = LANDS[land];
     const g = new THREE.Group();
     const k = new Kit(true);
@@ -549,8 +549,8 @@ export class JourneyWorld {
     }
     if (id !== "castle") {
       const big = new THREE.Group();
-      const kb = new Kit();
-      landmark(id, kb, big, this.spin);
+      const kb = new Kit(software);
+      landmark(software, id, kb, big, this.spin);
       for (const s of this.spin) weld(s);
       weld(big);
       wear(big, id === "snow" || id === "beach" ? 0.05 : 0.4, true);

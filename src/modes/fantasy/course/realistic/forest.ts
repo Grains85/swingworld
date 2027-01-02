@@ -795,7 +795,7 @@ export type RealisticForestHandle = {
   dispose(): void;
 };
 
-export function buildRealisticForest(instances: ForestInstance[]): RealisticForestHandle {
+export function buildRealisticForest(instances: ForestInstance[], softwareGarden = false): RealisticForestHandle {
   const group = new THREE.Group();
   group.name = "realistic-forest";
   const shared: SharedUniforms = { uTime: { value: 0 }, uWind: { value: new THREE.Vector3(0.8, 0.6, 0.5) } };
@@ -840,7 +840,14 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
               const prims = loaded.lods[v][l] ?? [];
               vg.lods[l] = prims.map((prim) => {
                 const isLeaf = prim.kind === "leaf";
-                const material = isLeaf ? makeLeafMaterial(def, prim.map, shared, size) : makeWoodMaterial(prim, shared, size);
+                // The CPU journey uses a single static LOD without shadows or
+                // crossfades. Keep its scanned textures and alpha silhouettes
+                // but avoid per-fragment physical lighting and leaf noise.
+                const material = softwareGarden ? new THREE.MeshLambertMaterial({
+                  map: prim.map ?? undefined,
+                  side: isLeaf ? THREE.DoubleSide : THREE.FrontSide,
+                  alphaTest: isLeaf ? .25 : 0,
+                }) : isLeaf ? makeLeafMaterial(def, prim.map, shared, size) : makeWoodMaterial(prim, shared, size);
                 ownedMaterials.push(material);
                 // every LOD mesh gets its own geometry wrapper so per-instance attributes don't collide
                 const geometry = prim.geometry.clone();
@@ -922,7 +929,15 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
         lm.mesh.instanceColor.setXYZ(slot, def.leafAvg[0] * (1 - a) + inst.tint.r * a, def.leafAvg[1] * (1 - a) + inst.tint.g * a, def.leafAvg[2] * (1 - a) + inst.tint.b * a);
         lm.yaw.setX(slot, inst.rotY);
       } else if (lm.isLeaf && lm.mesh.instanceColor && lm.tintAmount) {
-        lm.mesh.instanceColor.setXYZ(slot, inst.tint.r, inst.tint.g, inst.tint.b);
+        if (softwareGarden) {
+          // The texture already contains the native leaf colour.
+          const a = inst.tintAmount;
+          const tint = inst.tint;
+          lm.mesh.instanceColor.setXYZ(slot,
+            1-a+a*tint.r/Math.max(.03,def.leafAvg[0]),
+            1-a+a*tint.g/Math.max(.03,def.leafAvg[1]),
+            1-a+a*tint.b/Math.max(.03,def.leafAvg[2]));
+        } else lm.mesh.instanceColor.setXYZ(slot, inst.tint.r, inst.tint.g, inst.tint.b);
         lm.tintAmount.setX(slot, inst.tintAmount);
       }
     }

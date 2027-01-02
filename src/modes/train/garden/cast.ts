@@ -10,8 +10,8 @@ import { castSculpture } from "../../shared/sculpt";
 // ---------------------------------------------------------------------------------------------- hats
 
 /** Armored raider headgear for a garden zombie; sits on the head's top (y 0 = the crown's brim). */
-export function buildHat(kind: HatKind | "moss" | "flowerpot" | "birdhouse"): THREE.Group {
-  const k = new Kit();
+export function buildHat(kind: HatKind | "moss" | "flowerpot" | "birdhouse", coarse = false): THREE.Group {
+  const k = new Kit(coarse);
   const g = new THREE.Group();
   const iron = k.mat(0x363d46, 0.36, 0.78);
   const darkIron = k.mat(0x22272e, 0.42, 0.76);
@@ -21,10 +21,10 @@ export function buildHat(kind: HatKind | "moss" | "flowerpot" | "birdhouse"): TH
   switch (kind) {
     case "moss": {
       // no hat at all, but a hundred years of garden: moss, a few mushrooms and a dead branch
-      for (let i = 0; i < 16; i++) k.add(g, new THREE.IcosahedronGeometry(0.1 + (i % 3) * 0.035, 1), k.mat([0x53762a, 0x6f9236, 0x456322][i % 3], 1), [Math.cos(i * 2.4) * 0.095 * Math.sqrt(i), 0.17 - i * 0.012, Math.sin(i * 2.4) * 0.09 * Math.sqrt(i)], [1, 0.62, 1]);
+      for (let i = 0; i < 16; i++) k.add(g, new THREE.IcosahedronGeometry(0.1 + (i % 3) * 0.035, coarse ? 0 : 1), k.mat([0x53762a, 0x6f9236, 0x456322][i % 3], 1), [Math.cos(i * 2.4) * 0.095 * Math.sqrt(i), 0.17 - i * 0.012, Math.sin(i * 2.4) * 0.09 * Math.sqrt(i)], [1, 0.62, 1]);
       for (const [x, z, h] of [[-0.12, 0.1, 0.3], [0.02, 0.16, 0.2], [-0.2, -0.02, 0.17]]) {
         k.tube(g, 0.028, 0.04, h, k.mat(0xd8ccb0, 0.8), [x, 0.18 + h / 2, z], [0, 0, x * -0.8], 9);
-        k.add(g, new THREE.SphereGeometry(0.05 + h * 0.3, 16, 9, 0, Math.PI * 2, 0, Math.PI / 2), k.mat(0x8a4a2a, 0.55), [x * 1.1, 0.16 + h, z], [1, 0.7, 1]);
+        k.add(g, new THREE.SphereGeometry(0.05 + h * 0.3, coarse ? 8 : 16, coarse ? 4 : 9, 0, Math.PI * 2, 0, Math.PI / 2), k.mat(0x8a4a2a, 0.55), [x * 1.1, 0.16 + h, z], [1, 0.7, 1]);
       }
       k.tube(g, 0.018, 0.035, 0.5, k.mat(0x4a3a2a, 0.95), [0.18, 0.36, -0.05], [0, 0, -0.45], 7);
       k.tube(g, 0.01, 0.018, 0.24, k.mat(0x4a3a2a, 0.95), [0.32, 0.5, -0.05], [0, 0, 0.35], 6);
@@ -138,7 +138,7 @@ function wear(g: THREE.Object3D, much: number): void {
 export function buildZombie(hat: Parameters<typeof buildHat>[0], clothes: number, variant = 0, coarse = 1): THREE.Group {
   const g = sculptedZombie(clothes, variant, coarse);
   g.add(createContactShadow(0.74, 0.52));
-  const top = buildHat(hat);
+  const top = buildHat(hat, coarse >= 3);
   top.name = "hat";
   top.scale.setScalar(ZOMBIES[variant % ZOMBIES.length].dress === "coat" ? 0.76 : 0.72);
   top.position.set(0.01, 0.23, -0.035);

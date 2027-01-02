@@ -2845,3 +2845,20 @@ At 1920 × 1080 without capture, bridle shot to ready sampled 296 frames,
 max interval 16.8 ms locally. This adds 1.24 s to the previous transition.
 Linux CI 010dfd1 timed out on the Garden Adventure miss round again.
 Focus next on software rendering there without changing the test budget.
+
+## Garden Adventure — lighter software rendering
+
+On software WebGL use diffuse lighting on scanned garden trees, keep
+their leaf maps and per-instance tint, and use fewer faces on landmark
+rocks, hats and distant architecture. The hardware path stays at full
+detail. Regression coverage checks the castle layout, clock position and
+mesh reduction. No changes to shot logic, deadlines or player assistance.
+
+Build, 98-stop journey, flow and menu passed. The focused local SwiftShader
+browser run passed five aimed shots, saved stop 60, the six-shot miss
+round and profile switching. A final reduction to the moss hat was then
+covered by the build, journey, flow and a second opening-view probe.
+At 720 × 405 software resolution the opening went from 579,065 to 543,739
+triangles and the median of seven subsequent draw intervals from 133 to
+117 ms. Still far from 60 FPS on CPU. Linux 72072b0 timed out on the first
+five shots. Check the new Linux run before treating this as resolved.

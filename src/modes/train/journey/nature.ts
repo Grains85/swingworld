@@ -416,7 +416,7 @@ export type Clearing = { x: number; z: number; r: number };
 
 const streamsClear = (x: number, z: number, s: number) => STREAMS.every((q) => Math.abs(z - q + (x - roadX(q)) * 0.12) > 5 + s);
 
-export function plantForest(clearings: readonly Clearing[]): RealisticForestHandle {
+export function plantForest(clearings: readonly Clearing[], software = false): RealisticForestHandle {
   const all: ForestInstance[] = [];
   const r = dice(90210);
   const put = (id: LandId, species: SpeciesId, x: number, z: number, scale: number) => {
@@ -453,7 +453,7 @@ export function plantForest(clearings: readonly Clearing[]): RealisticForestHand
       }
     }
   }
-  return buildRealisticForest(all);
+  return buildRealisticForest(all, software);
 }
 
 export function plantPalms(): RealisticPalms | null {
