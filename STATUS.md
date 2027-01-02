@@ -1,5 +1,26 @@
 # Status, 2027-01-02
 
+## Bullseye and horse objectives, Jan 2
+
+A saved junior preference still replaced Bullseye with a toy scene,
+changed click mapping and silently set every player's distance to 60 m.
+All seats now set their own distance on the first shot and see the same
+range, target overview and five-ball counter. Miss forgiveness uses the
+shooter's level at launch. Hardware distances remain measured. The
+existing two-miss help adjusts scoring, not the physical resting spot.
+The horse trail and paddock now show the actual stop and stage task for
+both profiles. Moved horse selection away from players and removed
+the duplicate opening title over the trail.
+
+Build, players, flow, horsewalk, clickShotTest and kidsPlayHudTest passed.
+New regression covers changing the assist level in flight. Captured
+Chrome at 1080p with profile=kids, including a real Shift-click setting
+159 m and ball 1/5. Codex requested gpt-6.3-astra, actual model unknown.
+First review 6.1 included debug controls. Normal play after changes 7.1,
+so scores are not directly comparable. Shared controls and occlusion
+8, progress 6. Simplify the trail prompts and align progress across
+games next. No visual acceptance or native FPS verification.
+
 ## Blockkaos Story village opening, Jan 2
 
 Replace the full-screen map on chapter entry with a skippable 6.4 s

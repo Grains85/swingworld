@@ -1,4 +1,3 @@
-import { isKidsMode } from "../../core/playerProfile";
 import * as THREE from "three";
 import { L } from "../../i18n/index";
 import type { HorseAssets } from "../../core/assets";
@@ -150,8 +149,8 @@ export class RuntHagenMode implements GameMode {
     if (this.horse) this.horse.position.copy(this.computeAimAndTargets().horseSide);
     const firstCp = this.activeCheckpoint();
     const stageMeta = STAGES[firstCp.stage];
-    const lapPrefix = this.lap > 1 ? `Varv ${this.lap} · ` : "";
-    this.ctx.setHint(isKidsMode() ? L("🐴 Rid genom porten!", "🐴 Ride the gate!") : lapPrefix + stageMeta.introHint);
+    const lapPrefix = this.lap > 1 ? `${L("Varv", "Lap")} ${this.lap} · ` : "";
+    this.ctx.setHint(lapPrefix + stageMeta.introHint);
   }
 
   private attachSaddle(): void {
@@ -173,7 +172,7 @@ export class RuntHagenMode implements GameMode {
     const cp = this.activeCheckpoint();
     const stage = STAGES[cp.stage];
     const dist = Math.max(1, Math.round(remainingStageDistance(this.ballPos.x, this.ballPos.z, this.waypointIndex)));
-    const lapTag = this.lap > 1 ? `Varv ${this.lap} · ` : "";
+    const lapTag = this.lap > 1 ? `${L("Varv", "Lap")} ${this.lap} · ` : "";
     return `${lapTag}${L("Etapp", "Stage")} ${stage.id}/5: ${stage.shortName} · ${dist} ${L("m kvar", "m left")} · ${L("Slag", "Shot")} ${this.shots} · ${L("Äpplen", "Apples")}: ${this.apples}`;
   }
 

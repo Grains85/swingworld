@@ -34,7 +34,7 @@ export const STAGES: Record<StageId, StageMeta> = {
     id: 2,
     get name() { return L("Rodeon", "The Rodeo"); },
     get shortName() { return L("Rodeon", "Rodeo"); },
-    introHint: "Etapp 2/5: Rodeon · Rid ett helt varv runt tunnorna i paddocken!",
+    get introHint() { return L("Etapp 2/5: Rodeon · Rid ett helt varv runt tunnorna i paddocken!", "Stage 2/5: Rodeo · Ride a full lap around the barrels in the paddock!"); },
   },
   3: {
     id: 3,

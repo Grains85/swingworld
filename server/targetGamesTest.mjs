@@ -524,3 +524,29 @@ await (async () => {
     globalThis.document = previous.document;
   }
 })();
+
+// A legacy profile must never pick the distance or the scorer's assistance.
+const { TargetGameMode } = await import("../src/modes/arena/TargetGameMode.ts");
+const { setRoundPlayer } = await import("../src/modes/fantasy/course/roundSetup.ts");
+const { setPlayerProfile } = await import("../src/core/playerProfile.ts");
+const noop = () => {};
+const audio = new Proxy({}, { get: () => noop });
+let hint;
+const mode = new TargetGameMode({ audio, showResults: noop, showStats: noop, setChoice: noop, setHint: h => { hint = h; } });
+for (const [legacy, assist] of [["kids", 1], ["adult", 3]]) {
+  setPlayerProfile(legacy);
+  setRoundPlayer(0, { assist });
+  mode.start();
+  assert(mode.players.every(p => p.targetM === null));
+  mode.resolveBullseye(42, 0);
+  mode.announce();
+  assert.match(hint, /42 m.*1.*5/);
+  mode.kidsMissStreak[0] = 2;
+  mode.phase = "ready";
+  mode.onShot({ speed: .5, direction: 0, loft: .2 });
+  setRoundPlayer(0, { assist: assist === 1 ? 3 : 1 });
+  mode.resolveBullseye(100, 0);
+  assert.equal(mode.players[0].points > 0, assist === 3, "use the seat at launch");
+}
+mode.dispose();
+console.log("Bullseye shared target setup and assistance at launch OK");

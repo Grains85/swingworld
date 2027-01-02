@@ -339,8 +339,7 @@ export class HorseForestWalkMode implements GameMode {
 
   start(): void {
     this.audio.unlock();
-    const stretch = FOREST_STRETCHES[WALK_STOPS[this.save.stop].land];
-    this.hud.call(L(stretch.sv, stretch.en), L("Skogspromenad med häst", "Horse Forest Walk"), "level");
+    // The persistent trail HUD already names the glade and shows the next task.
     const animal = ANIMAL_BY_STOP[this.save.stop];
     if (animal) this.hud.sayAnimal(animal);
   }

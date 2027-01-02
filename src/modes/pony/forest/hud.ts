@@ -1,6 +1,5 @@
 // Skogspromenad med häst: projector-friendly 7-biome HUD with biome markers, active biome label, animal callout, and coat picker.
 import { L } from "../../../i18n/index";
-import { isKidsMode } from "../../../core/playerProfile";
 import { herd, type PonyChoice } from "../herd";
 import {
   ANIMAL_CALLOUT,
@@ -57,6 +56,7 @@ export class ForestWalkHud {
     const btn = this.q(".fw-coat-btn");
     if (!btn) return;
     const p = herd[coat];
+    btn.setAttribute("aria-label", L("Byt häst", "Switch horse"));
     btn.textContent = `🐴 ${p.name} · ${L("Byt häst", "Switch horse")}`;
   }
 
@@ -74,8 +74,8 @@ export class ForestWalkHud {
     const st = FOREST_STRETCHES[s.land];
     const prompt = WALK_PROMPT[s.kind];
     deed.children[0].textContent = `${st.icon} ${WALK_ICON[s.kind]}`;
-    deed.children[1].textContent = isKidsMode() ? L("🐴 Följ stigen!", "Follow the path!") : `${L(st.sv, st.en)} — ${L(prompt.sv, prompt.en)}`;
-    deed.children[2].textContent = `${s.n + 1}/${WALK_STOPS.length}`;
+    deed.children[1].textContent = `${L(st.sv, st.en)} — ${L(prompt.sv, prompt.en)}`;
+    deed.children[2].textContent = `${L("Stopp", "Stop")} ${s.n + 1}/${WALK_STOPS.length}`;
     deed.classList.toggle("boss", s.kind === "finale");
     deed.style.opacity = "1";
   }
