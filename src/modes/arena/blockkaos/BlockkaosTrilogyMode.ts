@@ -286,6 +286,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.spec.stageId !== "act1-village-gate" || this.storyQuestProgress.region1.bellRung ||
         this.shotsTaken || typeof document === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     this.gateTime = 0;
+    this.prepareAssembly();
+    this.poseAssembly(false);
     this.stageRaid();
     this.updateCamera(1);
     this.renderHud();
@@ -303,6 +305,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private finishIntro(): void {
     if (this.gateTime < 0) return;
     this.gateTime = -1;
+    this.poseAssembly(false);
     this.stageRaid();
     this.syncWebMobs();
     this.liftGuide(0);
@@ -448,7 +451,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private prepareAssembly(): void {
     this.assembly = [];
     this.assemblyWebActive = this.assemblyHqActive = false;
-    if (!this.travelDuration) return;
+    if (!this.travelDuration && this.gateTime < 0) return;
     if (this.trilogyMode !== "story") {
       // Keep terrain and trees as a stable backdrop. On precision ranges the
       // flag and putting surface share a tag, but the supporting rock stays put.
@@ -468,7 +471,33 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       }
       return;
     }
-    if (this.travelToStage < 6) return;
+    if (this.stageIndex < 6) {
+      // Only animate the approaching landmark in the shared valley and mine.
+      // Keep doors, cart, shield, bell and king on their own quest timelines.
+      const tags = [
+        ["p-tower","p-pillar","p1-prop"],
+        ["p-tower","p-pillar","quest-tnt-left","quest-tnt-right"],
+        ["p3-wall","p-pillar","quest-crystal-left","quest-crystal-right"],
+        ["r2-switch-left","r2-switch-right"],
+        ["r2-pillar-cyan","r2-pillar-magenta","r2-pillar-gold"],
+        ["r2-golem-body","r2-golem-core","r2-shoulder-left","r2-shoulder-right"],
+      ][this.stageIndex];
+      const bounds = this.spec.stageVoxelBounds;
+      let bottom = Infinity, top = -Infinity;
+      this.spec.voxels.forEach((v,i) => {
+        if (!v.alive || !v.tag || !tags.includes(v.tag)) return;
+        if (bounds && (v.z < bounds.zMin || v.z > bounds.zMax)) return;
+        bottom = Math.min(bottom,v.y);
+        top = Math.max(top,v.y);
+        this.assembly.push({i,delay:0,spin:Math.sin(i*17.53)});
+      });
+      for (const part of this.assembly) {
+        const v = this.spec.voxels[part.i];
+        const layer = (v.y-bottom)/Math.max(1,top-bottom);
+        part.delay = .12+.24*layer+.095*(.5+.5*Math.sin(.11*v.x+.16*v.z));
+      }
+      return;
+    }
     const tags = new Set(["bridge","twin","wall","fort","citadel","skybridge","oasis","obelisk",
       "pyramid","pillar","lava-tower","forge-lock","forge-frame","bastion","rampart","spire","keep-heart","keep-gem"]);
     this.spec.voxels.forEach((v,i) => {
@@ -489,7 +518,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   private poseAssembly(hq:boolean): void {
     if (!this.assembly.length) return;
-    const u = this.travelDuration ? this.travelTimer/this.travelDuration : 1;
+    const u = this.gateTime >= 0 ? this.gateTime/VILLAGE_TOUR
+      : this.travelDuration ? this.travelTimer/this.travelDuration : 1;
     const active = u < .74;
     if (!active && !(hq ? this.assemblyHqActive : this.assemblyWebActive)) return;
     if (hq) this.assemblyHqActive = active;
@@ -2390,6 +2420,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (travelSample) {
         targetPos.set(travelSample.pos[0], travelSample.pos[1], travelSample.pos[2]);
         targetLook.set(travelSample.look[0], travelSample.look[1], travelSample.look[2]);
+        // Follow the falling courses, then return to the exact authored tee.
+        const arc = Math.sin(Math.PI*this.travelTimer/this.travelDuration)**2;
+        targetLook.y += 5*arc;
+        targetPos.y += 3*arc;
       } else {
         // A single centreline through the resting ball at every yaw and every tee.
         const [x,y,z] = this.spec.teePos;
@@ -2414,6 +2448,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         const progress = u*(1+u-u*u);
         villageEye.getPoint(progress,targetPos);
         villageView.getPoint(progress,targetLook);
+        targetLook.y += 7*Math.sin(Math.PI*u)**2;
       } else if (t < 5) {
         const dive = ease(t,0,4.65);
         targetPos.set(-26,38,12).lerp(new THREE.Vector3(2,7,-9),dive);

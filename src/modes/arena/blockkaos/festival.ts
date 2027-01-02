@@ -21,6 +21,46 @@ function guide(b: VoxelBuilder, x: number, y: number, z: number, coat: VoxelMatI
 
 const flags = [M.BANNER_RED, M.BANNER_GOLD, M.BANNER_BLUE, M.FLOWER_PINK];
 
+// Side terraces close the open edges seen from the elevated range camera.
+// Static decoration only, with the nearest ridge beyond the widest banner.
+function rangeValley(b: VoxelBuilder, volcanic: boolean) {
+  for (const side of [-1,1]) {
+    for (let i=0;i<18;i++) {
+      const z = -11-i*15;
+      const x = side*(87+6*Math.cos(.68*i+side));
+      const height = 11+Math.round(7*Math.sin(i*.8+side)+i*.8);
+      for (let j=0;j<3;j++) {
+        const h = height+j*5;
+        const cx = x+side*j*13;
+        b.add(cx,h/2,z,13,h,15,volcanic ? M.OBSIDIAN : j===0 ? M.GRANITE_COOL : M.GRASS_DEEP);
+        b.add(cx,h+.65,z,13,1.3,15,volcanic ? M.STONE_DARK : M.GRASS_MOSS);
+      }
+      if ((i===6 && side<0) || (i===9 && side>0)) {
+        const face = x-side*6.5;
+        b.add(face-side*.6,height/2+.7,z,1.2,height+1.4,8,volcanic ? M.LAVA : M.WATER_FALL);
+        b.add(face-side*3,.32,z,6,.64,11,volcanic ? M.LAVA : M.WATER_SHALLOW);
+        for (let j=0;j<5;j++) b.add(face-side*(1.8+j%2),1,z+2*j-4,1.5,1+j%2,1.7,volcanic ? M.TNT_CORE : M.WATER_FOAM);
+      } else if (!volcanic) {
+        const h = 8+i%5*2;
+        b.add(x,height+3,z,1.6,4,1.6,M.TIMBER_DARK);
+        for (let j=0;j<4;j++) {
+          const width = (4-j)*h*.16;
+          b.add(x,height+4+h*(j+.5)/4,z,width,h/4,width,[M.PINE_DARK,M.PINE_MID,M.PINE_MID,M.PINE_TIP][j]);
+        }
+      }
+    }
+    // Wildflowers beside the pennants, well away from every green.
+    if (!volcanic) for (let i=0;i<13;i++) {
+      const x = side*(14+i*1.6+Math.sin(i)*2), z = -10-4*i;
+      for(let j=0;j<3;j++) {
+        const px=x+side*j*.85, pz=z+Math.sin(j*4+i);
+        b.add(px,.32,pz,.62,.64,.62,M.GRASS_DEEP);
+        b.add(px,.86,pz,.75,.44,.75,[M.FLOWER_WHITE,M.FLOWER_YELLOW,M.FLOWER_PINK][i%3]);
+      }
+    }
+  }
+}
+
 export function dressStage(spec: VoxelSceneSpec) {
   const b = new VoxelBuilder();
   // These trees used to be render-only props. Use the same breakable tiles
@@ -41,6 +81,7 @@ export function dressStage(spec: VoxelSceneSpec) {
   }
   if (spec.mode === "range") {
     const lava = spec.stageId === "volcano";
+    rangeValley(b,lava);
     for (const side of [-1, 1]) {
       // Pennants on both sidelines, well outside the line of play.
       for (let i = 0; i <= 5; i++) {

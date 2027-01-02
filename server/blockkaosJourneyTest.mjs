@@ -256,6 +256,24 @@ assert.ok(aerial.spec.voxels.some(v => v.tag === "banner-50-bull" && !v.alive));
 assert.ok(aerial.calloutText.includes("+300"));
 aerial.dispose();
 
+// Shared maps must not assemble scenery from the next or previous objective.
+{
+  const valley = stage("story",0);
+  valley.gateTime = 0;
+  valley.prepareAssembly();
+  structureFrame(valley,false);
+  valley.onKeyDown("Enter");
+  structureFrame(valley,true);
+  for (const n of [1,2,3]) {
+    valley.nextStage();
+    assert.equal(valley.stageIndex,n);
+    structureFrame(valley,false);
+    for(let i=0;i<335;i++) valley.update(1/60);
+    structureFrame(valley,true);
+  }
+  valley.dispose();
+}
+
 const mine = stage("story", 3);
 assertCentred(mine);
 const initialScene = mine.hqKey();
@@ -283,11 +301,12 @@ for (const n of [4, 5, 6]) {
   assert.equal(mine.hqResidentKey(), n < 6 ? initialScene : null, "keep quarry resident until crossing chapters");
   assert.ok(mine.travelDuration > 0);
   const start = mine.camera.position.clone();
-  if (n === 6) structureFrame(mine,false);
+  structureFrame(mine,false);
   for (let i = 0; i < 330; i++) mine.update(1 / 60);
   assert.equal(mine.travelTimer, mine.travelDuration);
   assert.ok(mine.camera.position.distanceTo(start) > 5);
-  if (n === 6) { structureFrame(mine,true); clearLandmark(mine); break; }
+  structureFrame(mine,true);
+  if (n === 6) { clearLandmark(mine); break; }
   const shots = n === 4 ? 3 : 4;
   mine.hqFrame(); // consume the newly loaded scene
 

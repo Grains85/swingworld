@@ -3032,3 +3032,7 @@ All 20 Bomb maps and five Range layouts use a 2.4 s overview with falling target
 
 The blocks suite passed before the terrain adjustment. Chrome measured 141 frame intervals in the cabin approach, median and p95 both 16.7 ms before the terrain extension. Codex review requesting Astra (model unconfirmed) scored the earlier stills 8.5 Bomb and 8.3 Range and misread the build as destruction. No visual approval. Check native HQ motion, target contrast, Range environment and performance. Next tackle the first six Story levels while preserving the village raid and quarry events.
 After the terrain adjustment, the production build and Journey test passed, including first-shot HQ transforms in Bomb and Range. The build still warns about large chunks.
+
+### Valley and quarry arrivals, Range environment
+
+Story 1–6 animate selected objects in the current quest during the camera tour. Village towers and props, bridge charges, crystals, switches, pillars and the golem assemble separately from the raid, cart and shield animations. The blocks suite passed with those changes. Chrome showed 408 falling pieces in the opening village. The five Range layouts now have side terraces, with pines, cascades and flower borders or volcanic rock and lava. Chrome checked aerial targets. Journey and production build passed after the environment change, with the existing bundle warning. No native or independent visual approval. Next check the other block games.
