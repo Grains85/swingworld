@@ -154,3 +154,32 @@ for (const [from,to,speed,loft,spin] of [
 }
 assert.ok(results[0].safe > results[1].safe,"wide route must forgive more tee errors");
 assert.ok(results[3].green > results[2].green,"high route must reward a successful carry");
+
+// Terrain must retain its sampling grid, but no turf triangle can bridge a
+// gap. Every open edge should meet six rock strips and a closing triangle.
+const THREE = await import("three");
+const { buildSkyCliffs } = await import("../src/modes/fantasy/course/skyCliffs.ts");
+const { minX, maxX, minZ, maxZ } = field.bounds;
+const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+for (const style of ["cartoon", "block", "realistic"]) {
+  const scale = style === "realistic" ? 2 : 1;
+  const grid = new THREE.PlaneGeometry(maxX-minX, maxZ-minZ, 156*scale, 200*scale).rotateX(-Math.PI/2);
+  const pos = grid.attributes.position;
+  for (let i=0; i<pos.count; i++) pos.setY(i, field.sampleHeight(pos.getX(i)+cx, pos.getZ(i)+cz));
+  const sky = buildSkyCliffs(grid, cx, cz, style);
+  const edges = new Set();
+  const ids = grid.index.array;
+  assert.ok(ids.length > 0);
+  for (let i=0; i<ids.length; i++) {
+    const a=ids[i], b=ids[i%3===2 ? i-2 : i+1];
+    assert.ok(pos.getY(a)>=48);
+    const key=Math.min(a,b)*pos.count+Math.max(a,b);
+    if (!edges.delete(key)) edges.add(key);
+  }
+  const rock = sky.group.getObjectByName("Wind Gate cliffs").geometry;
+  assert.equal(rock.attributes.position.count, edges.size*13*3);
+  for (const attr of Object.values(rock.attributes)) assert.ok(attr.array.every(Number.isFinite));
+  assert.ok(sky.group.getObjectByName("Wind Gate clouds").position.y < 48);
+  sky.dispose();
+  grid.dispose();
+}

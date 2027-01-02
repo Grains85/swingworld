@@ -1,3 +1,4 @@
+import { buildSkyCliffs } from "./skyCliffs";
 import { skyHeight } from "./skyIslands";
 import { ridgeSandDistance, ridgeTraps, sculptRidge } from "./ridgeStudio";
 import { buildCourseBridge, courseBridgeSpan } from "./courseBridge";
@@ -1609,6 +1610,11 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     }
     geo.setIndex(kept);
   }
+  if (hole.skyIslands) {
+    const islands = buildSkyCliffs(geo, centerX, centerZ, visualStyle);
+    group.add(islands.group);
+    disposables.push(islands);
+  }
   geo.computeVertexNormals();
   disposables.push(geo);
 
@@ -1719,7 +1725,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
 
   // open sea on the coastal holes (swell and surf), a gently lapping edge on burns, ponds and lakes
   const openSea = Boolean(hole.coastal) || field.layout.terrain === "coastal-left" || field.layout.terrain === "coastal-right" || field.layout.terrain === "island-atoll";
-  if (realisticGround && realisticTerrain) {
+  if (!hole.skyIslands && realisticGround && realisticTerrain) {
     // Realistic only: the ground carries on past the edge of the playable height field (visual, no collider)
     const apron = buildRealisticTerrainApron(
       { minX: bounds.minX, maxX: bounds.maxX, minZ: bounds.minZ, maxZ: bounds.maxZ, heightAt: realisticGround.heightAt, waterLevel: realisticGround.waterLevel, hasWater: realisticGround.hasWater, openSea },

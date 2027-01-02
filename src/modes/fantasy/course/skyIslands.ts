@@ -18,11 +18,11 @@ export const SKY_HOLES: GolfHoleSpec[] = [{
   ],
 }];
 
-const islands = [
+export const islands = [
   [0,6,24,17,91], [-55,-54,15,17,62], [-30,-143,32,46,53], [68,-195,24,33,66],
   [0,-297,39,42,52], [-84,-85,16,19,73], [99,-102,19,24,69],
   [-91,-237,25,32,63], [111,-249,20,24,80], [-61,-361,19,22,78],
-];
+] as const;
 
 // Plateau edges lose altitude sharply. Both the ball and the HQ mesh read
 // the same surface. Gaps are hazards regardless of the fairway centreline.

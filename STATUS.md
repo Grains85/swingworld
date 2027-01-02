@@ -1,5 +1,26 @@
 # Status, 2027-01-02
 
+## Wind Gate cliffs and rescue visibility, Jan 2
+
+Web only. Replaced stretched turf walls and the black gap with faceted
+rock sides derived from the playable mesh and a cloud layer. Checked
+cartoon, block and realistic tee views in Chrome. No changes to physics
+or native Unreal. Check stray vegetation at the rim and the large trunk
+at the left of the realistic tee before expanding to more holes.
+
+Fixed-prompt independent review of four 1080p junior rescue frames
+(requested gpt-6.3-astra via Codex, served model unconfirmed) went
+from 7 overall to 7.7 with cliffs, then 8.3 with a wider camera, dark
+ring and 850 ms landing pulse. Ball tracking 9, art 8.5, rescue 7.5.
+Still open. Show the landing shelf earlier and distinguish the rescue
+with a gold trail and an immediately visible notice.
+
+Chrome recorded 343 callbacks on the final 25 m/s shot, 40 during
+recovery, maximum interval 16.8 ms. Sustained 60 FPS remains unverified.
+Build and Wind Gate tests passed including three mesh styles, 796 rescue
+paths and 572 adult flights. HQ suite passed before the final web ring
+and camera changes.
+
 ## Wind Gate junior recovery, Jan 2
 
 A dry destination was not enough. The return arc crossed cliffs on 57
