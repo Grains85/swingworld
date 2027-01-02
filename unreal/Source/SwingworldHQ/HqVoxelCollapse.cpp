@@ -1,4 +1,5 @@
 #include "HqVoxelCollapse.h"
+#include "HqBlastPanels.h"
 
 void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVector& BlastPoint, const TArray<FHqCollapseKeepBox>& Keep,
 	float PlinthTop, const FBox& PlinthFootprint, float GroundY, int32 Seed)
@@ -152,6 +153,36 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 		for (const FHqCollapseCube& C : Cubes) if (!C.bKeep) MaxRel = FMath::Max(MaxRel, C.Release);
 		if (MaxRel > 1.3f) for (FHqCollapseCube& C : Cubes) if (!C.bKeep) C.Release *= 1.3f / MaxRel;
 	}
+	// The cabin has a bespoke timeline. Elsewhere carry each panel as
+	// one rigid body until first contact, preserving individual materials.
+	if (Keep.IsEmpty())
+	{
+		HqBlastPanels::Group(Cubes, Cubes.Num(), 3.8 * Cell, [&](const auto& Members)
+		{
+			const int32 Id = Slabs.AddDefaulted();
+			FHqRoofSlab& S = Slabs[Id];
+			for (int32 I : Members)
+			{
+				S.Pivot += Cubes[I].Start;
+				S.Release += Cubes[I].Release;
+				S.Members.Add(I);
+			}
+			S.Pivot /= double(Members.size());
+			S.Release /= float(Members.size());
+			FVector Away = S.Pivot - BlastPoint;
+			Away.Y = 0;
+			Away = Away.GetSafeNormal();
+			S.Vel = Away * Rng.FRandRange(2.2f, 4.8f) + FVector(0, Rng.FRandRange(1.f, 3.f), 0);
+			S.AngVel = (Away.Z >= 0 ? 1.f : -1.f) * Rng.FRandRange(28.f, 64.f);
+			for (int32 I : Members)
+			{
+				FHqCollapseCube& C = Cubes[I];
+				C.Slab = Id;
+				C.Local = C.Start - S.Pivot;
+				C.Release = S.Release;
+			}
+		});
+	}
 	// Height grid, 1 m cells.
 	const float GX0 = -40.f, GZ0 = -90.f;
 	const int32 GW = 80, GH = 70;
@@ -277,7 +308,7 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 			Grid[IX * GH + IZ] = H + C.Size.Y;
 			// roll to lower neighbours while the cell is > 1.5 m higher than its lowest neighbour
 			int32 Rolls = 0;
-			while (Rolls++ < 40)
+			while (Rolls++ < (Keep.IsEmpty() ? 2 : 40))
 			{
 				const float Here = Grid[IX * GH + IZ];
 				int32 BX = IX, BZ = IZ; float Best = Here;
@@ -297,7 +328,7 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 			const float Top = Grid[IX * GH + IZ];
 			C.RestPos = FVector(GX0 + IX + 0.5f + Rng.FRandRange(-0.15f, 0.15f), Top - C.Size.Y * 0.5f, GZ0 + IZ + 0.5f + Rng.FRandRange(-0.15f, 0.15f));
 			const float RollDur = 0.12f * FMath::Max(1, Rolls - 1);
-			C.RestTime = T + (FVector::Dist2D(C.RestPos, C.LandPos) > 0.6f ? RollDur : 0.f);
+			C.RestTime = T + (C.Slab >= 0 ? FMath::Max(0.18f, RollDur) : FVector::Dist2D(C.RestPos, C.LandPos) > 0.6f ? RollDur : 0.f);
 			const float Yaw = Rng.FRandRange(-15.f, 15.f);
 			const float Pick[3] = { 0.f, 12.f, -12.f };
 			C.RestRot = FRotator(Pick[Rng.RandRange(0, 2)], Yaw, Pick[Rng.RandRange(0, 2)]);
