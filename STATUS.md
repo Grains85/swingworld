@@ -1,5 +1,25 @@
 # Status, 2027-01-02
 
+## Practice range turn order, Jan 2
+
+The range previously skipped party rotation and read the global
+junior flag continuously for wind. Give the range the roster button,
+hold the shooter through flight, label the last shot at the metrics
+and identify shared statistics. Remove obsolete junior controls.
+Use the launching seat for wind and simulated spin. Game already
+corrects simulated direction once. Keep measured speed, spin and
+angle intact. Direct clicks use the current seat for solver and shot.
+
+Range test passed 34 existing limits, 33 within 0.3 m. At 35 m/s
+with 2100 rpm backspin and 7 m/s crosswind the Pro/junior lateral
+rest positions were 14.49/7.21 m, unchanged by edits during flight.
+Chrome 1080p opened the dialog and confirmed both turns and shot
+owners. Codex requesting gpt-6.3-astra high, served model unknown,
+scored three frames 8, 8 and 8.4. Turn and edit 9, hierarchy 7.5.
+No visual approval. Profile range rendering next. In two synthetic
+Chrome shots 247 of 966 rAF intervals exceeded 17 ms, worst 83.3 ms.
+This is WebGL and does not establish Unreal performance.
+
 ## Mixed-player feedback and duck assistance, Jan 2
 
 Garden 3D now labels the shooter during flight and impact. The

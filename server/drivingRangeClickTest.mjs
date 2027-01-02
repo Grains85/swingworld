@@ -39,5 +39,39 @@ if (bad || share < 0.95) {
   console.log("drivingRangeClickTest FAILED");
   process.exit(1);
 }
+
+
+// Same measured launch, different seats. A mid-flight edit must not change
+// the wind response of a shot already in the air.
+{
+  const { default: assert } = await import("node:assert/strict");
+  const P = await import("../src/core/party.ts");
+  const R = await import("../src/modes/fantasy/course/roundSetup.ts");
+  const mode = await fresh("driving-range");
+  const m = inner(mode);
+  P.setPartyCount(2);
+  P.resetParty();
+  const drift = [];
+  for (const seat of [0, 1, 0, 1]) {
+    const assist = seat ? 3 : 1;
+    R.setRoundPlayer(seat, { assist });
+    m.wind = { mode: "windy", speedMs: 7, dirRad: Math.PI / 2 };
+    P.partyShot();
+    mode.onShot({ source: "hardware", direction: 0, speed: .5, loft: .39,
+      launchAngle: .39, ballSpeedMs: 35, backspinRpm: 2100, sidespinRpm: 0 });
+    P.partyShotDelivered();
+    assert.equal(m.shotBallSpeedMs, 35);
+    assert.equal(m.shotBackspinRpm, 2100);
+    if (drift.length >= 2) R.setRoundPlayer(seat, { assist: seat ? 1 : 3 });
+    for (let i = 0; i < 1800 && m.inFlight; i++) mode.update(1 / 60);
+    assert.equal(m.inFlight, false);
+    assert.equal(m.shots.at(-1).owner.name, P.getParty().players[seat].name);
+    drift.push(m.ballState.pos.x);
+  }
+  assert.ok(drift[1] > 0 && drift[1] < drift[0], "junior wind drift " + drift);
+  assert.deepEqual(drift.slice(2), drift.slice(0, 2));
+  console.log("Range mixed crosswind drift, metres", drift);
+  mode.dispose?.();
+}
 console.log("drivingRangeClickTest OK");
 process.exit(0);

@@ -657,6 +657,11 @@ export class Overlay {
     return !this.loaderEl.classList.contains("hidden");
   }
 
+  private usesPartyButton(): boolean {
+    const mode = this.root.dataset.mode;
+    return mode === "dart" || mode === "driving-range";
+  }
+
   /** Show the shared frame for a game (null: the game has its own, as golf does). */
   setGameFrame(frame: { title: string; sub: string; art: string } | null): void {
     this.clearTurn();
@@ -665,8 +670,8 @@ export class Overlay {
     el.classList.toggle("hidden", !frame);
     // Keep the full roster editor available without the developer toolbar.
     const players = this.q("[data-hud] [data-edit-party]");
-    // Dart has its own scoreboard, but still shares the party turn order.
-    if (!frame && this.root.dataset.mode === "dart") {
+    // These games have their own scoreboard but share party turn order.
+    if (!frame && this.usesPartyButton()) {
       this.hudEl.append(players);
       resetParty();
       this.renderParty();
@@ -688,7 +693,7 @@ export class Overlay {
   /** The game starts over: so does the players' tally, with the first player up. */
   restartParty(): void {
     this.clearTurn();
-    if (!this.frame && this.root.dataset.mode !== "dart") return;
+    if (!this.frame && !this.usesPartyButton()) return;
     resetParty();
     this.renderParty();
   }
@@ -708,7 +713,7 @@ export class Overlay {
     this.clearTurn();
     this.renderParty();
     const party = getParty(getLocale() === "sv");
-    if (party.count > 1) this.announceTurn(L("På tur: ", "Up now: "), party.players[party.active]);
+    if (this.frame && party.count > 1) this.announceTurn(L("På tur: ", "Up now: "), party.players[party.active]);
   }
 
   private announceTurn(label: string, player: { name: string; color: string }): void {
@@ -721,11 +726,11 @@ export class Overlay {
 
   /** A swing has gone to the game: it is counted for the player whose turn it was, and the turn passes on. */
   notePartyShot(): void {
-    if (!this.frame && this.root.dataset.mode !== "dart") return;
+    if (!this.frame && !this.usesPartyButton()) return;
     const before = getParty(getLocale() === "sv");
     this.clearTurn();
     const next = partyShot();
-    this.showingShooter = before.count > 1 && this.root.dataset.mode === "garden-3d";
+    this.showingShooter = before.count > 1 && (this.root.dataset.mode === "garden-3d" || this.root.dataset.mode === "driving-range");
     this.renderParty();
     if (!this.frame || before.count < 2 || this.showingShooter) return;
     this.turnTimer = window.setTimeout(() => {
@@ -758,18 +763,20 @@ export class Overlay {
     const sv = getLocale() === "sv";
     const assistShort = (lvl: AssistLevel): string =>
       lvl === 1 ? "Pro" : lvl === 2 ? (sv ? "Klubb" : "Club") : lvl === 3 ? (sv ? "Barn" : "Family") : lvl === 4 ? "Super" : "Magnet";
-    if (dart) {
+    if (this.usesPartyButton()) {
       const line = (tag: "strong" | "span" | "b", text: string) => {
         const row = document.createElement(tag);
         row.textContent = text;
         return row;
       };
-      const next = (party.active + 1) % party.count;
+      const seat = this.showingShooter ? party.shooter : party.active;
+      if (!dart) edit.style.setProperty("--range-seat", party.players[seat].color);
+      const next = (seat + 1) % party.count;
       const describe = (seat: number) => party.players[seat].name + " · " + assistShort(playerAssistLevel(seat));
-      edit.replaceChildren(line("strong", L("På tur · ", "Up now · ") + describe(party.active)));
+      edit.replaceChildren(line("strong", (this.showingShooter ? L("Slag · ", "Shot · ") : L("På tur · ", "Up now · ")) + describe(seat)));
       if (party.count > 1) {
         edit.append(line("span", L("Nästa · ", "Next · ") + describe(next)));
-        edit.append(line("span", L("Gemensam poäng", "Shared score")));
+        edit.append(line("span", dart ? L("Gemensam poäng", "Shared score") : L("Gemensam statistik", "Shared stats")));
       }
       edit.append(line("b", L("Ändra spelare", "Edit players")));
     }

@@ -4917,7 +4917,7 @@ body:has([data-topbar]:not(.hidden)) :is(.bk-chapter-card, .bk-story-dialogue-to
   font-size: clamp(13px, 1.65vh, 18px);
 }
 
-[data-mode="dart"] [data-hud] > [data-edit-party] {
+:is([data-mode="dart"], [data-mode="driving-range"]) [data-hud] > [data-edit-party] {
   position: fixed;
   top: 310px;
   right: 12px;
@@ -4942,10 +4942,10 @@ body:has([data-topbar]:not(.hidden)) :is(.bk-chapter-card, .bk-story-dialogue-to
   cursor: pointer;
 }
 
-[data-mode="dart"] [data-hud] > [data-edit-party]::before { display: none; }
-[data-mode="dart"] [data-edit-party] :is(strong, span) { overflow: hidden; text-overflow: ellipsis; }
-[data-mode="dart"] [data-edit-party] span { color: #d7dfed; font-size: .83em; }
-[data-mode="dart"] [data-edit-party] b {
+:is([data-mode="dart"], [data-mode="driving-range"]) [data-hud] > [data-edit-party]::before { display: none; }
+:is([data-mode="dart"], [data-mode="driving-range"]) [data-edit-party] :is(strong, span) { overflow: hidden; text-overflow: ellipsis; }
+:is([data-mode="dart"], [data-mode="driving-range"]) [data-edit-party] span { color: #d7dfed; font-size: .83em; }
+:is([data-mode="dart"], [data-mode="driving-range"]) [data-edit-party] b {
   font-size: .86em;
   padding: .45em;
   color: #211a10;
@@ -4953,7 +4953,7 @@ body:has([data-topbar]:not(.hidden)) :is(.bk-chapter-card, .bk-story-dialogue-to
   text-align: center;
   border-radius: 7px;
 }
-[data-mode="dart"] [data-edit-party] b::before {
+:is([data-mode="dart"], [data-mode="driving-range"]) [data-edit-party] b::before {
   content: "";
   display: inline-block;
   vertical-align: middle;
@@ -4963,12 +4963,21 @@ body:has([data-topbar]:not(.hidden)) :is(.bk-chapter-card, .bk-story-dialogue-to
   background: var(--players-icon);
   filter: brightness(.15);
 }
-body[data-mode="dart"] .party-setup .party-columns { grid-template-columns: minmax(0, 1fr) 9em; }
-body[data-mode="dart"] .party-setup :is(.party-columns span:last-child, input[type="number"], small) { display: none; }
+body:is([data-mode="dart"], [data-mode="driving-range"]) .party-setup .party-columns { grid-template-columns: minmax(0, 1fr) 9em; }
+body:is([data-mode="dart"], [data-mode="driving-range"]) .party-setup :is(.party-columns span:last-child, input[type="number"], small) { display: none; }
 
 /* Keep the next turn below the live impact message, including wrapped translations. */
 [data-mode="garden-3d"] .hint { anchor-name: --garden-impact; }
 [data-mode="garden-3d"] .gf-turn {
   top: calc(116px + clamp(2.1rem, 3vw, 3.7rem));
   top: calc(anchor(--garden-impact bottom, 105px) + 10px);
+}
+
+[data-mode="driving-range"] [data-hud] > [data-edit-party] {
+  top: 72px;
+  right: auto;
+  left: 12px;
+  border-left: 6px solid var(--range-seat, #e8ba6e);
+  font-size: clamp(14px, 1vw, 18px);
+  white-space: nowrap;
 }

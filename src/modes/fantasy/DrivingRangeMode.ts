@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
-import { isKidsMode } from "../../core/playerProfile";
+import { getParty } from "../../core/party";
+import { playerAssistLevel } from "./course/roundSetup";
 import { getLocale, L, onLocaleChange } from "../../i18n/index";
 import { BALL_RADIUS, createBallState, type BallState } from "../../physics/golfBall";
 import { groundNormal, RANGE_GRAVITY, stepRangeBall } from "../../physics/rangeFlight";
@@ -82,6 +83,7 @@ const TARGET_GREENS: TargetGreen[] = [
 ];
 
 export type RangeShotRecord = {
+  owner: { name: string; color: string } | null;
   index: number;
   club: ClubId;
   colorCss: string;
@@ -144,6 +146,7 @@ const RANGE_CSS = [
   ".dr-wind-opt{appearance:none;border:none;background:transparent;color:#cbd5e1;font-weight:800;font-size:12.5px;padding:5px 4px;border-radius:7px;cursor:pointer;transition:all 0.12s;}",
   ".dr-wind-opt.active{background:#0ea5e9;color:#04101f;}",
   ".dr-summary-row{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:#cbd5e1;padding:2px 2px 0;font-variant-numeric:tabular-nums;}",
+  ".dr-owner{position:absolute;bottom:calc(100% + 5px);left:0;background:#091628ed;border-left:6px solid;border-radius:8px;color:white;font-size:17px;font-weight:800;padding:7px 14px;max-width:42vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
   ".dr-telemetry-bar{position:fixed;left:18px;right:18px;bottom:14px;display:grid;grid-template-columns:repeat(8,1fr) auto;gap:8px;padding:10px 14px;border-radius:18px;background:rgba(7,12,24,0.88);border:1.5px solid rgba(56,189,248,0.34);backdrop-filter:blur(16px);box-shadow:0 16px 40px rgba(0,0,0,0.58);pointer-events:auto;align-items:center;}",
   ".dr-metric{display:flex;flex-direction:column;gap:2px;padding:4px 8px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.06);}",
   ".dr-metric.primary{background:rgba(56,189,248,0.14);border-color:rgba(56,189,248,0.36);}",
@@ -1210,8 +1213,6 @@ export class DrivingRangeMode implements GameMode, HqSource {
       '    <button class="dr-btn" data-dr-season="autumn" type="button">Höst</button>',
       '  </div>',
       '</div>',
-      '<div class="dr-kids-goal" data-dr-kids-goal>🏌️ ' + L("Slå långt!", "Hit it far!") + '</div>',
-      '<button class="kids-balldata-toggle" data-dr-kids-bd type="button">↗ ' + L("Slagdata", "Ball Data") + ' ⌃</button>',
       '<div class="dr-callout" data-dr-callout></div>',
       '<aside class="dr-right-panel">',
       '  <div class="dr-panel-head">',
@@ -1231,6 +1232,7 @@ export class DrivingRangeMode implements GameMode, HqSource {
       '  </div>',
       '</aside>',
       '<div class="dr-telemetry-bar" data-dr-telemetry>',
+      '  <span class="dr-owner" hidden></span>',
       '  <div class="dr-metric primary"><span class="dr-metric-label" data-lbl="carry">CARRY</span><span class="dr-metric-val" data-val="carry">—</span><span class="dr-metric-sub">m</span></div>',
       '  <div class="dr-metric"><span class="dr-metric-label" data-lbl="total">TOTAL</span><span class="dr-metric-val" data-val="total">—</span><span class="dr-metric-sub">m</span></div>',
       '  <div class="dr-metric"><span class="dr-metric-label" data-lbl="speed">BOLLHASTIGHET</span><span class="dr-metric-val" data-val="speed">—</span><span class="dr-metric-sub" data-sub="speed">mph · m/s</span></div>',
@@ -1270,13 +1272,6 @@ export class DrivingRangeMode implements GameMode, HqSource {
       root.querySelector(sel)?.addEventListener("pointerdown", (e) => e.stopPropagation());
     }
     root.querySelector("[data-dr-menu]")?.addEventListener("click", () => this.ctx.enterWorld());
-    const drKidsBd = root.querySelector<HTMLButtonElement>("[data-dr-kids-bd]");
-    drKidsBd?.addEventListener("pointerdown", (e) => {
-      e.stopPropagation();
-      const bar = root.querySelector("[data-dr-telemetry]");
-      const open = bar?.classList.toggle("kids-open") ?? false;
-      drKidsBd.textContent = "↗ " + L("Slagdata", "Ball Data") + (open ? " ⌄" : " ⌃");
-    });
     root.querySelector("[data-dr-clear]")?.addEventListener("click", () => this.clearSession());
     root.querySelector("[data-dr-wind-cycle]")?.addEventListener("click", () => {
       const order: WindMode[] = ["calm", "breeze", "windy"];
@@ -1474,6 +1469,7 @@ export class DrivingRangeMode implements GameMode, HqSource {
   }
 
   private updateTelemetryBar(rec: RangeShotRecord | null): void {
+    this.showOwner(rec?.owner ?? null);
     if (!this.hudRoot) return;
     const setVal = (key: string, text: string) => {
       const el = this.hudRoot?.querySelector<HTMLElement>("[data-val=\"" + key + "\"]");
@@ -1705,13 +1701,33 @@ export class DrivingRangeMode implements GameMode, HqSource {
     this.ctx.audio.ui();
   }
 
+  private juniorFlight = false;
+  private shotOwner: RangeShotRecord["owner"] = null;
+
+  private showOwner(owner: RangeShotRecord["owner"]): void {
+    const badge = this.hudRoot?.querySelector<HTMLElement>(".dr-owner");
+    if (!badge) return;
+    badge.hidden = !owner;
+    if (!owner) return;
+    badge.style.borderLeftColor = owner.color;
+    badge.textContent = (this.inFlight ? L("Slag · ", "Shot · ") : L("Senaste slag · ", "Last shot · ")) + owner.name;
+  }
+
   onShot(event: ShotEvent): void {
+    this.launchShot(event, getParty().shooter);
+  }
+
+  private launchShot(event: ShotEvent, seat: number): void {
     if (this.inFlight) return;
-    const kids = isKidsMode();
+    const level = playerAssistLevel(seat);
+    const party = getParty(getLocale() === "sv");
+    const player = party.players[seat];
+    this.shotOwner = party.count > 1 && player ? { name: player.name, color: player.color } : null;
+    this.juniorFlight = level >= 3;
     const launch = launchFromShot(event);
 
     const dyn = getBallDynamics();
-    const ap = assistProfile(dyn.assist);
+    const ap = assistProfile(level);
     let ballSpeedMs = launch.ballSpeedMs;
     let launchAngle = launch.launchAngle;
     let backspinRpm = launch.backspinRpm;
@@ -1729,8 +1745,9 @@ export class DrivingRangeMode implements GameMode, HqSource {
       ballSpeedMs = Math.min(92, ballSpeedMs * (dyn.boostPct / 100));
       sidespinRpm *= ap.sidespinKeep;
     }
-    const dirOffset = event.source === "test" || event.source === "hardware" ? launch.direction : launch.direction * ap.directionKeep;
-    const totalDir = dirOffset + this.aimHeading;
+    // Game already softens simulated directions once. Hardware and the
+    // click solver supply their exact direction.
+    const totalDir = launch.direction + this.aimHeading;
     this.ballState = createBallState(
       { x: 0, y: 0.14, z: 0 },
       ballSpeedMs,
@@ -1774,7 +1791,8 @@ export class DrivingRangeMode implements GameMode, HqSource {
     this.flightStepLeft = 0;
     this.settleTimer = 0;
     this.resetTimer = 0;
-    this.shake.kick(kids ? 0.12 : 0.18);
+    this.shake.kick(this.juniorFlight ? 0.12 : 0.18);
+    this.showOwner(this.shotOwner);
     // what was measured at impact is on the bar at once; the rest counts up while the ball flies
     this.liveBarTimer = 0;
     this.updateTelemetryLive();
@@ -1822,7 +1840,7 @@ export class DrivingRangeMode implements GameMode, HqSource {
       if (shot) {
         this.aimHeading = shot.heading;
         this.syncWindUi();
-        this.onShot({
+        this.launchShot({
           speed: Math.min(1, shot.ballSpeedMs / 70),
           direction: 0,
           loft: Math.min(1, shot.launchAngle / 0.45),
@@ -1830,15 +1848,15 @@ export class DrivingRangeMode implements GameMode, HqSource {
           at: performance.now(),
           ballSpeedMs: shot.ballSpeedMs,
           launchAngle: shot.launchAngle,
-        });
+        }, getParty().active);
       } else {
-        this.onShot({
+        this.launchShot({
           speed: 0.76,
           direction: 0,
           loft: 0.38,
           source: "test",
           at: performance.now(),
-        });
+        }, getParty().active);
       }
     }
     return true;
@@ -1873,7 +1891,7 @@ export class DrivingRangeMode implements GameMode, HqSource {
     const dist = Math.hypot(tx, tz);
     if (dist < 1) return null;
     const launchAngle = dist < 70 ? 0.5 : dist < 230 ? 0.5 - ((dist - 70) / 160) * 0.29 : 0.21;
-    const kids = isKidsMode();
+    const kids = playerAssistLevel(getParty().active) >= 3;
     const gravity = RANGE_GRAVITY * GRAVITY_SCALE[getBallDynamics().gravity];
     // Upper bound from groundExact: two waves plus at most one rise per green.
     // Even overlapping greens cannot exceed this. In clear flight the step only
@@ -2081,7 +2099,7 @@ export class DrivingRangeMode implements GameMode, HqSource {
     for (let i = 0; i < 16 && this.flightStepLeft >= RANGE_STEP_S && !stepRes.stopped; i++) {
       this.flightStepLeft -= RANGE_STEP_S;
       if (this.ballState.airborne && this.wind.speedMs > 0.05) {
-        const wa = computeWindAccel(this.ballState.vel.x, this.ballState.vel.z, this.wind, isKidsMode());
+        const wa = computeWindAccel(this.ballState.vel.x, this.ballState.vel.z, this.wind, this.juniorFlight);
         this.ballState.vel.x += wa.ax * RANGE_STEP_S;
         this.ballState.vel.z += wa.az * RANGE_STEP_S;
       }
@@ -2173,6 +2191,7 @@ export class DrivingRangeMode implements GameMode, HqSource {
     }
 
     const rec: RangeShotRecord = {
+      owner: this.shotOwner,
       index: ++this.shotCounter,
       club: this.selectedClub,
       colorCss: TRACER_HEX_CSS[colorIdx],
