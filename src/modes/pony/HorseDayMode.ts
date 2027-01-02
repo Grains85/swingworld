@@ -21,6 +21,7 @@ export class HorseDayMode implements GameMode {
   private readonly scenes = new Map<number, GameMode>();
   private readonly prepared = new Set<number>();
   private readonly upcoming = [1, 3, 4, 5];
+  private walkwayRetries = 4;
   private waiting = false;
   private elapsed = -1;
   private frozenFrame = false;
@@ -157,7 +158,14 @@ export class HorseDayMode implements GameMode {
   // Never run the inactive games' update loops or advance a player's turn.
   warmUp(): boolean {
     const stage = this.upcoming.shift();
-    if (stage === undefined) return false;
+    if (stage === undefined) {
+      // The sand image loads asynchronously. Give it a few loading frames
+      // without holding up play indefinitely on a failed or slow request.
+      const spa = this.scenes.get(1);
+      if (!(spa instanceof PonySpaMode) || this.walkwayRetries <= 0) return false;
+      this.walkwayRetries--;
+      return !spa.warmWalkway(this.ctx.renderer);
+    }
     const mode = this.sceneFor(stage);
     mode.start();
     if (this.width) mode.resize(this.width, this.height);

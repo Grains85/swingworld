@@ -2751,3 +2751,14 @@ Build, flow (including obstacle bowling), menu and click tests passed.
 Two Chrome runs without screenshot capture recorded 70 intervals up to
 16.8 ms and 69 up to 33.3 ms. One missed refresh at interval 23 entering
 the wash remains open. Both runs unlocked the wash automatically.
+
+## Horse Day — preload stable walkway before the first wash
+
+Chrome traced 23.8 ms of a 29.4 ms draw to uploading arena-sand-pro.webp
+after the initial scene warmup. Retry the upload for at most four further
+loading frames. A missing image cannot block entry indefinitely. Flow now
+checks that the late texture is uploaded once and never before it exists.
+Build, flow and click tests passed. Three local Chrome paddock-to-wash
+runs recorded 4.3–8.1 ms first wash render CPU time and a maximum 16.8 ms
+frame interval across 210 samples. This only covers that transition.
+Linux CI on 5d1d643 still timed out in Garden Adventure and Crystal Front.

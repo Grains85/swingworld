@@ -124,6 +124,18 @@ export class PonySpaMode implements GameMode {
     }
   }
 
+  private walkwayMap: THREE.Texture | null = null;
+
+  // Image loading can finish after the stable's first draw. Upload the
+  // decoded map while the other activities are still warming up.
+  warmWalkway(renderer: THREE.WebGLRenderer): boolean {
+    if (!this.walkwayMap) return true;
+    if (!this.walkwayMap.image) return false;
+    renderer.initTexture(this.walkwayMap);
+    this.walkwayMap = null;
+    return true;
+  }
+
   private readonly sun = new THREE.DirectionalLight(0xfff2da, 1.45);
 
   // The wash pose stays still from preload until its first update. Reuse
@@ -162,6 +174,7 @@ export class PonySpaMode implements GameMode {
       new THREE.PlaneGeometry(3.2, 7.8),
       createArenaSandMaterial(1.0, 2.5, 0xfaf2e2),
     );
+    if (this.day) this.walkwayMap = walkway.material.map;
     walkway.rotation.x = -Math.PI / 2;
     walkway.position.set(0, 0.014, 3.55);
     walkway.receiveShadow = true;

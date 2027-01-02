@@ -463,6 +463,16 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       }
       until(() => day.stage === 1);
       const spa = day.inner;
+      const walkway = { image: null };
+      const uploads = [];
+      const gpu = { initTexture: texture => uploads.push(texture) };
+      spa.walkwayMap = walkway;
+      assert(!spa.warmWalkway(gpu));
+      assert.equal(uploads.length, 0);
+      walkway.image = { complete: true };
+      assert(spa.warmWalkway(gpu));
+      assert(spa.warmWalkway(gpu));
+      assert.deepEqual(uploads, [walkway], "upload the late sand map only once");
       const shadow = spa.sun.shadow;
       assert.equal(spa.dayStation, "bubbles");
       assert(!day.gates().shot);
