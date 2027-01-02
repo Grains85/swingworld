@@ -1,5 +1,30 @@
 # Status, 2027-01-02
 
+## Bomb WebGL handoff, Jan 2
+
+The prepared map itself loaded in 1–2 ms. The first draw was the
+problem. Removing the outgoing materials released shader programs
+before the next stage could reuse them. Unparent the old groups
+immediately and release them after the new draw. Keep the cabin's
+accent light slot at zero intensity elsewhere so leaving the cabin
+does not change shader variants. Tests cover lifetime at draw, skip
+and exit. Build and full test:blocks passed.
+
+At 1920x1080 in headless Chrome the profiled first level 13 render
+fell from 34.4 to 6.4 ms. Deferring disposal alone still left a 49.9 ms
+callback interval leaving the cabin. With both fixes, two fresh runs
+of 20 prepared switches, including wraparound, yielded 2,640 measured
+animation callback intervals, none above 16.8 ms. An aimed shot into
+the cabin, destruction and automatic progression also had no intervals
+above 17 ms over 392 samples. No claim for Unreal, cold unprepared
+maps or actual displayed frame pacing on other machines.
+
+All five sampled WebP frames matched byte for byte before and after the
+light change. Independent Codex review requesting Astra (served model
+unknown) gave 8 overall, 7 readability and 8.5 art. Keep the ball size.
+Next check junior safety and difficulty on Himmelsöarna, including water
+and off-island outcomes, before wider course edits.
+
 ## Bomb contrast and shot tracking, Jan 2
 
 The WebGL Bomb renderer applied each palette color twice. Keep the

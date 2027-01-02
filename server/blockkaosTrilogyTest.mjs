@@ -395,6 +395,39 @@ assert(stepUntil(bomb, () => bomb.phase === "detonating", 400), "Striking the 50
 assert(stepUntil(bomb, () => bomb.phase === "stageClear" || bomb.phase === "ready", 600), "500-TNT cascade should complete");
 assert(bomb.destroyedCount >= 400, "500-TNT Globe cascade should destroy >= 400 blocks (got " + bomb.destroyedCount + ")");
 
+const tntGlobeDestroyed = bomb.destroyedCount;
+
+// A rendered stage must leave the scene immediately, while its materials
+// stay alive until the first replacement draw can reuse their programs.
+{
+  const light = () => bomb.worldGroup.children.filter(o => o.isPointLight).map(o => o.intensity);
+  const old = () => bomb.instancedByMat.values().next().value.mesh;
+  bomb.loadStage(0);
+  assert.deepEqual(light(), [22]);
+  bomb.render({ render: noop });
+  const cabin = old();
+  let disposed = 0;
+  cabin.material.addEventListener("dispose", () => disposed++);
+  bomb.loadStage(1);
+  assert.deepEqual(light(), [0]);
+  assert.equal(bomb.scene.getObjectById(cabin.id), undefined);
+  bomb.render({ render: () => assert.equal(disposed, 0) });
+  assert.equal(disposed, 1);
+  const walls = old();
+  walls.material.addEventListener("dispose", () => disposed++);
+  bomb.loadStage(2);
+  assert.equal(disposed, 1);
+  bomb.loadStage(3); // skip the unrendered stage
+  assert.equal(disposed, 2);
+  assert.equal(bomb.retiredBomb, undefined);
+  bomb.render({ render: noop });
+  const village = old();
+  village.material.addEventListener("dispose", () => disposed++);
+  bomb.loadStage(4);
+  bomb.dispose();
+  assert.equal(disposed, 3, "exit before the next draw releases the retired stage");
+}
+
 // 3. Blockkaos Range — all 5 switchable adult-friendly driving ranges
 assert.equal(RANGE_MODES.length, 5, "Range must have 5 switchable modes");
 const range = new BlockkaosTrilogyMode(audio, ctx, "range", "blockkaos-range");
@@ -471,7 +504,7 @@ console.log(JSON.stringify({
   bombLevels: BOMB_LEVELS.length,
   rangeModes: RANGE_MODES.length,
   tntGlobeBlocks: tntBlocks,
-  tntGlobeDestroyed: bomb.destroyedCount,
+  tntGlobeDestroyed,
   mobsArenaCount: 500,
 }, null, 2));
 

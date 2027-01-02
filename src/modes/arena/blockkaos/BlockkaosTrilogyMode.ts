@@ -174,6 +174,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private bombPreload?: BombPreload;
   private readonly minePreload = new MinePreload();
   private readonly worldGroup = new THREE.Group();
+  private retiredBomb?: THREE.Group;
+  private renderedBomb = false;
   private readonly mobGroup = new THREE.Group();
   private readonly fxGroup = new THREE.Group();
   private skyDome: THREE.Mesh | null = null;
@@ -921,7 +923,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const proxy = this.bombPreload?.warm(this.scene) ?? this.minePreload.warm(this.scene);
     try {
       renderer.render(this.scene, this.camera);
+      this.renderedBomb = this.spec.mode === "bomb";
     } finally {
+      this.releaseRetiredBomb();
       proxy?.removeFromParent();
     }
   }
@@ -934,8 +938,15 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.rebuild();
   }
 
+  private releaseRetiredBomb(): void {
+    if (!this.retiredBomb) return;
+    disposeObject3D(this.retiredBomb);
+    this.retiredBomb = undefined;
+  }
+
   dispose(): void {
     this.stop();
+    this.releaseRetiredBomb();
     disposeObject3D(this.worldGroup);
     disposeObject3D(this.mobGroup);
     disposeObject3D(this.fxGroup);
@@ -2205,16 +2216,29 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
 
   private rebuildWebMeshes(opening?: ChunkSurface[], bombTerrain?: ReturnType<typeof buildThreeChunkMeshes>): void {
-    disposeObject3D(this.worldGroup);
-    this.worldGroup.clear();
-    disposeObject3D(this.mobGroup);
-    this.mobGroup.clear();
+    // Keep shader programs referenced until the incoming materials have
+    // rendered once. Disposing both groups first can force a synchronous
+    // relink on the very next draw. Never keep more than one retired stage.
+    this.releaseRetiredBomb();
+    if (this.renderedBomb && this.spec.mode === "bomb") {
+      this.retiredBomb = new THREE.Group();
+      this.retiredBomb.add(...this.worldGroup.children, ...this.mobGroup.children);
+    } else {
+      disposeObject3D(this.worldGroup);
+      this.worldGroup.clear();
+      disposeObject3D(this.mobGroup);
+      this.mobGroup.clear();
+    }
+    this.renderedBomb = false;
     this.instancedByMat.clear();
     this.mobBodyMesh = null;
     this.mobHeadMesh = null;
 
-    if (this.spec.stageId === "bomb-01-cabin") {
-      const heroAccentLight = new THREE.PointLight(0xffb84d, 22, 24, 1.5);
+    if (this.spec.mode === "bomb") {
+      // Changing the light count recompiles every lit shader on the first
+      // switch out of the cabin. Keep the same slot dark on other stages.
+      const power = this.spec.stageId === "bomb-01-cabin" ? 22 : 0;
+      const heroAccentLight = new THREE.PointLight(0xffb84d, power, 24, 1.5);
       heroAccentLight.position.set(0, 5.2, -45.5);
       this.worldGroup.add(heroAccentLight);
     }
