@@ -157,6 +157,34 @@ const rests = { ready: isReady, ball: (m) => m.ball.position, over: (m) => m.bal
   report.push(["blocks", "", clicks + " clicks", exact + " on the spot", ""]);
   assert(exact > clicks * 0.7, `${exact} of ${clicks} clicks in Block Chaos end on the spot`);
 }
+// A paddock visit lasts three throws, then a snack and a walk to the wash stall.
+{
+  const Day = await load("pony/HorseDayMode", "HorseDayMode");
+  const day = new Day(ctx);
+  day.start();
+  const paddock = day.inner;
+  const phases = new Set();
+  for (let shot = 1; shot <= 3; shot++) {
+    assert(day.gates().shot);
+    play(day, shiftClick(day, .5, .67));
+    for (let i = 0; i < 1200 && !day.gates().shot; i++) {
+      day.update(1 / 60);
+      phases.add(paddock.phase);
+      if (paddock.phase === "feed" || paddock.phase === "walk") assert(!day.gates().shot);
+    }
+    assert.equal(paddock.shots, shot);
+    if (shot < 3) {
+      assert.equal(day.inner, paddock);
+      assert(!phases.has("feed"));
+    }
+  }
+  assert(phases.has("feed") && phases.has("walk") && paddock.apples >= 1);
+  assert.equal(day.inner.id, "ponnyspa");
+  day.restart();
+  assert.equal(day.inner.shots, 0);
+  assert(!day.inner.treat.visible && day.gates().shot);
+  day.dispose();
+}
 // (a click in the pond or beyond the farm is helped back on to the trail, as any ball there is)
 await check("runt-hagen", async () => new (await load("pony/RuntHagenMode", "RuntHagenMode"))(assets, audio, ctx), { ...rests, limit: 0.3, spots: grass.slice(0, 4) });
 await check("guldapple", async () => new (await load("pony/GoldenAppleMode", "GoldenAppleMode"))(assets, audio, ctx), rests);

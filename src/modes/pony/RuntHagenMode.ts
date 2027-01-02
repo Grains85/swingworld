@@ -19,6 +19,7 @@ import {
 } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
 import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
+import { makePaddockApple } from "./PaddockWorld";
 import { HorseActor } from "./HorseActor";
 import {
   buildFarmWorld,
@@ -40,7 +41,7 @@ import {
 import { kidsRoundStarted, kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 import { kidsClearTarget, kidsTarget } from "../../ui/kidsResult";
 
-type Phase = "ready" | "flight" | "follow" | "milestone";
+type Phase = "ready" | "flight" | "follow" | "feed" | "walk" | "milestone";
 
 export class RuntHagenMode implements GameMode {
   readonly id = "runt-hagen" as const;
@@ -86,6 +87,11 @@ export class RuntHagenMode implements GameMode {
   private readonly chaseCamPos = new THREE.Vector3();
   private readonly desiredLook = new THREE.Vector3();
 
+  private readonly treat = makePaddockApple();
+  private readonly muzzle = new THREE.Vector3();
+  private readonly walkGoal = new THREE.Vector3();
+  get dayComplete() { return this.dayRound && this.shots >= 3 && this.phase === "ready"; }
+
   private readonly dayRound: boolean;
 
   constructor(assets: HorseAssets, audio: GameAudio, ctx: ModeContext, dayRound = false) {
@@ -94,7 +100,8 @@ export class RuntHagenMode implements GameMode {
     this.audio = audio;
     this.ctx = ctx;
     this.world = buildFarmWorld(this.scene);
-    this.scene.add(this.readyRing, this.tee, this.ball, this.trail.line, this.fx.group);
+    this.treat.visible = false;
+    this.scene.add(this.treat, this.readyRing, this.tee, this.ball, this.trail.line, this.fx.group);
   }
 
   start(): void {
@@ -102,6 +109,7 @@ export class RuntHagenMode implements GameMode {
   }
 
   restart(): void {
+    this.treat.visible = false;
     this.shots = 0;
     this.lapShots = 0;
     this.lap = 1;
@@ -151,7 +159,7 @@ export class RuntHagenMode implements GameMode {
     const firstCp = this.activeCheckpoint();
     const stageMeta = STAGES[firstCp.stage];
     const lapPrefix = this.lap > 1 ? `${L("Varv", "Lap")} ${this.lap} · ` : "";
-    this.ctx.setHint(lapPrefix + stageMeta.introHint);
+    this.ctx.setHint(this.dayRound ? L("Kast 1/3 · Slå längs stigen", "Throw 1/3 · Hit along the trail") : lapPrefix + stageMeta.introHint);
   }
 
   private attachSaddle(): void {
@@ -406,6 +414,10 @@ export class RuntHagenMode implements GameMode {
     this.fx.update(safeDt);
     this.horse?.update(safeDt);
 
+    if (this.phase === "feed" || this.phase === "walk") {
+      this.updateReward(safeDt);
+      return;
+    }
     if (this.phase === "flight" && this.ballState) {
       this.prevBallPos.copy(this.ballPos);
       if (!this.roll) this.applyForgivingAssist(safeDt);
@@ -499,7 +511,7 @@ export class RuntHagenMode implements GameMode {
           scoreValue: `${this.apples} ${L("äpplen", "apples")} · ${this.straightEntries} ${L("raka passager", "straight entries")}`,
         });
 
-        if (lapFinished) {
+        if (lapFinished && !this.dayRound) {
           this.handleLapComplete();
           return;
         }
@@ -510,7 +522,7 @@ export class RuntHagenMode implements GameMode {
           this.trail.clear();
           this.world.beaconGroup.visible = false;
           this.world.prepGateGlow.visible = false;
-          this.ctx.setHint(L("Dags att tvätta Sol", "Time to wash Sol"));
+          this.ctx.setHint(L("Sol följer bollen", "Sol follows the ball"));
         } else this.world.moveBeaconTo(cp.x, groundHeightAt(cp.x, cp.z), cp.z);
       }
     } else if (this.phase === "follow") {
@@ -523,7 +535,7 @@ export class RuntHagenMode implements GameMode {
         horseArrived = rem < 0.35;
       }
 
-      if (this.dayRound && this.horse) {
+      if (this.dayRound && this.shots >= 3 && this.horse) {
         // Follow the actual pony into the wash transition. No teleport to
         // another tee when a long drive leaves Sol behind the ball.
         const sol = this.horse.position;
@@ -553,25 +565,82 @@ export class RuntHagenMode implements GameMode {
       }
 
       if ((horseArrived && this.followTimer >= 0.4) || this.followTimer >= 1.35) {
-        this.phase = "ready";
-        if (this.dayRound) {
-          this.horse?.stopMoving();
-          this.horse?.play("Idle");
-          return;
+        this.horse?.stopMoving();
+        if (this.shots % 3 === 0 && this.horse) {
+          this.phase = "feed";
+          this.followTimer = 0;
+          this.treat.visible = true;
+          this.horse.play("Eating");
+          this.ctx.showStats(null);
+          this.ctx.setHint(L("Ett äpple till Sol", "An apple for Sol"));
+          this.updateReward(0);
+        } else {
+          this.resumePlay();
         }
-        if (this.horse) {
-          this.horse.position.copy(horseSide);
-          this.horse.play("Idle");
-        }
-        this.snapCameraBehindBall();
-        this.ctx.setHint(this.formatHudHint());
       }
     }
   }
 
+  private resumePlay(): void {
+    this.phase = "ready";
+    if (this.horse) {
+      this.horse.position.copy(this.computeAimAndTargets().horseSide);
+      this.horse.play("Idle");
+    }
+    this.world.beaconGroup.visible = true;
+    this.snapCameraBehindBall();
+    this.ctx.setHint(this.dayRound
+      ? L(`Kast ${this.shots + 1}/3 · Slå längs stigen`, `Throw ${this.shots + 1}/3 · Hit along the trail`)
+      : this.formatHudHint());
+  }
+
+  private updateReward(dt: number): void {
+    const horse = this.horse!;
+    const sol = horse.position;
+    const sin = Math.sin(this.aimHeading), cos = Math.cos(this.aimHeading);
+    this.followTimer += dt;
+    if (this.phase === "feed") {
+      horse.mouthWorld(this.muzzle);
+      const approach = clamp(1 - this.followTimer / 1.05, 0, 1);
+      this.treat.position.copy(this.muzzle).lerp(this.camera.position, .36 * approach);
+      this.treat.position.y -= .35 * approach;
+      this.treat.scale.setScalar(1.45 * clamp((1.35 - this.followTimer) / .3, 0, 1));
+      if (this.followTimer >= 1.05 && this.treat.visible) {
+        this.audio.eat();
+        this.apples++;
+        this.fx.burstSparks(this.muzzle.clone(), 0xffcb43, 8);
+        this.treat.visible = false;
+      }
+      if (this.followTimer >= 1.85) {
+        if (!this.dayRound) return this.resumePlay();
+        this.phase = "walk";
+        this.followTimer = 0;
+        this.walkGoal.set(sol.x + 5*sin, sol.y, sol.z - 5*cos);
+        this.ctx.setHint(L("Till spolspiltan", "To the wash stall"));
+      }
+    } else {
+      horse.moveToward(this.walkGoal, 1.65, dt);
+      sol.y = groundHeightAt(sol.x, sol.z);
+      if (this.followTimer >= 2.4) {
+        horse.stopMoving();
+        horse.play("Idle");
+        this.phase = "ready";
+      }
+    }
+    const feeding = this.phase === "feed";
+    this.camDesiredPos.set(sol.x + 3.2*cos + sin, sol.y + 1.6, sol.z + 3.2*sin - cos);
+    if (!feeding) this.camDesiredPos.set(sol.x + 4*cos - 3*sin, sol.y + 2, sol.z + 4*sin + 3*cos);
+    this.camera.position.lerp(this.camDesiredPos, 1 - Math.exp(-4 * dt));
+    this.horseDesiredPos.copy(sol);
+    this.horseDesiredPos.y += 1;
+    if (feeding) this.horseDesiredPos.lerp(this.muzzle, .65);
+    this.camLookTarget.lerp(this.horseDesiredPos, 1 - Math.exp(-5 * dt));
+    this.camera.lookAt(this.camLookTarget);
+  }
+
   render(renderer: THREE.WebGLRenderer): void {
     cosyRender(renderer, this.scene);
-    if (this.dayRound && this.lapShots > 0) kidsClearTarget();
+    if (this.phase === "feed" || this.phase === "walk" || (this.dayRound && this.phase !== "ready")) kidsClearTarget();
     else { const cp = this.activeCheckpoint(); kidsTarget(new THREE.Vector3(cp.x, groundHeightAt(cp.x, cp.z) + 1.4, cp.z), this.camera, undefined, renderer.domElement); }
     renderer.render(this.scene, this.camera);
   }

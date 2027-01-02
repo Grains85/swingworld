@@ -29,12 +29,12 @@ export class HorseDayMode implements GameMode {
   private width = 0;
   private height = 0;
   private readonly names = [
-    L("Lek i hagen", "Paddock play"), L("Tvätta Sol", "Wash Sol"),
+    L("Hagen", "Paddock"), L("Tvätta Sol", "Wash Sol"),
     L("Gör Sol ridklar", "Get Sol ready to ride"), L("Trav i äppellunden", "Orchard trot"),
     L("Hopptävling", "Show jumping"), L("Galopplopp", "Final race"),
   ];
   private readonly cues = [
-    L("Slå längs stigen", "Hit along the trail"), L("Sikta på bubblorna", "Aim for the bubbles"),
+    L("Kast 1/3 · Slå längs stigen", "Throw 1/3 · Hit along the trail"), L("Sikta på bubblorna", "Aim for the bubbles"),
     L("Kratsa framhoven", "Pick out the front hoof"), L("Träffa ett äpple", "Hit an apple"),
     L("Slå för att hoppa", "Swing to jump"), L("Slå bollen så ökar Sol farten", "Hit the ball to speed up Sol"),
   ];
@@ -260,6 +260,7 @@ export class HorseDayMode implements GameMode {
     const raceFinished = this.inner instanceof GallopRaceMode && this.inner.dayComplete;
     if (!raceFinished && !this.inner.gates().shot) return;
     this.waiting = false;
+    if (this.inner instanceof RuntHagenMode && !this.inner.dayComplete) return;
     // Rinsing and picking use the same actor and stable. Keep the shot
     // continuous while Sol lifts the first hoof and the camera moves in.
     if (this.stage === 1 && this.inner instanceof PonySpaMode) {

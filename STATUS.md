@@ -2889,3 +2889,9 @@ Wind Gate uses a relaxed lower contour below the unchanged playable rim. Natural
 Menu warmup now builds one hole per idle callback, prioritises the highlighted course and stops on menu exit. White tee totals use design data immediately. A partial layout is reused if settings need it early. The former cold Node label loop took 4.807 s for 14 courses. Separately, an isolated Chrome selector test returned 15 rows, Play and loading status in 0.8 ms of synchronous JS and filled all 18 Wind Gate tiles after switching. This is not a full app click-to-paint measurement. Build, courseTeesTest, flow, menu and clickShotTest passed.
 
 Robot Train already gated shots. Replaced the urgent cue and moving speed readout with explicit waiting feedback. Simulated 120 seconds at station one with unchanged stage, ammo, boss health and open shot gate, then checked three click targets. Next check real input and make the train visible during travel to the giant robots. Also profile early Round Settings and frame times during idle work.
+
+## Horse Day paddock
+
+Hagen now keeps Sol unsaddled for three throws. The first two resume from the ball with the route marker restored. The third brings the camera to an automatic apple reward, then follows Sol walking before the wash transition. Runt hagen also gives a snack every third ordinary throw and resumes the trail. Ponnyhagen retains its own feeding choices.
+
+Build, clickShotTest and flow/menu passed. The old flow check expected the wash after one throw and timed out. Updated it to require two playable returns, the actual feeding and walk, over two metres travelled and the original wash handoff checks. Click coverage includes restart. Visual review of muzzle alignment, camera and the short walk before the fade is pending. Next route the jumping fences around the arena and review the train approach.

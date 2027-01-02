@@ -207,7 +207,7 @@ export class PaddockWorld {
     this.ball.position.set(TEE.x, 0.09, TEE.z);
     this.scene.add(this.ball);
 
-    this.treat.add(this.makeApple());
+    this.treat.add(makePaddockApple());
     this.treat.add(this.makeCarrot());
     this.treat.visible = false;
     this.scene.add(this.treat);
@@ -308,21 +308,6 @@ export class PaddockWorld {
     cosyRender(renderer, this.scene);
   }
 
-  private makeApple(): THREE.Group {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.SphereGeometry(0.055, 12, 10),
-      new THREE.MeshStandardMaterial({ color: 0xc4332a, roughness: 0.4 }),
-    );
-    const stem = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.01, 0.012, 0.06, 6),
-      new THREE.MeshStandardMaterial({ color: 0x4a2e16 }),
-    );
-    stem.position.y = 0.06;
-    g.add(body, stem);
-    return g;
-  }
-
   private makeCarrot(): THREE.Group {
     const g = new THREE.Group();
     const body = new THREE.Mesh(
@@ -357,4 +342,19 @@ export class PaddockWorld {
     points.visible = false;
     return points;
   }
+}
+
+export function makePaddockApple(): THREE.Group {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.SphereGeometry(0.055, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0xc4332a, roughness: 0.4 }),
+  );
+  const stem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.01, 0.012, 0.06, 6),
+    new THREE.MeshStandardMaterial({ color: 0x4a2e16 }),
+  );
+  stem.position.y = 0.06;
+  g.add(body, stem);
+  return g;
 }

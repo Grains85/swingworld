@@ -444,8 +444,20 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
     attempts++;
     await simShot({});
     assert(!day.gates().shot);
-    if (stage === 0) {
+    if (stage === 0 && attempts < 3) {
+      until(() => day.gates().shot);
+      assert.equal(day.inner, firstPaddock);
+      assert.equal(firstPaddock.shots, attempts);
+      assert(firstPaddock.readyRing.visible && firstPaddock.world.beaconGroup.visible);
+      assert(!firstPaddock.saddled);
+    } else if (stage === 0) {
+      until(() => firstPaddock.phase === "feed");
+      assert(!day.gates().shot && firstPaddock.treat.visible);
+      until(() => firstPaddock.phase === "walk");
+      const departure = paddockSol.position.clone();
       until(() => day.elapsed >= 0);
+      assert(paddockSol.position.distanceTo(departure) > 2);
+      assert(!firstPaddock.treat.visible && firstPaddock.apples >= 1);
       const paddock = day.inner;
       assert.equal(paddock.horse, paddockSol);
       assert(!paddock.saddled && !paddock.horse.removeTack, "wash before saddling");
@@ -704,7 +716,7 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
     }
     assert.equal(game.choice, null);
     if (stage === 1) assert.equal(day.inner.lastStation, "bubbles");
-  } while (day.stage === stage && ((stage === 5 && day.inner.shots < 40) || (stage === 2 && attempts < 8) || (stage === 4 && attempts < 4)));
+  } while (day.stage === stage && ((stage === 0 && attempts < 3) || (stage === 5 && day.inner.shots < 40) || (stage === 2 && attempts < 8) || (stage === 4 && attempts < 4)));
   if (stage === 2 || stage === 4) assert.equal(attempts, stage === 2 ? 8 : 4);
   if (stage === 4) {
     const jumping = day.scenes.get(4);
