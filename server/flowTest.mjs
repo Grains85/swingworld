@@ -94,7 +94,7 @@ for (const [effect,minimum,chance] of [["bomb",180,.15],["vortex",650,.5],["tnt"
   } finally { Math.random=random; globalThis.document=previous; }
 }
 const { robotEffect } = await import("../src/modes/train/robotEffect.ts");
-assert.deepEqual([0,.00999,.01,.04999,.05,.24999,.25,.99999].map(robotEffect),
+assert.deepEqual([0,.02499,.025,.04999,.05,.24999,.25,.99999].map(robotEffect),
   ["tnt","tnt","vortex","vortex","bomb","bomb","normal","normal"]);
 const { trajectory } = await import("../src/modes/train/trajectory.ts");
 const { Vector3, Raycaster } = await import("three");
@@ -159,13 +159,25 @@ cpuSwarm.setReducedDetail(true);
 checkRobotGeometry(cpuSwarm.distant, 16);
 const effects=swarm.effects;
 {
-  const centre=new Vector3(0,.48,-45);
-  swarm.reset(0,"fire");
-  const expected=swarm.actors.slice(0,swarm.size).filter(a=>Math.hypot(a.pos.x,a.pos.z+45)<=26).length;
-  assert(expected>100 && expected<swarm.size);
-  for(let i=0;i<28;i++) swarm.pullIntoVortex(centre,i/28,(i+1)/28);
-  assert.equal(swarm.blast(centre,new Vector3(0,20,0),11,true),expected);
-  assert.equal(swarm.blast(centre,new Vector3(0,20,0),11,true),0);
+  // Both specials have 25 of 1,000 equal probability intervals.
+  const counts = { tnt:0, vortex:0, bomb:0, rainbow:0, normal:0 };
+  for (let i=0;i<1000;i++) counts[robotEffect((i+.5)/1000)]++;
+  assert.deepEqual(counts,{tnt:25,vortex:25,bomb:200,rainbow:50,normal:700});
+  for (const [centre,steps] of [[new Vector3(0,.48,-45),84],[new Vector3(94,.48,-9),12]]) {
+    swarm.reset(0,"fire");
+    const actors=swarm.actors.slice(0,swarm.size);
+    const distances=actors.map(a=>Math.hypot(a.pos.x-centre.x,a.pos.z-centre.z));
+    assert(Math.max(...distances)>85);
+    for(let i=0;i<steps;i++) swarm.pullIntoVortex(centre,i/steps,(i+1)/steps);
+    assert(actors.every((a,i)=>Math.hypot(a.pos.x-centre.x,a.pos.z-centre.z)<=distances[i]*.00501));
+    assert.equal(swarm.blast(centre,new Vector3(0,20,0),Infinity,true),swarm.size);
+    assert.equal(swarm.waveRadius,0);
+    assert(actors.every(a=>a.delay===0 && a.blown && a.life!==0));
+    assert.equal(actors.filter(a=>a.life>0).length, Math.floor(swarm.size/32));
+    assert.equal(swarm.blast(centre,new Vector3(0,20,0),Infinity,true),0);
+    swarm.update(.35);
+    assert.equal(swarm.vortexScale,1);
+  }
 }
 let baseline;
 for(const kind of ["ice","fire","spikes","water"]){
@@ -960,7 +972,7 @@ assert.equal(train.shots, 0);
   assert.equal(train.hits,swept);
   until(()=>train.fuse===0);
   assert(train.blastAge>=0 && !train.world.energy.visible);
-  assert(train.hits > swept+100 && train.hits < train.world.swarm.size);
+  assert.equal(train.hits,train.world.swarm.size,"black hole clears all ranks, including direct hits counted once");
   const score = train.hits;
   until(()=>train.phase==="wait");
   assert.equal(train.knockedTotal,score);

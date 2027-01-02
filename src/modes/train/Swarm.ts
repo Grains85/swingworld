@@ -125,6 +125,8 @@ export class Swarm {
     shown: false,
   }));
   waveRadius = 0;
+  private vortexScale = 1;
+  private vortexRelease = false;
   private size = 0;
   useTrainLayout = false;
   private readonly dummy = new THREE.Object3D();
@@ -207,6 +209,8 @@ export class Swarm {
   }
 
   reset(z: number, impact: Impact) {
+    this.vortexScale = 1;
+    this.vortexRelease = false;
     for (let i=0; i<this.size; ++i) this.actors[i].delay = 0;
     this.size = 0;
     if (!this.kidsLayout && this.bots.instanceColor) {
@@ -343,7 +347,10 @@ export class Swarm {
   // Contract and rotate only unscored targets. Using ratios of the
   // easing curve keeps the final radius independent of the frame rate.
   pullIntoVortex(at: THREE.Vector3, from: number, to: number) {
-    const radius = (t: number) => 1 - .92 * t * t;
+    const radius = (t: number) => 1 - .995 * t * t;
+    // Shrink the converging ranks into the core before throwing them back out.
+    this.vortexScale = 1 - .94 * THREE.MathUtils.smoothstep(to, .55, 1);
+    const lift = Math.sin(Math.PI * to);
     const scale = radius(to) / radius(from);
     const angle = 5 * (to * to - from * from);
     const c = Math.cos(angle) * scale, s = Math.sin(angle) * scale;
@@ -351,8 +358,7 @@ export class Swarm {
       const a = this.actors[i];
       if (a.life !== 0) continue;
       const x = a.pos.x - at.x, z = a.pos.z - at.z;
-      if (x*x + z*z > 26*26) continue;
-      a.pos.set(at.x + c*x - s*z, .82 + (2 + i%7) * Math.sin(Math.PI*to), at.z + s*x + c*z);
+      a.pos.set(at.x + c*x - s*z, .82 + (2 + i%7) * lift, at.z + s*x + c*z);
       a.spin += angle;
     }
   }
@@ -394,7 +400,9 @@ export class Swarm {
     this.effects.debris(at);
     // Score the shot once. Let the ring pick up each rank in turn.
     this.waveRadius = 0;
-    if (!Number.isFinite(radius)) {
+    this.vortexRelease = vortex;
+    // Only TNT propagates across the field. The vortex releases all ranks at once.
+    if (!vortex && !Number.isFinite(radius)) {
       for (let i=0; i<this.size; ++i) {
         const a = this.actors[i];
         if (a.life === 0)
@@ -414,13 +422,28 @@ export class Swarm {
         continue;
       }
       hits++;
-      const near = 1 - d / radius;
-      const out = vortex ? 12 + Math.random() * 26 : 9 + near * 13 + Math.random() * 5;
       a.blown = true;
+      if (vortex) {
+        // The hole consumes the ranks. Eject a sparse spiral of wrecks
+        // so the flash stays visible even when 7,101 robots converge.
+        a.delay = 0;
+        if (hits % 32 !== 0) {
+          a.life = -1;
+          continue;
+        }
+        const angle = (hits / 32) * 2.39996323;
+        const out = 12 + Math.random() * 26;
+        a.life = .9 + Math.random() * .6;
+        a.spin = (Math.random() - .5) * 26;
+        a.vel.set(Math.cos(angle)*out, 8 + Math.random()*24, Math.sin(angle)*out);
+        continue;
+      }
+      const near = 1 - d / radius;
+      const out = 9 + near * 13 + Math.random() * 5;
       a.delay = this.waveRadius ? .9 * d / this.waveRadius : 0;
       a.life = this.waveRadius ? .48 + Math.random() * .24 : inTheWay ? -1 : .9 + Math.random() * .6;
       a.spin = (Math.random() > 0.5 ? 1 : -1) * (5 + Math.random() * 8);
-      const lift = vortex ? 8 + Math.random() * 24 : 9 + near * 13 + Math.random() * 5;
+      const lift = 9 + near * 13 + Math.random() * 5;
       a.vel.set((dx / (d || 1)) * out, lift, (dz / (d || 1)) * out * (dz > 0 ? 0.25 : 1));
     }
     return hits;
@@ -508,6 +531,10 @@ export class Swarm {
 
   update(dt: number, deferDraw = false) {
     if (this.kidsLayout) { this.updateKids(dt); return; }
+    if (this.vortexRelease) {
+      this.vortexScale = Math.min(1, this.vortexScale + dt * 3);
+      if (this.vortexScale === 1) this.vortexRelease = false;
+    }
     this.effects.shells.count = 0;
     for (let i = 0; i < this.size; i++) {
       const a = this.actors[i];
@@ -544,7 +571,7 @@ export class Swarm {
     }
     const d = this.dummy;
     let n = 0, far = 0;
-    d.scale.setScalar(1);
+    d.scale.setScalar(this.vortexScale);
     for (let i = 0; i < this.size; i++) {
       const a = this.actors[i];
       if (a.life < 0) continue;

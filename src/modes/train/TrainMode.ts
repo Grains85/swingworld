@@ -141,7 +141,7 @@ export class TrainMode implements GameMode {
 
   private prompt() {
     this.hud.setHint(this.effect === "tnt" ? L("TNT · Hela fältet!", "TNT · Entire field!")
-      : this.effect === "vortex" ? L("Svart hål · Sikta mitt i gruppen!", "Black hole · Aim into the crowd!")
+      : this.effect === "vortex" ? L("Svart hål · Suger in alla robotar!", "Black hole · Pull in every robot!")
       : this.effect === "rainbow" ? L("Regnbåge · Svep genom leden!", "Rainbow · Sweep the ranks!")
       : this.effect === "bomb" ? L("Bomb · Träffa en grupp!", "Bomb · Hit a group!")
       : L("Träffa robotarna!", "Hit the robots!"),
@@ -423,7 +423,8 @@ export class TrainMode implements GameMode {
     const ball = w.energy.position;
     const tnt = this.effect === "tnt";
     const detonate = this.effect !== "normal" && this.effect !== "rainbow";
-    const extra = detonate ? w.swarm.blast(ball, this.camera.position, tnt ? Infinity : 11, this.effect === "vortex") : 0;
+    const vortex = this.effect === "vortex";
+    const extra = detonate ? w.swarm.blast(ball, this.camera.position, tnt || vortex ? Infinity : 11, vortex) : 0;
     this.hits = this.swept + extra;
     this.knockedTotal += extra;
     this.hud.score(this.hits, this.knockedTotal, this.cursor - 1);
@@ -453,8 +454,10 @@ export class TrainMode implements GameMode {
       this.camera.position.lerpVectors(this.pullFrom,new THREE.Vector3(focus.x+11,18,focus.z+23),t);
       this.camera.lookAt(new THREE.Vector3(focus.x,5,focus.z).lerp(this.lookFrom,1-t));
     } else if (this.phase === "resolve" && this.effect === "vortex") {
-      const t = THREE.MathUtils.smoothstep(1 - this.fuse / this.vortexDuration, 0, .66);
-      this.camera.position.lerpVectors(this.pullFrom, new THREE.Vector3(ball.x, ball.y+24, ball.z+32), t);
+      const progress = 1 - this.fuse / this.vortexDuration;
+      const t = THREE.MathUtils.smoothstep(progress, 0, .45);
+      const zoom = 1 + 2.05 * (1 - THREE.MathUtils.smoothstep(progress, .45, 1));
+      this.camera.position.lerpVectors(this.pullFrom, new THREE.Vector3(ball.x, ball.y+24*zoom+24*(zoom-1), ball.z+32*zoom), t);
       this.camera.lookAt(new THREE.Vector3(ball.x, ball.y+4, ball.z).lerp(this.lookFrom, 1-t));
     } else if (this.phase === "resolve" && this.effect === "tnt") {
       const t = THREE.MathUtils.smoothstep(1 - this.fuse / .8, 0, 1);

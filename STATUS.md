@@ -2638,3 +2638,15 @@ into riding activities. A ray test checks the seat profile and winding.
 Local build, flow and click tests passed. Checked Chrome captures from
 grooming through bridling and the handoff to the orchard. Forelock
 clearance remains open. No new independent score or frame-rate claim.
+
+## Robot Field — full-field black hole
+
+TNT and black hole each have a 2.5% chance per shot, previously 1% and
+4% respectively. Bomb, rainbow and ordinary shot probabilities are unchanged.
+All remaining ranks now spiral inward, including those outside the old
+26 m radius. The camera pulls back, then returns for the burst. Only
+one wreck per 32 absorbed robots flies back out to keep the blast visible.
+Chrome with junior assistance recorded 92 direct hits, 7,101 total at
+the blast and the same total at the next tee. Local tests check the
+probability boundaries, centre and edge shots at two step counts,
+no duplicate points and the separate TNT wave. No new FPS claim.
