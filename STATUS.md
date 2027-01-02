@@ -1,5 +1,27 @@
 # Status, 2027-01-02
 
+## Garden Defence 3D objectives, Jan 2
+
+The shared level bar now distinguishes completed hits from how many more
+are needed in Swedish and English. Increased fill contrast and numeral
+size, moved hat markers closer, and kept the player button clear at
+800, 960 and 1024 px. Staged Chrome checks covered levels 10–11 and
+eight viewport widths from 800 to 1920. At 1080p a short idle sample
+gave 60.0 animation callbacks/s, p95 16.7 ms, max 16.8 ms over 181
+intervals. This does not certify impacts, transitions or native rendering.
+
+Same progress-only prompt on 1080p and 720p frames via Codex requesting
+Astra (returned model unavailable). Scores 8.6, 8.8 and 8.5. Kept the
+second layout. A wider boss gauge and gold text did not establish a gain.
+Readability and integration 9, clarity 8.5. Target association remains
+open, particularly with grouped enemies. Build, 99 levels, mixed junior
+shots, 25 Garden War levels and 8 Adventure lands passed.
+
+The combined browser suite lost its Garden Adventure tab during edits.
+The isolated Adventure rerun passed, including stop 60 and the miss.
+Robot Field and Crystal Front passed locally. Check CI separately for
+the previous Robot Field 60 s timeout on 3bf52b3. No limits changed.
+
 ## Story valley opening, Jan 2
 
 The valley worker now expands the web geometry and transfers its buffers

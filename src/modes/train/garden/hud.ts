@@ -30,7 +30,7 @@ export class GardenHud {
     const boss = hearts !== null;
     const wave = plan.bosses.length > 1;
     const count = Math.min(knocked, quota);
-    const key = [label, plan.level, count, hearts].join("|");
+    const key = [label, plan.level, count, hearts, quota, last, plan.hearts, plan.bosses.length].join("|");
     if (key === this.shown) return;
     this.shown = key;
     const bar = this.q(".gd-bar")!;
@@ -51,7 +51,11 @@ export class GardenHud {
     const plural = !boss ? L("zombier", "zombies") : wave ? L("bossar", "bosses") : L("träffar", "hits");
     const action = !boss ? L("Träffa ", "Hit ") : L("Besegra ", "Defeat ");
     const targets = remaining + " " + (remaining === 1 ? unit : plural);
-    this.q(".gd-total")!.textContent = remaining && (!boss || wave) ? action + targets : targets + L(" kvar", " left");
+    const objective = remaining && (!boss || wave)
+      ? action + (done ? L(targets + " till", remaining + " more " + (remaining === 1 ? unit : plural)) : targets)
+      : targets + L(" kvar", " left");
+    this.q(".gd-total")!.textContent = objective;
+    track.setAttribute("aria-valuetext", objective);
     const next = plan.level === last ? L("Mål", "Finish") : label + (plan.level + 1);
     this.q(".gd-next")!.textContent = "→ " + (boss ? next : wave ? L("Bossvåg", "Boss wave") : "Boss");
   }

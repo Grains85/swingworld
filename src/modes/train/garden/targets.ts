@@ -41,8 +41,8 @@ export class GardenTargets {
       if (z.knocked || !!z.boss !== bosses || z.rise > 0) continue;
       const p = z.group.position;
       const d = p.distanceTo(camera.position);
-      const size = d * (bosses ? .029 : .022);
-      const top = (z.boss?.model.height ?? 3) * z.group.scale.y;
+      const size = d * (bosses ? .029 : .025);
+      const top = (z.boss?.model.height ?? (z.kind === "hat" ? 2.5 : 3)) * z.group.scale.y;
       this.matrix.makeScale(size, size, 1).setPosition(p.x, p.y + top + size, p.z);
       mesh.setMatrixAt(mesh.count++, this.matrix);
       const range = z.x ** 2 + z.z ** 2;

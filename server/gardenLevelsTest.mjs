@@ -102,7 +102,15 @@ const DT = 1 / 20;
     if (!nodes.has(sel)) nodes.set(sel, { style: {}, dataset: {}, classList: { toggle: noop }, setAttribute: noop });
     return nodes.get(sel);
   } };
+  const { getLocale, setLocale } = await import("../src/i18n/index.ts");
+  const originalLocale = getLocale();
+  setLocale("sv");
+  trial.hud.level(trial.plan, 28, null);
+  assert.equal(nodes.get(".gd-total").textContent, "Träffa 12 zombier till");
+  trial.hud.level(trial.plan, 28, null, 29);
+  assert.equal(nodes.get(".gd-total").textContent, "Träffa 1 zombie till");
   trial.showLevel();
+  assert.equal(nodes.get(".gd-total").textContent, "Besegra 3 bossar");
   assert.equal(nodes.get(".gd-track i").style.width, "0%");
   for (const [index, boss] of trial.alive(true).entries()) {
     trial.shots++;
@@ -113,6 +121,12 @@ const DT = 1 / 20;
     assert.equal(nodes.get(".gd-track i").style.width, (100 * (index + 1) / 3) + "%");
   }
   assert.match(nodes.get(".gd-total").textContent, /^0 /);
+  setLocale("en");
+  trial.hud.level(trial.plan, 40, 2);
+  assert.equal(nodes.get(".gd-total").textContent, "Defeat 2 more bosses");
+  trial.hud.level(trial.plan, 40, 1);
+  assert.equal(nodes.get(".gd-total").textContent, "Defeat 1 more boss");
+  setLocale(originalLocale);
   trial.hud.root = null;
   trial.dispose();
   disk.clear();

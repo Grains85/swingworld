@@ -4421,14 +4421,29 @@ body:has(.sw-selector:not(.hidden)) .sim-popover {
 .gd-goal:empty { display: none; }
 .gd-next { color: #ffd669; font-size: 1em; }
 @media (max-width: 1050px) {
-  .gd-bar { top: 72px; }
+  .gd-bar {
+    top: 72px; left: 12px; transform: none;
+    max-width: calc(100vw - 272px); box-sizing: border-box;
+    flex-wrap: wrap; justify-content: center;
+  }
+  .gd-bar .gd-track { width: 12vw; }
+}
+@media (min-width: 1051px) and (max-width: 1170px) {
+  .gd-bar { left: 46%; }
+}
+@media (max-width: 660px) {
+  .gd-bar { top: 128px; max-width: calc(100vw - 24px); }
 }
 .gd-track::after {
   content: attr(data-progress); position: absolute; inset: 0; display: grid; place-items: center;
-  font-size: .79em; font-weight: 900; color: #fff; text-shadow: 0 1px 3px #000;
-  background: #05132988;
+  font-size: .88em; font-weight: 900; color: #fff;
+  -webkit-text-stroke: .16em #07192c; paint-order: stroke fill;
+  text-shadow: 0 1px 3px #07192c;
 }
-.gd-track { position: relative; width: clamp(140px, 15vw, 320px); height: 1.24em; border-radius: 1em; background: rgba(255, 255, 255, 0.32); overflow: hidden; }
+@media (max-width: 1500px) {
+  .gd-track::after { font-size: 1em; }
+}
+.gd-track { position: relative; width: clamp(140px, 15vw, 320px); height: 1.24em; border-radius: 1em; background: #394e65; overflow: hidden; }
 .gd-track i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #7be04a, #d8ff66); }
 .gd-bar.boss { border-color: rgba(255, 196, 64, 0.75); }
 .gd-bar.boss strong { background: #ffd65a; }
