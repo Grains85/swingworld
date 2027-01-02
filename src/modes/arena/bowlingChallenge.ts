@@ -1,16 +1,16 @@
 import * as THREE from "three";
 
-type Gate = { x:number; z:number; width:number; travel:number; ramp:boolean; height:number };
+type Gate = { x:number; z:number; width:number; travel:number; ramp:boolean; height:number; lift?:number };
 const rail = (x:number,z:number,width:number,travel=0,height=.76):Gate =>
   ({x,z,width,travel,height,ramp:false});
-const jump = (x:number,z:number,width:number):Gate =>
-  ({x,z,width,travel:0,height:.34,ramp:true});
+const jump = (x:number,z:number,width:number,lift=4.6):Gate =>
+  ({x,z,width,travel:0,height:.34,ramp:true,lift});
 
 export const lanes = [
   ["Porten","The gate", [rail(-1.96,-7,1.3), rail(1.96,-7,1.3)]],
   ["Håll vänster","Stay left", [rail(1,-8,3)]],
   ["Håll höger","Stay right", [rail(-1,-9,3)]],
-  ["Luftsprånget","First flight", [jump(0,-5,2.1), rail(0,-7.3,4.9,0,.49)]],
+  ["Luftsprånget","First flight", [jump(0,-2.9,2.1,6.1), rail(0,-7.3,4.9,0,.49)]],
   ["Pendeln","Pendulum", [rail(0,-9,1.18,1.72)]],
   ["Slalom","Slalom", [rail(1.55,-4,2.1),rail(-1.55,-11,2.1)]],
   ["Tvillingramper","Twin jumps", [jump(-1.42,-6,1.55),jump(1.42,-6,1.55),rail(0,-8.4,5.2,0,.55)]],
@@ -81,7 +81,7 @@ export class BowlingChallenge {
       if(Math.abs(dx)>g.width/2+(g.ramp?0:radius) || bottom>g.height) continue;
       if(g.ramp) {
         to.y=radius+g.height;
-        velocity.y=Math.max(velocity.y,4.6,-velocity.z*.24);
+        velocity.y=Math.max(velocity.y,g.lift ?? 4.6,-velocity.z*.24);
       } else {
         to.y=Math.max(to.y,g.height+radius);
         velocity.x=(dx<0?-1:1)*Math.max(3.5,Math.abs(velocity.z)*.46);

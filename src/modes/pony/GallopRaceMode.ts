@@ -59,6 +59,7 @@ export class GallopRaceMode implements GameMode {
   private readonly ball = createGolfBall(0.095);
   private readonly tee = createGolfTee(0.11);
   private readonly teeMat = createTeeMat(0.45, 0x25743c);
+  private readonly paceMarks = new THREE.Group();
   private readonly readyRing = createReadyRing(0xffe46b, 0.32);
   private readonly trail = new BallTrail(0xffe066, 80, 0.15);
 
@@ -275,6 +276,22 @@ export class GallopRaceMode implements GameMode {
     // Organic Scandinavian oaks, birches & spruces along both sides of the gallop track
     // Cartoon blob trees replaced by the realistic golf forest in swedishCountryside
 
+    // Ground chevrons lead from the playable ball down Sol's lane.
+    const wing = new THREE.BoxGeometry(.62, .018, .16);
+    for (let i=0; i<3; i++) {
+      const paint = new THREE.MeshBasicMaterial({ color: 0xfff5aa });
+      const mark = new THREE.Group();
+      for (const side of [-1,1]) {
+        const bar = new THREE.Mesh(wing, paint);
+        bar.position.x = side * .24;
+        bar.rotation.y = -side * .55;
+        bar.raycast = () => {};
+        mark.add(bar);
+      }
+      mark.position.z = -1.15 - i * .83;
+      this.paceMarks.add(mark);
+    }
+    this.scene.add(this.paceMarks);
     this.scene.add(this.teeMat, this.readyRing, this.tee, this.ball, this.trail.line);
   }
 
@@ -322,6 +339,8 @@ export class GallopRaceMode implements GameMode {
     this.teeMat.position.set(teeX, 0.015, teeZ);
     this.readyRing.position.set(teeX, 0.03, teeZ);
     this.readyRing.visible = true;
+    this.paceMarks.position.set(teeX, .04, teeZ);
+    this.paceMarks.visible = true;
     this.tee.position.set(teeX, 0.025, teeZ);
     this.tee.visible = true;
     this.ball.position.set(teeX, 0.15, teeZ);
@@ -440,6 +459,7 @@ export class GallopRaceMode implements GameMode {
     );
     this.tee.visible = false;
     this.readyRing.visible = false;
+    this.paceMarks.visible = false;
 
     // Forgiving golden speed burst (24m..52m per shot)
     const power = clamp(launch.ballSpeedMs / 40, 0.15, 1.25);
@@ -585,6 +605,13 @@ export class GallopRaceMode implements GameMode {
         this.afterMoveCheck();
       }
     } else if (this.phase === "ready") {
+      for (let i=0; i<this.paceMarks.children.length; i++) {
+        const mark = this.paceMarks.children[i];
+        const pulse = Math.max(0, Math.cos(this.clock * 5 - i * 1.3));
+        mark.scale.setScalar(.9 + pulse * .32);
+        const bar = mark.children[0] as THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
+        bar.material.color.setRGB(1, .53 + .44 * pulse, .035 + .55 * pulse);
+      }
       this.readyRing.scale.setScalar(0.92 + Math.sin(this.clock * 4) * 0.1);
     }
   }

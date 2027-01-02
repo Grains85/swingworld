@@ -28,7 +28,7 @@ export class HorseDayMode implements GameMode {
   private readonly cues = [
     L("Slå längs stigen", "Hit along the trail"), L("Sikta på bubblorna", "Aim for the bubbles"),
     L("Sikta på borsten", "Aim for the brush"), L("Träffa ett äpple", "Hit an apple"),
-    L("Slå för att hoppa", "Swing to jump"), L("Slå för mer fart", "Swing to speed up"),
+    L("Slå för att hoppa", "Swing to jump"), L("Slå bollen så ökar Sol farten", "Hit the ball to speed up Sol"),
   ];
   private readonly veil = typeof document !== "undefined" && typeof document.body?.append === "function" ? document.createElement("div") : null;
   private readonly activity: ModeContext;

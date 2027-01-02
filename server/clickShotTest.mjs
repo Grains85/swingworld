@@ -188,6 +188,26 @@ await check("bowling", async () => new (await load("arena/BowlingMode", "Bowling
   }
   mode.setChallenge(true);
   for(let i=0;i<10;i++) {
+    if (i===3) {
+      mode.camera.updateMatrixWorld(true);
+      const [ramp, rail] = mode.challenge.pieces.map(p => p.gate);
+      const screenY = (y,z) => new THREE.Vector3(0,y,z).project(mode.camera).y * 540;
+      assert(screenY(0,rail.z+.16)-screenY(ramp.height+.045,ramp.z) >= 16, "visible lane between ramp and barrier");
+      for (const speed of [5.4, 8, 15, 30]) {
+        const pos = new THREE.Vector3(0,.28,ramp.z+.01);
+        const vel = new THREE.Vector3(0,0,-speed);
+        const contacts = [];
+        for (let frame=0;frame<100 && pos.z>rail.z;frame++) {
+          const prev = pos.clone();
+          vel.y -= 14.5/60;
+          vel.z = Math.min(-5.4,vel.z*(1-.08/60));
+          pos.addScaledVector(vel,1/60);
+          const hit = mode.challenge.roll(prev,pos,vel,.28);
+          if (hit) contacts.push(hit);
+        }
+        assert.deepEqual(contacts,["jump"],"clear the rail at "+speed);
+      }
+    }
     mode.onShot({speed:.6,direction:0,loft:0,landAt:{x:0,y:0,z:-17}});
     let jumps=0;
     for(let n=0;n<600&&mode.phase!=="ready";n++){

@@ -1,5 +1,17 @@
 # Status, 2027-01-02
 
+## First jump and race cues
+
+Separate the first ramp from the rail and tune lift for the larger gap.
+Click test checks at least 16 pixels at 1080p and clearance at four speeds.
+Build, flow and click tests passed. bw513 in Chrome saw 509 intervals up to
+16.8 ms. Requested Astra high, served model unknown, rated the gate 8.5
+and jump 8.3, both 9 for obstacle readability. Improve stats contrast next.
+Horse Day hd513 with pace chevrons saw 2186 intervals up to 16.8 ms during
+one day. Sixth review still 8 overall. Change strategy before another
+sequence review. Distinguish Sol and rethink the care scenes. Neither
+mode has visual acceptance or verified sustained performance.
+
 ## Repeat-day actors and CI follow-up
 
 Reuse the race field, jumping horse and day spa horse on restart. A second
