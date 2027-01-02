@@ -2873,3 +2873,5 @@ Chrome 1920 × 1080 across four jumps saw peak horizontal body/travel
 mismatch on moving landing frames fall from 55.47 to 2.93 degrees,
 564 frame intervals with maximum 16.8 ms. Added a flow regression on
 all three moving landings. Independent visual review remains open.
+
+Blockkaos Story now opens with ten additional seconds above Solbyn. Forward map changes lift away from the previous landmark and descend to the next tee. Build, blocks suite and chapter playthrough passed. Chrome restart checked. Later skyline detail and transition frame times still need review.

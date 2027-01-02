@@ -98,6 +98,20 @@ type QueuedTnt = {
   delay: number;
 };
 
+// Sweep past the windmill, over the stalls and around the west rooftops.
+// Both paths meet the original valley dive at rest.
+const VILLAGE_TOUR = 10;
+const villageEye = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(59,50,-96), new THREE.Vector3(31,43,-95),
+  new THREE.Vector3(-6,40,-87), new THREE.Vector3(-39,39,-65),
+  new THREE.Vector3(-51,42,-20), new THREE.Vector3(-26,38,12),
+]);
+const villageView = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(1,5,-55), new THREE.Vector3(2,6,-57),
+  new THREE.Vector3(1,6,-52), new THREE.Vector3(2,6,-51),
+  new THREE.Vector3(4,6,-54), new THREE.Vector3(6,5,-58),
+]);
+
 const MAX_DEBRIS = 420;
 const DUMMY = new THREE.Object3D();
 
@@ -219,6 +233,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   // Compact HUD bar
   private rangeAim: [number, number, number] | null = null;
+  private readonly flightEye = new THREE.Vector3();
+  private readonly flightFocus = new THREE.Vector3();
+  private cloudVeil?: HTMLDivElement;
   private hudEl: HTMLDivElement | null = null;
   private hudDirty = true;
   // Story Quest state, HUD & smooth camera travel along the valley road
@@ -245,9 +262,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   private stageRaid() {
     if (this.spec.stageId !== "act1-village-gate") return;
-    const t = this.gateTime;
+    const t = this.gateTime - VILLAGE_TOUR;
     const drop = THREE.MathUtils.clamp((t-4.1)/.58,0,1);
-    this.setDoorLift(t < 0 ? 0 : 5.2*(1-drop*drop));
+    this.setDoorLift(this.gateTime < 0 ? 0 : 5.2*(1-drop*drop));
     for (const m of this.spec.mobs) {
       if (m.kind !== MobKind.ZOMBIE || m.patrolR !== 0) continue;
       const side = m.homeX < 4 ? -1 : 1;
@@ -257,7 +274,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       m.x = 4+(m.homeX-4)*(1+.85*run)+side*19*scatter;
       m.z = m.homeZ + (rear ? -2 : 1) + 22*run;
       m.yaw = side*scatter*1.35+.14*Math.sin(t*7+m.id);
-      m.y = t < 0 ? -300 : region1GroundY(m.x,m.z)+.32*Math.abs(Math.sin(t*9+m.id));
+      m.y = t < .45 ? -300 : region1GroundY(m.x,m.z)+.32*Math.abs(Math.sin(t*9+m.id))
+        - 4*(1-THREE.MathUtils.smoothstep(t,.45,1.35));
     }
   }
 
@@ -541,7 +559,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.travelToStage = -1;
       this.travelTimer = 0;
       const forward = !forceRebuild && this.spec?.mode === "story" && this.trilogyMode === "story" && normalizedStoryIdx === prevStage + 1;
-      this.travelDuration = forward ? 2.4 : 0;
+      this.travelDuration = forward ? 5.2 : 0;
       if (forward) {
         this.travelFromStage = prevStage;
         this.travelToStage = normalizedStoryIdx;
@@ -629,7 +647,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
     this.resetBallToTee();
     this.aimAtTarget();
-    if (!this.travelDuration) this.updateCamera(1);
+    if (!seamlessRegion1 || !this.travelDuration) this.updateCamera(1);
     this.showStageObjective();
     this.bombPreload?.start(this.stageIndex);
   }
@@ -723,6 +741,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.finishIntro();
         if (this.travelDuration > 0 && this.travelTimer < this.travelDuration && this.travelTimer > 0.25) {
           this.travelTimer = this.travelDuration;
+          this.updateCamera(1);
           this.hudDirty = true;
         }
       };
@@ -984,6 +1003,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.shotKids = playerAssistLevel(this.shotSeat) >= 3;
     this.shotsTaken++;
     this.shotSerial++;
+    if (this.travelTimer < this.travelDuration) {
+      this.travelTimer = this.travelDuration;
+      this.updateCamera(1);
+    }
     this.travelDuration = 0;
     this.lastShotHitSomething = false;
     this.shotBanners.clear();
@@ -1089,15 +1112,17 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.openingReady = false;
     const dt = Math.min(dtRaw, 0.05);
     this.elapsed += dt;
-    if (this.gateTime >= 0 && !this.ctx.overlay.courseLoadingShown && (typeof document === "undefined" || (!document.hidden &&
-        document.querySelector<HTMLElement>("[data-hq-curtain]")?.style.display !== "block"))) {
+    const rolling = this.gateTime >= 0 || this.travelTimer < this.travelDuration;
+    const visible = rolling && !this.ctx.overlay.courseLoadingShown && (typeof document === "undefined" || (!document.hidden &&
+        document.querySelector<HTMLElement>("[data-hq-curtain]")?.style.display !== "block"));
+    if (this.gateTime >= 0 && visible) {
       this.gateTime += dt;
-      const t = this.gateTime - 4.65;
+      const t = this.gateTime - VILLAGE_TOUR - 4.65;
       const ease = THREE.MathUtils.smoothstep;
       const hop = THREE.MathUtils.clamp((t - 1.38) / .76, 0, 1);
       this.liftGuide(2.1 * hop * (1 - hop), ease(t, .55, 1.2) - ease(t, 1.62, 2.1),
         ease(t, 1.32, 1.67) - ease(t, 2.5, 2.9));
-      if (this.gateTime >= 10) this.finishIntro();
+      if (this.gateTime >= VILLAGE_TOUR + 10) this.finishIntro();
     }
     const sk = this.worldChangesGroup?.getObjectByName('slimeGloss');
     if (sk && sk.visible) { const sq = 1 + Math.sin(this.elapsed * 2.6) * 0.035; sk.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq)); }
@@ -1126,7 +1151,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         });
       });
     }
-    if (this.travelDuration > 0 && this.travelTimer < this.travelDuration) {
+    if (visible && this.travelTimer < this.travelDuration) {
       this.travelTimer = Math.min(this.travelDuration, this.travelTimer + dt);
       if (this.travelTimer >= this.travelDuration) this.hudDirty = true;
     }
@@ -1906,13 +1931,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     // Use the same lens for mouse projection, the web view and HQ.
     const gate = this.spec.stageId === "act1-village-gate";
     const lens = this.epicCamActive ? 58 : this.camOverride || this.phase === "charging" ? 50
-      : gate ? 43 + 10*(this.gateTime < 0 ? 0 : 1-THREE.MathUtils.smoothstep(this.gateTime,1,4)) : 50;
+      : gate ? 43 + 10*(this.gateTime < 0 ? 0 : 1-THREE.MathUtils.smoothstep(this.gateTime-VILLAGE_TOUR,1,4)) : 50;
     if (this.camera.fov !== lens) {
       this.camera.fov = lens;
       this.camera.updateProjectionMatrix();
     }
 
     if (this.camOverride) {
+      if (this.cloudVeil) this.cloudVeil.style.opacity = "0";
       this.camPos.set(this.camOverride.pos[0], this.camOverride.pos[1], this.camOverride.pos[2]);
       this.camLook.set(this.camOverride.look[0], this.camOverride.look[1], this.camOverride.look[2]);
       this.camera.position.copy(this.camPos);
@@ -1932,7 +1958,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       // Keep the entire breakable target in frame, even when the ball punches through.
       const traveling = this.travelTimer < this.travelDuration;
       const travelSample =
-        traveling && (this.spec.regionId === REGION1_ID || this.spec.regionId === REGION2_ID)
+        traveling && this.travelToStage !== 3 && (this.spec.regionId === REGION1_ID || this.spec.regionId === REGION2_ID)
           ? (this.spec.regionId === REGION2_ID ? sampleRegion2CameraTravel(this.travelFromStage, this.travelToStage, this.travelTimer / this.travelDuration) : sampleRegion1CameraTravel(this.travelFromStage, this.travelToStage, this.travelTimer / this.travelDuration))
           : null;
       if (travelSample) {
@@ -1956,8 +1982,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     // Establish the valley, follow the raid, cut to Ture's warning,
     // then follow the pointing paw to the bell and settle behind the ball.
     if (this.gateTime >= 0 && gate) {
-      const t = this.gateTime, ease = THREE.MathUtils.smoothstep;
-      if (t < 5) {
+      const t = this.gateTime - VILLAGE_TOUR, ease = THREE.MathUtils.smoothstep;
+      if (t < 0) {
+        const u = this.gateTime / VILLAGE_TOUR;
+        const progress = u*(1+u-u*u);
+        villageEye.getPoint(progress,targetPos);
+        villageView.getPoint(progress,targetLook);
+      } else if (t < 5) {
         const dive = ease(t,0,4.65);
         targetPos.set(-26,38,12).lerp(new THREE.Vector3(2,7,-9),dive);
         targetLook.set(6,5,-58).lerp(new THREE.Vector3(4,7,-40),dive);
@@ -1970,15 +2001,39 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         targetLook.lerp(look,1-back);
       }
     }
-    // Later chapters change maps. Ease down into the next tee from a short fly-in.
-    if (this.travelTimer < this.travelDuration && !this.spec.regionId && !this.epicCamActive) {
-      const t = 1 - this.travelTimer / this.travelDuration;
-      const approach = t * t * (3 - 2 * t);
-      targetPos.z += 12 * approach;
-      targetPos.y += 5 * approach;
-      targetPos.x -= 4 * approach;
+    // Keep the existing continuous paths inside the valley and quarry.
+    // For separate maps, climb during the victory beat and match both
+    // sides of the world swap in cloud instead of crossing unrelated coordinates.
+    const leaving = this.trilogyMode === "story" && this.phase === "stageClear" &&
+      this.autoAdvanceTimer >= 0 && this.autoAdvanceTimer < 2.65 &&
+      (this.stageIndex === 2 || this.stageIndex >= 5) && this.stageIndex+1 < this.spec.stageCount;
+    const arriving = this.travelTimer < this.travelDuration &&
+      (this.travelToStage === 3 || this.travelToStage >= 6);
+    let mist = 0;
+    if (leaving || arriving) {
+      const [x,y,z] = this.spec.targetPos;
+      const side = this.stageIndex % 2 ? -1 : 1;
+      const ease = THREE.MathUtils.smoothstep;
+      if (leaving) {
+        const climb = 1-ease(this.autoAdvanceTimer,0,2.65);
+        targetPos.lerp(this.flightEye.set(x+side*17,y+40,z+22),climb);
+        targetLook.lerp(this.flightFocus.set(x,y+5,z-12),climb);
+        mist = 1-ease(this.autoAdvanceTimer,.12,.87);
+      } else {
+        const u = this.travelTimer / this.travelDuration;
+        const descend = 1-ease(u,0,1);
+        // Pass the landmark at an angle and end on the exact playable view.
+        const mine = this.stageIndex === 3;
+        const radius = mine ? 26 : 22;
+        this.flightEye.set(x+side*radius,y+(mine ? 52 : 34),z+(mine ? radius : 49));
+        targetPos.lerp(this.flightEye,descend);
+        targetPos.x += side*8*Math.sin(2*Math.PI*u)*descend;
+        targetLook.lerp(this.flightFocus.set(x,y+(mine ? 9 : 0),z-(mine ? 52 : 0)),1-ease(u,.22,1));
+        mist = 1-ease(u,.02,.18);
+      }
     }
-    const lerpRate = this.gateTime >= 0 ? 1 : Math.min(1, dt * (this.epicCamActive ? 2.5 : 5.5));
+    if (this.cloudVeil) this.cloudVeil.style.opacity = String(mist);
+    const lerpRate = this.gateTime >= 0 || arriving || leaving ? 1 : Math.min(1, dt * (this.epicCamActive ? 2.5 : 5.5));
     this.camPos.lerp(targetPos, lerpRate);
     this.camLook.lerp(targetLook, lerpRate);
 
@@ -3102,6 +3157,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:22;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;font-family:'Segoe UI','Inter',system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;";
     document.body.append(el);
     this.hudEl = el;
+    if (this.trilogyMode === "story") {
+      this.cloudVeil = document.createElement("div");
+      this.cloudVeil.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:17;opacity:0;background:radial-gradient(ellipse at 50% 70%,#fffdf0,#d6f1ff 60%,#9acef4)";
+      document.body.append(this.cloudVeil);
+    }
     const mark = document.createElement("div");
     mark.style.cssText = "position:fixed;transform:translate(-50%,-50%);z-index:18;pointer-events:none;width:clamp(42px,5vmin,82px);aspect-ratio:1;border:3px dashed #ffed71;border-radius:50%;filter:drop-shadow(0 2px 2px #15172d)";
     mark.innerHTML = '<svg viewBox="0 0 48 48" style="position:absolute;inset:0;overflow:visible"><path d="M12 -18 L24 -6 L36 -18" stroke="#15172d" stroke-width="10" fill="none"/><path d="M12 -18 L24 -6 L36 -18" stroke="#ffe247" stroke-width="6" fill="none"/><circle cx="24" cy="24" r="3" fill="white" stroke="#15172d"/></svg>';
@@ -3142,6 +3202,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.undockHint();
     this.marker?.remove();
     this.marker = null;
+    this.cloudVeil?.remove();
+    this.cloudVeil = undefined;
     this.hudEl?.remove();
     this.hudEl = null;
   }

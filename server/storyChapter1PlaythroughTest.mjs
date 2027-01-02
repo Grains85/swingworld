@@ -137,6 +137,15 @@ for (const profile of ["adult", "kids"]) {
   assert(mode.camera.position.y > 30 && mode.doorLift > 5);
   const cast = mode.spec.mobs.filter(m => m.homeZ === -39 && m.patrolR === 0);
   assert.equal(cast.length,5);
+  assert(mode.camera.position.x > 45 && mode.camera.position.z < -80);
+  const eye = mode.camera.position.clone();
+  for (let i=1; i<600; i++) {
+    mode.update(1/60);
+    assert(mode.camera.position.distanceTo(eye) < .7, "continuous village tour");
+    eye.copy(mode.camera.position);
+    assert(mode.doorLift > 5 && cast.every(m=>m.y===-300), "peaceful village before raid");
+  }
+  assert(eye.x < -25 && eye.z > 11);
   for (let i = 1; i < 300; i++) mode.update(1 / 60);
   assert(cast.every(m => m.z > -30 && m.y > 0));
   assert.equal(mode.doorLift,0);
@@ -150,7 +159,7 @@ for (const profile of ["adult", "kids"]) {
   }
   if (profile === "adult") {
     mode.gateTime = 0;
-    for (let i=0;i<605;i++) mode.update(1/60);
+    for (let i=0;i<1205;i++) mode.update(1/60);
     assert.equal(mode.gateTime,-1);
     assert.equal(mode.doorLift,0);
     assert(cast.every(m=>m.y===-300));
@@ -218,6 +227,23 @@ for (const profile of ["adult", "kids"]) {
   assert.equal(mode.storyQuestProgress.region1.bossDefeated, true, profile + " boss defeated");
   assert.equal(mode.phase, "stageClear", profile + " victory");
   counts.push(n);
+  if (profile === "adult") {
+    const startHeight = mode.camera.position.y;
+    for (let i=0;i<226;i++) mode.update(1/60);
+    assert.equal(mode.stageIndex,2);
+    assert(mode.camera.position.y > startHeight+20, "lift off from the castle");
+    for (let i=0;i<25 && mode.stageIndex===2;i++) mode.update(1/60);
+    assert.equal(mode.stageIndex,3);
+    assert(mode.camera.position.y > 36, "enter quarry above the crystals");
+    const previous = mode.camera.position.clone();
+    for (let i=0;i<335;i++) {
+      mode.update(1/60);
+      assert(mode.camera.position.distanceTo(previous)<.65, "smooth mine descent");
+      previous.copy(mode.camera.position);
+    }
+    assert.equal(mode.travelTimer,mode.travelDuration);
+    assert(Math.abs(mode.camera.position.y-mode.spec.teePos[1]-5.7)<.01);
+  }
   // restart
   resetStoryQuestProgress();
   const fresh = newMode(); fresh.loadStage(0, true);

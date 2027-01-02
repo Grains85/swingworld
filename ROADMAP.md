@@ -75,6 +75,7 @@ outcome. Check skip, hardware shot readiness and frame times at transitions.
 ## A day at the stable
 
 Horse Day is the first horse choice. Keep the individual activities.
+Plan three throws and feeding in the paddock before washing and in standalone play. Route the jumping competition in a loop or figure eight.
 Next, profile handoff spikes, show Sol moving between locations instead
 of fading between scenes and make washing and grooming feel distinct.
 Check the race tee after both simulator and targeted shots.

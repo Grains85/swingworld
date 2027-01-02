@@ -269,5 +269,21 @@ for (const n of [4, 5, 6]) {
     assert.equal(mine.phase, shot === shots ? "stageClear" : "ready", "stage " + n + " shot " + shot);
   }
 }
+// Exercise every remaining stage in order. Separate worlds must open on
+// the new landmark, and settle behind the ball without consuming a shot.
+for (let n=7; n<mine.spec.stageCount; n++) {
+  mine.nextStage();
+  assert.equal(mine.stageIndex,n);
+  assert(mine.camera.position.y > 30);
+  const previous = mine.camera.position.clone();
+  for (let i=0;i<330;i++) {
+    mine.update(1/60);
+    assert(mine.camera.position.distanceTo(previous)<.8, "continuous arrival at stage "+n);
+    previous.copy(mine.camera.position);
+  }
+  assert.equal(mine.travelTimer,mine.travelDuration);
+  assert.equal(mine.shotsTaken,0);
+  assertCentred(mine);
+}
 mine.dispose();
 console.log("12 raised greens, both switches, three pillars, two shoulders, two heart shots, spectator camera and 3 journeys OK");
