@@ -805,7 +805,7 @@ export class PonySpaMode implements GameMode {
       }
       const active = this.phase === "care";
       if (active) this.pamperTimer += dt;
-      const duration = [2.05, 2.2, 1.8, 2.5][this.care.step];
+      const duration = [2.05, 2.2, 3.2, 2.5][this.care.step];
       this.care.frame(this.camera, active ? this.pamperTimer / duration : 0, 1-Math.exp(-7*dt));
       if (active && this.pamperTimer >= duration) {
         this.care.advance();

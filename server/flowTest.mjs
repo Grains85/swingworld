@@ -551,8 +551,13 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
     }
     if (stage === 2 && attempts === 7) {
       const spa = day.inner;
-      const { saddle, girth } = spa.care;
-      until(() => spa.pamperTimer >= .95);
+      const { saddle, girth, cart, bridle } = spa.care;
+      assert(cart.visible && bridle.visible && saddle.position.z === cart.position.z);
+      const parked = bridle.position.clone();
+      until(() => spa.pamperTimer >= .8);
+      assert(saddle.position.y > .5 && saddle.position.x < cart.position.x, "lift clear of the rail");
+      until(() => spa.pamperTimer >= 3.2 * .53);
+      assert(parked.equals(bridle.position), "bridle stays on the peg during saddling");
       assert.equal(saddle.position.y,0);
       assert(!girth.visible, "seat saddle before bringing up the girth");
       const seat = saddle.getObjectByName("SaddleSeat");
@@ -567,7 +572,7 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       const centre = surface(-.06);
       assert(surface(-.29) > centre + .06, "raised cantle");
       assert(surface(.19) > centre + .04, "raised pommel");
-      until(() => spa.pamperTimer >= 1.24);
+      until(() => spa.pamperTimer >= 3.2 * .69);
       assert(girth.visible && girth.position.y < 0);
       until(() => spa.care.step === 3);
       assert.equal(girth.position.y,0);

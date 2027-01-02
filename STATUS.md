@@ -2820,3 +2820,15 @@ intervals at the rinse handoff, maximum 16.8 ms. Largest camera step
 fell from 2.586 m under the old veil to 0.064 m in the continuous view.
 Linux 691814d passed Crystal Front but the six-shot Garden Adventure miss
 round still exceeded 60 s after the fifth shot. Keep that CI issue open.
+
+## Horse Day — bring tack to Sol on a cart
+
+Saddle and bridle wait on a rail and peg after the second flank. Lift
+the saddle around Sol's neck, settle it behind the withers, then fasten
+the girth. Move directly into the closer bridle view and follow the
+animated head as the cart leaves. The same eight care shots still apply.
+
+Build, flow, menu and click shots passed. Flow now checks the rail,
+saddle clearance and stationary bridle. Inspected both ready views in
+Chrome after playing from wash through all eight actions to the orchard.
+Frame times during tack fitting and independent visual review remain open.

@@ -129,6 +129,28 @@ function makeSaddle(g: THREE.Group) {
   return {girth, buckles};
 }
 
+// The rail carries the seat, leaving the skirts and stirrups free on both sides.
+function makeTackCart(g: THREE.Group) {
+  function beam(color:number, at:Point, size:Point) {
+    piece(g,new THREE.BoxGeometry(...size),color,at);
+  }
+  beam(tan,[0,.21,0],[.55,.09,1.08]);
+  beam(teal,[0,.21,0],[.56,.04,1.09]);
+  for(const z of [-.39,.39]) {
+    beam(brown,[0,.6,z],[.09,.75,.09]);
+    beam(gold,[0,.32,z],[.096,.04,.096]);
+    for(const x of [-.22,.22]) {
+      piece(g,new THREE.CylinderGeometry(.1,.1,.06,18),0x302429,[x,.1,z]).rotation.z=Math.PI/2;
+      oval(g,gold,[x,.1,z],[.04,.046,.046]);
+    }
+  }
+  beam(teal,[0,.93,-.03],[.22,.12,.95]);
+  beam(tan,[.14,.86,.46],[.07,1.3,.07]);
+  oval(g,gold,[.14,1.52,.46],[.055,.055,.055]);
+  beam(brown,[-.025,1.45,.46],[.36,.05,.06]);
+  oval(g,gold,[-.2,1.46,.46],[.035,.045,.035]);
+}
+
 function makeBridle(g: THREE.Group) {
   for (const s of [-1,1]) {
     // Route the cheekpiece outside the mane and behind the eye.
@@ -178,6 +200,10 @@ export class StableCare {
   readonly root = new THREE.Group();
   readonly saddle = new THREE.Group();
   readonly bridle = new THREE.Group();
+  readonly cart = new THREE.Group();
+  private crown = new THREE.Vector3(0,1.56,.9);
+  private hanger = new THREE.Vector3();
+  private headTurn = new THREE.Quaternion();
   private girth: THREE.Group;
   private buckles: THREE.Group;
   private pick = new THREE.Group();
@@ -216,6 +242,8 @@ export class StableCare {
     }
     ({girth:this.girth,buckles:this.buckles} = makeSaddle(this.saddle));
     makeBridle(this.bridle);
+    makeTackCart(this.cart);
+    this.root.add(this.cart);
     this.pick.scale.setScalar(.85);
     // Tilt the grip clear of the sole, keeping the metal tip on the dirt.
     const grip = new THREE.Group();
@@ -315,7 +343,7 @@ export class StableCare {
     this.brush.visible=k===1 && p<.98;
     this.mud.visible=k===0;
     this.saddle.visible=k>=2;
-    this.bridle.visible=k===3;
+    this.bridle.visible=k>=2;
     this.shoe.visible = k===0;
     const lift = THREE.MathUtils.smoothstep(approach,.05,.78)*(1-THREE.MathUtils.smoothstep(p,.74,.96));
     if(k===0 && this.leg?.parent) {
@@ -370,28 +398,43 @@ export class StableCare {
       fleck.position.z=.08-i*.008-3*fall*fall;
       fleck.visible=fall<.18;
     }
-    // Seat the saddle before bringing the girth up under the barrel.
-    const seated = THREE.MathUtils.smoothstep(p,0,.51);
-    this.saddle.position.y=k===2 ? .56*(1-seated) + .98*(1-THREE.MathUtils.smoothstep(approach,0,1)) : 0;
-    this.saddle.position.z=k===2 ? .115*(1-THREE.MathUtils.smoothstep(p,.4,.6)) : 0;
+    const smooth = THREE.MathUtils.smoothstep;
+    const reveal=k===2 ? 0 : smooth(p,.76,1);
+    this.cart.visible=k===2 || (k===3 && p<1);
+    const travel=k===2 ? 1-smooth(approach,0,1) : reveal;
+    this.cart.position.set(-.45,0,1.96+2.6*travel);
+    // Lift clear of the rail, swing around the neck and slide back from the withers.
+    const move=k===2 ? smooth(p,.1,.415) : 1;
+    const raised=THREE.MathUtils.lerp(-.26,.54,smooth(p,0,.2));
+    this.saddle.position.set(
+      move===1 ? 0 : this.cart.position.x*(1-move)-.6*Math.sin(move*Math.PI),
+      k===2 ? raised*(1-smooth(p,.32,.51)) : 0,
+      k===2 ? this.cart.position.z*(1-move)+.115*move*(1-smooth(p,.4,.6)) : 0);
     this.girth.visible=k>2 || (k===2 && p>=.6);
     const tighten = k===2 ? THREE.MathUtils.smoothstep(p,.6,.91)-1 : 0;
     this.girth.position.y=.024*tighten;
     this.buckles.position.y=.070*tighten;
     this.buckles.scale.x=1-.028*tighten/.403;
-    this.bridle.position.z=.42*(1-THREE.MathUtils.smoothstep(p,0,.76)) + .78*(1-THREE.MathUtils.smoothstep(approach,0,1));
-    if(k===3 && this.head) {
-      this.head.updateWorldMatrix(true,false);
-      this.tmp.copy(this.horse.matrixWorld).invert().multiply(this.head.matrixWorld).multiply(this.bind);
-      this.bridle.updateMatrix();
-      this.bridle.matrix.premultiply(this.tmp);
-      this.bridle.matrixAutoUpdate=false;
-      this.bridle.matrixWorldNeedsUpdate=true;
+    // Pivot about the crown on the peg, then follow Sol's animated head.
+    if(k>=2) {
+      const fit=k===2 ? 0 : k===3 ? smooth(p,.07,.76) : 1;
+      this.hanger.set(0,1.49,.46).add(this.cart.position);
+      this.bridle.rotation.set(.61,0,0);
+      this.headTurn.identity();
+      this.tmp.identity();
+      if(fit>0 && this.head) {
+        this.head.updateWorldMatrix(true,false);
+        this.tmp.copy(this.horse.matrixWorld).invert().multiply(this.head.matrixWorld).multiply(this.bind);
+        this.tmp.decompose(this.axis,this.headTurn,this.eye);
+      }
+      this.bridle.quaternion.slerp(this.headTurn,fit);
+      this.hanger.lerp(this.axis.copy(this.crown).applyMatrix4(this.tmp),fit);
+      this.hanger.y+=.36*Math.sin(Math.PI*fit);
+      this.bridle.position.copy(this.crown).applyQuaternion(this.bridle.quaternion).negate().add(this.hanger);
     }
-    const close=k===0 ? (hind ? -1.02 : .15) : k===3 ? 1 : 0;
+    const close=k===0 ? (hind ? -1.02 : .15) : k===3 ? 1.48 : k===2 ? .53 : 0;
     const height=k===0 ? .31 : k===3 ? 1.33 : k===2 ? 1.07 : .93;
-    const distance=k===0 ? .76 : k===3 ? 1.75 : 2.64;
-    const reveal=THREE.MathUtils.smoothstep(p,.76,1);
+    const distance=k===0 ? .76 : k===3 ? 2.25 : k===2 ? 3.25 : 2.64;
     this.focus.set(close*(1-reveal),height+(.87-height)*reveal,0).add(this.horse.position);
     this.eye.copy(this.focus);
     // Sweep around the tail or nose instead of crossing through the horse.
