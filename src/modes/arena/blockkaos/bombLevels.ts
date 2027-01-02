@@ -183,8 +183,8 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
         b.add(wx, 8.5, wz, 2.2, 3.5, 2.2, VoxelMat.BANNER_GOLD, VOXEL_FLAG_GLOW);
       }
     }
-    b.add(ax, 0.25, az, 12, 0.5, 12, VoxelMat.TARGET_RED, VOXEL_FLAG_GLOW);
-    b.add(ax, 0.35, az, 6, 0.5, 6, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
+    b.add(ax, 0.25, az, 12, 0.5, 12, VoxelMat.TARGET_RED, VOXEL_FLAG_GLOW, "festival-pad");
+    b.add(ax, 0.35, az, 6, 0.5, 6, VoxelMat.GOLD, VOXEL_FLAG_GLOW, "festival-pad");
     const kinds = [MobKind.ZOMBIE, MobKind.CREEPER, MobKind.SKELETON, MobKind.SLIME, MobKind.VILLAGER];
     for (let i = 0; i < 500; i++) {
       // Retain the radial aisles and open a wider approach from the tee.

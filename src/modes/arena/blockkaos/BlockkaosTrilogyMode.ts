@@ -203,6 +203,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private questBeacons: THREE.Object3D[] = [];
   private worldChangesGroup: THREE.Group | null = null;
   private debris: DebrisParticle[] = [];
+  private chargeShadow?: THREE.Mesh;
+  private impactFlash?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private innerWave?: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private chargeRing: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial> | null = null;
   private ballMesh: THREE.Mesh;
   private teeMesh: THREE.Object3D;
@@ -341,10 +344,33 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd028, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
     this.chargeRing = new THREE.Mesh(ringGeo, ringMat);
-    const inner = new THREE.RingGeometry(.52,.72,36).rotateX(-Math.PI/2);
-    this.chargeRing.add(new THREE.Mesh(inner, new THREE.MeshBasicMaterial({
-      color: 0xfffce4, side: THREE.DoubleSide, toneMapped:false,
-    })));
+    const inner = new THREE.RingGeometry(.32,.72,36).rotateX(-Math.PI/2);
+    this.innerWave = new THREE.Mesh(inner, new THREE.MeshBasicMaterial({
+      color: 0xfffce4, side: THREE.DoubleSide, toneMapped:false, transparent:true, depthWrite:false,
+    }));
+    this.chargeRing.add(this.innerWave);
+    // One camera-facing fan, built once. Short gold rays alternate with long white spikes.
+    const positions: number[] = [], colors: number[] = [];
+    for (let i = 0; i < 32; i++) {
+      const a = i * Math.PI / 16;
+      const length = i % 2 ? .54 : i % 4 ? .8 : 1;
+      const w = i % 2 ? .11 : .065;
+      const x = Math.cos(a), y = Math.sin(a);
+      positions.push(-y*w,x*w,0, y*w,-x*w,0, x*length,y*length,0);
+      colors.push(1,1,.85, 1,1,.85, 1,i%2 ? .36 : .85,.04);
+    }
+    const fan = new THREE.BufferGeometry();
+    fan.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    fan.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    this.impactFlash = new THREE.Mesh(fan, new THREE.MeshBasicMaterial({
+      vertexColors:true, transparent:true, depthWrite:false, toneMapped:false, side:THREE.DoubleSide,
+    }));
+    this.impactFlash.visible = false;
+    this.fxGroup.add(this.impactFlash);
+    this.chargeShadow = new THREE.Mesh(new THREE.CircleGeometry(.65, 20).rotateX(-Math.PI/2),
+      new THREE.MeshBasicMaterial({ color:0x151628, transparent:true, opacity:.84, depthWrite:false }));
+    this.chargeShadow.visible = false;
+    this.fxGroup.add(this.chargeShadow);
     this.chargeRing.visible = false;
     this.fxGroup.add(this.chargeRing);
 
@@ -456,6 +482,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.resident) this.applyCompletedQuestRemovals();
     this.debris = [];
     if (this.debrisMesh) this.debrisMesh.count = 0;
+    if (this.chargeShadow) this.chargeShadow.visible = false;
+    if (this.impactFlash) this.impactFlash.visible = false;
+    if (this.innerWave) this.innerWave.material.opacity = 1;
     if (this.chargeRing) this.chargeRing.visible = false;
 
     const bounds = this.spec.stageVoxelBounds;
@@ -736,6 +765,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   private clickVelocity(target: { x: number; y: number; z: number }): ClickLaunch {
     const from = { x: this.spec.teePos[0], y: this.spec.teePos[1] + 0.1, z: this.spec.teePos[2] };
+    // The festival pad is a ground decal, not a wall to shoot through.
+    // Preserve the selected lateral and depth offsets for the landing solver.
+    if (this.spec.mechanic === "mobs-blast-500" && target.y <= this.spec.targetPos[1] &&
+        this.spec.voxels.some(v => v.tag === "festival-pad" && v.alive &&
+          Math.abs(target.x-v.x) <= v.sx/2 && Math.abs(target.z-v.z) <= v.sz/2)) {
+      target = { ...target, y: this.spec.groundAt?.(target.x, target.z) ?? 0 };
+    }
     const through = target.y > (this.spec.groundAt?.(target.x, target.z) ?? 0) + 1.6;
     const index = this.clickGrid();
     // Try a low, quick arc first. Invert the same 180 Hz drag and gravity steps as stepFlight,
@@ -1259,6 +1295,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.ballState.flying = false;
     this.lastShotHitSomething = true;
     if (this.chargeRing) {
+      if (this.chargeShadow) {
+        this.chargeShadow.position.set(x, .71, z);
+        this.chargeShadow.visible = true;
+      }
       // The festival grass tops out at .5 m and the gold pad at .6 m.
       this.chargeRing.position.set(x, 0.69, z);
       this.chargeRing.material.opacity = .85;
@@ -1276,7 +1316,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const t = clamp(this.chargeTimer / 1.05, 0, 1);
     if (this.chargeRing) {
       this.chargeRing.scale.setScalar(1 + 8 * (1-t));
-      this.chargeRing.material.opacity = .7 + .28*Math.sin(t*23);
+      this.chargeRing.material.opacity = .65 * (.7 + .28*Math.sin(t*23));
+      if (this.innerWave) this.innerWave.material.opacity = .6;
     }
     if (this.chargeTimer >= 1.05) {
       this.trigger500MobsBlast(this.chargePos[0], this.chargePos[1], this.chargePos[2]);
@@ -1287,6 +1328,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.phase = "detonating";
     this.detonationTimer = 0;
     this.epicCamActive = true;
+    if (this.impactFlash) {
+      this.impactFlash.position.set(cx, cy + 2, cz);
+      this.impactFlash.quaternion.copy(this.camera.quaternion);
+      this.impactFlash.scale.setScalar(2);
+      this.impactFlash.material.opacity = 1;
+      this.impactFlash.visible = true;
+    }
+    if (this.chargeShadow) this.chargeShadow.visible = false;
     this.shakeTime = 0.85;
     this.shakeMag = 1.6;
     this.audio.explode?.();
@@ -1339,7 +1388,17 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.chargeRing.scale.setScalar(1 + 28 * (1-(1-t)**2));
       this.chargeRing.material.color.setHex(t < .16 ? 0xfffada : 0xffb21e);
       this.chargeRing.material.opacity = .92 * (1-t);
+      if (this.innerWave) {
+        this.innerWave.material.opacity = 1-t;
+      }
       this.chargeRing.visible = t < 1;
+    }
+    if (this.impactFlash?.visible) {
+      const f = Math.min(1, this.detonationTimer / .46);
+      this.impactFlash.quaternion.copy(this.camera.quaternion);
+      this.impactFlash.scale.setScalar(2 + 19 * (1 - (1-f)**3));
+      this.impactFlash.material.opacity = 1-f*f;
+      this.impactFlash.visible = f < 1;
     }
     const holdS = this.spec.mechanic === "tnt-globe-500" ? 3.4 : 3.0;
     if (this.detonationTimer >= holdS && this.tntQueue.length === 0) {
@@ -1752,6 +1811,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   private markerTarget(): [number, number, number] | null {
     if (this.phase !== "ready" || this.travelTimer < this.travelDuration || this.camOverride) return null;
+    if (this.spec.mechanic === "mobs-blast-500") {
+      const pad = this.spec.voxels.find(v => v.tag === "festival-pad");
+      if (pad) return [pad.x,.72,pad.z];
+    }
     if (this.spec.mode === "range" && this.rangeAim) return this.rangeAim;
     if (this.spec.mechanic !== "range-zombie") return this.spec.targetPos;
     // Track the closest live attacker without steering the player's shot.
@@ -1776,6 +1839,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.camera.updateMatrixWorld();
     const pt = new THREE.Vector3(...target).project(this.camera);
     this.marker.hidden = pt.z < -1 || pt.z > 1 || Math.abs(pt.x) > 1 || Math.abs(pt.y) > 1;
+    this.marker.style.width = this.spec.mechanic === "mobs-blast-500"
+      ? "clamp(64px,8vmin,104px)" : "clamp(42px,5vmin,82px)";
     this.marker.style.left = (50 + pt.x * 50) + "%";
     this.marker.style.top = (50 - pt.y * 50) + "%";
   }

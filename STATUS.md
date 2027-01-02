@@ -1,5 +1,27 @@
 # Status, 2027-01-02
 
+## Bomb festival aiming and blast, Jan 2
+
+The hovering click target on level 19 used to send shots 24 m beyond the
+pad. Clicks there now use the ground solver at the selected X/Z. Verified
+the centre and a 4 m lateral offset. Hardware shots are unchanged. The aim
+ring follows the actual pad. WebGL adds a fading radial flash, wider inner
+wave and small charge shadow without enlarging the ball.
+
+Independent Astra requests via Codex on four web frames (served model
+unknown) scored 8.5 with a floating reticle, then 8.8 with the anchored
+reticle and dimmer glow. Objective clarity rose from 8 to 9, arena 9,
+characters and blast 8.5. Still open. Next separate the gold debris from
+the flash with orange sides and widen late framing to reduce cropping.
+
+Build, test:blocks and final targeted trilogy regression passed. Three
+1080p Chrome Metal runs without capture, each with a preloaded arena and
+500 characters launched. Maximum callback interval 16.8 ms across entry,
+flight, charge and first 91 blast intervals in all three. Earlier runs
+showed a 33.4 ms first entry. Cold start and native FPS remain unverified.
+Prior main CI run 53237140781 timed out on five aimed Robot Field shots.
+Investigate software renderer performance without relaxing the deadline.
+
 ## Bomb festival arena, Jan 2
 
 Level 19 now has a continuous lower meadow, banked team sections,

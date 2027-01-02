@@ -324,12 +324,31 @@ assert.equal(bomb.mobsBlasted, 500, "All 500 mobs must be launched sky-high!");
 assert.ok(bomb.debrisMesh.count > 0 && !bomb.debrisMesh.frustumCulled,
   "An initially empty instance pool must remain renderable after the blast");
 assert.ok(bomb.chargeRing.visible);
+assert.ok(bomb.impactFlash.visible);
 const mobFrame = bomb.hqFrame();
 assert(mobFrame.voxel?.explosions?.some((e) => e.kind === "mob"), "HQ frame must emit native 500-mob blast event");
+
+assert(stepUntil(bomb, () => !bomb.impactFlash.visible, 30));
+assert.ok(bomb.chargeRing.visible, "The ground wave must outlast the flash");
+assert(stepUntil(bomb, () => !bomb.chargeRing.visible, 22));
+for (const x of [0, 4]) {
+  bomb.loadStage(18);
+  const pad = bomb.spec.voxels.find(v => v.tag === "festival-pad");
+  const z = pad.z;
+  assert.deepEqual(bomb.markerTarget(), [pad.x,.72,z]);
+  bomb.onShot({ speed:.7, direction:0, loft:.16, landAt:{x,y:2.5,z} });
+  assert(stepUntil(bomb, () => bomb.phase === "charging", 400));
+  assert.ok(bomb.chargeShadow.visible);
+  assert.ok(Math.hypot(bomb.chargePos[0]-x, bomb.chargePos[2]-z) < .4,
+    "The charge must stay on the selected part of the pad");
+  assert(stepUntil(bomb, () => bomb.phase === "detonating", 150));
+}
 
 // 2c. Signature Level 20: 500 TNT Globe Apocalypse!
 bomb.loadStage(19);
 assert.equal(bomb.spec.mechanic, "tnt-globe-500");
+assert.equal(bomb.impactFlash.visible, false);
+assert.equal(bomb.chargeShadow.visible, false);
 assert.equal(bomb.chargeRing.visible, false, "No stale arena wave on the planet");
 assert.equal(bomb.debrisMesh.count, 0);
 const tntBlocks = bomb.spec.voxels.filter((v) => (v.flags & VOXEL_FLAG_TNT) !== 0).length;
