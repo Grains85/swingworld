@@ -1894,6 +1894,28 @@ return float3(w * pin * pin, 0.0, sin(Time * 3.4 - pin * 4.0) * 1.2 * pin);
 """
 
 
+def sky_cloud():
+    """Soft-edged low clouds, shaded from below and lit along the crown."""
+    m = material("M_SkyCloud", blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, two_sided=False)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    n = node(m, unreal.MaterialExpressionVertexNormalWS, -900, -160)
+    v = node(m, unreal.MaterialExpressionCameraVectorWS, -900, 0)
+    w = node(m, unreal.MaterialExpressionWorldPosition, -900, 160)
+    data = code(m, """
+float3 p = Wp * .00052;
+float broad = sin(p.x + sin(p.y * 1.4)) * cos(p.y * .73 + p.z);
+float detail = cos(p.z * 2.7 + p.x * 2.3) * sin(p.y * 3.5 + broad);
+float facing = saturate(dot(normalize(N), normalize(V)));
+float haze = smoothstep(.10,.93,facing + .15*broad + .07*detail);
+float sun = saturate(.62 + .32*N.z - .16*N.y + .14*broad + .06*detail);
+return float2(haze*(.49 + .19*broad + .09*detail),sun);
+""", {"N": (n, ""), "V": (v, ""), "Wp": (w, "")}, 2, 0)
+    plug(code(m, "return D.x;", {"D": (data, "")}, 1, 200), P.MP_OPACITY)
+    plug(code(m, "return lerp(float3(.45,.64,.85),float3(1.7,1.64,1.48),D.y);",
+              {"D": (data, "")}, 3, -120), P.MP_EMISSIVE_COLOR)
+    done(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+
+
 def sky_cliff(tex):
     """Continuous grass, moss and stone for the floating shelves only."""
     m = material("M_SkyCliff")
@@ -2943,7 +2965,7 @@ def main():
         say("DONE_VOXEL_MATS")
         return
     if os.environ.get("HQ_REBUILD_ALL") == "1":
-        for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_SkyCliff", "M_TeeMarker", "M_Pole", "M_Bronze", "M_Timber", "M_DarkTimber", "M_Plaque", "M_RedPaint", "M_YellowPaint", "M_SlateRoof", "M_Reed", "M_Cattail", "M_FallingLeaf", "M_GolfBall", "M_SkyDome", "M_Waterfall", "M_MagicCrystal", "M_AlpinePeak"):
+        for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_SkyCliff", "M_SkyCloud", "M_TeeMarker", "M_Pole", "M_Bronze", "M_Timber", "M_DarkTimber", "M_Plaque", "M_RedPaint", "M_YellowPaint", "M_SlateRoof", "M_Reed", "M_Cattail", "M_FallingLeaf", "M_GolfBall", "M_SkyDome", "M_Waterfall", "M_MagicCrystal", "M_AlpinePeak"):
             if assets.does_asset_exist("%s/%s" % (SW, name)):
                 assets.delete_asset("%s/%s" % (SW, name))
         for folder in ("Meshes", "Raw", "Textures"):
@@ -2955,6 +2977,7 @@ def main():
     plain("M_White", (0.86, 0.86, 0.84), 0.35)
     course_details(tex)
     sky_cliff(tex)
+    sky_cloud()
     plain("M_Cup", (0.004, 0.004, 0.004), 0.95)
     water(tex)
     ridge_storybook(tex)
@@ -3054,7 +3077,10 @@ def preview_needle():
     say("NEEDLE PREVIEW COMPLETE")
 
 
-if "-HqSkyCliff" in unreal.SystemLibrary.get_command_line().split():
+if "-HqSkyCloud" in unreal.SystemLibrary.get_command_line().split():
+    sky_cloud()
+    say("SKY CLOUD COMPLETE")
+elif "-HqSkyCliff" in unreal.SystemLibrary.get_command_line().split():
     sky_cliff({"T_forest_albedo": unreal.load_asset(SW + "/Textures/T_forest_albedo")})
     say("SKY CLIFF COMPLETE")
 elif "-HqBlockkaos" in unreal.SystemLibrary.get_command_line().split():

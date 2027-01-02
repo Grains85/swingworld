@@ -156,10 +156,45 @@ static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add, bool
         }
         for(int j=0;j<6;j++) Box(side*(22-4*j),79+4*j-j*j*.34f,DepthShift-490,5,5,8,Gold);
     }
+    UMaterialInterface* Mist=nullptr;
+    if (!Hole.bBlock && !Hole.bCartoon)
+        Mist=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/SW/M_SkyCloud.M_SkyCloud"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+    if (Mist)
+    {
+        // A broken cloud bank behind the ridges softens the valley horizon.
+        FRandomStream Sky(152+Hole.Number);
+        for (int32 I=-16; I<=16; ++I)
+        {
+            const float X=I*168.f;
+            const float Z=Hole.Pin.Z-Sky.FRandRange(1200.f,1480.f);
+            const float Y=Sky.FRandRange(12.f,109.f);
+            Add(TEXT("Sphere"),Mist,Hq::ToUnreal(X,Y,Z),
+                FVector(340,Sky.FRandRange(540.f,960.f),Sky.FRandRange(160.f,345.f)),FRotator::ZeroRotator,false);
+        }
+        // Wrap the bank around both sides for diagonal tee views.
+        for (int32 Side : {-1,1})
+            for (int32 I=0; I<12; ++I)
+            {
+                const float Z=Hole.Pin.Z-1120.f+I*165.f;
+                const float X=Side*Sky.FRandRange(1770.f,2010.f);
+                Add(TEXT("Sphere"),Mist,Hq::ToUnreal(X,Sky.FRandRange(24.f,94.f),Z),
+                    FVector(740,420,Sky.FRandRange(165.f,320.f)),FRotator::ZeroRotator,false);
+            }
+        // Keep the gaps under the landing zones readable during flight.
+        for (int32 I=0; I<82; ++I)
+        {
+            const float X=Sky.FRandRange(-240.f,240.f);
+            const float Z=Sky.FRandRange(Hole.Pin.Z-150.f,-30.f);
+            const float Y=Sky.FRandRange(-69.f,-19.f);
+            if (!Hole.IsClearOfPlayable(X,Z,30.f)) continue;
+            Add(TEXT("Sphere"),Mist,Hq::ToUnreal(X,Y,Z),
+                FVector(Sky.FRandRange(40.f,66.f),Sky.FRandRange(57.f,75.f),Sky.FRandRange(14.f,31.f)),FRotator::ZeroRotator,false);
+        }
+    }
     // Long cloud streaks behind the playable islands create separate depth planes.
-    for(int i=0;i<72;i++) {
+    for(int i=0;i<(Mist?28:72);i++) {
         const float X=Crags.FRandRange(-390,390), Y=Crags.FRandRange(13,38), Z=DepthShift+Crags.FRandRange(-600,-520);
-        Add(Hole.bBlock?TEXT("Cube"):TEXT("Sphere"),i%4?Cloud:Shade,Hq::ToUnreal(X,Y,Z),
+        Add(Hole.bBlock?TEXT("Cube"):TEXT("Sphere"),Mist?Mist:(i%4?Cloud:Shade),Hq::ToUnreal(X,Y,Z),
             FVector(65,Crags.FRandRange(54,130),Crags.FRandRange(14,32)),FRotator::ZeroRotator,false);
     }
     FRandomStream Weather(307);
@@ -172,8 +207,8 @@ static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add, bool
                 const float U=X+Weather.FRandRange(-6,6), V=Z+6*j;
                 if(!Hole.IsClearOfPlayable(U,V,25)) continue;
                 const float R=Weather.FRandRange(14,22)-FMath::Abs(j)*2;
-                Add(Hole.bBlock?TEXT("Cube"):TEXT("Sphere"),j%3?Cloud:Shade,
-                    Hq::ToUnreal(U,H+R*.18f,V),FVector(R,R*1.6f,R*.61f),FRotator::ZeroRotator,false);
+                Add(Hole.bBlock?TEXT("Cube"):TEXT("Sphere"),Mist?Mist:(j%3?Cloud:Shade),
+                    Hq::ToUnreal(U,H+R*.18f,V),FVector(R,R*1.6f,R*.61f)*(Mist ? 1.65f : 1.f),FRotator::ZeroRotator,false);
             }
         }
         // Wind temples on the outlying islands. Only the side shelves carry masonry.

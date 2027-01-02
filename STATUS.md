@@ -2981,3 +2981,9 @@ The 18-hole alternating-season Unreal audit classified all 1,579 planar overlaps
 After feedback on the cut bases, extended the natural ridges below the visual water level and lowered the valley by 195 m. The original hazard plane stays in place. Compared two mist settings in locked editor builds and reviewed holes 1, 6, 9, 12 and 18. The denser low layer fades the mountain bases but a straight horizon is still visible from some angles. No installed gameplay approval.
 
 The second Codex review requesting Astra gave 6.5/10 on a partially different set of views. It still found a hard horizon, some abrupt transitions at mountain bases and repetitive clouds. Both motion benchmarks lost focus so their results are invalid. Removed the outlined landing patches and leader lines, including their cached mesh sampling, while keeping clickable distance choices. Rebuilt and confirmed in H1 and H6 screenshots. Extending the valley plane did not eliminate the straight horizon. Next add soft, irregular cloud layers at the horizon and below the islands.
+
+### Sky Islands • seasonal cloud banks
+
+Added a soft instanced cloud material for summer and autumn. Layered banks wrap the horizon and smaller wisps sit below the route. Rebuilt the material and editor and checked six views across holes 1, 6, 9, 12 and 18. No backdrop intrusions recorded. Tee views retain distance choices without painted island contours. Codex review requesting Astra (serving model unconfirmed) rated four views 7.2/10. Mountain bases still end abruptly in places on 6 and 18. Next blend these into a continuous cloud layer and refine cliff edges and portals.
+
+Two focused five-second 1080p editor flights averaged 71.3 FPS on summer 1 and 72.3 FPS on autumn 18, with 1% lows of 64.6 and 66.9. Sustained performance in installed play remains unverified.
