@@ -1880,7 +1880,6 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   hqOver(): boolean { return false; }
 
   hqFrame(): HqFrame {
-    const removed = this.hqRemovedQueue.length > 0 ? this.hqRemovedQueue.splice(0, 600) : undefined;
     // A new hole key makes Unreal rebuild every voxel instance, so re-send all chapter transforms.
     const hqKeyNow = this.hqKey();
     if (hqKeyNow !== this.hqMovedKey) {
@@ -1891,10 +1890,15 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       // TNT charges, crystals, king). Re-send those removals so finished steps stay finished.
       if (this.hqHoleBuiltOnce) {
         const V = this.spec.voxels;
-        for (let vi = 0; vi < V.length; vi++) if (!V[vi].alive && !this.hqRemovedQueue.includes(vi)) this.hqRemovedQueue.push(vi);
+        // Merge before taking the first batch. Otherwise those first 600
+        // indices are absent from the queue and get sent a second time.
+        const pending = new Set(this.hqRemovedQueue);
+        for (let vi = 0; vi < V.length; vi++) if (!V[vi].alive) pending.add(vi);
+        this.hqRemovedQueue = Array.from(pending);
       }
       this.hqHoleBuiltOnce = true;
     }
+    const removed = this.hqRemovedQueue.length > 0 ? this.hqRemovedQueue.splice(0, 600) : undefined;
     this.syncChapterHq();
     const moved = this.hqMovedQueue.length > 0 ? this.hqMovedQueue.splice(0, 8 * 12000) : undefined;
     const explosions =

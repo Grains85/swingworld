@@ -4648,6 +4648,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
     });
   }
 
+  hqOver(): boolean { return this.session.roundFinished; }
+
   hqFrame(): HqFrame {
     // (as render() does: the ball is set down on the turf, at a size the camera can show)
     const ballR = this.placeBallMesh(this.ctx.renderer?.domElement?.height);
@@ -4708,7 +4710,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       toPin,
       shot: this.shotCarryM > 0 ? `${L("Carry", "Carry")} ${Math.round(this.shotCarryM)} m` : "",
       callout: this.hud.calloutShown(),
-      over: this.session.roundFinished,
+      over: this.hqOver(),
       lang,
       course: L(this.cfg.hudTheme.titleSv, this.cfg.hudTheme.titleEn),
       holeNum: hole.holeNumber,

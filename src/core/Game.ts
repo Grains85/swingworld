@@ -1071,7 +1071,7 @@ export class Game {
     if (!this.warm) this.hq.tick("hqKey" in this.mode ? (this.mode as GameMode & HqSource) : null);
     if (this.hqLoaderHold !== null) {
       const src = "hqKey" in this.mode ? (this.mode as GameMode & HqSource) : null;
-      const wantsHq = src !== null && src.hqKey() !== null && !src.hqFrame().over;
+      const wantsHq = src !== null && src.hqKey() !== null && !(src.hqOver?.() ?? src.hqFrame().over);
       const covered = this.hq.curtainCovering || (this.hq.showing && document.documentElement.classList.contains("hq-overlay-active"));
       if (!wantsHq || covered || performance.now() - this.hqLoaderHold > 15000) {
         this.hqLoaderHold = null;

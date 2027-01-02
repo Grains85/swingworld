@@ -1,5 +1,16 @@
 # Status, 2027-01-02
 
+## HQ loading and Blockkaos removals, Jan 2
+
+A scene key change used to requeue the first 600 pending removals and
+linearly search the queue for each broken block. Merge the two sets before
+sending batches. A synthetic Story replay (15,518 voxels, 5,000 destroyed,
+11 samples) sent 5,000 instead of 5,600 IDs. Median first JS frame assembly
+went from 2.44 to 0.85 ms. This measures the packet path only. Smaller
+queues had mixed timing. The course loading screen now reads round status
+without assembling a second render frame. Build, journey, trilogy, HQ
+(252 holes) and Wind Gate tests passed. Stable 60 FPS remains unverified.
+
 ## Junior shots in Garden Defence 3D, Jan 2
 
 A zombie at 15 m intercepted straight swings meant for the boss at

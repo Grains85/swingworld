@@ -88,6 +88,21 @@ assert.equal(cabin.hqFrame().voxel.collapse, true);
 assert.equal(cabin.phase, "stageClear", "first collapse wins");
 for (let i=0; i<270; i++) cabin.update(1/60);
 assert.equal(cabin.stageIndex, 1, "next building arrives automatically");
+// A key change while a large demolition is queued must send each
+// removal once, including damage no longer in the outgoing queue.
+const dead = cabin.spec.voxels;
+assert.ok(dead.length > 1300);
+for (let i = 0; i < 1300; i++) dead[i].alive = false;
+cabin.hqRemovedQueue = Array.from({length: 1200}, (_, i) => i);
+const expected = dead.flatMap((v, i) => v.alive ? [] : [i]);
+const received = [];
+for (let batch = 0; batch < Math.ceil(expected.length / 600); batch++) {
+  const part = cabin.hqFrame().voxel.removed;
+  assert.ok(part.length <= 600);
+  received.push(...part);
+}
+assert.deepEqual(received, expected);
+assert.equal(cabin.hqFrame().voxel.removed, undefined);
 cabin.dispose();
 for (const n of [0, 3]) {
   const range = stage("range", n);
