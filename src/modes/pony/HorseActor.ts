@@ -32,6 +32,7 @@ export class HorseActor {
   readonly root = new THREE.Group();
   readonly name: string;
   readonly id: PonyChoice;
+  private readonly groundContact: THREE.Mesh;
   private fleece?: THREE.Mesh;
   chosen = false;
   busy = false;
@@ -160,6 +161,7 @@ export class HorseActor {
     );
     contactShadow.rotation.x = -Math.PI / 2;
     contactShadow.position.set(0, 0.018, 0.04);
+    this.groundContact = contactShadow;
     this.root.add(contactShadow);
     this.head = this.visual.getObjectByName("Head") ?? null;
     this.neck =
@@ -295,6 +297,8 @@ export class HorseActor {
   private jointAxis = new THREE.Vector3();
   private orientation = new THREE.Quaternion();
   foldForelegs(amount:number) {
+    // A ground contact decal cannot tilt and fly with the jumping rig.
+    this.groundContact.visible = amount <= 0;
     this.folded = true;
     this.jumpingLegs ??= ["FrontLowerLegR","FrontLowerLegL"].flatMap(name => {
       const bone = this.root.getObjectByName(name);
@@ -310,6 +314,7 @@ export class HorseActor {
 
   update(dt: number): void {
     if (this.folded && this.jumpingLegs) for (const joint of this.jumpingLegs) joint.bone.quaternion.copy(joint.rest);
+    this.groundContact.visible = true;
     this.folded = false;
     // Take last frame's head turn off again before the animation runs. The turn is added on top of
     // the animated pose; a clip that does not drive the neck (eating, the idle reactions) leaves the

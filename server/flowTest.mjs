@@ -361,7 +361,9 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
     }
     assert.deepEqual(day.inner.stations.filter(s => s.group.visible).map(s => s.id), stage === 1 ? ["bubbles"] : []);
   }
+  let attempts = 0;
   do {
+    attempts++;
     await simShot({});
     assert(!day.gates().shot);
     until(() => day.gates().shot);
@@ -373,7 +375,17 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
     }
     assert.equal(game.choice, null);
     if (stage === 1) assert.equal(day.inner.lastStation, "bubbles");
-  } while (day.stage === stage && ((stage === 5 && day.inner.shots < 40) || (stage === 2 && day.inner.carePending)));
+  } while (day.stage === stage && ((stage === 5 && day.inner.shots < 40) || (stage === 2 && attempts < 4) || (stage === 4 && attempts < 4)));
+  if (stage === 2 || stage === 4) assert.equal(attempts, 4);
+  if (stage === 4) {
+    const jumping = day.scenes.get(4);
+    assert.deepEqual(jumping.obstacles.map(o => o.kind), ["oxer","water","rainbow","rose"]);
+    assert(jumping.obstacles.every(o => o.cleared));
+    const first = jumping.obstacles[0];
+    jumping.restart();
+    assert.equal(jumping.obstacles[0], first);
+    assert(jumping.obstacles.every(o => !o.cleared && o.rosette.visible));
+  }
 }
 assert.equal(day.stage, 0);
 assert.equal(day.inner, firstPaddock);

@@ -1,5 +1,16 @@
 # Status, 2027-01-02
 
+## Horse Day competition circuit
+
+Ride four different fences before the automatic gallop finale. Keep moving
+between landings and the next tee. Reset existing fences instead of rebuilding
+them on repeat days. Solo still loops six fences. Hide the flat contact decal
+in the air and keep shot stats outside the day jumping view.
+Build, flow, menu, click shots and i18n passed. Chrome played all four fences
+into the race. Requested Astra high via Codex, served model unverified.
+Four jumping frames scored 7.5 then 8 overall, arena 9, body and tack 7.
+Review hind legs and stirrup separation next. No FPS acceptance.
+
 ## Horse Day and riding mechanics
 
 The third station now takes four shots to pick one raised forehoof, brush,

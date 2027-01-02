@@ -32,7 +32,7 @@ export class HorseDayMode implements GameMode {
   ];
   private readonly cues = [
     L("Slå längs stigen", "Hit along the trail"), L("Sikta på bubblorna", "Aim for the bubbles"),
-    L("Kratsa hovarna", "Pick out the hooves"), L("Träffa ett äpple", "Hit an apple"),
+    L("Kratsa framhoven", "Pick out the front hoof"), L("Träffa ett äpple", "Hit an apple"),
     L("Slå för att hoppa", "Swing to jump"), L("Slå bollen så ökar Sol farten", "Hit the ball to speed up Sol"),
   ];
   private readonly veil = typeof document !== "undefined" && typeof document.body?.append === "function" ? document.createElement("div") : null;
@@ -143,7 +143,7 @@ export class HorseDayMode implements GameMode {
     const { assets, audio } = this.ctx;
     const mode = stage === 1 ? new PonySpaMode(assets, audio, this.activity, true)
       : stage === 3 ? new GoldenAppleMode(assets, audio, this.activity)
-      : stage === 4 ? new ShowJumpingMode(assets, audio, this.activity)
+      : stage === 4 ? new ShowJumpingMode(assets, audio, this.activity, true)
       : new GallopRaceMode(assets, audio, this.activity);
     this.scenes.set(stage, mode);
     return mode;
@@ -174,7 +174,8 @@ export class HorseDayMode implements GameMode {
       if (this.width) this.inner.resize(this.width, this.height);
     }
     if (this.inner instanceof PonySpaMode) this.inner.selectCare(stage === 2 ? "brush" : "bubbles");
-    this.hint(this.inner instanceof PonySpaMode && this.inner.carePending ? this.inner.careHint : this.cues[stage]);
+    this.hint(this.inner instanceof ShowJumpingMode ? this.inner.dayCue :
+      this.inner instanceof PonySpaMode && this.inner.carePending ? this.inner.careHint : this.cues[stage]);
   }
 
   start() { this.inner.start(); this.hint(this.cues[this.stage]); }
@@ -211,6 +212,7 @@ export class HorseDayMode implements GameMode {
     if (!this.waiting || !this.inner.gates().shot) return;
     this.waiting = false;
     if (this.inner instanceof PonySpaMode && this.inner.carePending) return;
+    if (this.inner instanceof ShowJumpingMode && !this.inner.dayComplete) return;
     if (this.inner instanceof GallopRaceMode && this.inner.raceNumber === 1) {
       this.ctx.showStats(null);
       return;

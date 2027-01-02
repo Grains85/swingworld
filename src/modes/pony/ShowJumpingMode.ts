@@ -94,7 +94,23 @@ export class ShowJumpingMode implements GameMode {
   private readonly camPos = new THREE.Vector3(0, 2.5, 12.5);
   private readonly camLook = new THREE.Vector3(0, 1.2, 0);
 
-  constructor(assets: HorseAssets, audio: GameAudio, ctx: ModeContext) {
+  private readonly dayRound: boolean;
+  private readonly landing = new THREE.Vector3();
+  private readonly landingCamera = new THREE.Vector3();
+  private readonly landingLook = new THREE.Vector3();
+  private readonly targetLook = new THREE.Vector3();
+
+  get dayComplete() { return this.dayRound && this.shots >= OBSTACLE_CYCLE.length; }
+  get dayCue() {
+    const next = this.obstacles[this.currentIndex];
+    return L("Hinder ", "Fence ") + (this.currentIndex + 1) + "/" + OBSTACLE_CYCLE.length +
+      " · " + next.label + " · " + [L("Rakt mot mitten", "Aim straight"),
+        L("Längre språng", "Lengthen the stride"), L("Mer höjd", "More height"),
+        L("Håll rytmen", "Hold the rhythm")][this.currentIndex];
+  }
+
+  constructor(assets: HorseAssets, audio: GameAudio, ctx: ModeContext, dayRound = false) {
+    this.dayRound = dayRound;
     this.assets = assets;
     this.audio = audio;
     this.ctx = ctx;
@@ -326,15 +342,17 @@ export class ShowJumpingMode implements GameMode {
   }
 
   private buildObstacles(): void {
-    for (const obs of this.obstacles) {
-      this.scene.remove(obs.group);
-      disposeObject3D(obs.group);
+    if (this.obstacles.length) {
+      for (const obs of this.obstacles) {
+        obs.cleared = false;
+        obs.rosette.visible = true;
+      }
+      return;
     }
-    this.obstacles = [];
 
     const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45 });
 
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < (this.dayRound ? OBSTACLE_CYCLE.length : 6); i++) {
       const spec = OBSTACLE_CYCLE[i % OBSTACLE_CYCLE.length];
       const group = new THREE.Group();
       const z = -8 - i * 16;
@@ -532,6 +550,7 @@ export class ShowJumpingMode implements GameMode {
   }
 
   restart(): void {
+    this.roll = null;
     this.shots = 0;
     this.rosettes = 0;
     this.score = 0;
@@ -567,7 +586,8 @@ export class ShowJumpingMode implements GameMode {
   onImpact(): void {
     if (this.phase === "ready") {
       this.audio.hit();
-      this.horse?.play("Gallop");
+      this.horse?.setLookTarget(null);
+    this.horse?.play("Gallop");
     }
   }
 
@@ -628,6 +648,7 @@ export class ShowJumpingMode implements GameMode {
     this.jumpPower = power;
     this.jumpLine = clamp(launch.direction * 3.2,-1.15,1.15);
     this.jumpHeight += clamp((launch.launchAngle-.22)*.9,-.13,.22);
+    this.horse?.setLookTarget(null);
     this.horse?.play("Gallop");
     this.jumpStart.copy(this.horse ? this.horse.position : this.ball.position);
     this.jumpEnd.set(obs.x, 0, obs.z - 5.2);
@@ -637,7 +658,7 @@ export class ShowJumpingMode implements GameMode {
     this.audio.jump();
 
     const estDist = event.totalDistance ?? Math.round(launch.ballSpeedMs * 2.1);
-    this.ctx.showStats({
+    if (!this.dayRound) this.ctx.showStats({
       shotLabel: L("Hopp ", "Jump ") + this.shots + " · " + obs.label,
       measured: event.totalDistance !== undefined,
       distanceM: estDist,
@@ -704,9 +725,9 @@ export class ShowJumpingMode implements GameMode {
       }
 
       const targetCam = new THREE.Vector3(
-        this.horse.position.x + 2.8,
-        2.6 + jumpY * 0.35,
-        this.horse.position.z + 6.5,
+        this.horse.position.x + 4.65,
+        3.05 + jumpY * 0.35,
+        this.horse.position.z + 5.4,
       );
       this.camera.position.lerp(targetCam, 1 - Math.exp(-5 * dt));
       this.camLook.lerp(
@@ -718,6 +739,9 @@ export class ShowJumpingMode implements GameMode {
       if (t >= 1) {
         this.horse.root.rotation.x = 0;
         this.horse.root.position.y = 0;
+        this.landing.copy(this.horse.position);
+        this.landingCamera.copy(this.camera.position);
+        this.landingLook.copy(this.camLook);
         this.phase = "land";
         this.jumpTimer = 0;
       }
@@ -727,7 +751,24 @@ export class ShowJumpingMode implements GameMode {
       if (this.ballState && this.roll && !this.roll.done && this.jumpTimer > 0.2) {
         this.jumpTimer = 0.2;
       }
-      if (this.jumpTimer >= 0.5) {
+      const following = this.obstacles[this.currentIndex + 1];
+      if (following && this.horse) {
+        // Match the exact waiting pose before handing control back to the next tee.
+        const u = THREE.MathUtils.smoothstep(this.jumpTimer, 0, 1.12);
+        const x = following.x - 2.3, z = following.z + 5.2;
+        const yaw = Math.atan2(x - this.landing.x, this.landing.z - z);
+        this.horse.position.lerpVectors(this.landing, this.targetLook.set(x, 0, z), u);
+        this.horse.root.rotation.y = Math.PI - yaw * Math.sin(Math.PI * u) - Math.atan2(2.3, 5.2) * u;
+        this.camPos.set(following.x + .4, 2.45, following.z + 13.1);
+        this.camera.position.lerpVectors(this.landingCamera, this.camPos, u);
+        this.camLook.lerpVectors(this.landingLook, this.targetLook.set(following.x, 1.25, following.z - 2), u);
+        this.camera.lookAt(this.camLook);
+      } else this.horse?.play("Idle");
+      if (this.jumpTimer >= (following ? 1.12 : .5)) {
+        if (this.dayComplete) {
+          this.phase = "ready";
+          return;
+        }
         this.currentIndex += 1;
         if (this.currentIndex >= this.obstacles.length) {
           this.currentIndex = 0;
@@ -739,7 +780,7 @@ export class ShowJumpingMode implements GameMode {
         this.positionForObstacle(this.currentIndex);
         this.phase = "ready";
         const next = this.obstacles[this.currentIndex];
-        this.ctx.setHint(L("Hopp ", "Jump ") + (this.shots + 1) + ": " + next.label + L(" · Slå bollen!", " · Hit the ball!"));
+        this.ctx.setHint(this.dayRound ? this.dayCue : L("Hopp ", "Jump ") + (this.shots + 1) + ": " + next.label + L(" · Slå bollen!", " · Hit the ball!"));
       }
     } else if (this.phase === "ready") {
       const pulse = 0.92 + Math.sin(this.clock * 4) * 0.1;
