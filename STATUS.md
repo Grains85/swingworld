@@ -1,5 +1,14 @@
 # Status, 2027-01-02
 
+## Mini Golf tunnel aim, Jan 2
+
+Reproduced the 1.72 m shortfall seen on main CI at the Lighthouse
+middle pipe by limiting the search to two trials. The solver now probes
+near the required strength first, keeping all 25 candidates and the same
+25 ms budget. The new two-trial test fails before the change and passes
+after it. Production build, miniGolfTest and full allGamesClickTest passed.
+No changes to ball physics.
+
 ## Story terrain mesh preparation, Jan 2
 
 The terrain optimizer reuses intermediate rectangles and groups faces

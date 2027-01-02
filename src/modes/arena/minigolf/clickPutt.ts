@@ -219,7 +219,11 @@ function searchClickPutt(hole: Hole, x: number, z: number, tx: number, tz: numbe
   if (tunnel >= 0) {
     let entered: number | null = null;
     for (let i = 0; i <= 24; i++) {
-      const speed = clampSpeed(estimated * (0.85 + i * 0.07));
+      // Start near the energy needed to reach the entrance. On flat felt
+      // 85% and 92% speed stop at just 72% and 85% of the distance.
+      // Keep those trials for downhill approaches after the stronger shots.
+      const probe = (i + 2) % 25;
+      const speed = clampSpeed(estimated * (0.85 + probe * 0.07));
       const q = consider(speed);
       if (q.pipe === tunnel) { entered = q.speed; break; }
     }

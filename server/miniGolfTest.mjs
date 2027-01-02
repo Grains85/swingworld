@@ -34,6 +34,25 @@ const hole = (id) => HOLES.find((h) => h.id === id);
   assert.ok(Math.hypot(end.x - x, end.z - z) <= 0.3, "hills: hold the slope within the click budget");
 }
 
+// The first two low-power probes used to stop short when the search timed out.
+{
+  const { solveClickPutt } = await import("../src/modes/arena/minigolf/clickPutt.ts");
+  const h = hole("lighthouse"), target = h.pipes[1], now = 133 / 60;
+  const clock = globalThis.performance;
+  let ms = 0, shot;
+  try {
+    globalThis.performance = { now: () => (ms += 10) };
+    shot = solveClickPutt(h, 0, 0, target.x, target.z, now, false);
+  } finally {
+    globalThis.performance = clock;
+  }
+  let entered = -1;
+  P.tryShot(h, 0, 0, shot.heading, shot.speed, now, P.CUP, (b) => {
+    if (b.state === "pipe" && entered < 0) entered = b.pipe;
+  });
+  assert.equal(entered, 1, "lighthouse: enter the selected tunnel within two trials");
+}
+
 // 1. Nine holes, each its own; tee and cup on the felt, the way to the cup marked out
 assert.equal(HOLES.length, 9);
 assert.equal(new Set(HOLES.map((h) => h.id)).size, 9);
