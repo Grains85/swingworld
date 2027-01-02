@@ -44,6 +44,42 @@ for (let z = -20; z >= -340; z -= 8) for (let x = -108; x <= 108; x += 9) {
 }
 assert.ok(gaps > 700);
 console.log("Wind Gate unobstructed junior rescue paths", gaps);
+// A short forward swing off the wide island used to return the child to
+// the same lip. Exercise both the new landing and the animated rescue.
+{
+  const rim = { x: -22, z: -181 };
+  const pinDistance = p => Math.hypot(p.x-field.pinPos[0], p.z-field.pinPos[1]);
+  const direction = Math.atan2(field.pinPos[0]-rim.x, rim.z-field.pinPos[1]);
+  let cases = 0;
+  for (let degrees=-20; degrees<=20; degrees+=5) {
+    const angle = direction + degrees*Math.PI/180;
+    for (let distance=10; distance<=40; distance+=5) {
+      const miss = {x:rim.x+distance*Math.sin(angle), y:48, z:rim.z-distance*Math.cos(angle)};
+      assert.equal(field.sampleSurface(miss.x,miss.z), "water");
+      const drop = juniorRecovery(field,miss,rim);
+      assert.ok(pinDistance(rim)-pinDistance(drop) > 70, "move to the next shelf");
+      assert.ok(pinDistance(drop) >= 15, "leave a playable approach");
+      assert.ok(["fairway","semi","fringe"].includes(field.sampleSurface(drop.x,drop.z)));
+      const to = { ...drop, y:field.sampleHeight(drop.x,drop.z)+.15 };
+      const lift = shelfLift(field,miss,to);
+      const point = { ...miss };
+      for (let i=0; i<=120; i++) {
+        sampleShelfRescue(point,miss,to,lift,i/120);
+        assert.ok(point.y >= field.sampleHeight(point.x,point.z)+.1);
+      }
+      cases++;
+    }
+  }
+  assert.equal(cases,63);
+  const normal = Object.create(field);
+  normal.hole = {...field.hole,skyIslands:false};
+  const short = {x:-18,z:-201};
+  assert.ok(pinDistance(juniorRecovery(normal, short, rim)) > 100, "ordinary holes keep local recovery");
+  for (const miss of [{x:-22,z:-188},{x:2,z:-194},{x:-65,z:-160}]) {
+    assert.ok(pinDistance(juniorRecovery(field,miss,rim)) > 100, "no free crossing for taps or sideways shots");
+  }
+  console.log("Wind Gate forward junior rescue paths", cases);
+}
 for (const id of TEE_IDS) {
   const {x,z} = teeSpot(field, id);
   console.log(id, x,z,field.sampleHeight(x,z),field.sampleSurface(x,z));
@@ -111,7 +147,7 @@ assert.ok(dispersion[0] > dispersion[1]);
 // Exercise the actual turf and flight integrator, including rollout. These
 // are independent shots from fixed lies in still air without trees or aids.
 const { stepVelocity, spinFromLaunch, contactTurf, touchesGround } = await import("../src/physics/flight.ts");
-function landing(start, target, speed, error, loft, backspin) {
+function landing(start, target, speed, error, loft, backspin, junior = false) {
   const rad = Math.PI / 180;
   const [x,,z] = start;
   const [gx,,gz] = target;
@@ -129,6 +165,11 @@ function landing(start, target, speed, error, loft, backspin) {
     pos.y += vel.y*h;
     pos.z += vel.z*h;
     const ground = field.sampleHeight(pos.x,pos.z)+.15;
+    if (junior && pos.y<=48 && vel.y<=0 && field.sampleSurface(pos.x,pos.z)==="water") {
+      const drop = juniorRecovery(field,pos,{x,z});
+      assert.notEqual(field.sampleSurface(drop.x,drop.z),"water");
+      return { rescued:drop };
+    }
     if (pos.y<=field.waterLevel+.16 && field.sampleSurface(pos.x,pos.z)==="water")
       return { touched, safe:false, green:false };
     if (pos.y>ground+.04) continue;
@@ -165,6 +206,23 @@ for (const [from,to,speed,loft,spin] of [
 }
 assert.ok(results[0].safe > results[1].safe,"wide route must forgive more tee errors");
 assert.ok(results[3].green > results[2].green,"high route must reward a successful carry");
+
+// Repeated low-speed junior shots off the same edge must not loop back to
+// it. Speeds are post-assistance launch speeds. Drive the real integrator to
+// the same 48 m interception plane as the engine, before the sea-level test.
+{
+  const rim = [-22,53,-181];
+  let reached = 0;
+  for (let speed=8; speed<=22; speed++) {
+    for (let angle=-20; angle<=20; angle+=2) {
+      const { rescued } = landing(rim,pin,speed,angle,18,3500,true);
+      assert.ok(rescued, "short flight must reach the rescue plane");
+      assert.ok(Math.hypot(rescued.x,rescued.z+300)<60, "junior stuck on the departure rim");
+      reached++;
+    }
+  }
+  console.log("Wind Gate short flights recovered on approach", reached);
+}
 
 // Terrain must retain its sampling grid, but no turf triangle can bridge a
 // gap. Every open edge should meet six rock strips and a closing triangle.

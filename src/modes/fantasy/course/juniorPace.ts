@@ -43,6 +43,7 @@ export function juniorApproachSpeed(measured: number, boosted: number, total: nu
 type Point = { x: number; z: number };
 type JuniorField = {
   hole?: { skyIslands?: boolean };
+  pinPos?: readonly [number, number];
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   waterLevel: number;
   sampleHeight(x: number,z: number): number;
@@ -72,6 +73,32 @@ export function juniorRecovery(field: JuniorField, hit: Point, start: Point): Po
     }
     return true;
   };
+  // A short swing from an island rim can leave the nearest dry lie on
+  // that same rim indefinitely. Only help forward swings that would gain
+  // less than five metres. Keep the usual recovery for putts and bad angles.
+  const advanceIfStuck = (nearest: Point): Point => {
+    if (!field.hole?.skyIslands || !field.pinPos) return nearest;
+    const [px, pz] = field.pinPos;
+    const distance = Math.hypot(px-start.x, pz-start.z);
+    if (distance < 45 || distance - Math.hypot(px-nearest.x, pz-nearest.z) >= 5) return nearest;
+    const dx = (px-start.x)/distance, dz = (pz-start.z)/distance;
+    const forward = (hit.x-start.x)*dx + (hit.z-start.z)*dz;
+    const lateral = (hit.x-start.x)*dz - (hit.z-start.z)*dx;
+    if (forward < 8 || Math.abs(lateral) > forward*.5 || forward >= distance) return nearest;
+
+    // Sweep a narrow corridor from the miss toward the pin. Stop at
+    // the first safe shelf, never on the putting surface or past the cup.
+    const limit = Math.min(distance - 15, forward + 125);
+    for (let d=forward; d<=limit; d+=2) {
+      const offset = lateral * (distance-d)/(distance-forward);
+      for (const step of [0, -3, 3, -6, 6]) {
+        const x = start.x + d*dx + (offset+step)*dz;
+        const z = start.z + d*dz - (offset+step)*dx;
+        if (safe(x,z)) return {x,z};
+      }
+    }
+    return nearest;
+  };
   const c = field.closestOnCenterline(hit.x,hit.z);
   const fallback = safe(c.alongX,c.alongZ) ? {x:c.alongX,z:c.alongZ} : start;
   const limit = Math.min(field.hole?.skyIslands ? 125 : 96,Math.hypot(fallback.x-hit.x,fallback.z-hit.z));
@@ -81,10 +108,10 @@ export function juniorRecovery(field: JuniorField, hit: Point, start: Point): Po
     for (let i=0; i<rays; i++) {
       const a=i*Math.PI*2/rays;
       const x=hit.x+r*Math.cos(a), z=hit.z+r*Math.sin(a);
-      if (safe(x,z)) return {x,z};
+      if (safe(x,z)) return advanceIfStuck({x,z});
     }
   }
-  return fallback;
+  return advanceIfStuck(fallback);
 }
 
 type Lie = Point & { y: number };

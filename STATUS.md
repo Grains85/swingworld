@@ -1,5 +1,25 @@
 # Status, 2027-01-02
 
+## Wind Gate junior recovery, Jan 2
+
+A child could repeatedly land on the lip they just left. On a junior
+rescue only, if the nearest dry lie gains under 5 m, search forward
+for safe ground on the next shelf. Require at least 8 m of forward
+travel, lateral displacement at most half the forward travel and at
+least 45 m to the pin at launch. Leave a minimum 15 m approach.
+A rescue can bridge a large gap. No extra launch speed, green drop,
+adult physics change or new rule for ordinary courses.
+
+From the wide island rim, all 315 simulated flights at 8–22 m/s and
+±20 degrees gained under 5 m using the old recovery. All 315 now
+recover within 60 m of the pin. At 7 m/s, six of 21 shots still took
+the local drop because they fell below the forward threshold. This
+tests a single lie in still air with post-assistance launch speeds.
+Verified 63 additional animated rescue paths and the existing 796,
+plus tap and sideways controls. Build, test:physics and test:hq passed,
+including the 252 regular hole data checks. No new visual or FPS claim.
+Next verify late joiner points and player access in mixed rounds.
+
 ## Bomb WebGL handoff, Jan 2
 
 The prepared map itself loaded in 1–2 ms. The first draw was the
