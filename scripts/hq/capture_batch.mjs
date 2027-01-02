@@ -102,6 +102,10 @@ function makeViews(field, head) {
     // nominal tee can be over 100 m behind it. Keep the physical radius.
     { name: "tee", ball: yTee ? [tx, ty + 0.02135 + 0.004, tz] : head.tee, cam: teeCam, look: teeLook, fov: 56 },
     ...(field.hole.skyIslands ? [{ name: "skyline", cam: [128, 117, 35], look: [-12, 45, -158], fov: 66 }] : []),
+    ...(field.hole.skyIslands && field.hole.holeNumber === 1 ? [
+      { name:"shelf", cam:[45,84,-66], look:[-30,42,-143], fov:76 },
+      { name:"underside", cam:[45,37,-66], look:[-30,42,-143], fov:76 },
+    ] : []),
     { name: "fly1",  cam: clPt(0.25, 16),            look: clPt(0.60, 2.0),       fov: 56 },
     { name: "fly2",  cam: clPt(0.52, 14),            look: clPt(0.86, 2.0),       fov: 56 },
     { name: "fly3",  cam: clPt(0.76, 12),            look: clPt(1.00, 1.5),       fov: 56 },

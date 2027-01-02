@@ -263,6 +263,23 @@ for (const hole of SKY_HOLES) {
       }
     }
     assert.equal(seams.size,0,"open cliff on "+hole.holeNumber+" "+style);
+    const ledges=sky.group.getObjectByName("Wind Gate ledges");
+    assert(ledges.isInstancedMesh && ledges.count>0);
+    assert(ledges.instanceMatrix.array.every(Number.isFinite));
+    const triangles=(ledges.geometry.index?.count ?? ledges.geometry.attributes.position.count)/3;
+    const transform=new THREE.Matrix4(), point=new THREE.Vector3();
+    const stone=ledges.geometry.attributes.position;
+    let above=0;
+    for(let i=0;i<ledges.count;i++) {
+      ledges.getMatrixAt(i,transform);
+      for(let j=0;j<stone.count;j++) {
+        point.fromBufferAttribute(stone,j).applyMatrix4(transform);
+        const ground=field.sampleHeight(point.x,point.z);
+        if(ground>=48 && point.y>=ground) above++;
+      }
+    }
+    assert.equal(above,0,"cliff penetrates turf on "+hole.holeNumber+" "+style);
+    assert(triangles*ledges.count<135000,"ledge mesh budget on "+hole.holeNumber+" "+style);
     sky.dispose();
     grid.dispose();
   }

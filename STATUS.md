@@ -2939,3 +2939,11 @@ Chrome showed the first heart hit destroying five surrounding body blocks while 
 ## Himmelsöarna cliff seams
 
 Extended windGateTest from one layout to all 18 across realistic (summer/autumn), cartoon and block. Running the new seam check against the previous web renderer reproduced unmatched bottom edges on holes 4, 11, 16, 17 and 18 in all three styles. Neighbouring columns previously picked different foundations. Each connected coastline now chooses one foundation and natural and cartoon rock colours vary spatially. All 54 mesh checks, 90 tee placements, 36 targets, rescue and flight checks passed, as did the build. No changes to playable heights or native geometry. Next inspect native and web visuals separately, particularly adjoining large shelves and the underside at low angles.
+
+### Sky Islands • ledges and low camera checks
+
+Web terrain now uses a single additional instanced draw for sloping fractured stone, rounded cartoon ledges or stepped block pillars with moss. Reviewed H1 terrain in Chrome above and below the rim. Wind Gate tests passed across 54 meshes including transforms, seams, sampled turf clearance and a 135k triangle ceiling per hole for ledges. All 90 tee placements, 36 targets, flight and rescue checks passed. Production build passed with a large chunk warning and test:flow passed all 16 modes.
+
+Added shelf and underside cameras to the native H1 capture batch. All three capture check tests passed. Rebuilt HQ and reviewed standalone views across four styles. Reference 7 remains the goal. The natural shelves still show regular stone posts and horizontal stripes. The captures also revealed distinct rings in the ocean below the natural islands.
+
+Skipped pond shoreline decoration on Wind Gate only. A second locked Unreal build and eight matching H1 captures succeeded. Summer shelf and autumn underside now show clear water where the rings used to be. Static frame samples ranged from 8.26 to 13.90 ms. These are standalone snapshots, not sustained play or installed app measurements. Next vary the cliff anchors and soften the native rock bands, then inspect the grass transition and shadow edges.

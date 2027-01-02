@@ -1,6 +1,27 @@
 import * as THREE from "three";
 import { islandsFor } from "./skyIslands";
 
+// Exposed, fissured faces with a broken crown and a narrower foot. Each
+// stratum has a slightly different slope so the silhouette catches light.
+function rockFormation() {
+  const shape = new THREE.BoxGeometry(2,2,2,2,6,1).toNonIndexed();
+  const pos=shape.attributes.position;
+  const tints=new Float32Array(pos.count*3);
+  const ledge=[.56,.94,.78,1,.84,.96,.64];
+  for(let i=0;i<pos.count;i++) {
+    const x=pos.getX(i), y=pos.getY(i), z=pos.getZ(i);
+    const k=Math.round((y+1)*3);
+    const width=ledge[k]*(1-.13*Math.abs(z));
+    const split=.08*Math.sin(9*x+2*y)+.085*Math.cos(4*x-2*z);
+    pos.setXYZ(i,x*width+.14*y,y*.89+.09*x+.035*Math.sin(5*x+3*z),z*(ledge[k]-.12*Math.abs(x)+split));
+    const l=.81+.11*y+.09*Math.sin(17*k+2*x)+split;
+    tints.fill(l,i*3,i*3+3);
+  }
+  shape.setAttribute("color",new THREE.BufferAttribute(tints,3));
+  shape.computeVertexNormals();
+  return shape;
+}
+
 type Style = "cartoon" | "block" | "realistic";
 
 // Only the plateau triangles belong to the playable mesh. Preserve its
@@ -24,7 +45,7 @@ export function buildSkyCliffs(geo: THREE.PlaneGeometry, cx: number, cz: number,
 
   const block = style === "block";
   const colors = (style === "realistic"
-    ? [0x669338,0x445923,0x927752,0x76634e,0x796951,0x514b42,0x373537]
+    ? [0x669338,0x445923,0xc4a57b,0x8a755e,0x97866e,0x514b42,0x373537]
     : block ? [0x70bd39,0x704734,0xbb7849,0x7d4842,0xa56146,0x634059,0x343557]
     : [0x96d046,0x754533,0xe29b60,0xa56051,0xc17b65,0x795372,0x474369]).map(hex=>new THREE.Color(hex));
   const vertices: number[] = [], shades: number[] = [];
@@ -122,6 +143,70 @@ export function buildSkyCliffs(geo: THREE.PlaneGeometry, cx: number, cz: number,
   const cliffs = new THREE.Mesh(rock,mat);
   cliffs.name = "Wind Gate cliffs";
 
+  // Rock ledges share the continuous shell, even on irregular coastlines.
+  // Place by metres, not grid index, so the two terrain resolutions have
+  // similar density. All ledges are one draw and never alter shot physics.
+  const ledges: THREE.Matrix4[] = [];
+  const tints: THREE.Color[] = [];
+  const natural = style === "realistic";
+  const used = new Set<string>();
+  const pose = new THREE.Object3D();
+  const variation = (seed:number) => .5+.5*Math.sin(seed*17.53+Math.cos(seed*2.7)*11);
+  const {width,height,widthSegments:nx,heightSegments:nz}=geo.parameters;
+  function groundLimit(x:number,z:number,r:number) {
+    // Include neighbouring grass vertices, not just the centre. Two
+    // shelves can almost touch while their fairways differ by 30 metres.
+    const minX=Math.max(0,Math.floor(((x-r-cx)/width+.5)*nx));
+    const maxX=Math.min(nx,Math.ceil(((x+r-cx)/width+.5)*nx));
+    const minZ=Math.max(0,Math.floor(((z-r-cz)/height+.5)*nz));
+    const maxZ=Math.min(nz,Math.ceil(((z+r-cz)/height+.5)*nz));
+    let low=Infinity;
+    for(let j=minZ;j<=maxZ;j++) for(let k=minX;k<=maxX;k++) {
+      const y=pos.getY(j*(nx+1)+k);
+      if(y>=48) low=Math.min(low,y);
+    }
+    return low;
+  }
+  for (const [i,points] of columns) {
+    const [u,v] = foundations.get(i)!;
+    for (const layer of [2,3,5]) {
+      const p=points[layer];
+      const step=layer===2 ? 4.5 : 6.5;
+      const bx=Math.floor(p.x/step), bz=Math.floor(p.z/step);
+      const key=layer+":"+bx+":"+bz;
+      if (used.has(key)) continue;
+      used.add(key);
+      const seed=bx*63+bz*97+layer*7;
+      const a=variation(seed), b=variation(seed+1);
+      const moss=layer===2;
+      const radius=moss ? 1.65+1.05*a : 3.1+1.75*a;
+      const halfHeight=moss ? .7+.65*b : 3.2+4*b;
+      const tilt=block ? 0 : (a-.5)*.32;
+      pose.rotation.set(0,block ? 0 : Math.atan2(p.x-u,p.z-v),tilt,"YXZ");
+      pose.scale.set(radius*1.35,halfHeight,radius);
+      pose.position.copy(p);
+      if (!moss) {
+        const recess=block ? .23 : .34;
+        const inset=recess*radius/Math.max(1,Math.hypot(u-p.x,v-p.z));
+        pose.position.x+=(u-p.x)*inset;
+        pose.position.z+=(v-p.z)*inset;
+      }
+      const extent=halfHeight*1.02+radius*1.55*Math.abs(tilt);
+      const ceiling=groundLimit(pose.position.x,pose.position.z,2*radius+halfHeight*Math.abs(tilt)+Math.max(width/nx,height/nz));
+      pose.position.y=Math.min(p.y,ceiling-extent-(natural ? .9 : 1.65));
+      if (p.y-pose.position.y>halfHeight+2.5) continue;
+      pose.updateMatrix();
+      ledges.push(pose.matrix.clone());
+      const tint=moss ? colors[0] : colors[layer===3 ? 2 : 4];
+      tints.push(tint.clone().multiplyScalar((.76+.55*variation(seed+4))*(layer===5 ? .68 : 1)));
+    }
+  }
+  const crag = block ? new THREE.BoxGeometry(2,2,2) : natural ? rockFormation() : new THREE.DodecahedronGeometry(1,0);
+  const relief = new THREE.MeshLambertMaterial({vertexColors:natural,emissive:0x141121});
+  const outcrops = new THREE.InstancedMesh(crag,relief,ledges.length);
+  outcrops.name = "Wind Gate ledges";
+  ledges.forEach((m,i)=>{outcrops.setMatrixAt(i,m);outcrops.setColorAt(i,tints[i]);});
+
   // Four octaves in world space keep the cloud deck stationary as the
   // player moves. Fade to sunlit haze before reaching the panorama.
   const deck = new THREE.PlaneGeometry(2000,2000).rotateX(-Math.PI/2);
@@ -165,6 +250,6 @@ export function buildSkyCliffs(geo: THREE.PlaneGeometry, cx: number, cz: number,
   sea.name = "Wind Gate clouds";
   sea.position.set(cx,8,cz);
   const group = new THREE.Group();
-  group.add(cliffs,sea);
-  return {group,dispose(){rock.dispose();mat.dispose();deck.dispose();clouds.dispose();}};
+  group.add(cliffs,outcrops,sea);
+  return {group,dispose(){rock.dispose();mat.dispose();outcrops.dispose();crag.dispose();relief.dispose();deck.dispose();clouds.dispose();}};
 }

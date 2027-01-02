@@ -1684,9 +1684,11 @@ namespace HqCourseArch
 		Ctx.Hole = &Hole;
 		Ctx.Parts = &HoleParts;
 
-		if (!Hole.Key.StartsWith(TEXT("wind-gate/"))) HqCourseArchDetail::BuildPath(Ctx);
+		const bool bFloating = Hole.Key.StartsWith(TEXT("wind-gate/"));
+		if (!bFloating) HqCourseArchDetail::BuildPath(Ctx);
 		HqCourseArchDetail::BuildBunkers(Ctx);
-		HqCourseArchDetail::BuildShoreline(Ctx);
+		// The ocean lies far below these shelves. Its mask has no planted banks.
+		if (!bFloating) HqCourseArchDetail::BuildShoreline(Ctx);
 		HqCourseArchDetail::BuildUndergrowth(Ctx);
 		HqCourseArchDetail::BuildForegroundFraming(Ctx);
 
