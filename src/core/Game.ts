@@ -871,7 +871,7 @@ export class Game {
 
   /** Games built as heavily as a golf course: the photoreal ground, trees and sky. They start behind the loading page too. */
   private isHeavy(def: { id: string; group: string } | undefined): boolean {
-    return def !== undefined && (def.group === "fantasy-golf" || def.id === "bullseye" || def.id === "blockkaos-story");
+    return def !== undefined && (def.group === "fantasy-golf" || def.id === "bullseye" || def.id === "horse-day" || def.id === "blockkaos-story");
   }
 
   /** Start a game: a golf course (or a game as heavy as one) behind its loading page, anything else at once. */

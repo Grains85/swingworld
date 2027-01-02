@@ -1,5 +1,17 @@
 # Status, 2027-01-02
 
+## Horse Day handoffs
+
+The main hitch came from building a scene and uploading it in the same
+frame. Prepare the five scenes once under the initial loader, reuse the
+stable for both care steps, release all five on exit. This trades more
+initial work and resident graphics memory for smoother transitions.
+Chrome 1080p, eight swings, no capture, before vs after: worst interval
+250.1 to 33.4 ms, intervals over 18 ms 33/2026 to 4/2071. Repeat day
+after a simulated lap reached 66.6 ms with other tests overlapping.
+Race actor recreation is still expensive. No sustained 60 FPS claim.
+Local build, menu, full-day flow, scene reuse/disposal and click tests passed.
+
 ## Horse Day first in the horse menu
 
 Horse Day runs paddock play, washing, brushing, orchard trot, show jumping
