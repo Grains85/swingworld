@@ -2613,3 +2613,18 @@ separate space in these views. Build and 99-level simulation passed,
 including junior carry checks. Separate issue on Linux run 53300345237:
 Garden Adventure timed out after three aimed shots. Aim regressions
 and asset guard passed. No timeout or hit requirement changed.
+
+## Garden Adventure — avoid submitting off-camera trees on software GL
+
+Cull individual trees against the current camera once per rendered frame
+using their transformed mesh bounds plus one metre for wind. Restricted
+to the shadowless software path in Garden Adventure. Hardware rendering
+and other forest users keep their current selection.
+
+Local forced SwiftShader, 1920 × 1080 viewport. Four same-frame comparisons
+(front, both sides, front again) returned identical RGBA pixels with and
+without culling. Opening view dropped from 978,831 to 657,097 triangles.
+One five-hit run each, excluding the initial load interval, had median
+draw intervals of 198 vs 175.5 ms and p95 of 314 vs 275 ms. Total runtime
+was essentially unchanged at 35.8 vs 36.0 s. This does not establish a
+Linux timeout fix or 60 FPS. Build and 98-stop simulation passed.

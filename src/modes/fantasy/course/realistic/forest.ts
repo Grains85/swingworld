@@ -777,6 +777,7 @@ type VariantGroup = {
   species: SpeciesId;
   instances: ForestInstance[];
   matrices: THREE.Matrix4[];
+  nearBounds?: THREE.Box3;
   /** LOD each tree is drawn in (-1 = out of range), the one it is fading from, and the fade 0..1 (1 = settled). */
   lod: Int8Array;
   prev: Int8Array;
@@ -790,7 +791,7 @@ type VariantGroup = {
 
 export type RealisticForestHandle = {
   group: THREE.Group;
-  update(t: number, nearbyOnly?: boolean): void;
+  update(t: number, nearbyOnly?: boolean, camera?: THREE.Camera): void;
   dispose(): void;
 };
 
@@ -932,6 +933,27 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
    * FADE_SECONDS. `snap` skips the fades: the first frame, and after a camera cut.
    */
   let nearbyOnly = false;
+  // Only for the software garden, where there are no off-camera shadow
+  // casters. Each species otherwise submits the whole 85 m circle.
+  const clip = new THREE.Matrix4();
+  const previousClip = new THREE.Matrix4();
+  const view = new THREE.Frustum();
+  const bounds = new THREE.Box3();
+  let clipNear = false;
+  function outsideView(vg: VariantGroup, i: number): boolean {
+    if (!vg.nearBounds) {
+      const box = new THREE.Box3();
+      for (const part of vg.lods[1]) {
+        const g = part.mesh.geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        if (g.boundingBox) box.union(g.boundingBox);
+      }
+      vg.nearBounds = box;
+    }
+    // Include wind motion beyond the static geometry.
+    bounds.copy(vg.nearBounds).applyMatrix4(vg.matrices[i]).expandByScalar(1);
+    return !view.intersectsBox(bounds);
+  }
   const assignLods = (cam: THREE.Vector3, dt: number, snap: boolean): void => {
     anyFading = false;
     const step = dt / FADE_SECONDS;
@@ -956,7 +978,7 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
         const inst = vg.instances[i];
         const d = vg.dist[i];
         const reach = inst.reach ?? 1;
-        if (d > def.maxDist * reach || (nearbyOnly && d > 85)) {
+        if (d > def.maxDist * reach || (nearbyOnly && d > 85) || (clipNear && vg.lods[1].length && outsideView(vg, i))) {
           vg.lod[i] = -1;
           vg.fade[i] = 1;
           continue;
@@ -1014,7 +1036,17 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
 
   return {
     group,
-    update(t: number, near = false) {
+    update(t: number, near = false, camera?: THREE.Camera) {
+      const active = near && !!camera;
+      if (active && camera) {
+        clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        if (!clipNear || !previousClip.equals(clip)) {
+          view.setFromProjectionMatrix(clip);
+          previousClip.copy(clip);
+          forceLod = true;
+        }
+      } else if (clipNear) forceLod = true;
+      clipNear = active;
       if (nearbyOnly !== near) { nearbyOnly = near; firstAssign = forceLod = true; }
       const dt = lastT < 0 ? 0 : Math.min(0.1, Math.max(0, t - lastT));
       lastT = t;

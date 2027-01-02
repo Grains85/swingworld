@@ -661,7 +661,7 @@ export class JourneyWorld {
     this.waves.forEach((w, n) => w.offset.set(this.clock * (n ? 0.05 : 0.09), this.clock * (n ? 0.03 : 0.012)));
     if (this.software) clipGround(this.ground, at.z, this.fog.far);
     this.growth.update(this.clock, at.z, this.software);
-    this.forest.update(this.clock, this.software);
+    if (!this.software) this.forest.update(this.clock);
     this.palms?.update(this.clock);
 
     const air = AIR[this.weather];
@@ -695,6 +695,8 @@ export class JourneyWorld {
     }
     this.sky.fetch(renderer, this.software);
     tellNature(renderer, camera, this.sky.sun);
+    // Cull with the current draw camera, once per draw rather than per simulation step.
+    if (this.software) this.forest.update(this.clock, true, camera);
     if (this.sky.env) this.scene.environment = this.sky.env;
     this.scene.environmentIntensity = this.ambient;
     this.scene.background = null;
