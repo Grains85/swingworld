@@ -131,7 +131,10 @@ export class ConquestSim {
   private readonly flashMat = new THREE.MeshBasicMaterial({ color: 0xbdf3ff });
   private readonly spikeMat = new THREE.MeshStandardMaterial({ color: 0xff7ad9, emissive: 0xff7ad9, emissiveIntensity: 0.5, roughness: 0.12 });
 
-  constructor() {
+  private readonly coarseFigures: boolean;
+
+  constructor(coarseFigures = false) {
+    this.coarseFigures = coarseFigures;
     this.spitGeo.scale(1, 1, 1.4);
   }
 
@@ -265,7 +268,7 @@ export class ConquestSim {
   }
 
   private build(kind: FigureKind): { mesh: THREE.Group; hpFill?: THREE.Sprite; hpWidth?: number; muzzleFlash?: THREE.Mesh } {
-    const mesh = makeFigure(kind);
+    const mesh = makeFigure(kind, this.coarseFigures);
     const bar = BAR[kind];
     let muzzleFlash: THREE.Mesh | undefined;
     if (kind === "ranger") {

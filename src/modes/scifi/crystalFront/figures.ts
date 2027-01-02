@@ -230,13 +230,15 @@ function roverBody(k: Kit, g: THREE.Object3D, s: number): void {
   }
 }
 
-const moulds = new Map<FigureKind, THREE.Group>();
+const fullMoulds = new Map<FigureKind, THREE.Group>();
+const coarseMoulds = new Map<FigureKind, THREE.Group>();
 
-export function makeFigure(kind: FigureKind): THREE.Group {
+export function makeFigure(kind: FigureKind, coarse = false): THREE.Group {
+  const moulds = coarse ? coarseMoulds : fullMoulds;
   let mould = moulds.get(kind);
   if (!mould) {
     mould = new THREE.Group();
-    BUILD[kind](new Kit(), mould);
+    BUILD[kind](new Kit(coarse), mould);
     weld(mould);
     castShadows(mould);
     if (kind === "skitter") mould.traverse((o) => (o.castShadow = false));

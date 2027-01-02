@@ -195,9 +195,9 @@ export class CrystalFrontMode implements GameMode {
   private readonly world: CrystalFrontWorldHandle;
   private readonly hemi: THREE.HemisphereLight;
   private readonly sun: THREE.DirectionalLight;
-  private readonly sim = new ConquestSim();
+  private readonly sim: ConquestSim;
   /** Survival: who comes, and what holds them. */
-  private readonly siege = new Siege(this.sim);
+  private readonly siege: Siege;
   private bestWave = 1;
   private dusk = 0;
   private readonly hud: CrystalFrontHud;
@@ -283,6 +283,8 @@ export class CrystalFrontMode implements GameMode {
   constructor(audio: GameAudio, ctx: ModeContext) {
     this.audio = audio;
     this.ctx = ctx;
+    this.sim = new ConquestSim(ctx.softwareRenderer);
+    this.siege = new Siege(this.sim);
 
     this.scene.background = new THREE.Color(0x9fd8e8);
     this.scene.fog = new THREE.FogExp2(0xb8e0e6, 0.0018);
@@ -317,7 +319,7 @@ export class CrystalFrontMode implements GameMode {
     this.fx = new AaaFxSystem();
     this.scene.add(this.fx.group);
 
-    this.world = buildCrystalFrontWorld(this.scene);
+    this.world = buildCrystalFrontWorld(this.scene, ctx.softwareRenderer);
     this.scene.add(this.sim.group);
 
     // The ball, wrapped in stardust

@@ -18,6 +18,25 @@ const {
 } = await import("../src/modes/scifi/crystalFront/mapLayout.ts");
 const { BUILD_COSTS } = await import("../src/modes/scifi/crystalFront/conquestSim.ts");
 const { setPlayerProfile } = await import("../src/core/playerProfile.ts");
+// A software session must never replace the hardware model in the shared cache.
+const { makeFigure } = await import("../src/modes/scifi/crystalFront/figures.ts");
+function skitterDetail(coarse) {
+  const parts = [];
+  let triangles = 0;
+  makeFigure("skitter", coarse).traverse(mesh => {
+    if (!mesh.isMesh) return;
+    parts.push(mesh.material.color.getHex());
+    triangles += (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3;
+  });
+  return { parts, triangles };
+}
+const softwareModel = skitterDetail(true);
+const hardwareModel = skitterDetail(false);
+assert.deepEqual(softwareModel.parts, hardwareModel.parts);
+assert(softwareModel.triangles < hardwareModel.triangles);
+assert.deepEqual(skitterDetail(true), softwareModel);
+assert.deepEqual(skitterDetail(), hardwareModel);
+
 // Both legacy profile values must load the full expedition.
 setPlayerProfile("adult");
 

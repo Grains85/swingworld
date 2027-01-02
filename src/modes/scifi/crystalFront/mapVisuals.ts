@@ -82,8 +82,8 @@ function crystalClump(k: Kit, to: THREE.Object3D, x: number, z: number, size: nu
 }
 
 /** The crater's plants: round-headed trees, giant ferns and glowing mushrooms, wherever nobody has to walk. */
-function buildFlora(root: THREE.Group): void {
-  const k = new Kit();
+function buildFlora(root: THREE.Group, coarse: boolean): void {
+  const k = new Kit(coarse);
   const far = new THREE.Group();
   let seed = 5;
   const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -263,7 +263,7 @@ function buildRangeOverlay(): THREE.Group {
   return group;
 }
 
-export function buildCrystalFrontWorld(scene: THREE.Scene): CrystalFrontWorldHandle {
+export function buildCrystalFrontWorld(scene: THREE.Scene, software = false): CrystalFrontWorldHandle {
   const root = new THREE.Group();
   scene.add(root);
   root.add(createHorizonCylinder({ url: "/assets/arenas/crystal-front-horizon.webp", radius: 260, height: 150, bottomY: -12 }));
@@ -278,7 +278,7 @@ export function buildCrystalFrontWorld(scene: THREE.Scene): CrystalFrontWorldHan
     root.add(m);
     return m;
   });
-  buildFlora(root);
+  buildFlora(root, software);
   const { dish, lamps } = buildLandingSite(root);
   const { crystal, light, ring } = buildGreatCrystal(root);
 

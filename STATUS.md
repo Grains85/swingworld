@@ -2772,3 +2772,14 @@ the camera position and look point on every arrival. It passed, as did
 the build. Local Chrome at 1920 × 1080 hit five targets with five clicks.
 Projected target drift after arrival measured zero pixels at all five stops.
 This still needs a timed pass on the Linux software renderer.
+
+## Crystal Front — reduce software geometry cost
+
+On software WebGL use the figure kit's lower tessellation for units and
+distant fern fronds. Full models keep a separate cache for hardware.
+In the local SwiftShader opening view, measured triangle submissions
+fell from 398,858 to 223,394. This measures geometry, not frame rate.
+The build, flow, expedition and 15-wave tests passed. The cache regression
+checks both detail levels retain the same parts and colours. Five aimed
+shots in built Chrome with forced SwiftShader gave five hits in 57.2 s.
+The CI limits and gameplay rules have not changed.
