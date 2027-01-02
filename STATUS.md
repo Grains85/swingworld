@@ -3044,3 +3044,7 @@ Added a 2.8 s overview for regular challenges with staggered target parts. Bosse
 ### Himmelsöarna study markers
 
 Removed the WIDE/HIGH island cards and their click interception from normal play. Only development with studyRoutes=1 requests those coordinates. Missing route vectors decode to zero in Unreal, disabling its overlay. Browser verified first hole from both white and orange tees, including 0 labels on white. Production build and HQ tests passed, including 18 sky holes with normal and study packets. Native window not checked. Investigate oversized left tree on the Cartoon opening and the Block camera.
+
+### Floating mainland obstacles
+
+Traced the oversized trunk in Chrome on Wind Gate 1 to the 150 m Magic Golf colonnade. Excluded mainland layouts at the shared set-piece source. White tee before and after captures confirmed the obstructing trunk was gone. Wind Gate tests passed across 18 holes and native payloads. The separate mainland check passed on 198 holes. Production build passed with existing size warning. Next check the block-style approach.

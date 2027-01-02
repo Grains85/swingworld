@@ -6,6 +6,8 @@ registerHooks({
   },
 });
 const { CASTLE_SHELF, SKY_HOLES, shelfSupports, SKY_ROUTES, onRouteLabel } = await import("../src/modes/fantasy/course/skyIslands.ts");
+const { placeSetPieces, setPiecesOf } = await import("../src/modes/fantasy/course/holeSetPieces.ts");
+assert(setPiecesOf("magic-golf",1).length>0,"keep the mainland colonnade");
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { teeSpot, TEE_IDS } = await import("../src/modes/fantasy/course/courseTees.ts");
 const field = new CourseField(SKY_HOLES[0], "magic-golf");
@@ -314,6 +316,7 @@ assert.equal(new Set(SKY_HOLES.map(h=>JSON.stringify(h.waypoints))).size,18);
 for (const [i,h] of SKY_HOLES.entries()) {
   assert.equal(h.holeNumber,i+1);
   const f = new CourseField(h,"magic-golf");
+  assert.equal(placeSetPieces(f).pieces.length,0,"no mainland obstacles on "+h.nameSv);
   const grove = planTrees(f);
   assert(grove.trees.length > 0, "missing grove on "+h.nameSv);
   for (const [j,t] of grove.trees.entries()) {
@@ -335,6 +338,7 @@ for (const [i,h] of SKY_HOLES.entries()) {
   });
   const debug = JSON.parse(Buffer.from(study,8,new DataView(study).getUint32(4,true)).toString());
   assert.deepEqual([debug.skyWide,debug.skyHigh],routesFor(h.holeNumber));
+  assert.equal(head.setPieces,undefined,"no phantom pillars in HQ");
   assert.equal(head.hole,h.holeNumber);
   assert.equal(head.par,h.par);
   const check = (x,z,label) => {

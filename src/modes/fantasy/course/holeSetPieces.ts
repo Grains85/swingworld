@@ -411,7 +411,9 @@ export function placeSetPieces(field: CourseField): SetPieceLayout {
   const teeCount = field.forwardTees.length;
   const cached = layouts.get(field);
   if (cached && cached.teeCount === teeCount) return cached.layout;
-  const pieces = setPiecesOf(field.theme, field.hole.holeNumber);
+  // Wind Gate shares the Magic Golf theme but has its own islands and tees.
+  // Mainland pillars can otherwise float in the gaps and intercept a shot.
+  const pieces = field.hole.skyIslands ? [] : setPiecesOf(field.theme, field.hole.holeNumber);
   const layout: SetPieceLayout = { pieces, teeRise: 0, teeLook: null, pillars: [], arches: [], obstacles: [] };
   layouts.set(field, { teeCount, layout });
   if (pieces.length > 0) fillLayout(field, layout);
