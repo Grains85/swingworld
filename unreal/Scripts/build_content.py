@@ -1894,6 +1894,35 @@ return float3(w * pin * pin, 0.0, sin(Time * 3.4 - pin * 4.0) * 1.2 * pin);
 """
 
 
+def sky_cliff(tex):
+    """Continuous grass, moss and stone for the floating shelves only."""
+    m = material("M_SkyCliff")
+    wp = node(m, unreal.MaterialExpressionWorldPosition, -950, -240)
+    uv = node(m, unreal.MaterialExpressionTextureCoordinate, -950, -100)
+    grain = node(m, unreal.MaterialExpressionTextureObject, -950, 30, texture=tex["T_forest_albedo"])
+    grain.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    colour = code(m, """
+// Two oblique projections keep the detail visible on the walls and keel.
+float3 p = Wp * 0.01;
+float2 a = p.xy + p.z * float2(0.61, -0.84);
+float2 b = p.yz + p.x * float2(-0.74, 0.43);
+float fine = Texture2DSample(Grain, GrainSampler, a / 3.8).g;
+float coarse = Texture2DSample(Grain, GrainSampler, b / 19.0).g;
+float vein = sin(dot(p, float3(0.37, 0.28, 0.53)) + 4.0 * coarse + sin(b.x * 0.83));
+float fracture = smoothstep(-0.5, 0.55, vein + fine * 1.8);
+float3 rock = lerp(float3(0.105,0.091,0.073), float3(0.26,0.215,0.153), fracture);
+rock *= (0.72 + 1.8 * fine + coarse) * lerp(1.0,0.58,smoothstep(2.0,11.0,Rim.x));
+float3 grass = lerp(float3(0.14,0.26,0.035), float3(0.31,0.20,0.041), Rim.y);
+float fringe = Rim.x - 2.8 * coarse - 1.3 * fine - 0.27 * vein;
+float3 moss = lerp(float3(0.048,0.091,0.017), grass, 1.0-smoothstep(0.0,1.1,Rim.x));
+return lerp(moss * (0.74 + 1.7 * fine), rock, smoothstep(0.48,1.15,fringe));
+""", {"Wp": (wp, ""), "Rim": (uv, ""), "Grain": (grain, "")}, 3, -120)
+    plug(colour, P.MP_BASE_COLOR)
+    number(m, 0.92, P.MP_ROUGHNESS, 60)
+    number(m, 0.14, P.MP_SPECULAR, 120)
+    done(m)
+
+
 def course_details(tex):
     # Waving tournament crimson flag
     # Per-hole championship flag cloth: FlagTex (crimson fabric + hole number) on UV1,
@@ -2914,7 +2943,7 @@ def main():
         say("DONE_VOXEL_MATS")
         return
     if os.environ.get("HQ_REBUILD_ALL") == "1":
-        for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_TeeMarker", "M_Pole", "M_Bronze", "M_Timber", "M_DarkTimber", "M_Plaque", "M_RedPaint", "M_YellowPaint", "M_SlateRoof", "M_Reed", "M_Cattail", "M_FallingLeaf", "M_GolfBall", "M_SkyDome", "M_Waterfall", "M_MagicCrystal", "M_AlpinePeak"):
+        for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_SkyCliff", "M_TeeMarker", "M_Pole", "M_Bronze", "M_Timber", "M_DarkTimber", "M_Plaque", "M_RedPaint", "M_YellowPaint", "M_SlateRoof", "M_Reed", "M_Cattail", "M_FallingLeaf", "M_GolfBall", "M_SkyDome", "M_Waterfall", "M_MagicCrystal", "M_AlpinePeak"):
             if assets.does_asset_exist("%s/%s" % (SW, name)):
                 assets.delete_asset("%s/%s" % (SW, name))
         for folder in ("Meshes", "Raw", "Textures"):
@@ -2925,6 +2954,7 @@ def main():
     parents = plants(tex)
     plain("M_White", (0.86, 0.86, 0.84), 0.35)
     course_details(tex)
+    sky_cliff(tex)
     plain("M_Cup", (0.004, 0.004, 0.004), 0.95)
     water(tex)
     ridge_storybook(tex)
@@ -3024,7 +3054,10 @@ def preview_needle():
     say("NEEDLE PREVIEW COMPLETE")
 
 
-if "-HqBlockkaos" in unreal.SystemLibrary.get_command_line().split():
+if "-HqSkyCliff" in unreal.SystemLibrary.get_command_line().split():
+    sky_cliff({"T_forest_albedo": unreal.load_asset(SW + "/Textures/T_forest_albedo")})
+    say("SKY CLIFF COMPLETE")
+elif "-HqBlockkaos" in unreal.SystemLibrary.get_command_line().split():
     voxel_ground_and_sky_materials()
     blast_soft_material()
     say("BLOCKKAOS MATERIALS COMPLETE")

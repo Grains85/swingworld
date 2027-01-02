@@ -2953,3 +2953,9 @@ Skipped pond shoreline decoration on Wind Gate only. A second locked Unreal buil
 Made natural Nordic cliff faces wider and sized their vertical extent to each shelf instead of using a fixed random range. Locked Mac editor build and eight H1 captures succeeded. Summer and autumn comparisons show shorter outcrops. Horizontal stripes remain in the shared M_Rock shader. The planar corridor audit flags 84 objects per natural style on H1 (previously 80). Samples point to cliff meshes and the check ignores elevation. Verify clearance against native surfaces before sign-off. Keep the audit intact.
 
 Two five-second synthetic flights at 1920×1080 with focus held measured H1 summer 101.4 FPS (1% low 85.3) and H18 autumn 109.7 FPS (1% low 88.3). No frames over 16.67 ms among 1,061 frames. This covers standalone field packets, not installed gameplay, cold loads or all holes.
+
+### Sky Islands • seasonal rock and turf transition
+
+Built a dedicated M_SkyCliff with the locked -HqSkyCliff content command and added it to normal setup. Summer and autumn now blend the grass lip into moss and irregular stone in one section. The shared M_Rock remains unchanged and is the fallback for older content. Native rotated scan bounds now sit at least 25 cm below the lowest rendered terrain vertex across their footprint. This lowered 130 of 198 scans on H1 and 220 of 331 on H18. The separate 2D overlap audit still reports 84 flags on H1 and needs classification beyond the sampled rocks.
+
+Mac editor build, eight H1 views and three capture tests passed. Compared summer and autumn screenshots with the previous build. Repeating horizontal bands are gone. Focused five-second standalone 1080p flights averaged 102.0 and 110.3 FPS with 1% lows of 85.6 and 90.0 on H1 summer and H18 autumn. No installed or independent visual sign-off. Next replace the bright solid waterfall columns in natural styles.

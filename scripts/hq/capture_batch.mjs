@@ -330,7 +330,7 @@ const makeReader = () => {
       }
       if (line.includes("[HQ_MAT_PARAMS]")) { console.log(line.slice(line.indexOf("[HQ_MAT_PARAMS]"))); }
       if (doProfile && (line.includes("ms ") || line.includes("ProfileGPU") || line.includes("Total Time"))) console.log("[GPU] " + line.trim());
-      if (line.includes("[SEASON]") || line.includes("[RidgeCrown]") || line.includes("[HQ_LEAF]") || settings.some(name => line.includes(name)) || line.includes("[HQ_TURF]") || line.includes("[HQ_BLOCK_BURST]") || line.includes("[HQ_BLOCK_ARRIVAL]") || line.includes("[HQ_COLLECTION]") || line.includes("[HQ_STAND]") ||
+      if (line.includes("[SEASON]") || line.includes("[RidgeCrown]") || line.includes("[HQ_LEAF]") || settings.some(name => line.includes(name)) || line.includes("[HQ_TURF]") || line.includes("[HQ_CLIFF]") || line.includes("[HQ_BLOCK_BURST]") || line.includes("[HQ_BLOCK_ARRIVAL]") || line.includes("[HQ_COLLECTION]") || line.includes("[HQ_STAND]") ||
           line.includes("missing usage flag") || line.includes("Failed to compile Material") || line.includes("Command not recognized")) {
         console.log(line.trim());
       }

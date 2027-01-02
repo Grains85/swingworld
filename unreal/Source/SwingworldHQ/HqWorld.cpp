@@ -2859,9 +2859,16 @@ void AHqWorld::BuildGround()
 	if (!Shelves.Tri.IsEmpty())
 	{
 		Shelves.Finish();
+        UMaterialInterface* Cliff=nullptr;
+        if (!Hole.bBlock && !Hole.bCartoon)
+        {
+            Cliff=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/SW/M_SkyCliff.M_SkyCliff"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+            if (Cliff) Shelves.ShadeCliff(Hole.bAutumn);
+        }
 		auto* Rock = NewTerrainPart();
 		Rock->CreateMeshSection_LinearColor(0,Shelves.P,Shelves.Tri,Shelves.N,Shelves.UV,None,None,None,NoColour,NoTangent,false);
-		if (auto* Mat = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Rock.M_Rock"))) Rock->SetMaterial(0,Mat);
+		if (Cliff) Rock->SetMaterial(0,Cliff);
+        else if (auto* Mat = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Rock.M_Rock"))) Rock->SetMaterial(0,Mat);
         if (!Shelves.Turf.IsEmpty())
         {
             Rock->CreateMeshSection_LinearColor(1,Shelves.P,Shelves.Turf,Shelves.N,Shelves.UV,None,None,None,NoColour,NoTangent,false);
@@ -2887,6 +2894,7 @@ void AHqWorld::BuildGround()
                     ApplyScannedMaterials(Faces);
                     TArray<FTransform> Instances;
                     FRandomStream Shape(740);
+                    int32 Lowered=0;
                     for (int32 I : Shelves.CliffAnchors)
                     {
                         const FVector Out=Shelves.N[I+1].GetSafeNormal2D();
@@ -2902,8 +2910,18 @@ void AHqWorld::BuildGround()
                         const FVector Scale=Size.X>Size.Y ? FVector(Span/Size.X,Thick/Size.Y,H/Size.Z) : FVector(Thick/Size.X,Span/Size.Y,H/Size.Z);
                         const FQuat Rotation=FRotator(0.,Out.Rotation().Yaw+(Size.X>Size.Y ? 90. : 0.)+Shape.FRandRange(-12.f,12.f),0.).Quaternion();
                         const FVector Mid=Lip-Out*(Thick*.15)-FVector(0,0,H*.5);
-                        Instances.Emplace(Rotation,Mid-Rotation.RotateVector(Bounds.GetCenter()*Scale),Scale);
+                        FTransform Placement(Rotation,Mid-Rotation.RotateVector(Bounds.GetCenter()*Scale),Scale);
+                        const FBox Box=Bounds.TransformBy(Placement);
+                        const double Ceiling=Shelves.LowestSurface(Box,Hole.MinX,Hole.MinZ,StepX,StepZ)-25.;
+                        if (Box.Max.Z>Ceiling)
+                        {
+                            Placement.AddToTranslation(FVector(0,0,Ceiling-Box.Max.Z));
+                            ++Lowered;
+                        }
+                        checkSlow(Bounds.TransformBy(Placement).Max.Z<=Ceiling+.01);
+                        Instances.Add(Placement);
                     }
+                    UE_LOG(LogHq,Display,TEXT("[HQ_CLIFF] stone=%d lowered=%d moss=%d"),Instances.Num(),Lowered,Cliff!=nullptr);
                     Faces->AddInstances(Instances,false,true,false);
                 }
             }

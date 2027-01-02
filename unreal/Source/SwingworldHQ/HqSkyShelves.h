@@ -8,7 +8,7 @@ struct FHqSkyShelves
 	TArray<int32> Steps;
 	// Shared lower vertices across tile boundaries. Keep a separate normal
 	// at the lip so the horizontal rock bed doesn't shade the cliff face.
-	struct FCorner { int32 Bed, Lip, Foot, Sod; };
+	struct FCorner { int32 Bed, Lip, Foot, Sod; float TopCm; };
 	TArray<FCorner> Corners;
 	TArray<FVector> P, N;
 	TArray<FVector2D> UV;
@@ -26,7 +26,7 @@ struct FHqSkyShelves
 	{
 		Width=W; Depth=D;
 		Steps.SetNumZeroed(W*D);
-		if (bNatural) Corners.Init(FCorner{-1,-1,-1,-1},W*D);
+		if (bNatural) Corners.Init(FCorner{-1,-1,-1,-1,0.f},W*D);
 		for (int32 J=1; J<D-1; ++J)
 		for (int32 I=1; I<W-1; ++I)
 		{
@@ -77,6 +77,7 @@ struct FHqSkyShelves
 		{
 			FCorner& Out=Corners[X+Z*Width];
 			if (Out.Bed>=0) return Out;
+			Out.TopCm=V.Z;
 			// Relax only the lower contour towards neighbouring land. Leave
 			// every point on the playable rim exactly on its original grid.
 			const int32 NW=Land(X-1,Z-1), NE=Land(X,Z-1), SW=Land(X-1,Z), SE=Land(X,Z);
@@ -115,6 +116,41 @@ struct FHqSkyShelves
 		if (!Land(I,J-1)) Wall(F,E);
 		if (!Land(I,J+1)) Wall(G,H);
 	}
+
+    // Include all four vertices of every rendered cell touching the
+    // rotated scan's bounding box. Their minimum bounds both triangles.
+    double LowestSurface(const FBox& Box, double MinX, double MinZ, double StepX, double StepZ) const
+    {
+        const int32 X0=FMath::Max(0,FMath::FloorToInt((Box.Min.Y*.01-MinX)/StepX));
+        const int32 X1=FMath::Min(Width-1,FMath::CeilToInt((Box.Max.Y*.01-MinX)/StepX));
+        const int32 Z0=FMath::Max(0,FMath::FloorToInt((-Box.Max.X*.01-MinZ)/StepZ));
+        const int32 Z1=FMath::Min(Depth-1,FMath::CeilToInt((-Box.Min.X*.01-MinZ)/StepZ));
+        double Low=DBL_MAX;
+        for (int32 J=Z0; J<=Z1; ++J)
+            for (int32 I=X0; I<=X1; ++I)
+            {
+                const FCorner& C=Corners[I+Width*J];
+                if (C.Bed>=0) Low=FMath::Min(Low,double(C.TopCm));
+            }
+        return Low;
+    }
+
+    void ShadeCliff(bool bAutumn)
+    {
+        // UV0 carries depth below the rim and the season. Match both
+        // duplicates of the lower edge so moss crosses the seam.
+        for (auto& V : UV) V=FVector2D(12.,bAutumn ? 1. : 0.);
+        for (const FCorner& C : Corners)
+        {
+            if (C.Lip<0) continue;
+            const double Top=P[C.Lip].Z;
+            UV[C.Lip].X=0.;
+            UV[C.Sod].X=(Top-P[C.Sod].Z)*.01;
+            UV[C.Foot].X=UV[C.Bed].X=(Top-P[C.Foot].Z)*.01;
+        }
+        Tri.Append(Turf);
+        Turf.Reset();
+    }
 
     void Finish()
     {
