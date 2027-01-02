@@ -326,3 +326,22 @@ for (const [i,h] of SKY_HOLES.entries()) {
   assert.ok(islandsFor(i+1).length>=8);
 }
 console.log("Sky Islands 18 holes, par 72, 90 tee placements and 36 targets OK");
+
+// Both forked routes need a playable second landing. The long finishing
+// carry can bypass the left chain's last stop.
+for(const [n,x,z] of [[12,54,-291],[18,55,-341]]) {
+  const h=SKY_HOLES[n-1];
+  const f=new CourseField(h,"magic-golf");
+  assert.equal(f.sampleSurface(x,z),"fairway");
+  assert.ok(f.sampleHeight(x,z)>=48);
+  const [u,,v]=routesFor(n)[1];
+  assert.ok(Math.hypot(u-x,v-z)<180);
+  const [gx,gz]=n===18?h.greenPos:h.waypoints.at(-2);
+  assert.ok(Math.hypot(gx-x,gz-z)<190);
+}
+for (const n of [6,14]) {
+  const [x,z,rx,rz]=islandsFor(n)[1];
+  assert.ok(rx>=50 && rz>=90);
+  const f=new CourseField(SKY_HOLES[n-1],"magic-golf");
+  for(let dz=-75;dz<=75;dz++) assert.ok(f.sampleHeight(x,z+dz)>=48);
+}

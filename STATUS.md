@@ -2552,3 +2552,13 @@ running. Native rebuild, gameplay captures, FPS and visual approval pending.
 a 32 m strip. Robots launch sideways once each. No bonus movie for this
 effect. Build, flow, menu, click shots and a forced local Chrome shot
 passed. No native FPS or visual approval claim.
+
+## Sky Islands — second routing review and larger islands
+
+The second assessment of the overview rated variation 7/10 and balance
+7/10 (Codex requested Astra, identity unconfirmed). After that review,
+changed approach angles on 6 and 14, broadened the joint landing on 12,
+added an S bend on 13 and a shorter route to the final green on 18.
+The authored route totals 6,289 m. Both forks and continuous 150 m
+plateau spans pass automated checks. Build and 1,080 tee previews pass.
+Latest changes await playtesting and review.

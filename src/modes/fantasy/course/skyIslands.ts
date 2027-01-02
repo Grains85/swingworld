@@ -83,6 +83,9 @@ type IslandDesign = {
   via?: Site[];
   alternate?: Site[];
   finish?: Shelf;
+  join?: Shelf;
+  cutCorner?: boolean;
+  directFinish?: boolean;
 };
 
 function addHole(nameSv: string, nameEn: string, greenX: number, depth: number,
@@ -97,7 +100,7 @@ function addHole(nameSv: string, nameEn: string, greenX: number, depth: number,
     design.finish ?? [greenX,-depth,42,44,52], castle,
   ];
   if (high) shelves.push([high[0],-high[1],27,34,high[2]]);
-  if (turn) shelves.push([turn[0],-turn[1],40,46,turn[2]]);
+  if (turn) shelves.push(design.join ?? [turn[0],-turn[1],40,46,turn[2]]);
   for (const [x,d,h] of [...design.via ?? [],...design.alternate ?? []]) {
     shelves.push([x,-d,35,38,h]);
   }
@@ -117,6 +120,7 @@ function addHole(nameSv: string, nameEn: string, greenX: number, depth: number,
   const waypoints: [number,number][] = [[0,0]];
   if (high) waypoints.push([safe[0],-safe[1]]);
   for (const [x,d] of design.via ?? []) waypoints.push([x,-d]);
+  if (design.cutCorner && high) waypoints.push([high[0],-high[1]]);
   if (turn) waypoints.push([turn[0],-turn[1]]);
   waypoints.push([greenX,-depth]);
   const distanceM = Math.round(waypoints.slice(1).reduce((d,[x,z],i) =>
@@ -125,9 +129,13 @@ function addHole(nameSv: string, nameEn: string, greenX: number, depth: number,
   const fork = !!design.alternate?.length;
   SKY_HOLES.push({
     holeNumber, par, nameSv, nameEn, teePos:[0,0], greenPos:[greenX,-depth], waypoints, distanceM,
-    tipSv: fork ? "Följ vänstra ökedjan eller skär över till höger. Vägarna möts före green." : !high ? "Sikta direkt mot flaggan eller mellanlanda på den lilla ön till "+(left?"vänster.":"höger.")
+    tipSv: design.directFinish ? "Välj vänstra ökedjan eller gå höger och slå direkt mot green från den andra högerön."
+      : design.cutCorner ? "Följ S-kurvan från höger till vänster eller slå direkt till den höga vänsterön."
+      : fork ? "Följ vänstra ökedjan eller skär över till höger. Vägarna möts före green." : !high ? "Sikta direkt mot flaggan eller mellanlanda på den lilla ön till "+(left?"vänster.":"höger.")
       : "Den breda ön ligger till "+(left?"vänster.":"höger.")+(turn?" Spela vidare via den långa ön före green.":" Den högre ön ger ett kortare inspel."),
-    tipEn: fork ? "Follow the left chain or cut across to the right. Both meet before the green." : !high ? "Go for the pin or stop on the small island to the "+(left?"left.":"right.")
+    tipEn: design.directFinish ? "Follow the left chain or aim straight for the green from the second right island."
+      : design.cutCorner ? "Follow the S bend from right to left or carry straight to the high left island."
+      : fork ? "Follow the left chain or cut across to the right. Both meet before the green." : !high ? "Go for the pin or stop on the small island to the "+(left?"left.":"right.")
       : "The wide island is on the "+(left?"left.":"right.")+(turn?" Continue via the long island before the green.":" The higher island leaves a shorter approach."),
     teeElevation:91, greenElevation:52, hillAmplitude:0, waterLevel:0, greenRadius:14,
     fairwayWidth:44, features:[], skyIslands:true, waterHazards:[],
@@ -144,19 +152,19 @@ addHole("Molntrappan","Cloud Steps", 36,324,[46,158,60],[-42,205,74]);
 addHole("Svalans språng","Swallow Leap", -19,142,[30,68,70]);
 addHole("Tvillingtopparna","Twin Peaks", 58,356,[-26,172,57],[56,199,71],undefined,{finish:[51,-347,68,67,52]});
 addHole("Åskpasset","Thunder Pass", -32,464,[31,161,67],[-55,210,79],[-38,316,59]);
-addHole("Solseglet","Sun Sail", -35,305,[-65,135,61],[20,205,73],undefined,{plateau:[-69,-156,59,93,61]});
+addHole("Solseglet","Sun Sail", 13,315,[-65,135,61],[20,205,73],undefined,{plateau:[-69,-156,59,93,61]});
 addHole("Kristallkällan","Crystal Spring", 22,162,[-34,78,64]);
 addHole("Västanvinden","West Wind", -44,342,[38,169,56],[-65,194,68]);
 addHole("Drakryggen","Dragon Ridge", -45,500,[55,145,66],[-35,225,77],[25,395,56],{via:[[75,285,61]]});
 addHole("Gryningsvalvet","Dawn Arch", 29,286,[51,137,59],[-39,184,70]);
 addHole("Fyrens udde","Beacon Point", 65,155,[-45,85,67]);
-addHole("Regnbågsbron","Rainbow Bridge", 25,480,[-65,140,65],[65,155,75],[-15,395,56],{via:[[-80,275,60]],alternate:[[40,305,64]]});
-addHole("Kungsörnens bo","Eagle Nest", 54,334,[-31,151,63],[61,209,76]);
-addHole("Dimslöjan","Mist Veil", 55,330,[70,142,58],[-25,200,68],undefined,{plateau:[75,-170,54,96,58]});
+addHole("Regnbågsbron","Rainbow Bridge", 25,480,[-65,140,65],[65,155,75],[-15,387,56],{via:[[-80,275,60]],alternate:[[54,291,64]],join:[-10,-386,73,43,56]});
+addHole("Kungsörnens bo","Eagle Nest", 38,346,[49,122,63],[-39,224,70],undefined,{cutCorner:true});
+addHole("Dimslöjan","Mist Veil", -23,325,[70,142,58],[-25,200,68],undefined,{plateau:[75,-170,54,96,58]});
 addHole("Stjärnfallet","Starfall", 16,128,[-39,57,65]);
 addHole("Stormögat","Eye of the Storm", -57,362,[-63,180,61],[26,209,72],undefined,{finish:[-45,-350,76,80,52]});
 addHole("Skymningsbågen","Twilight Arc", 65,345,[-75,135,59],[35,190,69],undefined,{via:[[-45,245,56]]});
-addHole("Himlakronan","Sky Crown", 25,520,[-55,140,68],[60,170,80],[-20,410,56],{via:[[-75,280,62]],alternate:[[55,315,67]],finish:[21,-527,78,64,52]});
+addHole("Himlakronan","Sky Crown", 25,520,[-55,140,68],[60,170,80],[-20,410,56],{via:[[-75,280,62]],alternate:[[55,341,67]],directFinish:true,finish:[21,-527,78,64,52]});
 
 export function routesFor(n: number) { return layouts[n-1].routes; }
 export function islandsFor(n: number) { return layouts[n-1].shelves; }
