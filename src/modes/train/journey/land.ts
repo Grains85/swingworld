@@ -643,6 +643,8 @@ export class JourneyWorld {
       night = Math.max(night, late.night);
       lights = Math.max(lights, late.lights);
     }
+    // Approximate diffuse sky bounce without a PMREM convolution on CPU.
+    if (this.software) this.hemi.intensity += this.ambient;
     this.hemi.intensity += this.flash;
     this.sky.set({ dusk, night, lights, tint, fog: this.fog.color, time: this.clock });
     this.sun.position.copy(at).addScaledVector(this.sky.sun, 90);
@@ -688,7 +690,7 @@ export class JourneyWorld {
         }
       }
     }
-    this.sky.fetch(renderer);
+    this.sky.fetch(renderer, this.software);
     tellNature(renderer, camera, this.sky.sun);
     if (this.sky.env) this.scene.environment = this.sky.env;
     this.scene.environmentIntensity = this.ambient;

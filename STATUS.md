@@ -2478,3 +2478,18 @@ Two CLI reviews requested Astra. Returned model not independently confirmed. Bom
 - Simply deferring the stable draw moved the 33.3 ms interval one frame later. Removed that experiment. The paddock now continues drawing for the 0.36 s fade-out. The stationary wash reuses its preloaded shadow map until the first simulation update. A manual switch to grooming invalidates the reuse.
 - Four targeted paddock-to-wash checks and one final full day in Chrome at 1920 × 1080 had no interval over 17 ms. The full loop recorded 2,903 requestAnimationFrame intervals, worst 16.8 ms. This is a local measurement, not a guarantee on other devices.
 - CI on 124daa3 passed aim/click and asset checks. Crystal Front five shots took 75.4 s. Garden Adventure still exceeded 60 s on Linux. Log per-shot readiness for all three games to locate the delay without changing any timeout.
+
+## Garden Adventure — journey and impact feedback (2027-01-02)
+
+Both assist profiles share level, local stop and wave indicators. A direct hit
+shows the zombie count and completed wave. Reduced puff opacity and glow
+keep airborne characters visible. Aiming uses the current camera matrix.
+Removed a redundant stadium environment bake. Software WebGL uses smaller
+terrain arrays and hemisphere fill, while GPU rendering retains full textures.
+The earlier main run 53291352037 timed out on five aimed shots. Local Metal
+passed the production browser suite (30.15 s for those five) before the final
+impact polish. Local SwiftShader probe took about 37 s versus 41 s initially.
+Linux CI still needs verification with the unchanged 60 s limit.
+Build, flow, click and 98-stop journey tests passed. Codex visual review
+(Astra requested) scored 8.8 overall and 9 for shot clarity before the final
+wave label. Checked the first hit and next stop again live. No FPS sign-off.

@@ -4492,7 +4492,18 @@ body:has(.gd-hud.finale) :is(.train-panel, .stats, .shot-stats, .hint) { opacity
    Trädgårdsäventyret (src/modes/train/journey/hud.ts): the journey as a string of beads, the deed at
    hand under it, and the hedgehog's speech bubble. */
 .ja-top { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); width: min(46vw, 860px); text-align: center; }
-.ja-road { position: relative; height: 14px; margin: 12px 0 18px; border-radius: 99px; background: rgba(10, 15, 20, 0.62); border: 1px solid rgba(255, 224, 160, 0.28); box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4); }
+.ja-progress {
+  display: flex; align-items: center; gap: 1.15em; padding: .36em .9em; margin-bottom: .45em;
+  border-radius: 99px; background: rgba(8, 24, 39, .87); color: #fff;
+  font-size: clamp(13px, 1.18vw, 22px); font-weight: 800; font-variant-numeric: tabular-nums;
+}
+.ja-progress strong { color: #ffda7c; }
+.ja-progress small { font-size: .93em; }
+@media (max-width: 900px) {
+  .ja-progress { flex-wrap: wrap; justify-content: space-between; gap: .6em; border-radius: 12px; }
+  .ja-progress .ja-road { order: 1; flex-basis: 100%; margin: 0 .65em .3em; }
+}
+.ja-road { flex: 1; position: relative; height: 14px; margin: 0; border-radius: 99px; background: rgba(10, 15, 20, 0.62); border: 1px solid rgba(255, 224, 160, 0.28); box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4); }
 .ja-road i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: linear-gradient(90deg, #6d5320, #e8bd5c); transition: width 1.6s ease-in-out; }
 .fw-deed { box-sizing: border-box; max-width: 100%; border-radius: 22px; font-size: clamp(16px, 1.28vw, 26px); }
 .fw-deed strong { white-space: normal; text-wrap: balance; }
@@ -4504,7 +4515,20 @@ body:has(.gd-hud.finale) :is(.train-panel, .stats, .shot-stats, .hint) { opacity
 .fw-road i { background: linear-gradient(90deg, #16a34a, #84cc16, #facc15); }
 .fw-coat-btn { position: fixed; bottom: max(110px, 11vh); left: 18px; min-height: 44px; z-index: 36; pointer-events: auto; cursor: pointer; padding: 9px 16px; border-radius: 999px; border: 2px solid rgba(255, 240, 190, 0.72); background: rgba(18, 42, 24, 0.78); color: #fef9c3; font: 700 15px/1.2 system-ui, sans-serif; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); backdrop-filter: blur(8px); transition: transform 0.14s ease, background 0.14s ease; }
 .fw-coat-btn:hover { transform: translateY(-1px); background: rgba(24, 62, 32, 0.9); }
-.ja-road span { position: absolute; top: 50%; width: 13px; height: 13px; transform: translate(-50%, -50%) rotate(45deg); border-radius: 2px; background: #121920; border: 2px solid #b8954c; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5); transition: background 1.6s; }
+.ja-road span { position: absolute; top: 50%; width: 13px; height: 13px; transform: translate(-50%, -50%) rotate(45deg); border-radius: 2px; background: #121920; border: 2px solid #ffe4a0; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5); transition: background 1.6s; }
+.ja-hit {
+  position: absolute; left: 50%; top: 31%; transform: translateX(-50%); opacity: 0;
+  background: #10273bed; color: #ffdf86; border: 2px solid #ffdc72; border-radius: 2em;
+  padding: .24em .8em; font-size: clamp(20px, 2.2vw, 46px); font-weight: 900; white-space: nowrap;
+}
+.ja-hit small { display: block; text-align: center; color: white; font-size: .68em; }
+.ja-hit.show { animation: ja-hit 1.25s ease-out both; }
+@keyframes ja-hit {
+  0% { opacity: 0; transform: translate(-50%, .45em); }
+  12%, 78% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -.45em); }
+}
+@media (prefers-reduced-motion: reduce) { .ja-hit.show { transform: translateX(-50%) !important; } }
 .ja-road span.done { background: #ffdf94; border-color: #fff0c8; }
 .ja-road b { position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: radial-gradient(circle, #eafff4 0 28%, #37e08e 34% 62%, #0f3d2a 66%); border: 2px solid #e8bd5c; box-shadow: 0 0 14px rgba(60, 230, 150, 0.75); transition: left 1.6s ease-in-out; }
 .ja-deed { display: inline-flex; gap: 14px; align-items: center; padding: 7px 22px; border-radius: 99px; background: rgba(10, 15, 20, 0.68); border: 1px solid rgba(255, 224, 160, 0.3); color: #f6ecd6; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); font-size: clamp(1.05rem, 1.55vw, 2rem); font-weight: 800; white-space: nowrap; box-shadow: 0 4px 14px rgba(20, 30, 50, 0.3); transition: opacity 0.4s; }

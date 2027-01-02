@@ -443,7 +443,9 @@ function applyLoadedSkyToScene(scene: THREE.Scene, preset: AaaPreset, loaded: Lo
   scene.userData.__aaaSkyApplied = preset;
 }
 
-export function configureAaaScene(
+/** Apply the shared grade without loading a second sky for scenes
+ * which provide their own day/night lighting and background. */
+export function configureAaaGrade(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   preset: AaaPreset,
@@ -457,7 +459,15 @@ export function configureAaaScene(
     renderer.shadowMap.type = THREE.PCFShadowMap; // (three r188 has no soft PCF: asking for it only logs a warning and gives this)
   }
   scene.userData.__aaaPost = cfg.post;
+}
 
+export function configureAaaScene(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  preset: AaaPreset,
+): void {
+  configureAaaGrade(renderer, scene, preset);
+  const cfg = PRESETS[preset];
   const loaded = getOrLoadSkyEnv(renderer, cfg.skyUrl);
   if (loaded) {
     applyLoadedSkyToScene(scene, preset, loaded);

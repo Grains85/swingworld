@@ -13,7 +13,14 @@ export type TerrainLayerTextures = {
   aoh: THREE.DataArrayTexture;
 };
 
-let cached: TerrainLayerTextures | null = null;
+const terrainCache = new Map<boolean, TerrainLayerTextures>();
+let software = false;
+
+/** Set at renderer creation, before material construction. The hardware
+ * and software paths must never inherit each other's texture resolution. */
+export function setSoftwareTerrain(enabled: boolean): void {
+  software = enabled;
+}
 
 function linToSrgb8(v: number): number {
   const c = v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
@@ -43,7 +50,7 @@ function makeArray(size: number, fill: (layer: number) => [number, number, numbe
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = true;
-  tex.anisotropy = 16; // the ground is seen at a glancing angle nearly always
+  tex.anisotropy = software ? 1 : 16; // the ground is seen at a glancing angle nearly always
   tex.userData.shared = true;
   tex.needsUpdate = true;
   return tex;
@@ -94,12 +101,15 @@ function loadLayer(tex: THREE.DataArrayTexture, layer: number, url: string, size
 }
 
 export function getTerrainLayerTextures(): TerrainLayerTextures {
+  const cached = terrainCache.get(software);
   if (cached) return cached;
   // 1024 px over a 1-2.5 m tile is ~1-2 mm per texel: plenty for a tee-height camera, and it keeps
   // the three arrays at ~65 MB instead of ~260 MB.
-  const albedoSize = 1024;
-  const nrSize = 1024;
-  const aohSize = 512;
+  // The software renderer works at 0.375 pixel ratio. Keep all layers,
+  // but avoid generating the two finest mip levels for the whole course.
+  const albedoSize = software ? 256 : 1024;
+  const nrSize = software ? 256 : 1024;
+  const aohSize = software ? 128 : 512;
   const albedo = makeArray(
     albedoSize,
     (l) => {
@@ -110,7 +120,8 @@ export function getTerrainLayerTextures(): TerrainLayerTextures {
   );
   const nr = makeArray(nrSize, () => [128, 128, 215, 255], false);
   const aoh = makeArray(aohSize, () => [255, 128, 215, 255], false);
-  cached = { albedo, nr, aoh };
+  const textures = { albedo, nr, aoh };
+  terrainCache.set(software, textures);
   if (typeof document !== "undefined") {
     TERRAIN_LAYERS.forEach((name, l) => {
       loadLayer(albedo, l, `${REALISTIC_ASSET_BASE}tex/${name}_albedo.webp`, albedoSize);
@@ -118,5 +129,5 @@ export function getTerrainLayerTextures(): TerrainLayerTextures {
       loadLayer(aoh, l, `${REALISTIC_ASSET_BASE}tex/${name}_aoh.webp`, aohSize);
     });
   }
-  return cached;
+  return textures;
 }

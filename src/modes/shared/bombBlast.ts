@@ -42,7 +42,10 @@ export class BombBlast {
   private readonly bits: Bit[] = Array.from({ length: MAX }, () => ({ fire: false, wait: 0, age: 1, span: 1, size: 0, vx: 0, vy: 0, vz: 0, drag: 1, pull: 0, turn: 0, heat: 1 }));
   private cursor = 0;
 
-  constructor(depthTest = true) {
+  private readonly puffOpacity: number;
+
+  constructor(depthTest = true, puffOpacity = 1) {
+    this.puffOpacity = puffOpacity;
     const geo = new THREE.BufferGeometry();
     for (const [name, data, n] of [["position", this.pos, 3], ["aColor", this.color, 4], ["aLook", this.look, 3]] as const) {
       geo.setAttribute(name, new THREE.BufferAttribute(data, n).setUsage(THREE.DynamicDrawUsage));
@@ -125,7 +128,7 @@ export class BombBlast {
         this.color[c] = (hot * 1.7 + ember * 1.4) * b.heat + smoke * 0.1;
         this.color[c + 1] = (hot * 0.95 + ember * 0.4) * b.heat + smoke * 0.095;
         this.color[c + 2] = (hot * hot * 0.4 + ember * 0.05) * b.heat + smoke * 0.1;
-        this.color[c + 3] = (k < 0.12 ? k / 0.12 : 1) * (1 - k) ** 0.8 * lerp(0.8, 0.55, smoke);
+        this.color[c + 3] = this.puffOpacity * (k < 0.12 ? k / 0.12 : 1) * (1 - k) ** 0.8 * lerp(0.8, 0.55, smoke);
         this.look[p] = b.size * lerp(0.55, 1.75, 1 - (1 - k) ** 2);
         this.look[p + 1] = b.heat > 1.45 ? 0.9 : Math.max(0, 0.62 - k * 1.5);
         this.look[p + 2] = b.turn + k * 1.4;

@@ -1,5 +1,5 @@
 import { prepareStoryTerrain } from "../modes/arena/blockkaos/prepareStoryTerrain";
-import { terrainLayersPending } from "../modes/fantasy/course/realistic/terrainTextures";
+import { setSoftwareTerrain, terrainLayersPending } from "../modes/fantasy/course/realistic/terrainTextures";
 import * as THREE from "three";
 import type { PlayableModeId } from "../catalog/types";
 import { WORLD_CATALOG } from "../catalog/world";
@@ -111,6 +111,7 @@ export class Game {
     const info = probe?.getExtension("WEBGL_debug_renderer_info");
     const software = !!probe && !!info && /SwiftShader|llvmpipe|softpipe/i.test(probe.getParameter(info.UNMASKED_RENDERER_WEBGL));
     probe?.getExtension("WEBGL_lose_context")?.loseContext();
+    setSoftwareTerrain(software);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software });
     const gl = this.renderer.getContext?.();
     if (software && "fenceSync" in gl) this.softwareGL = gl as WebGL2RenderingContext;

@@ -8,7 +8,7 @@ import type { GameAudio } from "../../core/audio";
 import type { ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
 import { launchFromShot } from "../../physics/launch";
-import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
+import { AaaFxSystem, CameraShake, configureAaaGrade } from "../shared/aaaVisuals";
 import { BombBlast } from "../shared/bombBlast";
 import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import { castShadows, Kit, weld } from "../shared/figureKit";
@@ -88,12 +88,11 @@ export class GardenAdventureMode implements GameMode {
 
   private readonly audio: GameAudio;
   private readonly ctx: ModeContext;
-  private readonly aaa = createAaaSceneHandle(this.scene, "stadium-day");
   private readonly world: JourneyWorld;
   private readonly hero = new Hero();
   private readonly life = new RoadLife();
   private readonly hud = new JourneyHud();
-  private readonly blast = new BombBlast();
+  private readonly blast = new BombBlast(true, 0.75);
   private readonly fx = new AaaFxSystem(160);
   private readonly fireworks = new Fireworks();
   private readonly shake = new CameraShake();
@@ -682,7 +681,7 @@ export class GardenAdventureMode implements GameMode {
     this.blast.explode(at, size);
     this.fx.spawnShockwave(new THREE.Vector3(at.x, at.y + 0.1, at.z), 0xffd84a, 6 * size);
     this.fx.burstTurfDivots(at, Math.round(14 * size));
-    this.world.glow(0.35 * size);
+    this.world.glow(0.26 * size);
     this.shake.kick(0.45 * size);
     this.life.scare(at);
     this.audio.explode();
@@ -841,10 +840,12 @@ export class GardenAdventureMode implements GameMode {
 
     this.fx.burstSparks(at, 0xffe27a, 24);
     this.hero.cheer(1.6);
+    const showHits = kind === "zombies" && !this.strayed && this.lastKnocked > 0;
+    if (showHits) this.hud.hits(this.lastKnocked);
     if (this.lastKnocked >= 5) this.audio.cheer();
     else if (this.lastKnocked > 0) this.audio.zombieDance();
     const down = kind === "boss" && this.boss === null;
-    if (!down) this.ctx.setHint((this.shot.exact ? L("Mitt i prick! ", "Bullseye! ") : "") + word);
+    if (!down) this.ctx.setHint(showHits ? "" : (this.shot.exact ? L("Mitt i prick! ", "Bullseye! ") : "") + word);
     this.stats();
     if (down) {
       this.hud.call(L("Vägen är fri!", "The road is clear!"), L(LANDS[Math.min(land + 1, LANDS.length - 1)].sv, LANDS[Math.min(land + 1, LANDS.length - 1)].en), "grand");
@@ -1249,7 +1250,9 @@ export class GardenAdventureMode implements GameMode {
     const h = this.hero.group.position;
     const at = this.wantAt;
     const look = this.wantLook;
-    let quick = 4.5;
+    // Settle at the next tee before the player lines up another shot.
+    // The old long tail kept the projected target moving after arrival.
+    let quick = this.phase === "ready" ? 9 : 4.5;
     if (this.phase === "travel") {
       const f = new THREE.Vector3(roadX(h.z - 6) - roadX(h.z), 0, -6).normalize();
       const far = this.travelTime > 2.5 ? 9.5 : 6.4;
@@ -1285,10 +1288,12 @@ export class GardenAdventureMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
-    this.aaa.ensure(renderer);
+    configureAaaGrade(renderer, this.scene, "stadium-day");
     kidsGardenUniform.value = 0;
     kidsCalmFoliage.value = 0;
-    // Publish the actual journey objective, independent of player assistance.
+    // Projection happens before renderer.render updates the camera. Use
+    // this frame's view for aiming, especially after a slow travel frame.
+    this.camera.updateMatrixWorld();
     if (this.phase === "ready") kidsTarget(this.aim.position, this.camera, undefined, renderer.domElement);
     else kidsClearTarget();
     this.world.beforeRender(renderer, this.camera);
@@ -1309,7 +1314,7 @@ export class GardenAdventureMode implements GameMode {
     this.fx.dispose();
     this.fireworks.dispose();
     this.trail.dispose();
-    this.aaa.dispose();
+    this.scene.environment = null;
     const geometries = new Set<THREE.BufferGeometry>();
     const materials = new Set<THREE.Material>();
     const collect = (o: THREE.Object3D) => o.traverse((c) => {

@@ -4,6 +4,12 @@ import { L } from "../../../i18n/index";
 import { BOSS_NAMES } from "../garden/levels";
 import { DEED_ICON, DEED_WORDS, WALL_WORDS, LANDS, STOPS, firstStopOf, type Stop } from "./story";
 
+function objectiveDots(s: Stop, completed = s.i): string {
+  if (s.of <= 1) return "";
+  const label = s.kind === "zombies" ? L("Vågor ", "Waves ") : "";
+  return label + "●".repeat(completed) + "○".repeat(s.of - completed);
+}
+
 export class JourneyHud {
   private readonly root: HTMLElement | null;
   private talk = 0;
@@ -14,9 +20,9 @@ export class JourneyHud {
     if (!this.root) return;
     this.root.className = "gd-hud ja-hud";
     this.root.innerHTML =
-      '<div class="ja-top"><div class="ja-road"><i></i>' + LANDS.map((_, i) => '<span style="left:' + ((firstStopOf(i) + 5) / STOPS.length) * 100 + '%"></span>').join("") +
-      '<b></b></div><div class="ja-deed"><span></span><strong></strong><em></em></div></div>' +
-      '<div class="ja-talk"><span>🦔</span><p></p></div><div class="gd-call"></div><div class="gd-again"></div><div class="ja-veil"></div>';
+      '<div class="ja-top"><div class="ja-progress"><strong></strong><div class="ja-road"><i></i>' + LANDS.map((_, i) => '<span style="left:' + ((firstStopOf(i) + 0.5) / STOPS.length) * 100 + '%"></span>').join("") +
+      '<b></b></div><small></small></div><div class="ja-deed"><span></span><strong></strong><em></em></div></div>' +
+      '<div class="ja-hit" role="status"></div><div class="ja-talk"><span>🦔</span><p></p></div><div class="gd-call"></div><div class="gd-again"></div><div class="ja-veil"></div>';
     document.body.append(this.root);
   }
 
@@ -29,6 +35,12 @@ export class JourneyHud {
     this.shown = s;
     const deed = this.q(".ja-deed");
     if (!deed) return;
+    this.q(".ja-hit")?.classList.remove("show");
+    const land = LANDS[s.land];
+    const start = firstStopOf(s.land);
+    const end = s.land + 1 < LANDS.length ? firstStopOf(s.land + 1) : STOPS.length;
+    this.q(".ja-progress strong")!.textContent = L("Nivå ", "Level ") + (s.land + 1) + "/" + LANDS.length;
+    this.q(".ja-progress small")!.textContent = L(land.sv, land.en) + L(" · Stopp ", " · Stop ") + (s.n - start + 1) + "/" + (end - start);
     const at = ((s.n + 0.5) / STOPS.length) * 100;
     (this.q(".ja-road i") as HTMLElement).style.width = at + "%";
     (this.q(".ja-road b") as HTMLElement).style.left = at + "%";
@@ -37,7 +49,7 @@ export class JourneyHud {
     const words = s.kind === "boss" ? boss : (s.kind === "wall" && WALL_WORDS[LANDS[s.land].id]) || DEED_WORDS[s.kind];
     deed.children[0].textContent = DEED_ICON[s.kind];
     deed.children[1].textContent = L(words.sv, words.en);
-    deed.children[2].textContent = s.kind === "boss" ? "♥".repeat(bossHearts) + "♡".repeat(Math.max(0, s.of - bossHearts)) : s.of > 1 ? "●".repeat(s.i) + "○".repeat(s.of - s.i) : "";
+    deed.children[2].textContent = s.kind === "boss" ? "♥".repeat(bossHearts) + "♡".repeat(Math.max(0, s.of - bossHearts)) : objectiveDots(s);
     deed.classList.toggle("boss", s.kind === "boss" || s.kind === "bell");
     deed.style.opacity = "1";
   }
@@ -53,6 +65,20 @@ export class JourneyHud {
     el.children[1].textContent = L(words.sv, words.en);
     el.classList.add("show");
     this.talk = 5.5;
+  }
+
+  hits(count: number): void {
+    const el = this.q(".ja-hit");
+    if (!el || count < 1) return;
+    el.textContent = count + (count === 1 ? " zombie!" : L(" zombier!", " zombies!"));
+    const s = this.shown;
+    if (s?.kind === "zombies" && s.of > 1) {
+      const wave = document.createElement("small");
+      wave.textContent = L("Våg ", "Wave ") + (s.i + 1) + "/" + s.of + L(" klar", " cleared");
+      el.append(wave);
+      this.q(".ja-deed em")!.textContent = objectiveDots(s, s.i + 1);
+    }
+    el.classList.add("show");
   }
 
   get talking(): boolean {

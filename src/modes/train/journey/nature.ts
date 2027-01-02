@@ -265,6 +265,7 @@ export class RealSky {
   private readonly mat: THREE.ShaderMaterial;
   private readonly own: THREE.Texture[] = [];
   private asked = false;
+  private diffuseOnly = false;
   private readonly rests: THREE.WebGLRenderTarget[] = [];
 
   constructor() {
@@ -325,13 +326,14 @@ export class RealSky {
   /** Whether the pictures of the sky are here. */
   get ready(): boolean {
     const have = this.mat.uniforms.uHave.value as THREE.Vector2;
-    return !LIVE || (have.x > 0 && have.y > 0 && this.env !== null);
+    return !LIVE || (have.x > 0 && have.y > 0 && (this.diffuseOnly || this.env !== null));
   }
 
   /** Sends for the pictures, the first time there is somebody to show them to. */
-  fetch(renderer: THREE.WebGLRenderer): void {
+  fetch(renderer: THREE.WebGLRenderer, diffuseOnly = false): void {
     if (this.asked || !LIVE) return;
     this.asked = true;
+    this.diffuseOnly = diffuseOnly;
     const loader = new HDRLoader();
     const sky = (file: string, slot: "tDay" | "tDusk") => loader.load(REALISTIC_ASSET_BASE + file, (t) => {
       t.mapping = THREE.UVMapping;
@@ -345,6 +347,7 @@ export class RealSky {
     });
     sky(REALISTIC_SKIES.morning.background, "tDay");
     sky(REALISTIC_SKIES.evening.background, "tDusk");
+    if (diffuseOnly) return;
     loader.load(REALISTIC_ASSET_BASE + REALISTIC_SKIES.morning.ibl, (t) => {
       t.mapping = THREE.EquirectangularReflectionMapping;
       const pm = new THREE.PMREMGenerator(renderer);

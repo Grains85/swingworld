@@ -249,6 +249,8 @@ for (const mode of ["garden-adventure", "robotfaltet", "crystal-front"]) {
   const hits = a.outcomes.filter(o => o === "hit").length;
   check(a.outcomes.length === 5 && hits === 5, mode + ": 5 aimed shots = " + hits + " hits " + JSON.stringify(a.outcomes) + " final " + JSON.stringify(a.final));
   if (mode === "garden-adventure") {
+    const progress = await ev("Array.from(document.querySelectorAll('.ja-progress strong,.ja-progress small'), el => el.textContent)");
+    check(progress[0] === "Nivå 1/8" && progress[1] === "Trädgården · Stopp 6/12", "garden progress after five shots");
     const c = await withLimit(mode + ": saved round", run(mode, false, 60));
     const ch = c.outcomes.filter(o => o === "hit").length;
     check(c.outcomes.length === 5 && ch === 5, mode + ": saved round at stop 60, 5 aimed shots = " + ch + " hits " + JSON.stringify(c.outcomes));
