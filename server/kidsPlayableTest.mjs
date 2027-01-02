@@ -1,4 +1,4 @@
-// Kids playability + Garden grass restore, headless Chrome against the Vite dev server.
+// Kids playability + Garden grass restore, headless Chrome against Vite (fresh production build on CI).
 // 1) Garden Adventure and Robotfältet: 5 aimed shift-clicks on the ringed target = 5 hits.
 // 2) A clearly bad shot (second shot, far left or short of the first robot rank) misses, and the round still finishes.
 // 3) Garden Adventure grass: kids -> adult -> kids gives the same instance matrices as the start.
@@ -19,8 +19,15 @@ const check = (ok, msg) => { console.log((ok ? "ok   " : "FAIL ") + msg); if (!o
 
 let vite = null;
 async function up() { try { return (await fetch(BASE + "/")).ok; } catch { return false; } }
-if (!(await up())) {
-  vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--bypass-lock", "--port", String(APP_PORT), "--strictPort"], { stdio: "ignore" });
+// CI builds just before this suite. Avoid transforming the entire module
+// graph again while the first five-shot round is on the clock.
+const preview = process.env.SW_TEST_BUILT === "1";
+const existing = await up();
+if (preview && existing) throw new Error("Cannot verify built game on an occupied test port");
+if (preview && !existsSync("dist/index.html")) throw new Error("Run npm run build before SW_TEST_BUILT=1");
+if (!existing) {
+  vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", ...(preview ? ["preview"] : ["--bypass-lock"]),
+    "--host", "127.0.0.1", "--port", String(APP_PORT), "--strictPort"], { stdio: "ignore" });
   for (let i = 0; i < 60 && !(await up()); i++) await delay(500);
 }
 if (!(await up())) { console.error("kidsPlayableTest: dev server not reachable at " + BASE); process.exit(1); }
@@ -224,7 +231,9 @@ async function run(mode, bad, savedStop = null) {
 
 for (const mode of ["garden-adventure", "robotfaltet", "crystal-front"]) {
  try {
+  const started = performance.now();
   const a = await withLimit(mode + ": 5 aimed shots", run(mode, false));
+  console.log(mode, "five shots including navigation (ms)", Math.round(performance.now() - started));
   const hits = a.outcomes.filter(o => o === "hit").length;
   check(a.outcomes.length === 5 && hits === 5, mode + ": 5 aimed shots = " + hits + " hits " + JSON.stringify(a.outcomes) + " final " + JSON.stringify(a.final));
   if (mode === "garden-adventure") {

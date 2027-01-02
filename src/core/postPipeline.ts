@@ -103,6 +103,12 @@ export function createPostPipeline(renderer: THREE.WebGLRenderer): PostPipeline 
     );
 
     const composer = new EffectComposer(renderer, rt);
+    // RenderPass and bloom stay on the multisampled scene buffer. OutputPass
+    // writes a fullscreen quad, then grade goes to screen. Those two swaps
+    // restore the pair every frame. The intermediate quad needs neither a
+    // multisample resolve nor a depth attachment.
+    composer.writeBuffer.samples = 0;
+    composer.writeBuffer.depthBuffer = false;
     composer.setPixelRatio(pixelRatio);
     composer.setSize(width, height);
 

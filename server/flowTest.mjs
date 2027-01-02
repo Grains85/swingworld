@@ -374,7 +374,25 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       until(() => orchard.munchTimer > 1);
       assert.equal(orchard.snack.mesh.scale.x, 0);
       assert(!day.gates().shot);
+      until(() => day.elapsed >= 0);
+      assert.equal(day.stage, 3);
+      const renders = [];
+      const drawTwice = () => {
+        const mode = day.inner;
+        const original = mode.render;
+        mode.render = () => renders.push(day.stage);
+        try { day.render(); day.render(); }
+        finally { mode.render = original; }
+      };
+      drawTwice();
       until(() => day.stage === 4);
+      drawTwice();
+      day.resize(1920,1080);
+      drawTwice();
+      assert.deepEqual(renders, [3,4,4], "draw each frozen pose once and invalidate on resize");
+      until(() => day.elapsed < 0);
+      drawTwice();
+      assert.deepEqual(renders.slice(3), [4,4], "render every live frame after the fade");
       assert(orchard.horse.position.distanceTo(orchard.munchSpot) < .1);
       assert.equal(orchard.snack, undefined);
     }

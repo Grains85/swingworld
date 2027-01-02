@@ -23,6 +23,7 @@ export class HorseDayMode implements GameMode {
   private readonly upcoming = [1, 3, 4, 5];
   private waiting = false;
   private elapsed = -1;
+  private frozenFrame = false;
   private width = 0;
   private height = 0;
   private readonly names = [
@@ -165,6 +166,7 @@ export class HorseDayMode implements GameMode {
 
   private enter(stage: number) {
     this.ctx.showStats(null);
+    this.frozenFrame = false;
     this.stage = stage;
     this.waiting = false;
     if (stage !== 2 || !(this.inner instanceof PonySpaMode)) {
@@ -226,11 +228,18 @@ export class HorseDayMode implements GameMode {
   }
 
   resize(w: number, h: number) {
+    this.frozenFrame = false;
     this.width = w;
     this.height = h;
     this.inner.resize(w, h);
   }
-  render(renderer: WebGLRenderer) { this.inner.render(renderer); }
+  render(renderer: WebGLRenderer) {
+    // During the CSS dissolve both poses are stationary. Present each once,
+    // including the new stage while covered, and redraw on resize.
+    if (this.elapsed >= 0 && this.frozenFrame) return;
+    this.inner.render(renderer);
+    this.frozenFrame = this.elapsed >= 0;
+  }
   dispose() {
     this.choose?.remove();
     this.picker?.remove();

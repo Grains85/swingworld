@@ -35,6 +35,8 @@ jobs:
         run: npm run build
 
       - name: Unit tests
+        env:
+          SW_TEST_BUILT: "1"
         run: |
           set -euo pipefail
           for s in test:replay test:protee-link test:physics test:flow test:players test:blocks test:garden test:bubbles test:minigolf test:hq test:holescore test:horsewalk; do

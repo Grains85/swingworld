@@ -1,5 +1,22 @@
 # Status, 2027-01-02
 
+## Horse Day frame pacing and built-game browser checks
+
+Draw each stationary pose once while CSS fades between activities. Invalidate
+on resize and stage changes. Keep four samples and depth for the 3D scene,
+skip them for the fullscreen output quad. A same-frame 1920x1080 readback in
+the paddock matched the previous buffer settings byte-for-byte.
+Two local full-day headless Chrome runs recorded 4,807 live frame intervals,
+all at most 16.8 ms. Each run had one 33.3 ms interval during a stable fade.
+These are animation callback timings, not hardware presentation guarantees.
+Build, flow, menu, forest walk and resize/fade regression passed.
+
+CI now serves its fresh build to the playability test instead of transforming
+source during navigation. No change to time limits, shots or assertions.
+Local preview completed all rounds including save and profile checks.
+First five shots including navigation took 31.1 / 30.1 / 29.8 seconds for
+Garden Adventure / Robot Field / Crystal Front. Linux CI still needs verification.
+
 ## Orchard to arena
 
 Sol shortens the approach, stops at a fallen apple and eats it in profile.
