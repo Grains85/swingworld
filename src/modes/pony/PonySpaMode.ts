@@ -759,10 +759,11 @@ export class PonySpaMode implements GameMode {
     if (this.care?.root.visible) {
       const active = this.phase === "care";
       if (active) this.pamperTimer += dt;
-      const duration = [2.65, 2.2, 1.8, 2.5][this.care.step];
+      const duration = [2.05, 2.2, 1.8, 2.5][this.care.step];
       this.care.frame(this.camera, active ? this.pamperTimer / duration : 0, 1-Math.exp(-7*dt));
       if (active && this.pamperTimer >= duration) {
-        this.care.step++;
+        this.care.advance();
+        if (this.carePending) this.care.frame(this.camera,0,0);
         this.phase = "ready";
         this.audio.nicker();
         this.ctx.setHint(this.carePending ? this.careHint : L("Sol är redo för ridturen!", "Sol is ready to ride!"));

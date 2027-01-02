@@ -411,7 +411,8 @@ await simShot({});
 day.selectStage(5);
 assert.equal(day.stage, 2, "cannot change activity during a shot");
 until(() => day.gates().shot);
-for (let step=1;step<4;step++) {
+for (const [step,part] of [[0,1],[0,2],[0,3],[1,0],[1,1],[2,0],[3,0]]) {
+  assert.equal(day.inner.care.part,part);
   assert.equal(day.stage, 2);
   assert.equal(day.inner.care.step, step);
   assert(!day.inner.ball.visible);
@@ -490,7 +491,7 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       assert(spa.rinse.wet.every(p => p.w === 1));
       assert(spa.camera.position.distanceTo(bathCamera) > 2, "hold wash closeup during transition");
     }
-    if (stage === 2 && attempts === 1) {
+    if (stage === 2 && attempts <= 4) {
       const { pick, mud } = day.inner.care;
       const hook = pick.children.find(c => c.geometry?.type === "TubeGeometry");
       const tip = hook.geometry.parameters.path.getPoint(1);
@@ -498,20 +499,20 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       const clump = mud.children[0].getWorldPosition(new Vector3());
       assert(contact.distanceTo(clump) < .01, "pick tip starts at the first piece of dirt");
     }
-    if (stage === 2 && attempts === 2) {
+    if (stage === 2 && (attempts === 5 || attempts === 6)) {
       const spa = day.inner;
       const { brush, dirt } = spa.care;
       let remaining = 18, lastZ = .45, lifted = false;
       until(() => {
-        if (spa.care.step !== 1) return true;
+        if (spa.care.step !== 1 || spa.care.part !== attempts-5) return true;
         const now = dirt.children.filter(o => o.visible).length;
         assert(now <= remaining, "dirt must not return between strokes");
         for (let i=now;i<remaining;i++) {
           const spot = dirt.children[17-i];
           assert(brush.position.z < spot.position.z, "brush must pass each patch before it disappears");
-          assert(brush.position.x > -.45, "never clean on the lifted return");
+          assert(Math.abs(brush.position.x) < .45, "never clean on the lifted return");
         }
-        if (brush.position.z > lastZ && brush.position.x < -.45) lifted = true;
+        if (brush.position.z > lastZ && Math.abs(brush.position.x) > .45) lifted = true;
         lastZ = brush.position.z;
         remaining = now;
         return false;
@@ -519,7 +520,7 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       assert(lifted, "lift brush away from coat on return");
       assert.equal(remaining, 0);
     }
-    if (stage === 2 && attempts === 3) {
+    if (stage === 2 && attempts === 7) {
       const spa = day.inner;
       const { saddle, girth } = spa.care;
       until(() => spa.pamperTimer >= .95);
@@ -638,8 +639,8 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
     }
     assert.equal(game.choice, null);
     if (stage === 1) assert.equal(day.inner.lastStation, "bubbles");
-  } while (day.stage === stage && ((stage === 5 && day.inner.shots < 40) || (stage === 2 && attempts < 4) || (stage === 4 && attempts < 4)));
-  if (stage === 2 || stage === 4) assert.equal(attempts, 4);
+  } while (day.stage === stage && ((stage === 5 && day.inner.shots < 40) || (stage === 2 && attempts < 8) || (stage === 4 && attempts < 4)));
+  if (stage === 2 || stage === 4) assert.equal(attempts, stage === 2 ? 8 : 4);
   if (stage === 4) {
     const jumping = day.scenes.get(4);
     assert.deepEqual(jumping.obstacles.map(o => o.kind), ["oxer","water","rainbow","rose"]);
@@ -666,6 +667,17 @@ assert.equal(day.inner, firstPaddock);
 // A new day resets gameplay without cloning the same skinned character again.
 const race = day.scenes.get(5);
 const mounts = race.racers.map(r => r.actor);
+race.restart();
+race.onShot({source:"test", speed:.1, direction:0, loft:.04});
+for (let frame=0;frame<100;frame++) race.update(1/60);
+assert(race.gates().shot);
+const beforeCruise = race.racers.map(r=>r.z);
+for (let frame=0;frame<60;frame++) race.update(1/60);
+assert(race.racers.every((r,i)=>r.z < beforeCruise[i]-4));
+assert.equal(race.ball.position.z,race.tee.position.z);
+for (let frame=0;frame<1500 && race.phase !== "finish";frame++) race.update(1/60);
+assert.equal(race.phase,"finish");
+assert.equal(race.lastPlace,4);
 race.restart();
 while (race.phase === "ready" && race.shots < 6) {
   race.onShot({source:"test", speed:.1, direction:0, loft:.04});

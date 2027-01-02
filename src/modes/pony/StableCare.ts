@@ -164,6 +164,17 @@ export function fitRidingTack(horse: THREE.Group) {
 /** Equipment is built once. Animation only transforms existing objects. */
 export class StableCare {
   step = 0;
+  part = 0;
+  private readonly legs = ["FrontLowerLegR","BackLowerLegR","BackLowerLegL","FrontLowerLegL"];
+
+  advance() {
+    this.restoreLeg();
+    if (++this.part >= [4,2,1,1][this.step]) {
+      this.step++;
+      this.part=0;
+    }
+    if (this.step===0) this.leg=this.horse.getObjectByName(this.legs[this.part]);
+  }
   readonly root = new THREE.Group();
   readonly saddle = new THREE.Group();
   readonly bridle = new THREE.Group();
@@ -265,14 +276,19 @@ export class StableCare {
   }
 
   get hint() {
-    return (this.step+1) + "/4 · " + [
-      L("Kratsa framhoven","Pick out the front hoof"), L("Borsta pälsen","Brush the coat"),
+    const index = [0,4,6,7][this.step]+this.part;
+    return (index+1) + "/8 · " + [
+      L("Kratsa höger framhov","Pick right fore hoof"), L("Kratsa höger bakhov","Pick right hind hoof"),
+      L("Kratsa vänster bakhov","Pick left hind hoof"), L("Kratsa vänster framhov","Pick left fore hoof"),
+      L("Borsta vänster sida","Brush left side"), L("Borsta höger sida","Brush right side"),
       L("Lägg på sadeln","Saddle up"), L("Sätt på tränset","Fit the bridle"),
-    ][this.step] + L(" · Slå ett slag"," · Take a shot");
+    ][index] + L(" · Slå ett slag"," · Take a shot");
   }
 
   start(camera: THREE.PerspectiveCamera) {
-    this.step=0;
+    this.restoreLeg();
+    this.step=this.part=0;
+    this.leg=this.horse.getObjectByName(this.legs[0]);
     this.stroke(0,.18,.5);
     this.root.visible=true;
     if(this.head) {
@@ -290,6 +306,9 @@ export class StableCare {
 
   frame(camera: THREE.PerspectiveCamera, progress:number, blend:number) {
     const k=this.step, p=Math.min(1,progress);
+    const side = (k===0 && this.part>=2) || (k===1 && this.part===0) ? -1 : 1;
+    const hind = k===0 && (this.part===1 || this.part===2);
+    this.dirt.scale.x=this.brush.scale.x=side;
     this.pick.visible=k===0 && p<.98;
     this.brush.visible=k===1 && p<.98;
     this.mud.visible=k===0;
@@ -302,12 +321,12 @@ export class StableCare {
       this.restoreLeg();
       this.legRest.copy(this.leg.quaternion);
       this.leg.parent.getWorldQuaternion(this.parentRotation).invert();
-      this.axis.set(1,0,-.28).normalize().applyQuaternion(this.horse.quaternion).applyQuaternion(this.parentRotation);
+      this.axis.set(1,0,-.28*side).normalize().applyQuaternion(this.horse.quaternion).applyQuaternion(this.parentRotation);
       this.turn.setFromAxisAngle(this.axis,1.34*lift);
       this.leg.quaternion.premultiply(this.turn);
       this.lifted=true;
-      this.shoe.quaternion.setFromAxisAngle(this.axis.set(1,0,-.28).normalize(),1.34*lift);
-      this.shoe.position.set(0,-.389,.01).applyQuaternion(this.shoe.quaternion);
+      this.shoe.quaternion.setFromAxisAngle(this.axis.set(1,0,-.28*side).normalize(),1.34*lift);
+      this.shoe.position.set(0,hind ? -.438 : -.389,.01).applyQuaternion(this.shoe.quaternion);
       this.shoe.position.add(this.horse.worldToLocal(this.leg.getWorldPosition(this.eye)));
     }
     // Track the next clump with the hook, then flick it away from the sole.
@@ -333,7 +352,8 @@ export class StableCare {
     this.brush.position.set(-.376-.05*THREE.MathUtils.smoothstep(sweep,.69,.88)-.1*offCoat,
       .91+.26*(this.brushHeight-.91)+.018*(1-2*contact+2*back),.45-1.0*sweep);
     this.brush.rotation.x=this.brushTilt+.24*Math.sin(t*Math.PI*2);
-    this.brush.rotation.z=.13+(.935-this.brush.position.y)*.65+.3*offCoat;
+    this.brush.position.x*=side;
+    this.brush.rotation.z=side*(.13+(.935-this.brush.position.y)*.65+.3*offCoat);
     // Preserve the cleaned area while the brush returns for the next stroke.
     const furthest = Math.max(cleaned,pass ? start+.36/(this.strokes+.36) : 0);
     for(let i=0;i<18;i++){
@@ -364,13 +384,18 @@ export class StableCare {
       this.bridle.matrixAutoUpdate=false;
       this.bridle.matrixWorldNeedsUpdate=true;
     }
-    const close=k===0 ? .15 : k===3 ? 1 : 0;
+    const close=k===0 ? (hind ? -1.02 : .15) : k===3 ? 1 : 0;
     const height=k===0 ? .31 : k===3 ? 1.33 : k===2 ? 1.07 : .93;
     const distance=k===0 ? .76 : k===3 ? 1.75 : 2.64;
     const reveal=THREE.MathUtils.smoothstep(p,.76,1);
     this.focus.set(close*(1-reveal),height+(.87-height)*reveal,0).add(this.horse.position);
     this.eye.copy(this.focus);
-    this.eye.z+= distance+(3-distance)*reveal;
+    // Sweep around the tail or nose instead of crossing through the horse.
+    const swap = (k===0 && this.part===1) || (k===1 && this.part===0);
+    const orbit = swap ? Math.PI*reveal : 0;
+    const radius = distance+(3-distance)*reveal;
+    this.eye.x+=(hind ? -1 : 1)*radius*Math.sin(orbit);
+    this.eye.z+=side*radius*Math.cos(orbit);
     if(k===0) {
       this.eye.x-=.62*lift;
       this.eye.y+=.36-.4*lift;

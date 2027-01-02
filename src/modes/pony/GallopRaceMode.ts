@@ -524,29 +524,7 @@ export class GallopRaceMode implements GameMode {
     this.stamina = clamp(this.stamina + (.73-power)*.8, 0, 1);
     const advances = [39 + this.raceLeg*1.7, playerAdvance, 44-this.raceLeg*2.7, 37.5];
     this.raceLeg++;
-    const timeToLine = (r:Racer, metres:number) => (r.z-FINISH_Z) / metres;
-    const crossing = timeToLine(player, playerAdvance);
-    this.finishPlace = 1;
-    for (const [i,r] of this.racers.entries()) {
-      if (!r.isPlayer && timeToLine(r, advances[i]) < crossing) this.finishPlace++;
-      r.startZ = r.z;
-      r.advance = advances[i];
-      r.targetZ = Math.max(FINISH_Z - 5, r.z - r.advance);
-    }
-    // Preserve the order in which the noses crossed the line. A shared
-    // five-metre run-out parked every finisher side by side for the photo.
-    // Only shorten the run-out after crossing, never the approach.
-    for (const r of this.racers) {
-      if (this.dayRound && r.startZ > FINISH_Z && r.targetZ <= FINISH_Z) {
-        const ahead = this.racers.filter(other => other.startZ <= FINISH_Z ||
-          timeToLine(other, other.advance) < timeToLine(r, r.advance)).length;
-        r.brakeZ = FINISH_Z - [5, 2.4, 1.4, .6][ahead];
-      }
-      // A runner that barely crossed last turn can still coast to its mark.
-      if (this.dayRound && r.targetZ <= FINISH_Z) r.targetZ = Math.max(r.targetZ, r.brakeZ);
-      if (r.targetZ < r.startZ) r.actor.play("Gallop");
-    }
-
+    this.planStride(player, advances, true);
     this.moveDuration = 1.45;
     this.moveTimer = 0;
     this.sparkAccum = 0;
@@ -574,6 +552,57 @@ export class GallopRaceMode implements GameMode {
       scoreLabel: L("Ork", "Stamina"),
       scoreValue: Math.round(this.stamina*100) + "%",
     });
+  }
+
+  private planStride(player:Racer, advances:number[], boost:boolean) {
+    const timeToLine = (r:Racer, metres:number) => (r.z-FINISH_Z) / metres;
+    const crossing = timeToLine(player, advances[this.racers.indexOf(player)]);
+    this.finishPlace = 1;
+    for (const [i,r] of this.racers.entries()) {
+      if (!r.isPlayer && timeToLine(r, advances[i]) < crossing) this.finishPlace++;
+      r.startZ = r.z;
+      r.advance = advances[i];
+      r.targetZ = Math.max(FINISH_Z - 5, r.z - r.advance);
+    }
+    // Preserve the order in which the noses crossed the line. A shared
+    // five-metre run-out parked every finisher side by side for the photo.
+    // Only shorten the run-out after crossing, never the approach.
+    for (const r of this.racers) {
+      if (r.startZ > FINISH_Z && r.targetZ <= FINISH_Z) {
+        const ahead = this.racers.filter(other => other.startZ <= FINISH_Z ||
+          timeToLine(other, other.advance) < timeToLine(r, r.advance)).length;
+        r.brakeZ = FINISH_Z - [5, 2.4, 1.4, .6][ahead];
+      }
+      // A runner that barely crossed last turn can still coast to its mark.
+      if (r.targetZ <= FINISH_Z) r.targetZ = Math.max(r.targetZ, r.brakeZ);
+      if (boost && r.targetZ < r.startZ) r.actor.play("Gallop");
+    }
+
+  }
+
+  // The opening shot starts the clock. Sol keeps moving while the player
+  // lines up another shot, but the pack has a slightly faster cruising pace.
+  private cruise(dt:number) {
+    const player = this.player()!;
+    this.planStride(player, [5.4*dt, 4.7*dt, 5.2*dt, 5*dt], false);
+    if (player.targetZ <= FINISH_Z) {
+      // Reuse the finish camera, podium and scoring even without a last shot.
+      this.moveTimer = this.moveDuration;
+      this.phase = "gallop";
+      this.tee.visible = this.readyRing.visible = this.paceMarks.visible = this.ball.visible = false;
+      return;
+    }
+    const dz = player.targetZ-player.z;
+    for (const r of this.racers) {
+      if (r.z > r.targetZ && r.targetZ === r.brakeZ) r.actor.play("Idle");
+      r.actor.position.z = r.actor.root.position.z = r.z = r.targetZ;
+    }
+    for (const o of [this.teeMat,this.tee,this.readyRing,this.paceMarks,this.ball,this.trackSun,this.trackSun.target,this.camera]) o.position.z += dz;
+    this.camLook.z += dz;
+    if (Math.floor(this.clock*4) !== Math.floor((this.clock-dt)*4)) {
+      this.audio.gallop();
+      this.fx.hoofDust(player.laneX,player.z,Math.floor(this.clock*4)%2 ? -1 : 1);
+    }
   }
 
   update(dt: number): void {
@@ -607,11 +636,12 @@ export class GallopRaceMode implements GameMode {
       if (step.stopped) this.ballState = null;
     }
 
+    if (this.phase === "ready" && this.raceLeg > 0) this.cruise(dt);
     if (this.phase === "gallop") {
       const previousTime = this.moveTimer;
       this.moveTimer += dt;
       const t = clamp(this.moveTimer / this.moveDuration, 0, 1);
-      const ease = 1 - Math.pow(1 - t, 2.2);
+      const ease = t * (1.72 - .72*t);
 
       for (const r of this.racers) {
         r.z = Math.max(r.targetZ,r.startZ - r.advance * ease);
@@ -653,7 +683,7 @@ export class GallopRaceMode implements GameMode {
       }
 
       if (t >= 1 && !rollingToTarget) {
-        for (const r of this.racers) r.actor.play("Idle");
+        for (const r of this.racers) if (r.z <= FINISH_Z || (p && p.z <= FINISH_Z)) r.actor.play("Idle");
         if (p && p.z <= FINISH_Z) {
           this.lastPlace = this.finishPlace;
           if (this.lastPlace === 1) this.racesWon += 1;
@@ -698,7 +728,7 @@ export class GallopRaceMode implements GameMode {
     this.phase = "ready";
     const player = this.player()!;
     const place = 1 + this.racers.filter(r => r.z < player.z).length;
-    const cue = player.z < -65 ? L("Spurta!", "Sprint!") : L("Håll jämn galopp", "Keep a steady canter");
+    const cue = player.z < -65 ? L("Spurta!", "Sprint!") : L("Slå för att öka farten", "Shoot to speed up");
     this.ctx.setHint(L("Plats ", "Place ") + place + "/4 · " + cue);
   }
 

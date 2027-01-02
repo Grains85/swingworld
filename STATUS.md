@@ -2660,3 +2660,12 @@ The classic lane and calibrated mouse shots retain their previous launch.
 Build, flow and click tests passed. Simulated chips cleared the ramp and
 rail, low shots used the ramp, and opposite bends cleared both side gates
 at 30, 60 and 120 simulation steps/s. Physical monitor testing pending.
+
+### Horse Day and Garden War
+Each of Sol's four hooves and both sides now get a separate shot before saddle and bridle.
+Browser captures checked all six cleaning views. After the opening shot the horses keep
+running while the next shot is available. Tests cover a finish without another shot,
+wins and losses, and resetting for the next day. Build, flow and click tests passed.
+Garden War now has rose borders, blossom trees, fountains and sandstone arches.
+The 1440 px browser view and 25-level rules test were checked. No new FPS or visual score.
+Story's first view still needs the G-04a redesign.

@@ -191,6 +191,7 @@ Highest scores in `STATUS.md`: golf 7.1, flyover 8.7/8.3, HUD 7.8 adult and 8.7 
 | G-02 | P1 | Play every included game from start to result | no dead end, wrong score or crash, with 1 and with several players | G-01 | written log per game, with captures |
 | G-03 | P1 | Finish the Bomb levels | about 20 themed levels; automatic advance and restart | B-04 | level test plus review |
 | G-04 | P1 | Finish Story chapter 1 | playable from start to end with real shot input | B-05 | chapter playthrough test plus review |
+| G-04a | P1 | Rebuild Solbyn’s opening around Bomb’s best cottages, a stream, footbridge and warm windows. Start wide. Show a friend in danger as the wave breaks the crossing, then glide behind a clean, normal golf ball. Cue the bell with light and motion. | First-time players can tell who needs help and where to aim without text. No wall filling the first view, oversized reticle, flashing blocks or HUD cropping. | G-04 | Record the first ten seconds, first shot and Börja om at wide and narrow aspect ratios. Check saved-game entry separately. |
 | G-05 | P1 | Resume an interrupted golf round | restart mid-round keeps players, hole and score. Current behaviour: Not checked | none | new test plus manual restart |
 | G-06 | P2 | Add voice clips or remove the narrator | clips with clear rights, or no dead setting | L-01 | `T voiceTest`; listen |
 | G-07 | P2 | Remove unused Unreal scenes or use them | mini-golf, Bullseye, Dart and Boss Battle have one chosen renderer | B-16 | `hqKey()` matches the table in `ARCHITECTURE.md` |

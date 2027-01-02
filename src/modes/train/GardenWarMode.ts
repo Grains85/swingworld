@@ -124,23 +124,12 @@ export class GardenWarMode implements GameMode {
       return p;
     };
     const lawn = loadArenaTexture("/assets/arenas/garden-lawn-pro.webp", { repeatX: 26, repeatY: 26 });
-    flat(340, 340, new THREE.MeshStandardMaterial({ color: lawn ? 0x9ef070 : 0x42b838, ...(lawn ? { map: lawn } : {}), roughness: 0.88 }), 0, 0, -30);
+    flat(340, 340, new THREE.MeshStandardMaterial({ color: lawn ? 0xafce9b : 0x42b838, ...(lawn ? { map: lawn } : {}), roughness: 0.88 }), 0, 0, -30);
 
     // the three paths, with a line of light along each side of them
     const stone = getStoneCourtyardTextures();
     const length = ROWS * STEP + 5;
     const slabs = new THREE.MeshStandardMaterial({ color: stone ? 0xdad2c0 : 0xc8beaa, roughness: 0.86 });
-    // Colorful blooming garden flowers dotting the hedge borders for projector vibrancy
-    const flowerCols = [0xff5d8f, 0xffd23f, 0xff7b47, 0xb87dff, 0x4cc9f0];
-    const flowerGeo = new THREE.SphereGeometry(0.24, 7, 6);
-    for (let fz = -2; fz >= -44; fz -= 3.5) {
-      for (const fx of [-10.5, -3.7, 3.7, 10.5]) {
-        const col = flowerCols[Math.abs(Math.round(fx * 3 + fz)) % flowerCols.length];
-        const fl = new THREE.Mesh(flowerGeo, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.14, roughness: 0.45 }));
-        fl.position.set(fx + (Math.sin(fz * 1.7 + fx) * 0.45), 1.45, fz);
-        scene.add(fl);
-      }
-    }
     if (stone) {
       slabs.map = stone.map.clone();
       slabs.map.wrapS = slabs.map.wrapT = THREE.RepeatWrapping;
@@ -149,8 +138,8 @@ export class GardenWarMode implements GameMode {
     }
     const k = new Kit();
     const masonry = new THREE.Group();
-    const rock = k.mat(0x8d877b, 0.95);
-    const dark = k.mat(0x6c665c, 0.95);
+    const rock = k.mat(0xcba679, 0.95);
+    const dark = k.mat(0x895749, 0.95);
     for (let lane = 0; lane < LANES; lane++) {
       flat(6, length, slabs, laneX(lane), 0.03, BACK_Z / 2 - 0.5);
       const lamp = new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -182,9 +171,80 @@ export class GardenWarMode implements GameMode {
     const far = BACK_Z - 2.4;
     k.box(masonry, wide + 34, 6.4, 2.4, rock, [0, 3.2, far - 1.6]);
     for (let i = 0; i < 26; i++) k.box(masonry, 1.3, 1.0, 1.2, i % 2 ? rock : dark, [-(wide + 32) / 2 + i * 2.8, 6.8, far - 0.9]);
+    const cream = k.mat(0xffdfa1);
+    const brass = k.mat(0xe69836,.38,.35);
+    const jade = k.mat(0x14614b);
+    const lime = k.mat(0x72ae37);
+    const rose = k.mat(0xf64e70);
+    const bloom = k.mat(0xffacbf);
+    const water = k.mat(0x37bfc5,.24,.1,.18);
+    const spray = k.mat(0xacfaff,.25,0,.4);
+    const bud = new THREE.IcosahedronGeometry(1,0);
+    // Rose garlands on the actual hedges, clear of the active lanes.
+    for (const x of [-1.5,-.5,.5,1.5]) {
+      for (let i=0;i<13;i++) {
+        const z=-3.6-i*3;
+        const cx=x*LANE_W+.28*Math.sin(i*3.6);
+        k.add(masonry,bud,jade,[cx,1.12,z],[.76,.52,.92]);
+        for (let j=0;j<5;j++) {
+          const a=j*2.4+i;
+          k.add(masonry,bud,[rose,bloom,cream][(i+j)%3],
+            [cx+.39*Math.cos(a),1.58+.1*Math.sin(j),z+.53*Math.sin(a)],.23);
+        }
+      }
+    }
+    for (const sign of [-1,1]) {
+      const x=sign*18.6;
+      // Twin stepped fountains. The jets are baked into the static batch.
+      for (const z of [-17,-32]) {
+        k.tube(masonry,3.55,3.7,.64,cream,[x,.32,z]);
+        k.tube(masonry,3.22,3.22,.14,water,[x,.61,z]);
+        k.tube(masonry,.38,1.03,2,brass,[x,1.52,z]);
+        k.tube(masonry,1.63,.65,.6,cream,[x,2.4,z]);
+        k.tube(masonry,1.46,1.46,.12,water,[x,2.69,z]);
+        k.add(masonry,bud,spray,[x,3,z],[.3,.86,.3]);
+        for(let j=0;j<8;j++){
+          const a=j*Math.PI/4;
+          for(let n=0;n<12;n++){
+            const t=n/11, r=.14+2.25*t;
+            k.add(masonry,bud,spray,[x+r*Math.cos(a),3+3*t-5.3*t*t,z+r*Math.sin(a)],[.09,.15+.17*t,.09]);
+          }
+        }
+      }
+      for(const z of [-9,-24,-39]){
+        k.tube(masonry,.29,.51,3.6,dark,[x,1.8,z]);
+        for(let i=0;i<7;i++){
+          const a=i*2.4;
+          k.add(masonry,new THREE.IcosahedronGeometry(1,1),i%3 ? bloom : rose,
+            [x+1.6*Math.cos(a),3.7+i*.36,z+1.55*Math.sin(a)],[1.84,1.51,1.77]);
+        }
+        for(const offset of [-3,3]) {
+          k.tube(masonry,.2,1.35,5,jade,[x+offset,2.5,z]);
+          k.tube(masonry,.04,1.07,3.7,lime,[x+offset,4,z]);
+        }
+      }
+    }
     for (let lane = 0; lane < LANES; lane++) {
       const x = laneX(lane);
-      const hole = k.mat(0x0b0e12, 1);
+      const hole = k.mat(0x442236, 1);
+      const silk = [rose,brass,water][lane];
+      for(let j=0;j<15;j++){
+        const a=(j+.5)*Math.PI/15;
+        k.box(masonry,j===7 ? 1.1 : .86,.58,.82,j===7 ? brass : j%2 ? cream : rock,
+          [x+2.67*Math.cos(a),3.4+2.67*Math.sin(a),far+.04],[0,0,a]);
+      }
+      for (const side of [-1,1]) {
+        const cx=x+side*2.68;
+        for(let j=0;j<5;j++) k.box(masonry,.84,.65,.84,j%2 ? cream : rock,[cx,.34+j*.68,far+.05]);
+        k.box(masonry,1.16,.27,1,brass,[cx,3.35,far+.08]);
+        k.box(masonry,1.26,2.7,.16,silk,[x+side*3.82,5.13,far-.13]);
+        k.box(masonry,.61,.61,.17,cream,[x+side*3.82,4.84,far],[0,0,Math.PI/4]);
+        for(let j=0;j<7;j++) k.add(masonry,bud,j%2 ? jade : lime,
+          [x+side*(4.44-.32*Math.sin(j)),6.53-j*.42,far+.17],.51-j*.035);
+      }
+      const rim=k.mat(0xffb341,.42,.1,.66);
+      k.add(masonry,new THREE.TorusGeometry(2.12,.083,6,24,Math.PI),rim,[x,3.4,far-.12]);
+      for(const side of [-1,1]) k.box(masonry,.16,3.4,.15,rim,[x+side*2.12,1.7,far-.12]);
       k.box(masonry, 4.6, 3.4, 0.2, hole, [x, 1.7, far - 0.33]);
       k.tube(masonry, 2.3, 2.3, 0.2, hole, [x, 3.4, far - 0.33], [Math.PI / 2, 0, 0], 24);
       k.add(masonry, new THREE.TorusGeometry(2.5, 0.34, 8, 24, Math.PI), dark, [x, 3.4, far - 0.25]);
@@ -205,7 +265,7 @@ export class GardenWarMode implements GameMode {
     scene.add(masonry);
 
     // hedges between the paths and along the sides: a few hundred clumps of leaves, all in one
-    const leaf = new THREE.MeshStandardMaterial({ color: 0x4c8a3a, roughness: 0.95 });
+    const leaf = new THREE.MeshStandardMaterial({ color: 0x369467, roughness: 0.95 });
     const spots: [number, number, number, number][] = [];
     for (const x of [-LANE_W * 1.5, -LANE_W / 2, LANE_W / 2, LANE_W * 1.5]) {
       for (let i = 0; i < 74; i++) {
@@ -216,7 +276,7 @@ export class GardenWarMode implements GameMode {
     for (let i = 0; i < 70; i++) {
       // bushes and round trees outside
       const s = i % 2 ? 1 : -1;
-      spots.push([s * (LANE_W * 1.5 + 5 + ((i * 37) % 23)), 0.8 + (i % 3) * 0.5, 2 - ((i * 13) % 46), 1.5 + (i % 4) * 0.5]);
+      spots.push([s * (LANE_W * 1.5 + 11 + ((i * 37) % 23)), 0.8 + (i % 3) * 0.5, 2 - ((i * 13) % 46), 1.5 + (i % 4) * 0.5]);
     }
     const hedge = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), leaf, spots.length);
     const at = new THREE.Object3D();

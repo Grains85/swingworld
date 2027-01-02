@@ -224,6 +224,7 @@ export class HorseDayMode implements GameMode {
       return;
     }
     this.inner.update(dt);
+    if (this.inner instanceof GallopRaceMode && this.inner.phase === "finish") this.waiting = true;
     if (!this.waiting) return;
     if (!this.celebrating && this.inner instanceof GallopRaceMode && this.inner.phase === "finish") {
       this.celebrating = true;
