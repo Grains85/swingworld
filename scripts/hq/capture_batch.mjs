@@ -395,7 +395,12 @@ try {
     viewSock.send(JSON.stringify({ type: "hole", key }));
     await shownP;
     console.log("Hole shown:", key);
-  if (warmMs > 0) { console.log("Warming " + warmMs + "ms..."); await sleep(warmMs); }
+    // Job presets and --warmup specify a per-hole delay. Keep --warm as the default.
+    const delay = job.warmupMs ?? warmMs;
+    if (delay > 0) {
+      console.log("Warming " + delay + "ms...");
+      await sleep(delay);
+    }
     await sleep(2200);
 
     if (job.views) {

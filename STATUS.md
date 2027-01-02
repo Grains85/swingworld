@@ -2987,3 +2987,11 @@ The second Codex review requesting Astra gave 6.5/10 on a partially different se
 Added a soft instanced cloud material for summer and autumn. Layered banks wrap the horizon and smaller wisps sit below the route. Rebuilt the material and editor and checked six views across holes 1, 6, 9, 12 and 18. No backdrop intrusions recorded. Tee views retain distance choices without painted island contours. Codex review requesting Astra (serving model unconfirmed) rated four views 7.2/10. Mountain bases still end abruptly in places on 6 and 18. Next blend these into a continuous cloud layer and refine cliff edges and portals.
 
 Two focused five-second 1080p editor flights averaged 71.3 FPS on summer 1 and 72.3 FPS on autumn 18, with 1% lows of 64.6 and 66.9. Sustained performance in installed play remains unverified.
+
+### Sky Islands • near ridge and shrine
+
+The existing banks were behind the peaks. Added two staggered layers in front and moved them away from the shot corridor after seven backdrop clearance warnings. Replaced the bright stepped gate in summer and autumn with a green-aligned stone arch, capped columns and bronze trim. Shortened the shafts after seeing them protrude below the islands. Scenery only. No collision or scoring changes.
+
+Rebuilt the editor and checked six views of 1, 6, 9, 12 and 18. Final audits show zero backdrop intrusions or 120 m warnings. All 597 planar overlaps were below turf. npm run test:hq passed including 252 standard holes, 18 sky holes and 36 targets. The four-view Codex review requesting Astra (model unconfirmed) scored 6.9/10 against the prior 7.2. No visual approval. Isolate the blue valley surface on 6, 9 and 18 before adding more fog. Then address the sawtooth grass rim and cliff joins.
+
+Found that the capture runner parsed --warmup but ignored the job delay. It now honors it and keeps --warm as fallback. Verified both 1200 ms waits in a new 1080p run. Two focused five-second flights averaged 70.7 and 71.9 FPS with 1% lows of 64.5 and 65.0. These short editor samples do not certify installed gameplay.

@@ -144,7 +144,47 @@ static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add, bool
             Add(TEXT("Cone"),Cloud,Tip,FVector(W*Cap*1.04,W*Cap*1.04,H*Cap),Lean,false);
         }
     }
-    for(int side : {-1,1}) {
+    if (!Hole.bBlock && !Hole.bCartoon)
+    {
+        // A wind shrine aligned with the green. Keep the span open above the flag.
+        const float GateZ=DepthShift-490.f;
+        auto* Limestone=Paint(FLinearColor(.59f,.46f,.32f));
+        auto* Bronze=Paint(FLinearColor(.44f,.18f,.045f));
+        auto* Patina=Paint(FLinearColor(.035f,.19f,.17f));
+        for (int Side : {-1,1})
+            for (int I=0; I<4; ++I)
+            {
+                const float X=Hole.Pin.X+Side*(24.f+14.f*I);
+                const float Z=GateZ+6.f*I, Top=72.f-10.f*I;
+                auto Drum=[&](float Y,float D,float H,UMaterialInterface* Material) {
+                    Add(TEXT("Cylinder"),Material,Hq::ToUnreal(X,Y,Z),FVector(D,D,H),FRotator::ZeroRotator,false);
+                };
+                constexpr float Foot=24.f;
+                Drum((Top+Foot)*.5f,9,Top-Foot,Limestone);
+                Drum(Foot,13,3,Slate);
+                Drum(Foot+2,11,1,Bronze);
+                Add(TEXT("Cone"),Slate,Hq::ToUnreal(X,Foot-7,Z),FVector(12,12,12),FRotator(180,0,0),false);
+                for (int J=0; Top-5-J*15>Foot+3; ++J)
+                    Drum(Top-5-J*15,9.3f,.65f,Bronze);
+                Drum(Top,12,3,Slate);
+                Drum(Top+2,13,1,Gold);
+                Add(TEXT("Cone"),Patina,Hq::ToUnreal(X,Top+8,Z),FVector(15,15,12),FRotator::ZeroRotator,false);
+                Drum(Top+15,1,5,Bronze);
+                Add(TEXT("Sphere"),Ice,Hq::ToUnreal(X,Top+18,Z),FVector(2.4),FRotator::ZeroRotator,false);
+            }
+        // Tangential stone voussoirs and an inset brass rim.
+        for (int I=0; I<32; ++I)
+        {
+            const float A=(I+.5f)*PI/32.f;
+            const float C=FMath::Cos(A), S=FMath::Sin(A);
+            const float Roll=FMath::RadiansToDegrees(A)-90.f;
+            Box(Hole.Pin.X+24*C,64+24*S,GateZ,2.65f,5,6,I%4?Limestone:Bronze,Roll);
+            Box(Hole.Pin.X+22*C,64+22*S,GateZ+3.1f,2.35f,.85f,.55f,Gold,Roll);
+        }
+        Box(Hole.Pin.X,88,GateZ,6,6,8,Patina,45);
+        Box(Hole.Pin.X,88,GateZ+4.1f,3,3,1,Gold,45);
+    }
+    else for(int side : {-1,1}) {
         for(int i=0;i<4;i++) {
             const float X=side*(24+13*i), Z=DepthShift-490+6*i;
             const float Top=89-9*i;
@@ -179,6 +219,19 @@ static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add, bool
                 const float X=Side*Sky.FRandRange(1770.f,2010.f);
                 Add(TEXT("Sphere"),Mist,Hq::ToUnreal(X,Sky.FRandRange(24.f,94.f),Z),
                     FVector(740,420,Sky.FRandRange(165.f,320.f)),FRotator::ZeroRotator,false);
+            }
+        // The near ridge is 735 m beyond the pin. Stagger two banks on
+        // its camera side so the peaks emerge from mist even at low angles.
+        FRandomStream Valley(419+Hole.Number);
+        for (int32 Row=0; Row<2; ++Row)
+            for (int32 I=-12; I<=12; ++I)
+            {
+                const float X=(I+.5f*Row)*152.f;
+                const float Z=Hole.Pin.Z-470.f-Row*145.f+Valley.FRandRange(-48.f,48.f);
+                const float Y=Valley.FRandRange(-85.f,-50.f)+Row*32.f;
+                const float Height=Valley.FRandRange(132.f,194.f);
+                Add(TEXT("Sphere"),Mist,Hq::ToUnreal(X,Y,Z),
+                    FVector(415,325,Height),FRotator::ZeroRotator,false);
             }
         // Keep the gaps under the landing zones readable during flight.
         for (int32 I=0; I<82; ++I)
