@@ -542,7 +542,23 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
     }
     if (stage === 3) {
       const orchard = day.inner;
-      until(() => orchard.phase === "munch");
+      until(() => orchard.horse.current === "Trot");
+      const trot = orchard.horse.actions.get("Trot");
+      assert.notEqual(trot.getClip(),orchard.horse.actions.get("Walk").getClip());
+      const heights = ["FrontLowerLegL_end","BackLowerLegR_end","FrontLowerLegR_end","BackLowerLegL_end"]
+        .map(name => ({ bone:orchard.horse.visual.getObjectByName(name), y:[] }));
+      const foot = new Vector3();
+      until(() => {
+        if (orchard.phase === "munch") return true;
+        if (trot.getEffectiveWeight() > .99 && orchard.horse.current === "Trot") {
+          for(const h of heights) h.y.push(h.bone.getWorldPosition(foot).y);
+        }
+        return false;
+      });
+      assert(heights[0].y.length>30);
+      const error=(a,b)=>a.y.reduce((sum,v,i)=>sum+Math.abs(v-b.y[i]),0);
+      assert(error(heights[0],heights[1])<error(heights[0],heights[3]),"left fore moves with right hind");
+      assert(error(heights[2],heights[3])<error(heights[2],heights[1]),"right fore moves with left hind");
       assert.equal(orchard.snack.kind, "apple");
       assert(orchard.snack.mesh.position.distanceTo(orchard.snackSpot) < .001);
       until(() => orchard.munchTimer > 1);

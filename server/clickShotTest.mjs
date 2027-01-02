@@ -86,6 +86,7 @@ async function check(name, make, { ready = () => true, ball, over, spots, limit 
     for (const [u, v] of spots) {
       const mode = await make();
       mode.start();
+      if (name === "robotfaltet") mode.effect = "rainbow"; // Exercise the rare sweep on every calibration shot.
       if (name === "bowling") mode.setChallenge(false); // Unobstructed aiming calibration
       for (let i = 0; i < 3000 && !ready(mode); i++) mode.update(1 / 60);
       assert(ready(mode), name + ": gets ready");
@@ -290,7 +291,7 @@ await check("robotfaltet", async () => {
   const world = new TrainWorld();
   const quiet = new Proxy({}, { get: () => noop });
   return Object.assign(Object.create(M.prototype), {
-    id: "robotfaltet", highlight: new RobotHighlight(), vortexDuration: 1.4, pullFrom: new THREE.Vector3(), lookFrom: new THREE.Vector3(), audio, hud: quiet, composer: quiet, world, scene: world.scene, camera: new THREE.PerspectiveCamera(56, 16 / 9, 0.1, 1250),
+    id: "robotfaltet", rainbowDir: new THREE.Vector3(), rainbowStart: new THREE.Vector3(), highlight: new RobotHighlight(), vortexDuration: 1.4, pullFrom: new THREE.Vector3(), lookFrom: new THREE.Vector3(), audio, hud: quiet, composer: quiet, world, scene: world.scene, camera: new THREE.PerspectiveCamera(56, 16 / 9, 0.1, 1250),
     shotCam: new ShotCamera({ teeOffset: new THREE.Vector3(0, 2.05, 6.2), teeLookOffset: new THREE.Vector3(0, 0.95, -18), baseFov: 56, zoomFov: 40, impactFov: 50, minHoldTime: 0.65, maxHoldTime: 1.05, holdFraction: 0.36, chaseBack: 9.2, chaseUp: 3.1, chaseSide: 2.7, minY: 2.1 }),
     phase: "travel", shots: 0, knockedTotal: 0, hits: 0, element: 0, timer: 0, soundCooldown: 0, path: [], cursor: 0, duration: 0, heading: 0, speed: 0, previous: new THREE.Vector3(),
   });

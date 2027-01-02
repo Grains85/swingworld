@@ -2584,3 +2584,14 @@ uncleared rack. Count only earned pins and give no clearance stars then.
 Show available stars and the last ball in play. Classic is unchanged.
 Local build, flow and click tests passed, including all ten lanes played
 with misses only, all ten at par, a spare and classic switching.
+
+## Horse Day — diagonal trot in the orchard
+
+Sol now trots at 4.2–5.5 m/s before slowing down at the apple. The
+orchard uses a copy of the walk with hind legs advanced a quarter cycle.
+Free play retains its own speed and gait. Flow tests sample all four hoof
+heights and check both diagonal pairs. Local Chrome advanced from the
+orchard to jumping with controls ready (70 transition intervals, max
+16.8 ms in one run). This is not a sustained frame rate measurement.
+Build, flow, horse walk and click tests passed. The Robot Field click
+fixture now supplies both missing rainbow vectors and exercises the sweep.

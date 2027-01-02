@@ -384,6 +384,7 @@ export class GoldenAppleMode implements GameMode {
 
     this.horse = new HorseActor(this.assets.sol, "sol");
     this.horse.saddleUp();
+    if (this.inDay) this.horse.prepareTrot();
     this.horse.onHoof = () => this.audio.gallop();
     this.horse.position.copy(HOME_POS);
     this.horse.root.position.copy(HOME_POS);
@@ -564,7 +565,7 @@ export class GoldenAppleMode implements GameMode {
     const click = event.landAt ? planToRest({ x: TEE_POS.x, y: 0.15, z: TEE_POS.z }, event.landAt) : null;
     this.roll = click?.roll ?? null;
     const launch = launchFromShot(event);
-    this.approachSpeed = clamp(4 + launch.ballSpeedMs*.21,5,11.5);
+    this.approachSpeed = this.inDay ? clamp(3.9 + launch.ballSpeedMs*.05,4.2,5.5) : clamp(4 + launch.ballSpeedMs*.21,5,11.5);
     this.bend = clamp(launch.direction * 3,-1.7,1.7);
     this.ballState = click?.ball ?? createBallState(
       { x: TEE_POS.x, y: 0.15, z: TEE_POS.z },
@@ -748,7 +749,7 @@ export class GoldenAppleMode implements GameMode {
       if (this.onApproach && this.horse.position.distanceTo(this.approach) < 1.2) this.onApproach=false;
       const remaining = this.horse.position.distanceTo(this.munchSpot);
       const pace = Math.min(this.approachSpeed, 1.65 + remaining * 1.12);
-      const rem = this.horse.moveToward(this.onApproach ? this.approach : this.munchSpot, pace, dt, 1.1);
+      const rem = this.horse.moveToward(this.onApproach ? this.approach : this.munchSpot, pace, dt, 1.1, this.inDay);
       const desiredCam = new THREE.Vector3(
         this.horse.position.x + 3.2,
         2.8,

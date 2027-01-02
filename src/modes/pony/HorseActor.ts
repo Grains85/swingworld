@@ -11,6 +11,7 @@ export type HorseClip =
   | "Idle"
   | "Idle_2"
   | "Idle_Headlow"
+  | "Trot"
   | "Walk"
   | "Gallop"
   | "Eating"
@@ -232,8 +233,27 @@ export class HorseActor {
   private moveSpeed = 0;
   private gaitGallop = false;
 
+  // Sol's walk has 28 intervals. The hind hooves peak seven intervals
+  // after their opposite forefeet. Advance only the hind tracks to form
+  // two diagonal beats. Never mutate the shared walk used by other horses.
+  prepareTrot(): void {
+    const walk = this.actions.get("Walk")?.getClip();
+    if (!walk || this.actions.has("Trot")) return;
+    const trot = walk.clone();
+    trot.name = "Trot";
+    for (const track of trot.tracks) {
+      if (!/^Back(Upper|Lower)?Leg[LR]\.quaternion$/.test(track.name)) continue;
+      const curve = new THREE.QuaternionLinearInterpolant(track.times, track.values.slice(), 4);
+      for (let i=0; i<track.times.length; i++) {
+        const t = (track.times[i] + walk.duration / 4) % walk.duration;
+        track.values.set(curve.evaluate(t), i*4);
+      }
+    }
+    this.actions.set("Trot", this.mixer.clipAction(trot));
+  }
+
   /** Smoothly accelerates/decelerates toward target; never overshoots. */
-  moveToward(target: THREE.Vector3, speed: number, dt: number, arrive = 2.5): number {
+  moveToward(target: THREE.Vector3, speed: number, dt: number, arrive = 2.5, trot = false): number {
     const dx = target.x - this.root.position.x;
     const dz = target.z - this.root.position.z;
     const dist = Math.hypot(dx, dz);
@@ -244,13 +264,16 @@ export class HorseActor {
     const step = Math.min(dist, this.moveSpeed * dt);
     this.root.position.x += (dx / dist) * step;
     this.root.position.z += (dz / dist) * step;
-    // Gait hysteresis so clips don't flicker between Walk and Gallop.
+    // Keep a small speed band between changing up and down.
     if (this.gaitGallop && this.moveSpeed < 2.6) this.gaitGallop = false;
     else if (!this.gaitGallop && this.moveSpeed > 3.6) this.gaitGallop = true;
     if (this.gaitGallop) {
-      this.play("Gallop", 0.35);
+      const action = trot ? this.actions.get("Trot") : undefined;
+      this.play(action ? "Trot" : "Gallop", 0.35);
+      // One full diagonal cycle per three metres, including the deceleration.
+      if (action) action.timeScale = this.moveSpeed * action.getClip().duration / 3;
       this.gallopTimer += dt;
-      if (this.gallopTimer > 0.28) {
+      if (this.gallopTimer > (action ? 1.5 / this.moveSpeed : .28)) {
         this.gallopTimer = 0;
         this.onHoof?.();
       }
