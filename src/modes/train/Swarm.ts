@@ -7,11 +7,13 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 function robotGeometry(distant = false, reduced = false, face = false) {
   const parts: THREE.BufferGeometry[] = [];
   function addPart(
-    rawGeo: THREE.BufferGeometry,
+    part: THREE.BufferGeometry,
     color: number,
     light = 1,
   ) {
-    const part = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo;
+    // Retain vertex reuse across thousands of instances. The octahedra
+    // have split faces, so give those a sequential index for the merge.
+    if (!part.index) part.setIndex(Array.from({ length: part.attributes.position.count }, (_, i) => i));
     if (!part.attributes.normal) part.computeVertexNormals();
     if (!part.attributes.uv) {
       const uvs = new Float32Array(part.attributes.position.count * 2);

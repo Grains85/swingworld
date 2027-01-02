@@ -1,5 +1,23 @@
 # Status, 2027-01-02
 
+## Robot Field vertex reuse, Jan 2
+
+Preserve geometry indices when merging robot parts. With 713 nearby and
+6,388 distant robots the meshes now reference 2,015,468 vertex records
+across instances instead of 3,960,240. The triangle count is unchanged.
+Expanded positions, normals, UVs and colours matched e98e591 exactly for
+both renderers and both detail levels. Build, flow, menu, click shots and
+two Robot Field browser rounds passed. The former CI timeout did not
+reproduce locally. SwiftShader five-hit time 46.2 before and 46.5 s after,
+so no demonstrated speedup there. Discarded the temporary sky changes.
+
+One Chrome Metal 1080p shot, impact and travel sample gave 633 animation
+intervals at 60 Hz with maximum 16.8 ms. This excludes startup and does
+not certify sustained GPU frame times. Independent review requested Astra
+via Codex (actual model unknown) on two software frames, 8/10, depth 9,
+no broken geometry. Chest visibility differed between fire and ice.
+Compare a fixed element before adjusting near-robot edge lighting.
+
 ## Garden Defence 3D objectives, Jan 2
 
 The shared level bar now distinguishes completed hits from how many more

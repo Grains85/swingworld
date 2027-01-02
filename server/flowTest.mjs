@@ -79,7 +79,21 @@ const rolling=trajectory({...testLaunch,ballSpeedMs:4.2,launchAngle:0},origin);
 assert(rolling.path.every(p=>p.y===origin.y));
 assert(Math.abs(rolling.stats.distance-6.4)<.1);
 const { Swarm } = await import("../src/modes/train/Swarm.ts");
+// Shared vertices must retain every triangle and each face's attributes.
+function checkRobotGeometry(mesh, triangles) {
+  const { index, attributes } = mesh.geometry;
+  assert.equal(index.count, triangles * 3);
+  assert.ok(attributes.position.count < index.count);
+  for (const key of ["normal", "uv", "color"]) assert.equal(attributes[key].count, attributes.position.count);
+  for (const i of index.array) assert.ok(i < attributes.position.count);
+}
 const swarm=new Swarm();
+checkRobotGeometry(swarm.bots, 848);
+checkRobotGeometry(swarm.distant, 112);
+const cpuSwarm = new Swarm(true);
+checkRobotGeometry(cpuSwarm.bots, 106);
+cpuSwarm.setReducedDetail(true);
+checkRobotGeometry(cpuSwarm.distant, 16);
 const effects=swarm.effects;
 {
   const centre=new Vector3(0,.48,-45);
