@@ -850,7 +850,17 @@ function makePlan(field: CourseField): TreePlan {
   }
 
   if (field.hole.skyIslands) {
-    plan.trees = plan.trees.filter(t => shelfSupports(t.x,t.z,field.hole.holeNumber));
+    // Give each small shelf a few distinct crowns. Scale before deriving
+    // obstacles so the renderer and the shot simulation use the same tree.
+    const grove: PlannedTree[] = [];
+    for (const t of plan.trees) {
+      if (!shelfSupports(t.x,t.z,field.hole.holeNumber)) continue;
+      const scale = Math.min(1, (12 + 7*t.dice)/t.height, 5.5/t.crownRadius);
+      const crownRadius = t.crownRadius*scale;
+      if (grove.some(other => Math.hypot(t.x-other.x,t.z-other.z) < 3 + crownRadius + other.crownRadius)) continue;
+      grove.push({ ...t, height:t.height*scale, crownRadius });
+    }
+    plan.trees = grove;
     plan.shrubs = plan.shrubs.filter(t => shelfSupports(t.x,t.z,field.hole.holeNumber));
   }
   appendStrategicTrees();

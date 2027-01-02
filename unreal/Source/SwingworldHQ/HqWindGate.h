@@ -62,7 +62,7 @@ struct FHqSkyFalls
 
 // Batched scenery, in golf coordinates. No collision proxies or per-frame actors.
 template<class Palette, class Shapes>
-static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add)
+static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add, bool bScannedPeaks)
 {
     auto* Ink = Paint(FLinearColor(.012f,.026f,.075f));
     auto* Gold = Paint(FLinearColor(1.f,.43f,.025f));
@@ -125,7 +125,7 @@ static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add)
     auto* Copper = Paint(Hole.bAutumn ? FLinearColor(1.f,.17f,.016f) : FLinearColor(.015f,.62f,.58f));
     const float DepthShift=Hole.Pin.Z+300.f;
     FRandomStream Crags(703+FMath::RoundToInt(DepthShift));
-    for(int i=-16;i<=16;i++) {
+    for(int i=-16;!bScannedPeaks && i<=16;i++) {
         if (FMath::Abs(i)<4) continue;
         const bool Far = (i%3 != 0);
         const float X=i*(Far?38.f:25.f), Z=DepthShift+(Far?-895.f:-633.f)+Crags.FRandRange(-54,54);

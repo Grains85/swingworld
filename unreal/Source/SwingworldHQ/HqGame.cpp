@@ -1280,24 +1280,6 @@ void AHqHud::DrawHUD()
 			// Remaining horizontal approach from the centre of each landing zone.
 			const int32 Approach=FMath::RoundToInt(FMath::Sqrt(FMath::Square(X-SkyHole.Pin.X)+FMath::Square(Z-SkyHole.Pin.Z)));
 			Letter(FString::Printf(TEXT("%d m %s"),Approach,World->bEnglish?TEXT("left"):TEXT("kvar")),P.X,Top+68*U,19*U,Tint,true);
-			DrawLine(P.X,Top+97*U,P.X,P.Y-7*U,Tint,3*U);
-			const auto& Edge=World->SkyLandingEdges[Index];
-			if (Edge.IsEmpty()) return;
-			// Paint the entire outline first. Interleaving the two strokes
-			// would cover the end of each coloured segment with the next border.
-			TArray<FVector,TInlineAllocator<64>> Points;
-			for (const FVector& Point : Edge) Points.Add(Project(Point,false));
-			for (int Pass=0; Pass<2; ++Pass)
-			{
-				const FLinearColor Color=Pass ? Tint : FLinearColor(.01f,.03f,.06f,.72f);
-				const float Width=(Pass ? 3.f : 5.f)*U;
-				FVector A=Points.Last();
-				for (const FVector& B : Points)
-				{
-					if (A.Z>0 && B.Z>0) DrawLine(A.X,A.Y,B.X,B.Y,Color,Width);
-					A=B;
-				}
-			}
 		};
 		const bool bShort=World->GetHole().Par==3;
 		Route(0,FLinearColor(.12f,1,.75f),bShort?(World->bEnglish?TEXT("SHORT"):TEXT("KORT")):(World->bEnglish?TEXT("WIDE"):TEXT("BRED Ö")));

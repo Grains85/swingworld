@@ -2971,3 +2971,13 @@ After correcting a C++ shadowed variable, the locked editor build and the 18-hol
 Chapter 12 now opens with the colossus emerging from the sand and raising both arms to reveal its TNT heart. Added striped headdress and contrasting cyan eyes. The heart must break before the stage can clear. Surviving pieces sink after victory. Reused the final boss transform path for the native packet and Chrome scene. No pose offsets during shots.
 
 The journey test checks the entrance, collision pose, idle packets, defeat and all later stages. It and npm run build passed (bundle size warning). Two Chrome runs reached victory with two aimed shots. Checked screenshots during the flyover, at rest and during defeat. Still needs native visual review. Next stage the snow bridge rescue and show what crossing it unlocks.
+
+### Sky Islands • opening the approach and extending the mountains
+
+Thinned overlapping canopies and limited tree size in the shared plan, including matching obstacles. Sky tee paint now blends with fairway grass while the original tee data and player markers remain. Replaced cones in natural seasons with the existing Snow Mountain Peak scan when available. The first review via Codex requesting Astra averaged 7.4/10. It called out separation of sky, peaks and water, angular island rims and portal materials. The CLI does not confirm the serving model.
+
+The 18-hole alternating-season Unreal audit classified all 1,579 planar overlaps as cliff instances checked below the turf. No raw warnings were suppressed. No backdrop intrusions. Tree tests passed for 252 regular holes, plus all 18 sky layouts, 54 meshes, 90 tees and 36 targets. Web production build passed with a chunk warning.
+
+After feedback on the cut bases, extended the natural ridges below the visual water level and lowered the valley by 195 m. The original hazard plane stays in place. Compared two mist settings in locked editor builds and reviewed holes 1, 6, 9, 12 and 18. The denser low layer fades the mountain bases but a straight horizon is still visible from some angles. No installed gameplay approval.
+
+The second Codex review requesting Astra gave 6.5/10 on a partially different set of views. It still found a hard horizon, some abrupt transitions at mountain bases and repetitive clouds. Both motion benchmarks lost focus so their results are invalid. Removed the outlined landing patches and leader lines, including their cached mesh sampling, while keeping clickable distance choices. Rebuilt and confirmed in H1 and H6 screenshots. Extending the valley plane did not eliminate the straight horizon. Next add soft, irregular cloud layers at the horizon and below the islands.

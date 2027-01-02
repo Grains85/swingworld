@@ -305,6 +305,7 @@ for (let cycle=0; cycle<2; cycle++) {
 }
 tracer.dispose();
 
+const { planTrees } = await import("../src/modes/fantasy/course/treePlan.ts");
 const { buildHqHole } = await import("../src/modes/fantasy/course/hq/hqHole.ts");
 const { routesFor, islandsFor } = await import("../src/modes/fantasy/course/skyIslands.ts");
 assert.equal(SKY_HOLES.length,18);
@@ -313,6 +314,17 @@ assert.equal(new Set(SKY_HOLES.map(h=>JSON.stringify(h.waypoints))).size,18);
 for (const [i,h] of SKY_HOLES.entries()) {
   assert.equal(h.holeNumber,i+1);
   const f = new CourseField(h,"magic-golf");
+  const grove = planTrees(f);
+  assert(grove.trees.length > 0, "missing grove on "+h.nameSv);
+  for (const [j,t] of grove.trees.entries()) {
+    assert(t.height <= 19.001 && t.crownRadius <= 5.501, h.nameSv+" oversized canopy");
+    assert(grove.obstacles.some(o => o.x===t.x && o.z===t.z && o.height===t.height && o.crownRadius===t.crownRadius),
+      h.nameSv+" canopy differs from collision");
+    for (const other of grove.trees.slice(0,j)) {
+      assert(Math.hypot(t.x-other.x,t.z-other.z) >= t.crownRadius+other.crownRadius+3,
+        h.nameSv+" overlapping crowns");
+    }
+  }
   const packet = buildHqHole(f, "wind-gate/"+h.holeNumber, {
     autumn:false, timeOfDay:"day", sun:{x:.5,y:.8,z:.2}, surfaceRes:128,
   });

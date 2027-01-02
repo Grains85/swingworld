@@ -92,7 +92,6 @@ public:
 	float FlyoverFade = 0.f;
 	bool bShown = false;
 	bool bShowSkyRoutes = false;
-	TArray<FVector> SkyLandingEdges[2];
 	TArray<FVector> Trail;
 	/** Where the ball is drawn now: the trail's tip always reaches it, so the line never jumps from point to point. */
 	FVector TrailTip = FVector::ZeroVector;
@@ -199,7 +198,7 @@ private:
 	UStaticMeshComponent* AddShape(const TCHAR* Mesh, const TCHAR* Material, const FVector& At, const FVector& Scale, const FRotator& Rot = FRotator::ZeroRotator);
 	UHierarchicalInstancedStaticMeshComponent* AddPlants(UStaticMesh* Mesh, float CullStartM, float CullEndM);
 	UInstancedSkinnedMeshComponent* AddSkinnedPlants(USkeletalMesh* Mesh, float CullStartM, float CullEndM);
-	UTexture2D* SurfaceTexture(const TArray<uint8>& Rgba, int32 Res);
+	UTexture2D* SurfaceTexture(const TArray<uint8>& Rgba, int32 Res, bool bSkyTurf=false);
 
 	UPROPERTY() TObjectPtr<ACameraActor> Camera;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Ground;

@@ -860,7 +860,7 @@ UStaticMeshComponent* AHqWorld::AddShape(const TCHAR* Mesh, const TCHAR* Materia
 	return C;
 }
 
-UTexture2D* AHqWorld::SurfaceTexture(const TArray<uint8>& Rgba, int32 Res)
+UTexture2D* AHqWorld::SurfaceTexture(const TArray<uint8>& Rgba, int32 Res, bool bSkyTurf)
 {
 	UTexture2D* T = UTexture2D::CreateTransient(Res, Res, PF_B8G8R8A8);
 	T->SRGB = false;
@@ -871,12 +871,14 @@ UTexture2D* AHqWorld::SurfaceTexture(const TArray<uint8>& Rgba, int32 Res)
 	T->NeverStream = true;
 	FTexture2DMipMap& Mip = T->GetPlatformData()->Mips[0];
 	uint8* Out = static_cast<uint8*>(Mip.BulkData.Lock(LOCK_READ_WRITE));
+    // Sky tees share the same mown shelf. Keep the actual tee masks for
+    // gameplay and foliage, but render continuous grass between markers.
 	for (int32 I = 0; I < Rgba.Num(); I += 4)
 	{
 		Out[I] = Rgba[I + 2];
 		Out[I + 1] = Rgba[I + 1];
-		Out[I + 2] = Rgba[I];
-		Out[I + 3] = Rgba[I + 3];
+		Out[I + 2] = bSkyTurf ? FMath::Min(Rgba[I],Rgba[I + 3]) : Rgba[I];
+        Out[I + 3] = bSkyTurf ? 255 : Rgba[I + 3];
 	}
 	Mip.BulkData.Unlock();
 	T->UpdateResource();
@@ -1598,10 +1600,13 @@ void AHqWorld::BuildHole()
 		{
 			// Keep both landing zones crisp. Layer the arch, foothills and
 			// distant ridge with increasing aerial perspective beyond them.
-			HeightFog->FogDensity = .0028f;
-			HeightFog->FogHeightFalloff = .018f;
-			HeightFog->StartDistance = 21800.f;
-			HeightFog->FogMaxOpacity = .68f;
+			const bool bNatural=!Hole.bBlock && !Hole.bCartoon;
+            // Hide the distant water intersection in valley mist while
+            // leaving tee and landing shelves above the dense layer.
+            HeightFog->FogDensity = bNatural ? .019f : .0028f;
+            HeightFog->FogHeightFalloff = bNatural ? .48f : .018f;
+            HeightFog->StartDistance = bNatural ? 8500.f : 21800.f;
+            HeightFog->FogMaxOpacity = bNatural ? 1.f : .68f;
 			HeightFog->FogInscatteringLuminance = FLinearColor(.35f,.63f,.96f);
 			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.f,.74f,.46f);
 		}
@@ -1876,13 +1881,16 @@ void AHqWorld::BuildHole()
 	}
 	const float HoleMidX = Hole.MinX + Hole.Width * 0.5f;
 	const float HoleMidZ = Hole.MinZ + Hole.Depth * 0.5f;
-	Water->SetWorldLocation(Hq::ToUnreal(HoleMidX, Hole.WaterLevel, HoleMidZ));
+	// Render the valley far below the hazard plane. The ball still
+    // recovers at its original height and waterfalls dissolve into mist.
+    const bool bSkyValley=bSkyRoute && !Hole.bBlock && !Hole.bCartoon;
+    Water->SetWorldLocation(Hq::ToUnreal(HoleMidX, Hole.WaterLevel-(bSkyValley ? 195.f : 0.f), HoleMidZ));
 	if (Hole.IsStylizedGolf() && Hole.bCartoon)
 	{
 		if (auto* StoryPond = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_RidgeStoryPond.M_RidgeStoryPond"), nullptr, LOAD_NoWarn))
 			Water->SetMaterial(0, StoryPond);
 	}
-	Water->SetWorldScale3D(bCoastal ? FVector(28000.0, 28000.0, 1.0) : FVector(6000.0, 6000.0, 1.0));
+	Water->SetWorldScale3D((bCoastal || bSkyValley) ? FVector(28000.0, 28000.0, 1.0) : FVector(6000.0, 6000.0, 1.0));
 	if (WaterMat)
 	{
 		WaterMat->SetScalarParameterValue(TEXT("PondWind"), Season.Active ? Season.Wind : Hole.bSummerStudy ? 1.f : 0.f);
@@ -2355,7 +2363,7 @@ void AHqWorld::BuildGround()
 	const bool bIndependent = Hole.Season.Active || (Hole.IsReferenceStand() && Hole.bSummerStudy &&
 		FParse::Param(FCommandLine::Get(),TEXT("HqTerrainChunks")));
 	Ground = NewTerrainPart();
-	SurfaceA = SurfaceTexture(Hole.SurfaceA, Hole.SurfaceRes);
+	SurfaceA = SurfaceTexture(Hole.SurfaceA, Hole.SurfaceRes, Hole.Key.StartsWith(TEXT("wind-gate/")));
 	if (Hole.IsReferenceStand() || Hole.Season.Active)
 	{
 		// The final cover map is produced once, after bank plants are present.
@@ -2736,34 +2744,9 @@ void AHqWorld::BuildGround()
 	int32 RefinedCells = 0;
 	const bool bSkyShelves = Hole.Key.StartsWith(TEXT("wind-gate/"));
 	FHqSkyShelves Shelves;
-	for (auto& Edge : SkyLandingEdges) Edge.Reset();
 	if (bSkyShelves)
 	{
 		Shelves.Init(Hole.Nx-1,Hole.Nz-1,Height,!Hole.bBlock);
-		// Cache a conservative landing outline. Stop at rough, bunker or
-		// cliff, whichever comes first, and leave room for a short roll.
-		for (int32 Route=0; Route<2; ++Route)
-		{
-			const float X=Hole.SkyRoutes[Route].X, Z=Hole.SkyRoutes[Route].Z;
-			if (Z>=0 || (Hole.Par==3 && Route==1)) continue;
-			auto& Edge=SkyLandingEdges[Route];
-			Edge.Reserve(64);
-			for (int32 J=0; J<64; ++J)
-			{
-				const float A=J*UE_TWO_PI/64.f, DX=FMath::Sin(A), DZ=FMath::Cos(A);
-				float R=0;
-				for (; R<40.f; R+=.5f)
-				{
-					const float U=X+DX*R, V=Z+DZ*R;
-					FHqHole::FSurfaceSample S;
-					if (Hole.HeightAt(U,V)<48 || !Hole.SampleSurface(U,V,S) ||
-						S.Fairway>0.f || S.Bunker<1.08f) break;
-				}
-				R=FMath::Max(0.f,R-2.5f);
-				const float U=X+DX*R, V=Z+DZ*R;
-				Edge.Add(Hq::ToUnreal(U,Hole.HeightAt(U,V)+.2f,V));
-			}
-		}
 	}
 	// The hole itself, in tiles so that what is out of the picture is not drawn.
 	// UV0 = metres (x, z); UV1 = the surface maps, x < -0.5 on the land beyond the edge
@@ -2939,6 +2922,19 @@ void AHqWorld::BuildGround()
                     }
                     UE_LOG(LogHq,Display,TEXT("[HQ_CLIFF] stone=%d lowered=%d moss=%d"),Instances.Num(),Lowered,Cliff!=nullptr);
                     Faces->AddInstances(Instances,false,true,false);
+                    // Classify planar warnings only after checking the actual
+                    // instance transforms against the rendered terrain cells.
+                    int32 Unsafe=0;
+                    for (int32 Id=0; Id<Faces->GetInstanceCount(); ++Id)
+                    {
+                        FTransform Actual;
+                        if (!Faces->GetInstanceTransform(Id,Actual,true)) { ++Unsafe; continue; }
+                        const FBox WorldBox=Bounds.TransformBy(Actual);
+                        const double Low=Shelves.LowestSurface(WorldBox,Hole.MinX,Hole.MinZ,StepX,StepZ);
+                        if (WorldBox.Max.Z>Low-24.9) ++Unsafe;
+                    }
+                    if (!Unsafe) Faces->ComponentTags.Add(TEXT("BelowSkyTurf"));
+                    UE_LOG(LogHq,Display,TEXT("[HQ_CLIFF] unsafe=%d"),Unsafe);
                 }
             }
         }
@@ -7387,7 +7383,42 @@ void AHqWorld::BuildCourseProps()
 			B.Transforms.Add(FTransform(Rot, PosU, ScaleU));
 		};
 
-		if (Hole.Key.StartsWith(TEXT("wind-gate/"))) BuildWindGate(Hole, MakeColorMat, AddMatShape);
+		if (Hole.Key.StartsWith(TEXT("wind-gate/")))
+        {
+            bool bPeaks=false;
+            if (!Hole.bBlock && !Hole.bCartoon)
+            {
+                auto* Peak=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Fab/Mountains/Snow_Mountain_Peak/Snow_Mountain_Peak.Snow_Mountain_Peak"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+                if (Peak && Peak->GetBoundingBox().GetSize().GetMin()>1.)
+                {
+                    auto* Range=AddPlants(Peak,0.f,0.f);
+                    ApplyScannedMaterials(Range);
+                    Range->SetCastShadow(false);
+                    TArray<FTransform> Peaks;
+                    const FBox Bounds=Peak->GetBoundingBox();
+                    const FVector Size=Bounds.GetSize();
+                    FRandomStream Dice(815+Hole.Number);
+                    // Two receding ridges frame an open saddle behind the arch.
+                    for (int32 K=-4; K<=4; ++K)
+                    {
+                        if (K==0) continue;
+                        const bool bFar=FMath::Abs(K)%2==1;
+                        const double Summit=Dice.FRandRange(155,260)*(FMath::Abs(K)==1 ? .67 : 1.);
+                        const double BaseY=Hole.WaterLevel-295.;
+                        const double H=Summit-BaseY;
+                        const double W=Dice.FRandRange(630,840);
+                        const FVector Scale(W*100./Size.X,W*100./Size.Y,H*100./Size.Z);
+                        const FQuat Turn=FRotator(0,Dice.FRandRange(-180,180),0).Quaternion();
+                        const FVector Anchor=Hq::ToUnreal(K*238.,BaseY,Hole.Pin.Z-(bFar?980:735));
+                        const FVector Base(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
+                        Peaks.Emplace(Turn,Anchor-Turn.RotateVector(Base*Scale),Scale);
+                    }
+                    Range->AddInstances(Peaks,false,true,false);
+                    bPeaks=true;
+                }
+            }
+            BuildWindGate(Hole, MakeColorMat, AddMatShape,bPeaks);
+        }
 		auto IsSafeSpot = [&](float X, float Z, float MarginM) -> bool
 		{
 			if (FVector2D::Distance(FVector2D(X, Z), Tee2) < 16.f + MarginM) return false;
@@ -11328,12 +11359,13 @@ void AHqWorld::BuildCourseProps()
 		int32 LegacyViolations = 0;
 		int32 CheckedTall = 0;
 		int32 CorridorViolations = 0;
+		int32 BelowSkyTurf = 0;
 		int32 BackdropInFront = 0;
 		int32 BackdropWithin120 = 0;
 		TArray<FString> Samples;
 
 		const bool bTraceStems = Hole.IsReferenceStand() && FParse::Param(FCommandLine::Get(), TEXT("HqTraceStems"));
-		auto CheckPlacement = [&](const FString& CompLabel, const FVector& WorldLocCm, float RadiusM, float HeightM)
+		auto CheckPlacement = [&](const FString& CompLabel, const FVector& WorldLocCm, float RadiusM, float HeightM, bool bBelowTurf=false)
 		{
 			if (HeightM < 2.5f) return;
 			CheckedTall++;
@@ -11367,6 +11399,7 @@ void AHqWorld::BuildCourseProps()
 			if (!bClear)
 			{
 				CorridorViolations++;
+				if (bBelowTurf) ++BelowSkyTurf;
 				if (Hole.IsReferenceStand())
 				{
 					UE_LOG(LogHq, Display, TEXT("[HQ_STAND] conflict=%s x=%.2f z=%.2f radius=%.2f height=%.2f"), *CompLabel, Xg, Zg, RadiusM, HeightM);
@@ -11388,6 +11421,7 @@ void AHqWorld::BuildCourseProps()
 				const FBox Box = Mesh->GetBoundingBox();
 				const FString Label = Mesh->GetName();
 				const int32 Count = Ism->GetInstanceCount();
+				const bool bBelowTurf=Ism->ComponentHasTag(TEXT("BelowSkyTurf"));
 				for (int32 i = 0; i < Count; i++)
 				{
 					FTransform Xf;
@@ -11395,7 +11429,7 @@ void AHqWorld::BuildCourseProps()
 					const FVector Sc = Xf.GetScale3D().GetAbs();
 					const float HeightM = (float)((Box.Max.Z - Box.Min.Z) * Sc.Z / 100.0);
 					const float RadiusM = (float)(FMath::Max((Box.Max.X - Box.Min.X) * Sc.X, (Box.Max.Y - Box.Min.Y) * Sc.Y) * 0.5 / 100.0);
-					CheckPlacement(Label, Xf.GetLocation(), RadiusM, HeightM);
+					CheckPlacement(Label, Xf.GetLocation(), RadiusM, HeightM, bBelowTurf);
 				}
 			}
 			else if (const UInstancedSkinnedMeshComponent* Skm = Cast<UInstancedSkinnedMeshComponent>(Comp.Get()))
@@ -11436,8 +11470,8 @@ void AHqWorld::BuildCourseProps()
 			UE_LOG(LogHq, Display, TEXT("[HQ_STAND] stride=%d violations=%d legacyStride5=%d"), Hole.PlantFloats, CorridorViolations, LegacyViolations);
 		}
 		UE_LOG(LogHq, Display,
-			TEXT("[HQ_AUDIT] {\"course\":\"%s\",\"hole\":%d,\"style\":\"%s\",\"holeDistM\":%.1f,\"maxPlayAlongM\":%.1f,\"checkedTall\":%d,\"corridorViolations\":%d,\"backdropInFront\":%d,\"backdropWithin120m\":%d,\"pathEmitted\":%s,\"pathLengthM\":%.1f,\"pathMaxDegPer10m\":%.2f,\"pathOmitReason\":\"%s\",\"samples\":[%s]}"),
-			*Hole.Course, Hole.Number, StyleStr, HoleDist, MaxPlayAlong, CheckedTall, CorridorViolations, BackdropInFront, BackdropWithin120,
+			TEXT("[HQ_AUDIT] {\"course\":\"%s\",\"hole\":%d,\"style\":\"%s\",\"holeDistM\":%.1f,\"maxPlayAlongM\":%.1f,\"checkedTall\":%d,\"corridorViolations\":%d,\"belowSkyTurf\":%d,\"backdropInFront\":%d,\"backdropWithin120m\":%d,\"pathEmitted\":%s,\"pathLengthM\":%.1f,\"pathMaxDegPer10m\":%.2f,\"pathOmitReason\":\"%s\",\"samples\":[%s]}"),
+			*Hole.Course, Hole.Number, StyleStr, HoleDist, MaxPlayAlong, CheckedTall, CorridorViolations, BelowSkyTurf, BackdropInFront, BackdropWithin120,
 			PathAudit.bEmitted ? TEXT("true") : TEXT("false"), PathAudit.LengthM, PathAudit.MaxDegPer10m, *PathAudit.OmitReason, *SampleArr);
 	}
 }
