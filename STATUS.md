@@ -1,5 +1,16 @@
 # Status, 2027-01-02
 
+## Story valley construction, Jan 2
+
+Replaced the persistent per-cell Map with a temporary row-major height
+buffer. Skip hidden terrain and distant river, mountain and landmark
+calculations. Three separate cold Node launches per version, median
+14.56 s on 61b5426 vs 8.72 s now (about 40% faster). This measures
+construction and start, excluding packet encoding and rendering.
+All 27,592,088 opening packet bytes matched and 184,223 ground samples
+were identical. Build, trilogy, chapter (both profiles) and journey
+tests passed. The first entry still blocks the main thread.
+
 ## Blockkaos opening and timing, Jan 2
 
 A focused 1920x1080 standalone Unreal run on 46e2ad2 covered 14 stages.

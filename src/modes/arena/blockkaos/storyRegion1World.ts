@@ -151,7 +151,16 @@ const RIVER_PTS: readonly [number, number][] = [
 
 export const WATER_LEVEL = 2.5;
 
+// All bank effects end within 8 m of a bank. A 24 m margin covers
+// those effects, the widest bank and the plunge pool.
+const riverX = RIVER_PTS.map(p => p[0]);
+const riverZ = RIVER_PTS.map(p => p[1]);
+const riverLeft = Math.min(...riverX) - 24, riverRight = Math.max(...riverX) + 24;
+const riverBack = Math.min(...riverZ) - 24, riverFront = Math.max(...riverZ) + 24;
+const outsideRiver = { dist: Infinity, width: 0 };
+
 function distToRiver(x: number, z: number): { dist: number; width: number } {
+  if (x < riverLeft || x > riverRight || z < riverBack || z > riverFront) return outsideRiver;
   let bestD2 = Infinity;
   let bestSeg = 0;
   for (let i = 0; i < RIVER_PTS.length - 1; i++) {
@@ -175,6 +184,19 @@ function distToRiver(x: number, z: number): { dist: number; width: number } {
   const width = bestSeg <= 2 ? 10.5 : 11.5;
   return { dist: Math.sqrt(bestD2), width };
 }
+
+const peaksL2: Array<[number, number, number, number, number]> = [
+  [-185, -110, 105, 130, 82],  // West Emerald Crag
+  [175, -135, 115, 140, 88],   // East Sunlit Ridge
+  [-160, -320, 125, 145, 96],  // NW Waterfall Peak
+  [265, -410, 135, 145, 92],   // NE Citadel Range
+];
+
+const peaksL3: Array<[number, number, number, number, number]> = [
+  [-260, -520, 190, 185, 165], // Far NW Alpine Spire
+  [-110, -620, 190, 180, 135], // Far NW Layered Blue Hills
+  [310, -560, 195, 185, 148],  // Far NE Glacier Ridge
+];
 
 export function region1GroundY(x: number, z: number): number {
   const road = region1RoadAt(z);
@@ -203,25 +225,16 @@ export function region1GroundY(x: number, z: number): number {
   const foothillNoise = fbm2D(x * 0.009 + 2.1, z * 0.009 - 1.4, 311, 3);
   const foothills = smoothstep(18, 125, sideDist) * (14 + foothillNoise * 26);
   // Layer 2: 4 distinct asymmetric mid-ground peaks with sunlit valley passes between them (75-125m)
-  const peaksL2: Array<[number, number, number, number, number]> = [
-    [-185, -110, 105, 130, 82],  // West Emerald Crag
-    [175, -135, 115, 140, 88],   // East Sunlit Ridge
-    [-160, -320, 125, 145, 96],  // NW Waterfall Peak
-    [265, -410, 135, 145, 92],   // NE Citadel Range
-  ];
   let midPeaks = 0;
   for (const [px, pz, rx, rz, ph] of peaksL2) {
+    if (Math.abs(x - px) > rx * 1.35 || Math.abs(z - pz) > rz * 1.35) continue;
     const d = Math.hypot((x - px) / rx, (z - pz) / rz);
     if (d < 1.35) { const w = 1 - smoothstep(0.12, 1.32, d); midPeaks = Math.max(midPeaks, w * w * ph * (0.78 + 0.38 * ridgeNoise)); }
   }
   // Layer 3: 3 distant soaring snow-capped alpine massifs in blue distance haze (155-205m)
-  const peaksL3: Array<[number, number, number, number, number]> = [
-    [-260, -520, 190, 185, 165], // Far NW Alpine Spire
-    [-110, -620, 190, 180, 135], // Far NW Layered Blue Hills
-    [310, -560, 195, 185, 148],  // Far NE Glacier Ridge
-  ];
   let farPeaks = 0;
   for (const [px, pz, rx, rz, ph] of peaksL3) {
+    if (Math.abs(x - px) > rx * 1.4 || Math.abs(z - pz) > rz * 1.4) continue;
     const d = Math.hypot((x - px) / rx, (z - pz) / rz);
     if (d < 1.4) { const w = 1 - smoothstep(0.10, 1.38, d); farPeaks = Math.max(farPeaks, w * w * ph * (0.82 + 0.32 * ridgeNoise)); }
   }
@@ -232,14 +245,14 @@ export function region1GroundY(x: number, z: number): number {
 
   // Asymmetric Waterfall Peak at (-68, -190) — trimmed tightly on right (x > -46) so lush green terraces shine!
   const wfDx = x > -56 ? (x - -56) * 1.45 : (x - -68) * 0.65;
-  const wfDist = Math.hypot(wfDx, (z - -190) * 0.88);
+  const wfDist = Math.abs(wfDx) > 42 ? 42 : Math.hypot(wfDx, (z - -190) * 0.88);
   const wfCliff = (1 - smoothstep(14, 42, wfDist)) * 52;
   // Hilltop Castle Plateau around (18, -280)
-  const castleDist = Math.hypot((x - 18) * 0.85, (z - -282) * 0.75);
+  const castleDist = Math.abs(x - 18) > 48 ? 40 : Math.hypot((x - 18) * 0.85, (z - -282) * 0.75);
   const castlePlateauBlend = 1 - smoothstep(22, 40, castleDist);
 
   // Windmill Knoll at (28, -54)
-  const millDist = Math.hypot(x - 28, z - -54);
+  const millDist = Math.abs(x - 28) > 22 ? 22 : Math.hypot(x - 28, z - -54);
   const millKnoll = (1 - smoothstep(8, 22, millDist)) * 5.2;
 
   let h = base + floorRoll + innerWall + outerMtns + backWall + farNorth + wfCliff + millKnoll;
@@ -267,6 +280,7 @@ export function region1GroundY(x: number, z: number): number {
 
   // Keep Tee pads crisp and level
   for (const p of REGION1_PLACES) {
+    if (Math.abs(x - p.teePos[0]) > 9.5 || Math.abs(z - p.teePos[2]) > 9.5) continue;
     const td = Math.hypot(x - p.teePos[0], z - p.teePos[2]);
     if (td < 9.5) {
       const tb = 1 - smoothstep(5.0, 9.5, td);
@@ -1376,7 +1390,10 @@ function storyKnollColour(x: number, y: number, z: number, top: boolean, h: numb
   return p < 0.40 ? 0x7d7567 : p < 0.56 ? 0x898072 : 0x948a79;
 }
 
-const storyHeightCache = new Map<number, number>();
+// Dense, row-major cache for the authored one-metre terrain extent.
+// Only needed while building the shared terrain, never during gameplay.
+const heightColumns = 1681;
+let storyHeightCache: Float64Array | undefined;
 // Open, rolling valley beside the castle and for 150 m behind it.
 function storyCastleValleyWeight(x: number, z: number): number {
   if (z >= -218 || z <= -535 || x <= -430 || x >= 350) return 0;
@@ -1408,22 +1425,24 @@ function storyOpenCastleValley(x: number, z: number, h: number): number {
 }
 
 function storyMountainHeight(wx: number, wz: number, step: number): number {
-  if (!Number.isInteger(wx) || !Number.isInteger(wz)) return storyOpenCastleValley(wx, wz, storyPyramidGround(wx, wz, storyMountainHeightRaw(wx, wz, step)));
-  const key = (wx + 1024) * 2048 + (wz + 1024);
-  const cached = storyHeightCache.get(key);
-  if (cached !== undefined) return cached;
+  const cache = storyHeightCache;
+  const indexed = cache && Number.isInteger(wx) && Number.isInteger(wz)
+    && wx >= -800 && wx <= 880 && wz >= -900 && wz <= 440;
+  const key = (wz + 900) * heightColumns + wx + 800;
+  if (indexed && !Number.isNaN(cache[key])) return cache[key];
   const h = storyOpenCastleValley(wx, wz, storyPyramidGround(wx, wz, storyMountainHeightRaw(wx, wz, step)));
-  storyHeightCache.set(key, h);
+  if (indexed) cache[key] = h;
   return h;
 }
 
 // Broad dune/hill supporting the distant golden pyramid above the compressed visual terrain.
+let pyramidHeight: number | undefined;
 function storyPyramidGround(x: number, z: number, base: number): number {
   const dx = x - 365, dz = z + 520;
   if (Math.abs(dx) > 230 || Math.abs(dz) > 230) return base;
   const d = Math.hypot(dx, dz) + (noise2D(x / 35, z / 35, 1961) - 0.5) * 16;
   if (d >= 220) return base;
-  const top = Math.round(region1GroundY(365, -520) - 8);
+  const top = pyramidHeight ??= Math.round(region1GroundY(365, -520) - 8);
   const t = smoothstep(62, 220, d);
   const hill = lerp(top, base, t);
   return Math.round(Math.max(base, hill));
@@ -1436,9 +1455,26 @@ function storyMountainHeightRaw(wx: number, wz: number, step: number): number {
   // Clear leftover old waterfall terrain immediately around the redesigned knoll.
   const aroundKnoll = wx >= -112 && wx <= 22 && wz >= -218 && wz <= -151;
 
-  const g = region1GroundY(wx, wz);
+  // The flat camera meadow takes priority over the mountain mask.
+  if (wx > -65 && wx < 12 && wz > -272 && wz < -198 && storyNearCamera(wx, wz)) return 19;
   const cell = storyMountainCell(wx, wz);
   const mass = cell.h;
+  let allow = 0;
+  if (mass > 8) {
+    // Keep castles, roads and the foreground meadow open; visual terrain only.
+    const road = region1RoadAt(wz);
+    const castle = Math.hypot((wx - 18) * 0.85, (wz + 282) * 0.75);
+    allow = smoothstep(24, 38, Math.abs(wx - road.x));
+    allow = Math.max(allow, smoothstep(305, 330, -wz));
+    allow *= smoothstep(30, 43, castle);
+    if (wz > -270 && wz < -204 && wx > -55 && wx < 48) {
+      allow *= 1 - (smoothstep(-272, -260, wz) * (1 - smoothstep(-215, -204, wz)));
+    }
+    // A solid mountain replaces the valley completely. Skip all six
+    // terrain samples when their result cannot affect the final height.
+    if (allow >= 0.999 && mass > 20) return cell.q;
+  }
+  const g = region1GroundY(wx, wz);
 
   let base: number;
   const side = storySideAmount(wx, wz);
@@ -1493,11 +1529,6 @@ function storyMountainHeightRaw(wx: number, wz: number, step: number): number {
     }
   }
 
-  // Castle foreground meadow: remove the isolated terrace line and the raised left ledge.
-  if (wx > -65 && wx < 12 && wz > -272 && wz < -198 && storyNearCamera(wx, wz)) {
-    base = 19;
-    return base;
-  }
   if (wx > -65 && wx < 16 && wz > -272 && wz < -198) {
     // Full flatten across the left lawn so the 1 m terrace riser (the dark line in the path-to-castle view) disappears.
     const w = smoothstep(-65, -53, wx) * (1 - smoothstep(8, 16, wx))
@@ -1505,22 +1536,8 @@ function storyMountainHeightRaw(wx: number, wz: number, step: number): number {
     base = Math.round(lerp(base, 19, w));
   }
 
-  if (mass > 8) {
-    // Keep castles, roads and the foreground meadow open; visual terrain only.
-    const road = region1RoadAt(wz);
-    const castle = Math.hypot((wx - 18) * 0.85, (wz + 282) * 0.75);
-    let allow = smoothstep(24, 38, Math.abs(wx - road.x));
-    allow = Math.max(allow, smoothstep(305, 330, -wz));
-    allow *= smoothstep(30, 43, castle);
-    if (wz > -270 && wz < -204 && wx > -55 && wx < 48) {
-      allow *= 1 - (smoothstep(-272, -260, wz) * (1 - smoothstep(-215, -204, wz)));
-    }
-    if (allow > 0) {
-      const mh = allow >= 0.999 ? cell.q : Math.round(lerp(base, cell.q, allow));
-      if (allow >= 0.999) return cell.q > base || cell.h > 20 ? cell.q : base;
-      return Math.max(base, mh);
-    }
-  }
+  if (allow >= 0.999) return Math.max(cell.q, base);
+  if (allow > 0) return Math.max(base, Math.round(lerp(base, cell.q, allow)));
   return base;
 }
 
@@ -1632,6 +1649,9 @@ function emitHeightfieldRing(
     const row = iz * nxCount;
     for (let ix = 0; ix < nxCount; ix++) {
       const wx = xMin + ix * step;
+      // Keep the one-cell neighbour band used by the four slope probes.
+      if (wx > exclXMin + 2 * step && wx < exclXMax - 2 * step &&
+          wz > exclZMin + 2 * step && wz < exclZMax - 2 * step) continue;
       // Story ch1: shift the terrace datum with slow noise so contour steps no longer run as
       // parallel staircase bands; shelves break at ridges instead of circling the mountain.
       // Story ch1: no per-cell datum offset. It made neighbouring terrace tops differ by small amounts,
@@ -1702,7 +1722,7 @@ function emitHeightfieldRing(
         massifTop = storyMix(lower, sand, blend);
       }
       if (outerKnoll !== null) massifTop = storyKnollColour(wx, h, wz, true, h);
-      const sideMeadow = massifTop === null && !inDesert && !inVolcano && storySideAmount(wx, wz) > 0 && h >= 5 && distToRiver(wx, wz).dist > distToRiver(wx, wz).width + 3;
+      const sideMeadow = massifTop === null && !inDesert && !inVolcano && storySideAmount(wx, wz) > 0 && h >= 5;
       if (massifTop !== null) topHex = massifTop;
       else if (sideMeadow) topHex = storyMeadowGreen(wx, wz);
 
@@ -2030,6 +2050,7 @@ function getOrBuildRegion1Chunks(): VoxelChunkData[] {
   buildHeroStructures(heroVol);
   const heroChunks = heroVol.extractChunks("hero05m", 96);
 
+  storyHeightCache = new Float64Array(heightColumns * 1341).fill(NaN);
   const valleyChunks = buildInnerValleyAndForests();
 
   const foothillChunks = emitHeightfieldRing(
@@ -2045,6 +2066,7 @@ function getOrBuildRegion1Chunks(): VoxelChunkData[] {
   );
 
   const mountainLedgeChunks = buildStoryMountainLedges();
+  storyHeightCache = undefined;
 
   const castle025Chunks = buildGrandFairytaleCastle025(18, 20.0, -282);
   const meadow025Chunks = buildSunlitMeadow025(-60, 64, -262, -176, region1GroundY);
