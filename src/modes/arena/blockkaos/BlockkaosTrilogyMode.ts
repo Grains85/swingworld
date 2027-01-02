@@ -1745,7 +1745,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   private hqMovedQueue: number[] = [];
-  private hqMovedLast = new Map<number, string>();
+  private hqMovedLast = new Float64Array(0);
   private hqMovedKey: string | null = null;
   private hqHoleBuiltOnce = false;
   private hqKingWasSquashed = false;
@@ -1753,10 +1753,21 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   /** Queue a voxel transform for Unreal if it changed since the last send. */
   private hqMove(vi: number, x: number, y: number, z: number, rotZ: number, sx: number, sy: number, sz: number): void {
-    const key = [x, y, z, rotZ, sx, sy, sz].map((v) => v.toFixed(2)).join(",");
-    if (this.hqMovedLast.get(vi) === key) return;
-    this.hqMovedLast.set(vi, key);
-    this.hqMovedQueue.push(vi, +x.toFixed(2), +y.toFixed(2), +z.toFixed(2), +rotZ.toFixed(3), +sx.toFixed(3), +sy.toFixed(3), +sz.toFixed(3));
+    // Compare the values actually sent. Stringifying seven fields per
+    // block here used most of a frame during the king's 8k-block reaction.
+    const last = this.hqMovedLast, i = vi * 7;
+    x = Math.round(x * 100) / 100;
+    y = Math.round(y * 100) / 100;
+    z = Math.round(z * 100) / 100;
+    rotZ = Math.round(rotZ * 1000) / 1000;
+    sx = Math.round(sx * 1000) / 1000;
+    sy = Math.round(sy * 1000) / 1000;
+    sz = Math.round(sz * 1000) / 1000;
+    if (last[i] === x && last[i+1] === y && last[i+2] === z && last[i+3] === rotZ &&
+        last[i+4] === sx && last[i+5] === sy && last[i+6] === sz) return;
+    last[i] = x; last[i+1] = y; last[i+2] = z; last[i+3] = rotZ;
+    last[i+4] = sx; last[i+5] = sy; last[i+6] = sz;
+    this.hqMovedQueue.push(vi, x, y, z, rotZ, sx, sy, sz);
   }
 
   private hqPark(vi: number): void {
@@ -1786,6 +1797,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const r1 = this.storyQuestProgress.region1;
     const bridgeDone = r1.tntLeft && r1.tntRight;
     const t = typeof performance !== "undefined" ? performance.now() / 1000 : 0;
+    const lift = this.bellHoist * BELL_HOIST_LIFT;
+    const squashed = this.kingHitT >= 0 && this.kingHitT < 1.6;
+    const flying = this.kingHitT >= 0 && this.kingHitT < 2.2 && !r1.bossDefeated;
+    const sq = squashed ? Math.sin((this.kingHitT / 1.6) * Math.PI) : 0;
+    const fy = 1 - 0.32 * sq, fxz = 1 + 0.2 * sq;
     const V = this.spec.voxels;
     for (let vi = 0; vi < V.length; vi++) {
       const v = V[vi];
@@ -1806,9 +1822,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         const k = 1 + Math.min(1, this.bellSwingT / 1.4) * 9;
         this.hqMove(vi, 4 + (v.x - 4) * k, 10 + (v.y + 300) * k, v.z, 0, 1, 1, 1);
       } else if (tag === 'quest-bell') {
-        const lift = this.bellHoist * BELL_HOIST_LIFT;
         if (this.bellSwingT < 0) {
-          if (lift > 0 || this.hqBellWasLifted) { this.hqBellWasLifted = lift > 0; this.hqMove(vi, v.x, v.y + lift, v.z, 0, 1, 1, 1); }
+          if (lift > 0 || this.hqBellWasLifted) this.hqMove(vi, v.x, v.y + lift, v.z, 0, 1, 1, 1);
           continue;
         }
         const bt = this.bellSwingT;
@@ -1818,20 +1833,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       } else if (tag === 'p3-boss') {
         if (r1.bossDefeated) continue;
         // At rest the king keeps his authored transform: never spend the moved budget on ~8000 idle body voxels.
-        if (!(this.kingHitT >= 0 && this.kingHitT < 1.6) && !this.hqKingWasSquashed) continue;
-        this.hqKingWasSquashed = this.kingHitT >= 0 && this.kingHitT < 1.6;
-        const sq = this.kingHitT >= 0 && this.kingHitT < 1.6 ? Math.sin((this.kingHitT / 1.6) * Math.PI) : 0;
-        const fy = 1 - 0.32 * sq, fxz = 1 + 0.2 * sq;
+        if (!squashed && !this.hqKingWasSquashed) continue;
         this.hqMove(vi, 18 + (v.x - 18) * fxz, 21.6 + (v.y - 21.6) * fy, -281 + (v.z + 281) * fxz, 0, fxz, fy, fxz);
       } else if (tag === 'quest-crown') {
         if (r1.bossDefeated) continue;
-        const flying = this.kingHitT >= 0 && this.kingHitT < 2.2;
         if (!flying && !this.hqCrownWasHidden) continue;
-        this.hqCrownWasHidden = flying;
         if (flying) this.hqMove(vi, v.x, v.y, v.z, 0, 0.001, 0.001, 0.001);
         else this.hqMove(vi, v.x, v.y, v.z, 0, 1, 1, 1);
       } else if (tag === 'fx-crown') {
-        const flying = this.kingHitT >= 0 && this.kingHitT < 2.2 && !r1.bossDefeated;
         if (!flying) { this.hqPark(vi); continue; }
         const fly = Math.sin(Math.min(1, this.kingHitT / 2.2) * Math.PI);
         this.hqMove(vi, v.x + fly * 3.5, 38.5 + (v.y + 300) + fly * 7.5, v.z, fly * 0.9, 1, 1, 1);
@@ -1865,6 +1874,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.hqMove(vi, v.x, by - 5 + (v.y + 300), v.z, 0, 1, 1, 1);
       }
     }
+    // Every block needs the same previous-frame flags until all parts
+    // have returned to rest. Clearing inside the loop restored only one.
+    this.hqBellWasLifted = lift > 0 || this.bellSwingT >= 0;
+    this.hqKingWasSquashed = squashed;
+    this.hqCrownWasHidden = flying;
     // slime cubes burst
     if (this.rxCubeVel.length > 0) {
       let ci = 0;
@@ -1884,7 +1898,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const hqKeyNow = this.hqKey();
     if (hqKeyNow !== this.hqMovedKey) {
       this.hqMovedKey = hqKeyNow;
-      this.hqMovedLast.clear();
+      const size = this.spec.regionId === REGION1_ID ? this.spec.voxels.length * 7 : 0;
+      if (this.hqMovedLast.length !== size) this.hqMovedLast = new Float64Array(size);
+      this.hqMovedLast.fill(NaN);
       // A new hole key rebuilds every voxel instance from the packet, which still holds voxels
       // destroyed or removed by completed quest steps (gate doors after the bell, bridge barricade,
       // TNT charges, crystals, king). Re-send those removals so finished steps stay finished.

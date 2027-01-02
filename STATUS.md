@@ -1,5 +1,16 @@
 # Status, 2027-01-02
 
+## Blockkaos Story reactions, Jan 2
+
+The last frame of each reaction used to restore only the first block
+of the bell, king and crown. Regression checks now verify all 27, 7956
+and 1313 transforms respectively and no repeated rest updates. Numeric
+transform caching avoids formatting seven strings per block. With 101
+simulated king reaction frames, median JS frame assembly fell from 12.30
+to 0.41 ms, p95 from 13.48 to 1.26 ms. This excludes JSON encoding,
+transport and Unreal rendering. Build, both chapter playthroughs and
+the journey test passed. Visible playback and 60 FPS still need checking.
+
 ## HQ loading and Blockkaos removals, Jan 2
 
 A scene key change used to requeue the first 600 pending removals and

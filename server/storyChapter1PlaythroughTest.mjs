@@ -84,11 +84,46 @@ function travel(mode, next) {
 }
 function newMode() { const m = new BlockkaosTrilogyMode(audio, ctx, "story", "blockkaos-story"); m.start(); return m; }
 
+// Unreal retains the last delta per block. Every part needs its own
+// restoration after a reaction, even when thousands share the timer.
+function checkReactionReset(mode) {
+  function movingParts() {
+    const moved = mode.hqFrame().voxel.moved ?? [];
+    const parts = new Map();
+    for (let i = 0; i < moved.length; i += 8) {
+      const index = moved[i];
+      if (["quest-bell", "p3-boss", "quest-crown"].includes(mode.spec.voxels[index].tag)) {
+        parts.set(index, moved.slice(i + 1, i + 8));
+      }
+    }
+    return parts;
+  }
+  movingParts();
+  mode.kingHitT = 0.8;
+  mode.bellHoist = 1;
+  const changed = movingParts();
+  mode.kingHitT = -1;
+  mode.bellHoist = 0;
+  const restored = movingParts();
+  for (const tag of ["quest-bell", "p3-boss", "quest-crown"]) {
+    const indices = mode.spec.voxels.flatMap((v, i) => v.tag === tag ? [i] : []);
+    assert.ok(indices.length > 1);
+    for (const index of indices) {
+      assert.ok(changed.has(index), tag + " animates");
+      const {x, y, z} = mode.spec.voxels[index];
+      const position = [x, y, z].map(n => Math.round(n * 100) / 100);
+      assert.deepEqual(restored.get(index), [...position, 0, 1, 1, 1], tag + " returns to rest");
+    }
+  }
+  assert.equal(movingParts().size, 0, "idle props do not resend");
+}
+
 const report = {};
 for (const profile of ["adult", "kids"]) {
   setPlayerProfile(profile);
   store.clear(); resetStoryQuestProgress();
   const mode = newMode(); mode.loadStage(0, true);
+  if (profile === "adult") checkReactionReset(mode);
   const limit = profile === "kids" ? 3 : 6;
   const counts = [];
   assertGoneInPacket(mode, "p1-gate", profile + " before bell:", false);
