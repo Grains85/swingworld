@@ -2675,3 +2675,15 @@ place at the end of the boost. The pack and camera now keep travelling
 without moving the landing target. The flow test checks a 60 m roll,
 unassisted finish after a single shot, podium and automatic return to the
 paddock. Local build, flow, menu and click tests passed.
+
+### Solbyn opening, G-04a (partial)
+The ten-second opening starts above the valley. Five raiders run out, the
+gate drops, Ture points and the camera settles behind the ball. A single
+world-space bell cue replaces the duplicate sight. No save or collision
+change. The browser now uses detailed crowd meshes and applies voxel colour
+once. Captured the actual opening in Chrome. Full blocks suite passed before
+the final spacing and tint adjustments. Build and chapter replay passed
+afterwards for both profiles, including skip by shot and timeout.
+Native playback, frame pacing, independent grading, stronger cottage detail
+and a more explicit rescue scene remain open. No Unreal launch while the
+owner's editor was active. Himmelsöarna underside work recorded in ROADMAP.

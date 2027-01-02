@@ -230,11 +230,42 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private guideTurn = 0;
   private guidePoint = 0;
   private guideParts: number[] = [];
+  private gateParts: number[] = [];
+  private doorLift = 0;
+
+  // Stage the closing portcullis without mutating collision or save data.
+  private setDoorLift(height:number) {
+    if (this.doorLift === height) return;
+    this.doorLift = height;
+    for (const vi of this.gateParts) {
+      const v = this.spec.voxels[vi];
+      if (v.alive) this.rxSetVoxel(vi,v.x,v.y+height,v.z,v.sx,v.sy,v.sz);
+    }
+  }
+
+  private stageRaid() {
+    if (this.spec.stageId !== "act1-village-gate") return;
+    const t = this.gateTime;
+    const drop = THREE.MathUtils.clamp((t-4.1)/.58,0,1);
+    this.setDoorLift(t < 0 ? 0 : 5.2*(1-drop*drop));
+    for (const m of this.spec.mobs) {
+      if (m.kind !== MobKind.ZOMBIE || m.patrolR !== 0) continue;
+      const side = m.homeX < 4 ? -1 : 1;
+      const rear = !Number.isInteger(m.homeX);
+      const run = THREE.MathUtils.smoothstep(t,rear ? 2.12 : 1.65,7.7);
+      const scatter = THREE.MathUtils.smoothstep(t,4.4,7.8);
+      m.x = 4+(m.homeX-4)*(1+.85*run)+side*19*scatter;
+      m.z = m.homeZ + (rear ? -2 : 1) + 22*run;
+      m.yaw = side*scatter*1.35+.14*Math.sin(t*7+m.id);
+      m.y = t < 0 ? -300 : region1GroundY(m.x,m.z)+.32*Math.abs(Math.sin(t*9+m.id));
+    }
+  }
 
   private introduceGate(): void {
     if (this.spec.stageId !== "act1-village-gate" || this.storyQuestProgress.region1.bellRung ||
         this.shotsTaken || typeof document === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     this.gateTime = 0;
+    this.stageRaid();
     this.updateCamera(1);
     this.renderHud();
   }
@@ -242,6 +273,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private finishIntro(): void {
     if (this.gateTime < 0) return;
     this.gateTime = -1;
+    this.stageRaid();
+    this.syncWebMobs();
     this.liftGuide(0);
     this.updateCamera(1);
     this.hudDirty = true;
@@ -524,7 +557,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       }
       dressStage(this.spec);
       this.guideParts = [];
+      this.gateParts = [];
       if (this.spec.regionId === REGION1_ID) this.spec.voxels.forEach((v, i) => {
+        if (v.tag === "p1-gate") this.gateParts.push(i);
         if (v.tag?.startsWith("trail-guide")) this.guideParts.push(i);
       });
       this.collisionGrid = null;
@@ -1057,12 +1092,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.gateTime >= 0 && !this.ctx.overlay.courseLoadingShown && (typeof document === "undefined" || (!document.hidden &&
         document.querySelector<HTMLElement>("[data-hq-curtain]")?.style.display !== "block"))) {
       this.gateTime += dt;
-      const t = this.gateTime;
+      const t = this.gateTime - 4.65;
       const ease = THREE.MathUtils.smoothstep;
       const hop = THREE.MathUtils.clamp((t - 1.38) / .76, 0, 1);
       this.liftGuide(2.1 * hop * (1 - hop), ease(t, .55, 1.2) - ease(t, 1.62, 2.1),
         ease(t, 1.32, 1.67) - ease(t, 2.5, 2.9));
-      if (this.gateTime >= 6.4) this.finishIntro();
+      if (this.gateTime >= 10) this.finishIntro();
     }
     const sk = this.worldChangesGroup?.getObjectByName('slimeGloss');
     if (sk && sk.visible) { const sq = 1 + Math.sin(this.elapsed * 2.6) * 0.035; sk.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq)); }
@@ -1724,6 +1759,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.hudDirty = true;
     }
 
+    if (this.gateTime >= 0) this.stageRaid();
     if (anyActive) this.syncWebMobs();
   }
 
@@ -1860,7 +1896,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.chargeRing.scale.setScalar(4);
       this.chargeRing.visible = true;
     }
-    this.readyRing.visible = true;
+    this.readyRing.visible = this.spec.stageId !== "act1-village-gate";
     this.ballMesh.position.set(this.ballState.x, this.ballState.y, this.ballState.z);
   }
 
@@ -1870,7 +1906,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     // Use the same lens for mouse projection, the web view and HQ.
     const gate = this.spec.stageId === "act1-village-gate";
     const lens = this.epicCamActive ? 58 : this.camOverride || this.phase === "charging" ? 50
-      : gate ? 31 : 50;
+      : gate ? 43 + 10*(this.gateTime < 0 ? 0 : 1-THREE.MathUtils.smoothstep(this.gateTime,1,4)) : 50;
     if (this.camera.fov !== lens) {
       this.camera.fov = lens;
       this.camera.updateProjectionMatrix();
@@ -1910,23 +1946,29 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         const globe = this.spec.mechanic === "tnt-globe-500";
         const cabin = this.spec.stageId === "bomb-01-cabin";
         const back = arena ? 28 : globe ? 23 : cabin ? 11 : this.spec.stageId === "aerial" ? 12 : gate ? 13 : 16;
-        const rise = arena ? 17 : globe ? 6 : cabin ? 2.8 : this.spec.stageId === "aerial" ? 2.9 : gate ? 2.45 : this.spec.regionId ? 5.7 : this.spec.stageId === "bomb-19-windmill" ? 4.2 : 5;
+        const rise = arena ? 17 : globe ? 6 : cabin ? 2.8 : this.spec.stageId === "aerial" ? 2.9 : gate ? 3.55 : this.spec.regionId ? 5.7 : this.spec.stageId === "bomb-19-windmill" ? 4.2 : 5;
         const pitch = Math.atan(Math.tan(.335) * Math.tan(lens * Math.PI / 360) / Math.tan(25 * Math.PI / 180)) - Math.atan2(rise, back);
         targetPos.set(x - dx * back, y + rise, z - dz * back);
         targetLook.set(targetPos.x + dx * 60, targetPos.y + Math.tan(pitch) * 60, targetPos.z + dz * 60);
       }
     }
 
-    // A glance and a pointing paw, a push through the lane to the bell,
-    // then track back to the real tee. Both renderers use this camera.
+    // Establish the valley, follow the raid, cut to Ture's warning,
+    // then follow the pointing paw to the bell and settle behind the ball.
     if (this.gateTime >= 0 && gate) {
-      const push = THREE.MathUtils.smoothstep(this.gateTime, 2.45, 3.95);
-      const back = THREE.MathUtils.smoothstep(this.gateTime, 4.45, 6.35);
-      const turn = THREE.MathUtils.smoothstep(this.gateTime, 2.05, 2.82);
-      const pos = new THREE.Vector3(4.1, 5, 3.6).lerp(new THREE.Vector3(2, 7, -6), push);
-      const look = new THREE.Vector3(5, 4.38, -6).lerp(new THREE.Vector3(4, 8.6, -43), turn);
-      targetPos.lerp(pos, 1 - back);
-      targetLook.lerp(look, 1 - back);
+      const t = this.gateTime, ease = THREE.MathUtils.smoothstep;
+      if (t < 5) {
+        const dive = ease(t,0,4.65);
+        targetPos.set(-26,38,12).lerp(new THREE.Vector3(2,7,-9),dive);
+        targetLook.set(6,5,-58).lerp(new THREE.Vector3(4,7,-40),dive);
+      } else {
+        const back = ease(t,8,9.95);
+        const turn = ease(t,6.45,7.72);
+        const pos = new THREE.Vector3(4.1,5,1.4).lerp(new THREE.Vector3(2,7,-4),turn);
+        const look = new THREE.Vector3(5,4.38,-6).lerp(new THREE.Vector3(4,9,-43),turn);
+        targetPos.lerp(pos,1-back);
+        targetLook.lerp(look,1-back);
+      }
     }
     // Later chapters change maps. Ease down into the next tee from a short fly-in.
     if (this.travelTimer < this.travelDuration && !this.spec.regionId && !this.epicCamActive) {
@@ -1936,7 +1978,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       targetPos.y += 5 * approach;
       targetPos.x -= 4 * approach;
     }
-    const lerpRate = Math.min(1, dt * (this.epicCamActive ? 2.5 : 5.5));
+    const lerpRate = this.gateTime >= 0 ? 1 : Math.min(1, dt * (this.epicCamActive ? 2.5 : 5.5));
     this.camPos.lerp(targetPos, lerpRate);
     this.camLook.lerp(targetLook, lerpRate);
 
@@ -1958,6 +2000,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (pad) return [pad.x,.72,pad.z];
     }
     if (this.spec.mode === "range" && this.rangeAim) return this.rangeAim;
+    // The gate already has a world-space golden guide. Avoid drawing a
+    // second screen-space sight on top of it in HQ.
+    if (this.spec.stageId === "act1-village-gate") return null;
     if (this.spec.mechanic !== "range-zombie") return this.spec.targetPos;
     // Track the closest live attacker without steering the player's shot.
     const [tx, , tz] = this.spec.teePos;
@@ -2085,6 +2130,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const v = V[vi];
       const tag = v.tag;
       if (!tag) continue;
+      if (tag === "p1-gate" && v.alive) this.hqMove(vi,v.x,v.y+this.doorLift,v.z,0,1,1,1);
       if (tag.startsWith("trail-guide") && v.alive) {
         const p = this.guidePose(vi);
         this.hqMove(vi, p.x, p.y, p.z, p.angle, p.sx, p.sy, 1);
@@ -2659,7 +2705,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const chargeMap = primary || powder ? bombChargeTexture(primary) : null;
       const mat = new THREE.MeshStandardMaterial({
         map: chargeMap ?? (p.emissive < 0.35 && voxelTex ? voxelTex : null),
-        color: bomb ? 0xffffff : p.hex,
+        color: bomb || this.spec.regionId === REGION1_ID ? 0xffffff : p.hex,
         roughness: p.rough,
         metalness: p.metal,
         emissive: primary ? 0x441500 : p.emissive > 0 ? p.hex : 0x000000,
@@ -2674,7 +2720,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         const v = this.spec.voxels[vIdx];
         DUMMY.position.set(v.x, v.y, v.z);
         DUMMY.rotation.set(0, 0, 0);
-        DUMMY.scale.set(v.sx, v.sy, v.sz);
+        // The browser has its own quest beacons. The portable gold blocks
+        // are for HQ only and would otherwise show through the prologue.
+        if (v.tag?.startsWith("mk-")) DUMMY.scale.setScalar(0);
+        else DUMMY.scale.set(v.sx, v.sy, v.sz);
         DUMMY.updateMatrix();
         mesh.setMatrixAt(k, DUMMY.matrix);
         if (useJitter) {
@@ -2701,7 +2750,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const bossMesh = this.instancedByMat.get(1);
     if (bossMesh) {
       // instance colour multiplies the grass palette colour (0x5ad442); compensate so the body renders as lime (180,235,70)
-      const base = new THREE.Color(0x5ad442);
+      const base = bossMesh.mesh.material instanceof THREE.MeshStandardMaterial ? bossMesh.mesh.material.color : new THREE.Color(0x5ad442);
       const want = new THREE.Color().setRGB(180 / 255, 235 / 255, 70 / 255, THREE.SRGBColorSpace);
       const lime = new THREE.Color((want.r / base.r) * 1.25, (want.g / base.g) * 1.22, (want.b / base.b) * 1.2);
       let tinted = false;
@@ -2716,14 +2765,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     // Build instanced voxel mobs (500 mobs in just 2 draw calls!)
     if (this.spec.mobs.length > 0) {
-      const festival = this.spec.mechanic === "mobs-blast-500";
-      const bodyGeo = festival ? crowdBody() : new THREE.BoxGeometry(0.9, 1.35, 0.55);
+      const detailed = this.spec.mechanic === "mobs-blast-500" || this.spec.regionId === REGION1_ID;
+      const bodyGeo = detailed ? crowdBody() : new THREE.BoxGeometry(0.9, 1.35, 0.55);
       const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2b8ea8, roughness: 0.78 });
-      const headGeo = festival ? crowdHead() : new THREE.BoxGeometry(0.75, 0.75, 0.75);
+      const headGeo = detailed ? crowdHead() : new THREE.BoxGeometry(0.75, 0.75, 0.75);
       const headMat = new THREE.MeshStandardMaterial({ color: 0x58b847, roughness: 0.72 });
       this.mobBodyMesh = new THREE.InstancedMesh(bodyGeo, bodyMat, this.spec.mobs.length);
       this.mobHeadMesh = new THREE.InstancedMesh(headGeo, headMat, this.spec.mobs.length);
-      if (this.spec.mechanic === "mobs-blast-500") {
+      if (detailed) {
         // Keep both batches. Distinct uniforms stop the crowd blending into the pitch.
         bodyMat.vertexColors = headMat.vertexColors = true;
         bodyMat.color.setHex(0xffffff);
@@ -2774,7 +2823,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         continue;
       }
       const festival = this.spec.mechanic === "mobs-blast-500";
-      const floor = festival ? .5 : 0;
+      // On the village road the visible voxel cap sits above the terrain sample.
+      const floor = festival ? .5 : this.spec.regionId === REGION1_ID && m.kind === MobKind.ZOMBIE ? .54 : 0;
       DUMMY.position.set(m.x, floor + m.y + 0.75 * m.scale, m.z);
       DUMMY.rotation.set(m.blasted ? m.yaw * 0.7 : 0, festival && !m.blasted ? .4*Math.sin(m.yaw) : m.yaw, m.blasted ? m.yaw * 0.5 : 0);
       DUMMY.scale.setScalar(m.scale);
@@ -2867,7 +2917,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (!tag || !tag.startsWith('mk-')) continue;
       const base = tag.replace('-arrow', '');
       const ringId = base === 'mk-bell' ? 'bell' : base === 'mk-tnt-left' ? 'tntLeft' : base === 'mk-tnt-right' ? 'tntRight' : 'crown';
-      const show = this.gateTime < 0 && region1RingVisible(r1, ringId);
+      const show = !this.questBeacons.length && this.gateTime < 0 && region1RingVisible(r1, ringId);
       if (this.mkWebShown.get(vi) === show) continue;
       this.mkWebShown.set(vi, show);
       if (!show) this.hideWebVoxel(vi, v.mat);

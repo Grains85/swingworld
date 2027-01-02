@@ -2243,6 +2243,12 @@ export function buildRegion1StoryStage(stageIndex: number): VoxelSceneSpec {
   for (const [vx, vz] of [[2, -236], [7, -234], [12, -236], [-2, -238], [16, -238]]) b.addMob(MobKind.VILLAGER, vx, -300, vz, { patrolR: 0, scale: 1.6 });
 
 
+  // The opening cast stays below the terrain outside the film. Keep the
+  // same roster across the three places so the shared packet stays valid.
+  for (const x of [1, 4, 7, 2.5, 5.5]) {
+    b.addMob(MobKind.ZOMBIE,x,-300,-39,{patrolR:0,scale:1.55,yaw:0});
+  }
+
   // Portable chapter props (spec.voxels, so Unreal draws them too). Tags drive the animation channel (voxel.moved).
   const addRing = (cx: number, cy: number, cz: number, r: number, tag: string) => {
     const n = 28;

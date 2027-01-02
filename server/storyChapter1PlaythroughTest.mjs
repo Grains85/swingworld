@@ -133,7 +133,14 @@ for (const profile of ["adult", "kids"]) {
   mode.update(1 / 60);
   assert.equal(mode.gateTime, 0);
   ctx.overlay.courseLoadingShown = false;
-  for (let i = 0; i < 105; i++) mode.update(1 / 60);
+  mode.update(1/60);
+  assert(mode.camera.position.y > 30 && mode.doorLift > 5);
+  const cast = mode.spec.mobs.filter(m => m.homeZ === -39 && m.patrolR === 0);
+  assert.equal(cast.length,5);
+  for (let i = 1; i < 300; i++) mode.update(1 / 60);
+  assert(cast.every(m => m.z > -30 && m.y > 0));
+  assert.equal(mode.doorLift,0);
+  for (let i = 300; i < 384; i++) mode.update(1 / 60);
   assert(mode.guideLift > .4 && mode.guidePoint > .9);
   if (profile === "adult") {
     mode.onKeyDown("Enter");
@@ -141,10 +148,20 @@ for (const profile of ["adult", "kids"]) {
     assert.equal(mode.guidePoint, 0);
     assert.equal(mode.gateTime, -1);
   }
+  if (profile === "adult") {
+    mode.gateTime = 0;
+    for (let i=0;i<605;i++) mode.update(1/60);
+    assert.equal(mode.gateTime,-1);
+    assert.equal(mode.doorLift,0);
+    assert(cast.every(m=>m.y===-300));
+    assert.deepEqual(mode.hqFrame().voxel.aim,[]);
+    assert.equal(mode.shotsTaken,0);
+  }
   // The first real shot must also skip the scene without getting swallowed.
   shoot(mode, 60, 5, 0.3, 0.5);
   assert.equal(mode.gateTime, -1);
   assert.equal(mode.guideLift, 0);
+  assert(cast.every(m=>m.y===-300));
   assert.equal(mode.shotsTaken, 1);
   shoot(mode, -60, 5, 0.3, 0.5);
   assert(mode.missStreak >= 2, profile + " misses counted");

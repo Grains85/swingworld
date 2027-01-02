@@ -89,6 +89,18 @@ with waterfalls, layered islands and distinct silhouettes in each style.
 Verify ball recovery, assisted play, camera sightlines and performance before
 expanding the course.
 
+### Himmelsöarna — revise the undersides across all 18 holes
+
+Summer and Autumn are not visually approved. The owner sees pixelated,
+unnatural undersides. Start with one shared rock mesh for both seasons.
+Shape overhangs, eroded strata and irregular tapered bases, with broad
+continuous faces instead of a voxel staircase. Inspect mesh normals, UVs,
+mip transitions and seams at the rim before adding detail. Seasonal colour
+and vegetation should change without changing landing zones or collision.
+Compare the same tee, low flyby and approach in both seasons on small
+and large islands, then check all 18 holes for visible seams, frame times
+and safe recovery. Preserve the deliberate geometry in Block and Cartoon.
+
 ## Course style sequence
 
 1. Finish summer and autumn for 252 holes, preserving course identity.
