@@ -45,6 +45,51 @@ function assertCentred(m) {
 }
 
 setPlayerProfile("adult");
+
+// A skipped stage may still deliver its message. It must not replace the
+// current preview, and a damaged stage must never be reused after restart.
+{
+  const { buildBombScene } = await import("../src/modes/arena/blockkaos/bombLevels.ts");
+  const { prepareChunkSurfaces, terrainTransfers } = await import("../src/modes/arena/blockkaos/voxelChunkMesher.ts");
+  const jobs = [];
+  const previous = globalThis.Worker;
+  globalThis.Worker = class {
+    postMessage(index) { this.index = index; jobs.push(this); }
+    terminate() { this.stopped = true; }
+  };
+  const bomb = new BlockkaosTrilogyMode(audio, ctx, "bomb", "blockkaos-bomb");
+  try {
+    bomb.start();
+    assert.equal(jobs[0].index, 1);
+    bomb.loadStage(17);
+    assert.ok(jobs[0].stopped);
+    assert.equal(jobs[1].index, 18);
+    const spec = buildBombScene(18);
+    const surfaces = prepareChunkSurfaces(spec.terrainChunks);
+    const data = structuredClone({spec, surfaces}, {transfer:terrainTransfers(spec.terrainChunks, surfaces)});
+    jobs[1].onmessage({data});
+    jobs[0].onmessage({data:{spec:{stageIndex:1}}});
+    bomb.loadStage(18);
+    assert.equal(bomb.spec, data.spec);
+    assert.equal(bomb.spec.mobs.length, 500);
+    const key = bomb.hqKey();
+    const packet = bomb.hqHole();
+    bomb.spec.mobs[0].alive = false;
+    bomb.loadStage(18, true);
+    assert.ok(bomb.spec.mobs[0].alive);
+    const { encodeVoxelPacket } = await import("../src/modes/arena/blockkaos/voxelPacket.ts");
+    assert.equal(Buffer.compare(Buffer.from(packet), Buffer.from(encodeVoxelPacket(key, bomb.spec))), 0);
+    bomb.loadStage(19);
+    assert.equal(jobs.at(-1).index, 0);
+    jobs.at(-1).onerror();
+    assert.ok(jobs.at(-1).stopped);
+  } finally {
+    bomb.dispose();
+    if (previous === undefined) delete globalThis.Worker;
+    else globalThis.Worker = previous;
+  }
+}
+
 const cabin = stage("bomb", 0);
 assertCentred(cabin);
 assert.ok(cabin.spec.teePos[1] > .5, "tee above the terrain");

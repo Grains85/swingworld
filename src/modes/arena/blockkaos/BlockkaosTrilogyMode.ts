@@ -63,8 +63,9 @@ import {
 import { StoryQuestHud } from "./storyQuestHud";
 import { StoryChapterHud } from "./storyChapterHud";
 import { region1GroundY, valleyQuestChunks, takeOpeningSurfaces } from "./storyRegion1World";
-import { BOMB_LEVELS, buildBombLevel } from "./bombLevels";
-import { applyBombTargetScale, assistKidsBombBall, bombTargetScale } from "./bombTargetScale";
+import { BombPreload } from "./bombPreload";
+import { BOMB_LEVELS, buildBombScene } from "./bombLevels";
+import { assistKidsBombBall } from "./bombTargetScale";
 import { dressStage } from "./festival";
 import { RANGE_MODES, buildRangeMode } from "./rangeModes";
 import { spotUnderClick, solveClickLaunch, type ClickLaunch, type ClickTrace } from "../../shared/clickAim";
@@ -166,6 +167,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private hqMobSyncAccum = 0;
 
   // Three.js Web fallback objects
+  private bombPreload?: BombPreload;
   private readonly minePreload = new MinePreload();
   private readonly worldGroup = new THREE.Group();
   private readonly mobGroup = new THREE.Group();
@@ -359,6 +361,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   loadStage(index: number, forceRebuild = false): void {
     this.openingReady = false;
+    let opening: ChunkSurface[] | undefined;
+    let bombTerrain: ReturnType<typeof buildThreeChunkMeshes> | undefined;
     const prevRegion = this.spec?.regionId;
     const prevStage = this.stageIndex;
     const normalizedStoryIdx = this.trilogyMode === "story" ? ((index % STORY_STAGES.length) + STORY_STAGES.length) % STORY_STAGES.length : index;
@@ -400,14 +404,15 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (this.trilogyMode === "story") {
         this.spec = buildStoryStage(index);
       } else if (this.trilogyMode === "bomb") {
-        this.spec = applyBombTargetScale(buildBombLevel(index), bombTargetScale(false), false);
+        const prepared = this.bombPreload?.take(index);
+        this.spec = prepared?.spec ?? buildBombScene(index);
+        bombTerrain = prepared?.built;
       } else {
         this.spec = buildRangeMode(index);
       }
       dressStage(this.spec);
       this.collisionGrid = null;
     }
-    let opening: ChunkSurface[] | undefined;
     if (this.spec.regionId === REGION1_ID && this.spec.terrainChunks) {
       const { tntLeft, tntRight } = this.storyQuestProgress.region1;
       const repaired = tntLeft && tntRight;
@@ -460,7 +465,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.sunLight) { const [tx, ty, tz] = this.spec.targetPos; this.sunLight.target.position.set(tx, ty, tz); this.sunLight.position.set(tx + 75, ty + 138, tz + 65); }
     this.scene.fog = (this.spec.regionId === REGION1_ID || this.spec.regionId === REGION2_ID) ? new THREE.FogExp2(this.spec.regionId === REGION2_ID ? 0xa4daff : 0x9cd6ff, 0.00052) : new THREE.Fog(this.spec.fogHex, 150, 440);
 
-    if (!seamlessRegion1) this.rebuildWebMeshes(opening);
+    if (!seamlessRegion1) this.rebuildWebMeshes(opening, bombTerrain);
     // The castle quest gives us time to generate the next region in parallel.
     if (this.spec.regionId === REGION1_ID && this.stageIndex === 2) this.minePreload.start();
     else this.minePreload.cancel();
@@ -472,6 +477,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.aimAtTarget();
     if (!this.travelDuration) this.updateCamera(1);
     this.showStageObjective();
+    this.bombPreload?.start(this.stageIndex);
   }
 
   private showStageObjective(): void {
@@ -570,7 +576,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (typeof window !== "undefined" && this.trilogyMode === "story") (window as unknown as Record<string, unknown>).__bkStory = this;
     // The constructor already built this stage for preview and HQ. Only
     // refresh the newly mounted HUD on first entry. Re-entry still resets.
+    if (this.trilogyMode === "bomb") this.bombPreload ??= new BombPreload();
     if (this.openingReady) {
+      this.bombPreload?.start(this.stageIndex);
       this.openingReady = false;
       this.showStageObjective();
     } else {
@@ -580,6 +588,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   stop(): void {
+    this.bombPreload?.cancel();
+    this.bombPreload = undefined;
     this.minePreload.cancel();
     this.autoAdvanceTimer = -1;
     this.unmountHud();
@@ -854,7 +864,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
-    const proxy = this.minePreload.warm(this.scene);
+    const proxy = this.bombPreload?.warm(this.scene) ?? this.minePreload.warm(this.scene);
     try {
       renderer.render(this.scene, this.camera);
     } finally {
@@ -2085,7 +2095,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
 
 
-  private rebuildWebMeshes(opening?: ChunkSurface[]): void {
+  private rebuildWebMeshes(opening?: ChunkSurface[], bombTerrain?: ReturnType<typeof buildThreeChunkMeshes>): void {
     disposeObject3D(this.worldGroup);
     this.worldGroup.clear();
     disposeObject3D(this.mobGroup);
@@ -2375,7 +2385,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       // loadStage already applied the quest cuts for both renderers.
       const chunks = this.spec.terrainChunks;
       const prepared = this.spec.regionId === REGION2_ID ? this.minePreload.take(chunks) : undefined;
-      const built = prepared ?? buildThreeChunkMeshes(chunks, opening);
+      const built = prepared ?? bombTerrain ?? buildThreeChunkMeshes(chunks, opening);
       this.bridgeGapCut = bridgeBroken;
       this.worldGroup.add(built.group);
       this.chunkStats = built.stats;

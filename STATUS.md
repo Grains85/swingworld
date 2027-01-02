@@ -1,5 +1,29 @@
 # Status, 2027-01-02
 
+## Bomb level handoff, Jan 2
+
+Prepare only the next level in a browser worker. Transfer its terrain
+and vertex buffers, then submit one hidden geometry per web frame.
+A jump or early shot can still use the synchronous builder. Stop cancels
+the job. Replays always get fresh damage state.
+
+At Bomb index 18 (500 mobs), three 1080p Chrome comparisons with the
+worker preview disabled/enabled took 35–38 vs 1–1.2 ms in loadStage.
+After adding incremental GPU uploads, two complete web laps prepared all
+40 transitions. The median switch took 1.5 and 1.7 ms. In the first 66
+animation intervals per switch, 37 of 40 had no interval above 17 ms.
+Leaving the cabin for the first time still peaked at 66.6 and 50 ms.
+Deferring geometry disposal alone did not remove the spike. The return
+to the cabin went from a 49.9 ms peak to 16.8 in both laps.
+
+Build and test:blocks passed. All 40 HQ packet hashes matched the synchronous path in Node. No new
+native timing while the owner's Unreal process is active. The previous
+49.19 ms GPU spike in Unreal remains unverified. Keep the 60 FPS gate open.
+Independent review of five real web frames requested Astra via Codex
+(served model unconfirmed). 7.8 overall, art 8, targets 7.5. Next improve
+the domino tower silhouette, fill the stadium gap and increase contrast
+around the existing small ball. No visual approval.
+
 ## Wind Gate junior drop safety, Jan 2
 
 On the same 796 misses, 239 old drops had a gap within the 3 m

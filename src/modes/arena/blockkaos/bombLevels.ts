@@ -1,3 +1,4 @@
+import { applyBombTargetScale, bombTargetScale } from "./bombTargetScale";
 import {
   buildHeroColosseum,
   buildHeroCrystalCavern,
@@ -453,3 +454,8 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
   };
 }
 
+
+// Both paths use the same adult layout. Assistance belongs to the shot.
+export function buildBombScene(index: number): VoxelSceneSpec {
+  return applyBombTargetScale(buildBombLevel(index), bombTargetScale(false), false);
+}
