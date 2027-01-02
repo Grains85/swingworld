@@ -18,10 +18,11 @@ export const SKY_HOLES: GolfHoleSpec[] = [{
   ],
 }];
 
+export const CASTLE_SHELF = [-61,-361,19,22,78] as const;
 export const islands = [
   [0,6,24,17,91], [-55,-54,15,17,62], [-30,-143,32,46,53], [68,-195,24,33,66],
   [0,-297,39,42,52], [-84,-85,16,19,73], [99,-102,19,24,69],
-  [-91,-237,25,32,63], [111,-249,20,24,80], [-61,-361,19,22,78],
+  [-91,-237,25,32,63], [111,-249,20,24,80], CASTLE_SHELF,
 ] as const;
 
 // Plateau edges lose altitude sharply. Both the ball and the HQ mesh read
@@ -41,6 +42,9 @@ export function skyHeight(x: number, z: number) {
 }
 
 export function shelfSupports(x: number, z: number) {
+  // Reserve the distant landmark foundation in the shared tree plan.
+  const [cx,cz,rx,rz] = CASTLE_SHELF;
+  if (Math.hypot((x-cx)/rx,(z-cz)/rz) < 1.1) return false;
   // Keep the flag clear on approaches from both sides of the gap.
   if (z < -254 && z > -337 && Math.abs(x) < 23) return false;
   // Keep the high route visible from the back tee.

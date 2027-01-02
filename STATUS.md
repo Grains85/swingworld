@@ -1,5 +1,27 @@
 # Status, 2027-01-02
 
+## Wind Gate junior drop safety, Jan 2
+
+On the same 796 misses, 239 old drops had a gap within the 3 m
+test ring. Now zero. The first margin-only change increased fallbacks to
+the original tee from 39 to 51. A denser long-range search brought that
+to zero. No changes to adult shot physics. The test samples 24 directions
+per drop and verifies consecutive rescues restore the normal tracer.
+
+Web camera now leads toward the landing ring. Gold diamonds trace the
+remaining arc, the minimap and pin panel return on landing, and the
+no-penalty notice is immediately legible. Checked all three web looks
+with the castle or village on a dedicated shelf. Filtered unsupported
+grass cards. Final Chrome 1080p shot had 353 callbacks, 50 in rescue,
+16.8 ms maximum interval. No native capture or sustained FPS claim.
+
+Fixed-prompt Codex reviews requested Astra (served model unconfirmed)
+on four frames each. Overall 8.0, 8.2, 8.0, 8.3 vs 8.3 before. Final
+tracking 8.5, rescue 8, art 8.5. No overall gain or approval. Keep the
+safer drops. Next revisit the camera composition and landing contrast
+after checking Bomb level 18 load times. Build, physics, flow, menus
+and Wind Gate tests passed. HQ checks passed across 252 holes.
+
 ## Wind Gate cliffs and rescue visibility, Jan 2
 
 Web only. Replaced stretched turf walls and the black gap with faceted

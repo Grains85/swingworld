@@ -432,6 +432,7 @@ const BASE_CSS = [
   ".fg-callout{position:fixed;left:50%;top:68px;max-width:42vw;transform:translate(-50%,10px) scale(0.95);opacity:0;padding:6px 12px;border-radius:4px;background:rgba(16,27,38,0.78);border:1px solid rgba(255,255,255,0.24);font-size:clamp(12px,1vw,17px);font-weight:800;color:#ffffff;text-shadow:0 2px 10px rgba(0,0,0,0.6);box-shadow:0 14px 36px rgba(0,0,0,0.55);transition:opacity 180ms ease,transform 180ms ease;pointer-events:none;z-index:26;}",
   ".fg-turn-banner.show ~ .fg-callout{top:120px;}",
   ".fg-callout.show{opacity:1;transform:translate(-50%,0) scale(1);}",
+  ".fg-callout.show.recovery{transition:none;background:#102339;color:#ffdc75;border-color:#ffc536;}",
   // the commentator's line: a caption low on the screen, clear of the call-outs
   ".fg-comment{position:fixed;left:50%;bottom:15%;transform:translate(-50%,8px);opacity:0;max-width:min(760px,calc(100vw - 420px));padding:8px 18px 8px 14px;border-radius:2px;background:rgba(16,27,38,0.86);border-left:3px solid #f5c542;font-size:clamp(15px,1.5vw,20px);font-weight:600;color:#f8fafc;text-shadow:0 1px 6px rgba(0,0,0,0.6);box-shadow:0 10px 28px rgba(0,0,0,0.45);transition:opacity 220ms ease,transform 220ms ease;pointer-events:none;z-index:25;}",
   ".fg-comment.show{opacity:1;transform:translate(-50%,0);}",
@@ -2783,11 +2784,12 @@ export class FantasyHud {
     }, 2000);
   }
 
-  showCallout(textSv: string, textEnOrDuration?: string | number): void {
+  showCallout(textSv: string, textEnOrDuration?: string | number, recovery = false): void {
     if (!this.calloutEl) return;
     const isEn = typeof textEnOrDuration === "string";
     const duration = typeof textEnOrDuration === "number" ? textEnOrDuration : 2500;
     this.calloutEl.textContent = isEn ? L(textSv, textEnOrDuration) : textSv;
+    this.calloutEl.classList.toggle("recovery", recovery);
     this.calloutEl.classList.add("show");
     if (this.calloutTimer !== null) window.clearTimeout(this.calloutTimer);
     this.calloutTimer = window.setTimeout(() => {

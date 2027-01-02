@@ -28,6 +28,7 @@ const ICO_FLAG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" st
 const ICO_CHEV = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
 
 const MINIMAP_CSS = [
+  ".gmm-card.gmm-recovering{visibility:hidden;}",
   ".gmm-card{position:fixed;right:12px;bottom:12px;width:236px;display:flex;flex-direction:column;padding:0;border-radius:2px;background:rgba(22,34,46,0.88);border:1px solid rgba(255,255,255,0.14);box-shadow:0 8px 24px rgba(0,0,0,0.45);pointer-events:auto;z-index:19;font-family:'Segoe UI','Inter',system-ui,sans-serif;color:#ffffff;user-select:none;overflow:hidden;}",
   ".gmm-header{height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 9px;background:rgba(16,27,38,0.95);border-bottom:1px solid rgba(255,255,255,0.12);}",
   ".gmm-header-ico{display:inline-flex;align-items:center;color:#e2e8f0;opacity:0.92;width:18px;}",
@@ -109,6 +110,10 @@ export class GolfMinimap {
   private trees: { x: number; z: number }[] = [];
   /** Ball position the current view was framed for; a ball outside it re-frames the map. */
   private framedForBall: { x: number; z: number } | null = null;
+
+  setRecovering(active: boolean): void {
+    this.root?.classList.toggle("gmm-recovering", active);
+  }
 
   constructor(onAim: MinimapAimCallback) {
     this.onAim = onAim;

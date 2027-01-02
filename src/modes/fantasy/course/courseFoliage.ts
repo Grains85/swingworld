@@ -1005,6 +1005,25 @@ function buildInstancedGroundDetails(
     tufts.push([x, y, z, 0.72 + rng() * 0.95, rng()]);
   }
 
+  if (hole.skyIslands) {
+    // The rendered plateau ends at the last complete grid triangle.
+    // Keep crossed grass cards inside it without changing later RNG draws.
+    let kept = 0;
+    for (const tuft of tufts) {
+      const [x,,z] = tuft;
+      let supported = true;
+      for (let i=0; i<8; i++) {
+        const a = i*Math.PI/4;
+        if (field.sampleHeight(x+3.5*Math.cos(a), z+3.5*Math.sin(a)) < 48) {
+          supported = false;
+          break;
+        }
+      }
+      if (supported) tufts[kept++] = tuft;
+    }
+    tufts.length = kept;
+  }
+
   if (tufts.length > 0) {
     const tuftInst = new THREE.InstancedMesh(tuftGeo, tuftMat, tufts.length);
     const tuftTints =

@@ -15,7 +15,7 @@ import * as THREE from "three";
 import { buildFindBoardForGame, type FindBoard } from "../../shared/findBoard";
 import { focusCourseLook, getGolfLaunchOptions, getSeason, releaseCourseLook, setSeason, setVisualStyle, type Season, type VisualStyle, setGolfLaunchOptions } from "./golfLaunchOptions";
 import { computePlaysLikeDistance, computeWindAccel, generateHoleWind, type GolfWindState } from "./courseWind";
-import { ShotTracer3D, TRACER_PALETTE } from "./shotTracer";
+import { RECOVERY_GUIDE, ShotTracer3D, TRACER_PALETTE } from "./shotTracer";
 import { HqBallTracer } from "./hqBallTracer";
 import { HqPuttGrid } from "./hqPuttGrid";
 import { GolfMinimap } from "../../../ui/golfMinimap";
@@ -3014,7 +3014,13 @@ export class FantasyCourseMode implements GameMode, HqSource {
       }
       const desired = this.camDesired.copy(this.camTargetPos).lerp(chasePos, blend);
       this.camera.position.lerp(desired, 1 - Math.exp(-5.5 * clampedDt));
-      this.camCurrentLook.lerp(ball, 1 - Math.exp(-(lifting ? 19 : 7.5) * clampedDt));
+      // Lead toward the shelf without losing the ball on a long return.
+      const focus = this.camDesired.copy(ball);
+      if (lifting && this.rescue) {
+        const lead = Math.min(.45, 7 / Math.max(1, ball.distanceTo(this.rescue.to)));
+        focus.lerp(this.rescue.to, lead);
+      }
+      this.camCurrentLook.lerp(focus, 1 - Math.exp(-(lifting ? 19 : 7.5) * clampedDt));
     } else {
       this.camera.position.lerp(this.camTargetPos, 1 - Math.exp(-3.8 * clampedDt));
       this.camCurrentLook.lerp(this.camLookAt, 1 - Math.exp(-4.2 * clampedDt));
@@ -3097,8 +3103,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
   /** Web view: one screen-space flag marker, clamped to the edge and clear of the HUD.
    *  Unreal draws the same marker on its own rendered frame (hqMarkers), so it stays glued to the flag. */
   private updatePinBeaconOverlay(): void {
+    this.minimap.setRecovering(this.rescue?.shelfLift !== undefined);
     this.builtTerrain?.useScreenBeacon();
-    if (!this.field || typeof document === "undefined" || this.hqDrawsMarkers() || !this.pinMarkerShown()) {
+    if (!this.field || typeof document === "undefined" || this.rescue?.shelfLift !== undefined || this.hqDrawsMarkers() || !this.pinMarkerShown()) {
       this.hud.setPinMarker(null);
       return;
     }
@@ -3143,6 +3150,15 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const distance = this.ballPos.distanceTo(to);
     if (lift !== undefined) {
       this.tracer.clear();
+      // Project the same path the ball will actually follow. Leave the
+      // endpoint clear for the landing ring.
+      const guide = [];
+      for (let i=1; i<=RECOVERY_GUIDE.count; i++) {
+        const point = new THREE.Vector3();
+        sampleShelfRescue(point, this.ballPos, to, lift, RECOVERY_GUIDE.start + i*RECOVERY_GUIDE.step);
+        guide.push(point);
+      }
+      this.tracer.markRecovery(to, guide);
       this.trailPts.length = 0;
       this.trailPts.push(this.ballPos.clone());
       this.hqTracer.reset();
@@ -3153,7 +3169,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.ballVel.set(0,0,0);
     this.ballSpin.x = this.ballSpin.y = this.ballSpin.z = 0;
     this.shotDropped = true;
-    this.hud.showCallout("Räddad! Inga pliktslag", "Saved! No penalty");
+    this.hud.showCallout("Räddad! Inga pliktslag", "Saved! No penalty", true);
   }
 
   private stepFlight(dt: number): void {
@@ -3163,6 +3179,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       const t = Math.min(1,r.elapsed/r.duration);
       if (r.shelfLift !== undefined) {
         sampleShelfRescue(this.ballPos, r.from, r.to, r.shelfLift, t);
+        this.tracer.advanceRecovery(t);
         if (this.trailPts[this.trailPts.length-1].distanceToSquared(this.ballPos) > .25) {
           this.trailPts.push(this.ballPos.clone());
           this.tracer.updatePoints(this.trailPts);

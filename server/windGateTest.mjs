@@ -5,7 +5,7 @@ registerHooks({
     return next(id.startsWith(".") && !/\.\w+$/.test(id) ? id + ".ts" : id, context);
   },
 });
-const { SKY_HOLES, shelfSupports, SKY_ROUTES, onRouteLabel } = await import("../src/modes/fantasy/course/skyIslands.ts");
+const { CASTLE_SHELF, SKY_HOLES, shelfSupports, SKY_ROUTES, onRouteLabel } = await import("../src/modes/fantasy/course/skyIslands.ts");
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { teeSpot, TEE_IDS } = await import("../src/modes/fantasy/course/courseTees.ts");
 const field = new CourseField(SKY_HOLES[0], "magic-golf");
@@ -25,7 +25,13 @@ for (let z = -20; z >= -340; z -= 8) for (let x = -108; x <= 108; x += 9) {
   if (field.sampleSurface(x,z) !== "water") continue;
   const from = { x, y: 48, z };
   const lie = juniorRecovery(field, from, start);
+  assert.notDeepEqual(lie, start, "unnecessary return to original tee");
   const to = { ...lie, y: field.sampleHeight(lie.x,lie.z) + .15 };
+  for (let i=0; i<24; i++) {
+    const a = i*Math.PI/12;
+    assert.ok(field.sampleHeight(to.x+3*Math.cos(a), to.z+3*Math.sin(a)) >= 48,
+      "unsafe junior drop from " + x + "," + z);
+  }
   const lift = shelfLift(field, from, to);
   const p = { ...from };
   for (let frame = 0; frame <= 100; frame++) {
@@ -57,6 +63,11 @@ assert.equal(field.sampleSurface(68,-195),"fairway");
 for (let z=field.bounds.minZ; z<=field.bounds.maxZ; z++) {
   for (const x of [field.bounds.minX,field.bounds.maxX])
     assert.ok(field.sampleHeight(x,z)<0, "an island intersects the outer skirt");
+}
+for (const x of [-12,0,12]) for (const z of [-9,0,9]) {
+  const wx = CASTLE_SHELF[0]+x, wz = CASTLE_SHELF[1]+z;
+  assert.ok(field.sampleHeight(wx,wz) >= 48);
+  assert.equal(shelfSupports(wx,wz), false);
 }
 for (let z = -41; z >= -195; z--) assert.equal(shelfSupports(-(68/195)*z,z), false);
 
@@ -183,3 +194,22 @@ for (const style of ["cartoon", "block", "realistic"]) {
   sky.dispose();
   grid.dispose();
 }
+
+// A rescue must not leave the next player with a gold trace or a target.
+const { ShotTracer3D, RECOVERY_GUIDE } = await import("../src/modes/fantasy/course/shotTracer.ts");
+const tracer = new ShotTracer3D(0x0099ff);
+const path = Array.from({length: RECOVERY_GUIDE.count}, (_,i) => new THREE.Vector3(i,50,-i));
+for (let cycle=0; cycle<2; cycle++) {
+  tracer.markRecovery(path.at(-1), path);
+  const guide = tracer.group.children.find(child => child.isInstancedMesh);
+  assert.equal(guide.count, path.length);
+  tracer.advanceRecovery(.5);
+  assert.ok(guide.count>0 && guide.count<path.length);
+  tracer.clear();
+  assert.equal(guide.count, 0);
+  tracer.updatePoints(path);
+  const tubes = tracer.group.children.filter(child => child.geometry.type==="TubeGeometry");
+  assert.deepEqual(tubes.map(t => t.material.color.getHex()).sort(), [0xffffff,0x0099ff].sort());
+  tracer.clear();
+}
+tracer.dispose();

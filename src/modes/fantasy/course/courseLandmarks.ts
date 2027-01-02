@@ -1,3 +1,4 @@
+import { CASTLE_SHELF } from "./skyIslands";
 import { buildGiantGardenLandmark, isGiantGardenLandmark } from "./giantGarden";
 import * as THREE from "three";
 import { buildFriend, buildZombie } from "../../train/garden/cast";
@@ -2707,8 +2708,8 @@ export function buildAaaSignatureLandmark(
   if (kind === "castle") {
     // AAA Multi-Tower Medieval Stone Castle with stone masonry, battlements, gatehouse, lit windows & pennants
     const g = new THREE.Group();
-    const lx = gx + side * 32;
-    const lz = gz - 52;
+    const lx = field.hole.skyIslands ? CASTLE_SHELF[0] : gx + side * 32;
+    const lz = field.hole.skyIslands ? CASTLE_SHELF[1] : gz - 52;
     const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 3.5);
     g.position.set(lx, ly - 1.2, lz);
     g.rotation.y = -side * 0.28;
@@ -3496,8 +3497,8 @@ export function buildAaaSignatureLandmark(
   if (kind === "voxel-village") {
     // Block-built Village House + Stone Watchtower with Pixel-Crisp Block Textures!
     const g = new THREE.Group();
-    const lx = gx + side * 28;
-    const lz = gz - 42;
+    const lx = field.hole.skyIslands ? CASTLE_SHELF[0] : gx + side * 28;
+    const lz = field.hole.skyIslands ? CASTLE_SHELF[1] : gz - 42;
     const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 1.5);
     g.position.set(lx, ly - 0.5, lz);
     g.rotation.y = -side * 0.35;

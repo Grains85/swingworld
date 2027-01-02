@@ -1,5 +1,7 @@
 import * as THREE from "three";
 
+export const RECOVERY_GUIDE = { start: .14, step: .047, count: 15 } as const;
+
 export const TRACER_PALETTE = [
   0x38bdf8, // cyan
   0x34d399, // emerald
@@ -172,7 +174,47 @@ export class ShotTracer3D {
     this.group.visible = a > 0.01;
   }
 
+  private recovering = false;
+  private guide?: THREE.InstancedMesh<THREE.OctahedronGeometry, THREE.MeshBasicMaterial>;
+
+  /** Keep the assisted path distinct from a measured shot. */
+  markRecovery(to: THREE.Vector3, points: THREE.Vector3[]): void {
+    this.recovering = true;
+    if (!this.guide) {
+      this.guide = new THREE.InstancedMesh(new THREE.OctahedronGeometry(.17),
+        new THREE.MeshBasicMaterial({ color: 0xffc329, toneMapped:false }), points.length);
+      this.guide.frustumCulled = false;
+      this.group.add(this.guide);
+    }
+    const matrix = new THREE.Matrix4();
+    for (let i=0; i<points.length; i++) {
+      this.guide.setMatrixAt(i, matrix.makeTranslation(points[points.length-1-i]));
+    }
+    this.guide.instanceMatrix.needsUpdate = true;
+    this.guide.count = points.length;
+    this.coreMat.color.setHex(0xffad00);
+    this.coreMat.opacity = 1;
+    this.coreThickness.value = CORE_HALF_PER_M * 1.65;
+    this.haloMat.color.setHex(TRACER_PALETTE[2]);
+    this.ringMat.color.setHex(TRACER_PALETTE[2]);
+    this.setLandingMarker(to.x, to.y, to.z);
+  }
+
+  advanceRecovery(t: number): void {
+    if (this.guide) this.guide.count = Math.max(0, Math.min(this.guide.instanceMatrix.count,
+      this.guide.instanceMatrix.count - Math.floor((t-RECOVERY_GUIDE.start)/RECOVERY_GUIDE.step)));
+  }
+
   clear(): void {
+    if (this.recovering) {
+      this.recovering = false;
+      if (this.guide) this.guide.count = 0;
+      this.coreMat.color.setHex(0xffffff);
+      this.coreMat.opacity = CORE_OPACITY;
+      this.coreThickness.value = CORE_HALF_PER_M;
+      this.haloMat.color.setHex(this.colorHex);
+      this.ringMat.color.setHex(this.colorHex);
+    }
     this.lastPointCount = 0;
     if (this.coreMesh) {
       this.group.remove(this.coreMesh);
@@ -196,6 +238,9 @@ export class ShotTracer3D {
       this.ringMesh.geometry.dispose();
       this.ringMesh = null;
     }
+    this.guide?.geometry.dispose();
+    this.guide?.material.dispose();
+    this.guide?.dispose();
     this.coreMat.dispose();
     this.haloMat.dispose();
     this.ringMat.dispose();

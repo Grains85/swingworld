@@ -42,6 +42,7 @@ export function juniorApproachSpeed(measured: number, boosted: number, total: nu
 
 type Point = { x: number; z: number };
 type JuniorField = {
+  hole?: { skyIslands?: boolean };
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   waterLevel: number;
   sampleHeight(x: number,z: number): number;
@@ -59,14 +60,26 @@ export function juniorRecovery(field: JuniorField, hit: Point, start: Point): Po
     return (s === "tee" || s === "fairway" || s === "semi" || s === "fringe") &&
       field.sampleHeight(x,z) > field.waterLevel+.2;
   };
-  const safe = (x: number,z: number) => playable(x,z) &&
-    playable(x+1,z) && playable(x-1,z) && playable(x,z+1) && playable(x,z-1);
+  const safe = (x: number,z: number) => {
+    if (!(playable(x,z) && playable(x+1,z) && playable(x-1,z) &&
+          playable(x,z+1) && playable(x,z-1))) return false;
+    // Leave room for the next junior swing and the marker on an uneven rim.
+    if (field.hole?.skyIslands) {
+      for (let i=0; i<12; i++) {
+        const a = i*Math.PI/6;
+        if (field.sampleHeight(x+4*Math.cos(a), z+4*Math.sin(a)) < 48) return false;
+      }
+    }
+    return true;
+  };
   const c = field.closestOnCenterline(hit.x,hit.z);
   const fallback = safe(c.alongX,c.alongZ) ? {x:c.alongX,z:c.alongZ} : start;
-  const limit = Math.min(96,Math.hypot(fallback.x-hit.x,fallback.z-hit.z));
+  const limit = Math.min(field.hole?.skyIslands ? 125 : 96,Math.hypot(fallback.x-hit.x,fallback.z-hit.z));
   for (let r=2; r<limit; r+=3) {
-    for (let i=0; i<16; i++) {
-      const a=i*Math.PI/8;
+    // At long range a narrow island can fit between adjacent search rays.
+    const rays = field.hole?.skyIslands && r>32 ? 48 : 16;
+    for (let i=0; i<rays; i++) {
+      const a=i*Math.PI*2/rays;
       const x=hit.x+r*Math.cos(a), z=hit.z+r*Math.sin(a);
       if (safe(x,z)) return {x,z};
     }
