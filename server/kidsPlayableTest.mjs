@@ -109,7 +109,10 @@ async function load(mode, savedStop = null) {
 async function waitReady(mode) {
   // Observe the target in the page. Five round trips through a busy
   // software renderer can miss the whole stationary part of a turn.
-  return ev(`(async () => {
+  // The target has a 45 s deadline but each CDP request must finish within
+  // 20 s. Keep one observer alive across short calls, including its sample count.
+  const generation = currentRun;
+  await ev(`void (window.__readyObserver = (async () => {
     const moving = ${mode === "robotfaltet" || mode === "crystal-front"};
     let stable = 0, last = "", previousTarget;
     const deadline = performance.now() + 45000;
@@ -134,7 +137,15 @@ async function waitReady(mode) {
       else await new Promise(resolve => setTimeout(resolve, ${mode === "garden-adventure" ? 100 : 300}));
     }
     return { timeout: true };
-  })()`);
+  })())`);
+  while (generation === currentRun) {
+    const result = await ev(`Promise.race([
+      window.__readyObserver,
+      new Promise(resolve => setTimeout(() => resolve({ pending: true }), 5000))
+    ])`);
+    if (!result?.pending) return result;
+  }
+  return { timeout: true };
 }
 // The shared HUD no longer fills the five stars from the retired kids HUD.
 // Require actual game progression and readiness for the next shot instead.

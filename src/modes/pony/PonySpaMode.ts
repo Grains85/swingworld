@@ -447,6 +447,7 @@ export class PonySpaMode implements GameMode {
   }
 
   private spawnHorse(): void {
+    if (this.day && this.horse) return;
     if (this.horse) this.horse.dispose();
     this.crownGroup = null;
 

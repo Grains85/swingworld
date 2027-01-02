@@ -1,5 +1,20 @@
 # Status, 2027-01-02
 
+## Repeat-day actors and CI follow-up
+
+Reuse the race field, jumping horse and day spa horse on restart. A second
+day after a simulated lap in Chrome 1080p measured 33.4 ms worst instead
+of 66.6 ms, 31/2048 over 18 ms. Other tests ran in parallel. Orchard and
+paddock still rebuild horses. Monitor memory and initial loading cost.
+
+CI 53269666022 failed on the headless bowling button lookup and a Crystal
+Front browser timeout. Keep direct references to the mounted buttons.
+Observe the target continuously across short CDP requests, keeping the
+20 s RPC, 45 s moving target deadline and five-sample stability check.
+Local kidsPlayableTest passed including Crystal Front 5/5 and one miss
+in six. Targeted allGamesClickTest passed bowling, galopplopp, hopptavling
+and ponnyspa. Build, flow, menu and clickShotTest passed. Await hosted CI.
+
 ## Horse Day handoffs
 
 The main hitch came from building a scene and uploading it in the same

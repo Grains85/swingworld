@@ -338,6 +338,7 @@ export class BowlingMode implements GameMode, HqSource {
   private previousRoll = new THREE.Vector3();
   private level = 0;
   private savedLevel = 0;
+  private readonly laneOptions: HTMLButtonElement[] = [];
   private laneButton: HTMLDivElement | null = null;
 
   private showClassicGoal(): void {
@@ -349,7 +350,7 @@ export class BowlingMode implements GameMode, HqSource {
     if (!this.laneButton) return;
     const active = this.level >= 0;
     this.laneButton.setAttribute("aria-label", L("Välj bowlingläge", "Choose bowling mode"));
-    const buttons = this.laneButton.querySelectorAll("button");
+    const buttons = this.laneOptions;
     buttons[0].textContent = L("Hinderbana", "Challenge");
     buttons[1].textContent = L("Klassisk", "Classic");
     buttons[0].setAttribute("aria-pressed", String(active));
@@ -1004,6 +1005,7 @@ export class BowlingMode implements GameMode, HqSource {
           e.stopPropagation();
           this.setChallenge(enabled);
         };
+        this.laneOptions.push(option);
         lane.appendChild(option);
       }
       this.laneButton=lane;
@@ -1030,6 +1032,7 @@ export class BowlingMode implements GameMode, HqSource {
   private unmountHud(): void {
     this.laneButton?.remove();
     this.laneButton=null;
+    this.laneOptions.length = 0;
     this.unsubLocale?.();
     this.unsubLocale = null;
     if (this.hudBtn) {

@@ -353,6 +353,21 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
 }
 assert.equal(day.stage, 0);
 assert.equal(day.inner, firstPaddock);
+// A new day resets gameplay without cloning the same skinned character again.
+const race = day.scenes.get(5);
+const mounts = race.racers.map(r => r.actor);
+race.restart();
+assert.equal(race.racers.length, 4);
+race.racers.forEach((r, i) => {
+  assert.equal(r.actor, mounts[i]);
+  assert.equal(r.z, 0);
+});
+for (const stage of [1, 4]) {
+  const activity = day.scenes.get(stage);
+  const sol = activity.horse;
+  activity.restart();
+  assert.equal(activity.horse, sol);
+}
 assert.equal(day.scenes.size, 5);
 day.restart();
 assert(day.gates().shot);

@@ -454,7 +454,7 @@ export class ShowJumpingMode implements GameMode {
   }
 
   private spawnHorse(): void {
-    if (this.horse) this.horse.dispose();
+    if (this.horse) return;
     this.horse = new HorseActor(this.assets.sol, "sol");
     this.horse.onHoof = () => this.audio.gallop();
     this.scene.add(this.horse.root);

@@ -279,8 +279,7 @@ export class GallopRaceMode implements GameMode {
   }
 
   private spawnRacers(): void {
-    for (const r of this.racers) r.actor.dispose();
-    this.racers = [];
+    if (this.racers.length) return;
 
     for (let i = 0; i < 4; i++) {
       const id = RACER_IDS[i];
@@ -394,7 +393,7 @@ export class GallopRaceMode implements GameMode {
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.spawnRacers();
-    this.setupTeeAtPlayer();
+    this.resetLapPositions();
     this.phase = "ready";
     this.ctx.setHint(L("🏁 Rid i mål!", "🏁 Race to the finish!"));
   }
