@@ -616,7 +616,7 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       assert(orchard.horse.position.distanceTo(orchard.munchSpot) < .1);
       assert.equal(orchard.snack, undefined);
     }
-    if (stage === 5 && day.inner.player().targetZ <= -112) {
+    if (stage === 5 && day.inner.player().targetZ <= -day.inner.lapLength) {
       const finalRace = day.inner;
       until(() => finalRace.phase === "finish");
       const finishView = finalRace.camera.position.clone();
@@ -666,6 +666,15 @@ assert.equal(day.stage, 0);
 assert.equal(day.inner, firstPaddock);
 // A new day resets gameplay without cloning the same skinned character again.
 const race = day.scenes.get(5);
+const {derbyPoint, DERBY_LAP} = await import("../src/modes/pony/derbyOval.ts");
+for (const lane of [-3.9,-1.3,1.3,3.9]) {
+  assert.deepEqual(derbyPoint(0,lane),derbyPoint(DERBY_LAP,lane));
+  for (let m=0;m<DERBY_LAP;m++) {
+    const a=derbyPoint(m,lane), b=derbyPoint(m+1,lane);
+    const step=Math.hypot(a.x-b.x,a.z-b.z);
+    assert(step>.8 && step<1.2, "continuous lane through both turns");
+  }
+}
 const mounts = race.racers.map(r => r.actor);
 day.selectStage(5);
 day.onShot({source:"test", speed:.1, direction:0, loft:.04,landAt:{x:0,y:0,z:-60}});
@@ -678,7 +687,7 @@ assert(race.player().z < sprintEnd-1.7 && race.camera.position.z < cameraEnd-1.7
 until(()=>race.roll?.done);
 assert(Math.abs(race.ball.position.z+60)<.15);
 until(()=>day.gates().shot);
-until(()=>day.celebrating);
+until(()=>day.celebrating, 60*52);
 assert(!day.gates().shot);
 until(()=>day.stage===0 && day.gates().shot);
 assert.equal(day.inner,firstPaddock);
@@ -690,11 +699,11 @@ const beforeCruise = race.racers.map(r=>r.z);
 for (let frame=0;frame<60;frame++) race.update(1/60);
 assert(race.racers.every((r,i)=>r.z < beforeCruise[i]-4));
 assert.equal(race.ball.position.z,race.tee.position.z);
-for (let frame=0;frame<1500 && race.phase !== "finish";frame++) race.update(1/60);
+for (let frame=0;frame<3000 && race.phase !== "finish";frame++) race.update(1/60);
 assert.equal(race.phase,"finish");
 assert.equal(race.lastPlace,4);
 race.restart();
-while (race.phase === "ready" && race.shots < 6) {
+while (race.phase === "ready" && race.shots < 10) {
   race.onShot({source:"test", speed:.1, direction:0, loft:.04});
   for (let frame=0; frame<300 && race.phase === "gallop"; frame++) race.update(1/60);
 }
@@ -1578,13 +1587,14 @@ await menuPick(0); // Horse Day
 game.mode.playSolo(5); // Galopplopp
 assert.equal(game.mode.id, "galopplopp");
 const gr = game.mode;
-for (let i = 0; i < 4; i++) {
+assert.equal(gr.lapLength,224);
+for (let i = 0; i < 7 && gr.raceNumber === 1; i++) {
   await simShot({ speed: 0.72, direction: 0, loft: 0.18 });
   until(() => gr.phase === "ready");
 }
 assert(gr.racesWon >= 1, "Galopplopp ska gå i mål efter några slag (fick " + gr.racesWon + ")");
 gr.restart();
-while (gr.raceNumber === 1 && gr.shots < 6) {
+while (gr.raceNumber === 1 && gr.shots < 10) {
   await simShot({speed:.1,direction:0,loft:.04});
   until(() => gr.phase === "ready");
 }

@@ -2707,3 +2707,11 @@ Static entrance sweep (quad centres |x| <= 50, -91 <= z <= 10, y <= 45)
 went from 10,466 overlapping same-facing pairs in 99,049 quads to zero in
 105,944. Web captures cover the raid through tee handoff. Build and block
 suite passed. Native motion, frame times and independent review remain open.
+
+### Galopplopp stadium lap
+Standalone and Horse Day now share a 224 m centre-line oval instead of a
+112 m straight. Two bends, trackside banners, grandstands, live metres left,
+continuous cruising after launch and a final 48 m sprint cue. Distance stays
+in centre-line metres across lanes. Flow coverage includes both bends and
+lap closure, winning, losing and finishing without a second shot. Build,
+flow/menu and click-shot suites passed. Inspected five web views along the lap.

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { L } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
-import { buildCosyLandscape, applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
+import { DERBY_LAP, derbyPoint } from "./derbyOval";
+import { instanceCosyDecor, applyCosyAtmosphere, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
 import { buildFlowerPlanterBox, buildWildflowerMeadow } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
@@ -44,7 +45,7 @@ type Spark = {
   maxLife: number;
 };
 
-const FINISH_Z = -112;
+const FINISH_Z = -DERBY_LAP;
 const LANE_X = [-3.9, -1.3, 1.3, 3.9];
 const RACER_IDS: PonyChoice[] = ["sno", "sol", "domino", "kanel"];
 
@@ -73,6 +74,9 @@ export class GallopRaceMode implements GameMode {
 
   phase: Phase = "ready";
   shots = 0;
+  readonly lapLength = DERBY_LAP;
+  private readonly stadium = new THREE.Group();
+  private lastMetres = -1;
   racesWon = 0;
   raceNumber = 1;
   lastPlace = 0;
@@ -108,10 +112,10 @@ export class GallopRaceMode implements GameMode {
         seed: 165,
         minX: -150,
         maxX: 150,
-        minZ: -220,
-        maxZ: 60,
+        minZ: -135,
+        maxZ: 130,
         spacing: 6.4,
-        keepOut: (x, z) => (x > -17 && x < 17 && z > -140 && z < 24),
+        keepOut: (x, z) => (x > -58 && x < 18 && z > -53 && z < 70),
         animals: [{ kind: "rabbit", x: -19, z: -8, faceYaw: 1.1 }, { kind: "deer", x: 24, z: -60, faceYaw: -1.7 }],
       });
       this.scene.add(wood.group);
@@ -120,13 +124,34 @@ export class GallopRaceMode implements GameMode {
           seed: 215,
           count: 120,
           area: { minX: -60, maxX: 60, minZ: -130, maxZ: 30 },
-          keepOut: (x, z) => (x > -17 && x < 17 && z > -140 && z < 24),
+          keepOut: (x, z) => (x > -58 && x < 18 && z > -53 && z < 70),
         }),
       );
       applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
-    this.scene.add(buildCosyFraming({ seed: 303, camX: 0, camZ: 12.5, side: 9.5, fenceReturns: false, hay: true }));
-    // Structural cosy landscape shared with Hopptavling: side banks, wooded hillside, foreground trees and canopy.
-    this.scene.add(buildCosyLandscape({ seed: 512, camZ: 6.8, sideX: 27, farAhead: 169, farHeight: 9.5, keepOut: (x, z) => Math.abs(x) < 8 && z > -145 && z < -90 }).group);
+    }
+    // Batch the scenery once before putting it in the rider's local frame.
+    instanceCosyDecor(this.scene);
+    for (const o of [...this.scene.children]) {
+      if (!(o instanceof THREE.Light) && o !== this.trackSun.target && o !== this.fx.group &&
+          o !== this.teeMat && o !== this.readyRing && o !== this.tee && o !== this.ball &&
+          o !== this.trail.line && o !== this.paceMarks) this.stadium.add(o);
+    }
+    this.scene.add(this.stadium);
+  }
+
+  private alignStadium() {
+    // Golf physics, targeting and camera stay in straight metres. Bring the
+    // oval tangent to Sol, then place each rival at its own point on the bend.
+    const z = this.player()?.z ?? 0;
+    const here = derbyPoint(-z);
+    const c = Math.cos(here.yaw), s = Math.sin(here.yaw);
+    this.stadium.rotation.y = -here.yaw;
+    this.stadium.position.set(-c*here.x+s*here.z, 0, z-s*here.x-c*here.z);
+    for (const r of this.racers) {
+      const pt = derbyPoint(-r.z, r.laneX);
+      const dx = pt.x-here.x, dz = pt.z-here.z;
+      r.actor.root.position.set(c*dx-s*dz, 0, z+s*dx+c*dz);
+      r.actor.root.rotation.y = Math.PI + pt.yaw - here.yaw;
     }
   }
 
@@ -150,8 +175,8 @@ export class GallopRaceMode implements GameMode {
     this.scene.add(this.fx.group);
 
     // Wide photorealistic Scandinavian meadow
-    const meadow = buildCosyGround({ size: 520, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 } });
-    meadow.position.set(0, 0, -55);
+    const meadow = buildCosyGround({ size: 520, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-70, 60, -100, 110), amplitude: 4.6 } });
+    meadow.position.set(0, 0, 0);
     meadow.receiveShadow = true;
     this.scene.add(meadow);
 
@@ -170,7 +195,7 @@ export class GallopRaceMode implements GameMode {
     }
     const grain = new THREE.DataTexture(sand, 128, 256, THREE.RGBAFormat);
     grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
-    grain.repeat.set(1, 29);
+
     grain.generateMipmaps = true;
     grain.minFilter = THREE.LinearMipmapLinearFilter;
     grain.magFilter = THREE.LinearFilter;
@@ -178,13 +203,17 @@ export class GallopRaceMode implements GameMode {
     const laneMatLight = cosyStd(0xe2b878, 0.92);
     const laneMatDark = cosyStd(0xd2a464, 0.92);
     laneMatLight.map = laneMatDark.map = grain;
+    grain.repeat.set(1, DERBY_LAP / 5);
     for (let i = 0; i < 4; i++) {
-      const lane = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.6, 150),
-        i % 2 === 0 ? laneMatLight : laneMatDark,
-      );
+      const geometry = new THREE.PlaneGeometry(2.6, DERBY_LAP, 1, DERBY_LAP);
+      const points = geometry.attributes.position;
+      for (let k=0; k<points.count; k++) {
+        const pt = derbyPoint(points.getY(k) + DERBY_LAP/2, LANE_X[i]+points.getX(k));
+        points.setXYZ(k,pt.x,-pt.z,0);
+      }
+      const lane = new THREE.Mesh(geometry, i % 2 === 0 ? laneMatLight : laneMatDark);
       lane.rotation.x = -Math.PI / 2;
-      lane.position.set(LANE_X[i], 0.012, -58);
+      lane.position.y = .012;
       lane.receiveShadow = true;
       this.scene.add(lane);
     }
@@ -192,64 +221,91 @@ export class GallopRaceMode implements GameMode {
     // White lane dividers + white side rails with bunting flags
     const railMat = cosyStd(COSY.fenceRail, 0.82);
     const buntingColors = [0xff5964, 0xffd23f, 0x3bceac, 0x4ea8de, 0xf77fbe];
+    const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(.16,1.1,.16),railMat,64);
+    const flags = new THREE.InstancedMesh(new THREE.ConeGeometry(.24,.45,3),cosyStd(0xffffff,.45),64);
+    const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(.055,.075,5,8),railMat,16);
+    const banners = new THREE.InstancedMesh(new THREE.BoxGeometry(.08,2.4,.95),cosyStd(0xffffff,.6),16);
+    const pole = new THREE.Object3D();
+    posts.castShadow = true;
+    this.scene.add(posts,flags,poles,banners);
+    let idx = 0;
     for (const side of [-1, 1]) {
       const rx = side * 6.2;
-      for (let z = 12; z >= -130; z -= 6) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.1, 0.16), railMat);
-        post.position.set(rx, 0.55, z);
-        post.castShadow = true;
-        this.scene.add(post);
-
-        const pennant = new THREE.Mesh(
-          new THREE.ConeGeometry(0.24, 0.45, 3),
-          new THREE.MeshStandardMaterial({
-            color: buntingColors[Math.abs(z) % buntingColors.length],
-            roughness: 0.45,
-          }),
-        );
-        pennant.rotation.z = side * 0.35;
-        pennant.position.set(rx, 1.32, z);
-        this.scene.add(pennant);
+      for (let d=0; d<DERBY_LAP; d+=7) {
+        const {x,z,yaw} = derbyPoint(d, rx);
+        const color = new THREE.Color(buntingColors[idx % buntingColors.length]);
+        pole.position.set(x,.55,z);
+        pole.rotation.set(0,yaw,0);
+        pole.updateMatrix();
+        posts.setMatrixAt(idx,pole.matrix);
+        pole.position.y = 1.32;
+        pole.rotation.z = side*.35;
+        pole.updateMatrix();
+        flags.setMatrixAt(idx,pole.matrix);
+        flags.setColorAt(idx,color);
+        if (idx%4 === 0) {
+          const pt = derbyPoint(d, side*8.6);
+          pole.position.set(pt.x,2.5,pt.z);
+          pole.rotation.set(0,yaw,0);
+          pole.updateMatrix();
+          poles.setMatrixAt(idx/4,pole.matrix);
+          pole.translateZ(.5);
+          pole.position.y = 3.75;
+          pole.updateMatrix();
+          banners.setMatrixAt(idx/4,pole.matrix);
+          banners.setColorAt(idx/4,color);
+        }
+        idx++;
       }
-      const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 144), railMat);
-      topRail.position.set(rx, 0.98, -59);
-      const midRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, 144), railMat);
-      midRail.position.set(rx, 0.54, -59);
-      this.scene.add(topRail, midRail);
+      const rail = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1), railMat, DERBY_LAP);
+      const piece = new THREE.Object3D();
+      for (let d=0; d<DERBY_LAP; d+=2) {
+        const start = derbyPoint(d, rx), end = derbyPoint(d+2, rx);
+        const dx = end.x-start.x, dz = end.z-start.z;
+        piece.rotation.y = Math.atan2(dx, dz);
+        piece.scale.set(.1,.11,Math.hypot(dx,dz)+.025);
+        for (let j=0; j<2; j++) {
+          piece.position.set((start.x+end.x)/2, .54+j*.44, (start.z+end.z)/2);
+          piece.updateMatrix();
+          rail.setMatrixAt(d+j,piece.matrix);
+        }
+      }
+      this.scene.add(rail);
     }
 
     this.scene.add(
       buildWildflowerMeadow({
         count: 160,
-        minX: -32,
-        maxX: 32,
-        minZ: -125,
-        maxZ: 14,
+        minX: -30,
+        maxX: -11,
+        minZ: -10,
+        maxZ: 25,
         excludeRect: { minX: -6.8, maxX: 6.8, minZ: -135, maxZ: 16 },
         seed: 55,
       }),
     );
     // Derby spectator grandstands + flower planter boxes lining both rails
     for (let i = 0; i < 3; i++) {
-      const gz = -14 - i * 38;
+      const gz = -9 + i * 15;
       const rightStand = buildCosyStandFromOpts({ length: 13, seed: 41 + i * 5, facing: -1 });
       rightStand.position.set(10.8, 0, gz);
       const leftStand = buildCosyStandFromOpts({ length: 13, seed: 61 + i * 5, facing: 1 });
-      leftStand.position.set(-10.8, 0, gz - 14);
+      leftStand.position.set(derbyPoint(DERBY_LAP/2).x - 10.8, 0, gz);
       this.scene.add(rightStand, leftStand);
     }
-    for (let z = 0; z >= -110; z -= 14) {
+    for (let z = 0; z > -DERBY_LAP; z -= 28) {
       for (const side of [-1, 1]) {
         const box = buildFlowerPlanterBox(Math.abs(z) + (side > 0 ? 4 : 1));
-        box.position.set(side * 7.2, 0, z);
-        box.rotation.y = Math.PI / 2;
+        const pt = derbyPoint(-z, side*7.2);
+        box.position.set(pt.x,0,pt.z);
+        box.rotation.y = Math.PI/2 + pt.yaw;
         this.scene.add(box);
       }
     }
 
     // Checkered Finish Arch at FINISH_Z
     const archGroup = new THREE.Group();
-    archGroup.position.set(0, 0, FINISH_Z);
+    archGroup.position.set(0, 0, 0);
     const pillarMat = new THREE.MeshStandardMaterial({ color: 0xe84855, roughness: 0.5 });
     for (const side of [-1, 1]) {
       const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 5.2, 12), pillarMat);
@@ -280,18 +336,24 @@ export class GallopRaceMode implements GameMode {
     this.scene.add(archGroup);
 
     // Distance marker gates along the way
-    for (const mz of [-28, -56, -84]) {
+    for (const mz of [1,2,3]) {
       const stripe = new THREE.Mesh(
         new THREE.PlaneGeometry(11.2, 0.28),
         new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 }),
       );
       stripe.rotation.x = -Math.PI / 2;
-      stripe.position.set(0, 0.02, mz);
+      const pt = derbyPoint(mz*DERBY_LAP/4);
+      stripe.rotateZ(pt.yaw);
+      stripe.position.set(pt.x, 0.02, pt.z);
       this.scene.add(stripe);
     }
 
-    // Organic Scandinavian oaks, birches & spruces along both sides of the gallop track
-    // Cartoon blob trees replaced by the realistic golf forest in swedishCountryside
+    // Back-to-back spectators inside the final straight.
+    for (const side of [-1,1] as const) {
+      const stand = buildCosyStand(12,side);
+      stand.position.set(derbyPoint(112).x/2 + side*6,0,9);
+      this.scene.add(stand);
+    }
 
     // Ground chevrons lead from the playable ball down Sol's lane.
     const wing = new THREE.BoxGeometry(.62, .018, .16);
@@ -436,6 +498,7 @@ export class GallopRaceMode implements GameMode {
   }
 
   private resetLapPositions(): void {
+    this.lastMetres = -1;
     this.raceLeg = 0;
     this.stamina = 1;
     for (const r of this.racers) {
@@ -470,7 +533,7 @@ export class GallopRaceMode implements GameMode {
     this.spawnRacers();
     this.resetLapPositions();
     this.phase = "ready";
-    this.ctx.setHint(L("🏁 Rid i mål!", "🏁 Race to the finish!"));
+    this.ctx.setHint(L("🏁 Ett varv · ", "🏁 One lap · ") + DERBY_LAP + " m");
   }
 
   gates(): { ready: boolean; shot: boolean } {
@@ -522,7 +585,7 @@ export class GallopRaceMode implements GameMode {
     const line = 1 - .25 * clamp(Math.abs(launch.direction) / .42, 0, 1);
     const playerAdvance = (24 + power * 24) * line * (.82 + .18 * this.stamina);
     this.stamina = clamp(this.stamina + (.73-power)*.8, 0, 1);
-    const advances = [39 + this.raceLeg*1.7, playerAdvance, 44-this.raceLeg*2.7, 37.5];
+    const advances = [39 + Math.min(this.raceLeg,6)*.85, playerAdvance, 44-Math.min(this.raceLeg,6)*1.35, 37.5];
     this.raceLeg++;
     this.planStride(player, advances, true);
     this.moveDuration = 1.45;
@@ -720,6 +783,7 @@ export class GallopRaceMode implements GameMode {
         this.afterMoveCheck();
       }
     } else if (this.phase === "ready") {
+      if (this.raceLeg > 0) this.showRemaining();
       for (let i=0; i<this.paceMarks.children.length; i++) {
         const mark = this.paceMarks.children[i];
         const pulse = Math.max(0, Math.cos(this.clock * 5 - i * 1.3));
@@ -734,15 +798,24 @@ export class GallopRaceMode implements GameMode {
   private afterMoveCheck(): void {
     this.setupTeeAtPlayer();
     this.phase = "ready";
+    this.lastMetres = -1;
+    this.showRemaining();
+  }
+
+  private showRemaining() {
     const player = this.player()!;
+    const metres = Math.ceil(player.z-FINISH_Z);
+    if (metres === this.lastMetres) return;
+    this.lastMetres = metres;
     const place = 1 + this.racers.filter(r => r.z < player.z).length;
-    const cue = player.z < -65 ? L("Spurta!", "Sprint!") : L("Slå för att öka farten", "Shoot to speed up");
-    this.ctx.setHint(L("Plats ", "Place ") + place + "/4 · " + cue);
+    const cue = player.z < FINISH_Z + 48 ? L("Spurta!", "Sprint!") : L("Slå för att öka farten", "Shoot to speed up");
+    this.ctx.setHint(L("Plats ", "Place ") + place + "/4 · " + metres + " m · " + cue);
   }
 
   render(renderer: THREE.WebGLRenderer): void {
     const player = this.player();
     if (player && this.solBadge) this.solBadge.position.set(player.laneX, 2.45, player.z);
+    this.alignStadium();
     cosyRender(renderer, this.scene);
     renderer.render(this.scene, this.camera);
   }
