@@ -99,12 +99,15 @@ function makeSaddle(g: THREE.Group) {
 
 function makeBridle(g: THREE.Group) {
   for (const s of [-1,1]) {
-    strap(g,brown,.015,[0,1.56,.9],[.263*s,1.47,.967],[.205*s,1.33,1.058],
-      [.19*s,1.235,1.13],[.141*s,1.169,1.205]);
-    strap(g,teal,.017,[.263*s,1.47,.967],[.212*s,1.474,1.052],[.133*s,1.472,1.094],[0,1.466,1.115]);
+    // Route the cheekpiece outside the mane and behind the eye.
+    const temple: Point = [.251*s,1.466,1.012];
+    const buckle: Point = [.223*s,1.31,1.073];
+    strap(g,brown,.014,[0,1.56,.9],[.17*s,1.538,.943],temple,
+      [.249*s,1.381,1.037],buckle,[.19*s,1.235,1.13],[.144*s,1.171,1.21]);
+    strap(g,teal,.015,temple,[.212*s,1.474,1.052],[.133*s,1.472,1.094],[0,1.466,1.115]);
     strap(g,brown,.018,[0,1.127,1.205],[.137*s,1.207,1.235],[.111*s,1.282,1.247],[0,1.312,1.246]);
-    oval(g,gold,[.272*s,1.47,.967],[.015,.026,.026]);
-    oval(g,gold,[.226*s,1.31,1.057],[.012,.013,.013]);
+    oval(g,gold,temple,[.02,.022,.022]);
+    piece(g,new THREE.TorusGeometry(.016,.004,6,16),gold,buckle).rotation.y=Math.PI/2;
     piece(g,new THREE.TorusGeometry(.032,.007,8,24),gold,[.144*s,1.15,1.21]).rotation.y=Math.PI/2;
   }
 }
@@ -136,6 +139,7 @@ export class StableCare {
   private buckles: THREE.Group;
   private pick = new THREE.Group();
   private brush = new THREE.Group();
+  private readonly tufts: THREE.InstancedMesh;
   private dirt = new THREE.Group();
   private mud = new THREE.Group();
   private head?: THREE.Object3D;
@@ -171,16 +175,27 @@ export class StableCare {
     this.pick.scale.setScalar(.85);
     // Tilt the grip clear of the sole, keeping the metal tip on the dirt.
     const grip = new THREE.Group();
-    grip.position.set(-.09,-.076,0);
+    grip.position.set(-.09,-.096,0);
     grip.rotation.y = -.35;
+    grip.rotation.z = .24;
     this.pick.add(grip);
     oval(grip,teal,[-.062,-.019,0],[.098,.023,.024]).rotation.z=.42;
-    const hook = strap(this.pick,0xd3e0ee,.009,[-.09,-.076,0],[-.018,-.073,-.025],
-      [.026,-.058,-.026],[.041,-.044,-.012],[.037,-.018,.01]);
+    const hook = strap(this.pick,0xd3e0ee,.009,[-.09,-.096,0],[-.018,-.092,-.025],
+      [.026,-.073,-.026],[.041,-.044,-.012],[.037,-.018,.01]);
     hook.material.emissive.setHex(0x42454b);
     oval(this.brush,teal,[0,0,0],[.033,.079,.135]);
     strap(this.brush,gold,.018,[0,0,-.09],[-.07,0,0],[0,0,.09]);
-    for(let i=0;i<7;i++) oval(this.brush,0xffdb94,[.044,-.008,(i-3)*.03],[.04,.041,.016]);
+    // A flat bed of short tufts, on the coat side of the wooden back.
+    const tufts = new THREE.InstancedMesh(new THREE.CylinderGeometry(.009,.011,.036,7),
+      new THREE.MeshStandardMaterial({color:0xe9ba79,roughness:.94}), 27);
+    const tuft = new THREE.Matrix4().makeRotationZ(-Math.PI/2);
+    for(let i=0;i<27;i++) {
+      const row = i%3-1, col = Math.floor(i/3)-4;
+      tuft.setPosition(.034-.003*Math.abs(row),row*.039,col*.025);
+      tufts.setMatrixAt(i,tuft);
+    }
+    this.tufts = tufts;
+    this.brush.add(tufts);
     for(let i=0;i<18;i++) {
       const z = .44 - i*.048;
       oval(this.dirt,i%2 ? 0x743c1f : 0x925432,[-(z<-.26?.395:.331),.91+.065*Math.sin(i*2),z],[.003,.011+.005*Math.sin(i),.035+.014*Math.cos(i)]).rotation.x=.45*Math.sin(i*3);
@@ -251,7 +266,11 @@ export class StableCare {
     // Track the next clump with the hook, then flick it away from the sole.
     const cursor = THREE.MathUtils.clamp((p-.024)/.038,0,17);
     const flick = Math.sin((cursor%1)*Math.PI);
-    this.pick.position.set(.042*Math.cos(cursor*2)-.031, -.015-.022*flick, .0715-.008*cursor);
+    this.pick.rotation.z = -.32;
+    this.pick.position.set(.037,-.018,.01).multiplyScalar(-.85).applyQuaternion(this.pick.quaternion);
+    this.pick.position.x += .042*Math.cos(cursor*2);
+    this.pick.position.y -= .030+.022*flick;
+    this.pick.position.z += .08-.008*cursor;
     // Short, overlapping strokes with the coat. Lift the bristles on
     // the return. Aim controls tilt, never brushing against the hair.
     const cycle = p*this.strokes;
@@ -264,8 +283,8 @@ export class StableCare {
     const cleaned = start+reach*contact;
     const sweep = cleaned-(pass+1<this.strokes ? .36/(this.strokes+.36)*back : 0);
     const offCoat = pass+1<this.strokes ? Math.sin(back*Math.PI) : back;
-    this.brush.position.set(-.369-.05*THREE.MathUtils.smoothstep(sweep,.69,.88)-.1*offCoat,
-      .91+.45*(this.brushHeight-.91)+.034*(1-2*contact+2*back),.45-.93*sweep);
+    this.brush.position.set(-.376-.05*THREE.MathUtils.smoothstep(sweep,.69,.88)-.1*offCoat,
+      .91+.26*(this.brushHeight-.91)+.018*(1-2*contact+2*back),.45-.93*sweep);
     this.brush.rotation.x=this.brushTilt+.24*Math.sin(t*Math.PI*2);
     this.brush.rotation.z=.13+(.935-this.brush.position.y)*.65+.3*offCoat;
     // Preserve the cleaned area while the brush returns for the next stroke.
@@ -314,6 +333,7 @@ export class StableCare {
 
   dispose() {
     this.restoreLeg();
+    this.tufts.dispose();
     this.root.removeFromParent();
     disposeObject3D(this.root);
   }

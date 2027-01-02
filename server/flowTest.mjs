@@ -442,6 +442,14 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       assert(spa.rinse.wet.every(p => p.w === 1));
       assert(spa.camera.position.distanceTo(bathCamera) > 2, "hold wash closeup during transition");
     }
+    if (stage === 2 && attempts === 1) {
+      const { pick, mud } = day.inner.care;
+      const hook = pick.children.find(c => c.geometry?.type === "TubeGeometry");
+      const tip = hook.geometry.parameters.path.getPoint(1);
+      const contact = pick.localToWorld(tip.clone());
+      const clump = mud.children[0].getWorldPosition(new Vector3());
+      assert(contact.distanceTo(clump) < .01, "pick tip starts at the first piece of dirt");
+    }
     if (stage === 2 && attempts === 2) {
       const spa = day.inner;
       const { brush, dirt } = spa.care;
