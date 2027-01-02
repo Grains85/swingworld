@@ -62,6 +62,10 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Pony Spa",
     tagline: "Brush, shower, and pamper your favorite pony with bubbles",
   },
+  "horse-day": {
+    name: "Horse Day",
+    tagline: "From paddock play to the finish line · six adventures with Sol",
+  },
   "horse-walk": {
     name: "Horse Forest Walk",
     tagline: "Stroll a magical forest trail with your horse — munch berries, drink at the brook, and meet woodland animals",

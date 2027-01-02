@@ -5006,3 +5006,11 @@ body:is([data-mode="dart"], [data-mode="driving-range"], [data-mode="crystal-fro
 [data-mode="crystal-front"] [data-topbar] [data-back] { display: none; }
 [data-mode="crystal-front"] [data-topbar] { bottom: 130px; }
 .bw-lane-btn[hidden] { display: none; }
+
+.horse-day-change {
+  position: fixed; inset: 0; z-index: 80; display: grid; place-items: center;
+  background: linear-gradient(155deg, #173347ec, #12403df5);
+  color: #fff3cc; font: 800 clamp(24px, 4vw, 72px) / 1.2 system-ui;
+  opacity: 0; transition: opacity .32s ease; pointer-events: none;
+}
+.horse-day-change.show { opacity: 1; }

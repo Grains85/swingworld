@@ -1,5 +1,26 @@
 # Status, 2027-01-02
 
+## Horse Day first in the horse menu
+
+Horse Day runs paddock play, washing, brushing, orchard trot, show jumping
+and a whole race with Sol, then loops automatically. Keep the eight solo
+games. The spa guides each swing to the active station in the day only.
+The race camera and tee also change in standalone racing for visibility.
+The transition uses a short fade between separate scenes. No continuous
+ride between locations yet. Progress is per session.
+
+The local flow covers the six-stage loop, shot lock, correct station,
+cleared bubbles and return to the paddock. Chrome 1080p reached the next
+day in eight simulated swings. No physical launch monitor test. Prior
+no-capture sample hd506 had 36 of 2023 intervals over 18 ms, max 283 ms.
+Stable 60 FPS and visual acceptance remain open. Codex requested Astra
+high, served model unknown. hd504 8, hd506 8, hd507 7.8 overall.
+hd508 and hd509 scored 8. hd509 continuity 9, interface hierarchy 7.
+Next show how a swing accelerates the horse with a directional marker.
+The race now retires stale flight state before teeing up and lets a
+targeted roll land before handing over. Earlier main CI timed out
+waiting for Crystal Front in kidsPlayableTest. Check independently.
+
 ## Obstacle bowling first
 
 Start on the ten-lane obstacle tour in WebGL. Classic remains selectable

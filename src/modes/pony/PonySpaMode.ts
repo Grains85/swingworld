@@ -82,7 +82,10 @@ export class PonySpaMode implements GameMode {
   private crownColorIndex = 0;
   private readonly camLook = new THREE.Vector3(0, 1.35, -3);
 
-  constructor(assets: HorseAssets, audio: GameAudio, ctx: ModeContext) {
+  private readonly ambientBubbles = new THREE.Group();
+  private readonly day: boolean;
+  constructor(assets: HorseAssets, audio: GameAudio, ctx: ModeContext, day = false) {
+    this.day = day;
     this.assets = assets;
     this.audio = audio;
     this.ctx = ctx;
@@ -251,6 +254,7 @@ export class PonySpaMode implements GameMode {
       box.rotation.y = rot;
       this.scene.add(box);
     }
+    this.scene.add(this.ambientBubbles);
     const bubbleMat = new THREE.MeshStandardMaterial({
       color: 0xd8f8ff,
       emissive: 0x7ae7ff,
@@ -265,14 +269,19 @@ export class PonySpaMode implements GameMode {
       const r = 3.2 + (i % 4) * 1.45;
       const b = new THREE.Mesh(new THREE.SphereGeometry(0.11 + (i % 3) * 0.05, 10, 10), bubbleMat);
       b.position.set(Math.cos(a) * r, 1.5 + (i % 5) * 0.55, -5.8 + Math.sin(a) * (r * 0.55));
-      this.scene.add(b);
+      this.ambientBubbles.add(b);
     }
 
     // Build 4 big, unmistakable colorful grooming stations in a wide arc!
-    this.addStation("brush", L("Borsta", "Brush"), 0xff6b8b, new THREE.Vector3(-7.4, 0, -5.2));
-    this.addStation("bubbles", L("Bubbelbad", "Bubble Bath"), 0x35c9f2, new THREE.Vector3(-2.8, 0, -7.4));
-    this.addStation("braid", L("Fläta & Rosett", "Braid & Bow"), 0xb172f5, new THREE.Vector3(2.8, 0, -7.4));
-    this.addStation("sugar", L("Sockerbit & Gos", "Sugar Cube & Cuddles"), 0xffc93c, new THREE.Vector3(7.4, 0, -5.2));
+    if (this.day) {
+      this.addStation("bubbles", L("Bubbelbad", "Bubble Bath"), 0x35c9f2, new THREE.Vector3(-4, 0, -5));
+      this.addStation("brush", L("Borsta", "Brush"), 0xff6b8b, new THREE.Vector3(4, 0, -5));
+    } else {
+      this.addStation("brush", L("Borsta", "Brush"), 0xff6b8b, new THREE.Vector3(-7.4, 0, -5.2));
+      this.addStation("bubbles", L("Bubbelbad", "Bubble Bath"), 0x35c9f2, new THREE.Vector3(-2.8, 0, -7.4));
+      this.addStation("braid", L("Fläta & Rosett", "Braid & Bow"), 0xb172f5, new THREE.Vector3(2.8, 0, -7.4));
+      this.addStation("sugar", L("Sockerbit & Gos", "Sugar Cube & Cuddles"), 0xffc93c, new THREE.Vector3(7.4, 0, -5.2));
+    }
 
     this.teeMat.position.set(TEE_POS.x, 0.015, TEE_POS.z);
     this.readyRing.position.set(TEE_POS.x, 0.03, TEE_POS.z);
@@ -318,7 +327,22 @@ export class PonySpaMode implements GameMode {
       bristles.position.y = 0.6;
       const fb = buildFlowerBox(1.3, 19);
       fb.position.set(0, 0, 1.05);
-      g.add(arch, brushBack, bristles, fb);
+      if (this.day) {
+        brushBack.scale.set(2.6, 2, 2);
+        brushBack.position.y = 1.65;
+        const handle = new THREE.Mesh(new THREE.CylinderGeometry(.19, .23, 1.65, 12), mat);
+        handle.rotation.z = -1.32;
+        handle.position.set(1.82, 1.82, 0);
+        const teeth = new THREE.BoxGeometry(.14, .83, .68);
+        for (let i = -5; i <= 5; i++) {
+          const tooth = new THREE.Mesh(teeth, whiteMat);
+          tooth.position.set(i * .21, .94, 0);
+          g.add(tooth);
+        }
+        g.add(handle, brushBack);
+      } else {
+        g.add(arch, brushBack, bristles, fb);
+      }
     } else if (id === "bubbles") {
       const woodTex = getRusticWoodTextures();
       const tub = new THREE.Mesh(
@@ -411,6 +435,13 @@ export class PonySpaMode implements GameMode {
       }
     }
 
+    if (this.day) {
+      const arrow = new THREE.Mesh(new THREE.ConeGeometry(.48, .74, 4), new THREE.MeshBasicMaterial({ color: id === "brush" ? 0xff1879 : 0x00cef5 }));
+      arrow.rotation.z = Math.PI;
+      arrow.position.y = 3.2;
+      g.add(arrow);
+      g.visible = id === "bubbles";
+    }
     this.scene.add(g);
     this.stations.push({ id, label, color, pos, group: g, ring });
   }
@@ -419,7 +450,7 @@ export class PonySpaMode implements GameMode {
     if (this.horse) this.horse.dispose();
     this.crownGroup = null;
 
-    this.horse = new HorseActor(this.assets.sol, "sno");
+    this.horse = new HorseActor(this.assets.sol, this.day ? "sol" : "sno");
     this.horse.position.copy(PONY_POS);
     this.horse.root.position.copy(PONY_POS);
     this.horse.root.rotation.y = 0.35;
@@ -518,6 +549,14 @@ export class PonySpaMode implements GameMode {
   }
 
   private setupReady(): void {
+    if (this.day) {
+      this.clearParticles();
+      this.ambientBubbles.visible = this.happiness === 0;
+      for (const station of this.stations) {
+        station.group.visible = station.id === (this.happiness === 0 ? "bubbles" : "brush");
+        station.ring.visible = station.group.visible;
+      }
+    }
     this.ball.position.set(TEE_POS.x, 0.15, TEE_POS.z);
     this.ball.visible = true;
     this.tee.visible = true;
@@ -580,7 +619,10 @@ export class PonySpaMode implements GameMode {
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
     this.shots += 1;
-    const click = event.landAt ? planToRest({ x: TEE_POS.x, y: 0.15, z: TEE_POS.z }, event.landAt) : null;
+    const target = this.day
+      ? this.stations.find(s => s.id === (this.shots === 1 ? "bubbles" : "brush"))?.pos
+      : event.landAt;
+    const click = target ? planToRest({ x: TEE_POS.x, y: 0.15, z: TEE_POS.z }, target) : null;
     this.roll = click?.roll ?? null;
     const launch = launchFromShot(event);
     this.ballState = click?.ball ?? createBallState(
@@ -612,7 +654,7 @@ export class PonySpaMode implements GameMode {
     if (station.id === "brush") {
       this.audio.nicker();
       this.horse?.play("Idle_2");
-      this.ctx.setHint(L("Borsta! Snös päls glittrar som guld! ✨", "Brush! Snö's coat sparkles like gold! ✨"));
+      this.ctx.setHint(this.day ? L("Sol glänser!", "Sol shines!") : L("Borsta! Snös päls glittrar som guld! ✨", "Brush! Snö's coat sparkles like gold! ✨"));
     } else if (station.id === "bubbles") {
       this.audio.cheer();
       this.horse?.play("Idle_HitReact_Left");
@@ -645,7 +687,7 @@ export class PonySpaMode implements GameMode {
   update(dt: number): void {
     this.fx.update(dt);
     this.steamClock += dt;
-    if (this.steamClock >= 0.35) {
+    if (this.steamClock >= 0.35 && (!this.day || !this.happiness)) {
       this.steamClock = 0;
       this.fx.emitSteam(new THREE.Vector3(PONY_POS.x + 2.4, 0.35, PONY_POS.z - 0.6), 0xfff5fb, 1);
     }
@@ -656,7 +698,9 @@ export class PonySpaMode implements GameMode {
     for (let i = 0; i < this.stations.length; i++) {
       const s = this.stations[i];
       const sc = 0.94 + Math.sin(this.clock * 3 + i) * 0.07;
-      s.ring.scale.setScalar(sc);
+      const active = s.id === (this.happiness === 0 ? "bubbles" : "brush");
+      s.ring.visible = !this.day || active;
+      s.ring.scale.setScalar(this.day ? sc * 1.22 : sc);
     }
 
     // Update spa particles

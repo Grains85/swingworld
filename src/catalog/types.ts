@@ -8,6 +8,7 @@ export type PlayableModeId =
   | "galopplopp"
   | "guldapplejakt"
   | "ponnyspa"
+  | "horse-day"
   | "horse-walk"
   | "train"
   | "robotfaltet"

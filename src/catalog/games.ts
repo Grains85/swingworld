@@ -65,6 +65,15 @@ export const GAMES: Record<string, GameDef> = {
     preview: "/assets/menu/ponnyspa.webp",
     mode: "ponnyspa",
   },
+  "horse-day": {
+    id: "horse-day",
+    name: "Hästdagen",
+    tagline: "Från lek i hagen till galopp i mål · sex äventyr med Sol",
+    group: "pony-world",
+    status: "active",
+    preview: "/assets/menu/pony-world.webp",
+    mode: "horse-day",
+  },
   "horse-walk": {
     id: "horse-walk",
     name: "Skogspromenad med häst",

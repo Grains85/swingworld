@@ -61,6 +61,7 @@ const BACKDROP_CATEGORY_MAP: Record<string, BackdropCategoryId> = {
   galopplopp: "pony-world",
   guldapplejakt: "pony-world",
   ponnyspa: "pony-world",
+  "horse-day": "pony-world",
   "horse-walk": "pony-world",
 };
 
@@ -128,6 +129,7 @@ const THEMES: Record<string, MenuThemeMeta> = {
   galopplopp: { id: "galopplopp", accent: "#f97316" },
   guldapplejakt: { id: "guldapplejakt", accent: "#eab308" },
   ponnyspa: { id: "ponnyspa", accent: "#38bdf8" },
+  "horse-day": { id: "pony-world", accent: "#e5a93c" },
   "horse-walk": { id: "horse-walk", accent: "#22c55e" },
   sports: { id: "sports", accent: "#22c55e" },
   "goal-shots": { id: "goal-shots", accent: "#22c55e" },
@@ -173,6 +175,7 @@ const THEMES: Record<string, MenuThemeMeta> = {
 };
 
 function resolveAssetId(id: string): string {
+  if (id === "horse-day") return "pony-world";
   return ART_IDS.has(id) ? id : "world";
 }
 
@@ -192,6 +195,7 @@ const covers = new Map([
 ]);
 
 function frame(id: string, look?: CourseLookPreset): string {
+  if (id === "horse-day") return "runt-hagen";
   const game = covers.get(resolveAssetId(id)) ?? id;
   const preset = getCourseDefaultLook(game);
   return preset && game !== "driving-range" ? game + "-" + (look ?? preset) : game;

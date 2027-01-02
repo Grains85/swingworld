@@ -323,7 +323,36 @@ await Promise.resolve();
 flushTimers();
 assert.equal(game.navigator.view().groupId, "world");
 await menuPick(1);
-assert.equal(game.choice.left, "Skogspromenad med häst");
+assert.equal(game.choice.left, "Hästdagen");
+await menuPick(0);
+const day = game.mode;
+assert.equal(day.id, "horse-day");
+for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","hopptavling","galopplopp"].entries()) {
+  assert.equal(day.stage, stage);
+  assert.equal(day.inner.id, id);
+  if (id === "ponnyspa") {
+    assert.equal(day.inner.ball.parent, day.scene);
+    assert.equal(day.inner.particles.length, 0);
+    assert.equal(day.inner.ambientBubbles.visible, stage === 1);
+    assert.deepEqual(day.inner.stations.filter(s => s.group.visible).map(s => s.id), [stage === 1 ? "bubbles" : "brush"]);
+  }
+  do {
+    await simShot({});
+    assert(!day.gates().shot);
+    until(() => day.gates().shot);
+    assert.equal(game.mode, day);
+    if (day.stage === 5) {
+      day.update(1/60);
+      assert.equal(day.inner.ball.position.x, day.inner.tee.position.x);
+      assert.equal(day.inner.ball.position.z, day.inner.tee.position.z);
+    }
+    assert.equal(game.choice, null);
+    if (stage === 1) assert.equal(day.inner.lastStation, "bubbles");
+  } while (day.stage === stage && stage === 5 && day.inner.shots < 40);
+}
+assert.equal(day.stage, 0);
+game.enterWorld();
+await menuPick(1);
 
 // 1. PONNYHAGEN: 3 feedings, all 10 ponies fetch, submenu -> Havre -> Meny
 await menuPick(1);

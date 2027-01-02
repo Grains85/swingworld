@@ -309,24 +309,29 @@ export class GallopRaceMode implements GameMode {
   }
 
   private setupTeeAtPlayer(): void {
+    // A long shot can outlive the sprint. Retire it before positioning the next ball.
+    this.ballState = null;
+    this.roll = null;
     const p = this.player();
     const pz = p ? p.z : 0;
     const px = p ? p.laneX : -1.3;
     const teeZ = pz - 1.4;
+    const teeX = px + .85;
     // Centre the shadow frustum along this sprint, including the finish.
     this.trackSun.target.position.z = pz - 24;
     this.trackSun.position.z = this.trackSun.target.position.z + 18;
-    this.teeMat.position.set(px, 0.015, teeZ);
-    this.readyRing.position.set(px, 0.03, teeZ);
+    this.teeMat.position.set(teeX, 0.015, teeZ);
+    this.readyRing.position.set(teeX, 0.03, teeZ);
     this.readyRing.visible = true;
-    this.tee.position.set(px, 0.025, teeZ);
+    this.tee.position.set(teeX, 0.025, teeZ);
     this.tee.visible = true;
-    this.ball.position.set(px, 0.15, teeZ);
+    this.ball.position.set(teeX, 0.15, teeZ);
     this.ball.visible = true;
     this.trail.clear();
 
-    this.camera.position.set(px + 0.6, 2.9, pz + 6.8);
-    this.camLook.set(0, 1.2, pz - 14);
+    // Look past the rider's shoulder so the ball is visible in front of Sol.
+    this.camera.position.set(px + 4.2, 4.4, pz + 6.8);
+    this.camLook.set(px, 1.1, pz - 6);
     this.camera.lookAt(this.camLook);
   }
 
@@ -506,6 +511,8 @@ export class GallopRaceMode implements GameMode {
       }
     }
 
+    // Finish a targeted roll and present its landing before re-teeing.
+    const rollingToTarget = this.ballState && this.roll && !this.roll.done;
     if (this.ballState) {
       const step = stepBall(this.ballState, dt, 0.095);
       this.roll?.follow(this.ballState, step, dt);
@@ -556,7 +563,7 @@ export class GallopRaceMode implements GameMode {
         this.camera.lookAt(this.camLook);
       }
 
-      if (t >= 1) {
+      if (t >= 1 && !rollingToTarget) {
         for (const r of this.racers) r.actor.play("Idle");
         if (p && p.z <= FINISH_Z) {
           this.racesWon += 1;

@@ -31,10 +31,10 @@ assert.equal(world.right.id, "robot-zombie");
 
 // Every category screen shows ALL its games on a single page (max 2 steps to any game!)
 const ponyWorld = presentGroup(createPresentState(WORLD_CATALOG), "pony-world");
-assert.equal(ponyWorld.choices.length, 8);
+assert.equal(ponyWorld.choices.length, 9);
 assert.deepEqual(
   ponyWorld.choices.map((c) => c.id),
-  ["horse-walk", "pony", "runt-hagen", "knattecupen", "hopptavling", "galopplopp", "guldapplejakt", "ponnyspa"],
+  ["horse-day", "pony", "runt-hagen", "knattecupen", "hopptavling", "galopplopp", "guldapplejakt", "ponnyspa", "horse-walk"],
 );
 
 const sports = presentGroup(createPresentState(WORLD_CATALOG), "sports");
@@ -78,10 +78,10 @@ for (let i = 0; i < 5; i++) {
 assert.equal(nav.goBack().type, "back");
 assert.equal(nav.view().groupId, "world");
 
-// 2-step launches: Home -> Häst -> all 7 games
+// 2-step launches: Home -> Häst -> all horse games
 assert.equal(nav.onChoice(1).type, "move");
 assert.equal(nav.view().groupId, "pony-world");
-for (let i = 0; i < 7; i++) {
+for (let i = 0; i < ponyWorld.choices.length; i++) {
   const pick = nav.onChoice(i);
   assert.equal(pick.type, "game");
   assert.equal(pick.game.id, ponyWorld.choices[i].id);
