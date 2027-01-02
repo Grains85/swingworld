@@ -87,6 +87,39 @@ assert.deepEqual(F.holeLine(F.newFormatState("stroke", 3), { winner: null, worth
   }
 }
 
+// A solo stretch cannot collect uncontested wins, skins, or a match bonus.
+for (const format of ["match", "skins"]) {
+  const state = F.newFormatState(format, 2);
+  const parked = new Map();
+  F.scoreHole(state, [5, 3]);
+  F.scoreHole(state, [4, 4]);
+  F.resizeFormatState(state, format, 1, parked);
+  assert.equal(F.scoreHole(state, [3]).winner, null);
+  assert.deepEqual(state.won, [0]);
+  assert.deepEqual(F.roundLine(state, names).winners, []);
+  F.resizeFormatState(state, format, 3, parked);
+  assert.deepEqual(state.won, [0, 1, 0]);
+  assert.equal(F.scoreHole(state, [5, 4, 3]).worth, format === "skins" ? 2 : 1);
+}
+
+// Manual and automatic rotation use live lies, even when replaying a scored hole.
+{
+  const { createFantasySession, advanceToNextPlayer } = await import("../src/modes/fantasy/fantasyMultiplayer.ts");
+  for (let count = 1; count <= 4; count++) {
+    const session = createFantasySession(count, 18);
+    for (let mask = 0; mask < 1 << count; mask++) {
+      const lies = session.players.map(p => ({ holed: !!(mask & (1 << p.id)) }));
+      for (let start = 0; start < count; start++) {
+        session.activePlayerIndex = start;
+        const order = [...session.players.slice(start + 1), ...session.players.slice(0, start + 1)];
+        const next = order.find(p => !lies[p.id].holed) ?? session.players[start];
+        assert.equal(advanceToNextPlayer(session, lies), next);
+        assert.equal(session.activePlayerIndex, next.id);
+      }
+    }
+  }
+}
+
 // A player can leave, miss a hole, and rejoin alongside a new player.
 // Only completed holes award neutral credit. Replaying a missed hole
 // replaces that credit, including on a restored session.

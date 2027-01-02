@@ -1,5 +1,20 @@
 # Status, 2027-01-02
 
+## Mixed golf rounds, Jan 2
+
+Manual turn changes now use the same live ball positions and finished
+flags as automatic turns. Prevent a switch during a shot or pending
+drop. When everyone except one player leaves, pause match and skins
+awards until another player joins. Preserve wins and tied skins.
+
+Chrome WebGL, Horse Golf, simulated 17 pars then edited the roster via
+Players on hole 18. Verified four seats, a returning ball, 34 points
+for each late arrival including HCP 18, no switch mid-flight, skipping
+a finished seat and returning to the original ball. The test injected
+shot state and used real buttons. Covered all 98 starting seat and
+finished flag combinations in unit tests. Build, test:players and test:hq passed.
+No visual or FPS change claimed. Next check tee marker alignment.
+
 ## Wind Gate junior recovery, Jan 2
 
 A child could repeatedly land on the lip they just left. On a junior

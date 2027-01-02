@@ -67,7 +67,7 @@ import {
 } from "../fantasyMultiplayer";
 import { buildCourseFoliage, type BuiltCourseFoliage } from "./courseFoliage";
 import { newTreeShot, TreeField, treeShotSeed, type TreeHit, type TreeShot } from "./treeObstacles";
-import { holeLine, newFormatState, roundLine, scoreHole, type FormatState } from "./golfFormats";
+import { holeLine, newFormatState, resizeFormatState, roundLine, scoreHole, type FormatState } from "./golfFormats";
 import { takeBall } from "../../../core/players";
 import { applySpecialBallToShot, specialBall, type SpecialBall } from "../../../core/specialBalls";
 import { buildCourseTerrain, CourseField, getRealisticGroundData, type BuiltCourseTerrain } from "./courseTerrain";
@@ -491,7 +491,10 @@ export class FantasyCourseMode implements GameMode, HqSource {
         this.resizeRound(count);
       },
       onNextPlayer: () => {
-        advanceToNextPlayer(this.session);
+        if (!this.canEditPlayers(this.session.players.length) || this.shotOptions?.turnHeld) return;
+        const previous = this.session.activePlayerIndex;
+        advanceToNextPlayer(this.session, this.playerLies);
+        if (previous === this.session.activePlayerIndex) return;
         this.syncBallToActivePlayer(true);
         this.hud.sync(this.session);
         this.hud.showTurnBanner(this.session);
@@ -3747,10 +3750,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       this.holdCameraAtFinish();
     } else {
       // Advance to next unfinished player
-      for (let i = 0; i < this.session.players.length; i++) {
-        advanceToNextPlayer(this.session);
-        if (!this.getActiveLie().holed) break;
-      }
+      advanceToNextPlayer(this.session, this.playerLies);
       this.syncBallToActivePlayer(false);
       this.hud.sync(this.session);
       this.hud.showTurnBanner(this.session);
@@ -3881,10 +3881,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
     // Rotate turn in multiplayer to next unfinished player
     if (this.session.players.length > 1 && !holdTurn) {
-      for (let i = 0; i < this.session.players.length; i++) {
-        advanceToNextPlayer(this.session);
-        if (!this.getActiveLie().holed) break;
-      }
+      advanceToNextPlayer(this.session, this.playerLies);
       this.hud.showTurnBanner(this.session);
     }
 
@@ -3945,10 +3942,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     if (!so || !so.turnHeld) return;
     so.turnHeld = false;
     if (this.session.players.length > 1) {
-      for (let i = 0; i < this.session.players.length; i++) {
-        advanceToNextPlayer(this.session);
-        if (!this.getActiveLie().holed) break;
-      }
+      advanceToNextPlayer(this.session, this.playerLies);
       this.hud.showTurnBanner(this.session);
     }
   }
@@ -4109,10 +4103,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
     });
     if (this.formatOf === this.session && this.formatState) {
       const state = this.formatState;
-      state.won.forEach((value,i) => { if (i >= count) this.parkedWins.set(i,value); });
-      state.won = this.session.players.map((_,i) => state.won[i] ?? this.parkedWins.get(i) ?? 0);
-      if (count > 1) state.format = getRoundSetup().format;
-      if (this.session.holesWon) this.session.holesWon = state.won;
+      resizeFormatState(state, getRoundSetup().format, count, this.parkedWins);
+      this.session.holesWon = state.format === "stroke" ? undefined : state.won;
     }
     if (this.getActiveLie().holed) this.session.activePlayerIndex = this.playerLies.findIndex(lie => !lie.holed);
     if (previous !== this.session.activePlayerIndex || (this.shotOptions && this.shotOptions.player >= count)) {

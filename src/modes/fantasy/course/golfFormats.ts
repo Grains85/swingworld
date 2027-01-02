@@ -32,6 +32,16 @@ export function newFormatState(format: GolfFormat, players: number): FormatState
   return { format: n < 2 ? "stroke" : format, won: Array<number>(n).fill(0), carried: 0, holes: 0 };
 }
 
+/** Pause competition while a player is alone. Keep tied skins for the next contested hole. */
+export function resizeFormatState(
+  state: FormatState, format: GolfFormat, count: number, parkedWins: Map<number, number>,
+): void {
+  const next = newFormatState(format, count);
+  state.won.forEach((wins, i) => { if (i >= next.won.length) parkedWins.set(i, wins); });
+  state.won = next.won.map((_, i) => state.won[i] ?? parkedWins.get(i) ?? 0);
+  state.format = next.format;
+}
+
 export type HoleResult = {
   /** Who took the hole (null: tied, or stroke play). */
   winner: number | null;

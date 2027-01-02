@@ -200,9 +200,14 @@ export function recordFantasyShot(
   };
 }
 
-export function advanceToNextPlayer(session: FantasySession): FantasyPlayer {
-  if (session.players.length > 1) {
+export function advanceToNextPlayer(
+  session: FantasySession,
+  lies?: readonly { holed: boolean }[],
+): FantasyPlayer {
+  // A replay can have old scores on the card. Only the live lies decide whose turn it is.
+  for (let i = 0; i < session.players.length; i++) {
     session.activePlayerIndex = (session.activePlayerIndex + 1) % session.players.length;
+    if (!lies?.[session.activePlayerIndex].holed) break;
   }
   return getActivePlayer(session);
 }
