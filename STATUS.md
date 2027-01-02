@@ -2449,3 +2449,11 @@ For structures using the generic column fall, face-connected cells now use the e
 Horse Day now uses overlapping strokes along the coat, lifts on return, and keeps cleaned patches clean. Shot direction controls tilt. The hoof pick grip angles away from the contact point. A 1920×1080 browser run passed through all four actions into the orchard. The intermediate care review requested Astra via Codex CLI (returned model unavailable), 8.2 versus 8.3 previously. After feedback the brush bristles were tucked in and the tool contact adjusted. No visual acceptance. Bridle fit and additional hooves remain open.
 
 Robot Field has an end-to-end regression for the vortex station. The forced browser shot at 44 m hit 92 in flight, then 1,185 on detonation, with 1,277 retained at the next station. Local build, flow and clickShot including all ten bowling lanes passed.
+
+## 2027-01-02 – Robot Field highlights
+
+Three in-engine bonus films (Bomb, Vortex, TNT), stabilised 1280×720 captures at 60 fps, 144 frames each, no audio track. Captured from the Swingworld robot scene with scripted camera orbits, additional sprites and a staged 44 m impact. The player's actual impact and score come first. Eligible rolls are 15% for a bomb hitting at least 180, 50% for a vortex hitting 650 and 50% for TNT hitting 3,000. No ordinary-shot clips. Skip five stations after playback starts. Preload only special shots, respect reduced motion, remove before aiming and continue even on decoder failure.
+
+Chrome forced all three cuts. Hits were 291, 1,277 and 7,101. Each time the next station was ready with no video in the DOM. Build, flow, clickShot and asset inventory passed. The clickShot harness bypasses the TrainMode constructor and now initializes the highlight controller and fuse duration explicitly. The register also includes 659 pre-existing public paths and three Unreal references missed by the old inventory. No licence inferred. Release audit remains blocked on 1,407 entries awaiting evidence. The clips' frame rate is not a game performance measurement.
+
+Two CLI reviews requested Astra. Returned model not independently confirmed. Bomb 8.8 in both, kept the raised camera. Vortex 8.8 to 9.3 after spreading the swarm. TNT 9.3 to 8.5, retained the earlier tested TNT film. Both sets played through in Chrome. No overall visual acceptance.

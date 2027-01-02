@@ -5038,3 +5038,14 @@ body[data-mode="bowling"] .sw-card b { overflow: hidden; text-overflow: ellipsis
 .bk-replay-dialog h2 { margin: 0; }
 .bk-replay-dialog::backdrop { background: #071423bd; }
 .bk-replay-dialog [value=restart], .bk-replay:hover { background: #ffda72; color: #172539; }
+
+/* Robot Field bonus camera. Live HUD and menu stay above the film. */
+.robot-highlight {
+  position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  pointer-events: none; opacity: 0;
+}
+.robot-highlight.playing { animation: robot-highlight 2.4s linear both; }
+@keyframes robot-highlight {
+  0%, 100% { opacity: 0; }
+  6%, 89% { opacity: 1; }
+}

@@ -54,6 +54,45 @@ for (const url of art) {
   const data = await readFile(new URL("../public" + url, import.meta.url));
   assert.equal(data.toString("ascii", 8, 12), "WEBP", url);
 }
+const { qualifiesForHighlight, RobotHighlight } = await import("../src/modes/train/robotHighlight.ts");
+assert(!qualifiesForHighlight("normal",7101,0));
+for (const [effect,minimum,chance] of [["bomb",180,.15],["vortex",650,.5],["tnt",3000,.5]]) {
+  assert(!qualifiesForHighlight(effect,minimum-1,0));
+  assert(qualifiesForHighlight(effect,minimum,chance-.001));
+  assert(!qualifiesForHighlight(effect,minimum,chance));
+  const file = await readFile(new URL("../public/assets/robot-highlights/"+effect+".mp4",import.meta.url));
+  assert.equal(file.toString("ascii",4,8),"ftyp");
+}
+// A failed decoder must leave no overlay or cooldown. A successful
+// cinematic skips five stations and can never cover the next aim.
+{
+  const random=Math.random;
+  const previous=globalThis.document;
+  try {
+    Math.random=()=>0;
+    globalThis.document={getElementById:()=>({after:v=>{v.isConnected=true;}})};
+    const h=new RobotHighlight();
+    const clip={readyState:4, classList:{add(){}}, pause(){}, remove(){this.isConnected=false;}, removeAttribute(){},load(){}};
+    h.effect="bomb";
+    h.clip=clip;
+    clip.play=async()=>{throw Error("unsupported");};
+    h.reward("bomb",200);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert(!clip.isConnected && !h.skip);
+    h.clip=clip;
+    clip.play=async()=>{};
+    h.reward("bomb",200);
+    await Promise.resolve();
+    assert(clip.isConnected && h.skip===5);
+    h.beforeAim();
+    assert(!clip.isConnected);
+    for(let i=4;i>=0;i--){
+      h.prepare("tnt");
+      assert.equal(h.skip,i);
+      assert(!h.clip);
+    }
+  } finally { Math.random=random; globalThis.document=previous; }
+}
 const { robotEffect } = await import("../src/modes/train/robotEffect.ts");
 assert.deepEqual([0,.00999,.01,.04999,.05,.24999,.25,.99999].map(robotEffect),
   ["tnt","tnt","vortex","vortex","bomb","bomb","normal","normal"]);

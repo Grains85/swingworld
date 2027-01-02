@@ -17,6 +17,7 @@ import { TrainWorld, elements } from "./TrainWorld";
 import { ShotCamera } from "./shotCamera";
 import { kidsRoundStarted, kidsClearTarget, kidsResult, kidsScreenOf, kidsTarget } from "../../ui/kidsResult";
 
+import { RobotHighlight } from "./robotHighlight";
 import { robotBlast } from "./robotBlast";
 import { robotEffect, type RobotEffect } from "./robotEffect";
 
@@ -65,6 +66,7 @@ export class TrainMode implements GameMode {
   private hits = 0;
   /** What the ball itself ran over, before it blew up: that is what the praise is for. */
   private swept = 0;
+  private readonly highlight = new RobotHighlight();
   private readonly vortexDuration = 1.4;
   private effect: RobotEffect = "normal";
   private fuse = 0;
@@ -195,6 +197,7 @@ export class TrainMode implements GameMode {
         -this.shots * 100 + this.timer * this.timer * (this.shots ? 25 : 18);
       w.energy.position.z = w.train.position.z - 8;
       if (!this.timer) {
+        this.highlight.beforeAim();
         this.phase = "wait";
         // Detail changes during travel used the moving camera. Refresh the
         // ranks once at the final tee instead of freezing a distant LOD.
@@ -210,6 +213,7 @@ export class TrainMode implements GameMode {
       if (this.blastAge >= 0) {
         const previous = this.blastAge;
         this.blastAge += dt;
+        if (previous < .86 && this.blastAge >= .86) this.highlight.reward(this.effect, this.hits);
         // Let the robots clear the middle before the full-screen reward.
         if (previous < .95 && this.blastAge >= .95)
           kidsResult(this.hits > 0 ? "hit" : "miss", kidsScreenOf(w.energy.position, this.camera));
@@ -293,6 +297,7 @@ export class TrainMode implements GameMode {
   }
 
   restart(): void {
+    this.highlight.clear();
     kidsRoundStarted();
     this.shots = this.knockedTotal = 0;
     this.hud.showResults(false);
@@ -302,6 +307,7 @@ export class TrainMode implements GameMode {
   }
 
   dispose(): void {
+    this.highlight.clear();
     kidsClearTarget();
     this.aaa.dispose();
     for (const pass of this.composer.passes) pass.dispose();
@@ -316,6 +322,7 @@ export class TrainMode implements GameMode {
     this.fuse = 0;
     this.blastAge = -1;
     this.effect = this.id === "robotfaltet" ? robotEffect(Math.random()) : "bomb";
+    if (this.id === "robotfaltet") this.highlight.prepare(this.effect);
     this.element = Math.floor(Math.random() * elements.length);
     this.hud.station(
       this.shots + 1,
