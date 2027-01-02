@@ -1,5 +1,16 @@
 # Status, 2027-01-02
 
+## Orchard to arena
+
+Sol shortens the approach, stops at a fallen apple and eats it in profile.
+Horse Day continues directly into jumping from there. Free play still returns
+to the tee. The guided day hides golf stats and the struck ring recedes.
+Build, flow, menu, i18n, click shots and targeted aim including bowling passed.
+Chrome reached the first fence after the bite. Requested Astra high via Codex
+(served model unverified), orchard 8 overall, action clarity 9, tack 7.
+Review mane near the eye and the second pony at frame edge. No FPS sign-off.
+CI on 9e5891a timed out in Garden Adventure and Crystal Front.
+
 ## Horse Day competition circuit
 
 Ride four different fences before the automatic gallop finale. Keep moving

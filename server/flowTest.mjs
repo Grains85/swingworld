@@ -366,6 +366,18 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
     attempts++;
     await simShot({});
     assert(!day.gates().shot);
+    if (stage === 3) {
+      const orchard = day.inner;
+      until(() => orchard.phase === "munch");
+      assert.equal(orchard.snack.kind, "apple");
+      assert(orchard.snack.mesh.position.distanceTo(orchard.snackSpot) < .001);
+      until(() => orchard.munchTimer > 1);
+      assert.equal(orchard.snack.mesh.scale.x, 0);
+      assert(!day.gates().shot);
+      until(() => day.stage === 4);
+      assert(orchard.horse.position.distanceTo(orchard.munchSpot) < .1);
+      assert.equal(orchard.snack, undefined);
+    }
     until(() => day.gates().shot);
     assert.equal(game.mode, day);
     if (day.stage === 5) {
@@ -1203,6 +1215,7 @@ assert.equal(game.mode.id, "guldapplejakt");
 const ga = game.mode;
 for (const dir of [-0.25, 0, 0.28]) {
   await simShot({ speed: 0.45, direction: dir, loft: 0.2 });
+  until(() => ga.phase === "return");
   until(() => ga.phase === "ready");
 }
 assert.equal(ga.shots, 3);

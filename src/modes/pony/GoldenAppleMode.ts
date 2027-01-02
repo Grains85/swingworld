@@ -89,7 +89,15 @@ export class GoldenAppleMode implements GameMode {
   lastTarget: string | null = null;
   private readonly camLook = new THREE.Vector3(0, 1.4, -12);
 
-  constructor(assets: HorseAssets, audio: GameAudio, ctx: ModeContext) {
+  private readonly inDay: boolean;
+  private readonly snackSpot = new THREE.Vector3();
+  private readonly muzzle = new THREE.Vector3();
+  private readonly detailEye = new THREE.Vector3();
+  private readonly detailLook = new THREE.Vector3();
+  private snack?: DroppedTreat;
+
+  constructor(assets: HorseAssets, audio: GameAudio, ctx: ModeContext, inDay = false) {
+    this.inDay = inDay;
     this.assets = assets;
     this.audio = audio;
     this.ctx = ctx;
@@ -308,6 +316,29 @@ export class GoldenAppleMode implements GameMode {
     });
   }
 
+  private addFruit(treasure: THREE.Group) {
+    const gold = new THREE.MeshStandardMaterial({
+      color: 0xffb400, emissive: 0xff8800, emissiveIntensity: .34, roughness: .24, metalness: .22,
+    });
+    const lobe = new THREE.SphereGeometry(.78, 20, 14);
+    for (const side of [-1,1]) {
+      const fruit = new THREE.Mesh(lobe, gold);
+      fruit.scale.set(.91, 1.06, .92);
+      fruit.position.set(side*.295, -.12, 0);
+      fruit.rotation.z = -side*.29;
+      treasure.add(fruit);
+    }
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(.065,.085,.52,8), new THREE.MeshStandardMaterial({color:0x734119}));
+    stalk.position.set(.03,.81,0);
+    stalk.rotation.z = -.26;
+    treasure.add(stalk);
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(.4,12,7), new THREE.MeshStandardMaterial({color:0x70c517}));
+    leaf.position.set(-.29,.94,0);
+    leaf.scale.set(1,.42,.3);
+    leaf.rotation.z = -.48;
+    treasure.add(leaf);
+  }
+
   private addGoldenRing(x: number, z: number): void {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
@@ -335,27 +366,7 @@ export class GoldenAppleMode implements GameMode {
       spark.position.set(-.53, .35, .63);
       treasure.add(spark);
     }
-    const gold = new THREE.MeshStandardMaterial({
-      color: 0xffb400, emissive: 0xff8800, emissiveIntensity: .34, roughness: .24, metalness: .22,
-    });
-    const lobe = new THREE.SphereGeometry(.78, 20, 14);
-    for (const side of [-1,1]) {
-      const fruit = new THREE.Mesh(lobe, gold);
-      fruit.scale.set(.91, 1.06, .92);
-      fruit.position.set(side*.295, -.12, 0);
-      fruit.rotation.z = -side*.29;
-      treasure.add(fruit);
-    }
-    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(.065,.085,.52,8), new THREE.MeshStandardMaterial({color:0x734119}));
-    stalk.position.set(.03,.81,0);
-    stalk.rotation.z = -.26;
-    treasure.add(stalk);
-    const leaf = new THREE.Mesh(new THREE.SphereGeometry(.4,12,7), new THREE.MeshStandardMaterial({color:0x70c517}));
-    leaf.position.set(-.29,.94,0);
-    leaf.scale.set(1,.42,.3);
-    leaf.rotation.z = -.48;
-    treasure.add(leaf);
-
+    this.addFruit(treasure);
     this.scene.add(g);
     this.targets.push({
       group: g,
@@ -398,17 +409,11 @@ export class GoldenAppleMode implements GameMode {
         kind === "hay" ? (i % 2 === 0 ? "carrot" : "apple") : kind === "ring" ? (i % 2 === 0 ? "star" : "apple") : "apple";
 
       if (treatKind === "apple") {
-        const orb = new THREE.Mesh(
-          new THREE.SphereGeometry(0.24, 10, 8),
-          new THREE.MeshStandardMaterial({
-            color: 0xffd23f,
-            emissive: 0x996600,
-            emissiveIntensity: 0.45,
-            roughness: 0.25,
-            metalness: 0.35,
-          }),
-        );
-        g.add(orb);
+        const apple = new THREE.Group();
+        this.addFruit(apple);
+        apple.scale.setScalar(.24);
+        apple.rotation.y = Math.PI / 2;
+        g.add(apple);
       } else if (treatKind === "carrot") {
         const cone = new THREE.Mesh(
           new THREE.ConeGeometry(0.14, 0.58, 8),
@@ -447,6 +452,7 @@ export class GoldenAppleMode implements GameMode {
       disposeObject3D(t.mesh);
     }
     this.treats = [];
+    this.snack = undefined;
   }
 
   private spawnHearts(center: THREE.Vector3, count = 12): void {
@@ -485,12 +491,18 @@ export class GoldenAppleMode implements GameMode {
     this.ball.visible = true;
     this.tee.visible = true;
     this.readyRing.visible = true;
+    for (const target of this.targets) {
+      target.shakeTimer = 0;
+      target.group.rotation.z = 0;
+      target.ringMesh?.scale.setScalar(1);
+    }
     this.trail.clear();
 
     if (this.horse) {
       this.horse.position.copy(HOME_POS);
       this.horse.root.position.copy(HOME_POS);
-      this.horse.root.rotation.y = Math.PI;
+      this.horse.stopMoving();
+      this.horse.faceToward(this.detailLook.set(HOME_POS.x, 0, -10), 1, 100);
       this.horse.play("Idle");
       this.horse.setLookTarget(new THREE.Vector3(0, 1.5, -10));
     }
@@ -507,6 +519,7 @@ export class GoldenAppleMode implements GameMode {
     this.shots = 0;
     this.treasures = 0;
     this.goldenApples = 0;
+    this.roll = null;
     this.ballState = null;
     this.lastTarget = null;
     this.clearTreats();
@@ -570,7 +583,7 @@ export class GoldenAppleMode implements GameMode {
     this.ctx.setHint(L("Bollen flyger in i äppellunden!", "The ball flies into the apple grove!"));
 
     const estDist = event.totalDistance ?? Math.round(launch.ballSpeedMs * 2.1);
-    this.ctx.showStats({
+    if (!this.inDay) this.ctx.showStats({
       shotLabel: L("Slag ", "Shot ") + this.shots,
       measured: event.totalDistance !== undefined,
       distanceM: estDist,
@@ -590,7 +603,11 @@ export class GoldenAppleMode implements GameMode {
     kidsResult("hit", kidsScreenOf(target.pos, this.camera), "ÄPPLE!");
     this.lastTarget = target.kind;
     target.shakeTimer = 0.75;
-    this.horse?.celebrate(0.95);
+    if (this.inDay) {
+      this.ball.visible = false;
+      this.trail.clear();
+    }
+
     const reward = target.kind === "ring" ? 4 : target.kind === "tree" ? 3 : 2;
     this.treasures += reward;
     if (target.kind === "tree" || target.kind === "ring") this.goldenApples += reward;
@@ -601,12 +618,23 @@ export class GoldenAppleMode implements GameMode {
     if (this.horse) {
       this.approach.lerpVectors(this.horse.position,this.munchSpot,.54);
       this.approach.x += this.bend;
-      this.horse.setLookTarget(target.pos.clone().setY(target.kind === "tree" ? 2 : .8));
+      // One of the falling apples lands just ahead of the final hoof position.
+      this.snack = this.treats.find(t => t.kind === "apple");
+      this.snackSpot.subVectors(this.munchSpot, this.approach).normalize().multiplyScalar(1.16).add(this.munchSpot);
+      this.snackSpot.y = .16;
+      if (this.snack) {
+        const { mesh, vel } = this.snack;
+        mesh.scale.setScalar(.66);
+        const fall = (vel.y + Math.sqrt(vel.y ** 2 + 19 * (mesh.position.y - .16))) / 9.5;
+        vel.x = (this.snackSpot.x - mesh.position.x) / fall;
+        vel.z = (this.snackSpot.z - mesh.position.z) / fall;
+      }
+      this.horse.setLookTarget(this.snackSpot);
       this.onApproach = this.horse.position.distanceTo(this.munchSpot)>5;
     }
     this.phase = "trotting";
     this.ctx.setHint(L("Träff på ", "Hit the ") + target.label + "! +" + reward + L(" skatter! Sol springer och smaskar!", " treasures! Sol trots over for a treat!"));
-    this.ctx.showStats({
+    if (!this.inDay) this.ctx.showStats({
       shotLabel: L("Slag ", "Shot ") + this.shots + " · " + target.label,
       measured: false,
       distanceM: Math.round(target.pos.distanceTo(TEE_POS)),
@@ -626,6 +654,9 @@ export class GoldenAppleMode implements GameMode {
     // Animate golden rings and tree/bale shakes
     for (const t of this.targets) {
       if (t.ringMesh) {
+        if (this.inDay && t.shakeTimer > 0) {
+          t.ringMesh.scale.setScalar(THREE.MathUtils.smoothstep(t.shakeTimer, .1, .7));
+        }
         t.ringMesh.rotation.y = Math.sin(this.clock * 1.7 + t.pos.x) * .46;
         t.ringMesh.position.y = 2.35 + Math.sin(this.clock * 2.5 + t.pos.z) * 0.16;
       }
@@ -639,6 +670,18 @@ export class GoldenAppleMode implements GameMode {
 
     // Drop treats physics
     for (const tr of this.treats) {
+      if (tr === this.snack) {
+        if (tr.vel.y || tr.mesh.position.y > .16) {
+          tr.mesh.position.addScaledVector(tr.vel, dt);
+          tr.mesh.position.y -= 4.75 * dt * dt;
+          tr.vel.y -= 9.5 * dt;
+          if (tr.mesh.position.y <= .16) {
+            tr.mesh.position.copy(this.snackSpot);
+            tr.vel.set(0,0,0);
+          }
+        }
+        continue;
+      }
       if (tr.mesh.position.y > 0.24 || tr.vel.y > 0) {
         tr.vel.y -= 9.5 * dt;
         tr.mesh.position.addScaledVector(tr.vel, dt);
@@ -703,7 +746,9 @@ export class GoldenAppleMode implements GameMode {
       }
     } else if (this.phase === "trotting" && this.horse) {
       if (this.onApproach && this.horse.position.distanceTo(this.approach) < 1.2) this.onApproach=false;
-      const rem = this.horse.moveToward(this.onApproach ? this.approach : this.munchSpot, this.approachSpeed, dt);
+      const remaining = this.horse.position.distanceTo(this.munchSpot);
+      const pace = Math.min(this.approachSpeed, 1.65 + remaining * 1.12);
+      const rem = this.horse.moveToward(this.onApproach ? this.approach : this.munchSpot, pace, dt, 1.1);
       const desiredCam = new THREE.Vector3(
         this.horse.position.x + 3.2,
         2.8,
@@ -712,20 +757,32 @@ export class GoldenAppleMode implements GameMode {
       this.camera.position.lerp(desiredCam, 1 - Math.exp(-4.5 * dt));
       this.camLook.lerp(new THREE.Vector3(this.horse.position.x, 1.1, this.horse.position.z - 1.2), 1 - Math.exp(-6 * dt));
       this.camera.lookAt(this.camLook);
-      if (!this.onApproach && rem <= 0.35) {
+      if (!this.onApproach && rem < 4) this.frameSnack(dt, 1 - rem / 4);
+      if (!this.onApproach && rem <= 0.08) {
         this.horse.stopMoving();
         this.horse.setLookTarget(null);
         this.phase = "munch";
         this.munchTimer = 0;
         this.horse.play("Eating");
-        this.audio.eat();
-        this.spawnHearts(this.horse.position, 14);
+        this.ctx.setHint(L("En paus i äppellunden", "A break in the orchard"));
       }
     } else if (this.phase === "munch" && this.horse) {
       this.munchTimer += dt;
-      if (this.munchTimer >= 0.9) {
+      this.frameSnack(dt, 1);
+      if (this.snack) {
+        const bite = THREE.MathUtils.smoothstep(this.munchTimer, .54, .93);
+        this.horse.mouthWorld(this.muzzle);
+        this.snack.mesh.position.lerpVectors(this.snackSpot, this.muzzle, bite);
+        this.snack.mesh.scale.setScalar(.66 * (1 - bite));
+        if (this.munchTimer >= .72 && this.munchTimer - dt < .72) {
+          this.audio.eat();
+          this.spawnHearts(this.horse.position, 5);
+        }
+      }
+      if (this.munchTimer >= 1.6) {
         this.clearTreats();
-        this.phase = "return";
+        // The day dissolves into jumping here. Only free play needs the tee again.
+        this.phase = this.inDay ? "ready" : "return";
       }
     } else if (this.phase === "return" && this.horse) {
       const rem = this.horse.moveToward(HOME_POS, 12.5, dt);
@@ -741,6 +798,19 @@ export class GoldenAppleMode implements GameMode {
     } else if (this.phase === "ready") {
       this.readyRing.scale.setScalar(0.92 + Math.sin(this.clock * 4) * 0.1);
     }
+  }
+
+  private frameSnack(dt: number, weight: number) {
+    if (!this.horse) return;
+    const pos = this.horse.position;
+    const dx = this.snackSpot.x - this.munchSpot.x;
+    const dz = this.snackSpot.z - this.munchSpot.z;
+    this.detailEye.set(pos.x - dz * 2.9, 1.28, pos.z + dx * 2.9);
+    this.detailLook.set(pos.x + dx * .32, .78, pos.z + dz * .32);
+    const blend = 1 - Math.exp(-6 * dt * weight);
+    this.camera.position.lerp(this.detailEye, blend);
+    this.camLook.lerp(this.detailLook, blend);
+    this.camera.lookAt(this.camLook);
   }
 
   render(renderer: THREE.WebGLRenderer): void {

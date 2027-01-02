@@ -142,7 +142,7 @@ export class HorseDayMode implements GameMode {
     if (cached) return cached;
     const { assets, audio } = this.ctx;
     const mode = stage === 1 ? new PonySpaMode(assets, audio, this.activity, true)
-      : stage === 3 ? new GoldenAppleMode(assets, audio, this.activity)
+      : stage === 3 ? new GoldenAppleMode(assets, audio, this.activity, true)
       : stage === 4 ? new ShowJumpingMode(assets, audio, this.activity, true)
       : new GallopRaceMode(assets, audio, this.activity);
     this.scenes.set(stage, mode);
