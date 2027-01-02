@@ -2575,3 +2575,12 @@ No test deadlines or aim requirements changed. Local production-browser
 suite passed, including five aimed hits each in Garden Adventure (30.6 s),
 Robot Field (30.4 s) and Crystal Front (25.5 s), plus miss rounds.
 Linux confirmation pending.
+
+## Bowling — guarantee progress after missed shots
+
+The open lane could repeat indefinitely. The last ball is now always free
+of obstacles. Advance after four balls (five for twin ramps) even on an
+uncleared rack. Count only earned pins and give no clearance stars then.
+Show available stars and the last ball in play. Classic is unchanged.
+Local build, flow and click tests passed, including all ten lanes played
+with misses only, all ten at par, a spare and classic switching.

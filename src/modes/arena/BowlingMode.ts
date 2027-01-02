@@ -391,10 +391,12 @@ export class BowlingMode implements GameMode, HqSource {
     const objective = this.round.rolls ? left + L(" kvar", " left")
       : L("Fäll alla ", "Clear all ") + left;
     const hint = cue + " · " + objective;
-    const goal = L("Klot ", "Ball ") + (this.round.rolls + 1) + " · ★★★ " +
-      L("på ", "in ") + this.round.par + L(" klot", this.round.par === 1 ? " ball" : " balls");
+    const last = this.round.rolls + 1 === this.round.limit;
+    const goal = (last ? L("Sista klotet", "Last ball") :
+      L("Klot ", "Ball ") + (this.round.rolls + 1) + "/" + this.round.limit)
+      + " · " + "★".repeat(this.round.availableStars);
     this.drawBanner(cue, goal, false);
-    this.ctx.setHint(hint, { label: L("Nivå", "Level"), current: this.level+1, total: lanes.length });
+    this.ctx.setHint(last ? L("Sista klotet · ", "Last ball · ") + hint : hint, { label: L("Nivå", "Level"), current: this.level+1, total: lanes.length });
   }
 
   private hudBtn: HTMLButtonElement | null = null;
@@ -1402,6 +1404,9 @@ export class BowlingMode implements GameMode, HqSource {
     kidsResult(countToKnock > 0 ? (isStrike ? "super" : "hit") : "miss", kidsScreenOf(this.ball.position, this.camera), isStrike ? "STRIKE!" : undefined);
     this.totalPins += countToKnock;
 
+    const movingOn = !this.classic && this.round.done && this.round.remaining > 0;
+    const nextLane = () => this.level === lanes.length - 1 ? "★ " + this.round.stars + "/30"
+      : L("Nästa · ", "Next · ") + L(lanes[this.level+1][0], lanes[this.level+1][1]);
     if (this.crossed && this.sideRack) {
       for (let i=0;i<this.sideHomes.length;i++) {
         const x=this.sideHomes[i].elements[12];
@@ -1409,8 +1414,9 @@ export class BowlingMode implements GameMode, HqSource {
       }
       this.lastOutcome="pins";
       if(this.sideHits.length) this.audio.collapse();
-      this.drawBanner(L("FEL BANA!", "WRONG LANE!"),L("Grannens käglor räknas inte","Those pins don't count"),false);
-      this.ctx.setHint(L("På grannbanan · 0 poäng","Next lane · 0 points"));
+      const sub = movingOn ? nextLane() : L("Grannens käglor räknas inte","Those pins don't count");
+      this.drawBanner(L("FEL BANA!", "WRONG LANE!"), sub, false);
+      this.ctx.setHint(L("På grannbanan · 0 poäng","Wrong lane · 0 points") + (movingOn ? " · " + sub : ""));
     } else if (!this.classic) {
       this.lastOutcome = isStrike ? "strike" : "pins";
       this.score += countToKnock * 15 + earned * 50;
@@ -1419,10 +1425,9 @@ export class BowlingMode implements GameMode, HqSource {
       else this.audio.blockHit();
       const left = this.round.remaining;
       const result = earned ? "★".repeat(earned) + " " + (isStrike ? "STRIKE!" : L("Klart!", "Clear!"))
+        : movingOn ? (this.round.rack.length-left) + "/" + this.round.rack.length + L(" käglor", " pins")
         : countToKnock ? L("Bra träff!", "Nice hit!") : L("Försök igen", "Try again");
-      const next = left ? left + L(" kvar", " left")
-        : this.level === lanes.length - 1 ? "★ " + this.round.stars + "/30"
-        : L("Nästa · ", "Next · ") + L(lanes[this.level+1][0], lanes[this.level+1][1]);
+      const next = this.round.done ? nextLane() : left + L(" kvar", " left");
       if (earned) {
         this.strikeFlash = 1.4;
         this.spawnConfetti();

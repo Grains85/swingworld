@@ -131,20 +131,26 @@ export class BowlingRound {
   readonly fallen = new Set<number>();
   get rack() { return racks[this.level]; }
   get remaining() { return this.rack.length - this.fallen.size; }
-  get open() { return this.misses >= 2; }
+  // Three extra attempts beyond par, even when a spare survives.
+  get limit() { return this.par + 3; }
+  get done() { return !this.remaining || this.rolls >= this.limit; }
+  get open() { return this.misses >= 2 || this.rolls === this.limit - 1; }
+  get availableStars() { return Math.max(1, 3 - Math.max(0, this.rolls + 1 - this.par)); }
   get par() { return this.level === 6 ? 2 : 1; }
 
   record(hits: number[]) {
+    if (this.done) return 0;
+    const possible = this.availableStars;
     this.rolls++;
     for (const id of hits) this.fallen.add(id);
     if (!this.open) this.misses = hits.length ? 0 : this.misses + 1;
-    const earned = this.remaining ? 0 : Math.max(1, 3 - Math.max(0, this.rolls - this.par));
+    const earned = this.remaining ? 0 : possible;
     this.stars += earned;
     return earned;
   }
 
   advance() {
-    if (this.remaining) return;
+    if (!this.done) return;
     this.level = (this.level + 1) % lanes.length;
     this.fallen.clear();
     this.rolls = this.misses = 0;

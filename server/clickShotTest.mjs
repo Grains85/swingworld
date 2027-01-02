@@ -215,6 +215,18 @@ await check("bowling", async () => new (await load("arena/BowlingMode", "Bowling
   assert.equal(mode.round.stars,1);
   assert.equal(mode.totalPins,16,"six challenge pins plus ten in classic, no duplicate points");
   mode.restart();
+  for(let lane=0;lane<10;lane++) {
+    const limit=lane===6?5:4;
+    for(let i=0;i<limit;i++) {
+      assert.equal(mode.level,lane);
+      if(i===limit-1) assert(mode.round.open);
+      roll(i%2?-7.18:7.18);
+    }
+    assert.equal(mode.level,(lane+1)%10,"no deadlock on misses");
+    assert.equal(mode.round.stars,0);
+    assert.equal(mode.round.rolls,0);
+  }
+  mode.restart();
   for(let i=0;i<10;i++) {
     assert.equal(visible(),[6,3,3,6,4,3,6,7,9,10][i]);
     if (i===3) {
