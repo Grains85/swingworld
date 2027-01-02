@@ -1604,10 +1604,10 @@ void AHqWorld::BuildHole()
             // Hide the distant water intersection in valley mist while
             // leaving tee and landing shelves above the dense layer.
             HeightFog->FogDensity = bNatural ? .019f : .0028f;
-            HeightFog->FogHeightFalloff = bNatural ? .48f : .018f;
+            HeightFog->FogHeightFalloff = bNatural ? .29f : .018f;
             HeightFog->StartDistance = bNatural ? 8500.f : 21800.f;
             HeightFog->FogMaxOpacity = bNatural ? 1.f : .68f;
-			HeightFog->FogInscatteringLuminance = FLinearColor(.35f,.63f,.96f);
+			HeightFog->FogInscatteringLuminance = bNatural ? FLinearColor(.56f,.71f,.88f) : FLinearColor(.35f,.63f,.96f);
 			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.f,.74f,.46f);
 		}
 		else if (bPirate)
@@ -2771,8 +2771,16 @@ void AHqWorld::BuildGround()
 				{
 					const float X = Hole.MinX + I * StepX;
 					const float Z = Hole.MinZ + J * StepZ;
-					P.Add(Hq::ToUnreal(X, Height(I, J), Z));
-					N.Add(SlopeNormal((Height(I + 1, J) - Height(I - 1, J)) / (2 * StepX), (Height(I, J + 1) - Height(I, J - 1)) / (2 * StepZ)));
+					const float Y=Height(I,J);
+					const bool bRound=bSkyShelves && !Hole.bBlock && !Hole.bCartoon && Y>=48.f;
+					const FVector Vertex=Hq::ToUnreal(X,Y,Z);
+					P.Add(bRound ? Shelves.RoundRim(Vertex,I,J,StepX,StepZ) : Vertex);
+					// The void outside a shelf must not tilt the turf normal.
+					auto Adjacent=[&](int32 U,int32 V) {
+						const float H=Height(U,V);
+						return bRound && H<48.f ? Y : H;
+					};
+					N.Add(SlopeNormal((Adjacent(I+1,J)-Adjacent(I-1,J))/(2*StepX), (Adjacent(I,J+1)-Adjacent(I,J-1))/(2*StepZ)));
 					const FVector2D MapUv((double)I / (Hole.Nx - 1), (double)J / (Hole.Nz - 1));
 					Uv.Add(bBlockGround ? MapUv : FVector2D(X, Z));
 					Map.Add(MapUv);
@@ -2908,7 +2916,7 @@ void AHqWorld::BuildGround()
                         const double Thick=Shape.FRandRange(510.f,820.f);
                         const FVector Scale=Size.X>Size.Y ? FVector(Span/Size.X,Thick/Size.Y,H/Size.Z) : FVector(Thick/Size.X,Span/Size.Y,H/Size.Z);
                         const FQuat Rotation=FRotator(0.,Out.Rotation().Yaw+(Size.X>Size.Y ? 90. : 0.)+Shape.FRandRange(-12.f,12.f),0.).Quaternion();
-                        const FVector Mid=Lip-Out*(Thick*.15)-FVector(0,0,H*.5);
+                        const FVector Mid=Lip-Out*(Thick*.31)-FVector(0,0,H*.5);
                         FTransform Placement(Rotation,Mid-Rotation.RotateVector(Bounds.GetCenter()*Scale),Scale);
                         const FBox Box=Bounds.TransformBy(Placement);
                         const double Ceiling=Shelves.LowestSurface(Box,Hole.MinX,Hole.MinZ,StepX,StepZ)-25.;

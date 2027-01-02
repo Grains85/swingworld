@@ -42,6 +42,22 @@ struct FHqSkyShelves
 		}
 	}
 
+    // One relaxation step along the two incident shore edges. Both
+    // adjacent tiles and the cliff receive this exact same render vertex.
+    // The logical height grid and collision samples stay unchanged.
+    static constexpr double RimInset=.235;
+    FVector RoundRim(FVector V,int32 I,int32 J,float StepX,float StepZ) const
+    {
+        const int NW=Land(I-1,J-1), NE=Land(I,J-1), SW=Land(I-1,J), SE=Land(I,J);
+        // Straight edges and diagonal point contacts stay fixed.
+        if ((NW+NE+SW+SE)%2==0) return V;
+        const int East=(NE!=SE)-(NW!=SW);
+        const int South=(SW!=SE)-(NW!=NE);
+        V.Y+=East*FMath::Min(35.,100.*StepX*RimInset);
+        V.X-=South*FMath::Min(35.,100.*StepZ*RimInset);
+        return V;
+    }
+
 	FVector Base(FVector V, int32 I, int32 J) const
 	{
 		const int32 K=J*Width+I;
@@ -78,8 +94,7 @@ struct FHqSkyShelves
 			FCorner& Out=Corners[X+Z*Width];
 			if (Out.Bed>=0) return Out;
 			Out.TopCm=V.Z;
-			// Relax only the lower contour towards neighbouring land. Leave
-			// every point on the playable rim exactly on its original grid.
+			// Pull the lower contour towards neighbouring land.
 			const int32 NW=Land(X-1,Z-1), NE=Land(X,Z-1), SW=Land(X-1,Z), SE=Land(X,Z);
 			const int32 Count=NW+NE+SW+SE;
 			FVector Low=Base(V,X,Z);
@@ -119,8 +134,10 @@ struct FHqSkyShelves
 
     // Include all four vertices of every rendered cell touching the
     // rotated scan's bounding box. Their minimum bounds both triangles.
-    double LowestSurface(const FBox& Box, double MinX, double MinZ, double StepX, double StepZ) const
+    double LowestSurface(const FBox& Bounds, double MinX, double MinZ, double StepX, double StepZ) const
     {
+        // Include cells whose relaxed rim now enters the scan bounds.
+        const FBox Box=Bounds.ExpandBy(35.);
         const int32 X0=FMath::Max(0,FMath::FloorToInt((Box.Min.Y*.01-MinX)/StepX));
         const int32 X1=FMath::Min(Width-1,FMath::CeilToInt((Box.Max.Y*.01-MinX)/StepX));
         const int32 Z0=FMath::Max(0,FMath::FloorToInt((-Box.Max.X*.01-MinZ)/StepZ));
@@ -156,7 +173,7 @@ struct FHqSkyShelves
     {
         if (Rim.IsEmpty()) return;
         // The contour follows grid edges. Relax its two lower rings along the
-        // actual coastline, leaving the shared top edge and shot grid intact.
+        // actual coastline, preserving the shared top edge.
         // Each rim corner stores Lip, Foot, Sod, Bed consecutively.
         TArray<FVector> Sum;
         TArray<int32> Count;

@@ -2999,3 +2999,11 @@ Found that the capture runner parsed --warmup but ignored the job delay. It now 
 ### Golf picker • early tee choice
 
 Non-white tees now show the hole count, par and chosen tee immediately while the exact length loads. Incremental map preparation updates only the row that finished and skips identical text. Verified cold and completed Swedish and English blue tee labels, including that reading them on the cold path leaves the map unbuilt. courseTeesTest passed for 14 regular courses and 583 forward boxes. Production build passed with the existing chunk warning. Installed click timing and the early Round Settings handoff still need a live check.
+
+### Sky Islands • seasonal shoreline and mountain bases
+
+Hiding the water plane in a diagnostic build left the pale blue area visible. Restored water and softened the fog gradient with a less saturated tint. Summer and autumn now share a relaxed turf and cliff contour with at most 35 cm of horizontal displacement per axis. The heights and gameplay grid are unchanged. Turf normals ignore the drop to the void. Rock scans sit farther inside the shelf and the clearance test includes the full displacement.
+
+A standalone C++ test of the extracted rim function covered 6,400 masks and grid sizes with no inverted triangles or changed heights. Rebuilt and inspected all 18 tee views alternating summer and autumn. All 1,613 planar overlaps were below turf and both backdrop counts were zero. Four-view Codex review requesting Astra (serving model unconfirmed) rated 7.1/10. No continuous hard cuts identified, some abrupt transitions remain on 6 and 18. Still below visual target. Investigate vertical grass/rock serration on 5 and 9, grass colour range and the floating shrine bases on 11 and 15.
+
+Focused 1080p synthetic flights on summer 1 and autumn 18 averaged 70.7 and 72.0 FPS with 1% lows of 63.8 and 65.9 over five seconds each. Sustained installed play remains unverified.
