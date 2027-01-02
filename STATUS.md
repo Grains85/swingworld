@@ -1,5 +1,27 @@
 # Status, 2027-01-02
 
+## Expedition distances and Desert Marksman assists, Jan 2
+
+Expedition now starts with the live aim and distance. Show distances
+under the map toggles secondary labels, guide rings and extra stats.
+The player editor moved above the nests. The developer controls no
+longer cover the rover. Skip redundant score and currency DOM writes.
+Chrome 1080p confirmed off/on/off with the aim visible throughout.
+The Crystal Front click sequence passed 5/5 then 5/6 (intentional
+miss only), as did the conquest and 15-wave tests. 647 intervals,
+worst 16.8 ms in a two-shot sample. Sustained 60 FPS remains open.
+
+Visual approval blocked after six trials. Codex requesting Astra high
+(served model unknown) scored cf500 and cf500b 8 overall. Retain b
+for HUD hierarchy 8 from 7 and player controls 9. Objective 7, world 8.
+A tree can overlap the aim. Next strategy is camera occlusion handling,
+after independent quick wins. No more layout tweaks in this series.
+
+Desert Marksman now grants near-miss help by shooter at dispatch,
+or active seat for direct clicks. The opposite-profile two-seat
+regression reproduced false Pro hits before the change and passed
+afterwards. Explicit auto-aim remains separate. All five sectors passed.
+
 ## Crystal Front shared expedition, Jan 2
 
 Retired the alternate toy stage, camera and reduced enemy count. One

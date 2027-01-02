@@ -217,3 +217,29 @@ console.log(JSON.stringify({
   score: mode.score,
   lastHint,
 }, null, 2));
+
+// Game advances the party before dispatch. A narrow miss belongs to the
+// shooter, regardless of the previous profile or the next player's level.
+const party = await import("../src/core/party.ts");
+const setup = await import("../src/modes/fantasy/course/roundSetup.ts");
+const profile = await import("../src/core/playerProfile.ts");
+party.setPartyCount(2);
+party.resetParty();
+setup.setRoundPlayer(0, { name: "Pro", assist: 1 });
+setup.setRoundPlayer(1, { name: "Junior", assist: 3 });
+const mixed = new DesertMarksmanMode(mockCtx);
+mixed.resize(1920, 1080);
+mixed.start();
+try {
+  for (const seat of [0, 1]) {
+    profile.setPlayerProfile(seat ? "adult" : "kids");
+    mixed.restart();
+    const head = projectToNdc(mixed, mixed.getActiveFoxes()[0].getHeadWorldPos());
+    assert.equal(party.partyShot(), 1 - seat);
+    const result = mixed.fireAtNdc(head.x, head.y + .14, { speed: .5, direction: 0, loft: .3, source: "hardware" });
+    party.partyShotDelivered();
+    assert.equal(result.hit, seat === 1, "Only the junior shooter should receive near-miss help");
+  }
+} finally {
+  mixed.dispose();
+}

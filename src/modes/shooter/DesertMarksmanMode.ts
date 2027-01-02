@@ -2,7 +2,9 @@ import * as THREE from "three";
 import { L, onLocaleChange, t } from "../../i18n/index";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { clamp, damp } from "../../core/events";
-import { getProfileForgiveness, isKidsMode } from "../../core/playerProfile";
+import { getProfileForgiveness } from "../../core/playerProfile";
+import { getParty } from "../../core/party";
+import { playerAssistLevel } from "../fantasy/course/roundSetup";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
 import type { GameMode, ModeContext } from "../types";
@@ -460,8 +462,10 @@ export class DesertMarksmanMode implements GameMode {
       hitFox = null;
       onTheHead = false;
     }
-    if (!hitFox && isKidsMode()) {
-      const forgiveRadius = 0.12 * getProfileForgiveness().hitRadiusScale;
+    // Simulator dispatch has advanced the turn. Direct pointer tests have not.
+    const party = getParty();
+    if (!hitFox && playerAssistLevel(shotEvent ? party.shooter : party.active) >= 3) {
+      const forgiveRadius = 0.12 * getProfileForgiveness("kids").hitRadiusScale;
       let bestNdcDist = forgiveRadius;
       for (const fox of this.getActiveFoxes()) {
         if (!fox.alive) continue;

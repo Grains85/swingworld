@@ -689,7 +689,7 @@ export class CrystalFrontMode implements GameMode {
     const occupied: { x: number; y: number; rx: number; ry: number }[] = [];
     // Reserve the shared roster area with 12px clearance, without a DOM read per frame.
     const rosterWidth = Math.min(344, w * .24);
-    occupied.push({ x: w - 12 - rosterWidth / 2, y: 396, rx: rosterWidth / 2 + 4, ry: 90 });
+    occupied.push({ x: w - 12 - rosterWidth / 2, y: (w <= 1350 ? 76 : 14) + 86, rx: rosterWidth / 2 + 4, ry: 90 });
     const projected = new THREE.Vector3();
     if (this.sight.visible) {
       this.sight.position.copy(this.reticleGroup.position);
@@ -747,7 +747,15 @@ export class CrystalFrontMode implements GameMode {
       }
     }
     // Rings and their labels follow the rover; the labels sit just off the aim line so they never cover the target.
-    this.rangeRings.visible = conquest;
+    const details = conquest && this.hud.showDistances;
+    this.rangeRings.visible = details;
+    this.sight.visible = conquest && this.phase === "ready" && !!this.aimTag;
+    if (!details) {
+      for (const tag of this.ringTags) tag.sprite.visible = false;
+      for (const tag of this.baseTags) tag.sprite.visible = false;
+      if (conquest && this.aimTag) this.layoutTags();
+      return;
+    }
     const py = getCrystalFrontMapHeight(this.playerX, this.playerZ);
     this.rangeRings.position.set(this.playerX, py + 0.35, this.playerZ);
     const aimAng = Math.atan2(this.aimX - this.playerX, this.aimZ - this.playerZ) + 0.3;
@@ -795,8 +803,7 @@ export class CrystalFrontMode implements GameMode {
       tag.sprite.visible = true;
     }
     for (; i < this.baseTags.length; i++) this.baseTags[i].sprite.visible = false;
-    this.sight.visible = conquest && this.phase === "ready" && !!this.aimTag;
-    if (conquest && this.aimTag) this.layoutTags();
+    this.layoutTags();
   }
 
   aimAtWorldPoint(wx: number, wz: number, manual = true): { x: number; z: number; distanceM: number } {

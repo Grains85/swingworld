@@ -4981,3 +4981,21 @@ body:is([data-mode="dart"], [data-mode="driving-range"], [data-mode="crystal-fro
   font-size: clamp(14px, 1vw, 18px);
   white-space: nowrap;
 }
+
+/* The expedition has a clear sky above the right-hand nests. */
+[data-mode="crystal-front"] [data-hud] > [data-edit-party] { top: 14px; }
+@media (max-width: 1350px) {
+  [data-mode="crystal-front"] [data-hud] > [data-edit-party] { top: 76px; }
+}
+
+/* Keep simulator test controls clear of the rover and the minimap. */
+[data-mode="crystal-front"] .controls {
+  left: 12px;
+  transform: none;
+  justify-content: flex-start;
+  max-width: 38vw;
+  flex-wrap: wrap;
+}
+[data-mode="crystal-front"] .controls span { white-space: normal; }
+[data-mode="crystal-front"] [data-topbar] [data-back] { display: none; }
+[data-mode="crystal-front"] [data-topbar] { bottom: 130px; }

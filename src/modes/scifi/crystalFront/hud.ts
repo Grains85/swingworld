@@ -76,6 +76,13 @@ export class CrystalFrontHud {
   private side: HTMLDivElement | null = null;
   private purse: HTMLDivElement | null = null;
   private buttons: Partial<Record<BuildOptionId, HTMLButtonElement>> = {};
+  private distances: HTMLButtonElement | null = null;
+  private lastStats = "";
+  private lastPurse = "";
+  get showDistances(): boolean {
+    return this.distances?.getAttribute("aria-pressed") === "true";
+  }
+
   private chart: HTMLDivElement | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private ground: HTMLCanvasElement | null = null;
@@ -131,6 +138,16 @@ export class CrystalFrontHud {
     };
     this.chart.appendChild(canvas);
     this.canvas = canvas;
+    const distances = document.createElement("button");
+    distances.type = "button";
+    distances.setAttribute("aria-pressed", "false");
+    distances.style.cssText = "align-self:center;cursor:pointer;border:none;border-radius:22px;padding:8px 18px;font-size:15px;font-weight:800;" + CARD;
+    distances.onclick = () => {
+      distances.setAttribute("aria-pressed", String(!this.showDistances));
+      this.writeDistanceLabel();
+    };
+    this.chart.appendChild(distances);
+    this.distances = distances;
 
     this.toast = el("position:absolute;top:78px;left:50%;transform:translateX(-50%);padding:9px 22px;border-radius:999px;font-size:16px;font-weight:800;opacity:0;transition:opacity .2s;" + CARD + "pointer-events:none;", root);
     this.banner = el("position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:none;flex-direction:column;align-items:center;gap:12px;border-radius:28px;padding:28px 44px;text-align:center;" + CARD, root);
@@ -153,10 +170,16 @@ export class CrystalFrontHud {
   }
 
   /** The words on the buttons, set again when the language changes. */
+  private writeDistanceLabel(): void {
+    if (!this.distances) return;
+    this.distances.textContent = this.showDistances ? L("Dölj avstånd", "Hide distances") : L("Visa avstånd", "Show distances");
+  }
+
   private writeLabels(): void {
     const locale = L("sv", "en");
     if (locale === this.locale) return;
     this.locale = locale;
+    this.writeDistanceLabel();
     if (this.jumps) this.jumps.dataset.bases = "";
     OPTIONS.forEach((o, i) => {
       const b = this.buttons[o.id];
@@ -186,8 +209,8 @@ export class CrystalFrontHud {
     const parts: string[] = [];
     if (conquest) {
       parts.push(stat(L("Bon kvar", "Nests left"), state.nestsLeft, PINK));
-      parts.push(stat(L("Mål", "Aim"), Math.round(state.aimDistM) + " m", ORANGE));
-      if (state.nearestEnemyM != null) parts.push(stat(L("Närmaste krabba", "Nearest crab"), Math.round(state.nearestEnemyM) + " m", TEAL));
+      if (this.showDistances) parts.push(stat(L("Mål", "Aim"), Math.round(state.aimDistM) + " m", ORANGE));
+      if (this.showDistances && state.nearestEnemyM != null) parts.push(stat(L("Närmaste krabba", "Nearest crab"), Math.round(state.nearestEnemyM) + " m", TEAL));
     } else {
       const queen = state.queen !== null;
       const full = queen ? state.queen! : state.waveDone;
@@ -197,19 +220,21 @@ export class CrystalFrontHud {
       if (state.bestWave > state.wave) parts.push(stat(L("Rekord", "Best"), L("våg ", "wave ") + state.bestWave, ORANGE));
     }
     parts.push(stat(L("Skingrade", "Scattered"), state.kills));
-    this.stats.innerHTML = parts.join("");
+    const stats = parts.join("");
+    if (stats !== this.lastStats) this.stats.innerHTML = this.lastStats = stats;
 
     if (this.side) this.side.style.display = conquest ? "flex" : "none";
     if (this.chart) this.chart.style.display = conquest ? "flex" : "none";
     if (conquest) {
-      if (this.purse) this.purse.innerHTML = "<span>" + ICON_SHARD + " " + Math.floor(state.shards) + "</span><span>" + ICON_GLOW + " " + Math.floor(state.glow) + "</span>";
+      const purse = "<span>" + ICON_SHARD + " " + Math.floor(state.shards) + "</span><span>" + ICON_GLOW + " " + Math.floor(state.glow) + "</span>";
+      if (this.purse && purse !== this.lastPurse) this.purse.innerHTML = this.lastPurse = purse;
       for (const o of OPTIONS) {
         const b = this.buttons[o.id];
         if (!b) continue;
         const cost = BUILD_COSTS[o.id];
         const armed = o.id === "star" && state.starArmed;
         const ok = armed || (state.shards >= cost.shards && state.glow >= cost.glow);
-        b.style.cssText = "display:flex;align-items:center;gap:10px;width:186px;border:3px solid " + (armed ? ORANGE : ok ? TEAL : "transparent") + ";border-radius:18px;padding:5px 11px 5px 7px;text-align:left;cursor:pointer;" + CARD + (ok ? "" : "opacity:.6;");
+        b.style.cssText = "display:flex;align-items:center;gap:10px;width:186px;border:3px solid " + (armed ? ORANGE : ok ? TEAL : "transparent") + ";border-radius:18px;padding:5px 11px 5px 7px;text-align:left;cursor:pointer;" + CARD + (ok ? "" : "background:#e2e7ec;color:#405160;border-color:#94a2af;");
       }
       this.renderJumps(state);
       this.drawChart(state, sim);
@@ -326,6 +351,8 @@ export class CrystalFrontHud {
     this.root?.remove?.();
     this.root = this.stats = this.side = this.purse = this.chart = this.jumps = this.toast = this.banner = null;
     this.canvas = this.ground = null;
+    this.distances = null;
+    this.lastStats = this.lastPurse = "";
     this.tabs = {};
     this.buttons = {};
     this.locale = "";
