@@ -1,5 +1,18 @@
 # Status, 2027-01-02
 
+## Horse Day jumping
+
+Sample Sol's ten leg tracks with course-controlled lift on fences and trail
+jumps. Fix inverted pitch at takeoff and landing. Announce show jumping
+results and award rosettes at landing. Build, flow, click shots passed.
+Browser capture covered four fences through transition to the race.
+Astra requested via Codex on four frames before the result timing change,
+8/10 overall, action 8, body and tack 7, arena 9, UI 8. Check saddle fit,
+camera separation and alignment of the apex over each rail next.
+Chrome 1080p before the timing change recorded 2,528 live intervals up to
+16.8 ms and one of 372 fades at 33.4 ms. Earlier run had 100 ms outlier.
+Neither visual nor stable 60 FPS acceptance.
+
 ## Horse Day leg rinse
 
 Shot direction picks the first of the two camera-side legs and loft adjusts

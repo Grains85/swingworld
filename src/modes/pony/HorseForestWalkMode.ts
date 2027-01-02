@@ -42,7 +42,7 @@ type Spark = {
 interface WalkHorseLike {
   readonly root: THREE.Group;
   readonly position: THREE.Vector3;
-  foldForelegs?(amount: number): void;
+  poseJump?(amount: number): void;
   currentClip: HorseClip;
   play(clip: HorseClip, fade?: number): void;
   faceToward(target: THREE.Vector3, dt: number, rate?: number): void;
@@ -71,7 +71,7 @@ class StubHorse implements WalkHorseLike {
 function wrapHorseActor(actor: HorseActor): WalkHorseLike {
   let clip: HorseClip = "Idle_Headlow";
   return {
-    foldForelegs: amount => actor.foldForelegs(amount),
+    poseJump: amount => actor.poseJump(amount),
     get root() {
       return actor.root;
     },
@@ -620,7 +620,7 @@ export class HorseForestWalkMode implements GameMode {
     this.horse.update(dt);
     if (this.phase === "travel" && this.travelJump) {
       const jump = (this.phaseTimer / this.travelDuration - .25) / .47;
-      if (jump > 0 && jump < 1) this.horse.foldForelegs?.(Math.sin(jump * Math.PI) * .65);
+      if (jump > 0 && jump < 1) this.horse.poseJump?.(jump);
     }
 
     // Update forest world (atmosphere, ripples, rustling bushes, falling apples, lanterns, woodland animals)

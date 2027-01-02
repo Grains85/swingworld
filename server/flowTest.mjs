@@ -379,6 +379,27 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       assert(spa.rinse.wet.every(p => p.w === 1));
       assert(spa.camera.position.distanceTo(bathCamera) > 2, "hold wash closeup during transition");
     }
+    if (stage === 4) {
+      const mode = day.inner;
+      const sol = mode.horse;
+      assert.equal(mode.rosettes, attempts - 1, "no award on approach");
+      const forward = sol.position.clone();
+      until(() => mode.jumpTimer >= mode.jumpDuration * .35);
+      assert(sol.root.getWorldDirection(forward).y > .1, "shoulders rise on takeoff");
+      until(() => mode.jumpTimer >= mode.jumpDuration * .5);
+      assert.equal(sol.jumpJoints.length, 10);
+      assert(!sol.groundContact.visible);
+      for (const prefix of ["Front", "Back"]) {
+        const legs = sol.jumpJoints.filter(j => j.bone.name.startsWith(prefix));
+        assert(legs.some(j => j.bone.quaternion.angleTo(j.rest) > .05), prefix + " legs articulate");
+      }
+      assert(Math.abs(sol.position.y - mode.jumpHeight) < .02, "no double lift from the animation");
+      until(() => mode.jumpTimer >= mode.jumpDuration * .65);
+      assert(sol.root.getWorldDirection(forward).y < -.1, "shoulders descend on landing");
+      until(() => mode.phase === "land");
+      assert(sol.groundContact.visible && !sol.posing);
+      assert.equal(mode.rosettes, attempts, "award on landing");
+    }
     if (stage === 3) {
       const orchard = day.inner;
       until(() => orchard.phase === "munch");

@@ -180,6 +180,19 @@ export class HorseActor {
     this.tail2 = this.visual.getObjectByName("Tail2") ?? null;
     this.baseVisualY = this.visual.position.y;
     this.computeFacing();
+    const jump = findClip(gltf.animations, "Gallop_Jump");
+    if (jump) {
+      this.jumpDuration = jump.duration;
+      for (const track of jump.tracks) {
+        const name = track.name.split(".")[0];
+        if (!/^(Front|Back)(Upper|Lower)?Leg[LR]$/.test(name) || !track.name.endsWith(".quaternion")) continue;
+        const bone = this.visual.getObjectByName(name);
+        if (bone) this.jumpJoints.push({
+          bone, rest: new THREE.Quaternion(),
+          curve: new THREE.QuaternionLinearInterpolant(track.times, track.values, 4),
+        });
+      }
+    }
     this.play("Idle_Headlow", 0);
   }
 
@@ -291,31 +304,35 @@ export class HorseActor {
     return target;
   }
 
-  private folded = false;
-  private jumpingLegs?: {bone:THREE.Object3D; rest:THREE.Quaternion}[];
-  private bend = new THREE.Quaternion();
-  private jointAxis = new THREE.Vector3();
-  private orientation = new THREE.Quaternion();
-  foldForelegs(amount:number) {
-    // A ground contact decal cannot tilt and fly with the jumping rig.
-    this.groundContact.visible = amount <= 0;
-    this.folded = true;
-    this.jumpingLegs ??= ["FrontLowerLegR","FrontLowerLegL"].flatMap(name => {
-      const bone = this.root.getObjectByName(name);
-      return bone ? [{bone,rest:bone.quaternion.clone()}] : [];
-    });
-    for (const {bone,rest} of this.jumpingLegs) {
-      rest.copy(bone.quaternion);
-      bone.parent!.getWorldQuaternion(this.orientation).invert();
-      this.jointAxis.set(1,0,0).applyQuaternion(this.root.quaternion).applyQuaternion(this.orientation);
-      bone.quaternion.premultiply(this.bend.setFromAxisAngle(this.jointAxis,amount*.94));
+  private jumpDuration = 0;
+  private readonly jumpJoints: {
+    bone: THREE.Object3D;
+    rest: THREE.Quaternion;
+    curve: THREE.QuaternionLinearInterpolant;
+  }[] = [];
+  private readonly pose = new THREE.Quaternion();
+  private posing = false;
+
+  /** Sample only leg rotations after the gait mixer. The course owns the
+   * trajectory, so the authored Body translation must not add another lift. */
+  poseJump(u: number) {
+    if (u <= 0 || u >= 1) return;
+    this.groundContact.visible = false;
+    // Sol's 35-interval clip crouches at 7, peaks at 18 and lands at 29.
+    const time = this.jumpDuration * (7 + 22*u) / 35;
+    const weight = THREE.MathUtils.smoothstep(Math.min(u,1-u),0,.22);
+    for (const {bone, rest, curve} of this.jumpJoints) {
+      if (!this.posing) rest.copy(bone.quaternion);
+      this.pose.fromArray(curve.evaluate(time)).normalize();
+      bone.quaternion.slerpQuaternions(rest,this.pose,weight);
     }
+    this.posing = true;
   }
 
   update(dt: number): void {
-    if (this.folded && this.jumpingLegs) for (const joint of this.jumpingLegs) joint.bone.quaternion.copy(joint.rest);
+    if (this.posing) for (const joint of this.jumpJoints) joint.bone.quaternion.copy(joint.rest);
     this.groundContact.visible = true;
-    this.folded = false;
+    this.posing = false;
     // Take last frame's head turn off again before the animation runs. The turn is added on top of
     // the animated pose; a clip that does not drive the neck (eating, the idle reactions) leaves the
     // bone as it was, and the turn then piled up frame after frame until the head spun right round.

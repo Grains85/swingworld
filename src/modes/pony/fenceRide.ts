@@ -14,8 +14,9 @@ export function fenceRide(horse: HorseActor, start: THREE.Vector3, end: THREE.Ve
   const approach = THREE.MathUtils.smoothstep(t,0,.37);
   horse.position.x = THREE.MathUtils.lerp(start.x,end.x + line,approach);
   horse.root.position.y = y;
-  horse.root.rotation.x = -.35*Math.sin(2*Math.PI*u);
-  horse.root.rotation.y = Math.PI - (1-approach)*Math.atan2(end.x+line-start.x, (start.z-end.z)*.37);
-  horse.foldForelegs(arc);
+  // Pitch about the horse’s local right axis even on a diagonal approach.
+  const heading = Math.PI - (1-approach)*Math.atan2(end.x+line-start.x, (start.z-end.z)*.37);
+  horse.root.rotation.set(-.35*Math.sin(2*Math.PI*u), heading, 0, "YXZ");
+  horse.poseJump(u);
   return y;
 }

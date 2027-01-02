@@ -85,6 +85,7 @@ export class ShowJumpingMode implements GameMode {
   private clock = 0;
   private jumpPower = 0;
   private jumpLine = 0;
+  private finishJump?: () => void;
   private jumpTimer = 0;
   private jumpDuration = 1.35;
   private jumpStart = new THREE.Vector3();
@@ -552,6 +553,7 @@ export class ShowJumpingMode implements GameMode {
   restart(): void {
     this.roll = null;
     this.shots = 0;
+    this.finishJump = undefined;
     this.rosettes = 0;
     this.score = 0;
     this.currentIndex = 0;
@@ -619,30 +621,24 @@ export class ShowJumpingMode implements GameMode {
 
     const power = clamp(launch.ballSpeedMs / 36, 0.15, 1.25);
     const accuracy = 1 - clamp(Math.abs(launch.direction) / 0.7, 0, 0.7);
+    let result: string;
     if (power >= (obs.kind === "water" ? .75 : .62) && accuracy >= .76 && launch.launchAngle > .12) {
       this.jumpOutcome = "great";
       this.jumpHeight = obs.height + .68;
-      this.score += 30;
-      this.rosettes += 1;
-      this.ctx.setHint(L("Praktfullt språng över ", "Magnificent leap over ") + obs.label + L("! Guldrosett!", "! Gold rosette!"));
+      result = L("Praktfullt språng över ", "Magnificent leap over ") + obs.label + L("! Guldrosett!", "! Gold rosette!");
     } else if (power >= 0.34 && accuracy >= .57) {
       this.jumpOutcome = "good";
       this.jumpHeight = obs.height + .47;
-      this.score += 20;
-      this.rosettes += 1;
-      this.ctx.setHint(L("Fint hopp över ", "Great jump over ") + obs.label + L("! Rosett!", "! Rosette!"));
+      result = L("Fint hopp över ", "Great jump over ") + obs.label + L("! Rosett!", "! Rosette!");
     } else if (accuracy >= .69 && power >= .26) {
       // Very forgiving bounce-clear on gentle shots
       this.jumpOutcome = "bounce";
       this.jumpHeight = obs.height + .29;
-      this.score += 15;
-      this.rosettes += 1;
-      this.ctx.setHint(L("Kort galopp · Klarade ", "Collected canter · Cleared ") + obs.label + "!");
+      result = L("Kort galopp · Klarade ", "Collected canter · Cleared ") + obs.label + "!";
     } else {
       this.jumpOutcome = "tap";
       this.jumpHeight = obs.height + .035;
-      this.score += 10;
-      this.ctx.setHint(accuracy < .69 ? L("Rikta in Sol rakare före hindret", "Straighten the approach") : L("Mer galopp före avsprånget", "Build more canter before take-off"));
+      result = accuracy < .69 ? L("Rikta in Sol rakare före hindret", "Straighten the approach") : L("Mer galopp före avsprånget", "Build more canter before take-off");
     }
 
     this.jumpPower = power;
@@ -657,16 +653,22 @@ export class ShowJumpingMode implements GameMode {
     this.phase = "jump";
     this.audio.jump();
 
-    const estDist = event.totalDistance ?? Math.round(launch.ballSpeedMs * 2.1);
-    if (!this.dayRound) this.ctx.showStats({
-      shotLabel: L("Hopp ", "Jump ") + this.shots + " · " + obs.label,
-      measured: event.totalDistance !== undefined,
-      distanceM: estDist,
-      ballSpeedMs: launch.ballSpeedMs,
-      launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
-      scoreLabel: L("Rosetter", "Rosettes"),
-      scoreValue: String(this.rosettes),
-    });
+    this.ctx.setHint(obs.label);
+    this.finishJump = () => {
+      this.score += { great: 30, good: 20, bounce: 15, tap: 10 }[this.jumpOutcome];
+      if (this.jumpOutcome !== "tap") this.rosettes += 1;
+      this.ctx.setHint(result);
+      const estDist = event.totalDistance ?? Math.round(launch.ballSpeedMs * 2.1);
+      if (!this.dayRound) this.ctx.showStats({
+        shotLabel: L("Hopp ", "Jump ") + this.shots + " · " + obs.label,
+        measured: event.totalDistance !== undefined,
+        distanceM: estDist,
+        ballSpeedMs: launch.ballSpeedMs,
+        launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
+        scoreLabel: L("Rosetter", "Rosettes"),
+        scoreValue: String(this.rosettes),
+      });
+    };
   }
 
   update(dt: number): void {
@@ -743,6 +745,8 @@ export class ShowJumpingMode implements GameMode {
         this.landingCamera.copy(this.camera.position);
         this.landingLook.copy(this.camLook);
         this.phase = "land";
+        this.finishJump?.();
+        this.finishJump = undefined;
         this.jumpTimer = 0;
       }
     } else if (this.phase === "land") {
