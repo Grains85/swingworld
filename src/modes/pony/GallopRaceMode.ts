@@ -460,9 +460,15 @@ export class GallopRaceMode implements GameMode {
     this.ball.visible = true;
     this.trail.clear();
 
-    // Look past the rider's shoulder so the ball is visible in front of Sol.
-    this.camera.position.set(px + 4.2, 4.4, pz + 6.8);
-    this.camLook.set(px, 1.1, pz - 6);
+    if (p) this.followStride(p, 0);
+  }
+
+  // Blend into the chase shot and back in Sol's moving frame. Both ends
+  // match the tee camera exactly, even if a targeted roll outlasts the boost.
+  private followStride(p: Racer, t: number) {
+    const chase = Math.sin(Math.PI * t) ** 2;
+    this.camera.position.set(p.laneX + 4.2 - 2.4 * chase, 4.4 - 1.4 * chase, p.z + 6.8 + 2.4 * chase);
+    this.camLook.set(p.laneX * (1 - chase), 1.1 + .1 * chase, p.z - 6 - 4 * chase);
     this.camera.lookAt(this.camLook);
   }
 
@@ -745,12 +751,10 @@ export class GallopRaceMode implements GameMode {
           const cameraZ = this.dayRound && !focus ? Math.min(...this.racers.map(r => r.z)) - 11.6 / this.camera.aspect : p.z - back;
           this.camera.position.set(focus ? p.laneX : this.dayRound ? 0 : -.65, 1.07, Math.min(FINISH_Z - 1, cameraZ));
           this.camLook.set(focus ? p.laneX : this.dayRound ? 0 : -.25, 1.05, p.z);
+          this.camera.lookAt(this.camLook);
         } else {
-          const desiredCam = new THREE.Vector3(p.laneX + 1.8, 3.0, p.z + 7.2);
-          this.camera.position.lerp(desiredCam, 1 - Math.exp(-5.5 * dt));
-          this.camLook.lerp(new THREE.Vector3(0, 1.2, p.z - 10), 1 - Math.exp(-6 * dt));
+          this.followStride(p, t);
         }
-        this.camera.lookAt(this.camLook);
       }
 
       if (t >= 1 && !rollingToTarget) {

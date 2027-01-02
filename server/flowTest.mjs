@@ -695,6 +695,19 @@ race.restart();
 race.onShot({source:"test", speed:.1, direction:0, loft:.04});
 for (let frame=0;frame<100;frame++) race.update(1/60);
 assert(race.gates().shot);
+// Come back over the shoulder without a camera cut as each boost ends.
+const relativeCamera = () => race.camera.position.clone().sub(race.player().actor.position);
+const readyOffset = relativeCamera();
+race.onShot({source:"test", speed:.35, direction:0, loft:.12});
+let previousOffset = readyOffset;
+for (let frame=0; frame<120 && !race.gates().shot; frame++) {
+  race.update(1/60);
+  const next = relativeCamera();
+  assert(next.distanceTo(previousOffset)<.15, "no sudden camera movement on re-tee");
+  previousOffset=next;
+}
+assert(race.gates().shot);
+assert(readyOffset.distanceTo(relativeCamera())<.001);
 const beforeCruise = race.racers.map(r=>r.z);
 for (let frame=0;frame<60;frame++) race.update(1/60);
 assert(race.racers.every((r,i)=>r.z < beforeCruise[i]-4));

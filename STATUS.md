@@ -2715,3 +2715,12 @@ continuous cruising after launch and a final 48 m sprint cue. Distance stays
 in centre-line metres across lanes. Flow coverage includes both bends and
 lap closure, winning, losing and finishing without a second shot. Build,
 flow/menu and click-shot suites passed. Inspected five web views along the lap.
+
+### Galopplopp boost camera
+Replaced the catch-up camera and abrupt re-tee reset with a continuous
+shoulder-to-chase arc relative to Sol. Kept the final broadcast cut.
+A 40 m stride simulated at 60 steps/s previously jumped 3.86 m relative
+to Sol at re-tee. Peak relative step across the new arc is 0.133 m.
+Added a flow regression for the return to tee. Build, flow including
+obstacle bowling, menu and click-shot checks passed. This is a camera
+motion check, not a rendered frame rate measurement.
