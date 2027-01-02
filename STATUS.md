@@ -1,5 +1,24 @@
 # Status, 2027-01-02
 
+## Junior tee alignment, Jan 2
+
+The Block and Cartoon marker pair needs dry ground within 24 cm of
+the tee on both sides. Of 1,008 combinations (252 holes by automatic
+levels 3–5 and explicit orange), 18 failed the grid test. Search nearby
+short grass when needed, keeping the clearance and visibility checks.
+All 1,008 now support a pair. The largest observed shift was 7 m.
+Cache resolved tees by field, choice and level. Include orange start
+coordinates in the Unreal scene key so changing help levels at the tee
+does not leave the previous pair behind.
+
+Robot Golf 15 in Chrome, both styles, levels 3 through 5 in sequence:
+six outgoing packets matched the live ball to 1 cm with distinct scene
+keys and a 25 cm marker offset. Build, test:players and test:hq passed.
+No new Unreal capture or FPS claim.
+Separate issue: Giant Garden 11 white still fails the paired marker
+grid test. Check that platform before changing adult starts. Summer
+and autumn have separate marker rendering and need their own checks.
+
 ## Mixed golf rounds, Jan 2
 
 Manual turn changes now use the same live ball positions and finished

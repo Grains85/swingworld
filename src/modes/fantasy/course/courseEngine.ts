@@ -963,8 +963,22 @@ export class FantasyCourseMode implements GameMode, HqSource {
    * The tee player `index` plays this hole from (Round Settings: one tee for everyone, or each
    * player their own), and what is left of the hole from it.
    */
+  private readonly teeCache = new Map<string, { spot: TeeSpot; id: TeeId }>();
+  private teeCacheField?: CourseField;
+
   private teeOf(index: number): { spot: TeeSpot; id: TeeId } {
-    return resolveTee(this.field, playerTeeChoice(index), playerAssistLevel(index));
+    if (this.teeCacheField !== this.field) {
+      this.teeCacheField = this.field;
+      this.teeCache.clear();
+    }
+    const choice = playerTeeChoice(index), level = playerAssistLevel(index);
+    const key = choice + level;
+    let tee = this.teeCache.get(key);
+    if (!tee) {
+      tee = resolveTee(this.field, choice, level);
+      this.teeCache.set(key, tee);
+    }
+    return tee;
   }
 
   /** The holes' grounds, made when the list of holes is first shown, for their lengths from each tee. */
@@ -4657,7 +4671,11 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const isBlock = this.visualStyle === "block";
     const isCartoon = this.visualStyle === "cartoon";
     if (this.visualStyle !== "realistic" && !isBlock && !isCartoon) return null;
-    const teeIds = this.playerLies.map((_, i) => this.teeOf(i).id).join(",");
+    // Three different junior starts can all be orange. Refresh the scene when the lie changes.
+    const teeIds = this.playerLies.map((_, i) => {
+      const { id, spot } = this.teeOf(i);
+      return id === "orange" ? id + "@" + spot.x.toFixed(2) + "_" + spot.z.toFixed(2) : id;
+    }).join(",");
     const season = getSeason(this.defaultSeason());
     const styleTag = isBlock ? "block" : isCartoon ? (season === "autumn" ? "cartoon-autumn" : "cartoon") : season;
     return `${this.field.hole.skyIslands ? "wind-gate" : this.cfg.id}/${this.field.hole.holeNumber}/${styleTag}/${getRoundSetup().timeOfDay}/${teeIds}`;

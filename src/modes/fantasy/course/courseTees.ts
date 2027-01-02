@@ -1,3 +1,4 @@
+import { smartAimHeading } from "./smartAim";
 import type { CourseSurface, GolfHoleSpec } from "./courseTypes";
 import type { GroundMetrics } from "./realistic/groundData";
 
@@ -94,6 +95,8 @@ const TOWER_FOR_ALL = 20;
 
 /** What the tees need to know of a hole's ground (CourseField is one). */
 export type TeeGround = {
+  readonly pinPos: readonly [number, number];
+  readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   readonly hole: GolfHoleSpec;
   readonly samples: readonly { x: number; z: number; tx: number; tz: number }[];
   readonly waterLevel: number;
@@ -338,6 +341,27 @@ function backTee(ground: TeeGround): TeeSpot {
   return { x: ground.hole.teePos[0], z: ground.hole.teePos[1], lengthM: Math.round(ground.hole.distanceM), forward: false };
 }
 
+// The renderer samples a metre grid, including at the edges of raised fairways.
+// Check the narrowest pair before starting a child on a bank or a ramp.
+function supportsPair(ground: TeeGround, x: number, z: number): boolean {
+  const { minX, minZ, maxX, maxZ } = ground.bounds;
+  const dx = (maxX - minX) / Math.ceil(maxX - minX);
+  const dz = (maxZ - minZ) / Math.ceil(maxZ - minZ);
+  function height(px: number, pz: number): number {
+    const u = (px - minX) / dx, v = (pz - minZ) / dz;
+    const i = Math.floor(u), j = Math.floor(v);
+    const row = (k: number) => ground.sampleHeight(minX + i * dx, minZ + k * dz) * (1 - (u - i)) +
+      ground.sampleHeight(minX + (i + 1) * dx, minZ + k * dz) * (u - i);
+    return row(j) * (1 - (v - j)) + row(j + 1) * (v - j);
+  }
+  const heading = smartAimHeading(ground, x, z, ground.hole.par);
+  const c = Math.cos(heading), s = Math.sin(heading), base = height(x, z);
+  return [1.25, 1.55, 1.85, 2.15].some(w => [-w, w].every(side => {
+    const y = height(x + .25 * s + side * c, z - .25 * c + side * s);
+    return y > ground.waterLevel && Math.abs(y - base) <= .235;
+  }));
+}
+
 /**
  * The tee that leaves `share` of the hole to play, out on the fairway: the junior tee, and the
  * tees of those on the family rules. Found by walking back from the green until that much of the
@@ -360,6 +384,25 @@ export function fairwayTeeSpot(ground: TeeGround, share: number): TeeSpot {
         // (the first such place, or one a little further on that has the hole in view)
         const cost = line.cum[j] - line.cum[i] + sightCost(hidden(ground, line, line.cum[j]));
         if (!best || cost < best.cost) best = { j, cost };
+      }
+    }
+    if (best && !supportsPair(ground, S[best.j].x, S[best.j].z)) {
+      // Try nearby lies in order of distance. Do not trade a clear view for a blind start.
+      const origin = line.cum[best.j];
+      const visibility = sightCost(hidden(ground, line, origin));
+      for (let distance = 0; distance <= 20; distance++) {
+        for (const ahead of distance ? [origin + distance, origin - distance] : [origin]) {
+          if (ahead < 25 || ahead > Math.max(origin, line.total - 55)) continue;
+          const center = pointAt(ground, line, ahead);
+          for (const side of [0, -1.5, 1.5, -3, 3, -5, 5, -7, 7]) {
+            const p = { ...center, x: center.x - side * center.tz, z: center.z + side * center.tx };
+            const surface = ground.sampleSurface(p.x, p.z);
+            if ((surface !== "fairway" && surface !== "fringe") || ground.sampleHeight(p.x, p.z) <= ground.waterLevel + .25) continue;
+            if (crowded(ground, p) || !supportsPair(ground, p.x, p.z)) continue;
+            if (sightCost(hidden(ground, line, ahead)) > visibility + 1) continue;
+            return { x: p.x, z: p.z, lengthM: cardLength(ground, line, ahead), forward: true };
+          }
+        }
       }
     }
     if (best) return { x: S[best.j].x, z: S[best.j].z, lengthM: cardLength(ground, line, line.cum[best.j]), forward: true };
