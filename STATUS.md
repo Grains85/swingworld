@@ -1,5 +1,21 @@
 # Status, 2027-01-02
 
+## Obstacle bowling as a ten-lane clearance round
+
+Each obstacle has a matching rack. Remove only fallen pins and keep the
+lane until clear. Two consecutive misses open the lane for the remaining
+pins. Earn 3/2/1 stars for par/one over/later, with two shots for the
+split ramp. Classic has its own ten pins. Switching back restores the spare.
+Build, flow, click and i18n passed. Updated the obsolete one-shot advancement
+test to require real clearances, including all ten lanes at par, partial
+hits, misses, mode switching and a loop. The horse submenu test now checks
+the three requested entries and all six free-play translations separately.
+Chrome check522 verified the partial 4 left, then levels 2, 3 and 4.
+Requested Astra high (served model unknown) bw522 rated both frames 8,
+clarity and obstacle readability 9. Reduce simultaneous reward panels and
+improve the rear wall next. No FPS or visual sign-off. Earlier GitHub
+45cf7df timed out in Garden and Crystal browser checks. Recheck latest CI.
+
 ## Horse identification and bowling visibility
 
 Sol turns side-on for brushing, with a separate camera angle and a

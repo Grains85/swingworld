@@ -1,4 +1,4 @@
-import { BowlingChallenge, lanes } from "./bowlingChallenge";
+import { BowlingChallenge, BowlingRound, classicRack, lanes } from "./bowlingChallenge";
 import type { HqFrame, HqMgProp, HqSource } from "../fantasy/course/hq/hqHole";
 import { buildMiniGameHqHole } from "../shared/hqMiniGame";
 import * as THREE from "three";
@@ -336,8 +336,20 @@ export class BowlingMode implements GameMode, HqSource {
   private crossed = false;
   private challenge = new BowlingChallenge();
   private previousRoll = new THREE.Vector3();
-  private level = 0;
-  private savedLevel = 0;
+  private round = new BowlingRound();
+  private classic = false;
+  private get level() { return this.classic ? -1 : this.round.level; }
+
+  private aimX(predicted: number) {
+    if (this.classic) return 0;
+    let closest = Infinity;
+    for (const [i, spot] of this.round.rack.entries()) {
+      if (this.round.fallen.has(i)) continue;
+      const x = this.round.rolls ? spot.x : spot.pocket;
+      if (Math.abs(x - predicted) < Math.abs(closest - predicted)) closest = x;
+    }
+    return Number.isFinite(closest) ? closest : 0;
+  }
   private readonly laneOptions: HTMLButtonElement[] = [];
   private laneButton: HTMLDivElement | null = null;
 
@@ -359,24 +371,29 @@ export class BowlingMode implements GameMode, HqSource {
 
   setChallenge(enabled: boolean): void {
     if (this.phase !== "ready" || enabled === (this.level >= 0)) return;
-    if (!enabled) this.savedLevel = this.level;
-    this.level = enabled ? this.savedLevel : -1;
+    this.classic = !enabled;
+    this.ctx.showStats(null);
     this.showLane();
   }
 
   private showLane() {
-    this.challenge.build(this.level);
+    this.resetPins();
+    this.challenge.build(this.round.open ? -1 : this.level);
     this.updateLaneButton();
     if (this.level<0) {
       this.drawBanner(this.modeTitle(), this.modeLine(), false);
       this.showClassicGoal();
       return;
     }
-    const [sv,en,gates]=lanes[this.level];
-    const label=(this.level+1)+"/"+lanes.length+" · "+L(sv,en);
-    const hint=gates.some(g=>g.ramp) ? L("Sikta på den turkosa rampen","Aim for the turquoise ramp") :
-      L("Rulla förbi de röda hindren","Roll past the red barriers");
-    this.drawBanner(label,hint,false);
+    const [sv,en] = lanes[this.level];
+    const cue = this.round.open ? L("Fri bana", "Open lane") : L(sv,en);
+    const left = this.round.remaining;
+    const objective = this.round.rolls ? left + L(" kvar", " left")
+      : L("Fäll alla ", "Clear all ") + left;
+    const hint = cue + " · " + objective;
+    const goal = L("Klot ", "Ball ") + (this.round.rolls + 1) + " · ★★★ " +
+      L("på ", "in ") + this.round.par + L(" klot", this.round.par === 1 ? " ball" : " balls");
+    this.drawBanner(cue, goal, false);
     this.ctx.setHint(hint, { label: L("Nivå", "Level"), current: this.level+1, total: lanes.length });
   }
 
@@ -471,12 +488,14 @@ export class BowlingMode implements GameMode, HqSource {
   private updateHookHelp(timeToPins: number): void {
     if (this.hookTargetX !== null || this.hookDecided || this.strikeRate === 0 || this.inGutter) return;
     if (timeToPins > HOOK_LEAD_S || timeToPins < 0.05) return;
-    if (Math.abs(this.predictImpactX()) <= this.pocketHalfWidth() * 0.55) return;
+    const predicted = this.predictImpactX();
+    const aim = this.aimX(predicted);
+    if (Math.abs(predicted - aim) <= this.pocketHalfWidth() * 0.55) return;
     this.hookDecided = true;
     if (this.strikeRate === 100 || this.assistance.correctMiss()) {
       // Come into the pocket from the side the ball is on, like a real hook.
-      this.hookTargetX = (this.pos.x >= 0 ? 1 : -1) * 0.2;
-      this.ctx.setHint(L("Klotet skruvar in mot mitten…", "The ball hooks in toward the middle…"));
+      this.hookTargetX = this.classic ? (this.pos.x >= 0 ? 1 : -1) * 0.2 : aim;
+      this.ctx.setHint(L("Klotet skruvar mot käglorna…", "Hooking toward the pins…"));
     }
   }
 
@@ -857,7 +876,7 @@ export class BowlingMode implements GameMode, HqSource {
 
     this.trophies = buildFindBoard("trophies", { width: 1.9 });
     if (this.trophies) {
-      this.trophies.group.position.set(-3.3, 0, -1.2);
+      this.trophies.group.position.set(-6.3, 2.25, -5);
       this.trophies.group.rotation.y = 0.3;
       this.scene.add(this.trophies.group);
     }
@@ -1114,8 +1133,7 @@ export class BowlingMode implements GameMode, HqSource {
       this.modeLine(),
       false,
     );
-    this.savedLevel = 0;
-    if (this.level >= 0) this.level = 0;
+    this.round = new BowlingRound();
     this.showLane();
   }
 
@@ -1138,7 +1156,13 @@ export class BowlingMode implements GameMode, HqSource {
   }
 
   private resetPins(): void {
-    for (const pin of this.pins) {
+    const rack = this.classic ? classicRack : this.round.rack;
+    for (const [id, pin] of this.pins.entries()) {
+      const spot = rack[id];
+      pin.mesh.visible = !!spot && (this.classic || !this.round.fallen.has(id));
+      pin.knocked = false;
+      if (!pin.mesh.visible) continue;
+      pin.home.set(spot.x, 0, PIN_HEAD_Z - spot.row * PIN_ROW_STEP);
       pin.pos.copy(pin.home);
       pin.vel.set(0, 0, 0);
       pin.rot.set(0, 0, 0);
@@ -1179,7 +1203,7 @@ export class BowlingMode implements GameMode, HqSource {
       this.sideRack.instanceMatrix.needsUpdate=true;
       this.sideHits=[];
     }
-    this.resetPins();
+    if (this.classic) this.resetPins();
     this.camera.position.set(0, READY_CAM_Y, READY_CAM_Z);
     this.camLook.set(0, 0.85, -14.5);
     this.camera.lookAt(this.camLook);
@@ -1264,8 +1288,8 @@ export class BowlingMode implements GameMode, HqSource {
       distanceM: 18,
       ballSpeedMs: launch.ballSpeedMs,
       launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
-      scoreLabel: "Strikes",
-      scoreValue: String(this.strikes),
+      scoreLabel: this.classic ? "Strikes" : L("Stjärnor", "Stars"),
+      scoreValue: this.classic ? String(this.strikes) : this.round.stars + "/30",
     };
     this.ctx.showStats(this.lastStats);
     this.ctx.setHint(L("Klotet rullar mot käglorna…", "The ball rolls toward the pins…"));
@@ -1322,20 +1346,31 @@ export class BowlingMode implements GameMode, HqSource {
 
     // The result comes from where the ball actually meets the pins — no strikes from the edge.
     // Help never changes the count: it bends the ball into the pocket on the way down the lane.
-    const isStrike = !this.inGutter && Math.abs(this.pos.x) <= this.pocketHalfWidth();
+    let isStrike = !this.inGutter && Math.abs(this.pos.x) <= this.pocketHalfWidth();
     const reach = this.strikeRate === 0 ? PIN_REACH - 0.15 : this.assistance.junior ? PIN_REACH + 0.2 : PIN_REACH;
 
     // Sort pins by distance from ball impact point for realistic chain-reaction wave
     const ranked = this.pins
-      .map((pin) => ({
-        pin,
+      .map((pin, id) => ({
+        pin, id,
         dist: Math.hypot(pin.home.x - this.pos.x, pin.home.z - this.pos.z),
         off: Math.abs(pin.home.x - this.pos.x),
       }))
+      .filter(r => r.pin.mesh.visible)
       .sort((a, b) => a.dist - b.dist);
 
     let countToKnock = 10;
-    if (!isStrike) {
+    let earned = 0;
+    if (!this.classic) {
+      // Only a pocket that still contains pins can transfer energy to its bank.
+      const hits = ranked.filter(r => !this.crossed && !this.inGutter && (
+        r.off <= reach || Math.abs(this.pos.x - this.round.rack[r.id].pocket) <= this.pocketHalfWidth()
+      ));
+      countToKnock = hits.length;
+      ranked.splice(0, ranked.length, ...hits);
+      earned = this.round.record(hits.map(r => r.id));
+      isStrike = earned > 0 && this.round.rolls === 1;
+    } else if (!isStrike) {
       // Pins on the ball's line go down, the ones it never came near stay up.
       countToKnock = this.inGutter ? 0 : Math.min(9, ranked.filter((r) => r.off <= reach).length);
       ranked.sort((a, b) => a.off - b.off || a.dist - b.dist);
@@ -1376,6 +1411,25 @@ export class BowlingMode implements GameMode, HqSource {
       if(this.sideHits.length) this.audio.collapse();
       this.drawBanner(L("FEL BANA!", "WRONG LANE!"),L("Grannens käglor räknas inte","Those pins don't count"),false);
       this.ctx.setHint(L("På grannbanan · 0 poäng","Next lane · 0 points"));
+    } else if (!this.classic) {
+      this.lastOutcome = isStrike ? "strike" : "pins";
+      this.score += countToKnock * 15 + earned * 50;
+      if (isStrike) this.strikes++;
+      if (countToKnock) this.audio.collapse();
+      else this.audio.blockHit();
+      const left = this.round.remaining;
+      const result = earned ? "★".repeat(earned) + " " + (isStrike ? "STRIKE!" : L("Klart!", "Clear!"))
+        : countToKnock ? L("Bra träff!", "Nice hit!") : L("Försök igen", "Try again");
+      const next = left ? left + L(" kvar", " left")
+        : this.level === lanes.length - 1 ? "★ " + this.round.stars + "/30"
+        : L("Nästa · ", "Next · ") + L(lanes[this.level+1][0], lanes[this.level+1][1]);
+      if (earned) {
+        this.strikeFlash = 1.4;
+        this.spawnConfetti();
+        this.audio.goal();
+      }
+      this.drawBanner(result, next, !!earned);
+      this.ctx.setHint(result + " · " + next);
     } else if (isStrike) {
       this.strikes += 1;
       this.score += 300;
@@ -1410,7 +1464,7 @@ export class BowlingMode implements GameMode, HqSource {
     }
 
     if (this.lastStats) {
-      this.lastStats.scoreValue = this.strikes + " strikes · " + this.totalPins + L(" käglor", " pins");
+      this.lastStats.scoreValue = !this.classic ? this.round.stars + "/30" : this.strikes + " strikes · " + this.totalPins + L(" käglor", " pins");
       this.ctx.showStats(this.lastStats);
     }
   }
@@ -1668,8 +1722,8 @@ export class BowlingMode implements GameMode, HqSource {
       if (this.timer >= waitDuration) {
         this.resetRoll();
         if(this.level>=0) {
-          this.level=(this.level+1)%lanes.length;
-          if(!this.level) this.audio.cheer();
+          if (!this.round.remaining && this.level === lanes.length - 1) this.audio.cheer();
+          this.round.advance();
           this.showLane();
           return;
         }
@@ -1688,7 +1742,8 @@ export class BowlingMode implements GameMode, HqSource {
     this.aaa.ensure(renderer);
     const off = this.shake.offset;
     this.camera.position.add(off);
-    if (this.pins[0]) kidsTarget(this.pins[0].home.clone().setY(this.pins[0].home.y + 0.3), this.camera, undefined, renderer.domElement);
+    const target = this.pins.find(pin => pin.mesh.visible && !pin.knocked);
+    if (target) kidsTarget(target.home.clone().setY(0.3), this.camera, undefined, renderer.domElement);
     renderer.render(this.scene, this.camera);
     this.camera.position.sub(off);
   }

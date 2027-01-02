@@ -28,7 +28,10 @@ export class BowlingChallenge {
   private light = new THREE.MeshBasicMaterial({color:0x62ffef});
   private amber = new THREE.MeshBasicMaterial({color:0xffe98a});
 
+  private built = -1;
   build(index:number) {
+    if (this.built === index) return;
+    this.built = index;
     this.root.clear();
     this.pieces = [];
     if (index < 0) return;
@@ -96,5 +99,55 @@ export class BowlingChallenge {
   dispose() {
     this.root.clear();
     for(const item of [this.box,this.coral,this.sea,this.light,this.amber]) item.dispose();
+  }
+}
+
+// Rows run away from the player. A cluster has its own pocket, so a good
+// hit on one side of the twin ramps can never clear the opposite bank.
+function cluster(x: number, ...rows: number[]) {
+  return rows.flatMap((size, row) => Array.from({length: size}, (_, col) => ({
+    x: x + (col - (size - 1) / 2) * .82, row, pocket: x,
+  })));
+}
+export const classicRack = cluster(0, 1, 2, 3, 4);
+export const racks = [
+  cluster(0, 1, 2, 3),
+  cluster(-1.85, 1, 2),
+  cluster(1.85, 1, 2),
+  cluster(0, 3, 2, 1),
+  cluster(0, 1, 2, 1),
+  cluster(0, 1, 1, 1),
+  [...cluster(-1.85, 1, 2), ...cluster(1.85, 1, 2)],
+  cluster(0, 2, 3, 2),
+  cluster(0, 1, 2, 3, 2, 1),
+  classicRack,
+] as const;
+
+export class BowlingRound {
+  level = 0;
+  rolls = 0;
+  misses = 0;
+  stars = 0;
+  readonly fallen = new Set<number>();
+  get rack() { return racks[this.level]; }
+  get remaining() { return this.rack.length - this.fallen.size; }
+  get open() { return this.misses >= 2; }
+  get par() { return this.level === 6 ? 2 : 1; }
+
+  record(hits: number[]) {
+    this.rolls++;
+    for (const id of hits) this.fallen.add(id);
+    if (!this.open) this.misses = hits.length ? 0 : this.misses + 1;
+    const earned = this.remaining ? 0 : Math.max(1, 3 - Math.max(0, this.rolls - this.par));
+    this.stars += earned;
+    return earned;
+  }
+
+  advance() {
+    if (this.remaining) return;
+    this.level = (this.level + 1) % lanes.length;
+    this.fallen.clear();
+    this.rolls = this.misses = 0;
+    if (!this.level) this.stars = 0;
   }
 }

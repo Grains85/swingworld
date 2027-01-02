@@ -5040,3 +5040,13 @@ body:is([data-mode="dart"], [data-mode="driving-range"], [data-mode="crystal-fro
 
 /* Keep the bowling alley's bright wall strips behind the scorecard. */
 body[data-mode="bowling"] .shot-stats { background: #151d2a; backdrop-filter: none; }
+
+/* Leave the release point clear while the next player steps up. */
+body[data-mode="bowling"] .sw-card {
+  left: auto; right: 2vw; bottom: 9vh; transform: none;
+  max-width: 39vw; gap: .55em;
+}
+body[data-mode="bowling"] .sw-card b { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) {
+  body[data-mode="bowling"] .sw-card span { display: none; }
+}

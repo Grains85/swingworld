@@ -187,7 +187,36 @@ await check("bowling", async () => new (await load("arena/BowlingMode", "Bowling
     assert.equal(mode.sideHits.length,0);
   }
   mode.setChallenge(true);
+  const roll = x => {
+    mode.onShot({speed:.6,direction:0,loft:0,landAt:{x,y:0,z:-17}});
+    let jumps=0;
+    for(let n=0;n<600&&mode.phase!=="ready";n++){
+      const before=mode.vel.y;
+      mode.update(1/60);
+      if(before<=4&&mode.vel.y>4) jumps++;
+    }
+    assert.equal(mode.phase,"ready");
+    return jumps;
+  };
+  const visible = () => mode.pins.filter(p=>p.mesh.visible).length;
+  roll(1.34);
+  assert.equal(mode.level,0);
+  assert(visible()>0 && visible()<6, "partial hits leave a spare");
+  const spare = visible();
+  mode.setChallenge(false);
+  assert.equal(visible(),10);
+  mode.setChallenge(true);
+  assert.equal(visible(),spare);
+  roll(7.18); roll(-7.18);
+  assert.equal(visible(),spare);
+  assert.equal(mode.challenge.root.children.length,0,"open lane after two misses");
+  roll(0);
+  assert.equal(mode.level,1);
+  assert.equal(mode.round.stars,1);
+  assert.equal(mode.totalPins,16,"six challenge pins plus ten in classic, no duplicate points");
+  mode.restart();
   for(let i=0;i<10;i++) {
+    assert.equal(visible(),[6,3,3,6,4,3,6,7,9,10][i]);
     if (i===3) {
       mode.camera.updateMatrixWorld(true);
       const [ramp, rail] = mode.challenge.pieces.map(p => p.gate);
@@ -208,13 +237,17 @@ await check("bowling", async () => new (await load("arena/BowlingMode", "Bowling
         assert.deepEqual(contacts,["jump"],"clear the rail at "+speed);
       }
     }
-    mode.onShot({speed:.6,direction:0,loft:0,landAt:{x:0,y:0,z:-17}});
-    let jumps=0;
-    for(let n=0;n<600&&mode.phase!=="ready";n++){
-      const before=mode.vel.y;
-      mode.update(1/60);
-      if(before<=4&&mode.vel.y>4) jumps++;
+    if(i===4 || i===9) {
+      // Time the moving rail so the middle is open when the ball arrives.
+      mode.clock = Math.PI / 3.3 - (i===4 ? .71 : .36);
     }
+    if(i===6) {
+      roll(-1.85);
+      assert.equal(mode.level,6);
+      assert.equal(visible(),3,"opposite bank remains standing");
+    }
+    const jumps = roll(i===1 ? -1.85 : i===2 || i===6 ? 1.85 : 0);
+    assert.equal(mode.round.stars, ((i+1)%10)*3, "full marks for an on-par clearance at "+i);
     assert.equal(mode.level,(i+1)%10);
     if (i===3) {
       mode.setChallenge(false);

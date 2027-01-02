@@ -53,12 +53,14 @@ const ponyEn = presentGroup(present, "pony-world");
 assert.equal(ponyEn.name, "Horses");
 const ponyChoicesEn = new Map(ponyEn.choices.map((c) => [c.id, c]));
 assert.equal(ponyChoicesEn.get("pony")?.name, "Pony Paddock");
-assert.equal(ponyChoicesEn.get("runt-hagen")?.name, "Around the Farm");
-assert.equal(ponyChoicesEn.get("knattecupen")?.name, "Junior Cup");
-assert.equal(ponyChoicesEn.get("hopptavling")?.name, "Show Jumping");
-assert.equal(ponyChoicesEn.get("galopplopp")?.name, "Gallop Race");
-assert.equal(ponyChoicesEn.get("guldapplejakt")?.name, "Golden Apple Hunt");
-assert.equal(ponyChoicesEn.get("ponnyspa")?.name, "Pony Spa");
+assert.deepEqual([...ponyChoicesEn.values()].map(c=>c.name), ["Horse Day","Pony Paddock","Horse Forest Walk"]);
+// Individual games are now launched inside Horse Day.
+assert.equal(GAME_EN["runt-hagen"]?.name, "Around the Farm");
+assert.equal(GAME_EN["knattecupen"]?.name, "Junior Cup");
+assert.equal(GAME_EN["hopptavling"]?.name, "Show Jumping");
+assert.equal(GAME_EN["galopplopp"]?.name, "Gallop Race");
+assert.equal(GAME_EN["guldapplejakt"]?.name, "Golden Apple Hunt");
+assert.equal(GAME_EN["ponnyspa"]?.name, "Pony Spa");
 
 // Every group and every game in WORLD_CATALOG has a non-empty English entry
 for (const groupId of Object.keys(WORLD_CATALOG.groups)) {
