@@ -2650,3 +2650,13 @@ Chrome with junior assistance recorded 92 direct hits, 7,101 total at
 the blast and the same total at the next tee. Local tests check the
 probability boundaries, centre and edge shots at two step counts,
 no duplicate points and the separate TNT wave. No new FPS claim.
+
+## Obstacle bowling — golf practice
+
+Launch monitor shots use a short chip's launch slope and estimated carry,
+with long shots compressed to land before the rack. Side RPM or spin axis
+curves the ball around rails and transfers lateral speed into the head pin.
+The classic lane and calibrated mouse shots retain their previous launch.
+Build, flow and click tests passed. Simulated chips cleared the ramp and
+rail, low shots used the ramp, and opposite bends cleared both side gates
+at 30, 60 and 120 simulation steps/s. Physical monitor testing pending.

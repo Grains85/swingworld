@@ -390,7 +390,10 @@ export class BowlingMode implements GameMode, HqSource {
     const left = this.round.remaining;
     const objective = this.round.rolls ? left + L(" kvar", " left")
       : L("Fäll alla ", "Clear all ") + left;
-    const hint = cue + " · " + objective;
+    const route = this.round.open ? "" : this.level === 1 ? L("Starta vänster och skruva höger", "Start left and bend right")
+      : this.level === 2 ? L("Starta höger och skruva vänster", "Start right and bend left")
+      : this.level === 3 ? L("Chippa över eller ta rampen", "Chip over or use the ramp") : "";
+    const hint = (route || cue) + " · " + objective;
     const last = this.round.rolls + 1 === this.round.limit;
     const goal = (last ? L("Sista klotet", "Last ball") :
       L("Klot ", "Ball ") + (this.round.rolls + 1) + "/" + this.round.limit)
@@ -417,6 +420,7 @@ export class BowlingMode implements GameMode, HqSource {
   private pos = new THREE.Vector3(0, BALL_RADIUS, TEE_Z);
   private vel = new THREE.Vector3();
   private sidespinAccel = 0;
+  private golfDelivery = false;
   private shotResolved = false;
   /** True once this ball has either been given the hook or been refused it (50 %). */
   private hookDecided = false;
@@ -1264,14 +1268,34 @@ export class BowlingMode implements GameMode, HqSource {
     this.trail.push(this.pos.x, this.pos.y, this.pos.z);
 
     const launch = launchFromShot(event);
-    const laneSpeed = clamp(7.2 + (launch.ballSpeedMs - 5.0) * 0.34, 7.2, 22.0);
+    this.golfDelivery = !this.classic && !event.landAt &&
+      (event.ballSpeedMs !== undefined || event.launchAngle !== undefined ||
+        event.sidespinRpm !== undefined || event.spinAxisDeg !== undefined);
+    const angle = launch.launchAngle;
+    let laneSpeed = clamp(7.2 + (launch.ballSpeedMs - 5.0) * 0.34, 7.2, 22.0);
+    const chip = this.golfDelivery && angle > .08;
+    // Preserve short-shot ballistic carry and launch slope using the lane's
+    // gravity. Compress long drives so the first bounce precedes the rack.
+    if (chip) {
+      const horizontal = launch.ballSpeedMs * Math.cos(angle) * Math.sqrt(14.5 / 9.81);
+      laneSpeed = clamp(horizontal, 7.2, Math.min(22, Math.sqrt(15 * 14.5 / (2 * Math.tan(angle)))));
+    }
     const dir = clamp(launch.direction, -0.95, 0.95);
     const vx = Math.sin(dir) * laneSpeed;
     const vz = -Math.max(Math.cos(dir) * laneSpeed, 6.4);
-    const vy = launch.launchAngle > 0.08 ? Math.sin(launch.launchAngle) * Math.min(laneSpeed * 0.48, 8.2) : 0;
+    const vy = chip ? laneSpeed * Math.tan(angle) : launch.launchAngle > 0.08 ? Math.sin(launch.launchAngle) * Math.min(laneSpeed * 0.48, 8.2) : 0;
 
     this.vel.set(vx, vy, vz);
-    this.sidespinAccel = clamp((launch.sidespinRpm ?? 0) * 0.00055, -2.4, 2.4);
+    // Positive spin bends right. A monitor can provide either signed side
+    // RPM or axis tilt. Never add them together when it reports both.
+    const spin = this.golfDelivery && event.sidespinRpm === undefined
+      ? launch.backspinRpm * Math.tan(clamp(event.spinAxisDeg ?? 0,-75,75) * Math.PI / 180)
+      : launch.sidespinRpm;
+    const shaped = this.golfDelivery && Math.abs(spin) >= 150;
+    this.sidespinAccel = this.golfDelivery
+      ? clamp(spin / 1000, -1.6, 1.6) * .019 * vz * vz
+      : clamp(spin * .00055, -2.4, 2.4);
+    if (shaped && !this.assistance.junior) this.hookDecided = true;
     if (event.landAt) {
       // played with the mouse: straight over the spot that was clicked, and nothing bends it
       const pace = 15;
@@ -1294,7 +1318,8 @@ export class BowlingMode implements GameMode, HqSource {
       scoreValue: this.classic ? String(this.strikes) : this.round.stars + "/30",
     };
     this.ctx.showStats(this.lastStats);
-    this.ctx.setHint(L("Klotet rullar mot käglorna…", "The ball rolls toward the pins…"));
+    this.ctx.setHint(shaped ? (spin > 0 ? L("Skruv åt höger ↗", "Curving right ↗") : L("Skruv åt vänster ↖", "Curving left ↖"))
+      : chip ? L("Chip", "Chip") : L("Klotet rullar mot käglorna…", "The ball rolls toward the pins…"));
   }
 
   private spawnSparks(x: number, y: number, z: number, bumperSide: -1 | 1): void {
@@ -1392,7 +1417,10 @@ export class BowlingMode implements GameMode, HqSource {
       const backKick = (dz / len) * (impactSpeed * 0.45) - 3.0;
       const upKick = isStrike ? 3.8 + (i % 4) * 0.85 : 2.6 + (i % 3) * 0.6;
 
-      pin.vel.set(sideKick, upKick, backKick);
+      // Transfer the actual incoming lateral momentum, including a bend
+      // back towards the pocket or a deflection from a rail.
+      const lateral = this.golfDelivery && i === 0 ? (dx / len) * 3.2 + .68 * this.vel.x : sideKick;
+      pin.vel.set(lateral, upKick, backKick);
       pin.angVel.set(
         (i % 2 === 0 ? 1 : -1) * (8 + (i % 5) * 1.8),
         (i % 3 - 1) * 6,
@@ -1630,7 +1658,7 @@ export class BowlingMode implements GameMode, HqSource {
       if (this.pos.y <= floorY) {
         this.pos.y = floorY;
         if (this.vel.y < -1.2) {
-          this.vel.y = -this.vel.y * 0.46;
+          this.vel.y = -this.vel.y * (this.golfDelivery ? .26 : .46);
           this.audio.blockHit();
         } else {
           this.vel.y = 0;

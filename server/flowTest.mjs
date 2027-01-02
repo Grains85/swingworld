@@ -1292,6 +1292,43 @@ assert.equal(bw.strikeRate, 50, "Bowling ska börja i 50%-läge");
 assert.equal(bw.level, 0);
 assert.equal(bw.challenge.root.children.length, 2);
 assert.equal(bw.hqKey(), null);
+// Use launch-monitor inputs, not click trajectories. No automatic hook.
+function golfBowl(level,ballSpeedMs,launchAngle,direction,spin, fps=60) {
+  bw.restart();
+  bw.round.level=level;
+  bw.setStrikeRate(0);
+  bw.onShot({source:"test",at:0,speed:.5,loft:0,ballSpeedMs,launchAngle,direction,...spin});
+  const contacts=[];
+  const gate=bw.challenge.roll;
+  bw.challenge.roll=function(...args) {
+    const contact=gate.apply(this,args);
+    if(contact) contacts.push(contact);
+    return contact;
+  };
+  for(let i=0;i<fps*6&&bw.phase==="roll";i++) bw.update(1/fps);
+  bw.challenge.roll=gate;
+  assert.equal(bw.phase,"resolve");
+  return { contacts, pins:bw.pinsDownThisShot, x:bw.pos.x, vx:bw.vel.x, kick:bw.pins[0].vel.x };
+}
+for(const fps of [30,60,120]) {
+  const chip=golfBowl(3,13,.52,0,{},fps);
+  const low=golfBowl(3,13,.02,0,{},fps);
+  const fade=golfBowl(1,35,.06,-.28,{sidespinRpm:1000},fps);
+  const draw=golfBowl(2,35,.06,.28,{spinAxisDeg:-Math.atan(1/4)*180/Math.PI,backspinRpm:4000},fps);
+  assert.deepEqual(chip.contacts, [], "a chip clears both ramp and rail");
+  assert.equal(chip.pins,6);
+  assert.deepEqual(low.contacts, ["jump"], "the same low shot needs the ramp");
+  assert.deepEqual(golfBowl(1,13,.02,0,{},fps).contacts,["rail"]);
+  assert.deepEqual(golfBowl(1,13,.52,0,{},fps).contacts,[]);
+  for (const result of [fade,draw]) {
+    assert.deepEqual(result.contacts, []);
+    assert.equal(result.pins,3);
+    assert(result.x * result.vx < 0, "returning towards centre at contact");
+  }
+  assert(fade.kick>0 && draw.kick<0, "impact direction transfers to the head pin");
+}
+bw.restart();
+bw.setStrikeRate(50);
 bw.setChallenge(false);
 assert.equal(bw.level, -1);
 assert.equal(bw.challenge.root.children.length, 0);
