@@ -1,5 +1,18 @@
 # Swingworld roadmap to a commercial release
 
+## Current playtest queue (supersedes older milestones below)
+
+- Golf picker: render rows immediately, prepare layouts incrementally before selection, show progress for pending detail and check cold open. Check all loading screens and hover art.
+- Goal Shots: sport-specific arenas restored. Verify the installed HQ window switches cleanly in both directions. Check windmill blade clearance through a complete rotation.
+- Robot train: verify the long wait and station lock with live input. Restore visible travel into the giant robot encounters.
+- Horse Day: three throws, feed, walk to wash. Repeat rewards in standalone paddock. Route actual fences around an arena. Check tack, camera, handoffs, gallop and horse menu.
+- Story: stage an action, objective and resolution on every map, linking all 15 into one rescue arc. Revisit dragon, gate, mine, targets, flicker, contrast, HUD and pacing. New terrain in 7–15 is a first pass.
+- Wind Gate: compare reference 7 against rebuilt natural shelves in native summer and autumn. Check floating debris, trees, falls, backdrop, tee, rescue and routing. Translate the same shapes to Cartoon and Block.
+- Verify Bomb collapse, side damage and scenery, Range aim and arrival, Robot Field powers and occasional films, all garden variants, bowling chip and spin, player-only assistance and Dart calibration with real hardware.
+- Check every menu and game for old profile variants, live player changes and continuous play. Review actual gameplay against the illustrated cards.
+- Measure transitions and impacts at 60 FPS, especially Old Heath, Horse Golf, stable, Story and Bomb. Obtain independent visual review before claiming 9/10.
+- Finish playful Block and Cartoon course events. Rank and repair the weakest holes last. Reconcile historical release tasks with current CI before treating them as open.
+
 ## Quick wins first across the backlog
 
 1. Restore one shared interface in all games. Verify Garden Defence 3D
