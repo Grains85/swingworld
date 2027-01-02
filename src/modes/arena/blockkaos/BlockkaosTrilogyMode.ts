@@ -327,6 +327,39 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
   private chapterHudTick = 0;
   private cheerClock = 0;
+  private cartParts: number[] = [];
+  private cartTravel = -1;
+
+  private clearSpentSwitches(): void {
+    // A glancing impact can trigger a switch without breaking every block.
+    // Keep the rails clear even when restoring a partially completed save.
+    const r = this.storyQuestProgress.region2;
+    this.spec.voxels.forEach((v,i) => {
+      if (!v.alive || !((r.switchLeft && v.tag === "r2-switch-left") ||
+          (r.switchRight && v.tag === "r2-switch-right"))) return;
+      v.alive = false;
+      this.hideWebVoxel(i,v.mat);
+      this.hqRemovedQueue.push(i);
+    });
+  }
+
+  private updateCart(hq: boolean): void {
+    if (!this.cartParts.length) return;
+    const complete = this.storyQuestProgress.region2.stage0Done;
+    const u = !complete ? 0 : this.stageIndex === 3 && this.phase === "stageClear"
+      ? THREE.MathUtils.smoothstep(4-this.autoAdvanceTimer,.35,3.55)
+      : this.stageIndex === 3 ? 0 : 1;
+    if (!hq && u === this.cartTravel) return;
+    if (!hq) this.cartTravel = u;
+    const hop = Math.abs(Math.sin(u*Math.PI*4))*.85;
+    for (const vi of this.cartParts) {
+      const v = this.spec.voxels[vi];
+      const x = v.x+38*u, y = v.y+(v.tag==="ore-passenger" ? hop : 0);
+      if (hq) this.hqMove(vi,x,y,v.z,0,1,1,1);
+      else this.rxSetVoxel(vi,x,y,v.z,v.sx,v.sy,v.sz);
+    }
+  }
+
   private dragonParts: number[] = [];
   private dragonMoving = false;
 
@@ -609,6 +642,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.spec = buildRangeMode(index);
       }
       dressStage(this.spec);
+      this.cartParts = [];
+      this.cartTravel = -1;
+      if (this.spec.regionId === REGION2_ID) this.spec.voxels.forEach((v,i) => {
+        if (v.tag === "ore-cart" || v.tag === "ore-passenger") this.cartParts.push(i);
+      });
       this.dragonParts = [];
       this.dragonMoving = false;
       if (this.spec.stageId === "act5-voxel-dragon") this.spec.voxels.forEach((v,i) => {
@@ -681,6 +719,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.scene.fog = new THREE.Fog(this.spec.fogHex, 65, 245);
     }
     if (!seamlessRegion1) this.rebuildWebMeshes(opening, bombTerrain);
+    if (this.cartParts.length) {
+      this.clearSpentSwitches();
+      this.updateCart(false);
+    }
     // Prepare the next map during play, including its mesh buffers.
     if (this.spec.regionId === REGION1_ID && this.stageIndex === 2) this.minePreload.start();
     else if (this.trilogyMode === "story" && this.stageIndex >= 5 && this.stageIndex + 1 < STORY_STAGES.length) this.minePreload.start(this.stageIndex + 1);
@@ -1244,6 +1286,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (this.autoAdvanceTimer <= 0) this.advanceFromClear();
     }
 
+    this.updateCart(false);
     this.poseDragon(false);
     // 5. Update camera (including dramatic zoom-out for 500-TNT Globe & 500-Mobs Blast!)
     const animT = performance.now() * 0.003;
@@ -1262,7 +1305,6 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
     if (this.worldChangesGroup && this.spec.regionId === REGION2_ID) {
       const r2 = this.storyQuestProgress.region2;
-      const oc = this.worldChangesGroup.getObjectByName('r2OreCart'); if (oc) oc.visible = r2.stage0Done;
       const rb = this.worldChangesGroup.getObjectByName('r2ResBeams'); if (rb) rb.visible = r2.stage1Done;
       const rv = this.worldChangesGroup.getObjectByName('r2Victory'); if (rv) rv.visible = r2.golemDefeated;
       if (r2.golemDefeated) { for (let vi = 0; vi < this.spec.voxels.length; vi++) { const vx = this.spec.voxels[vi]; if (vx.alive && (vx.tag === 'r2-golem-body' || vx.tag === 'r2-golem-core' || vx.tag === 'r2-shoulder-left' || vx.tag === 'r2-shoulder-right')) { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); } } }
@@ -1739,6 +1781,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           this.hudDirty = true;
         }
       }
+      if (this.stageIndex === 3) this.clearSpentSwitches();
     } else if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
       const qRes = applyQuestHit(this.storyQuestProgress, this.stageIndex, this.shotSerial, undefined, [cx, cy, cz], radius, this.crownedShots);
       if (qRes.callout) this.showCallout(L(qRes.callout.sv, qRes.callout.en), 2.4);
@@ -2086,6 +2129,19 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         targetLook.lerp(look,1-back);
       }
     }
+    // Follow the freed passenger across the rails. End at the first
+    // camera sample of the next flight so the cut is invisible.
+    const escort = this.cartParts.length && this.stageIndex === 3 && this.phase === "stageClear";
+    if (escort) {
+      const t = 4-this.autoAdvanceTimer;
+      const zoom = THREE.MathUtils.smoothstep(t,0,1.1);
+      const rise = THREE.MathUtils.smoothstep(t,2.55,4);
+      const x = -19+38*this.cartTravel;
+      targetPos.lerp(this.flightEye.set(x*.68,15,-26),zoom);
+      targetLook.lerp(this.flightFocus.set(x,10.6,-48),zoom);
+      targetPos.lerp(this.flightEye.set(...REGION2_PLACES[0].teeCamPos),rise);
+      targetLook.lerp(this.flightFocus.set(...REGION2_PLACES[0].teeCamLook),rise);
+    }
     // Keep the existing continuous paths inside the valley and quarry.
     // For separate maps, climb during the victory beat and match both
     // sides of the world swap in cloud instead of crossing unrelated coordinates.
@@ -2118,7 +2174,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       }
     }
     if (this.cloudVeil) this.cloudVeil.style.opacity = String(mist);
-    const lerpRate = this.gateTime >= 0 || arriving || leaving ? 1 : Math.min(1, dt * (this.epicCamActive ? 2.5 : 5.5));
+    const lerpRate = this.gateTime >= 0 || arriving || leaving || escort ? 1 : Math.min(1, dt * (this.epicCamActive ? 2.5 : 5.5));
     this.camPos.lerp(targetPos, lerpRate);
     this.camLook.lerp(targetLook, lerpRate);
 
@@ -2366,7 +2422,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const hqKeyNow = this.hqKey();
     if (hqKeyNow !== this.hqMovedKey) {
       this.hqMovedKey = hqKeyNow;
-      const size = this.spec.regionId === REGION1_ID || this.dragonParts.length ? this.spec.voxels.length * 7 : 0;
+      const size = this.spec.regionId === REGION1_ID || this.dragonParts.length || this.cartParts.length ? this.spec.voxels.length * 7 : 0;
       if (this.hqMovedLast.length !== size) this.hqMovedLast = new Float64Array(size);
       this.hqMovedLast.fill(NaN);
       // A new hole key rebuilds every voxel instance from the packet, which still holds voxels
@@ -2383,6 +2439,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.hqHoleBuiltOnce = true;
     }
     const removed = this.hqRemovedQueue.length > 0 ? this.hqRemovedQueue.splice(0, 600) : undefined;
+    this.updateCart(true);
     this.poseDragon(true);
     this.syncChapterHq();
     const moved = this.hqMovedQueue.length > 0 ? this.hqMovedQueue.splice(0, 8 * 12000) : undefined;
@@ -2785,10 +2842,6 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       }
       // Region 2 dynamic world changes: rolling golden ore cart (P1), resonance light beams (P2), Sky Elevator + Hero Banners + Fireworks + Cheering Miners (P3)!
       const wc2 = new THREE.Group(); wc2.name = 'region2WorldChanges';
-      const oreCart = new THREE.Group(); oreCart.name = 'r2OreCart'; oreCart.visible = false;
-      const cartBody = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.2, 2.8), new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.5, roughness: 0.4 })); cartBody.position.set(0, 8.8, -48); oreCart.add(cartBody);
-      const orePile = new THREE.Mesh(new THREE.DodecahedronGeometry(1.8), new THREE.MeshBasicMaterial({ color: 0x38f2ff })); orePile.position.set(0, 10.3, -48); oreCart.add(orePile);
-      wc2.add(oreCart);
       const resBeams = new THREE.Group(); resBeams.name = 'r2ResBeams'; resBeams.visible = false;
       for (const [px, col] of [[-16, 0x22e8ff], [0, 0xd478ff], [16, 0xffd84d]]) {
         const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 36, 10), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55 }));
@@ -2885,6 +2938,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       mesh.castShadow = !!this.spec.worldBuilt && !isCloudOrGlow;
       mesh.receiveShadow = !!this.spec.worldBuilt && !isCloudOrGlow;
       mesh.castShadow = true; mesh.receiveShadow = true; this.worldGroup.add(mesh);
+      // Three caches the initial instance bounds. Include the far end of
+      // the rail so single-material parts cannot disappear mid-crossing.
+      if (this.cartParts.some(i => map.has(i))) {
+        mesh.computeBoundingSphere();
+        mesh.boundingSphere?.union(new THREE.Sphere(new THREE.Vector3(19,11,-48),5));
+      }
       this.instancedByMat.set(matId, { mesh, voxelToInst: map });
     }
     // Browser tint: lighter lime body for the Slime King so he separates from green foliage.
@@ -3367,7 +3426,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const reb = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-rebuild]");
     if (reb) reb.onclick = () => this.rebuild();
     if (this.hudEl) this.hudEl.style.visibility = this.gateTime >= 0 ? "hidden" : "";
-    if (this.hintNode) this.hintNode.style.display = this.spec?.regionId === REGION1_ID ? "none" : "";
+    if (this.hintNode) this.hintNode.style.display = this.spec.regionId || traveling || this.phase === "stageClear" ? "none" : "";
     this.storyQuestHud.update(
       this.storyQuestProgress,
       this.trilogyMode === "story" ? this.stageIndex : -1,

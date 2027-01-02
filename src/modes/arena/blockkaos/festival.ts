@@ -74,6 +74,24 @@ export function dressStage(spec: VoxelSceneSpec) {
     if (spec.regionId) {
       // Both regions persist through three quests. Place a single welcoming guide on entry.
       const quarry = spec.stageId.startsWith("act2-");
+      if (spec.stageId.startsWith("act2-")) {
+        // The entire quarry shares one packet. The rails run from -28 to +28.
+        const part = (x:number,y:number,z:number,w:number,h:number,l:number,mat:VoxelMatId) =>
+          b.add(-19+x,y,-48+z,w,h,l,mat,0,"ore-cart");
+        part(0,9.65,0,5.1,1.8,2.7,M.METAL_DARK);
+        part(0,10.55,0,5.5,.32,3,M.GOLD);
+        part(0,9.7,1.38,4.7,.74,.15,M.BANNER_RED);
+        for (const sign of [-1,1]) {
+          for (const rail of [-1,1]) {
+            part(sign*1.65,8.52,rail*1.15,1.32,1.32,.56,M.OBSIDIAN);
+            part(sign*1.65,8.52,rail*1.49,.56,.56,.16,M.GOLD);
+          }
+          part(sign*1.92,11.02,0,.68,1.1,.95,M.CRYSTAL_CYAN);
+        }
+        const start = b.voxels.length;
+        guide(b,-19,10.7,-48,M.FLOWER_PINK,M.BANNER_GOLD);
+        for (let i=start;i<b.voxels.length;i++) b.voxels[i].tag="ore-passenger";
+      }
       const x = quarry ? -7 : 6;
       const y = spec.groundAt?.(x, -6) ?? 0;
       const firstPart = b.voxels.length;

@@ -245,11 +245,23 @@ aerial.dispose();
 const mine = stage("story", 3);
 assertCentred(mine);
 const initialScene = mine.hqKey();
+const cart = mine.spec.voxels.findIndex(v=>v.tag==="ore-cart");
+function cartX() {
+  const moved = mine.hqFrame().voxel.moved ?? [];
+  for(let i=0;i<moved.length;i+=8) if(moved[i]===cart) return moved[i+1];
+}
+assert.equal(cartX(),-19);
 for (const x of [-11, 11]) {
   shoot(mine, x, 8.5, -48);
   for (let i = 0; i < 620 && mine.phase === "flight"; i++) mine.update(1 / 60);
 }
 assert.ok(mine.storyQuestProgress.region2.stage0Done);
+assert.equal(cartX(),undefined,"cart stays parked until victory");
+for(let i=0;i<120;i++) mine.update(1/60);
+assert(Math.abs(cartX())<2,"cart passes centre of bridge");
+for(let i=0;i<118;i++) mine.update(1/60);
+assert.equal(cartX(),19);
+assert(!mine.spec.voxels.some(v=>v.alive && v.tag?.startsWith("r2-switch")));
 assert.equal(mine.phase, "stageClear");
 for (const n of [4, 5, 6]) {
   mine.nextStage();
