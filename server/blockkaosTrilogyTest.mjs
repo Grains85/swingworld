@@ -10,7 +10,7 @@ registerHooks({
 const { BlockkaosTrilogyMode, STORY_STAGES, BOMB_LEVELS, RANGE_MODES } = await import(
   "../src/modes/arena/blockkaos/BlockkaosTrilogyMode.ts"
 );
-const { VOXEL_FLAG_TNT } = await import("../src/modes/arena/blockkaos/palette.ts");
+const { VOXEL_FLAG_TNT, VoxelMat } = await import("../src/modes/arena/blockkaos/palette.ts");
 
 // Story terrain combines adjacent faces across chunk boundaries, except
 // for removable quest geometry. Material and layer splits must survive.
@@ -260,8 +260,19 @@ hitProp(-16,-20);
 assert.equal(bomb.breached,false);
 assert.equal(bomb.breachBonus,false);
 for (let i = 0; i < BOMB_LEVELS.length; i++) {
+  lastStats = { stage: "previous" };
   bomb.loadStage(i);
+  assert.equal(lastStats, null, "Old stage stats must leave with the stage");
   assert(bomb.spec.voxels.length > 60, "Bomb level " + (i + 1) + " must have voxels");
+  if (i === 12) {
+    const material = id => bomb.instancedByMat.get(id).mesh.material;
+    assert.equal(material(VoxelMat.OBSIDIAN).color.getHex(), 0xffffff,
+      "instance palette must not be multiplied twice");
+    assert.ok(material(VoxelMat.TNT).map?.userData.shared);
+    assert.ok(material(VoxelMat.TNT_CORE).map?.userData.shared);
+    assert.notEqual(material(VoxelMat.TNT).map, material(VoxelMat.TNT_CORE).map);
+  }
+  assert.equal(bomb.bombTrail.mesh.visible, false, "no streak carried between stages");
   // Fire from the actual tee, including the offset first tee. A shot may
   // cut through several foreground pieces before reaching the selected one.
   const [tx, , tz] = bomb.spec.teePos;
@@ -271,6 +282,8 @@ for (let i = 0; i < BOMB_LEVELS.length; i++) {
   assert.ok(prop, "Missing breakable scenery in Bomb " + (i + 1));
   const score = bomb.score;
   bomb.onShot({ speed: .7, direction: 0, loft: .04, landAt: { x: prop.x, y: prop.y, z: prop.z } });
+  bomb.update(1 / 60);
+  assert.equal(bomb.bombTrail.mesh.visible, true);
   assert(stepUntil(bomb, () => !prop.alive, 180), "Shot missed scenery in Bomb " + (i + 1));
   assert.equal(bomb.score, score);
   assert.equal(bomb.breached, false);

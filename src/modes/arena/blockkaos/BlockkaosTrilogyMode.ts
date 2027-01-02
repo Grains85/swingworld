@@ -28,6 +28,7 @@ import {
   VOXEL_FLAG_DESTRUCTIBLE,
   VOXEL_FLAG_TNT,
   VOXEL_PALETTE,
+  VoxelMat,
   MobKind,
   type TrilogyModeId,
   type VoxelExplosionEvent,
@@ -64,6 +65,8 @@ import {
 import { StoryQuestHud } from "./storyQuestHud";
 import { StoryChapterHud } from "./storyChapterHud";
 import { region1GroundY, valleyQuestChunks, takeOpeningSurfaces } from "./storyRegion1World";
+import { BombFlightTrail } from "./bombFlightTrail";
+import { bombChargeTexture } from "./bombChargeTexture";
 import { BombPreload } from "./bombPreload";
 import { BOMB_LEVELS, buildBombScene } from "./bombLevels";
 import { assistKidsBombBall } from "./bombTargetScale";
@@ -208,6 +211,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private innerWave?: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private chargeRing: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial> | null = null;
   private ballMesh: THREE.Mesh;
+  private readonly bombTrail = new BombFlightTrail();
   private teeMesh: THREE.Object3D;
   private readyRing: THREE.Object3D;
 
@@ -338,7 +342,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     // cached when the instance count grows, hiding later impacts.
     this.debrisMesh.frustumCulled = false;
     this.debrisMesh.count = 0;
-    this.fxGroup.add(this.debrisMesh);
+    this.fxGroup.add(this.debrisMesh, this.bombTrail.mesh);
 
     const ringGeo = new THREE.RingGeometry(0.8, 1.6, 36);
     ringGeo.rotateX(-Math.PI / 2);
@@ -394,6 +398,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   loadStage(index: number, forceRebuild = false): void {
+    // The shot panel includes the old stage name. Clear it on both
+    // automatic progression and manual changes, without posting a score.
+    if (this.spec) this.ctx.showStats(null);
     this.openingReady = false;
     let opening: ChunkSurface[] | undefined;
     let bombTerrain: ReturnType<typeof buildThreeChunkMeshes> | undefined;
@@ -895,6 +902,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.lastCarryM = 0;
     this.lastTotalM = 0;
 
+    this.bombTrail.reset();
     this.phase = "flight";
     this.readyRing.visible = false;
     if (this.chargeRing) this.chargeRing.visible = false;
@@ -909,6 +917,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    if (this.spec.mode === "bomb") this.bombTrail.warm();
     const proxy = this.bombPreload?.warm(this.scene) ?? this.minePreload.warm(this.scene);
     try {
       renderer.render(this.scene, this.camera);
@@ -1092,7 +1101,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     // 6. Sync Three.js ball visuals
     this.ballMesh.position.set(this.ballState.x, Math.max(0.18, this.ballState.y), this.ballState.z);
-    if (this.spec.mode === "bomb") fitGolfBallToView(this.ballMesh, this.camera, this.ballMesh.position);
+    if (this.spec.mode === "bomb") {
+      const radius = fitGolfBallToView(this.ballMesh, this.camera, this.ballMesh.position);
+      if (this.phase === "flight") this.bombTrail.draw(this.camera, radius);
+      else this.bombTrail.reset();
+    }
 
     if (this.hudDirty) {
       this.hudDirty = false;
@@ -1114,6 +1127,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.ballState.x += this.ballState.vx * subDt;
       this.ballState.y += this.ballState.vy * subDt;
       this.ballState.z += this.ballState.vz * subDt;
+      if (this.spec.mode === "bomb") this.bombTrail.sample(this.ballState.x, this.ballState.y, this.ballState.z);
       if (this.ballState.y > this.lastPeakM) this.lastPeakM = this.ballState.y;
 
       // Check voxel collisions
@@ -1711,6 +1725,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   private resetBallToTee(): void {
+    this.bombTrail.reset();
     this.phase = "ready";
     this.epicCamActive = false;
     this.ballState = { x: 0, y: 0.25, z: 0, vx: 0, vy: 0, vz: 0, flying: false };
@@ -1839,8 +1854,6 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.camera.updateMatrixWorld();
     const pt = new THREE.Vector3(...target).project(this.camera);
     this.marker.hidden = pt.z < -1 || pt.z > 1 || Math.abs(pt.x) > 1 || Math.abs(pt.y) > 1;
-    this.marker.style.width = this.spec.mechanic === "mobs-blast-500"
-      ? "clamp(64px,8vmin,104px)" : "clamp(42px,5vmin,82px)";
     this.marker.style.left = (50 + pt.x * 50) + "%";
     this.marker.style.top = (50 - pt.y * 50) + "%";
   }
@@ -2493,16 +2506,24 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const tmpCol = new THREE.Color();
     for (const [matId, indices] of byMat) {
       const p = VOXEL_PALETTE[matId] ?? VOXEL_PALETTE[0];
-      const mat = new THREE.MeshStandardMaterial({ map: p.emissive < 0.35 && voxelTex ? voxelTex : null,
-        color: p.hex,
+      // Three multiplies the material by the instance tint. Applying the
+      // palette twice crushed dark bunker walls and stonework to black.
+      const bomb = this.spec.mode === "bomb";
+      const powder = bomb && !this.spec.mechanic.includes("500") && matId === VoxelMat.TNT;
+      const primary = matId === VoxelMat.TNT_CORE && bomb &&
+        indices.every(i => this.spec.voxels[i].tag === "primary-charge");
+      const chargeMap = primary || powder ? bombChargeTexture(primary) : null;
+      const mat = new THREE.MeshStandardMaterial({
+        map: chargeMap ?? (p.emissive < 0.35 && voxelTex ? voxelTex : null),
+        color: bomb ? 0xffffff : p.hex,
         roughness: p.rough,
         metalness: p.metal,
-        emissive: p.emissive > 0 ? p.hex : 0x000000,
+        emissive: primary ? 0x441500 : p.emissive > 0 ? p.hex : 0x000000,
         emissiveIntensity: p.emissive * 0.65,
       });
       const mesh = new THREE.InstancedMesh(cubeGeo, mat, indices.length);
       const map = new Map<number, number>();
-      const baseCol = new THREE.Color(p.hex);
+      const baseCol = new THREE.Color(chargeMap ? 0xffffff : p.hex);
       const useJitter = !!this.spec.worldBuilt && p.emissive < 0.4;
       for (let k = 0; k < indices.length; k++) {
         const vIdx = indices[k];
@@ -2935,6 +2956,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   private renderHud(): void {
     if (!this.hudEl || !this.spec) return;
+    if (this.marker) {
+      const bomb = this.spec.mode === "bomb" && !this.spec.mechanic.includes("500");
+      this.marker.style.border = bomb ? "2px dashed #fff8ac" : "3px dashed #ffed71";
+      this.marker.querySelector?.("circle")?.setAttribute("visibility", bomb ? "hidden" : "visible");
+      this.marker.style.width = this.spec.mechanic === "mobs-blast-500"
+        ? "clamp(64px,8vmin,104px)" : bomb ? "clamp(54px,6.6vmin,96px)" : "clamp(42px,5vmin,82px)";
+    }
     const isDebug = typeof location !== "undefined" && new URLSearchParams(location.search).get("debug") === "1";
     const isStory = this.trilogyMode === "story";
     // Hide Launch Monitor waiting badge in play when menu is closed

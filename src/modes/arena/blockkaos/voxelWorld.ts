@@ -1501,9 +1501,9 @@ export function buildLevel13VolcanicCalderaWorld(b: VoxelBuilder): VoxelChunkDat
       if (y <= -1.1) {
         const flow = fbm2D(x * 0.18, z * 0.12, 1399, 3);
         const vein = Math.abs(Math.sin(x * 0.35 + z * 0.16 + flow * 4.2));
-        const core = vein > 0.86 || flow > 0.66;
-        const crust = flow < 0.30;
-        const hex = core ? 0xfff6a4 : crust ? 0x562016 : 0xff5a10;
+        const core = vein > 0.97 || flow > 0.77;
+        const crust = flow < 0.41;
+        const hex = core ? 0xff9a22 : crust ? 0x672c28 : 0xda360b;
         nearVol.setCellHex(Math.round(x * 2), Math.round(-1.1 * 2), Math.round(z * 2), hex, crust ? CHUNK_MAT_OPAQUE : CHUNK_MAT_EMISSIVE, 10, 4);
       }
     }
@@ -1527,7 +1527,7 @@ export function buildLevel13VolcanicCalderaWorld(b: VoxelBuilder): VoxelChunkDat
   for (let z = -12; z >= -48; z -= 12) {
     for (const sx of [-8.8, 8.8]) {
       prop(sx - 1.0, 0, z - 1.0, sx + 1.0, 2.8, z + 1.0, 0x4a505e, CHUNK_MAT_OPAQUE);
-      prop(sx - 0.65, 2.8, z - 0.65, sx + 0.65, 3.6, z + 0.65, 0xffc636, CHUNK_MAT_EMISSIVE);
+      prop(sx - 0.65, 2.8, z - 0.65, sx + 0.65, 3.6, z + 0.65, 0x60ccff, CHUNK_MAT_EMISSIVE);
     }
   }
   prop(-13.5, 0, -18, -11.0, 1.8, -15.5, 0x6c7482, CHUNK_MAT_OPAQUE);
@@ -1595,7 +1595,7 @@ export function buildLevel13VolcanicCalderaWorld(b: VoxelBuilder): VoxelChunkDat
           const diff = Math.abs(ang - (la + wiggle));
           if (diff < 0.055 + (1 - d / vRadius) * 0.035) {
             const isHot = diff < 0.028;
-            return { hex: isHot ? 0xfff078 : 0xff6814, matFlags: CHUNK_MAT_EMISSIVE, vary: 8, warm: 4 };
+            return { hex: isHot ? 0xf6a849 : 0xd24912, matFlags: CHUNK_MAT_EMISSIVE, vary: 8, warm: 4 };
           }
         }
       }
@@ -1659,7 +1659,7 @@ export function buildLevel13ObsidianBaseTarget(b: VoxelBuilder): [number, number
         continue;
       }
       const isRib = Math.abs(ix) === 3 || Math.abs(ix) === 6 || Math.abs(ix) === 8;
-      const mat = isRib ? VoxelMat.STONE_DARK : VoxelMat.OBSIDIAN;
+      const mat = isRib ? VoxelMat.SLATE_BLUE : iy === 6 || iy === 0 ? VoxelMat.GRANITE_WET : VoxelMat.OBSIDIAN;
       b.add(wx, wy, cz, s, s, isRib ? 3.4 : 2.2, mat, VOXEL_FLAG_DESTRUCTIBLE, "citadel-wall");
     }
   }
@@ -1668,7 +1668,7 @@ export function buildLevel13ObsidianBaseTarget(b: VoxelBuilder): [number, number
     for (let iy = 0; iy < hLayers; iy++) {
       const wy = iy * s + 0.95;
       const isBand = iy === 4 || iy === 7 || iy === hLayers - 1;
-      b.add(tx, wy, cz - 1.5, 4.4, s, 4.4, isBand ? VoxelMat.STONE_DARK : VoxelMat.OBSIDIAN, VOXEL_FLAG_DESTRUCTIBLE, "citadel-tower");
+      b.add(tx, wy, cz - 1.5, 4.4, s, 4.4, isBand ? VoxelMat.SLATE_BLUE : VoxelMat.OBSIDIAN, VOXEL_FLAG_DESTRUCTIBLE, "citadel-tower");
       if (iy === 5 || iy === 7) {
         b.add(tx, wy, cz + 1.0, 1.4, 1.4, 0.8, VoxelMat.LAVA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "tower-slit");
       }
@@ -1680,14 +1680,14 @@ export function buildLevel13ObsidianBaseTarget(b: VoxelBuilder): [number, number
     const wy = iy * s + 0.95;
     for (const sx of [-4.2, 4.2]) {
       const taper = iy > 7 ? 0.8 : 1.0;
-      b.add(sx, wy, cz - 4.5, 2.6 * taper, s, 2.8 * taper, iy % 3 === 0 ? VoxelMat.STONE_DARK : VoxelMat.OBSIDIAN, VOXEL_FLAG_DESTRUCTIBLE, "citadel-crown");
+      b.add(sx, wy, cz - 4.5, 2.6 * taper, s, 2.8 * taper, iy % 3 === 0 ? VoxelMat.SLATE_BLUE : VoxelMat.OBSIDIAN, VOXEL_FLAG_DESTRUCTIBLE, "citadel-crown");
     }
   }
-  b.add(0, 11.2 * s, cz - 4.5, 12.6, 1.9, 3.2, VoxelMat.STONE_DARK, VOXEL_FLAG_DESTRUCTIBLE, "citadel-arch");
+  b.add(0, 11.2 * s, cz - 4.5, 12.6, 1.9, 3.2, VoxelMat.SLATE_BLUE, VOXEL_FLAG_DESTRUCTIBLE, "citadel-arch");
   b.add(0, 12.3 * s, cz - 4.5, 8.4, 1.9, 2.8, VoxelMat.OBSIDIAN, VOXEL_FLAG_DESTRUCTIBLE, "citadel-arch");
   b.add(0, 13.4 * s, cz - 4.5, 4.4, 1.8, 2.4, VoxelMat.GRANITE_COOL, VOXEL_FLAG_DESTRUCTIBLE, "citadel-arch");
   for (const sx of [-6.8, 6.8]) {
-    b.add(sx, 12.6 * s, cz - 4.5, 1.8, 3.8, 2.2, VoxelMat.STONE_DARK, VOXEL_FLAG_DESTRUCTIBLE, "citadel-horn");
+    b.add(sx, 12.6 * s, cz - 4.5, 1.8, 3.8, 2.2, VoxelMat.SLATE_BLUE, VOXEL_FLAG_DESTRUCTIBLE, "citadel-horn");
     b.add(sx, 14.0 * s, cz - 4.5, 1.2, 1.2, 1.2, VoxelMat.LAVA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "citadel-horn-glow");
   }
   b.add(0, 16.0, cz - 4.0, 4.2, 4.2, 4.2, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "magma-core");

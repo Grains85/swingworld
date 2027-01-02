@@ -1,5 +1,30 @@
 # Status, 2027-01-02
 
+## Bomb contrast and shot tracking, Jan 2
+
+The WebGL Bomb renderer applied each palette color twice. Keep the
+instance tint and neutralize the material multiplier. Powder crates and
+the primary charge now have distinct shared textures. Dim the caldera
+lava and separate the tower bands. Web shots leave a short tapered
+trail of actual positions. Ball diameter, collision and scoring stay
+unchanged. Unreal shares the caldera palette edits only.
+
+Review 481c on level 13 raised target readability from 7 to 8. Overall
+stayed 8, art 8.5. Cross-stage review 481d (1, 13, 20) scored 7 for
+targets, 8.5 art and 8 overall. Requested Astra via Codex, served model
+unknown. Visual approval blocked. Stop marker tweaks. Next investigate
+the first stage frame and move to other backlog items. Review also
+caught stale shot data after a switch. Cleared on stage load and verified
+in Chrome by shooting in Volcanic Base then switching to TNT Planet.
+
+A cold trail shader and an extra emissive map variant coincided with
+133 and 183 ms stalls respectively. Warm the trail on entry and reuse
+the standard diffuse path. Three 1080p runs after this change had zero
+of 300 shot intervals over 17 ms. One of 336 transition intervals took
+33.4 ms, immediately after the first switch. Stable 60 FPS unverified.
+Full test:blocks passed before the panel fix. Build and trilogy tests
+passed again after it.
+
 ## Volcanic Base review and Robot Field check, Jan 2
 
 At 5f68d4b, headless WebGL 1920x1080, the right beacon broke in three
