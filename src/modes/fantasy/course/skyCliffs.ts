@@ -49,12 +49,38 @@ export function buildSkyCliffs(geo: THREE.PlaneGeometry, cx: number, cz: number,
     }
     for (const [i,v] of next) contour.set(i,v);
   }
+  // A single coastline must converge to a single base. Overlapping search
+  // radii used to send adjacent columns to different islands, leaving an
+  // open triangle at the bottom. Match each connected rim as a whole.
+  const foundations = new Map<number, (typeof islands)[number]>();
+  const visited = new Set<number>();
+  for (const start of neighbours.keys()) {
+    if (visited.has(start)) continue;
+    const rim = [start];
+    visited.add(start);
+    const centre = new THREE.Vector3();
+    for (const i of rim) {
+      centre.add(contour.get(i)!);
+      for (const j of neighbours.get(i)!) if (!visited.has(j)) {
+        visited.add(j);
+        rim.push(j);
+      }
+    }
+    centre.divideScalar(rim.length);
+    let foundation = islands[0], best = Infinity;
+    for (const island of islands) {
+      const [x,z,w,d,h] = island;
+      const score = ((centre.x-x)/w)**2 + ((centre.z-z)/d)**2 + ((centre.y-h)/10)**2;
+      if (score < best) { best = score; foundation = island; }
+    }
+    for (const i of rim) foundations.set(i,foundation);
+  }
   const columns = new Map<number, THREE.Vector3[]>();
   function column(i: number) {
     const cached = columns.get(i);
     if (cached) return cached;
     const x = pos.getX(i)+cx, z = pos.getZ(i)+cz, y = pos.getY(i);
-    const island = islands.find(([u,v,w,d])=>Math.hypot((x-u)/w,(z-v)/d)<1.1)!;
+    const island = foundations.get(i)!;
     const [u,v,w,d,h] = island;
     const depth = Math.min(h-13, Math.sqrt(w*d)*1.12);
     const wave = Math.sin(x*.31 + z*.42)*.55 + Math.cos(z*.54 - x*.39)*.45;
@@ -80,7 +106,10 @@ export function buildSkyCliffs(geo: THREE.PlaneGeometry, cx: number, cz: number,
   for (const [a,b] of boundary.values()) {
     const left=column(a), right=column(b);
     for (let j=0;j<colors.length;j++) {
-      const light = 1+.17*Math.sin(a*7+j*19);
+      // Neighbouring rock faces share broad patches of colour. Keep
+      // independent per-block tints only on the voxel course.
+      const light = block ? 1+.17*Math.sin(a*7+j*19)
+        : 1+.12*Math.sin(left[j].x*.24+left[j].z*.18+j*.6);
       face(right[j],left[j],left[j+1],j,light);
       if(j+1<colors.length) face(right[j],left[j+1],right[j+1],j,light*.94);
     }

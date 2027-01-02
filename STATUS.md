@@ -2935,3 +2935,7 @@ Each pillar lights its matching vault jewel. After the third hit the camera clos
 ## Crystal Golem armour and defeat
 
 Chrome showed the first heart hit destroying five surrounding body blocks while the heart appeared intact. Each shoulder now slides one side of the chest shield open. The first core strike reveals a crack and leaves the torso intact. The second breaks the golem apart over 1.45 seconds. Replayed four shots in Chrome and inspected both shield positions and the crack. Journey regression checks individual shield and crack transforms, idle HQ packets and hit counts. Flow and build passed. Native timing and frame rates remain unverified. Next check Wind Gate cliff treatment across styles.
+
+## Himmelsöarna cliff seams
+
+Extended windGateTest from one layout to all 18 across realistic (summer/autumn), cartoon and block. Running the new seam check against the previous web renderer reproduced unmatched bottom edges on holes 4, 11, 16, 17 and 18 in all three styles. Neighbouring columns previously picked different foundations. Each connected coastline now chooses one foundation and natural and cartoon rock colours vary spatially. All 54 mesh checks, 90 tee placements, 36 targets, rescue and flight checks passed, as did the build. No changes to playable heights or native geometry. Next inspect native and web visuals separately, particularly adjoining large shelves and the underside at low angles.

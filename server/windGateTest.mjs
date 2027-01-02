@@ -228,30 +228,46 @@ assert.ok(results[3].green > results[2].green,"high route must reward a successf
 // gap. Every open edge should meet six rock strips and a closing triangle.
 const THREE = await import("three");
 const { buildSkyCliffs } = await import("../src/modes/fantasy/course/skyCliffs.ts");
-const { minX, maxX, minZ, maxZ } = field.bounds;
-const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
-for (const style of ["cartoon", "block", "realistic"]) {
-  const scale = style === "realistic" ? 2 : 1;
-  const grid = new THREE.PlaneGeometry(maxX-minX, maxZ-minZ, 156*scale, 200*scale).rotateX(-Math.PI/2);
-  const pos = grid.attributes.position;
-  for (let i=0; i<pos.count; i++) pos.setY(i, field.sampleHeight(pos.getX(i)+cx, pos.getZ(i)+cz));
-  const sky = buildSkyCliffs(grid, cx, cz, style);
-  const edges = new Set();
-  const ids = grid.index.array;
-  assert.ok(ids.length > 0);
-  for (let i=0; i<ids.length; i++) {
-    const a=ids[i], b=ids[i%3===2 ? i-2 : i+1];
-    assert.ok(pos.getY(a)>=48);
-    const key=Math.min(a,b)*pos.count+Math.max(a,b);
-    if (!edges.delete(key)) edges.add(key);
+for (const hole of SKY_HOLES) {
+  const field = new CourseField(hole, "magic-golf");
+  const { minX, maxX, minZ, maxZ } = field.bounds;
+  const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+  for (const style of ["cartoon", "block", "realistic"]) {
+    const scale = style === "realistic" ? 2 : 1;
+    const grid = new THREE.PlaneGeometry(maxX-minX, maxZ-minZ, 156*scale, 200*scale).rotateX(-Math.PI/2);
+    const pos = grid.attributes.position;
+    for (let i=0; i<pos.count; i++) pos.setY(i, field.sampleHeight(pos.getX(i)+cx, pos.getZ(i)+cz));
+    const sky = buildSkyCliffs(grid, cx, cz, style, hole.holeNumber);
+    const edges = new Set();
+    const ids = grid.index.array;
+    assert.ok(ids.length > 0);
+    for (let i=0; i<ids.length; i++) {
+      const a=ids[i], b=ids[i%3===2 ? i-2 : i+1];
+      assert.ok(pos.getY(a)>=48);
+      const key=Math.min(a,b)*pos.count+Math.max(a,b);
+      if (!edges.delete(key)) edges.add(key);
+    }
+    const rock = sky.group.getObjectByName("Wind Gate cliffs").geometry;
+    assert.equal(rock.attributes.position.count, edges.size*13*3);
+    for (const attr of Object.values(rock.attributes)) assert.ok(attr.array.every(Number.isFinite));
+    assert.ok(sky.group.getObjectByName("Wind Gate clouds").position.y < 48);
+    const xyz=rock.attributes.position;
+    // Each final triangle joins two rim points to the same island tip.
+    // Every rim-to-tip edge must have a matching neighbour.
+    const seams = new Set();
+    for(let i=0;i<xyz.count;i+=39) {
+      const tip = [xyz.getX(i+38),xyz.getY(i+38),xyz.getZ(i+38)].join(",");
+      for (const j of [i,i+1]) {
+        const seam = [xyz.getX(j),xyz.getY(j),xyz.getZ(j),tip].join(",");
+        if (!seams.delete(seam)) seams.add(seam);
+      }
+    }
+    assert.equal(seams.size,0,"open cliff on "+hole.holeNumber+" "+style);
+    sky.dispose();
+    grid.dispose();
   }
-  const rock = sky.group.getObjectByName("Wind Gate cliffs").geometry;
-  assert.equal(rock.attributes.position.count, edges.size*13*3);
-  for (const attr of Object.values(rock.attributes)) assert.ok(attr.array.every(Number.isFinite));
-  assert.ok(sky.group.getObjectByName("Wind Gate clouds").position.y < 48);
-  sky.dispose();
-  grid.dispose();
 }
+console.log("54 Wind Gate meshes checked");
 
 // A rescue must not leave the next player with a gold trace or a target.
 const { ShotTracer3D, RECOVERY_GUIDE } = await import("../src/modes/fantasy/course/shotTracer.ts");
