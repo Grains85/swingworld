@@ -67,7 +67,7 @@ assert.equal(mode.journey.stop, 0);
   assert.equal(zombieParts(0, 3), draft);
 }
 
-// Software detail changes draw counts only. Restoring full detail must
+// Software culling compacts visible instances. Restoring full detail must
 // preserve the original seeded positions, including flowers and stalks.
 {
   const growth = mode.world.growth;
@@ -81,7 +81,32 @@ assert.equal(mode.journey.stop, 0);
   growth.stretches.forEach((s, i) => {
     if (!s.grass) assert.equal(reduced[i], full[i]);
   });
+  const nearby = growth.stretches.filter(s => s.mesh.visible);
+  const snapshot = () => nearby.map(({mesh:m}) => [
+    m.count, m.instanceMatrix.array.slice(0,16*m.count), m.instanceColor.array.slice(0,3*m.count),
+  ]);
+  const seeded = snapshot();
+  const camera = mode.camera.clone();
+  camera.position.set(0,4,6);
+  camera.lookAt(0,1,-18);
+  camera.updateMatrixWorld();
+  const start = camera.quaternion.clone();
+  growth.cullForCamera(camera);
+  const front = snapshot();
+  assert(front.some(([count],i) => count < seeded[i][0]));
+  assert(front.some(([count]) => count > 0));
+  camera.rotateY(Math.PI);
+  camera.updateMatrixWorld();
+  growth.cullForCamera(camera);
+  assert.notDeepEqual(snapshot(),front);
+  camera.quaternion.copy(start);
+  camera.updateMatrixWorld();
+  growth.cullForCamera(camera);
+  assert.deepEqual(snapshot(),front);
   assert.deepEqual(counts(false), full);
+  counts(true);
+  assert.deepEqual(snapshot(),seeded);
+  counts(false);
 }
 
 const swings = [

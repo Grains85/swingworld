@@ -2724,3 +2724,19 @@ to Sol at re-tee. Peak relative step across the new arc is 0.133 m.
 Added a flow regression for the return to tee. Build, flow including
 obstacle bowling, menu and click-shot checks passed. This is a camera
 motion check, not a rendered frame rate measurement.
+
+### Garden Adventure software draws and Solbyn geometry check
+The last completed Linux failure on d76c40e timed out on the first garden
+round. Preserved all shot checks and deadlines. On shadowless software GL
+the garden now filters off-screen plants and stones by individual bounds,
+retaining seeded order and colours. Tested a camera reversal, full-detail
+restore and all 98 stops. A local forced SwiftShader run took 35.8 s for
+five hits including navigation. The saved start, intentional miss, profile
+swap and identical planted positions passed. Linux timing remains open.
+
+The Blockkaos trilogy test now sweeps the generated village faces before
+worker transfer and rejects overlapping coplanar faces at the entrance.
+The trilogy test and build passed. Native motion still needs review.
+Four paired draws had identical RGBA pixels. Triangle counts for front,
+right and left views were 657095 to 579065, 417090 to 306080 and 455440
+to 322730. No frame rate claim.

@@ -840,7 +840,10 @@ function lay(geo: THREE.BufferGeometry, mat: THREE.Material, spots: readonly Spo
 /** Plants, stones and the rest of what is modelled here, a stretch of road at a time so that what is far off is not drawn. */
 export class Undergrowth {
   readonly group = new THREE.Group();
-  private readonly stretches: { mesh: THREE.InstancedMesh; z: number; reach: number; grass: boolean; all: number }[] = [];
+  private readonly stretches: {
+    mesh: THREE.InstancedMesh; z: number; reach: number; grass: boolean; limit: number; all: number;
+    source?: { matrices: Float32Array; colours: Float32Array; order: Int32Array };
+  }[] = [];
   private readonly mats: THREE.Material[] = [];
   private readonly geos: THREE.BufferGeometry[] = [];
 
@@ -952,7 +955,7 @@ export class Undergrowth {
         if (!spots) return;
         const mesh = lay(g, m, spots, shadow);
         this.group.add(mesh);
-        this.stretches.push({ mesh, z: from - LONG / 2, reach, grass: key.startsWith("grass"), all: spots.length });
+        this.stretches.push({ mesh, z: from - LONG / 2, reach, grass: key.startsWith("grass"), limit: spots.length, all: spots.length });
       };
       G.grass.forEach((g, i) => show("grass" + i, g, M.grass, false, 62));
       show("fern", G.fern, M.fern, true, 80);
@@ -977,6 +980,49 @@ export class Undergrowth {
     }
   }
 
+  // The shadowless renderer can discard individual off-screen plants.
+  // Cache only visited stretches. Always select from the original seeded
+  // order, even after turning the camera or changing the distance cutoff.
+  private readonly view = new THREE.Frustum();
+  private readonly projection = new THREE.Matrix4();
+  private readonly matrix = new THREE.Matrix4();
+  private readonly bound = new THREE.Sphere();
+
+  cullForCamera(camera: THREE.Camera) {
+    this.view.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const s of this.stretches) {
+      const m = s.mesh;
+      if (!m.visible || !m.instanceColor) continue;
+      let src = s.source;
+      if (!src) {
+        src = {
+          matrices: new Float32Array(m.instanceMatrix.array),
+          colours: new Float32Array(m.instanceColor.array),
+          order: Int32Array.from({ length: s.all }, (_, i) => i),
+        };
+        s.source = src;
+      }
+      const sphere = m.geometry.boundingSphere!;
+      let count = 0, changed = false;
+      for (let i=0; i<s.limit; i++) {
+        this.matrix.fromArray(src.matrices, i*16);
+        this.bound.copy(sphere);
+        this.bound.radius += 1; // local wind excursion before instance scale
+        this.bound.applyMatrix4(this.matrix);
+        if (!this.view.intersectsSphere(this.bound)) continue;
+        if (src.order[count] !== i) {
+          this.matrix.toArray(m.instanceMatrix.array, count*16);
+          m.instanceColor.setXYZ(count, src.colours[i*3], src.colours[i*3+1], src.colours[i*3+2]);
+          src.order[count] = i;
+          changed = true;
+        }
+        count++;
+      }
+      m.count = count;
+      if (changed) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
+    }
+  }
+
   update(time: number, z: number, software = false): void {
     breeze.value = time;
     for (const s of this.stretches) {
@@ -986,7 +1032,14 @@ export class Undergrowth {
         // Grass spots are seeded in random order. A prefix keeps the same
         // coverage at software resolution without rebuilding any matrices.
         const density = software && s.grass ? 0.25 : 1;
-        s.mesh.count = Math.ceil(s.all * density * (1 - 0.6 * smooth(20, 52, z - s.z)));
+        s.limit = Math.ceil(s.all * density * (1 - 0.6 * smooth(20, 52, z - s.z)));
+      }
+      s.mesh.count = s.limit;
+      if (!software && s.source) {
+        s.mesh.instanceMatrix.array.set(s.source.matrices);
+        s.mesh.instanceColor!.array.set(s.source.colours);
+        s.mesh.instanceMatrix.needsUpdate = s.mesh.instanceColor!.needsUpdate = true;
+        s.source = undefined;
       }
     }
   }

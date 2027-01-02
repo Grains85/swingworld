@@ -696,7 +696,10 @@ export class JourneyWorld {
     this.sky.fetch(renderer, this.software);
     tellNature(renderer, camera, this.sky.sun);
     // Cull with the current draw camera, once per draw rather than per simulation step.
-    if (this.software) this.forest.update(this.clock, true, camera);
+    if (this.software) {
+      this.forest.update(this.clock, true, camera);
+      this.growth.cullForCamera(camera);
+    }
     if (this.sky.env) this.scene.environment = this.sky.env;
     this.scene.environmentIntensity = this.ambient;
     this.scene.background = null;

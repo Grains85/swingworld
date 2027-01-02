@@ -103,6 +103,42 @@ function startOpening(mode) {
   assert.equal(mode.hqKey(), key, "first entry does not invalidate the opening HQ packet");
 }
 
+// Exercise the actual village, not only synthetic layer pairs. On each
+// same-facing plane, sweep the first tangent coordinate and allow shared
+// edges. Two materials occupying the same area shimmer during the intro.
+function checkVillageFaces(chunks, stride) {
+  const planes = new Map();
+  for (const {quads, quadCount, id} of chunks) {
+    const view = new DataView(quads);
+    for (let i=0; i<quadCount; i++) {
+      const o = i*stride;
+      const z = view.getFloat32(o+8,true);
+      if (z < -91 || z > 10) continue;
+      const x = view.getFloat32(o,true), y = view.getFloat32(o+4,true);
+      if (Math.abs(x)>50 || y>45) continue;
+      const dir = view.getUint8(o+23) & 7, axis = dir >> 1;
+      const plane = Math.round([x,y,z][axis]*200)*8 + dir;
+      const u = axis === 0 ? z : x, v = axis === 1 ? z : y;
+      const du = view.getFloat32(o+12,true)/2, dv = view.getFloat32(o+16,true)/2;
+      if (!planes.has(plane)) planes.set(plane, []);
+      planes.get(plane).push({left:u-du, right:u+du, low:v-dv, high:v+dv, id});
+    }
+  }
+  assert(planes.size > 0);
+  for (const [plane, faces] of planes) {
+    faces.sort((a,b) => a.left-b.left);
+    for (let i=0; i<faces.length; i++) {
+      const a = faces[i];
+      for (let j=i+1; j<faces.length && faces[j].left<a.right-.001; j++) {
+        const b = faces[j];
+        if (Math.min(a.high,b.high)-Math.max(a.low,b.low)>.001) {
+          assert.fail("Solbyn face overlap " + JSON.stringify({plane,a,b}));
+        }
+      }
+    }
+  }
+}
+
 let openingPositions;
 // A separate module instance models the worker's independent cache. A
 // transferable detaches the buffers there, but scenery AND trees must be
@@ -115,7 +151,8 @@ let openingPositions;
   const data = worker.buildStoryTerrain(step => steps.push(step));
   assert.deepEqual(steps, [1, 2, 3]);
   assert.ok(data.trees.length && data.chunks.length);
-  const { prepareChunkSurfaces, terrainTransfers } = await import("../src/modes/arena/blockkaos/voxelChunkMesher.ts");
+  const { prepareChunkSurfaces, terrainTransfers, QUAD_STRIDE_BYTES } = await import("../src/modes/arena/blockkaos/voxelChunkMesher.ts");
+  checkVillageFaces(data.chunks, QUAD_STRIDE_BYTES);
   const surfaces = prepareChunkSurfaces(worker.valleyQuestChunks(data.chunks, false));
   const packet = structuredClone({ ...data, surfaces, repaired: false }, { transfer: terrainTransfers(data.chunks, surfaces) });
   assert.equal(surfaces[0].positions.byteLength, 0);
