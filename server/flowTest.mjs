@@ -570,6 +570,17 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       assert(orchard.horse.position.distanceTo(orchard.munchSpot) < .1);
       assert.equal(orchard.snack, undefined);
     }
+    if (stage === 5 && day.inner.player().targetZ <= -112) {
+      const finalRace = day.inner;
+      until(() => finalRace.phase === "finish");
+      const finishView = finalRace.camera.position.clone();
+      const finishZ = finalRace.player().z;
+      until(() => day.elapsed >= 0);
+      assert.equal(finalRace.player().z, finishZ, "keep Sol at the finish under the fade");
+      assert(finalRace.camera.position.equals(finishView), "do not jump back to the starting gate");
+      assert.equal(finalRace.raceNumber, 1);
+      assert(!day.gates().shot);
+    }
     until(() => day.gates().shot);
     assert.equal(game.mode, day);
     if (day.stage === 5) {

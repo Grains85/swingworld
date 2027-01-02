@@ -2493,3 +2493,18 @@ Linux CI still needs verification with the unchanged 60 s limit.
 Build, flow, click and 98-stop journey tests passed. Codex visual review
 (Astra requested) scored 8.8 overall and 9 for shot clarity before the final
 wave label. Checked the first hit and next stop again live. No FPS sign-off.
+
+## Horse Day — end of the race (2027-01-02)
+
+Reproduced a snap from z=-117 back to 0 under the final fade. A regression
+test now checks Sol, the finish camera and the closed shot gate. Keep the
+finish pose, show the actual place once and carry it into the new day.
+Standalone races still reset for another lap. Added face fill, wider framing
+and split the same 36 victory sparks on both sides of Sol.
+Build, flow and click tests passed. Chrome Metal 1920x1080 sampled 468
+animation frame intervals at 60 Hz including 112 during the handoff,
+maximum 16.8 ms. These are browser callbacks, not distinct GPU draws.
+Three Codex reviews requesting Astra, served model unverified. Finish /
+fade / paddock went 6.2/4.8/7.1 then 6.6/7.3/7.6 then 6.4/5.8/7.1.
+Functional fix only, no visual approval. Next change the presentation
+itself to keep the race visible longer and separate the winner from the pack.

@@ -24,6 +24,7 @@ export class HorseDayMode implements GameMode {
   private waiting = false;
   private elapsed = -1;
   private frozenFrame = false;
+  private celebrating = false;
   private width = 0;
   private height = 0;
   private readonly names = [
@@ -145,7 +146,7 @@ export class HorseDayMode implements GameMode {
     const mode = stage === 1 ? new PonySpaMode(assets, audio, this.activity, true)
       : stage === 3 ? new GoldenAppleMode(assets, audio, this.activity, true)
       : stage === 4 ? new ShowJumpingMode(assets, audio, this.activity, true)
-      : new GallopRaceMode(assets, audio, this.activity);
+      : new GallopRaceMode(assets, audio, this.activity, true);
     this.scenes.set(stage, mode);
     return mode;
   }
@@ -186,6 +187,8 @@ export class HorseDayMode implements GameMode {
   start() { this.inner.start(); this.hint(this.cues[this.stage]); }
   restart() {
     this.picker?.close();
+    this.celebrating = false;
+    this.veil?.classList.remove("podium", "finale");
     this.elapsed = -1;
     this.veil?.classList.remove("show");
     this.enter(0);
@@ -209,22 +212,47 @@ export class HorseDayMode implements GameMode {
       const previous = this.elapsed;
       this.elapsed += dt;
       if (previous < .36 && this.elapsed >= .36) this.enter((this.stage + 1) % this.names.length);
-      if (this.elapsed >= .8) this.veil?.classList.remove("show");
-      if (this.elapsed >= 1.16) this.elapsed = -1;
+      const hold = this.celebrating ? 1.5 : .8;
+      if (this.elapsed >= hold) this.veil?.classList.remove("show");
+      if (this.elapsed >= hold + .36) {
+        this.elapsed = -1;
+        this.celebrating = false;
+        this.veil?.classList.remove("finale");
+      }
       return;
     }
     this.inner.update(dt);
-    if (!this.waiting || !this.inner.gates().shot) return;
+    if (!this.waiting) return;
+    if (!this.celebrating && this.inner instanceof GallopRaceMode && this.inner.phase === "finish") {
+      this.celebrating = true;
+      this.ctx.showStats(null);
+      if (this.veil) {
+        const place = this.inner.lastPlace;
+        const medal = document.createElement("b");
+        medal.textContent = String(place);
+        medal.dataset.place = String(place);
+        const title = document.createElement("strong");
+        title.textContent = place === 1 ? L("Sol vann!", "Sol won!") : L("Sol i mål", "Sol finished");
+        const next = document.createElement("small");
+        next.textContent = L("Ny hästdag · ", "New day · ") + this.names[0];
+        this.veil.replaceChildren(medal, title, next);
+        this.veil.classList.add("podium", "show");
+      }
+    }
+    const raceFinished = this.inner instanceof GallopRaceMode && this.inner.dayComplete;
+    if (!raceFinished && !this.inner.gates().shot) return;
     this.waiting = false;
     if (this.inner instanceof PonySpaMode && this.inner.carePending) return;
     if (this.inner instanceof ShowJumpingMode && !this.inner.dayComplete) return;
-    if (this.inner instanceof GallopRaceMode && this.inner.raceNumber === 1) {
+    if (this.inner instanceof GallopRaceMode && !raceFinished) {
       this.ctx.showStats(null);
       return;
     }
     this.elapsed = 0;
     const next = (this.stage + 1) % this.names.length;
-    if (this.veil) {
+    if (this.celebrating) {
+      this.veil?.classList.replace("podium", "finale");
+    } else if (this.veil) {
       this.veil.textContent = (next + 1) + " / " + this.names.length + "  ·  " + this.names[next];
       this.veil.classList.add("show");
     }

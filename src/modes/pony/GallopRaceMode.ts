@@ -51,6 +51,7 @@ export class GallopRaceMode implements GameMode {
   readonly id = "galopplopp" as const;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 700);
+  private readonly finishFill = new THREE.DirectionalLight(0xffe2bd, 0);
   private readonly trackSun = new THREE.DirectionalLight(0xfff1cf, 1.55);
   private readonly fx = new AaaFxSystem(90);
 
@@ -85,11 +86,21 @@ export class GallopRaceMode implements GameMode {
   private sparkAccum = 0;
   private readonly camLook = new THREE.Vector3(0, 1.2, -10);
 
-  constructor(assets: HorseAssets, audio: GameAudio, ctx: ModeContext) {
+  private readonly dayRound: boolean;
+  get dayComplete() {
+    return this.dayRound && this.phase === "finish" && this.finishTimer >= 1.55;
+  }
+
+  constructor(assets: HorseAssets, audio: GameAudio, ctx: ModeContext, dayRound = false) {
+    this.dayRound = dayRound;
     this.assets = assets;
     this.audio = audio;
     this.ctx = ctx;
     this.buildTrack();
+    if (dayRound) {
+      this.finishFill.position.set(-2, 4, -7);
+      this.scene.add(this.finishFill);
+    }
     // Shared cosy horse look from Horse Forest Walk: woodland frame, bushes, flower clumps and animals.
     {
       const wood = buildCosyWoodland({
@@ -445,6 +456,7 @@ export class GallopRaceMode implements GameMode {
     this.shots = 0;
     this.racesWon = 0;
     this.lastPlace = 0;
+    this.finishFill.intensity = 0;
     this.raceNumber = 1;
     this.ballState = null;
     this.trail.clear();
@@ -612,9 +624,10 @@ export class GallopRaceMode implements GameMode {
         if (p.targetZ <= FINISH_Z && t >= .44) {
           // A single broadcast cut for the last stride. Stay beyond the
           // finish arch, keeping the outer lanes in frame on narrow screens.
-          const back = Math.max(5.3, 9.8 / this.camera.aspect);
-          this.camera.position.set(-.65, 1.07, Math.min(FINISH_Z - 1, p.z - back));
-          this.camLook.set(-.25, 1.05, p.z);
+          if (this.dayRound) this.finishFill.intensity = 1.15;
+          const back = this.dayRound ? Math.max(5.3, 11.6 / this.camera.aspect) : Math.max(5.3, 9.8 / this.camera.aspect);
+          this.camera.position.set(this.dayRound ? 0 : -.65, 1.07, Math.min(FINISH_Z - 1, p.z - back));
+          this.camLook.set(this.dayRound ? 0 : -.25, 1.05, p.z);
         } else {
           const desiredCam = new THREE.Vector3(p.laneX + 1.8, 3.0, p.z + 7.2);
           this.camera.position.lerp(desiredCam, 1 - Math.exp(-5.5 * dt));
@@ -632,8 +645,12 @@ export class GallopRaceMode implements GameMode {
           this.phase = "finish";
           this.finishTimer = 0;
           this.audio.cheer();
-          if (this.lastPlace === 1) this.spawnBurst(new THREE.Vector3(p.laneX, 2.2, FINISH_Z), 36);
-          this.ctx.setHint(this.lastPlace === 1 ? L("Sol vinner!", "Sol wins!") : L("I mål · Plats ", "Finish · Place ") + this.lastPlace + "/4");
+          if (this.lastPlace === 1) {
+            if (this.dayRound) {
+              for (const side of [-1, 1]) this.spawnBurst(new THREE.Vector3(p.laneX + side * 1.3, 1.5, p.z + 1), 18);
+            } else this.spawnBurst(new THREE.Vector3(p.laneX, 2.2, FINISH_Z), 36);
+          }
+          this.ctx.setHint(this.dayRound ? "" : this.lastPlace === 1 ? L("Sol vinner!", "Sol wins!") : L("I mål · Plats ", "Finish · Place ") + this.lastPlace + "/4");
         } else {
           kidsResult("hit", kidsScreenOf(p ? new THREE.Vector3(p.laneX, 1.2, p.z) : null, this.camera));
           this.afterMoveCheck();
@@ -641,7 +658,9 @@ export class GallopRaceMode implements GameMode {
       }
     } else if (this.phase === "finish") {
       this.finishTimer += dt;
-      if (this.finishTimer >= 1.55) {
+      // Horse Day dissolves directly from the finish into the paddock.
+      // Only a standalone race needs another starting grid.
+      if (!this.dayRound && this.finishTimer >= 1.55) {
         this.raceNumber += 1;
         this.resetLapPositions();
         this.afterMoveCheck();
