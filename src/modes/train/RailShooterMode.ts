@@ -22,7 +22,9 @@ import { AaaFxSystem, CameraShake } from "../shared/aaaVisuals";
 import { createGolfBall, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
 import { kidsRoundStarted, kidsResult, kidsScreenOf } from "../../ui/kidsResult";
-import { kidsTarget } from "../../ui/kidsResult";
+import { buildExpress, dressValley } from "./railApproach";
+import { buildTrainWorldScenery } from "./trainScenery";
+import { kidsClearTarget, kidsTarget } from "../../ui/kidsResult";
 
 export type RailPhase = "rush" | "aim" | "shot" | "impact" | "kill" | "escape" | "tunnel" | "results";
 export type RailHit = "bullseye" | "inner" | "outer" | "armour" | "miss";
@@ -137,7 +139,7 @@ export const RAIL_STAGES: RailStage[] = [
 const DAMAGE: Record<RailHit, number> = { bullseye: 60, inner: 45, outer: 30, armour: 12, miss: 0 };
 const BALLS = 3;
 const SLOW = 0.05; // how fast time runs at a station
-const RUSH_S = 3.2; // between stations
+const RUSH_S = 1.35; // between stations
 const KMH = 350;
 const PX_PER_DEG = 36; // a degree of aim, across the picture
 const AIM_EDGE = 700;
@@ -403,6 +405,11 @@ export class RailShooterMode implements GameMode {
   private ph = 1;
   private clock = 0;
   private phaseT = 0;
+  private readonly approach = new THREE.Scene();
+  private readonly chase = new THREE.PerspectiveCamera(54, 1, .08, 620);
+  private readonly locomotive = new THREE.Group();
+  private readonly railway = buildTrainWorldScenery(true);
+  private readonly skyLight = new THREE.HemisphereLight(0xfff4e3, 0x637397, 2);
   private rushU = 0;
   private rushSpan = RUSH_S;
   private zoom = 1.04;
@@ -443,6 +450,11 @@ export class RailShooterMode implements GameMode {
     this.camera.position.set(0, 0, 0);
     this.camera.lookAt(0, 0, -1);
 
+    buildExpress(this.locomotive);
+    dressValley(this.railway.group);
+    const rim = new THREE.DirectionalLight(0xffe6c6, 3.4);
+    rim.position.set(8, 12, -6);
+    this.approach.add(this.locomotive, this.railway.group, this.skyLight, rim);
     this.plates = RAIL_STAGES.map((st) => loadPlate(st.file));
     this.plateMat = new THREE.ShaderMaterial({
       vertexShader: PLATE_VERT,
@@ -726,8 +738,32 @@ export class RailShooterMode implements GameMode {
     this.ballsLeft = BALLS;
     this.burn = 0;
     this.hitGlow = 0;
-    this.beginRush(2.2);
+    const sky = [0xa2c7d9, 0xb7e6ff, 0x283765][index];
+    this.approach.background = new THREE.Color(sky);
+    this.approach.fog = new THREE.FogExp2(sky, .005);
+    this.skyLight.intensity = index === 2 ? .72 : 2;
+    this.beginRush(4.2);
+    this.travel(0);
     this.syncHud();
+  }
+
+  // One tracking shot per new opponent. The last second belongs to the robot.
+  private get travelling() {
+    return this.ballsLeft === BALLS && this.rushU < .76 &&
+      (this.phase === "rush" || (this.phase === "tunnel" && this.swapped));
+  }
+
+  private travel(dt: number) {
+    this.railway.update(dt);
+    const t = clamp(this.rushU / .76, 0, 1);
+    const z = -32 - this.stage * 100 - 76*t;
+    this.locomotive.position.set(0, .18, z);
+    const arc = smooth(clamp((t-.05)/.84, 0, 1));
+    const angle = 2.37*(1-arc);
+    const radius = 8.3 - 5.4*smooth(clamp((t-.6)/.4,0,1));
+    const side = this.stage === 1 ? -1 : 1;
+    this.chase.position.set(side * Math.sin(angle)*radius, 2.55 + 1.65*Math.sin(Math.PI*t) + .42*t, z + Math.cos(angle)*radius);
+    this.chase.lookAt(0, 1.1 + 1.5*arc, z - .4 - 9*arc*arc);
   }
 
   private beginRush(span = RUSH_S): void {
@@ -737,7 +773,7 @@ export class RailShooterMode implements GameMode {
     this.rushSpan = span;
     this.ball.visible = false;
     this.ballShadow.visible = false;
-    this.ctx.setHint(L("🤖 Träffa roboten!", "🤖 Hit the robot!"));
+    this.ctx.setHint(this.travelling ? L("På väg till stationen", "Approaching the station") : L("🤖 Träffa roboten!", "🤖 Hit the robot!"));
   }
 
   private beginAim(): void {
@@ -980,7 +1016,10 @@ export class RailShooterMode implements GameMode {
 
     // ---- what happens
     if (this.phase === "rush") {
+      const arriving = this.travelling;
       this.rushU = Math.min(1, this.rushU + real / this.rushSpan);
+      if (this.travelling) this.travel(real);
+      else if (arriving) this.audio.whoosh(.75);
       if (this.rushU >= 1) {
         this.audio.whoosh(0.5);
         this.beginAim();
@@ -1138,7 +1177,9 @@ export class RailShooterMode implements GameMode {
         if (this.callT <= 0) h.call.className = "rail2-call";
       }
       const dark = this.phase === "tunnel" ? 1 - Math.abs(this.phaseT - 0.6) / 0.6 : 0;
-      h.dark.style.opacity = String(clamp(dark * 1.7, 0, 1));
+      const arrival = this.phase === "rush" && this.ballsLeft === BALLS
+        ? 1 - Math.abs(this.rushU - .76) / .055 : 0;
+      h.dark.style.opacity = String(clamp(Math.max(dark * 1.7, arrival * 1.25), 0, 1));
       // beaten: the picture goes out in a white glare
       const white = this.phase === "kill" ? smooth(clamp((this.phaseT - 2.1) / 0.5, 0, 1)) : this.phase === "tunnel" && !this.swapped ? 1 - clamp(this.phaseT / 0.5, 0, 1) : 0;
       h.white.style.opacity = String(white);
@@ -1168,11 +1209,18 @@ export class RailShooterMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    if (this.travelling) {
+      kidsClearTarget();
+      renderer.render(this.approach, this.chase);
+      return;
+    }
     kidsTarget(this.plate.position, this.camera, undefined, renderer.domElement);
     renderer.render(this.scene, this.camera);
   }
 
   resize(width: number, height: number): void {
+    this.chase.aspect = width / Math.max(height, 1);
+    this.chase.updateProjectionMatrix();
     this.camera.aspect = width / Math.max(height, 1);
     this.camera.updateProjectionMatrix();
     this.fitPlate();
@@ -1185,6 +1233,8 @@ export class RailShooterMode implements GameMode {
     for (const tex of this.plates) tex.dispose();
     this.fx.dispose();
     this.blast.dispose();
+    this.approach.traverse(node => { if (node instanceof THREE.InstancedMesh) node.dispose(); });
+    disposeObject3D(this.approach);
     disposeObject3D(this.scene);
   }
 }

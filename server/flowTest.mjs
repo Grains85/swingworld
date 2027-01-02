@@ -957,6 +957,12 @@ assert.equal(rail.stage, 0);
 assert.equal(rail.ballsLeft, 3);
 assert.equal(rail.gates().shot, false, "Inget slag i full fart");
 {
+  assert(rail.travelling);
+  const departure = rail.locomotive.position.z;
+  until(() => rail.locomotive.position.z < departure - 55, 250);
+  assert(rail.travelling && !rail.gates().shot);
+  until(() => !rail.travelling, 120);
+  assert.equal(rail.phase, "rush");
   // a swing in full speed is not a shot
   bus.setGates(true, true);
   bus.emitShot({ speed: 0.65, direction: 0, loft: 0.25, source: "keyboard", side: "straight" });
@@ -978,6 +984,7 @@ assert.equal(rail.gates().shot, false, "Inget slag i full fart");
   assert(rail.score >= 600, "En fullträff ger poäng");
   // back to full speed, and to the next station
   until(() => rail.phase === "rush", 300);
+  assert(!rail.travelling, "do not replay the journey between shots at the same machine");
   until(() => rail.phase === "aim", 600);
   // far out to the side: nothing
   const score = rail.score;

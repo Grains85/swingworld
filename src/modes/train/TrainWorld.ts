@@ -340,6 +340,14 @@ export class TrainWorld {
   }
 
   private buildTrain(): void {
+    buildLocomotive(this.train);
+    this.train.position.set(0, 0, 18);
+    this.scene.add(this.train, this.fx.group);
+  }
+}
+
+/** Shared by the swarm field and the approach to each roof duel. */
+export function buildLocomotive(train: THREE.Group): void {
     const metalTex = getBrushedMetalTextures();
     const body = new THREE.MeshPhysicalMaterial({
       color: 0x3b5d82,
@@ -409,14 +417,14 @@ export class TrainWorld {
     const visor = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.38, 0.14), warmWindow);
     visor.position.set(0, 1.62, -2.22);
 
-    this.train.add(chassis, cabin, roof, noseMain, noseSlope, bufferBeam, cowcatcher, stripe, trimRail, visor);
+    train.add(chassis, cabin, roof, noseMain, noseSlope, bufferBeam, cowcatcher, stripe, trimRail, visor);
 
     // Warm lit passenger/engineer side windows along the flanks
     for (const s of [-1, 1]) {
       for (const wz of [-1.2, 0.1, 1.4]) {
         const win = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 0.82), warmWindow);
         win.position.set(s * 1.12, 1.54, wz);
-        this.train.add(win);
+        train.add(win);
       }
       // Twin side steam exhaust stacks so the center sightline stays crystal clear
       const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.1, 0.46, 12), darkTrim);
@@ -424,12 +432,12 @@ export class TrainWorld {
       const stackRim = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.025, 8, 16), steelTrim);
       stackRim.rotation.x = Math.PI / 2;
       stackRim.position.set(s * 0.98, 2.31, 0.9);
-      this.train.add(stack, stackRim);
+      train.add(stack, stackRim);
 
       // Front chrome buffers
       const buf = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.28, 10).rotateX(Math.PI / 2), steelTrim);
       buf.position.set(s * 0.82, 0.54, -3.52);
-      this.train.add(buf);
+      train.add(buf);
     }
 
     // Volumetric headlight beams, chrome housings & flanged wheel bogies
@@ -451,7 +459,7 @@ export class TrainWorld {
       beam.rotation.x = Math.PI / 2;
       beam.position.set(s * 0.68, 0.8, -8.5);
       beam.name = "train-headlight-beam";
-      this.train.add(housing, hl, beam);
+      train.add(housing, hl, beam);
       if (glowTex) {
         const halo = new THREE.Sprite(
           new THREE.SpriteMaterial({
@@ -465,7 +473,7 @@ export class TrainWorld {
         );
         halo.position.set(s * 0.68, 0.96, -3.4);
         halo.scale.set(2.0, 2.0, 1);
-        this.train.add(halo);
+        train.add(halo);
       }
       for (const wz of [-1.8, -0.5, 0.9, 2.1]) {
         const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.16, 16), steelTrim);
@@ -474,15 +482,11 @@ export class TrainWorld {
         const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.2, 10), darkTrim);
         hub.rotation.z = Math.PI / 2;
         hub.position.set(s * 0.92, 0.32, wz);
-        this.train.add(wheel, hub);
+        train.add(wheel, hub);
       }
     }
 
-    this.train.position.set(0, 0, 18);
-    this.scene.add(this.train, this.fx.group);
-
     const lamp = new THREE.PointLight(0x66e7ff, 10, 22);
     lamp.position.set(0, 1.4, -2.6);
-    this.train.add(lamp);
-  }
+    train.add(lamp);
 }
