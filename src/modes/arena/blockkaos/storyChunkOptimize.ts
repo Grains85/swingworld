@@ -41,21 +41,41 @@ function prefixOf(id: string): string {
   return id.replace(/_-?\d+_-?\d+$/, "");
 }
 
-function extent(q: { x: number; y: number; z: number; su: number; sv: number; dir: number }) {
-  const nAxis = q.dir >> 1;
-  const axes = [0, 1, 2].filter((a) => a !== nAxis);
-  const c = [q.x, q.y, q.z];
-  const e = [0, 0, 0];
-  e[axes[0]] = q.su * 0.5;
-  e[axes[1]] = q.sv * 0.5;
-  return { lo: c.map((v, i) => v - e[i]), hi: c.map((v, i) => v + e[i]) };
+// Keep the same axis ordering used by the gameplay cut boxes, without
+// allocating bounds arrays for each of the valley's millions of faces.
+function touchesCut(x: number, y: number, z: number, su: number, sv: number, dir: number): boolean {
+  const axis = dir >> 1;
+  const dx = axis === 0 ? 0 : su * 0.5;
+  const dy = axis === 0 ? su * 0.5 : axis === 1 ? 0 : sv * 0.5;
+  const dz = axis === 2 ? 0 : sv * 0.5;
+  for (const b of KEEP_BOXES) {
+    if (x + dx > b.x0 && x - dx < b.x1 && y + dy > b.y0 && y - dy < b.y1 &&
+        z + dz > b.z0 && z - dz < b.z1) return true;
+  }
+  return false;
+}
+
+// Exact integer endpoint pair for ordinary spans, with an unbounded
+// fallback for future maps. Negative coordinates must not alias.
+function spanKey(start: number, end: number): number | string {
+  const stride = 2 ** 22;
+  return Math.abs(start) < stride && Math.abs(end) < stride / 2
+    ? start * stride + end : start + ":" + end;
 }
 
 export function optimizeStoryChunks(chunks: readonly VoxelChunkData[], region = 160): VoxelChunkData[] {
-  const planes = new Map<string, { dir: number; fl: number; p: number; rects: Rect[] }>();
+  type Plane = { pre: string; dir: number; fl: number; p: number; rects: Rect[] };
+  // Keep the original first-seen packet order even across chunk families.
+  const planes: Plane[] = [];
+  const families = new Map<string, Map<number, Plane>[]>();
   const kept: Raw[] = [];
   for (const c of chunks) {
     const pre = prefixOf(c.id);
+    let faces = families.get(pre);
+    if (!faces) {
+      faces = [];
+      families.set(pre, faces);
+    }
     const dv = new DataView(c.quads);
     const u8 = new Uint8Array(c.quads);
     for (let i = 0; i < c.quadCount; i++) {
@@ -65,11 +85,7 @@ export function optimizeStoryChunks(chunks: readonly VoxelChunkData[], region = 
       if (dir === 3) continue;
       const x = dv.getFloat32(o, true), y = dv.getFloat32(o + 4, true), z = dv.getFloat32(o + 8, true);
       const su = dv.getFloat32(o + 12, true), sv = dv.getFloat32(o + 16, true);
-      const ex = extent({ x, y, z, su, sv, dir });
-      let touch = false;
-      for (const b of KEEP_BOXES) {
-        if (ex.hi[0] > b.x0 && ex.lo[0] < b.x1 && ex.hi[1] > b.y0 && ex.lo[1] < b.y1 && ex.hi[2] > b.z0 && ex.lo[2] < b.z1) { touch = true; break; }
-      }
+      let touch = touchesCut(x, y, z, su, sv, dir);
       // Near-degenerate side slivers (under 3 cm tall) are kept exactly as authored.
       if (dir !== 2 && sv < 0.06) touch = true;
       if (touch) { kept.push({ src: u8, off: o, x, z, pre }); continue; }
@@ -77,9 +93,14 @@ export function optimizeStoryChunks(chunks: readonly VoxelChunkData[], region = 
       const p = x * n[0] + y * n[1] + z * n[2];
       const uc = x * bb[0] + y * bb[1] + z * bb[2];
       const vc = x * bb[3] + y * bb[4] + z * bb[5];
-      const key = `${pre}|${dir}|${df & 0x38}|${q2(p)}`;
-      let pl = planes.get(key);
-      if (!pl) { pl = { dir, fl: df & 0x38, p, rects: [] }; planes.set(key, pl); }
+      const offsets = faces[df & 0x3f] ??= new Map<number, Plane>();
+      const key = q2(p);
+      let pl = offsets.get(key);
+      if (!pl) {
+        pl = { pre, dir, fl: df & 0x38, p, rects: [] };
+        offsets.set(key, pl);
+        planes.push(pl);
+      }
       const r = u8[o + 20], g = u8[o + 21], b = u8[o + 22];
       pl.rects.push({
         u0: q2(uc - su / 2), u1: q2(uc + su / 2), v0: q2(vc - sv / 2), v1: q2(vc + sv / 2),
@@ -90,17 +111,20 @@ export function optimizeStoryChunks(chunks: readonly VoxelChunkData[], region = 
     }
   }
 
-  const outs: Out[] = [];
-  for (const [key, pl] of planes) {
-    const pre = key.split("|")[0];
-    const { dir, fl, p } = pl;
+  const groups = new Map<string, Out[]>();
+  for (const pl of planes) {
+    const { pre, dir, fl, p } = pl;
     const n = N[dir], bb = B[dir];
     const emit = (rc: Rect) => {
       const uc = (rc.u0 + rc.u1) / 2 / U, vc = (rc.v0 + rc.v1) / 2 / U;
-      outs.push({
-        x: n[0] * p + bb[0] * uc + bb[3] * vc,
+      const x = n[0] * p + bb[0] * uc + bb[3] * vc;
+      const z = n[2] * p + bb[2] * uc + bb[5] * vc;
+      const id = `${pre}_r${Math.floor(x / region)}_${Math.floor(z / region)}`;
+      let group = groups.get(id);
+      if (!group) { group = []; groups.set(id, group); }
+      group.push({
+        x, z,
         y: n[1] * p + bb[1] * uc + bb[4] * vc,
-        z: n[2] * p + bb[2] * uc + bb[5] * vc,
         su: (rc.u1 - rc.u0) / U, sv: (rc.v1 - rc.v0) / U,
         r: rc.r, g: rc.g, b: rc.b, df: dir | fl, ao: rc.ao, pre,
       });
@@ -110,32 +134,42 @@ export function optimizeStoryChunks(chunks: readonly VoxelChunkData[], region = 
       return Math.abs(a.r - b.r) <= tol && Math.abs(a.g - b.g) <= tol && Math.abs(a.b - b.b) <= tol && Math.abs(a.ao - b.ao) <= 14;
     };
     // 1. merge along U for rectangles sharing the same V span
-    const rows = new Map<string, Rect[]>();
+    const rows = new Map<number | string, Rect[]>();
     for (const rc of pl.rects) {
-      const k = rc.v0 + ":" + rc.v1;
+      const k = spanKey(rc.v0, rc.v1);
       let a = rows.get(k); if (!a) { a = []; rows.set(k, a); }
       a.push(rc);
     }
+    // These rectangles belong only to this pass. Reuse the leading
+    // rectangle of each strip and release the plane as we go.
+    pl.rects.length = 0;
     const strips: Rect[] = [];
     for (const a of rows.values()) {
       a.sort((m1, m2) => m1.u0 - m2.u0);
       let cur: Rect | null = null;
       let sr = 0, sg = 0, sb = 0, sa = 0, cnt = 0;
-      const flush = () => { if (cur) { strips.push({ ...cur, r: Math.round(sr / cnt), g: Math.round(sg / cnt), b: Math.round(sb / cnt), ao: Math.round(sa / cnt) }); } };
+      const flush = () => {
+        if (!cur) return;
+        cur.r = Math.round(sr / cnt);
+        cur.g = Math.round(sg / cnt);
+        cur.b = Math.round(sb / cnt);
+        cur.ao = Math.round(sa / cnt);
+        strips.push(cur);
+      };
       for (const rc of a) {
         if (cur && rc.u0 === cur.u1 && similar(cur, rc)) {
           cur.u1 = rc.u1; sr += rc.r; sg += rc.g; sb += rc.b; sa += rc.ao; cnt++;
         } else {
           flush();
-          cur = { ...rc }; sr = rc.r; sg = rc.g; sb = rc.b; sa = rc.ao; cnt = 1;
+          cur = rc; sr = rc.r; sg = rc.g; sb = rc.b; sa = rc.ao; cnt = 1;
         }
       }
       flush();
     }
     // 2. merge along V for strips sharing the same U span
-    const cols = new Map<string, Rect[]>();
+    const cols = new Map<number | string, Rect[]>();
     for (const rc of strips) {
-      const k = rc.u0 + ":" + rc.u1;
+      const k = spanKey(rc.u0, rc.u1);
       let a = cols.get(k); if (!a) { a = []; cols.set(k, a); }
       a.push(rc);
     }
@@ -147,20 +181,14 @@ export function optimizeStoryChunks(chunks: readonly VoxelChunkData[], region = 
           cur.v1 = rc.v1;
         } else {
           if (cur) emit(cur);
-          cur = { ...rc };
+          cur = rc;
         }
       }
       if (cur) emit(cur);
     }
   }
 
-  const groups = new Map<string, Out[]>();
   const rawGroups = new Map<string, Raw[]>();
-  for (const q of outs) {
-    const id = `${q.pre}_r${Math.floor(q.x / region)}_${Math.floor(q.z / region)}`;
-    let a = groups.get(id); if (!a) { a = []; groups.set(id, a); }
-    a.push(q);
-  }
   for (const q of kept) {
     const id = `${q.pre}_r${Math.floor(q.x / region)}_${Math.floor(q.z / region)}`;
     let a = rawGroups.get(id); if (!a) { a = []; rawGroups.set(id, a); }

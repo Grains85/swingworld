@@ -1,5 +1,16 @@
 # Status, 2027-01-02
 
+## Story terrain mesh preparation, Jan 2
+
+The terrain optimizer reuses intermediate rectangles and groups faces
+by numeric plane and span keys. The new regression checks cross-chunk
+merging, negative coordinates, cut boxes, material flags and repeatability.
+Three alternating cold Node samples per version gave medians of 8.70 s
+on c94a4eb and 7.60 s here. Every opening packet matched the original
+27,592,088 bytes. Build, trilogy, chapter (both profiles) and journey
+passed. This measures construction only. Move the initial terrain build
+off the UI thread next to keep the loading screen responsive.
+
 ## Story valley construction, Jan 2
 
 Replaced the persistent per-cell Map with a temporary row-major height

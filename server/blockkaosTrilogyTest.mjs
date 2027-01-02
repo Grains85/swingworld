@@ -12,6 +12,31 @@ const { BlockkaosTrilogyMode, STORY_STAGES, BOMB_LEVELS, RANGE_MODES } = await i
 );
 const { VOXEL_FLAG_TNT } = await import("../src/modes/arena/blockkaos/palette.ts");
 
+// Story terrain combines adjacent faces across chunk boundaries, except
+// for removable quest geometry. Material and layer splits must survive.
+{
+  const { QuadStream } = await import("../src/modes/arena/blockkaos/voxelChunkMesher.ts");
+  const { optimizeStoryChunks } = await import("../src/modes/arena/blockkaos/storyChunkOptimize.ts");
+  function face(id, x, z, flags = 0, dir = 2) {
+    const stream = new QuadStream(1);
+    stream.push(x, 8, z, 1, 1, 40, 100, 50, dir, flags, 90, 90, 90, 90);
+    return stream.toChunk(id);
+  }
+  const input = [
+    face("hill_0_0", -5, -12), face("hill_1_0", -4, -12),
+    face("hill_0_1", -5, -11), face("hill_1_1", -4, -11),
+    face("hill_2_0", -3, -12, 32), face("hill_3_0", -2, -12, 32, 3),
+    face("other_2_0", -3, -12),
+    face("bridge_0_0", -20, -150), face("bridge_1_0", -19, -150),
+  ];
+  const output = optimizeStoryChunks(input);
+  assert.deepEqual(output.map(c => [c.id, c.quadCount]), [
+    ["hill_r-1_-1", 2], ["other_r-1_-1", 1], ["bridge_r-1_-1", 2],
+  ]);
+  assert.deepEqual([...new Float32Array(output[0].quads, 0, 5)], [-4.5, 8, -11.5, 2, 2]);
+  assert.deepEqual(optimizeStoryChunks(input), output, "source geometry is reusable");
+}
+
 const noop = () => {};
 const audio = { hit: noop, whoosh: noop, explode: noop, cheer: noop, sparkle: noop };
 let lastStats = null;
