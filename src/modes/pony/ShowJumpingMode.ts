@@ -1,4 +1,4 @@
-import { fenceRide } from "./fenceRide";
+import { fenceRide, steerStride } from "./fenceRide";
 import * as THREE from "three";
 import { L } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
@@ -755,9 +755,12 @@ export class ShowJumpingMode implements GameMode {
         const u = THREE.MathUtils.smoothstep(this.jumpTimer, 0, 1.12);
         if (this.jumpTimer >= .9) this.horse.play("Idle");
         const x = following.x - 2.3, z = following.z + 5.2;
-        const yaw = Math.atan2(x - this.landing.x, this.landing.z - z);
-        this.horse.position.lerpVectors(this.landing, this.targetLook.set(x, 0, z), u);
-        this.horse.root.rotation.y = Math.PI - yaw * Math.sin(Math.PI * u) - Math.atan2(2.3, 5.2) * u;
+        // Carry the landing speed into the turn, then collect to a halt.
+        // Keep the camera easing independent of the horse's stride.
+        const t = Math.min(1,this.jumpTimer/1.12);
+        const stride = t*(1.55-.1*t-.45*t*t);
+        this.horse.position.z = THREE.MathUtils.lerp(this.landing.z,z,stride);
+        steerStride(this.horse,this.landing.x,x,this.landing.z-z,stride,0,2.3/5.2);
         this.camPos.set(following.x + .4, 2.45, following.z + 13.1);
         this.camera.position.lerpVectors(this.landingCamera, this.camPos, u);
         this.camLook.lerpVectors(this.landingLook, this.targetLook.set(following.x, 1.25, following.z - 2), u);

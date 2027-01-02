@@ -616,6 +616,24 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       until(() => mode.phase === "land");
       assert(sol.groundContact.visible && !sol.posing);
       assert.equal(mode.rosettes, attempts, "award on landing");
+      if (attempts < 4) {
+        const previous = sol.position.clone();
+        const step = new Vector3();
+        let strides = 0;
+        until(() => {
+          step.subVectors(sol.position, previous);
+          previous.copy(sol.position);
+          if (step.length() > .02) {
+            sol.root.getWorldDirection(forward);
+            assert(forward.angleTo(step) < .08, "Sol follows the curve without sliding sideways");
+            strides++;
+          }
+          return mode.phase === "ready";
+        });
+        assert(strides > 40, "continuous canter between fences");
+        const next = mode.obstacles[attempts];
+        assert(sol.position.distanceTo(new Vector3(next.x-2.3,0,next.z+5.2)) < .001);
+      }
     }
     if (stage === 3) {
       const orchard = day.inner;

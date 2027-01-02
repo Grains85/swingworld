@@ -2862,3 +2862,14 @@ At 720 × 405 software resolution the opening went from 579,065 to 543,739
 triangles and the median of seven subsequent draw intervals from 133 to
 117 ms. Still far from 60 FPS on CPU. Linux 72072b0 timed out on the first
 five shots. Check the new Linux run before treating this as resolved.
+
+## Horse Day — canter between fences
+
+Steer along the tangent of a curved approach and carry the landing speed
+into the next turn. Keep the four fence positions and shot rules. The
+first flow run caught missing vertical lift during the change. Restored
+the jump arc and reran build, flow, menu and click shots successfully.
+Chrome 1920 × 1080 across four jumps saw peak horizontal body/travel
+mismatch on moving landing frames fall from 55.47 to 2.93 degrees,
+564 frame intervals with maximum 16.8 ms. Added a flow regression on
+all three moving landings. Independent visual review remains open.
