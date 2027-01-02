@@ -1,3 +1,4 @@
+import { crowdBody, crowdHead } from "./festivalCrowd";
 import { MinePreload } from "./minePreload";
 import { getParty } from "../../../core/party";
 import { buildVictoryDebrisBurst } from "./voxelHeroKit";
@@ -202,7 +203,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private questBeacons: THREE.Object3D[] = [];
   private worldChangesGroup: THREE.Group | null = null;
   private debris: DebrisParticle[] = [];
-  private chargeRing: THREE.Mesh | null = null;
+  private chargeRing: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial> | null = null;
   private ballMesh: THREE.Mesh;
   private teeMesh: THREE.Object3D;
   private readyRing: THREE.Object3D;
@@ -330,6 +331,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const dMat = new THREE.MeshStandardMaterial({ roughness: 0.65, metalness: 0.08 });
     this.debrisMesh = new THREE.InstancedMesh(dGeo, dMat, MAX_DEBRIS);
     this.debrisMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    // The first render has zero debris. Its empty bounding sphere stays
+    // cached when the instance count grows, hiding later impacts.
+    this.debrisMesh.frustumCulled = false;
     this.debrisMesh.count = 0;
     this.fxGroup.add(this.debrisMesh);
 
@@ -337,6 +341,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd028, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
     this.chargeRing = new THREE.Mesh(ringGeo, ringMat);
+    const inner = new THREE.RingGeometry(.52,.72,36).rotateX(-Math.PI/2);
+    this.chargeRing.add(new THREE.Mesh(inner, new THREE.MeshBasicMaterial({
+      color: 0xfffce4, side: THREE.DoubleSide, toneMapped:false,
+    })));
     this.chargeRing.visible = false;
     this.fxGroup.add(this.chargeRing);
 
@@ -853,6 +861,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     this.phase = "flight";
     this.readyRing.visible = false;
+    if (this.chargeRing) this.chargeRing.visible = false;
     this.audio.hit?.(clamp(event.speed ?? 0.7, 0.2, 1));
     this.audio.whoosh?.();
     this.hudDirty = true;
@@ -1088,7 +1097,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         if (this.spec.mechanic === "mobs-blast-500" && this.flightTime > 0.35) {
           const distArena = Math.hypot(this.ballState.x - this.spec.targetPos[0], this.ballState.z - this.spec.targetPos[2]);
           if (distArena < 44) {
-            this.beginMobsCharge(this.ballState.x, 0.4, this.ballState.z);
+            this.beginMobsCharge(this.ballState.x, .85, this.ballState.z);
             return;
           }
         }
@@ -1154,7 +1163,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           return;
         }
         if (this.spec.mode === "bomb" && this.spec.mechanic === "mobs-blast-500" && v.tag?.startsWith("kids-")) {
-          this.beginMobsCharge(this.spec.targetPos[0], 0.4, this.spec.targetPos[2]);
+          this.beginMobsCharge(this.spec.targetPos[0], .85, this.spec.targetPos[2]);
           return;
         }
         if (this.spec.mode === "bomb" && !this.spec.mechanic.includes("500")) {
@@ -1250,8 +1259,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.ballState.flying = false;
     this.lastShotHitSomething = true;
     if (this.chargeRing) {
-      this.chargeRing.position.set(x, 0.35, z);
-      this.chargeRing.scale.setScalar(1);
+      // The festival grass tops out at .5 m and the gold pad at .6 m.
+      this.chargeRing.position.set(x, 0.69, z);
+      this.chargeRing.material.opacity = .85;
+      this.chargeRing.material.color.setHex(0xffd028);
+      this.chargeRing.scale.setScalar(9);
       this.chargeRing.visible = true;
     }
     this.showCallout(L("LADDAR SUPERBOMB…", "CHARGING MEGA BLAST…"), 1.2);
@@ -1263,10 +1275,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.chargeTimer += dt;
     const t = clamp(this.chargeTimer / 1.05, 0, 1);
     if (this.chargeRing) {
-      this.chargeRing.scale.setScalar(1 + t * 14);
+      this.chargeRing.scale.setScalar(1 + 8 * (1-t));
+      this.chargeRing.material.opacity = .7 + .28*Math.sin(t*23);
     }
     if (this.chargeTimer >= 1.05) {
-      if (this.chargeRing) this.chargeRing.visible = false;
       this.trigger500MobsBlast(this.chargePos[0], this.chargePos[1], this.chargePos[2]);
     }
   }
@@ -1322,6 +1334,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   private stepDetonating(dt: number): void {
     this.detonationTimer += dt;
+    if (this.chargeRing?.visible) {
+      const t = Math.min(1, this.detonationTimer / .78);
+      this.chargeRing.scale.setScalar(1 + 28 * (1-(1-t)**2));
+      this.chargeRing.material.color.setHex(t < .16 ? 0xfffada : 0xffb21e);
+      this.chargeRing.material.opacity = .92 * (1-t);
+      this.chargeRing.visible = t < 1;
+    }
     const holdS = this.spec.mechanic === "tnt-globe-500" ? 3.4 : 3.0;
     if (this.detonationTimer >= holdS && this.tntQueue.length === 0) {
       this.finishShot();
@@ -1641,6 +1660,16 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.ballState.z = this.spec.teePos[2];
     this.teeMesh.position.set(this.spec.teePos[0], Math.max(0.08, this.spec.teePos[1] - 0.17), this.spec.teePos[2]);
     this.readyRing.position.set(this.spec.teePos[0], Math.max(0.12, this.spec.teePos[1] - 0.13), this.spec.teePos[2]);
+    // A wider ground marker for the high arena and planet cameras.
+    this.readyRing.scale.setScalar(this.spec.mechanic === "mobs-blast-500" ? 2.4 :
+      this.spec.mechanic === "tnt-globe-500" ? 1.8 : 1);
+    if (this.chargeRing && this.spec.mechanic === "mobs-blast-500") {
+      this.chargeRing.position.set(this.spec.targetPos[0],.72,this.spec.targetPos[2]);
+      this.chargeRing.material.color.setHex(0xffba04);
+      this.chargeRing.material.opacity = .85;
+      this.chargeRing.scale.setScalar(4);
+      this.chargeRing.visible = true;
+    }
     this.readyRing.visible = true;
     this.ballMesh.position.set(this.ballState.x, this.ballState.y, this.ballState.z);
   }
@@ -1669,7 +1698,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       targetPos.set(this.spec.epicCamPos[0], this.spec.epicCamPos[1], this.spec.epicCamPos[2]);
       targetLook.set(this.spec.epicCamLook[0], this.spec.epicCamLook[1], this.spec.epicCamLook[2]);
     } else if (this.phase === "charging") {
-      targetPos.set(this.chargePos[0] + 10, 14, this.chargePos[2] + 24);
+      // Pull back before the blast so the player sees the full wave.
+      const t = Math.min(1, this.chargeTimer / 1.05);
+      targetPos.set(this.chargePos[0] * (1-t), 23 + 16*t, this.chargePos[2] + 40 + 24*t);
       targetLook.set(this.chargePos[0], 3, this.chargePos[2]);
     } else {
       // Keep the entire breakable target in frame, even when the ball punches through.
@@ -2455,12 +2486,32 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     // Build instanced voxel mobs (500 mobs in just 2 draw calls!)
     if (this.spec.mobs.length > 0) {
-      const bodyGeo = new THREE.BoxGeometry(0.9, 1.35, 0.55);
+      const festival = this.spec.mechanic === "mobs-blast-500";
+      const bodyGeo = festival ? crowdBody() : new THREE.BoxGeometry(0.9, 1.35, 0.55);
       const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2b8ea8, roughness: 0.78 });
-      const headGeo = new THREE.BoxGeometry(0.75, 0.75, 0.75);
+      const headGeo = festival ? crowdHead() : new THREE.BoxGeometry(0.75, 0.75, 0.75);
       const headMat = new THREE.MeshStandardMaterial({ color: 0x58b847, roughness: 0.72 });
       this.mobBodyMesh = new THREE.InstancedMesh(bodyGeo, bodyMat, this.spec.mobs.length);
       this.mobHeadMesh = new THREE.InstancedMesh(headGeo, headMat, this.spec.mobs.length);
+      if (this.spec.mechanic === "mobs-blast-500") {
+        // Keep both batches. Distinct uniforms stop the crowd blending into the pitch.
+        bodyMat.vertexColors = headMat.vertexColors = true;
+        bodyMat.color.setHex(0xffffff);
+        headMat.color.setHex(0xffffff);
+        const outfits = {
+          [MobKind.ZOMBIE]: [0x2744bf, 0x9add52],
+          [MobKind.CREEPER]: [0x742ecc, 0x48f3bf],
+          [MobKind.SKELETON]: [0x28334f, 0xfff1de],
+          [MobKind.SLIME]: [0x086cac, 0x42dbff],
+          [MobKind.VILLAGER]: [0xb53048, 0xffbf55],
+        };
+        const tint = new THREE.Color();
+        this.spec.mobs.forEach((mob, i) => {
+          const [shirt, head] = outfits[mob.kind as keyof typeof outfits] ?? outfits[MobKind.ZOMBIE];
+          this.mobBodyMesh!.setColorAt(i, tint.setHex(shirt));
+          this.mobHeadMesh!.setColorAt(i, tint.setHex(head));
+        });
+      }
       this.mobBodyMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.mobHeadMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.mobGroup.add(this.mobBodyMesh, this.mobHeadMesh);
@@ -2492,13 +2543,15 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.mobHeadMesh.setMatrixAt(i, DUMMY.matrix);
         continue;
       }
-      DUMMY.position.set(m.x, m.y + 0.75 * m.scale, m.z);
-      DUMMY.rotation.set(m.blasted ? m.yaw * 0.7 : 0, m.yaw, m.blasted ? m.yaw * 0.5 : 0);
+      const festival = this.spec.mechanic === "mobs-blast-500";
+      const floor = festival ? .5 : 0;
+      DUMMY.position.set(m.x, floor + m.y + 0.75 * m.scale, m.z);
+      DUMMY.rotation.set(m.blasted ? m.yaw * 0.7 : 0, festival && !m.blasted ? .4*Math.sin(m.yaw) : m.yaw, m.blasted ? m.yaw * 0.5 : 0);
       DUMMY.scale.setScalar(m.scale);
       DUMMY.updateMatrix();
       this.mobBodyMesh.setMatrixAt(i, DUMMY.matrix);
 
-      DUMMY.position.set(m.x, m.y + 1.82 * m.scale, m.z);
+      DUMMY.position.set(m.x, floor + m.y + 1.82 * m.scale, m.z);
       DUMMY.updateMatrix();
       this.mobHeadMesh.setMatrixAt(i, DUMMY.matrix);
     }

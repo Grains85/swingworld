@@ -177,7 +177,8 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
       if (Math.sin(a) > 0.78) continue;
       const wx = ax + Math.cos(a) * arenaR;
       const wz = az + Math.sin(a) * arenaR;
-      b.add(wx, 3.5, wz, 7.5, 7.0, 3.0, i % 2 === 0 ? VoxelMat.COBBLE : VoxelMat.STONE, VOXEL_FLAG_DESTRUCTIBLE);
+      const panel = i%2 ? VoxelMat.GRANITE_LIGHT : wx<0 ? VoxelMat.BANNER_RED : VoxelMat.BANNER_BLUE;
+      b.add(wx, 3.5, wz, 7.5, 7.0, 3.0, panel, VOXEL_FLAG_DESTRUCTIBLE);
       if (i % 3 === 0) {
         b.add(wx, 8.5, wz, 2.2, 3.5, 2.2, VoxelMat.BANNER_GOLD, VOXEL_FLAG_GLOW);
       }
@@ -186,13 +187,22 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
     b.add(ax, 0.35, az, 6, 0.5, 6, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
     const kinds = [MobKind.ZOMBIE, MobKind.CREEPER, MobKind.SKELETON, MobKind.SLIME, MobKind.VILLAGER];
     for (let i = 0; i < 500; i++) {
-      // Leave eight sight lines through the crowd to the central charge.
+      // Retain the radial aisles and open a wider approach from the tee.
+      // Distribute the front semicircle around a clear lane instead of
+      // clamping every displaced character onto its two edges.
       const sector = Math.PI / 4;
       const angle = i * 2.3999632;
       const goldenAngle = angle + (sector / 2 - (angle % sector)) * 0.15;
-      const r = 3.2 + Math.sqrt((i + 0.5) / 500) * (arenaR - 5.0);
-      const mx = ax + Math.cos(goldenAngle) * r;
-      const mz = az + Math.sin(goldenAngle) * r;
+      const r = 7 + Math.sqrt((i + 0.5) / 500) * (arenaR - 9);
+      let theta = goldenAngle % (Math.PI*2);
+      if (theta < Math.PI) {
+        const halfLane = Math.asin(5.5/r);
+        const side = theta < Math.PI/2 ? 1 : -1;
+        const offset = Math.abs(theta - Math.PI/2);
+        theta = Math.PI/2 - side * (halfLane + offset * (1-2*halfLane/Math.PI));
+      }
+      const mx = ax + Math.cos(theta) * r;
+      const mz = az + Math.sin(theta) * r;
       const kind = kinds[i % kinds.length];
       b.addMob(kind, mx, 0, mz, {
         scale: 0.95 + (i % 4) * 0.08,

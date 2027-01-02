@@ -311,16 +311,27 @@ party.resetParty();
 bomb.loadStage(18);
 assert.equal(bomb.spec.mechanic, "mobs-blast-500");
 assert.equal(bomb.spec.mobs.length, 500, "Level 19 must spawn exactly 500 voxel mobs");
+assert.ok(bomb.spec.mobs.every(m => m.homeZ <= bomb.spec.targetPos[2] || Math.abs(m.homeX) >= 5.5),
+  "The central approach must stay clear of the crowd");
+assert.ok(bomb.spec.terrainChunks.some(c => c.id.includes("_stands")));
+assert.ok(bomb.chargeRing.visible && bomb.chargeRing.position.y > .6);
+assert.equal(bomb.mobBodyMesh.count, 500);
+assert.equal(bomb.mobHeadMesh.count, 500);
 bomb.onShot({ speed: 0.62, direction: 0, loft: 0.24 });
 assert(stepUntil(bomb, () => bomb.phase === "charging", 400), "Ball landing in 500-Mobs Arena must enter charging phase");
 assert(stepUntil(bomb, () => bomb.phase === "detonating", 150), "Charging must detonate and blast all 500 mobs");
 assert.equal(bomb.mobsBlasted, 500, "All 500 mobs must be launched sky-high!");
+assert.ok(bomb.debrisMesh.count > 0 && !bomb.debrisMesh.frustumCulled,
+  "An initially empty instance pool must remain renderable after the blast");
+assert.ok(bomb.chargeRing.visible);
 const mobFrame = bomb.hqFrame();
 assert(mobFrame.voxel?.explosions?.some((e) => e.kind === "mob"), "HQ frame must emit native 500-mob blast event");
 
 // 2c. Signature Level 20: 500 TNT Globe Apocalypse!
 bomb.loadStage(19);
 assert.equal(bomb.spec.mechanic, "tnt-globe-500");
+assert.equal(bomb.chargeRing.visible, false, "No stale arena wave on the planet");
+assert.equal(bomb.debrisMesh.count, 0);
 const tntBlocks = bomb.spec.voxels.filter((v) => (v.flags & VOXEL_FLAG_TNT) !== 0).length;
 assert(tntBlocks >= 500, "Level 20 must have >= 500 TNT blocks on the globe (got " + tntBlocks + ")");
 bomb.onShot({ speed: 0.68, direction: 0, loft: 0.42 });

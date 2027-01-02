@@ -1,5 +1,30 @@
 # Status, 2027-01-02
 
+## Bomb festival arena, Jan 2
+
+Level 19 now has a continuous lower meadow, banked team sections,
+striped turf and a clear central lane through 500 characters. Mountain
+tiles used to cover the back half of the pitch. The charge camera pulls
+back before the blast. The WebGL crowd now has faces, arms and five
+colour schemes in two instanced batches. The shared web debris pool
+had cached an empty bounding sphere even with 120 fragments active.
+Disabled frustum culling for that bounded pool. Ball size is unchanged.
+Build and test:blocks passed, including adult and junior playthroughs.
+
+Chrome Metal at 1080p, three runs without screenshots. All three shots
+launched 500 characters. No callback interval over 16.8 ms during flight,
+charge or the first 91 explosion intervals. First entry had one 33.3 ms
+interval. Both repeat entries stayed at or below 16.8 ms. No native run
+while the owner's Unreal session is active. The new crowd meshes, ground
+rings and debris fix are web-specific. The layout and camera are shared.
+
+Independent four-frame web reviews requested Astra via Codex (served
+model unknown). Overall 7.5, 8.5, 8.6. Final characters and arena 9,
+blast 8.5, objective clarity 8. Still open. Raise the aim chevron for
+better contrast and test a radial flash at the actual landing point.
+The test shot aimed through a point 2.5 m above the pad landed 24 m
+beyond it, so do not paint an explosion on the pad for that shot.
+
 ## Bomb level handoff, Jan 2
 
 Prepare only the next level in a browser worker. Transfer its terrain

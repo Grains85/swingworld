@@ -121,9 +121,10 @@ function stampFarMountainChain(
   seed: number,
   apronHex?: number,
   apronWater = false,
+  frontZ = -76,
 ): void {
   fillCrust(
-    farVol, -350, 350, -440, -76,
+    farVol, -350, 350, -440, frontZ,
     (x, z) => {
       if (z > -155) {
         const blend = smoothstep((-z - 90) / 65);
@@ -189,6 +190,7 @@ export function getBombWorldSky(id: string): WorldSkyPreset {
 export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunkData[] {
   const near = new VoxelVolume(0.5);
   const far = new VoxelVolume(4.5);
+  let stands: VoxelVolume | undefined;
 
   // Keep the landscape baked. Split freestanding scenery into the same
   // indexed blocks used for collision, rendering and local removal.
@@ -735,27 +737,63 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
         b.add(rx, 1.0, rz, 1.4, 2.0, 1.4, i % 2 === 0 ? VoxelMat.SANDSTONE : VoxelMat.GRANITE_LIGHT, VOXEL_FLAG_STATIC_PROP);
         b.add(rx, 2.6, rz, 0.9, 1.2, 0.9, i % 3 === 0 ? VoxelMat.BANNER_RED : i % 3 === 1 ? VoxelMat.BANNER_BLUE : VoxelMat.GOLD, VOXEL_FLAG_STATIC_PROP);
       }
-      // OPEN SUNLIT FESTIVAL VALLEY WITH GENTLE ROLLING MEADOWS & CIRCULAR AMPHITHEATRE VISTA (zero flanking walls!)
-      fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        const dArena = Math.hypot(x / 36, (z + 76) / 34);
-        if (dArena < 1.0 || Math.hypot(x / 10, z / 8) < 1.0) return 0;
-        return (fbm2D(x * 0.032, z * 0.032, 1901, 2) - 0.45) * 4.0;
+      // A continuous lower meadow closes the sightline between the
+      // playable grass and the distant mountain tiles, including side shots.
+      stands = new VoxelVolume(1.5);
+      fillCrust(stands, -135, 135, -154, 30, (x,z) => {
+        const flank = smoothstep((Math.abs(x)-43)/48);
+        return -4 + flank*(4+9*fbm2D(x*.025,z*.025,1901,2));
+      }, () => ({hex:0x468840,vary:7}));
+      // Banked team sections sit behind the breakable arena walls.
+      // Keep the entire front arc open for the approach.
+      for (let ix=-43; ix<=43; ix++) for (let iz=-43; iz<=43; iz++) {
+        const r = Math.hypot(ix,iz);
+        if (r<27 || r>42 || iz>r*.38) continue;
+        const sector = Math.atan2(ix,-iz)*6;
+        const aisle = Math.abs(sector-Math.round(sector)) < .105;
+        const row = Math.floor(r)-27;
+        const y = 5+Math.floor(row*.65);
+        const team = sector<0 ? 0xf13b48 : 0x287add;
+        const top = aisle || row===4 || row===10 ? 0xfff0cc : row===15 ? 0xffbb39 : team;
+        for(let iy=-3;iy<=y;iy++) {
+          stands.setCellHex(ix,iy,iz-51,iy===y ? top : iy===y-1 ? 0x203951 : 0x344964,CHUNK_MAT_OPAQUE,7,2);
+        }
+      }
+      fillCrust(near, -44, 44, -112, 10, (x, z) => {
+        const edge = smoothstep((Math.abs(x)-36)/8);
+        return edge*(fbm2D(x*.032,z*.032,1901,2)-.45)*4;
       }, (x, _y, z) => {
-        const n = noise2D(x * 0.14, z * 0.14, 1909);
-        return { hex: n > 0.52 ? 0x68c63e : 0x4eab34, vary: 14 };
+        const radius = Math.hypot(x,z+76);
+        if (Math.abs(x)<4.5 && Math.abs(z)<3.5) return {hex:0x195754,vary:4};
+        if (radius<6.5) return {hex:radius<3 ? 0xffd439 : 0xf73a28,vary:3};
+        if (Math.abs(radius-31.5)<.48 || Math.abs(radius-9)<.38) return {hex:0xfff2ce,vary:3};
+        if (z>-42 && Math.abs(Math.abs(x)-7)<.36) return {hex:0xfff2ce,vary:3};
+        if (Math.abs(x)<2.5 && z<-6 && z>-40 && (z+42-Math.abs(x)*.68)%9<.85)
+          return {hex:0xffc333,vary:3};
+        return {hex:Math.floor((z+112)/6)%2 ? 0x61bb48 : 0x46a44a,vary:9};
       });
       for (const [tx, tz] of [[-26, -16], [-30, -38], [26, -16], [30, -38]] as const) {
-        b.addTree(tx, 2, tz, 9.5, VoxelMat.BIRCH_LEAF, "broad");
+        b.addTree(tx, .5, tz, 9.5, VoxelMat.BIRCH_LEAF, "broad");
       }
       for (const [bx, bz, c] of [[-18, -12, 0xf23842], [18, -12, 0x2688f4], [-18, -28, 0xffd024], [18, -28, 0x38cc52]] as const) {
         stampBanner(near, bx, 0, bz, c);
       }
-      for (const [hx, hy, hz, c1, c2] of [[-90, 68, -220, 0xf23842, 0xffd828], [105, 76, -240, 0x2692f8, 0xffffff], [-15, 86, -280, 0xa848f0, 0xff8828]] as const) {
-        far.fillWorldBox(hx - 12, hy, hz - 12, hx + 12, hy + 18, hz + 12, c1, CHUNK_MAT_OPAQUE, 6, 2);
-        far.fillWorldBox(hx - 13, hy + 6, hz - 13, hx + 13, hy + 12, hz + 13, c2, CHUNK_MAT_OPAQUE, 6, 2);
-        far.fillWorldBox(hx - 4, hy - 9, hz - 4, hx + 4, hy - 3, hz + 4, 0x8a542c, CHUNK_MAT_OPAQUE, 6, 2);
+      // Stepped balloons with a checkered belt, ropes and a basket.
+      for (const [x,y,z,team] of [[-61,34,-128,0xee3340],[62,33,-130,0x307afa],[-25,36,-174,0xff9835]]) {
+        for(let i=-6;i<=5;i++) {
+          const r = [1,2,3,4,5,5,5,5,5,4,3,2][i+6];
+          for(let dx=-r;dx<=r;dx++) for(let dz=-r;dz<=r;dz++) {
+            if (dx*dx+dz*dz>r*r+1) continue;
+            const cream = i===0 || (i===-1 && dx%2===0) || (Math.abs(dx)<1 && i>0);
+            stands.setCellHex(Math.round(x/1.5)+dx,Math.round(y/1.5)+i,Math.round(z/1.5)+dz,
+              cream ? 0xffedb5 : team,CHUNK_MAT_OPAQUE,5,2);
+          }
+        }
+        for(const side of [-1,1]) stands.fillWorldBox(x+side*1.5,y-13,z,x+side*1.5,y-8,z,0x603829);
+        stands.fillWorldBox(x-1.6,y-15,z-1.6,x+1.6,y-12,z+1.6,0xa35a2b);
       }
-      stampFarMountainChain(far, 72, -295, 118, 0x429246, 0x728aa6, 0xf6faff, 0xb2e2fa, 1919);
+      // A 4.5 m mountain cell must never cover the back half of the pitch.
+      stampFarMountainChain(far, 72, -295, 118, 0x429246, 0x728aa6, 0xf6faff, 0xb2e2fa, 1919, undefined, false, -144);
       stampClouds(far, [[-160, 100, -320, 44, 20], [180, 96, -290, 40, 18]]);
       break;
     }
@@ -803,6 +841,7 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
 
   return [
     ...near.extractChunks(id + "_near", 96),
+    ...(stands?.extractChunks(id + "_stands", 160) ?? []),
     ...far.extractChunks(id + "_far", 280),
   ];
 }
