@@ -137,6 +137,9 @@ export class GardenDefenceMode implements GameMode {
   private readonly trail = new BallTrail(0xffd84a, 110);
 
   private readonly zombies: ZombieEntity[] = [];
+  private readonly stagedBosses = new Map<BossKind, BossModel>();
+  private nextBossPrep = 0;
+  private readonly pendingShaders: THREE.Mesh[] = [];
   private readonly powerUps: PowerUpEntity[] = [];
   private readonly plants: PlantDefender[] = [];
   private readonly clouds: THREE.Group[] = [];
@@ -588,8 +591,45 @@ export class GardenDefenceMode implements GameMode {
     return this.enlist(kind, group, x, z, (0.72 + (index % 4) * 0.1) * (small ? 1.5 : 1) * this.plan.zombieSpeed, index, later && index % 5 === 3 ? "hop" : "walk", null);
   }
 
-  private createBoss(kind: BossKind, x: number, z: number, scale: number, hearts: number): ZombieEntity {
+  // Compile and upload just one upcoming model in a frame. A tiny copy
+  // below the opaque lawn uses the real scene lighting and shadow passes.
+  // Never enlist it as an enemy until the actual entrance.
+  private stageBoss(): THREE.Group | null {
+    if (this.bossOut || this.phase !== "ready" || this.clock < this.nextBossPrep) return null;
+    // The sculpted skin and the two-sided cape can each trigger a costly
+    // first program bind. Give each distinct variant its own frame.
+    const sample = this.pendingShaders.pop();
+    if (sample) {
+      this.nextBossPrep = this.clock + 0.1;
+      return new THREE.Group().add(sample);
+    }
+    const kind = this.plan.bosses[this.stagedBosses.size];
+    if (!kind || this.stagedBosses.has(kind)) return null;
     const model = buildBoss(kind);
+    this.stagedBosses.set(kind, model);
+    // Use the model's real materials and geometry, without cloning GPU
+    // resources or changing the visibility of the eventual live model.
+    const shaders = new Set<THREE.Material>();
+    model.group.traverse(o => {
+      if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return;
+      if ((o.material.vertexColors || o.material.side === THREE.DoubleSide) && !shaders.has(o.material)) {
+        this.pendingShaders.push(o.clone(false));
+        shaders.add(o.material);
+      }
+    });
+    this.nextBossPrep = this.clock + 0.1;
+    return model.group;
+  }
+
+  private clearStagedBosses(): void {
+    for (const model of this.stagedBosses.values()) disposeObject3D(model.group);
+    this.stagedBosses.clear();
+    this.pendingShaders.length = 0;
+  }
+
+  private createBoss(kind: BossKind, x: number, z: number, scale: number, hearts: number): ZombieEntity {
+    const model = this.stagedBosses.get(kind) ?? buildBoss(kind);
+    this.stagedBosses.delete(kind);
     model.group.scale.setScalar(scale);
     return this.enlist("boss", model.group, x, z, 0.55, this.zombies.length, "walk", { kind, model, scale, hearts, full: hearts, hurt: 0, hitBy: -1 });
   }
@@ -770,6 +810,7 @@ export class GardenDefenceMode implements GameMode {
   }
 
   private bossEnters(): void {
+    this.pendingShaders.length = 0;
     this.bossOut = true;
     const { bosses, hearts, bossScale } = this.plan;
     bosses.forEach((kind, i) => {
@@ -796,6 +837,10 @@ export class GardenDefenceMode implements GameMode {
   }
 
   private enterLevel(level: number, now = false): void {
+    this.clearStagedBosses();
+    // Warm the starting model during the first render. Give subsequent
+    // level celebrations a moment before doing additional work.
+    this.nextBossPrep = this.clock + (now ? 0 : 0.5);
     this.plan = levelPlan(level);
     this.progress.level = this.plan.level;
     this.levelKnocked = 0;
@@ -1646,7 +1691,29 @@ export class GardenDefenceMode implements GameMode {
     }
     this.aaa.ensure(renderer);
     this.sky.beforeRender();
-    renderer.render(this.scene, this.camera);
+    const staged = this.stageBoss();
+    if (!staged) {
+      renderer.render(this.scene, this.camera);
+      return;
+    }
+    const deferred: THREE.Mesh[] = [];
+    if (this.pendingShaders.length) {
+      staged.traverse(o => {
+        if (o instanceof THREE.Mesh && o.visible && this.pendingShaders.some(m => m.material === o.material)) {
+          deferred.push(o);
+          o.visible = false;
+        }
+      });
+    }
+    staged.scale.setScalar(.02);
+    staged.position.set(0, -2, -24);
+    this.scene.add(staged);
+    try {
+      renderer.render(this.scene, this.camera);
+    } finally {
+      this.scene.remove(staged);
+      for (const mesh of deferred) mesh.visible = true;
+    }
   }
 
   resize(width: number, height: number): void {
@@ -1666,6 +1733,7 @@ export class GardenDefenceMode implements GameMode {
     this.aaa.dispose();
     this.ctx.setChoice(null);
     this.ctx.showStats(null);
+    this.clearStagedBosses();
     this.targets.mesh.dispose();
     this.hud.dispose();
     this.sky.dispose();

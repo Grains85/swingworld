@@ -142,6 +142,41 @@ const DT = 1 / 20;
   trial.dispose();
   disk.clear();
 }
+// Render preparation must not create live targets. A fast clear can happen
+// before all three models have been staged, and a restart may abandon them.
+{
+  const trial = new GardenDefenceMode(audio, ctx);
+  trial.start();
+  trial.enterLevel(10, true);
+  const crowd = trial.zombies.length;
+  const first = trial.stageBoss();
+  assert.ok(first && !first.parent);
+  assert.ok(trial.pendingShaders.length > 0, "king has shader work to spread out");
+  assert.equal(trial.stageBoss(), null, "one preparation per time window");
+  assert.equal(trial.zombies.length, crowd);
+  assert.equal(trial.alive(true).length, 0);
+  trial.levelKnocked = ZOMBIES_PER_LEVEL;
+  trial.carryOn();
+  const bosses = trial.alive(true);
+  assert.deepEqual(bosses.map(z => z.boss.kind), trial.plan.bosses);
+  assert.equal(bosses[0].group, first, "first model reused");
+  assert.equal(first.scale.y, trial.plan.bossScale);
+  assert.equal(first.position.z, -30);
+  assert.equal(trial.pendingShaders.length, 0, "clear deferred work on early activation");
+  assert.equal(trial.stagedBosses.size, 0);
+  assert.equal(trial.stageBoss(), null);
+  trial.restart();
+  const abandoned = trial.stageBoss();
+  let disposed = 0;
+  abandoned.traverse(o => o.geometry?.addEventListener("dispose", () => disposed++));
+  trial.restart();
+  assert.ok(disposed > 0, "restart releases unused geometry");
+  assert.equal(trial.stagedBosses.size, 0);
+  assert.ok(trial.stageBoss());
+  trial.dispose();
+  assert.equal(trial.stagedBosses.size, 0);
+  disk.clear();
+}
 const mode = new GardenDefenceMode(audio, ctx);
 mode.start();
 assert.equal(mode.plan.level, 1);

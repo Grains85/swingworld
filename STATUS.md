@@ -1,5 +1,27 @@
 # Status, 2027-01-02
 
+## Garden Defence boss entrance, Jan 2
+
+Prepare only the current level's bosses while ready, one model at a time
+beneath the opaque lawn for one render. Split first-use material work
+for sculpted skin and the cape across frames. No extra live enemies,
+targets or collision objects. An early entrance builds missing models
+normally. Restart, level change and disposal release unused models.
+Build, 99 levels, mixed junior shots, early activation and disposal tests,
+Adventure and War passed.
+
+Staged Chrome 1080p level 10–11 comparison (profile476.mjs). Boss entry
+10.1 to 2.8 ms and first render 32.4 to 4.8 ms. Worst callback interval
+33.4 to 16.8 ms. Two longer tests (trans477.mjs) across levels 9–11
+also maxed at 16.8 ms over 710 measured intervals each. One preparation
+render still cost 23 ms. These are animation callbacks after warmup,
+not presented frames or a certification of all transitions at 60 FPS.
+
+Same independent Codex prompt requesting Astra (actual model unknown).
+All nine marked. Wave 7.7, bosses 9 at 1080p and 8.3 at 720p. No visual
+pass. Next investigate sightlines from the tee, particularly the green
+slime power-up covering a zombie. Do not retry detached markers.
+
 ## Garden Defence target visibility, Jan 2
 
 The renderer submitted nine chevrons, but scenery could paint over
