@@ -43,6 +43,7 @@ import {
   hash3i,
   varyHexColor,
   type VoxelChunkData,
+  type ChunkSurface,
 } from "./voxelChunkMesher";
 
 // ----------------------------------------------------------------------------
@@ -2055,10 +2056,27 @@ export function buildStoryTerrain(progress: (step: number) => void): StoryTerrai
   return { chunks: getOrBuildRegion1Chunks(progress), trees: valleyTrees.voxels };
 }
 
-export function installStoryTerrain(data: StoryTerrain): void {
+export type OpeningTerrain = StoryTerrain & { surfaces: ChunkSurface[]; repaired: boolean };
+let opening: OpeningTerrain | undefined;
+
+export function installStoryTerrain(data: StoryTerrain | OpeningTerrain): void {
   if (cachedTerrainChunks) return;
   for (const tree of data.trees) valleyTrees.voxels.push(tree);
   cachedTerrainChunks = data.chunks;
+  if ("surfaces" in data) opening = data;
+}
+
+// Keep the compact HQ packet and the expanded web mesh on the same
+// quest state. A save change while loading invalidates the prepared mesh.
+export function valleyQuestChunks(chunks: VoxelChunkData[], repaired: boolean): VoxelChunkData[] {
+  const cleared = clearRegion1KingSurroundings(chunks);
+  return repaired ? clearRegion1BridgeClutter(cleared) : cutRegion1BridgeGap(cleared);
+}
+
+export function takeOpeningSurfaces(chunks: VoxelChunkData[], repaired: boolean): ChunkSurface[] | undefined {
+  const ready = opening;
+  opening = undefined;
+  return ready?.chunks === chunks && ready.repaired === repaired ? ready.surfaces : undefined;
 }
 
 function getOrBuildRegion1Chunks(progress?: (step: number) => void): VoxelChunkData[] {

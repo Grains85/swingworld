@@ -559,6 +559,16 @@ export type ChunkSurface = {
   bounds: [number, number, number, number];
 };
 
+export function terrainTransfers(chunks: VoxelChunkData[], surfaces: ChunkSurface[]): Transferable[] {
+  const buffers = new Set<Transferable>(chunks.map(c => c.quads));
+  for (const surface of surfaces) {
+    for (const attribute of [surface.positions, surface.normals, surface.colors, surface.uv, surface.index]) {
+      buffers.add(attribute.buffer);
+    }
+  }
+  return [...buffers];
+}
+
 export function prepareChunkSurfaces(chunks: readonly VoxelChunkData[]): ChunkSurface[] {
   const surfaces: ChunkSurface[] = [];
   // Separate buckets per chunk: 0=opaque, 1=water, 2=emissive

@@ -34,7 +34,7 @@ import {
   type VoxelSceneSpec,
 } from "./palette";
 import { encodeVoxelPacket } from "./voxelPacket";
-import { buildThreeChunkMeshes, getVoxelMicroTexture, type ChunkMeshStats } from "./voxelChunkMesher";
+import { buildThreeChunkMeshes, getVoxelMicroTexture, type ChunkMeshStats, type ChunkSurface } from "./voxelChunkMesher";
 import { STORY_STAGES, buildStoryStage } from "./storyStages";
 import {
   REGION1_ID,
@@ -62,7 +62,7 @@ import {
 } from "./storyQuest";
 import { StoryQuestHud } from "./storyQuestHud";
 import { StoryChapterHud } from "./storyChapterHud";
-import { region1GroundY, cutRegion1BridgeGap, clearRegion1KingSurroundings, clearRegion1BridgeClutter } from "./storyRegion1World";
+import { region1GroundY, valleyQuestChunks, takeOpeningSurfaces } from "./storyRegion1World";
 import { BOMB_LEVELS, buildBombLevel } from "./bombLevels";
 import { applyBombTargetScale, assistKidsBombBall, bombTargetScale } from "./bombTargetScale";
 import { dressStage } from "./festival";
@@ -407,13 +407,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       dressStage(this.spec);
       this.collisionGrid = null;
     }
+    let opening: ChunkSurface[] | undefined;
     if (this.spec.regionId === REGION1_ID && this.spec.terrainChunks) {
-      // Same terrain edits for the browser and the Unreal packet: clear foliage around the king, cut the bridge gap while broken.
-      const r1c = this.storyQuestProgress.region1;
-      let ch = clearRegion1KingSurroundings(this.spec.terrainChunks);
-      if (!(r1c.tntLeft && r1c.tntRight)) ch = cutRegion1BridgeGap(ch);
-      else ch = clearRegion1BridgeClutter(ch);
-      this.spec.terrainChunks = ch;
+      const { tntLeft, tntRight } = this.storyQuestProgress.region1;
+      const repaired = tntLeft && tntRight;
+      opening = takeOpeningSurfaces(this.spec.terrainChunks, repaired);
+      this.spec.terrainChunks = valleyQuestChunks(this.spec.terrainChunks, repaired);
     }
     if (this.spec.regionId && this.spec.groundAt) {
       const tee = this.spec.teePos;
@@ -461,7 +460,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.sunLight) { const [tx, ty, tz] = this.spec.targetPos; this.sunLight.target.position.set(tx, ty, tz); this.sunLight.position.set(tx + 75, ty + 138, tz + 65); }
     this.scene.fog = (this.spec.regionId === REGION1_ID || this.spec.regionId === REGION2_ID) ? new THREE.FogExp2(this.spec.regionId === REGION2_ID ? 0xa4daff : 0x9cd6ff, 0.00052) : new THREE.Fog(this.spec.fogHex, 150, 440);
 
-    if (!seamlessRegion1) this.rebuildWebMeshes();
+    if (!seamlessRegion1) this.rebuildWebMeshes(opening);
     // The castle quest gives us time to generate the next region in parallel.
     if (this.spec.regionId === REGION1_ID && this.stageIndex === 2) this.minePreload.start();
     else this.minePreload.cancel();
@@ -2086,7 +2085,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
 
 
-  private rebuildWebMeshes(): void {
+  private rebuildWebMeshes(opening?: ChunkSurface[]): void {
     disposeObject3D(this.worldGroup);
     this.worldGroup.clear();
     disposeObject3D(this.mobGroup);
@@ -2376,7 +2375,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       // loadStage already applied the quest cuts for both renderers.
       const chunks = this.spec.terrainChunks;
       const prepared = this.spec.regionId === REGION2_ID ? this.minePreload.take(chunks) : undefined;
-      const built = prepared ?? buildThreeChunkMeshes(chunks);
+      const built = prepared ?? buildThreeChunkMeshes(chunks, opening);
       this.bridgeGapCut = bridgeBroken;
       this.worldGroup.add(built.group);
       this.chunkStats = built.stats;

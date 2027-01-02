@@ -1,5 +1,24 @@
 # Status, 2027-01-02
 
+## Story valley opening, Jan 2
+
+The valley worker now expands the web geometry and transfers its buffers
+once. A change to the saved bridge state during loading discards the
+prepared surfaces. Both renderers use the same bridge and king cuts.
+
+Cold Chrome production preview at 1080p, one baseline and two worker runs.
+Mount blocked the main thread for 240 ms before and 54 / 51 ms after.
+First draw went from 144 to 200 / 205 ms. Combined blocking in those two
+tasks fell from 384 to 254 / 256 ms, but first draw ended at 6.53 s vs
+6.40 s before. This improves responsiveness, not total time to play.
+Rejected a staged visibility experiment after a 910 ms stall. Next isolate
+shader compilation from geometry upload. Stable 60 FPS remains unverified.
+
+Build, trilogy, journey and both chapter one playthroughs passed. Seven
+HQ packet hashes matched the baseline. Independent Chrome frame review
+requested Astra via Codex (returned model unavailable), no visible loss,
+8/10. Try a third thinner target ring at the same brightness and diameter.
+
 ## Crystal Mines transition, Jan 2
 
 The castle now starts a cancellable worker to prepare the mine terrain,

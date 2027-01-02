@@ -88,6 +88,7 @@ function startOpening(mode) {
   assert.equal(mode.hqKey(), key, "first entry does not invalidate the opening HQ packet");
 }
 
+let openingPositions;
 // A separate module instance models the worker's independent cache. A
 // transferable detaches the buffers there, but scenery AND trees must be
 // available to the main thread without building the valley a second time.
@@ -99,7 +100,15 @@ function startOpening(mode) {
   const data = worker.buildStoryTerrain(step => steps.push(step));
   assert.deepEqual(steps, [1, 2, 3]);
   assert.ok(data.trees.length && data.chunks.length);
-  const packet = structuredClone(data, { transfer: [...new Set(data.chunks.map(c => c.quads))] });
+  const { prepareChunkSurfaces, terrainTransfers } = await import("../src/modes/arena/blockkaos/voxelChunkMesher.ts");
+  const surfaces = prepareChunkSurfaces(worker.valleyQuestChunks(data.chunks, false));
+  const packet = structuredClone({ ...data, surfaces, repaired: false }, { transfer: terrainTransfers(data.chunks, surfaces) });
+  assert.equal(surfaces[0].positions.byteLength, 0);
+  const stale = await import(path + "?stale");
+  stale.installStoryTerrain(packet);
+  assert.equal(stale.takeOpeningSurfaces(packet.chunks, true), undefined);
+  assert.equal(stale.takeOpeningSurfaces(packet.chunks, false), undefined);
+  openingPositions = packet.surfaces[0].positions;
   assert.equal(data.chunks[0].quads.byteLength, 0);
   main.installStoryTerrain(packet);
   main.installStoryTerrain(packet);
@@ -136,7 +145,7 @@ function startOpening(mode) {
   const { MinePreload } = await import("../src/modes/arena/blockkaos/minePreload.ts");
   const { getRegion2Chunks } = await import("../src/modes/arena/blockkaos/storyRegion2World.ts");
   const worker = await import("../src/modes/arena/blockkaos/storyRegion2World.ts?mineWorker");
-  const { prepareChunkSurfaces } = await import("../src/modes/arena/blockkaos/voxelChunkMesher.ts");
+  const { prepareChunkSurfaces, terrainTransfers } = await import("../src/modes/arena/blockkaos/voxelChunkMesher.ts");
   const { Scene } = await import("three");
   const previous = globalThis.Worker;
   const jobs = [];
@@ -156,8 +165,7 @@ function startOpening(mode) {
     assert.ok(!jobs[1].stopped);
     const chunks = worker.getRegion2Chunks();
     const surfaces = prepareChunkSurfaces(chunks);
-    const transfer = chunks.map(c => c.quads);
-    for (const s of surfaces) transfer.push(s.positions.buffer, s.normals.buffer, s.colors.buffer, s.uv.buffer, s.index.buffer);
+    const transfer = terrainTransfers(chunks, surfaces);
     const data = structuredClone({ chunks, surfaces }, { transfer });
     jobs[1].onmessage({ data });
     assert.ok(jobs[1].stopped);
@@ -184,6 +192,15 @@ function startOpening(mode) {
 
 const story = new BlockkaosTrilogyMode(audio, ctx, "story", "blockkaos-story");
 startOpening(story);
+{
+  let terrain;
+  story.worldGroup.traverse(obj => {
+    if (obj.geometry?.attributes.position?.array === openingPositions) terrain = obj.parent;
+  });
+  assert.ok(terrain, "consume transferred buffers directly");
+  const main = await import("../src/modes/arena/blockkaos/storyRegion1World.ts");
+  assert.equal(main.takeOpeningSurfaces(main.buildRegion1StoryStage(0).terrainChunks, false), undefined);
+}
 checkOpeningView(story);
 for (let i = 0; i < STORY_STAGES.length; i++) {
   story.loadStage(i);

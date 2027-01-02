@@ -1,4 +1,8 @@
-import { buildStoryTerrain } from "./storyRegion1World";
+import { buildStoryTerrain, valleyQuestChunks } from "./storyRegion1World";
+import { prepareChunkSurfaces, terrainTransfers } from "./voxelChunkMesher";
 
-const result = buildStoryTerrain((step) => postMessage(step));
-postMessage(result, { transfer: [...new Set(result.chunks.map(chunk => chunk.quads))] });
+self.onmessage = ({ data: repaired }: MessageEvent<boolean>) => {
+  const result = buildStoryTerrain(step => postMessage(step));
+  const surfaces = prepareChunkSurfaces(valleyQuestChunks(result.chunks, repaired));
+  postMessage({ ...result, surfaces, repaired }, { transfer: terrainTransfers(result.chunks, surfaces) });
+};
