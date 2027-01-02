@@ -2462,3 +2462,8 @@ Two CLI reviews requested Astra. Returned model not independently confirmed. Bom
 - Crystal Front holds its automatic aim inside a 2.6 m deadband and smoothly follows larger pack movements. Manual aim and trajectory are unchanged. The regression checks both small movement and a 22 m relocation.
 - Shared figure welding preserves indexed vertices. Mixed indexed and flat parts are checked against the exact expanded positions, normals and UVs.
 - On this Mac with forced SwiftShader, the five-shot Crystal Front sequence previously exceeded 180 s. With both changes it took 57.1 s including navigation, with five hits. A deliberate miss also registered between five hits. These are browser test timings, not FPS. Build, flow, click shots and Crystal Front simulation passed. No visual approval claimed.
+
+### 2027-01-02 · Garden Adventure software rendering
+- Software rendering uses one quarter of the seeded grass instances and 80 instead of 320 triangles per dry-stone wall stone. Hardware rendering is unchanged. The new regression checks that non-grass counts and full-detail restoration are preserved.
+- Forced SwiftShader on Mac, 1920 × 1080 viewport, built web game. Five hits including navigation took 41.48 s versus 41.42 s with indexed figures alone. Geometry cost fell but there was no measurable reduction in overall test duration. The saved round at stop 60 also scored five hits. No timeout or hit requirement changed.
+- Garden levels, Adventure, War and Crystal Front simulations passed locally. The garden suite now runs the Crystal Front simulation before the shared browser test. The previous GitHub run on a0714eb timed out in Adventure and Crystal Front. Recheck on Linux before claiming a CI fix.

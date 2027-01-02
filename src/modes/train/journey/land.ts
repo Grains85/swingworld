@@ -343,6 +343,7 @@ export class JourneyWorld {
   private readonly sky = new RealSky();
   private readonly forest;
   private software?: boolean;
+  private readonly stoneWalls = new Map<THREE.InstancedMesh, number>();
   private readonly palms;
   private readonly growth: Undergrowth;
   private readonly lands: THREE.Group[] = [];
@@ -485,6 +486,7 @@ export class JourneyWorld {
       course.castShadow = course.receiveShadow = true;
       course.computeBoundingSphere();
       stones.add(course);
+      this.stoneWalls.set(course, 3 + land);
       for (let z = from - 2; z > to + 6; z -= 3) {
         const x = roadX(z) + 5.9;
         if (!dry(z) || id === "mill") continue;
@@ -653,7 +655,7 @@ export class JourneyWorld {
     this.sea.visible = inBeach(at.z);
     for (const s of this.spin) s.rotation.z += dt * 0.35;
     this.waves.forEach((w, n) => w.offset.set(this.clock * (n ? 0.05 : 0.09), this.clock * (n ? 0.03 : 0.012)));
-    this.growth.update(this.clock, at.z);
+    this.growth.update(this.clock, at.z, this.software);
     this.forest.update(this.clock, this.software);
     this.palms?.update(this.clock);
 
@@ -677,6 +679,14 @@ export class JourneyWorld {
       const gl = renderer.getContext();
       const info = gl.getExtension("WEBGL_debug_renderer_info");
       this.software = !!info && /SwiftShader|llvmpipe|softpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+      if (this.software) {
+        // Keep every stone in the wall, with 80 faces instead of 320.
+        for (const [wall, seed] of this.stoneWalls) {
+          wall.geometry.dispose();
+          wall.geometry = rock(seed, 1);
+          wall.computeBoundingSphere();
+        }
+      }
     }
     this.sky.fetch(renderer);
     tellNature(renderer, camera, this.sky.sun);

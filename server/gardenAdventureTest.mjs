@@ -57,6 +57,23 @@ mode.start();
 assert.equal(mode.phase, "ready");
 assert.equal(mode.journey.stop, 0);
 
+// Software detail changes draw counts only. Restoring full detail must
+// preserve the original seeded positions, including flowers and stalks.
+{
+  const growth = mode.world.growth;
+  const counts = (software) => {
+    growth.update(0, 0, software);
+    return growth.stretches.map(s => s.mesh.count);
+  };
+  const full = counts(false);
+  const reduced = counts(true);
+  assert(growth.stretches.some((s, i) => s.grass && s.mesh.visible && reduced[i] < full[i] / 3));
+  growth.stretches.forEach((s, i) => {
+    if (!s.grass) assert.equal(reduced[i], full[i]);
+  });
+  assert.deepEqual(counts(false), full);
+}
+
 const swings = [
   { speed: 0.6, direction: 0, loft: 0.3 }, // as it should be
   { speed: 0.05, direction: 0.4, loft: 0.1 }, // a topped little thing to the right

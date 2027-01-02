@@ -818,7 +818,7 @@ function lay(geo: THREE.BufferGeometry, mat: THREE.Material, spots: readonly Spo
 /** Plants, stones and the rest of what is modelled here, a stretch of road at a time so that what is far off is not drawn. */
 export class Undergrowth {
   readonly group = new THREE.Group();
-  private readonly stretches: { mesh: THREE.InstancedMesh; z: number; reach: number; all: number }[] = [];
+  private readonly stretches: { mesh: THREE.InstancedMesh; z: number; reach: number; grass: boolean; all: number }[] = [];
   private readonly mats: THREE.Material[] = [];
   private readonly geos: THREE.BufferGeometry[] = [];
 
@@ -930,7 +930,7 @@ export class Undergrowth {
         if (!spots) return;
         const mesh = lay(g, m, spots, shadow);
         this.group.add(mesh);
-        this.stretches.push({ mesh, z: from - LONG / 2, reach, all: spots.length });
+        this.stretches.push({ mesh, z: from - LONG / 2, reach, grass: key.startsWith("grass"), all: spots.length });
       };
       G.grass.forEach((g, i) => show("grass" + i, g, M.grass, false, 62));
       show("fern", G.fern, M.fern, true, 80);
@@ -955,12 +955,17 @@ export class Undergrowth {
     }
   }
 
-  update(time: number, z: number): void {
+  update(time: number, z: number, software = false): void {
     breeze.value = time;
     for (const s of this.stretches) {
       s.mesh.visible = s.z < z + 32 && s.z > z - s.reach;
       // (what is small thins out with distance; further off nobody can tell)
-      if (s.reach < 70) s.mesh.count = Math.ceil(s.all * (1 - 0.6 * smooth(20, 52, z - s.z)));
+      if (s.reach < 70) {
+        // Grass spots are seeded in random order. A prefix keeps the same
+        // coverage at software resolution without rebuilding any matrices.
+        const density = software && s.grass ? 0.25 : 1;
+        s.mesh.count = Math.ceil(s.all * density * (1 - 0.6 * smooth(20, 52, z - s.z)));
+      }
     }
   }
 
