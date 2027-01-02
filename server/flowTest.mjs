@@ -578,6 +578,19 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       assert.equal(girth.position.y,0);
       assert.equal(saddle.position.z,0);
     }
+    if (stage === 2 && attempts === 8) {
+      until(() => day.stage === 3);
+      const orchard = day.inner;
+      const start = orchard.horse.position.clone();
+      until(() => day.elapsed >= 1.6);
+      assert(!day.gates().shot && !orchard.ball.visible);
+      assert.equal(orchard.horse.current, "Walk");
+      assert(orchard.horse.position.distanceTo(start) > .7);
+      until(() => day.gates().shot);
+      assert(orchard.ball.visible && orchard.readyRing.visible);
+      assert.equal(orchard.horse.current, "Idle");
+      assert(orchard.horse.position.distanceTo(new Vector3(-1.9,0,7.6)) < .001);
+    }
     if (stage === 4) {
       const mode = day.inner;
       const sol = mode.horse;

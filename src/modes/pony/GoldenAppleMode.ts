@@ -512,6 +512,28 @@ export class GoldenAppleMode implements GameMode {
     this.camera.lookAt(this.camLook);
   }
 
+  // Only the automatic handoff from the stable uses this entrance.
+  // Curve onto the path with the tangent pointing down the orchard at rest.
+  walkIn(t: number, dt: number): void {
+    const sol = this.horse;
+    if (!sol) return;
+    const remaining = 1 - THREE.MathUtils.smoothstep(t,0,1);
+    sol.position.set(HOME_POS.x - 1.85*remaining*remaining, 0, HOME_POS.z + 1.65*remaining);
+    sol.faceToward(this.detailLook.set(sol.position.x+3.7*remaining,0,sol.position.z-1.65),1,100);
+    sol.play(t < .9 ? "Walk" : "Idle", .16);
+    sol.update(dt);
+    this.buddy?.update(dt);
+    const pull = 1 - remaining;
+    this.camera.position.set(.4, 1.45+1.55*pull, TEE_POS.z+3.65+2.75*pull);
+    // Blend directions at equal depth to avoid panning past Sol too early.
+    this.camLook.set(-3.7,-.4,-3.05).normalize()
+      .lerp(this.detailLook.set(-.4,-1.4,-26.4).normalize(),pull)
+      .add(this.camera.position);
+    if (t === 1) this.camLook.set(0,1.6,-12);
+    this.camera.lookAt(this.camLook);
+    this.ball.visible = this.tee.visible = this.readyRing.visible = t === 1;
+  }
+
   start(): void {
     this.restart();
   }

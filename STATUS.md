@@ -2832,3 +2832,16 @@ Build, flow, menu and click shots passed. Flow now checks the rail,
 saddle clearance and stationary bridle. Inspected both ready views in
 Chrome after playing from wash through all eight actions to the orchard.
 Frame times during tack fitting and independent visual review remain open.
+
+## Horse Day — walk from tack fitting into the orchard
+
+On automatic arrival Sol now walks a curve into the tee view over 1.6 s.
+The camera pulls back to normal aim, then the ball and shot cue appear.
+Manual stage selection and solo play keep instant access. The existing
+scene swap is still masked by the title. Flow checks the walking pose,
+travel, closed input and exact final stance. Build, flow, menu, bowling
+and click shots passed. Inspected Chrome frames during the approach.
+At 1920 × 1080 without capture, bridle shot to ready sampled 296 frames,
+max interval 16.8 ms locally. This adds 1.24 s to the previous transition.
+Linux CI 010dfd1 timed out on the Garden Adventure miss round again.
+Focus next on software rendering there without changing the test budget.

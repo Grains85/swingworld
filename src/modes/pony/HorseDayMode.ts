@@ -190,7 +190,8 @@ export class HorseDayMode implements GameMode {
     // A fresh or warmed spa already has the wash station set up by start().
     // Grooming shares that same horse and is the only station override.
     if (stage === 2 && this.inner instanceof PonySpaMode) this.inner.selectCare("brush", fromRinse);
-    this.hint(this.inner instanceof ShowJumpingMode ? this.inner.dayCue :
+    this.hint(stage === 3 && this.elapsed >= 0 ? L("Sol skrittar in", "Sol walks in") :
+      this.inner instanceof ShowJumpingMode ? this.inner.dayCue :
       this.inner instanceof PonySpaMode && this.inner.carePending ? this.inner.careHint : this.cues[stage]);
   }
 
@@ -224,7 +225,13 @@ export class HorseDayMode implements GameMode {
       if (previous < .36 && this.elapsed >= .36) this.enter((this.stage + 1) % this.names.length);
       const hold = this.celebrating ? 1.5 : .8;
       if (this.elapsed >= hold) this.veil?.classList.remove("show");
-      if (this.elapsed >= hold + .36) {
+      const arriving = this.stage === 3 && this.elapsed >= .36;
+      if (arriving && this.inner instanceof GoldenAppleMode) {
+        this.inner.walkIn(Math.min(1, Math.max(0, (this.elapsed - hold) / 1.6)), this.elapsed > hold ? dt : 0);
+        this.frozenFrame = false;
+      }
+      if (this.elapsed >= hold + (arriving ? 1.6 : .36)) {
+        if (arriving) this.hint(this.cues[this.stage]);
         this.elapsed = -1;
         this.celebrating = false;
         this.veil?.classList.remove("finale");
