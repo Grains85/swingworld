@@ -379,6 +379,22 @@ for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","ho
       assert(spa.rinse.wet.every(p => p.w === 1));
       assert(spa.camera.position.distanceTo(bathCamera) > 2, "hold wash closeup during transition");
     }
+    if (stage === 2 && attempts === 2) {
+      const spa = day.inner;
+      const { brush, dirt } = spa.care;
+      let remaining = 18, lastZ = .45, lifted = false;
+      until(() => {
+        if (spa.care.step !== 1) return true;
+        const now = dirt.children.filter(o => o.visible).length;
+        assert(now <= remaining, "dirt must not return between strokes");
+        if (brush.position.z > lastZ && brush.position.x < -.45) lifted = true;
+        lastZ = brush.position.z;
+        remaining = now;
+        return false;
+      });
+      assert(lifted, "lift brush away from coat on return");
+      assert.equal(remaining, 0);
+    }
     if (stage === 2 && attempts === 3) {
       const spa = day.inner;
       const { saddle, girth } = spa.care;
@@ -739,6 +755,32 @@ assert.equal(game.choice,null);
 assert.equal(train.shots, 5);
 until(()=>train.shots===0);
 assert.equal(train.shots, 0);
+// Exercise the entire vortex station, including the delay and score handoff.
+{
+  const random = Math.random;
+  try {
+    Math.random = () => .03;
+    train.nextStation();
+  } finally { Math.random = random; }
+  until(()=>train.phase==="wait");
+  assert.equal(train.effect,"vortex");
+  assert(train.world.vortex.visible && !train.world.core.visible);
+  train.onShot({source:"test", speed:.52, loft:.4, direction:0, landAt:{x:0,y:.48,z:-52}});
+  until(()=>train.phase==="resolve");
+  const swept = train.swept;
+  until(()=>train.fuse < .7);
+  assert(train.world.vortex.scale.x > 6);
+  assert.equal(train.blastAge,-1);
+  assert.equal(train.hits,swept);
+  until(()=>train.fuse===0);
+  assert(train.blastAge>=0 && !train.world.energy.visible);
+  assert(train.hits > swept+100 && train.hits < train.world.swarm.size);
+  const score = train.hits;
+  until(()=>train.phase==="wait");
+  assert.equal(train.knockedTotal,score);
+  assert.equal(train.blastAge,-1);
+  assert.equal(train.world.vortex.scale.x,1);
+}
 // The party advances just before delivery, so the shooter (not the next
 // player) must determine the flight of each otherwise identical swing.
 {

@@ -169,13 +169,18 @@ export class StableCare {
     ({girth:this.girth,buckles:this.buckles} = makeSaddle(this.saddle));
     makeBridle(this.bridle);
     this.pick.scale.setScalar(.85);
-    oval(this.pick,teal,[-.14,-.095,0],[.112,.025,.026]).rotation.z=.42;
+    // Tilt the grip clear of the sole, keeping the metal tip on the dirt.
+    const grip = new THREE.Group();
+    grip.position.set(-.09,-.076,0);
+    grip.rotation.y = -.35;
+    this.pick.add(grip);
+    oval(grip,teal,[-.062,-.019,0],[.098,.023,.024]).rotation.z=.42;
     const hook = strap(this.pick,0xd3e0ee,.009,[-.09,-.076,0],[-.018,-.073,-.025],
       [.026,-.058,-.026],[.041,-.044,-.012],[.037,-.018,.01]);
     hook.material.emissive.setHex(0x42454b);
     oval(this.brush,teal,[0,0,0],[.033,.079,.135]);
     strap(this.brush,gold,.018,[0,0,-.09],[-.07,0,0],[0,0,.09]);
-    for(let i=0;i<7;i++) oval(this.brush,0xffdb94,[.044,0,(i-3)*.03],[.04,.053,.016]);
+    for(let i=0;i<7;i++) oval(this.brush,0xffdb94,[.044,-.008,(i-3)*.03],[.04,.041,.016]);
     for(let i=0;i<18;i++) {
       const z = .44 - i*.048;
       oval(this.dirt,i%2 ? 0x743c1f : 0x925432,[-(z<-.26?.395:.331),.91+.065*Math.sin(i*2),z],[.003,.011+.005*Math.sin(i),.035+.014*Math.cos(i)]).rotation.x=.45*Math.sin(i*3);
@@ -188,11 +193,11 @@ export class StableCare {
     this.root.visible=false;
   }
 
-  private reverse = false;
+  private brushTilt = 0;
   private brushHeight = .95;
   private strokes = 3;
   stroke(direction:number, loft:number, speed:number) {
-    this.reverse = direction<0;
+    this.brushTilt = THREE.MathUtils.clamp(direction,-.6,.6)*.28;
     this.brushHeight = THREE.MathUtils.clamp(.84+loft*.35,.87,1.055);
     this.strokes = 2 + Math.round(THREE.MathUtils.clamp(speed,0,1)*3);
   }
@@ -206,6 +211,7 @@ export class StableCare {
 
   start(camera: THREE.PerspectiveCamera) {
     this.step=0;
+    this.stroke(0,.18,.5);
     this.root.visible=true;
     if(this.head) {
       this.head.updateWorldMatrix(true,false);
@@ -221,8 +227,7 @@ export class StableCare {
   }
 
   frame(camera: THREE.PerspectiveCamera, progress:number, blend:number) {
-    const k=this.step, p=Math.min(1,progress), wave=Math.sin(p*Math.PI*2*this.strokes);
-    const sweep = this.reverse ? 1-p : p;
+    const k=this.step, p=Math.min(1,progress);
     this.pick.visible=k===0 && p<.98;
     this.brush.visible=k===1 && p<.98;
     this.mud.visible=k===0;
@@ -246,17 +251,32 @@ export class StableCare {
     // Track the next clump with the hook, then flick it away from the sole.
     const cursor = THREE.MathUtils.clamp((p-.024)/.038,0,17);
     const flick = Math.sin((cursor%1)*Math.PI);
-    this.pick.position.set(.042*Math.cos(cursor*2)-.031, -.011-.022*flick, .0715-.008*cursor);
-    this.brush.position.set(-.369-.05*THREE.MathUtils.smoothstep(sweep,.69,.88),this.brushHeight+.063*wave,.45-.93*sweep+.063*wave);
-    this.brush.rotation.x=.25*wave;
-    this.brush.rotation.z=.33+(.935-this.brush.position.y)*1.25;
+    this.pick.position.set(.042*Math.cos(cursor*2)-.031, -.015-.022*flick, .0715-.008*cursor);
+    // Short, overlapping strokes with the coat. Lift the bristles on
+    // the return. Aim controls tilt, never brushing against the hair.
+    const cycle = p*this.strokes;
+    const pass = Math.min(this.strokes-1,Math.floor(cycle));
+    const t = cycle-pass;
+    const contact = THREE.MathUtils.smoothstep(t,0,.72);
+    const back = THREE.MathUtils.smoothstep(t,.72,1);
+    const reach = 1.36/(this.strokes+.36);
+    const start = pass/(this.strokes+.36);
+    const cleaned = start+reach*contact;
+    const sweep = cleaned-(pass+1<this.strokes ? .36/(this.strokes+.36)*back : 0);
+    const offCoat = pass+1<this.strokes ? Math.sin(back*Math.PI) : back;
+    this.brush.position.set(-.369-.05*THREE.MathUtils.smoothstep(sweep,.69,.88)-.1*offCoat,
+      .91+.45*(this.brushHeight-.91)+.034*(1-2*contact+2*back),.45-.93*sweep);
+    this.brush.rotation.x=this.brushTilt+.24*Math.sin(t*Math.PI*2);
+    this.brush.rotation.z=.13+(.935-this.brush.position.y)*.65+.3*offCoat;
+    // Preserve the cleaned area while the brush returns for the next stroke.
+    const furthest = Math.max(cleaned,pass ? start+.36/(this.strokes+.36) : 0);
     for(let i=0;i<18;i++){
       const fleck=this.mud.children[i];
       const fall=Math.max(0,p-.024-i*.038);
       fleck.position.y=-.024-fall*.47;
       fleck.position.z=.08-i*.008-3*fall*fall;
       fleck.visible=fall<.18;
-      this.dirt.children[i].visible=k===0 || p<((this.reverse?17-i:i)+1)/19;
+      this.dirt.children[i].visible=k===0 || furthest<(i+1)/19;
     }
     // Seat the saddle before bringing the girth up under the barrel.
     const seated = THREE.MathUtils.smoothstep(p,0,.51);

@@ -2443,3 +2443,9 @@ Local build, flow, clickShot, kidsPlayable and five Story/Blockkaos checks passe
 ## 2027-01-02 – connected Bomb sections
 
 For structures using the generic column fall, face-connected cells now use the existing rigid slab simulation until first contact. The charge burst, fixed base and bespoke cabin timeline remain separate. Settling travels at most two neighbouring cells instead of forty. server/blastPanelsTest.cpp passed on Mac and covers gaps, corners, exclusions, bounded groups and wall coverage. The actual HqVoxelCollapse.cpp compiled with the existing UE 5.9 response file to a separate object outside the project. bombLodgeCollapseTest also passed. This is not a linked editor build or a visual or frame-time acceptance. The running editor was left untouched.
+
+## 2027-01-02 – grooming strokes and Robot Field regression
+
+Horse Day now uses overlapping strokes along the coat, lifts on return, and keeps cleaned patches clean. Shot direction controls tilt. The hoof pick grip angles away from the contact point. A 1920×1080 browser run passed through all four actions into the orchard. The intermediate care review requested Astra via Codex CLI (returned model unavailable), 8.2 versus 8.3 previously. After feedback the brush bristles were tucked in and the tool contact adjusted. No visual acceptance. Bridle fit and additional hooves remain open.
+
+Robot Field has an end-to-end regression for the vortex station. The forced browser shot at 44 m hit 92 in flight, then 1,185 on detonation, with 1,277 retained at the next station. Local build, flow and clickShot including all ten bowling lanes passed.
