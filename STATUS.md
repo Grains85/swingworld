@@ -2603,3 +2603,13 @@ The brush now sweeps past each dirt patch before clearing it. The
 return stroke stays off the coat. Verified the rim in a local Chrome
 capture and the automatic transition to the orchard after bridling.
 Build, flow and click tests passed. No new independent visual score.
+
+## Garden Defence 3D — keep impact feedback clear of level progress
+
+Reproduced the level bar covering shot feedback at 768 and 1024 px.
+Checked a long Swedish message with the junior profile in Chrome at nine
+widths from 360 to 1440 px. The level, progress and feedback now have
+separate space in these views. Build and 99-level simulation passed,
+including junior carry checks. Separate issue on Linux run 53300345237:
+Garden Adventure timed out after three aimed shots. Aim regressions
+and asset guard passed. No timeout or hit requirement changed.

@@ -4979,6 +4979,39 @@ body:is([data-mode="dart"], [data-mode="driving-range"], [data-mode="crystal-fro
   top: calc(anchor(--garden-impact bottom, 105px) + 10px);
 }
 
+/* On tablets the level bar occupies row two. Keep shot feedback in
+   the gap between Menu and the game card, with room for two lines. */
+@media (max-width: 1050px) {
+  [data-mode="garden-3d"] [data-hud] .hint[data-hint] {
+    top: 10px;
+    left: calc(50% - 60px);
+    box-sizing: border-box;
+    width: max-content;
+    max-width: calc(100vw - 400px);
+    padding: 5px 9px;
+    line-height: 1.2;
+    font-size: 15px;
+  }
+  [data-mode="garden-3d"] .gf-turn { top: 124px; }
+}
+@media (max-width: 660px) {
+  [data-mode="garden-3d"] [data-hud] .hint[data-hint] {
+    top: 60px;
+    left: 12px;
+    transform: none;
+    max-width: calc(100vw - 272px);
+    font-size: 13px;
+  }
+  [data-mode="garden-3d"] .gf-turn { top: 204px; }
+}
+@media (max-width: 479px) {
+  [data-mode="garden-3d"] [data-hud] .hint[data-hint] {
+    top: 202px;
+    max-width: calc(100vw - 24px);
+  }
+  [data-mode="garden-3d"] .gf-turn { top: 270px; }
+}
+
 [data-mode="driving-range"] [data-hud] > [data-edit-party] {
   top: 72px;
   right: auto;
