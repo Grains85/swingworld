@@ -274,7 +274,7 @@ for (const n of [4, 5, 6]) {
   assert.ok(mine.camera.position.distanceTo(start) > 5);
   if (n === 6) { clearLandmark(mine); break; }
   const shots = n === 4 ? 3 : 4;
-  if (n===4) mine.hqFrame(); // consume the newly loaded scene
+  mine.hqFrame(); // consume the newly loaded scene
 
   for (let shot = 1; shot <= shots; shot++) {
     shoot(mine, ...mine.spec.targetPos);
@@ -288,7 +288,25 @@ for (const n of [4, 5, 6]) {
         assert(moved[i+3]>-191);
       }
     }
-    if (n === 5) assert.equal(mine.storyQuestProgress.region2.golemCoreHits, Math.max(0, shot - 2));
+    if (n===5) {
+      assert.equal(mine.storyQuestProgress.region2.golemCoreHits, Math.max(0,shot-2));
+      if (shot<4) {
+        for(let i=0;i<30;i++) mine.update(1/60);
+        const moved = mine.hqFrame().voxel.moved ?? [];
+        assert.equal(moved.length,8*(shot===3 ? 5 : 3));
+        for(let i=0;i<moved.length;i+=8) {
+          const part = mine.spec.voxels[moved[i]];
+          if (shot===3) {
+            assert.equal(part.tag,"golem-crack");
+            assert(moved[i+3]>-291);
+          } else {
+            assert.equal(part.tag,"golem-shield");
+            assert.equal(Math.sign(moved[i+1]),shot===1 ? -1 : 1);
+          }
+        }
+        assert.equal(mine.hqFrame().voxel.moved,undefined);
+      }
+    }
     assert.equal(mine.phase, shot === shots ? "stageClear" : "ready", "stage " + n + " shot " + shot);
   }
   if (n===4) {

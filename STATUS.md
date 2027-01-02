@@ -2931,3 +2931,7 @@ The original cart only appeared stationary after both switches, and only on the 
 ## Resonance Hall and Story tee visibility
 
 Each pillar lights its matching vault jewel. After the third hit the camera closes in on the descending door and reveals the golem before joining the existing flight. Completed controls are cleared on glancing hits and reload. Chrome and the HQ transform regression verified the three jewels and clearance. Camera ray checks found clear sightlines at all three mine tees. Enlarged the Story ball to the same 0.17 m display radius across renderers and lowered the temporary player card. At 1080p the card now starts more than 40 px below the ball centre after shots. Journey, flow and build passed. Native presentation remains unchecked. Next inspect the golem hit sequence.
+
+## Crystal Golem armour and defeat
+
+Chrome showed the first heart hit destroying five surrounding body blocks while the heart appeared intact. Each shoulder now slides one side of the chest shield open. The first core strike reveals a crack and leaves the torso intact. The second breaks the golem apart over 1.45 seconds. Replayed four shots in Chrome and inspected both shield positions and the crack. Journey regression checks individual shield and crack transforms, idle HQ packets and hit counts. Flow and build passed. Native timing and frame rates remain unverified. Next check Wind Gate cliff treatment across styles.

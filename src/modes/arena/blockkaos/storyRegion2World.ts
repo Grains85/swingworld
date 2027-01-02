@@ -493,6 +493,17 @@ function buildRegion2Destructibles(b: VoxelBuilder): void {
       b.add(gc.x + dx * 1.55, gc.y + dy * 1.55, gc.z, 1.6, 1.6, 2.4, VoxelMat.CRYSTAL_CYAN, BFG | VOXEL_FLAG_TARGET, gc.tag);
     }
   }
+  // Sliding halves protect the reusable heart. Leave collision on the
+  // original core, including when a player tests the closed shield.
+  for (const sign of [-1,1]) {
+    const tag = "golem-shield";
+    b.add(sign*1.35,gc.y,-290.65,2.7,5.5,.55,VoxelMat.METAL_DARK,0,tag);
+    b.add(sign*.28,gc.y,-290.29,.5,5.5,.2,VoxelMat.GOLD,0,tag);
+    b.add(sign*1.45,gc.y,-290.28,1.3,1.3,.24,VoxelMat.CRYSTAL_MAGENTA,0,tag);
+  }
+  for (let i=0;i<5;i++)
+    b.add(i%2 ? .4 : -.25,gc.y-2+i,-292,1.05,1,.28,VoxelMat.OBSIDIAN,0,"golem-crack");
+
   // 4. 17m SHOULDER SPAN + TOWERING AMETHYST CRYSTAL PAULDRONS (Phase 1 Targets!)
   b.add(-8.6, 35.6, gz, 3.8, 4.4, 4.8, VoxelMat.OBSIDIAN, BF, "r2-golem-body");
   b.add(8.6, 35.6, gz, 3.8, 4.4, 4.8, VoxelMat.OBSIDIAN, BF, "r2-golem-body");

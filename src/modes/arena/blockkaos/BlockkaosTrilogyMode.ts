@@ -332,6 +332,48 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private cartParts: number[] = [];
   private cartTravel = -1;
 
+  private golemParts: number[] = [];
+  private leftSlide = 0;
+  private rightSlide = 0;
+  private fallTime = 0;
+  private lastCoreHits = -1;
+
+  private updateGolem(dt: number, hq = false): void {
+    if (!this.golemParts.length) return;
+    const r = this.storyQuestProgress.region2;
+    if (!hq) {
+      // Do not upload entire material buffers for a stationary shield.
+      if (!r.golemDefeated && this.leftSlide === Number(r.shoulderLeft) &&
+          this.rightSlide === Number(r.shoulderRight) && this.lastCoreHits === r.golemCoreHits) return;
+      this.lastCoreHits = r.golemCoreHits;
+      this.leftSlide = r.shoulderLeft ? Math.min(1,this.leftSlide+dt*2.7) : 0;
+      this.rightSlide = r.shoulderRight ? Math.min(1,this.rightSlide+dt*2.7) : 0;
+      if (r.golemDefeated) this.fallTime = Math.min(1.45,this.fallTime+dt);
+    }
+    const t = this.fallTime;
+    for (const vi of this.golemParts) {
+      const v = this.spec.voxels[vi];
+      if (!v.alive) continue;
+      if (t >= 1.45 && !hq) {
+        v.alive = false;
+        this.hqRemovedQueue.push(vi);
+        this.hideWebVoxel(vi,v.mat);
+        continue;
+      }
+      const shield = v.tag === "golem-shield", crack = v.tag === "golem-crack";
+      if (!t && !shield && !crack) continue;
+      const slide = v.x < 0 ? this.leftSlide : this.rightSlide;
+      const shift = shield ? Math.sign(v.x)*3.9*THREE.MathUtils.smoothstep(slide,0,1) : 0;
+      const x = v.x+shift+v.x*t*.46;
+      const y = v.y+(v.y-26)*.55*t-24*t*t;
+      const z = v.z+(crack && r.golemCoreHits ? 1.36 : 0)+t*(vi%5);
+      const angle = t*((vi%7)-3)*.65;
+      if (hq) this.hqMove(vi,x,y,z,angle,1,1,1);
+      else this.rxSetVoxel(vi,x,y,z,v.sx,v.sy,v.sz,angle);
+    }
+    if (!hq && t>=1.45) this.golemParts = [];
+  }
+
   private vaultParts: number[] = [];
   private vaultPose = -1;
 
@@ -361,6 +403,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.spec.voxels.forEach((v,i) => {
       if (!v.alive || !((r.switchLeft && v.tag === "r2-switch-left") ||
           (r.switchRight && v.tag === "r2-switch-right") ||
+          (r.shoulderLeft && v.tag === "r2-shoulder-left") ||
+          (r.shoulderRight && v.tag === "r2-shoulder-right") ||
           (r.pillarCyan && v.tag === "r2-pillar-cyan") ||
           (r.pillarMagenta && v.tag === "r2-pillar-magenta") ||
           (r.pillarGold && v.tag === "r2-pillar-gold"))) return;
@@ -669,11 +713,17 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.spec = buildRangeMode(index);
       }
       dressStage(this.spec);
+      this.golemParts = [];
+      this.fallTime = 0;
+      this.lastCoreHits = -1;
+      this.leftSlide = this.storyQuestProgress.region2.shoulderLeft ? 1 : 0;
+      this.rightSlide = this.storyQuestProgress.region2.shoulderRight ? 1 : 0;
       this.vaultParts = [];
       this.vaultPose = -1;
       this.cartParts = [];
       this.cartTravel = -1;
       if (this.spec.regionId === REGION2_ID) this.spec.voxels.forEach((v,i) => {
+        if (v.tag?.includes("golem-") || v.tag?.startsWith("r2-shoulder-")) this.golemParts.push(i);
         if (v.tag?.startsWith("vault-")) this.vaultParts.push(i);
         if (v.tag === "ore-cart" || v.tag === "ore-passenger") this.cartParts.push(i);
       });
@@ -1319,6 +1369,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     this.updateCart(false);
     this.updateVault(false);
+    this.updateGolem(dt);
     this.poseDragon(false);
     // 5. Update camera (including dramatic zoom-out for 500-TNT Globe & 500-Mobs Blast!)
     const animT = performance.now() * 0.003;
@@ -1337,8 +1388,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
     if (this.worldChangesGroup && this.spec.regionId === REGION2_ID) {
       const r2 = this.storyQuestProgress.region2;
-      const rv = this.worldChangesGroup.getObjectByName('r2Victory'); if (rv) rv.visible = r2.golemDefeated;
-      if (r2.golemDefeated) { for (let vi = 0; vi < this.spec.voxels.length; vi++) { const vx = this.spec.voxels[vi]; if (vx.alive && (vx.tag === 'r2-golem-body' || vx.tag === 'r2-golem-core' || vx.tag === 'r2-shoulder-left' || vx.tag === 'r2-shoulder-right')) { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); } } }
+      const rv = this.worldChangesGroup.getObjectByName('r2Victory'); if (rv) rv.visible = r2.golemDefeated && this.fallTime >= 1.1;
+
     } else if (this.worldChangesGroup && this.spec.regionId === REGION1_ID) {
       const r1 = this.storyQuestProgress.region1;
       const br = this.worldChangesGroup.getObjectByName('rebuiltBridge');
@@ -1494,7 +1545,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (!v.alive) continue;
       // L01 barrel is drawn at 65 %: keep its hit volume at least the old size.
       const tntPad = this.contactPad(v.tag);
-      if (this.bossImpactShot === this.shotSerial && (v.tag === "r2-golem-core" || v.tag === "p3-boss" || v.tag === "quest-crown")) continue;
+      if (this.bossImpactShot === this.shotSerial && (v.tag === "r2-golem-body" || v.tag === "r2-golem-core" || v.tag === "p3-boss" || v.tag === "quest-crown")) continue;
       if (
         Math.abs(bx - v.x) <= v.sx * 0.5 + ballR + tntPad &&
         Math.abs(by - v.y) <= v.sy * 0.5 + ballR + tntPad &&
@@ -1728,6 +1779,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   private detonateAt(cx: number, cy: number, cz: number, radius: number, power: number, kind: VoxelExplosionEvent["kind"]): void {
+    const heart = REGION2_QUEST_TARGETS.golemCore;
+    const coreContact = this.spec.regionId === REGION2_ID && this.stageIndex === 5 &&
+      Math.hypot(cx-heart.x,cy-heart.y,cz-heart.z) <= heart.radius;
     const r2 = radius * radius;
     let newlyDestroyed = 0;
     let sampleColor = 0xff9e2c;
@@ -1750,7 +1804,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           continue;
         }
         // The nine heart blocks form one reusable target. Count the blast centre only once.
-        if (v.tag === "r2-golem-core") continue;
+        if (v.tag === "r2-golem-core" || (coreContact && v.tag === "r2-golem-body")) continue;
         // Boss rule: the Slime King's body and crown stay solid until he is defeated, so every
         // later shot still hits him (a fine 0.8 m shell would otherwise be tunnelled through by
         // the first blast and the next shots would fly through the hole). Hits still count below.
@@ -1801,8 +1855,6 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
 
     if (this.trilogyMode === "story" && isRegion2Stage(this.stageIndex)) {
-      const heart = REGION2_QUEST_TARGETS.golemCore;
-      const coreContact = this.stageIndex === 5 && Math.hypot(cx - heart.x, cy - heart.y, cz - heart.z) <= heart.radius;
       if (!coreContact || this.bossImpactShot !== this.shotSerial) {
         if (coreContact) this.bossImpactShot = this.shotSerial;
         const result = applyRegion2QuestHit(this.storyQuestProgress, this.stageIndex, undefined, { x: cx, y: cy, z: cz });
@@ -1812,7 +1864,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           this.hudDirty = true;
         }
       }
-      if (this.stageIndex === 3 || this.stageIndex === 4) this.clearSpentControls();
+      this.clearSpentControls();
     } else if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
       const qRes = applyQuestHit(this.storyQuestProgress, this.stageIndex, this.shotSerial, undefined, [cx, cy, cz], radius, this.crownedShots);
       if (qRes.callout) this.showCallout(L(qRes.callout.sv, qRes.callout.en), 2.4);
@@ -2295,7 +2347,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           || (r1.crystalRight && vx.tag === "quest-crystal-right")) vx.alive = false;
       }
     } else if (this.spec.regionId === REGION2_ID && this.storyQuestProgress.region2?.golemDefeated) {
-      for (const vx of V) if (vx.alive && (vx.tag === "r2-golem-body" || vx.tag === "r2-golem-core" || vx.tag === "r2-shoulder-left" || vx.tag === "r2-shoulder-right")) vx.alive = false;
+      for (const vx of V) if (vx.alive && (vx.tag?.includes("golem-") || vx.tag?.startsWith("r2-shoulder-"))) vx.alive = false;
     }
   }
 
@@ -2482,6 +2534,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const removed = this.hqRemovedQueue.length > 0 ? this.hqRemovedQueue.splice(0, 600) : undefined;
     this.updateCart(true);
     this.updateVault(true);
+    this.updateGolem(0,true);
     this.poseDragon(true);
     this.syncChapterHq();
     const moved = this.hqMovedQueue.length > 0 ? this.hqMovedQueue.splice(0, 8 * 12000) : undefined;
