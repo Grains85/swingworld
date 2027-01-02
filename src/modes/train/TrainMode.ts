@@ -1,4 +1,4 @@
-import { getParty } from "../../core/party";
+import { partyAssistance } from "../../core/party";
 import * as THREE from "three";
 import { L } from "../../i18n/index";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
@@ -16,7 +16,6 @@ import { createAaaSceneHandle } from "../shared/aaaVisuals";
 import { TrainWorld, elements } from "./TrainWorld";
 import { ShotCamera } from "./shotCamera";
 import { kidsRoundStarted, kidsClearTarget, kidsResult, kidsScreenOf, kidsTarget } from "../../ui/kidsResult";
-import { isKidsMode } from "../../core/playerProfile";
 
 import { robotBlast } from "./robotBlast";
 import { robotEffect, type RobotEffect } from "./robotEffect";
@@ -160,9 +159,7 @@ export class TrainMode implements GameMode {
     this.phase = "shot";
     this.shots++;
     // The party has already advanced to the next seat when onShot runs.
-    const party = getParty();
-    const assist = party.players[party.shooter].assist;
-    const junior = assist == null ? isKidsMode() : assist >= 3;
+    const junior = partyAssistance("shooter");
     const flight = event.landAt
       ? trajectoryTo(this.world.energy.position.clone(), event.landAt)
       : trajectory(launchFromShot(event), this.world.energy.position, event.totalDistance, this.id === "robotfaltet" && junior);
@@ -276,7 +273,7 @@ export class TrainMode implements GameMode {
         this.setReduced(!this.reduced);
       }
     }
-    if (isKidsMode() && (this.phase === "wait" || this.phase === "ready")) {
+    if ((this.phase === "wait" || this.phase === "ready") && partyAssistance("active")) {
       const centre = this.world.energy.position.clone();
       centre.z -= 20;
       kidsTarget(centre, this.camera, 60, this.rendererRef.domElement);

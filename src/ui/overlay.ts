@@ -16,7 +16,7 @@ import { getParty, partyScore, partyShot, partyShotDelivered, resetParty } from 
 import { playerAssistLevel, setRoundPlayer } from "../modes/fantasy/course/roundSetup";
 import type { AssistLevel } from "../modes/fantasy/course/ballDynamics";
 import { L, getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
-import { getPlayerProfile, onPlayerProfileChange, setPlayerProfile, syncProfileDom, type PlayerProfile } from "../core/playerProfile";
+import { onPlayerProfileChange, syncProfileDom } from "../core/playerProfile";
 import { TrainPanel } from "./trainPanel";
 import type { MenuView, PlayableModeId } from "../catalog/types";
 import type { ObjectiveStep, ShotStatsView } from "../modes/types";
@@ -147,11 +147,6 @@ export class Overlay {
             <button class="gf-expand" type="button" aria-controls="gf-roster" aria-expanded="false"></button>
           </div>
           <div class="gf-players" id="gf-roster" data-gf-players></div>
-          <div class="robot-profile" data-profile-switch role="group">
-            <span data-robot-seat></span>
-            <button data-overlay-profile="kids" type="button">Barn</button>
-            <button data-overlay-profile="adult" type="button">Vuxen</button>
-          </div>
           <div class="shot-stats hidden" data-shot-stats></div>
         </div>
         <div class="gf-turn" data-gf-turn></div>
@@ -287,31 +282,9 @@ export class Overlay {
 
     this.controlsEl.classList.toggle("hidden", !dev);
     this.topbarEl.classList.toggle("hidden", !dev);
-    this.root.querySelectorAll<HTMLButtonElement>("[data-overlay-profile]").forEach((btn) => {
-      const handleProfile = (event: Event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        const profile = btn.dataset.overlayProfile as PlayerProfile | undefined;
-        if (profile !== "kids" && profile !== "adult") return;
-        if (btn.closest(".robot-profile")) {
-          setRoundPlayer(getParty().active, { assist: profile === "kids" ? 3 : 1 });
-          this.renderParty();
-        }
-        setPlayerProfile(profile);
-      };
-      btn.addEventListener("pointerdown", (event) => {
-        if (event.button !== 0) return;
-        handleProfile(event);
-      });
-      btn.addEventListener("click", handleProfile);
-    });
-
     this.applyLocale();
-    this.applyProfile();
     onLocaleChange(() => this.applyLocale());
     onPlayerProfileChange(() => {
-      this.applyProfile();
-      this.syncRobotAssist();
       this.statsSettingsOpen = false;
       if (this.lastStats) this.showStats(this.lastStats);
     });
@@ -346,26 +319,9 @@ export class Overlay {
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-pressed", active ? "true" : "false");
     });
-    this.applyProfile();
     if (this.lastStats) {
       this.showStats(this.lastStats);
     }
-  }
-
-  private applyProfile(): void {
-    const profile = getPlayerProfile();
-    this.root.querySelectorAll("[data-profile-switch]").forEach((el) => {
-      el.setAttribute("aria-label", t("profile.aria"));
-      el.setAttribute("data-active-profile", profile);
-    });
-    this.root.querySelectorAll<HTMLButtonElement>("[data-overlay-profile]").forEach((btn) => {
-      const p = btn.dataset.overlayProfile as PlayerProfile | undefined;
-      if (p === "kids") btn.textContent = t("profile.kids");
-      else if (p === "adult") btn.textContent = t("profile.adult");
-      const active = p === profile;
-      btn.classList.toggle("active", active);
-      btn.setAttribute("aria-pressed", active ? "true" : "false");
-    });
   }
 
   private bindSideClick(
@@ -745,14 +701,6 @@ export class Overlay {
     partyShotDelivered();
   }
 
-  private syncRobotAssist(): void {
-    const party = getParty();
-    const assist = party.players[party.active].assist;
-    const profile = assist === null ? getPlayerProfile() : assist >= 3 ? "kids" : "adult";
-    this.root.querySelectorAll<HTMLButtonElement>(".robot-profile button").forEach(btn =>
-      btn.setAttribute("aria-pressed", String(btn.dataset.overlayProfile === profile)));
-  }
-
   private renderParty(): void {
     const party = getParty(getLocale() === "sv");
     const dart = this.root.dataset.mode === "dart";
@@ -798,8 +746,6 @@ export class Overlay {
     const expand = this.q(".gf-expand");
     expand.setAttribute("aria-label", L("Alla spelares resultat", "All player scores"));
     if (party.count < 2) expand.setAttribute("aria-expanded", "false");
-    this.q("[data-robot-seat]").textContent = party.count > 1 ? party.players[party.active].name : "";
-    this.syncRobotAssist();
   }
 
   /**

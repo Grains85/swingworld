@@ -103,6 +103,7 @@ async function load(mode, savedStop = null) {
       const state = await ev("(()=>{const m=window.__swingworld?.getMode();return [window.__kidsPage,m?.id,m?.phase,m?.journey?.stop]})()");
       if (state?.[0] === key && state[1] === mode && ["ready","wait"].includes(state[2])) {
         if (savedStop !== null && state[3] !== savedStop) throw new Error("Wrong saved stop " + state[3]);
+        check(await ev('!document.querySelector("[data-profile-switch], [data-overlay-profile], .robot-profile")'), mode + ": no game-level profile toggle");
         if (await ev(install) !== "ok") throw new Error("Cannot install result listener");
         return;
       }
@@ -188,18 +189,31 @@ async function run(mode, bad, savedStop = null) {
     if (!at) break;
     if (generation !== currentRun) break;
     if (mode === "robotfaltet" && i === 1 && !bad) {
-      // The switch must be visible and clickable, and cannot reset the station or score.
+      // Edit the actual player without changing the global profile or resetting the field.
       const state = "(()=>{const m=window.__swingworld.getMode();return [m.shots,m.knockedTotal,m.world.swarm.size,m.effect]})()";
       const before = await ev(state);
       check(before[0] === 1 && before[1] > 0 && before[2] === 7101, "full robot field after one shot");
-      for (const profile of ["adult", "kids"]) {
-        const pos = await ev(`(()=>{const b=document.querySelector('.robot-profile [data-overlay-profile="${profile}"]');
-          const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`);
+      for (const level of [1,3]) {
+        const pos = await ev(`(()=>{const r=document.querySelector('[data-hud] [data-edit-party]').getBoundingClientRect();
+          return [r.x+r.width/2,r.y+r.height/2]})()`);
         await click(...pos);
-        const [layout, active, after] = await ev(`[document.body.dataset.profile,
-          document.querySelector('.robot-profile [aria-pressed="true"]')?.dataset.overlayProfile, ${state}]`);
-        check(layout === "adult", "shared controls during profile change");
-        check(active === profile && JSON.stringify(after) === JSON.stringify(before), "switch to " + profile + " during round");
+        const result = await ev(`(async()=>{
+          const party=document.querySelector("dialog.party-setup[open]");
+          const seat=party.querySelector(".party-level");
+          seat.click();
+          const picker=document.querySelector("dialog.assist-picker[open]");
+          const closed=el=>new Promise(resolve=>el.addEventListener("close",()=>resolve(),{once:true}));
+          const picked=closed(picker);
+          picker.querySelectorAll(".assist-options button")[${level}-1].click();
+          await picked;
+          const saved=closed(party);
+          party.querySelector('[value="save"]').click();
+          await saved;
+          return [document.body.dataset.profile,window.__swingworld.getPlayerProfile(),seat.value,${state}];
+        })()`);
+        check(result[0] === "adult" && result[1] === "kids", "shared controls and unchanged global profile");
+        check(result[2] === String(level) && JSON.stringify(result[3]) === JSON.stringify(before),
+          "edit assistance to level " + level + " during round");
       }
     }
     if (mode === "robotfaltet" && bad && i === 1) {

@@ -63,7 +63,7 @@ import { buildRangeProps, disposeRangeProps } from "./blocks/rangeProps";
 import { BlockWorld, type BossSite, type LandmarkInfo, type LandmarkShape, type VoxelHit } from "./blocks/worldBuilder";
 import { partyFound } from "../../core/collectionParty";
 
-import { isKidsMode } from "../../core/playerProfile";
+import { partyAssistance } from "../../core/party";
 import { onPlayersChange } from "../../core/players";
 import {
   BLOCK_COLORS,
@@ -1251,7 +1251,7 @@ export class BlocksMode implements GameMode {
     m.crumbled = true;
     const lm = m.lm;
     if (lm.demolished) return;
-    const owed = guaranteedDamage(lm.initialBlocks, isKidsMode(), m.boss, this.powerHit) - (m.blocksAtShot - lm.remainingBlocks);
+    const owed = guaranteedDamage(lm.initialBlocks, partyAssistance("shooter"), m.boss, this.powerHit) - (m.blocksAtShot - lm.remainingBlocks);
     if (owed <= 0) return;
     this.hitScratch.length = 0;
     const demolished: LandmarkInfo[] = [];
@@ -1414,7 +1414,7 @@ export class BlocksMode implements GameMode {
     const cx = this.missionShape?.centerX ?? m.lm.x;
     const cz = this.missionShape?.centerZ ?? m.lm.z;
     const radius = this.missionShape?.radius ?? 6;
-    const kids = isKidsMode();
+    const kids = partyAssistance("shooter");
     const rule = standOff(kids);
     let dx = fromX - cx;
     let dz = fromZ - cz;

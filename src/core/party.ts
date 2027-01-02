@@ -2,7 +2,7 @@
 // players taking turns shot by shot, with the names and colours set in the golf Round Settings.
 // The games themselves know nothing of this: the overlay counts each swing for the player whose
 // turn it is and credits them with whatever the game's score rose by.
-import { PLAYER_COLORS, getRoundSetup } from "../modes/fantasy/course/roundSetup";
+import { PLAYER_COLORS, getRoundSetup, playerAssistLevel } from "../modes/fantasy/course/roundSetup";
 import type { AssistLevel } from "../modes/fantasy/course/ballDynamics";
 
 export type PartyPlayer = { name: string; color: string; assist: AssistLevel | null; shots: number; points: number };
@@ -43,6 +43,12 @@ function nameOf(i: number, sv: boolean): string {
 
 /** Turn lookup for the render loop, without rebuilding the roster. */
 export function activePartySeat(): number { return active; }
+
+// partyShot advances the turn before the game receives a swing. Resolve
+// assistance for its owner, while aiming previews use the next active seat.
+export function partyAssistance(who: "shooter" | "active"): boolean {
+  return playerAssistLevel(who === "shooter" ? shooter : active) >= 3;
+}
 
 export function getParty(sv = true): PartyState {
   const setup = getRoundSetup();

@@ -748,11 +748,14 @@ assert.equal(train.shots, 0);
   P.setPartyCount(2);
   P.resetParty();
   const lengths=[];
+  R.setRoundPlayer(0,{assist:1});
+  R.setRoundPlayer(1,{assist:3});
   for(const seat of [0,1]){
-    R.setRoundPlayer(seat,{assist:seat===0?1:3});
     until(()=>train.phase==="wait");
     const start=train.world.energy.position.clone();
     P.partyShot();
+    assert.equal(P.partyAssistance("shooter"),seat===1);
+    assert.equal(P.partyAssistance("active"),seat===0);
     train.effect="normal";
     train.onShot({source:"hardware",side:"straight",speed:.3,direction:0,loft:.1,totalDistance:2});
     P.partyShotDelivered();

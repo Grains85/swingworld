@@ -13,7 +13,7 @@ import * as THREE from "three";
 import { L } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
-import { getPlayerProfile } from "../../core/playerProfile";
+import { partyAssistance } from "../../core/party";
 import { launchFromShot } from "../../physics/launch";
 import { pointerRay, type ClickSpot } from "../shared/clickPoint";
 import { simulateCarry } from "../../physics/golfBall";
@@ -412,7 +412,6 @@ export class RailShooterMode implements GameMode {
   private kick = 0;
   private aimK = 0;
   private trailFade = 0;
-  private kids = false;
   private shotTo = new THREE.Vector3();
   private shotPx: [number, number] = [0, 0];
   private shotHit: RailHit = "miss";
@@ -688,7 +687,6 @@ export class RailShooterMode implements GameMode {
 
   restart(): void {
     kidsRoundStarted();
-    this.kids = getPlayerProfile() === "kids";
     this.score = 0;
     this.kills = 0;
     this.shots = 0;
@@ -790,15 +788,15 @@ export class RailShooterMode implements GameMode {
     // Where the ball meets the machine. The aim decides: a ball on line with a target goes to that
     // target, and the launch only moves it up or down within the disc (a clean 14° strikes the middle).
     // Off line, the height is what the launch gave it, and it finds armour or air.
-    this.kids = getPlayerProfile() === "kids";
+    const kids = partyAssistance("shooter");
     const deg = (launch.launchAngle * 180) / Math.PI;
     let x = PLATE_W / 2 + clamp(((launch.direction * 180) / Math.PI) * PX_PER_DEG, -AIM_EDGE, AIM_EDGE);
     let y = 760 - clamp((deg - 4) / 26, 0, 1) * 640;
     let near = this.boss.targets[0];
     for (const tg of this.boss.targets) if (Math.abs(x - tg.x) < Math.abs(x - near.x)) near = tg;
-    if (Math.abs(x - near.x) < near.r * (this.kids ? 2.2 : 1.15)) {
-      y = near.y - clamp((deg - 14) / 16, -1, 1) * near.r * (this.kids ? 0.3 : 0.8);
-      if (this.kids) x += (near.x - x) * 0.6;
+    if (Math.abs(x - near.x) < near.r * (kids ? 2.2 : 1.15)) {
+      y = near.y - clamp((deg - 14) / 16, -1, 1) * near.r * (kids ? 0.3 : 0.8);
+      if (kids) x += (near.x - x) * 0.6;
     }
     if (event.landAt) this.fire(event.landAt.x, event.landAt.y);
     else this.fire(x, y);

@@ -230,6 +230,10 @@ assert.ok(towers.spec.voxels.some(v => v.tag === "domino-2" && v.x === tx && v.y
 towers.onShot({ speed: .7, direction: 0, loft: .16, landAt: {x: tx, y: ty, z: tz} });
 for (let frame = 0; frame < 120 && towers.phase === "flight"; frame++) towers.update(1 / 60);
 assert.equal(towers.phase, "stageClear", "front tower charge hit within two seconds");
+assert.equal(towers.hqFrame().ballR,0,"consumed ball disappears in HQ");
+assert.equal(towers.ballMesh.visible,false,"no frozen web ball in the rubble");
+towers.loadStage(3);
+assert(towers.hqFrame().ballR>0 && towers.ballMesh.visible);
 towers.dispose();
 
 const aerial = stage("range", 1);

@@ -2433,3 +2433,9 @@ violations. Keep G as control. Change method instead of increasing density.
 ## Asset inventory in progress
 
 Run `node scripts/audit-assets.mjs` to check the file list against `docs/asset-register.json`. The initial scan found 745 public files, 37 Unreal content roots in string literals and the ProTee connector. A negative check with an extra WebP failed as expected. The `--release` check currently fails with 742 entries missing source, licence or evidence. The inventory includes metadata files. Unreal roots still need mapping to specific packs and account evidence. The SDK notice identifies the DLL source. Written redistribution permission, map rights review and visible elevation credit remain outstanding.
+
+## 2027-01-02 – player assistance, Story resume and Bomb contact
+
+Robot Field uses the shared player editor. The old global switch test was stale because the owner removed that control. kidsPlayableTest now changes the player's level mid-game and checks the scene survives. Flow checks active player and shot owner separately. Story selects the first incomplete quest across the first six quests. A Chrome fixture at 3/3 and 970 XP opened stage index 3, cancelled restart, then confirmed restart into the intro with zero XP. Bomb hides the consumed ball in Three and sends zero radius to HQ until reset.
+
+Local build, flow, clickShot, kidsPlayable and five Story/Blockkaos checks passed. Native rendering, visual scores, sustained frame times and later Story saves remain unverified. HqVoxelCollapse uses the connected blast timeline only with nonempty Keep boxes, currently supplied by bomb-01-cabin alone. Other structures still need rigid sections.

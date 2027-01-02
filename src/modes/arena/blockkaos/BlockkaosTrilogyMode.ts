@@ -428,7 +428,15 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.chargeRing.visible = false;
     this.fxGroup.add(this.chargeRing);
 
-    this.loadStage(this.trilogyMode === "range" ? 1 : 0);
+    // Quest flags survive closing the game. Never put a returning player
+    // in front of an already-open gate with no remaining objective.
+    let openingStage = this.trilogyMode === "range" ? 1 : 0;
+    if (this.trilogyMode === "story") {
+      while (openingStage < 6 && (openingStage < 3
+        ? isStageQuestDone(this.storyQuestProgress,openingStage)
+        : isRegion2StageDone(this.storyQuestProgress,openingStage))) openingStage++;
+    }
+    this.loadStage(openingStage);
     this.openingReady = true;
   }
 
@@ -685,7 +693,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       };
       window.addEventListener("pointerdown", this.travelSkipHandler, true);
     }
-    this.storyChapterHud.onRestart = () => { resetStoryQuestProgress(); this.storyQuestProgress = loadStoryQuestProgress(); this.loadStage(0, true); this.introduceGate(); };
+    this.storyChapterHud.onRestart = () => {
+      if (this.trilogyMode !== "story") return;
+      this.storyQuestProgress = resetStoryQuestProgress();
+      this.loadStage(0, true);
+      this.introduceGate();
+    };
     if (typeof window !== "undefined" && this.trilogyMode === "story") (window as unknown as Record<string, unknown>).__bkStory = this;
     // The constructor already built this stage for preview and HQ. Only
     // refresh the newly mounted HUD on first entry. Re-entry still resets.
@@ -1029,7 +1042,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   gates(): { ready: boolean; shot: boolean } {
-    if (this.bombPreload?.switching) return { ready: false, shot: false };
+    if (this.storyChapterHud.confirming || this.bombPreload?.switching) return { ready: false, shot: false };
     return { ready: this.phase !== 'flight', shot: this.phase === 'ready' || this.phase === 'stageClear' };
   }
 
@@ -1197,6 +1210,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.placeMarker();
 
     // 6. Sync Three.js ball visuals
+    this.ballMesh.visible = !this.bombConsumed();
     this.ballMesh.position.set(this.ballState.x, Math.max(0.18, this.ballState.y), this.ballState.z);
     if (this.spec.mode === "bomb") {
       const radius = fitGolfBallToView(this.ballMesh, this.camera, this.ballMesh.position);
@@ -1821,7 +1835,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     return { sv: m.titleSv, en: m.titleEn };
   }
 
+  private bombConsumed(): boolean {
+    return this.spec.mode === "bomb" && (this.phase === "stageClear" || this.phase === "detonating");
+  }
+
   private resetBallToTee(): void {
+    this.ballMesh.visible = true;
     this.bombTrail.reset();
     this.phase = "ready";
     this.epicCamActive = false;
@@ -2212,7 +2231,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     return {
       t: performance.now() / 1000,
       ball: [this.ballState.x, Math.max(0.18, this.ballState.y), this.ballState.z],
-      ballR: this.spec.mode === "bomb" ? fitGolfBallToView(this.ballMesh, this.camera, this.ballMesh.position) : 0.14,
+      ballR: this.bombConsumed() ? 0 : this.spec.mode === "bomb" ? fitGolfBallToView(this.ballMesh, this.camera, this.ballMesh.position) : 0.14,
       flying: this.phase === "flight",
       cam: [this.camera.position.x, this.camera.position.y, this.camera.position.z],
       look: [this.camLook.x, this.camLook.y, this.camLook.z],

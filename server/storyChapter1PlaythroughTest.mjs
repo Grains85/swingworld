@@ -163,6 +163,7 @@ for (const profile of ["adult", "kids"]) {
   assertGoneInPacket(mode, "p1-gate", profile + " slow load after stage change:");
   // app restart in the middle of the chapter: fresh mode, saved bellRung, packet built before any update
   const restarted = newMode();
+  assert.equal(restarted.stageIndex,1,"saved open gate resumes at bridge");
   assert.equal(restarted.storyQuestProgress.region1.bellRung, true, profile + " restart keeps bell");
   assertGoneInPacket(restarted, "p1-gate", profile + " restart mid-chapter:");
   restarted.dispose();
@@ -181,7 +182,9 @@ for (const profile of ["adult", "kids"]) {
   assert(mode.storyQuestProgress.region1.tntLeft && mode.storyQuestProgress.region1.tntRight, profile + " bridge cleared");
   counts.push(n);
   // resume after reload mid-chapter
-  const resumed = newMode(); resumed.loadStage(0, true);
+  const resumed = newMode();
+  assert.equal(resumed.stageIndex,2,"repaired bridge resumes at castle");
+  resumed.loadStage(0, true);
   assert.equal(resumed.storyQuestProgress.region1.bellRung, true, profile + " resume keeps village");
   assert(resumed.storyQuestProgress.region1.tntLeft && resumed.storyQuestProgress.region1.tntRight, profile + " resume keeps bridge");
   resumed.dispose();

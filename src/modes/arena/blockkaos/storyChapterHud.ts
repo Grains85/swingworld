@@ -130,6 +130,9 @@ export class StoryChapterHud {
   private intro: HTMLDivElement | null = null;
   onSkip?: () => void;
   onRestart: (() => void) | null = null;
+  private replay?: HTMLButtonElement;
+  private confirm?: HTMLDialogElement;
+  get confirming() { return !!this.confirm?.open; }
   private seenDone: boolean[] | null = null;
   private pulseIdx = -1;
   private pulseUntil = 0;
@@ -143,6 +146,29 @@ export class StoryChapterHud {
     map.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:21;pointer-events:auto;" + font;
     document.body.append(map);
     this.map = map;
+    const replay = this.replay = document.createElement("button");
+    replay.type = "button";
+    replay.hidden = true;
+    replay.dataset.chapterRestart = "";
+    replay.className = "bk-replay";
+    replay.textContent = L("↺  Börja om", "↺  Restart");
+    const dialog = this.confirm = document.createElement("dialog");
+    dialog.className = "bk-replay-dialog";
+    dialog.setAttribute("aria-labelledby","bk-replay-title");
+    dialog.innerHTML = `<form method="dialog"><h2 id="bk-replay-title">${L("Börja om i Solbyn?", "Restart in Sunlit Village?")}</h2>
+      <p>${L("Dina sparade uppdrag och XP i Blockkaos Story nollställs.", "Your saved Blockkaos Story quests and XP will reset.")}</p>
+      <button value="cancel" autofocus>${L("Fortsätt spela", "Keep playing")}</button>
+      <button value="restart">${L("Börja om", "Restart")}</button></form>`;
+    replay.onclick = () => { dialog.returnValue = ""; dialog.showModal(); };
+    dialog.onkeydown = e => e.stopPropagation();
+    dialog.onclose = () => {
+      if (dialog.returnValue !== "restart") return;
+      this.seenDone = null;
+      this.pulseIdx = -1;
+      this.fly?.remove();
+      this.onRestart?.();
+    };
+    document.body.append(replay,dialog);
     const card = document.createElement("div");
     card.className = "bk-chapter-card";
     card.style.cssText = "position:fixed;z-index:22;pointer-events:none;" + font;
@@ -162,6 +188,7 @@ export class StoryChapterHud {
   }
 
   unmount(): void {
+    this.confirm?.remove(); this.replay?.remove();
     this.map?.remove(); this.card?.remove(); this.intro?.remove();
     this.map = this.card = this.intro = null;
   }
@@ -261,6 +288,10 @@ export class StoryChapterHud {
 
   update(v: ChapterView): void {
     if (!this.map || !this.card || !this.intro) return;
+    if (this.replay) {
+      this.replay.hidden = v.stageIndex < 0 || v.introducing || v.isTraveling;
+      this.replay.classList.toggle("above-map", isRegion1Stage(v.stageIndex));
+    }
     const inR1 = isRegion1Stage(v.stageIndex);
     if (!inR1) { this.card.classList.remove("is-visible"); this.map.style.display = "none"; this.card.style.display = "none"; this.intro.style.display = "none"; return; }
     const p = v.progress;
@@ -289,10 +320,7 @@ export class StoryChapterHud {
     }
     if (introVisible) return;
 
-    this.map.innerHTML = this.mapHtml(p, s, false) +
-      "<div style='display:flex;justify-content:flex-end;margin-top:3px;'><button data-chapter-restart style='pointer-events:auto;cursor:pointer;border:2px solid #6b4a22;background:#ffe08a;color:#2a1c0a;font-weight:900;font-size:11px;border-radius:8px;padding:2px 6px;display:inline-flex;align-items:center;gap:4px;'>" + icon("restart", 14) + L("Börja om", "Restart") + "</button></div>";
-    const rb = this.map.querySelector<HTMLButtonElement>("[data-chapter-restart]");
-    if (rb) rb.onclick = () => this.onRestart?.();
+    this.map.innerHTML = this.mapHtml(p, s, false);
 
     const kids = v.kids;
     const mark = "<span style='position:absolute;top:-16px;right:-12px;font-size:32px;font-weight:900;color:#ffd21f;text-shadow:0 2px 0 #3a2a14,0 0 6px #000;'>" + (done ? "?" : "!") + "</span>";

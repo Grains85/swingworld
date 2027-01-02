@@ -4,7 +4,9 @@
 // in bubbleStage.ts; this file is the game on screen: bubbles, effects, the HUD, the turn of play.
 import * as THREE from "three";
 import { L, getLocale, onLocaleChange } from "../../i18n/index";
-import { getPlayerProfile, getProfileForgiveness, onPlayerProfileChange } from "../../core/playerProfile";
+import { partyAssistance } from "../../core/party";
+import { onRoundSetupChange } from "../fantasy/course/roundSetup";
+import { getProfileForgiveness, onPlayerProfileChange } from "../../core/playerProfile";
 import type { ShotEvent } from "../../core/events";
 import { launchFromShot } from "../../physics/launch";
 import type { GameMode, ModeContext } from "../types";
@@ -881,7 +883,11 @@ export class BubbleShooterMode implements GameMode {
         this.refreshHud(true);
         if (this.phase === "ready") this.readyHint();
       }),
-      // (the Barn profile is shown a shot to aim along; the grown-ups are not)
+      onRoundSetupChange(() => {
+        if (this.phase !== "ready") return;
+        this.findTip();
+        this.readyHint();
+      }),
       onPlayerProfileChange(() => {
         if (this.phase !== "ready") return;
         this.findTip();
@@ -902,10 +908,6 @@ export class BubbleShooterMode implements GameMode {
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.startLevel(1);
-  }
-
-  private kids(): boolean {
-    return getPlayerProfile() === "kids";
   }
 
   private startLevel(level: number): void {
@@ -986,7 +988,7 @@ export class BubbleShooterMode implements GameMode {
 
   private findTip(): void {
     this.tipAngle = null;
-    if (!this.kids()) return;
+    if (!partyAssistance("active")) return;
     let best = 0;
     let bestGain = 0;
     for (let a = -1.1; a <= 1.1001; a += 0.02) {
@@ -1044,7 +1046,7 @@ export class BubbleShooterMode implements GameMode {
     // where on the board the swing was aimed, then the angle that takes the bubble there
     // (the Barn profile straightens every swing for the games where straight is good; here the
     // player aims to the side on purpose, so the direction is taken as it was struck)
-    const kids = this.kids();
+    const kids = partyAssistance("shooter");
     const direction = kids ? event.direction / getProfileForgiveness("kids").directionScale : event.direction;
     const aimX = (direction / AIM_RANGE) * HALF_W;
     let angle = angleForAim(this.cells, aimX);
