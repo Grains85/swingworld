@@ -1,5 +1,27 @@
 # Status, 2027-01-02
 
+## Volcanic Base review and Robot Field check, Jan 2
+
+At 5f68d4b, headless WebGL 1920x1080, the right beacon broke in three
+shots from fresh stage starts. Each removed 13 scenery blocks. The
+prepared stage 12 to 13 switch took 1.4–2.4 ms synchronously. One of
+336 transition callback intervals hit 33.4 ms on the first switch.
+All 300 shot intervals were at most 16.8 ms. The first hitch repeated
+on three fresh browser launches with experimental markers. Profile
+first-use GPU work and stage handoff separately. No stable 60 FPS claim.
+
+Independent Codex reviews requested Astra (served model unknown) on
+ready, flight and aftermath frames. Baseline 8 overall, readability 7,
+art 8.5. Mesh rings and tracking brackets both scored 8. The projected
+outline and hollow reticle fell to 7.5. None improved readability.
+Discarded all three. Next separate the TNT and bunker from the lava
+by changing the environment. Preserve the current ball size. No Unreal
+changes or review in this pass.
+
+Robot Field already rolls once per station. TNT 1%, vortex 4%, bomb
+20%, normal 75%. The flow suite passed the probability boundaries.
+Visual quality of the vortex still needs gameplay review.
+
 ## Bomb side hits and Garden Defence click visibility, Jan 2
 
 Volcanic Base was the only Bomb stage with zero breakable props. Its
