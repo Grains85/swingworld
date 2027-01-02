@@ -241,18 +241,8 @@ for (const mode of ["garden-adventure", "robotfaltet", "crystal-front"]) {
  } catch (e) { ++currentRun; check(false, mode + ": " + (e && e.message ? e.message : e)); }
 }
 
-// Garden grass restore
-async function waitForLane(kids) {
-  // A slow software frame can take longer than the old fixed sleep.
-  for (let i = 0; i < 80; i++) {
-    const n = await ev("window.__swingworld.getMode().kidsThinned?.size");
-    if (typeof n === "number" && (kids ? n > 0 : n === 0)) return;
-    await delay(250);
-  }
-  throw new Error("Lane did not switch profile");
-}
+// A player's assist must never replace the journey or remove scenery.
 await load("garden-adventure");
-await waitForLane(true);
 // The forest loads asynchronously and can insert new objects before grass
 // in traversal order. Require a loaded world and compare by object identity.
 for (let i = 0; i < 80; i++) {
@@ -270,7 +260,12 @@ const snap = `(()=>{
   });
   return out;
 })()`;
-const setP = async (p) => { await ev("(()=>{const b=document.querySelector('[data-overlay-profile=\"" + p + "\"]'); if(b) b.click(); return !!b;})()"); await waitForLane(p === "kids"); await delay(1500); };
+const setP = async (p) => {
+  const active = await ev(`(()=>{const app=window.__swingworld;app.setPlayerProfile("${p}");return app.getPlayerProfile()})()`);
+  check(active === p, "garden assist profile " + p);
+  await delay(1500);
+  check(await ev("window.__swingworld.getMode().hero.group.visible && document.body.dataset.profile === 'adult'"), "shared garden hero and interface");
+};
 const k1 = await ev(snap);
 await delay(3000);
 const k1b = await ev(snap);
@@ -286,7 +281,7 @@ if (![k1,k1b,adult,k2].every(v => v && typeof v === "object" && Object.keys(v).l
   const stable = ids.filter(i => !drift.has(i));
   const thinned = stable.filter(i => i in adult && k1[i] !== adult[i]).length;
   const diff = stable.filter(i => !(i in k1b) || !(i in adult) || k1[i] !== k2[i]);
-  check(thinned > 0, "garden grass: kids thins the lane (" + thinned + " meshes differ from adult)");
+  check(thinned === 0 && stable.length > 0, "garden grass: same lane for both players (" + thinned + " meshes differ from adult)");
   check(diff.length === 0, "garden grass: kids -> adult -> kids matrices identical to start (" + diff.length + " differ, " + drift.size + " animated ignored) " + JSON.stringify({diff, drift:[...drift], n:ids.length}));
 }
 

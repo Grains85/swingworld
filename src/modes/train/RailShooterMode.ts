@@ -750,7 +750,7 @@ export class RailShooterMode implements GameMode {
     this.ball.position.copy(BALL_HOME);
     this.ball.scale.setScalar(1);
     const n = this.boss.targets.length;
-    this.ctx.setHint(this.kids ? L("🤖 Slå nu!", "🤖 Swing now!") : L("SLOW MOTION — slå nu! ", "SLOW MOTION — swing now! ") + (n === 1 ? L("Sikta mitt i tavlan", "Aim for the middle of the target") : n === 2 ? L("Sikta vänster eller höger", "Aim left or right") : L("Vänster, höger eller rakt fram", "Left, right or straight ahead")));
+    this.ctx.setHint(L("SLOW MOTION — slå nu! ", "SLOW MOTION — swing now! ") + (n === 1 ? L("Sikta mitt i tavlan", "Aim for the middle of the target") : n === 2 ? L("Sikta vänster eller höger", "Aim left or right") : L("Vänster, höger eller rakt fram", "Left, right or straight ahead")));
     this.syncHud();
   }
 

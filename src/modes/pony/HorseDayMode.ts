@@ -1,4 +1,6 @@
 import type { WebGLRenderer } from "three";
+import { GAMES } from "../../catalog/games";
+import { localizeGame } from "../../i18n/catalog";
 import { L } from "../../i18n/index";
 import type { GameMode, ModeContext } from "../types";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
@@ -7,6 +9,9 @@ import { PonySpaMode } from "./PonySpaMode";
 import { GoldenAppleMode } from "./GoldenAppleMode";
 import { ShowJumpingMode } from "./ShowJumpingMode";
 import { GallopRaceMode } from "./GallopRaceMode";
+
+const activities = ["runt-hagen", "ponnyspa", "ponnyspa", "guldapplejakt", "hopptavling", "galopplopp"] as const;
+const soloGames = ["runt-hagen", "ponnyspa", "knattecupen", "guldapplejakt", "hopptavling", "galopplopp"] as const;
 
 export class HorseDayMode implements GameMode {
   readonly id = "horse-day";
@@ -31,6 +36,8 @@ export class HorseDayMode implements GameMode {
     L("Slå för att hoppa", "Swing to jump"), L("Slå bollen så ökar Sol farten", "Hit the ball to speed up Sol"),
   ];
   private readonly veil = typeof document !== "undefined" && typeof document.body?.append === "function" ? document.createElement("div") : null;
+  private picker?: HTMLDialogElement;
+  private choose?: HTMLButtonElement;
   private readonly activity: ModeContext;
 
   private readonly ctx: ModeContext;
@@ -42,11 +49,90 @@ export class HorseDayMode implements GameMode {
     if (this.veil) {
       this.veil.className = "horse-day-change";
       document.body.append(this.veil);
+      this.mountPicker();
     }
   }
 
   get camera() { return this.inner.camera; }
   get scene() { return this.inner.scene; }
+  private mountPicker() {
+    const button = this.choose = document.createElement("button");
+    button.className = "hd-choose";
+    button.textContent = L("Välj moment", "Choose activity");
+    button.setAttribute("aria-haspopup", "dialog");
+    const dialog = this.picker = document.createElement("dialog");
+    dialog.className = "hd-picker";
+    dialog.setAttribute("aria-labelledby", "hd-heading");
+    const heading = document.createElement("h2");
+    heading.id = "hd-heading";
+    heading.textContent = L("Hästdagen", "Horse Day");
+    const close = document.createElement("button");
+    close.className = "hd-close";
+    close.textContent = "×";
+    close.setAttribute("aria-label", L("Stäng", "Close"));
+    close.onclick = () => dialog.close();
+    const tabs = document.createElement("div");
+    tabs.className = "hd-tabs";
+    const note = document.createElement("p");
+    const grid = document.createElement("div");
+    grid.className = "hd-grid";
+    const show = (solo: boolean) => {
+      tabs.querySelectorAll("button").forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === Number(solo))));
+      note.textContent = solo
+        ? L("Spela ett spel så länge du vill.", "Stay in one game for as long as you like.")
+        : L("Börja där du vill. Dagen fortsätter automatiskt.", "Start anywhere. The day continues automatically.");
+      grid.replaceChildren();
+      (solo ? soloGames : activities).forEach((id, i) => {
+        const card = document.createElement("button");
+        const image = document.createElement("img");
+        image.src = "/assets/covers/" + id + ".webp";
+        image.alt = "";
+        const caption = document.createElement("span");
+        caption.textContent = solo ? localizeGame(GAMES[id]).name : (i + 1) + " · " + this.names[i];
+        if (!solo && i === this.stage) card.setAttribute("aria-current", "step");
+        card.append(image, caption);
+        if (!solo && (i === 1 || i === 2)) {
+          const tool = document.createElement("b");
+          tool.setAttribute("aria-hidden", "true");
+          tool.textContent = i === 1 ? "🚿" : "🪮";
+          card.append(tool);
+        }
+        card.onclick = () => {
+          dialog.close();
+          if (solo) this.playSolo(i);
+          else this.selectStage(i);
+        };
+        grid.append(card);
+      });
+    };
+    for (const solo of [false, true]) {
+      const tab = document.createElement("button");
+      tab.textContent = solo ? L("Fritt spel", "Free play") : L("Dagens moment", "Day activities");
+      tab.onclick = () => show(solo);
+      tabs.append(tab);
+    }
+    button.onclick = () => {
+      if (!this.gates().shot) return;
+      show(false);
+      dialog.showModal();
+    };
+    dialog.onkeydown = e => e.stopPropagation();
+    dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
+    const panel = document.createElement("div");
+    panel.append(heading, close, tabs, note, grid);
+    dialog.append(panel);
+    document.body.append(button, dialog);
+  }
+
+  selectStage(stage: number) {
+    if (!this.gates().shot || !Number.isInteger(stage) || stage < 0 || stage >= activities.length) return;
+    if (stage !== this.stage) this.enter(stage);
+  }
+
+  playSolo(index: number) {
+    if (this.gates().shot && soloGames[index]) this.ctx.switchMode(soloGames[index]);
+  }
+
   private hint(text: string) {
     this.ctx.setHint(text, { label: this.names[this.stage], current: this.stage + 1, total: this.names.length });
   }
@@ -81,22 +167,25 @@ export class HorseDayMode implements GameMode {
     this.ctx.showStats(null);
     this.stage = stage;
     this.waiting = false;
-    if (stage !== 2) {
-      this.inner = this.sceneFor(stage);
-      if (!this.prepared.delete(stage)) this.inner.start();
+    if (stage !== 2 || !(this.inner instanceof PonySpaMode)) {
+      const sceneIndex = stage === 2 ? 1 : stage;
+      this.inner = this.sceneFor(sceneIndex);
+      if (!this.prepared.delete(sceneIndex)) this.inner.start();
       if (this.width) this.inner.resize(this.width, this.height);
     }
+    if (this.inner instanceof PonySpaMode) this.inner.selectCare(stage === 2 ? "brush" : "bubbles");
     this.hint(this.cues[stage]);
   }
 
   start() { this.inner.start(); this.hint(this.cues[this.stage]); }
   restart() {
+    this.picker?.close();
     this.elapsed = -1;
     this.veil?.classList.remove("show");
     this.enter(0);
   }
   gates() {
-    return this.elapsed >= 0 || this.waiting ? {ready:false, shot:false} : this.inner.gates();
+    return this.picker?.open || this.elapsed >= 0 || this.waiting ? {ready:false, shot:false} : this.inner.gates();
   }
   onBallReady(e: BallReadyEvent) { if (this.gates().ready) this.inner.onBallReady(e); }
   onImpact(e: ShotImpactEvent) { if (this.gates().shot) this.inner.onImpact(e); }
@@ -108,6 +197,8 @@ export class HorseDayMode implements GameMode {
   }
 
   update(dt: number) {
+    if (this.picker?.open) return;
+    if (this.choose) this.choose.hidden = this.elapsed >= 0 || this.waiting;
     if (this.elapsed >= 0) {
       const previous = this.elapsed;
       this.elapsed += dt;
@@ -139,6 +230,8 @@ export class HorseDayMode implements GameMode {
   }
   render(renderer: WebGLRenderer) { this.inner.render(renderer); }
   dispose() {
+    this.choose?.remove();
+    this.picker?.remove();
     this.veil?.remove();
     for (const mode of this.scenes.values()) mode.dispose();
     this.scenes.clear();

@@ -16,7 +16,7 @@ import { collectionWorld, worldOfGame, type CollectionWorld, type CollectionWorl
 import { partyFound } from "../../core/collectionParty";
 import { onPlayersChange } from "../../core/players";
 import { getLocale } from "../../i18n/index";
-import { isKidsMode, onPlayerProfileChange } from "../../core/playerProfile";
+
 import { findArt } from "../../ui/collectionArt";
 
 export type FindBoard = { group: THREE.Group; dispose(): void };
@@ -205,13 +205,12 @@ export function buildFindBoard(worldId: CollectionWorldId, options: FindBoardOpt
   };
   sync();
   const stop = onPlayersChange(sync);
-  group.visible = !isKidsMode();
-  const stopProfile = onPlayerProfileChange((pr) => { group.visible = pr !== "kids"; });
+
 
   return {
     group,
     dispose(): void {
-      stopProfile();
+
       gone = true;
       stop();
       boardGeo.dispose();

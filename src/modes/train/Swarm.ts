@@ -1,4 +1,4 @@
-import { isKidsMode } from "../../core/playerProfile";
+
 import { batch, Impacts, type Impact } from "./Impacts";
 import * as THREE from "three";
 import { BombBlast } from "../shared/bombBlast";
@@ -92,8 +92,6 @@ function robotGeometry(distant = false, reduced = false, face = false) {
   return mergeGeometries(parts, false);
 }
 
-const KIDS_SCALE = 2.1;
-
 export class Swarm {
   private makeBody(software: boolean) {
     const geometry = robotGeometry(software, false, software);
@@ -129,7 +127,6 @@ export class Swarm {
   waveRadius = 0;
   private size = 0;
   useTrainLayout = false;
-  private compact = false;
   private readonly dummy = new THREE.Object3D();
   private readonly nearest = new THREE.Vector3();
   private readonly line = new THREE.Line3();
@@ -236,21 +233,6 @@ export class Swarm {
     this.impact = impact;
     this.effects.reset(impact);
     this.bomb.clear();
-    // kids: 16 larger robots in four clear rows straight ahead, instead of thousands
-    this.compact = this.useTrainLayout && isKidsMode();
-    if (this.compact) {
-      for (let row = 0; row < 4; row++) {
-        for (let col = 0; col < 4; col++) {
-          const a = this.actors[this.size++];
-          a.pos.set((col - 1.5) * 3.4, 0.82 * KIDS_SCALE, z - 9 - row * 4.2);
-          a.life = 0;
-          a.blown = false;
-          a.spin = 0;
-        }
-      }
-      this.update(0);
-      return;
-    }
     // Arc-shaped ranks give straight and angled shots comparable density.
     for (let row = 0; row < 81; row++) {
       const depth = 4 + row * 1.2;
@@ -539,11 +521,11 @@ export class Swarm {
     }
     const d = this.dummy;
     let n = 0, far = 0;
-    d.scale.setScalar(this.compact ? KIDS_SCALE : 1);
+    d.scale.setScalar(1);
     for (let i = 0; i < this.size; i++) {
       const a = this.actors[i];
       if (a.life < 0) continue;
-      if (camera && !this.frustum.intersectsSphere(this.bounds.set(a.pos, this.compact ? 3 : 2))) continue;
+      if (camera && !this.frustum.intersectsSphere(this.bounds.set(a.pos, 2))) continue;
       if (a.life > 0 && !a.delay && !(this.impact === "ice" && !a.blown))
         d.rotation.set(a.life * a.spin, a.spin, a.life * 8);
       else d.rotation.set(0, a.delay ? 0 : a.spin, 0);

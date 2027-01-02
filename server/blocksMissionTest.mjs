@@ -244,7 +244,7 @@ for (const theme of WORLD_THEMES) {
     assert.equal(mode.missionInfo().name, first.name);
     assert.equal(mode.missionInfo().life, 1, "a miss costs the ball and nothing else");
   }
-  assert.deepEqual(reach, [3, 3, 3, 2, 2, 1, 1], "from 48 m a child has four balls for three stars and six for two");
+  assert.deepEqual(reach, [3, 2, 2, 1, 1, 1, 1], "assisted players have the same two shots for three stars and four for two at 48 m");
   // the ball that got no nearer was carried to the building
   const shape = mode.world.landmarkShape(first);
   assert(Math.hypot(mode.liePos.x - shape.centerX, mode.liePos.z - shape.centerZ) < shape.radius + M.standOff(true).out + 10);

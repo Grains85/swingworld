@@ -1,5 +1,22 @@
 # Status, 2027-01-02
 
+## Shared games and horse menu
+
+Removed the separate junior Garden Adventure scene. Both profiles now use
+the same hero, lane, camera and objectives. Keep shot assistance per seat.
+Chrome verified the same layout through profile changes, five aimed hits
+at the start and at saved stop 60, and a deliberate miss. Garden tests
+passed across eight lands and 25 Garden War levels. Standardized the
+default presentation in shooting games and golf. The legacy Block missions
+now use adult star thresholds and target placements for everyone.
+
+The horse menu has three entries. Horse Day offers six jump points and
+six free-play choices. Verified a jump to brushing and opening Knattecupen
+in Chrome. Requested Astra high (served model unknown) rated the menus
+8.3/10 before adding care tool badges and a stronger current selection.
+Wash and brush still share base art. No visual acceptance or FPS claim.
+Build, player, flow, menu, click and kidsPlayable tests passed.
+
 ## First jump and race cues
 
 Separate the first ramp from the rail and tune lift for the larger gap.

@@ -83,6 +83,7 @@ export class PonySpaMode implements GameMode {
   private readonly camLook = new THREE.Vector3(0, 1.35, -3);
 
   private readonly ambientBubbles = new THREE.Group();
+  private dayStation: StationId = "bubbles";
   private readonly day: boolean;
   constructor(assets: HorseAssets, audio: GameAudio, ctx: ModeContext, day = false) {
     this.day = day;
@@ -549,12 +550,18 @@ export class PonySpaMode implements GameMode {
     this.particles = [];
   }
 
+  selectCare(station: "bubbles" | "brush"): void {
+    if (!this.day) return;
+    this.dayStation = station;
+    this.setupReady();
+  }
+
   private setupReady(): void {
     if (this.day) {
       this.clearParticles();
-      this.ambientBubbles.visible = this.happiness === 0;
+      this.ambientBubbles.visible = this.dayStation === "bubbles";
       for (const station of this.stations) {
-        station.group.visible = station.id === (this.happiness === 0 ? "bubbles" : "brush");
+        station.group.visible = station.id === this.dayStation;
         station.ring.visible = station.group.visible;
       }
     }
@@ -580,6 +587,7 @@ export class PonySpaMode implements GameMode {
   restart(): void {
     this.shots = 0;
     this.happiness = 0;
+    this.dayStation = "bubbles";
     this.lastStation = null;
     this.activeStation = null;
     this.ballState = null;
@@ -621,7 +629,7 @@ export class PonySpaMode implements GameMode {
     if (this.phase !== "ready") return;
     this.shots += 1;
     const target = this.day
-      ? this.stations.find(s => s.id === (this.shots === 1 ? "bubbles" : "brush"))?.pos
+      ? this.stations.find(s => s.id === this.dayStation)?.pos
       : event.landAt;
     const click = target ? planToRest({ x: TEE_POS.x, y: 0.15, z: TEE_POS.z }, target) : null;
     this.roll = click?.roll ?? null;
@@ -688,7 +696,7 @@ export class PonySpaMode implements GameMode {
   update(dt: number): void {
     this.fx.update(dt);
     this.steamClock += dt;
-    if (this.steamClock >= 0.35 && (!this.day || !this.happiness)) {
+    if (this.steamClock >= 0.35 && (!this.day || this.dayStation === "bubbles")) {
       this.steamClock = 0;
       this.fx.emitSteam(new THREE.Vector3(PONY_POS.x + 2.4, 0.35, PONY_POS.z - 0.6), 0xfff5fb, 1);
     }
@@ -699,7 +707,7 @@ export class PonySpaMode implements GameMode {
     for (let i = 0; i < this.stations.length; i++) {
       const s = this.stations[i];
       const sc = 0.94 + Math.sin(this.clock * 3 + i) * 0.07;
-      const active = s.id === (this.happiness === 0 ? "bubbles" : "brush");
+      const active = s.id === this.dayStation;
       s.ring.visible = !this.day || active;
       s.ring.scale.setScalar(this.day ? sc * 1.22 : sc);
     }

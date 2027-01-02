@@ -328,6 +328,15 @@ await menuPick(0);
 const day = game.mode;
 assert.equal(day.id, "horse-day");
 const firstPaddock = day.inner;
+day.selectStage(2);
+assert.equal(day.inner.id, "ponnyspa");
+assert.equal(day.inner.dayStation, "brush");
+await simShot({});
+day.selectStage(5);
+assert.equal(day.stage, 2, "cannot change activity during a shot");
+until(() => day.gates().shot);
+assert.equal(day.stage, 3);
+day.selectStage(0);
 for (const [stage,id] of ["runt-hagen","ponnyspa","ponnyspa","guldapplejakt","hopptavling","galopplopp"].entries()) {
   assert.equal(day.stage, stage);
   assert.equal(day.inner.id, id);
@@ -1121,7 +1130,8 @@ console.log("Bowling OK:", {
 
 // 12. HOPPTÄVLING: endless rolling show jumping with forgiving rosette awards + 10-shot milestone
 await menuPick(1); // Häst
-await menuPick(4); // Hopptävling
+await menuPick(0); // Horse Day
+game.mode.playSolo(4); // Hopptävling
 assert.equal(game.mode.id, "hopptavling");
 const sj = game.mode;
 for (let i = 0; i < 10; i++) {
@@ -1138,7 +1148,8 @@ assert.equal(game.mode.id, "menu");
 
 // 13. GALOPPLOPP: 4-pony meadow race with rubber-band rivals & rolling finish
 await menuPick(1); // Häst
-await menuPick(5); // Galopplopp
+await menuPick(0); // Horse Day
+game.mode.playSolo(5); // Galopplopp
 assert.equal(game.mode.id, "galopplopp");
 const gr = game.mode;
 for (let i = 0; i < 4; i++) {
@@ -1151,7 +1162,8 @@ assert.equal(game.mode.id, "menu");
 
 // 14. GULDÄPPLEJAKT: orchard treasure hunt with pony trotting & munching
 await menuPick(1); // Häst
-await menuPick(6); // Guldäpplejakt
+await menuPick(0); // Horse Day
+game.mode.playSolo(3); // Guldäpplejakt
 assert.equal(game.mode.id, "guldapplejakt");
 const ga = game.mode;
 for (const dir of [-0.25, 0, 0.28]) {
@@ -1165,7 +1177,8 @@ assert.equal(game.mode.id, "menu");
 
 // 15. PONNYSPA: 4 grooming stations + flower crown + happiness hearts
 await menuPick(1); // Häst
-await menuPick(7); // Ponnyspa
+await menuPick(0); // Horse Day
+game.mode.playSolo(1); // Ponnyspa
 assert.equal(game.mode.id, "ponnyspa");
 const spa = game.mode;
 const seenStations = new Set();

@@ -26,17 +26,7 @@ export const WORLD_CATALOG: Catalog = {
       tagline: "Mysiga och fartfyllda ponnyspel — från hopptävling till ponnyspa",
       background: "/menu/adventure.jpg",
       blink: "/menu/adventure-blink.jpg",
-      children: [
-        "horse-day",
-        "pony",
-        "runt-hagen",
-        "knattecupen",
-        "hopptavling",
-        "galopplopp",
-        "guldapplejakt",
-        "ponnyspa",
-        "horse-walk",
-      ],
+      children: ["horse-day", "pony", "horse-walk"],
     },
     sports: {
       id: "sports",

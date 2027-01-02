@@ -1,4 +1,4 @@
-import { isKidsMode } from "../../../core/playerProfile";
+
 import { type CourseThemeId } from "./courseTypes";
 import type { WindMode } from "./courseWind";
 
@@ -146,12 +146,12 @@ export function getDefaultWindMode(): WindMode {
 }
 
 export function getDefaultGimmeDistance(): GimmeDistanceM {
-  return isKidsMode() ? 3.0 : 2.0;
+  return 2.0;
 }
 
 /** The look of something that is not a course with a look of its own. */
 export function getDefaultVisualStyle(): VisualStyle {
-  return isKidsMode() ? "cartoon" : "realistic";
+  return "realistic";
 }
 
 function defaultStyleOf(courseId: string | null): VisualStyle {

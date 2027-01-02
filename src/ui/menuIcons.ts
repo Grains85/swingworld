@@ -1,4 +1,4 @@
-import { isKidsMode, type PlayerProfile } from "../core/playerProfile";
+import { type PlayerProfile } from "../core/playerProfile";
 
 type IconKey =
   | "world"
@@ -180,7 +180,7 @@ const KIDS_SVG: Record<IconKey, string> = {
 };
 
 export function renderMenuIcon(id: string, profile?: PlayerProfile, className = "sw-menu-ico"): string {
-  const activeProfile: PlayerProfile = profile ?? (isKidsMode() ? "kids" : "adult");
+  const activeProfile: PlayerProfile = profile ?? "adult";
   const key: IconKey = ID_TO_ICON[id] ?? "world";
   if (activeProfile === "kids") {
     return `<svg class="${className} sw-ico-kids" viewBox="0 0 24 24" aria-hidden="true">${KIDS_SVG[key]}</svg>`;

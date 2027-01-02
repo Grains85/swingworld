@@ -910,7 +910,7 @@ export class BubbleShooterMode implements GameMode {
 
   private startLevel(level: number): void {
     this.level = level;
-    this.spec = buildLevel(level, this.kids());
+    this.spec = buildLevel(level, false);
     this.cells = this.spec.cells.slice();
     this.rand = mulberry32(4241 + level * 131 + Math.floor(Math.random() * 1e6));
     this.shotsLeft = this.spec.shots;
@@ -965,9 +965,7 @@ export class BubbleShooterMode implements GameMode {
       return;
     }
     this.ctx.setHint(
-      this.kids()
-        ? L("🫧 Matcha färger!", "🫧 Match colours!")
-        : L("Sikta på bubblor i bollens färg · tre eller fler spricker", "Aim at bubbles of the ball's colour · three or more pop"),
+      L("Sikta på bubblor i bollens färg · tre eller fler spricker", "Aim at bubbles of the ball's colour · three or more pop"),
     );
   }
 

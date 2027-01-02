@@ -9,14 +9,14 @@
 // non-destructible scenery stay as they are.
 // ============================================================================
 
-import { getProfileForgiveness, isKidsMode } from "../../../core/playerProfile";
+import { getProfileForgiveness } from "../../../core/playerProfile";
 import { VOXEL_FLAG_TNT, VOXEL_FLAG_DESTRUCTIBLE, VOXEL_FLAG_GLOW, VoxelMat, type VoxelBlock, type VoxelMatId, type VoxelSceneSpec } from "./palette";
 
 /** Adult targets are modestly larger than the original layout; kids targets much larger. */
 export const BOMB_TARGET_SCALE_ADULT = 1.2;
 export const BOMB_TARGET_SCALE_KIDS = 1.5;
 
-export function bombTargetScale(kids: boolean = isKidsMode()): number {
+export function bombTargetScale(kids: boolean = false): number {
   return kids ? BOMB_TARGET_SCALE_KIDS : BOMB_TARGET_SCALE_ADULT;
 }
 
@@ -194,7 +194,7 @@ function lowerGlobe(spec: VoxelSceneSpec, kids: boolean, start: number): void {
   if (spec.epicCamLook) spec.epicCamLook = [...spec.targetPos];
 }
 
-export function applyBombTargetScale(spec: VoxelSceneSpec, s: number, kids: boolean = isKidsMode()): VoxelSceneSpec {
+export function applyBombTargetScale(spec: VoxelSceneSpec, s: number, kids: boolean = false): VoxelSceneSpec {
   if (spec.mode !== "bomb" || !(s > 0)) return spec;
   const start = spec.bombContentStart ?? spec.voxels.findIndex((v) => (v.flags & VOXEL_FLAG_DESTRUCTIBLE) !== 0);
   const contentStart = Math.max(0, start);

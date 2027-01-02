@@ -1,4 +1,4 @@
-import { isKidsMode } from "./playerProfile";
+
 import { L, onLocaleChange, t, type TranslationKey } from "../i18n/index";
 import {
   BALL_OFFSET_MAX_CM,
@@ -233,7 +233,7 @@ export class HardwareLink {
     // Grace period so a page load / brief reconnect never flashes the warning.
     const offline = !this.online && Date.now() - this.offlineSince > 2500;
     const rawState: ReadySignalState = this.preview ?? (offline ? "offline" : this.online && this.ballReady ? "ready" : "idle");
-    const state: ReadySignalState = isKidsMode() && rawState === "offline" ? "idle" : rawState;
+    const state: ReadySignalState = rawState;
     this.glow.dataset.state = state;
     this.pill.dataset.state = state;
     document.body.dataset.readySignal = state;

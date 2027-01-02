@@ -62,6 +62,7 @@ import {
 import { buildRangeProps, disposeRangeProps } from "./blocks/rangeProps";
 import { BlockWorld, type BossSite, type LandmarkInfo, type LandmarkShape, type VoxelHit } from "./blocks/worldBuilder";
 import { partyFound } from "../../core/collectionParty";
+
 import { isKidsMode } from "../../core/playerProfile";
 import { onPlayersChange } from "../../core/players";
 import {
@@ -784,7 +785,7 @@ export class BlocksMode implements GameMode {
         this.world.streamAround(this.liePos.x, this.liePos.z, 64);
       }
       const away = Math.hypot(lm.x - this.liePos.x, lm.z - this.liePos.z);
-      this.mission.plan = starPlan(away, isKidsMode(), boss !== null);
+      this.mission.plan = starPlan(away, false, boss !== null);
     }
     const m = this.mission as Mission | null;
     if (!m) return;
@@ -817,7 +818,7 @@ export class BlocksMode implements GameMode {
 
   /** Balloons, rings, a bullseye ... are put out on open land, with a tee of their own. */
   private startTargets(spec: Challenge & { type: "target" }, from: { x: number; z: number }): void {
-    const kids = isKidsMode();
+    const kids = false;
     const reach = targetDistance(spec.kind, kids) + (spec.kind === "rings" ? (spec.count - 1) * (kids ? 9 : 16) : 0) + 6;
     const field = this.world.findField(from.x, from.z, reach);
     this.liePos.set(field.x, field.y, field.z);
