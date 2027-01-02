@@ -178,6 +178,28 @@ globalThis.window = {
 const canvasStub = new Proxy({createRadialGradient: () => ({addColorStop: noop}), createLinearGradient: () => ({addColorStop: noop})}, {get: (obj, key) => obj[key] ?? noop});
 globalThis.document = {createElement: () => ({getContext: () => canvasStub})};
 
+{
+  const hud = new PlayerHud();
+  let visible = false;
+  hud.banner = { classList: { add() { visible = true; }, remove() { visible = false; } } };
+  hud.setBallTurn(1, "Kim");
+  hud.celebrate({ id: "name:kim", name: "Kim" }, 1, [], null, ["rocket"]);
+  assert(visible && hud.banner.innerHTML.includes("Kim"));
+  hud.setBallTurn(0, "Johan");
+  assert(!visible);
+  hud.queue({ icon: "*", title: "Sticker", text: "OK" });
+  assert(visible && hud.banner.innerHTML.includes("Sticker"));
+  timers[1]();
+  timers[2]();
+  hud.setBallTurn(1, "Alex");
+  assert(!visible);
+  hud.setBallTurn(1, "Kim");
+  assert(visible && hud.banner.innerHTML.includes("Kim"));
+  hud.clearNotifications();
+  assert(!visible && !hud.banners.length && !hud.ballTurn);
+  timers.length = 0;
+}
+
 function flushTimers() {
   const queued = timers.splice(0);
   for (const fn of queued) fn?.();

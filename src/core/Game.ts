@@ -1096,6 +1096,10 @@ export class Game {
       mode.update(span / steps);
       if (this.mode !== mode || this.building) return;
     }
+    if (mode.id === "boss-battle") {
+      const seat = mode.activeSeat?.() ?? 0;
+      this.playerHud.setBallTurn(seat, getRoundSetup().players[seat]?.name ?? "");
+    }
     if (!this.warm) this.hq.tick("hqKey" in this.mode ? (this.mode as GameMode & HqSource) : null);
     if (this.hqLoaderHold !== null) {
       const src = "hqKey" in this.mode ? (this.mode as GameMode & HqSource) : null;

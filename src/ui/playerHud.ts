@@ -14,7 +14,7 @@ import { getLocale } from "../i18n/index";
 import { specialBall } from "../core/specialBalls";
 import { COLLECTION_WORLDS, foundCount, hitsToNext, type CollectionStep } from "../core/collection";
 import { findArt } from "./collectionArt";
-import { levelFor, listPlayers, nextLevel, STICKERS, SWINGS_TO_CALIBRATE, type HitOutcome, type Level, type PlayerRecord, type Sticker, type SwingOutcome } from "../core/players";
+import { playerIdFor, levelFor, listPlayers, nextLevel, STICKERS, SWINGS_TO_CALIBRATE, type HitOutcome, type Level, type PlayerRecord, type Sticker, type SwingOutcome } from "../core/players";
 
 const CARD_MS = 3400;
 const BANNER_MS = 3000;
@@ -84,7 +84,7 @@ const CSS = `
 `;
 
 /** `art`: markup of the game's own making (a find's picture) shown in place of the icon. */
-type Banner = { icon: string; art?: string; title: string; text: string };
+type Banner = { ballOwner?: string; icon: string; art?: string; title: string; text: string };
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 
@@ -95,6 +95,8 @@ export class PlayerHud {
   private readonly book: HTMLElement | null = null;
   private cardTimer: number | null = null;
   private bannerTimer: number | null = null;
+  private ballTurn: { seat: number; name: string; id: string } | null = null;
+  private showingBall: Banner | null = null;
   private readonly banners: Banner[] = [];
 
   constructor() {
@@ -174,6 +176,7 @@ export class PlayerHud {
       const ball = specialBall(id);
       if (!ball) continue;
       this.queue({
+        ballOwner: p.id,
         icon: ball.icon,
         title: (sv ? "Specialboll till nästa golfslag · " : "Special ball for the next golf swing · ") + this.nameOf(p, seat),
         text: sv ? `${ball.sv}: ${ball.svNote}` : `${ball.en}: ${ball.enNote}`,
@@ -203,8 +206,25 @@ export class PlayerHud {
     if (this.bannerTimer !== null) window.clearTimeout(this.bannerTimer);
     this.cardTimer = this.bannerTimer = null;
     this.banners.length = 0;
+    this.ballTurn = null;
+    this.showingBall = null;
     this.card?.classList.remove("show");
     this.banner?.classList.remove("show");
+  }
+
+  /** A golf reward can arrive during flight, or just before the turn rotates.
+   * Keep it for its owner without delaying stickers, coins or discoveries. */
+  setBallTurn(seat: number, name: string): void {
+    if (this.ballTurn?.seat === seat && this.ballTurn.name === name) return;
+    this.ballTurn = { seat, name, id: playerIdFor(name, seat) };
+    if (this.showingBall && this.showingBall.ballOwner !== this.ballTurn.id) {
+      this.banners.unshift(this.showingBall);
+      this.showingBall = null;
+      this.banner?.classList.remove("show");
+      if (this.bannerTimer !== null) window.clearTimeout(this.bannerTimer);
+      this.bannerTimer = null;
+    }
+    if (this.bannerTimer === null && this.banners.length) this.nextBanner();
   }
 
   private queue(b: Banner): void {
@@ -214,14 +234,17 @@ export class PlayerHud {
 
   private nextBanner(): void {
     const el = this.banner;
-    const b = this.banners.shift();
+    const index = this.banners.findIndex(b => !b.ballOwner || !this.ballTurn || b.ballOwner === this.ballTurn.id);
+    const b = index < 0 ? undefined : this.banners.splice(index, 1)[0];
     if (!el || !b) {
       this.bannerTimer = null;
       return;
     }
+    this.showingBall = b.ballOwner ? b : null;
     el.innerHTML = `<div class="sw-icon">${b.art ?? esc(b.icon)}</div><div><strong>${esc(b.title)}</strong><p>${esc(b.text)}</p></div>`;
     el.classList.add("show");
     this.bannerTimer = window.setTimeout(() => {
+      this.showingBall = null;
       el.classList.remove("show");
       this.bannerTimer = window.setTimeout(() => this.nextBanner(), 320);
     }, BANNER_MS);

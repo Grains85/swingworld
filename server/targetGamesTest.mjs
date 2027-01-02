@@ -545,6 +545,7 @@ await (async () => {
       assert.equal(mode.juniorFlight, seat === 1);
       mode.resolveImpact(seat && turn < 5 ? "miss" : "body", mode.bossRoot.position.clone());
       assert.equal(rewards.at(-1).seat, seat);
+      assert.equal(mode.activeSeat(), 1 - seat);
       clearBall();
     }
     assert.equal(mode.bossHp, hp - 4 * 65);
@@ -553,6 +554,9 @@ await (async () => {
     mode.syncRoster();
     assert.equal(mode.players[1].damage, 65);
     assert.equal(mode.players[2].shots, 0);
+    mode.restart();
+    assert.equal(mode.activeSeat(), 0);
+    assert.ok(mode.players.every(p => p.shots === 0 && p.damage === 0));
   } finally {
     mode?.dispose();
     Math.random = random;

@@ -1,5 +1,23 @@
 # Status, 2027-01-02
 
+## Boss Battle reward ownership, Jan 2
+
+Blocked on visual approval after six layouts. The last two inline
+shot panels scored 7.8 and 7.5 (panel498, panel498b) against 8.0 for
+497c with the same Codex review prompt. Both trials backed out.
+Keep 497c. The reviewer flagged a previous player's special ball
+during the next turn. Claude traced the shared queue across impacts.
+
+Changed notification timing only. A special ball announcement now
+waits for its saved owner in Boss Battle. Other awards can pass it.
+Game changes clear the queue. No change to earned balls or physics.
+Build, flow/menu, target and click tests passed including an interrupted
+banner, seat replacement and restart. In Chrome at 1080p the second
+hit earned Kim 65 damage and Johan saw his own rocket ball on return.
+653 frame intervals, worst 16.8 ms. Local frame turn498c is functional
+evidence only. No new visual score or sustained performance claim.
+Next check Crystal Front's separate profile camera and rules.
+
 ## Boss Battle roster, Jan 2
 
 One shared arena, weak-point display, boss health, movement and damage
