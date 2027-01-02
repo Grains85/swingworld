@@ -17,6 +17,7 @@ const { buildHqHole, HQ_PLANTS, HQ_PLANT_FLOATS } = await import("../src/modes/f
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { planTrees } = await import("../src/modes/fantasy/course/treePlan.ts");
 
+const { TEE_IDS } = await import("../src/modes/fantasy/course/courseTees.ts");
 const { resolveTee } = await import("../src/modes/fantasy/course/roundSetup.ts");
 const { smartAimHeading } = await import("../src/modes/fantasy/course/smartAim.ts");
 const { juniorRecovery } = await import("../src/modes/fantasy/course/juniorPace.ts");
@@ -51,8 +52,10 @@ for (const [file, name, id] of [
       assert.ok(safe.x>field.bounds.minX+4 && safe.x<field.bounds.maxX-4 &&
         safe.z>field.bounds.minZ+4 && safe.z<field.bounds.maxZ-4,at+" junior recovery bounds");
     }
-    const juniors = [3, 4, 5, "orange"].map(level =>
-      resolveTee(field, level === "orange" ? "orange" : "auto", level === "orange" ? 1 : level).spot);
+    const starts = [
+      ...TEE_IDS.map(tee => resolveTee(field, tee, 1).spot),
+      ...[3, 4, 5].map(level => resolveTee(field, "auto", level).spot),
+    ];
     const packet = buildHqHole(field, `${at}/å`, { autumn: true, timeOfDay: "day", sun, surfaceRes: 128 });
     if (id === "autumn-ridge" && hole.holeNumber === 1) {
       // The collision forest continues past the grid. An independent
@@ -133,13 +136,13 @@ for (const [file, name, id] of [
       const row = k => heights[k*nx+i]*(1-u+i) + heights[k*nx+i+1]*(u-i);
       return row(j)*(1-v+j) + row(j+1)*(v-j);
     }
-    for (const {x,z} of juniors) {
+    for (const {x,z} of starts) {
       const heading = smartAimHeading(field, x, z, hole.par);
       const c = Math.cos(heading), s = Math.sin(heading);
       assert.ok([2.15,1.85,1.55,1.25].some(w => [-w,w].every(d => {
         const y = gridY(x + .25*s + c*d, z - .25*c + s*d);
         return y > head.waterLevel && Math.abs(y - gridY(x,z)) <= .24;
-      })), at + " missing paired junior markers at " + x + ", " + z);
+      })), at + " missing paired tee markers at " + x + ", " + z);
     }
     // a spot read off the grid is where the ball rolls
     let worst = 0;

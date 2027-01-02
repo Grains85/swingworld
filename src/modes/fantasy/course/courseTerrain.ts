@@ -558,14 +558,16 @@ export class CourseField {
 
   /** True if (x, z) lies on the sculpted raised tee box pad, or on the box of a forward tee. */
   isOnTeeBox(x: number, z: number): boolean {
+    return this.teeSd(x, z) <= 0;
+  }
+
+  private teeSd(x: number, z: number): number {
     const dx = x - this.hole.teePos[0];
     const dz = z - this.hole.teePos[1];
     const c = Math.cos(-this.teeHeading);
     const s = Math.sin(-this.teeHeading);
-    const lx = dx * c - dz * s;
-    const lz = dx * s + dz * c;
-    if (Math.abs(lx) <= 4.4 && Math.abs(lz) <= 5.6) return true;
-    return this.forwardTeeSd(x, z) <= 0;
+    const back = Math.max(Math.abs(dx * c - dz * s) - 4.4, Math.abs(dx * s + dz * c) - 5.6);
+    return Math.min(back, this.forwardTeeSd(x, z));
   }
 
   /** How far (x, z) is outside the nearest forward tee's box (m; negative inside it; a long way off where the hole has none). */
@@ -844,7 +846,12 @@ export class CourseField {
       const wn = this.waterNormDist(x, z, w);
       if (wn < 1.38) {
         const carve = 1 - smoothstep(0.75, 1.35, wn);
-        h = lerp(h, this.waterLevel - 1.65, carve);
+        // The soft bank extends past the water boundary. It must not cut
+        // through a level tee after the pad has already been built.
+        const protect = wn > 1 && wn < 1.35
+          ? smoothstep(1, 1.08, wn) * (1 - smoothstep(-1.6, 0, this.teeSd(x, z)))
+          : 0;
+        h = lerp(h, this.waterLevel - 1.65, carve * (1 - protect));
       }
     }
 
@@ -1239,13 +1246,7 @@ export class CourseField {
       wMin = Math.min(wMin, this.waterNormDist(x, z, w));
     }
     out.waterNorm = wMin;
-    const dx = x - this.hole.teePos[0];
-    const dz = z - this.hole.teePos[1];
-    const c = Math.cos(-this.teeHeading);
-    const sn = Math.sin(-this.teeHeading);
-    const lx = dx * c - dz * sn;
-    const lz = dx * sn + dz * c;
-    out.teeSd = Math.min(Math.max(Math.abs(lx) - 4.4, Math.abs(lz) - 5.6), this.forwardTeeSd(x, z));
+    out.teeSd = this.teeSd(x, z);
     return out;
   }
 

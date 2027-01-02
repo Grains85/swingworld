@@ -1,5 +1,24 @@
 # Status, 2027-01-02
 
+## Snail Trail tee and full marker grid, Jan 2
+
+A nearby stream cut into Giant Garden 11 after the white tee had
+been levelled. The ball stood 24 cm below the intended pad and the
+terrain dropped 70 cm on one side at the normal marker width. Fade
+the dry bank carve inside tee pads. Water boundaries, in-hazard
+terrain, tee coordinates and the 24 cm pair tolerance are unchanged.
+Both marker bases and the ball now share the 1.38 m ground height
+at 2.15 m per side. The change affects the shared collision and
+render surface, including minor bank overlaps on other tee pads.
+
+The transmitted height grid supports both markers for 2,016 of 2,016
+starts on the 252 regular holes (five explicit tees and three automatic
+junior levels). Chrome confirmed the white start and packet in Block
+and Cartoon on Giant Garden 11. Build, player, physics, fantasy golf and HQ
+tests passed. The running Unreal session was left alone. No new frame
+rate or visual rating. Next check cold transitions in Blockkaos and
+the opening shot guidance against the menu art.
+
 ## Junior tee alignment, Jan 2
 
 The Block and Cartoon marker pair needs dry ground within 24 cm of
