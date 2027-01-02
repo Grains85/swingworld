@@ -157,6 +157,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   // HQ delta queues (flushed each hqFrame())
   private rebuildSerial = 1;
+  private openingReady = false;
   private resident: string | null = null;
   hqResidentKey(): string | null { return this.resident; }
   private hqRemovedQueue: number[] = [];
@@ -331,6 +332,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.fxGroup.add(this.chargeRing);
 
     this.loadStage(this.trilogyMode === "range" ? 1 : 0);
+    this.openingReady = true;
   }
 
   // --------------------------------------------------------------------------
@@ -349,6 +351,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   loadStage(index: number, forceRebuild = false): void {
+    this.openingReady = false;
     const prevRegion = this.spec?.regionId;
     const prevStage = this.stageIndex;
     const normalizedStoryIdx = this.trilogyMode === "story" ? ((index % STORY_STAGES.length) + STORY_STAGES.length) % STORY_STAGES.length : index;
@@ -459,6 +462,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.resetBallToTee();
     this.aimAtTarget();
     if (!this.travelDuration) this.updateCamera(1);
+    this.showStageObjective();
+  }
+
+  private showStageObjective(): void {
     this.ctx.setHint((this.spec.regionId === REGION1_ID || this.spec.regionId === REGION2_ID) ? "" : L(this.spec.objectiveSv, this.spec.objectiveEn));
     this.hudDirty = true;
     this.renderHud();
@@ -552,7 +559,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
     this.storyChapterHud.onRestart = () => { resetStoryQuestProgress(); this.storyQuestProgress = loadStoryQuestProgress(); this.loadStage(0, true); this.storyChapterHud.showIntro(); };
     if (typeof window !== "undefined" && this.trilogyMode === "story") (window as unknown as Record<string, unknown>).__bkStory = this;
-    this.loadStage(this.stageIndex);
+    // The constructor already built this stage for preview and HQ. Only
+    // refresh the newly mounted HUD on first entry. Re-entry still resets.
+    if (this.openingReady) {
+      this.openingReady = false;
+      this.showStageObjective();
+    } else {
+      this.loadStage(this.stageIndex);
+    }
     this.ctx.showStats(null);
   }
 
@@ -766,6 +780,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   onShot(event: ShotEvent): void {
+    this.openingReady = false;
     if (this.consumeTransitionShot() || this.phase !== "ready") return;
 
     // The party cursor already points at the following player.
@@ -856,6 +871,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   // --------------------------------------------------------------------------
 
   update(dtRaw: number): void {
+    this.openingReady = false;
     const dt = Math.min(dtRaw, 0.05);
     this.elapsed += dt;
     const sk = this.worldChangesGroup?.getObjectByName('slimeGloss');

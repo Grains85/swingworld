@@ -55,8 +55,16 @@ function checkOpeningView(mode) {
   assert.ok(Math.abs(target.x)<.5 && Math.abs(target.y)<.8 && target.z<1, "keep the target in view");
 }
 
+function startOpening(mode) {
+  const opening = mode.spec;
+  const key = mode.hqKey();
+  mode.start();
+  assert.equal(mode.spec, opening, "first entry keeps the constructed world");
+  assert.equal(mode.hqKey(), key, "first entry does not invalidate the opening HQ packet");
+}
+
 const story = new BlockkaosTrilogyMode(audio, ctx, "story", "blockkaos-story");
-story.start();
+startOpening(story);
 checkOpeningView(story);
 for (let i = 0; i < STORY_STAGES.length; i++) {
   story.loadStage(i);
@@ -75,7 +83,7 @@ assert(lastStats !== null, "Unified ball-data stats should be emitted");
 // 2. Blockkaos Bomb — all 20 escalating destruction levels
 assert.equal(BOMB_LEVELS.length, 20, "Bomb must have 20 escalating levels");
 const bomb = new BlockkaosTrilogyMode(audio, ctx, "bomb", "blockkaos-bomb");
-bomb.start();
+startOpening(bomb);
 checkOpeningView(bomb);
 function impact(mode, block) {
   assert.ok(block?.alive);
@@ -179,7 +187,7 @@ assert(bomb.destroyedCount >= 400, "500-TNT Globe cascade should destroy >= 400 
 // 3. Blockkaos Range — all 5 switchable adult-friendly driving ranges
 assert.equal(RANGE_MODES.length, 5, "Range must have 5 switchable modes");
 const range = new BlockkaosTrilogyMode(audio, ctx, "range", "blockkaos-range");
-range.start();
+startOpening(range);
 checkOpeningView(range);
 const target = tag => range.spec.voxels.find(v => v.alive && v.tag === tag);
 impact(range,target("banner-50-bull"));

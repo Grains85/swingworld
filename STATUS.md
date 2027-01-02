@@ -1,5 +1,20 @@
 # Status, 2027-01-02
 
+## Blockkaos opening and timing, Jan 2
+
+A focused 1920x1080 standalone Unreal run on 46e2ad2 covered 14 stages.
+After initial load, 6470 frames averaged 79.91 FPS, p99 12.823 ms. Two
+misses remained (Story index 6 shot 32.417 ms, Bomb index 18 load 49.19 ms).
+First Story load had six consecutive late frames, worst 203.52 ms.
+The 60 FPS gate remains open. Both later spikes had high GPU times.
+
+First start now reuses the scene built by the constructor. An isolated
+Node sample eliminated a second build of 481 ms for Story and 593 ms for
+Bomb. The start call alone took under 0.1 ms in each case. Cold Story
+construction still took 12.8 s, with region1GroundY leading the CPU profile.
+Build, trilogy and adult/junior chapter tests passed. The renderer timing
+above predates the startup change and does not measure menu-to-play delay.
+
 ## Blockkaos Story reactions, Jan 2
 
 The last frame of each reaction used to restore only the first block
