@@ -4769,11 +4769,14 @@ body:has([data-topbar]:not(.hidden)) :is(.bk-chapter-card, .bk-story-dialogue-to
   gap: .55em;
   white-space: nowrap;
 }
+:is([data-edit-party], [data-start-players]) {
+  --players-icon: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='white' stroke-width='2' fill='none' stroke-linecap='round'%3E%3Ccircle cx='9' cy='8' r='4'/%3E%3Cpath d='M2 20a7 6 0 0 1 14 0M16 4a4 4 0 0 1 0 8m2 2q4 1 4 6'/%3E%3C/svg%3E");
+}
 :is([data-edit-party], [data-start-players])::before {
   content: "";
   width: 1.45em;
   height: 1.45em;
-  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='white' stroke-width='2' fill='none' stroke-linecap='round'%3E%3Ccircle cx='9' cy='8' r='4'/%3E%3Cpath d='M2 20a7 6 0 0 1 14 0M16 4a4 4 0 0 1 0 8m2 2q4 1 4 6'/%3E%3C/svg%3E");
+  background: var(--players-icon);
 }
 
 /* Ready-state goals share the centre lane between Menu and Players. */
@@ -4913,3 +4916,52 @@ body:has([data-topbar]:not(.hidden)) :is(.bk-chapter-card, .bk-story-dialogue-to
   letter-spacing: normal;
   font-size: clamp(13px, 1.65vh, 18px);
 }
+
+[data-mode="dart"] [data-hud] > [data-edit-party] {
+  position: fixed;
+  top: 310px;
+  right: 12px;
+  width: min(344px, 24vw);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .35em;
+  text-align: left;
+  z-index: 45;
+  pointer-events: auto;
+  max-width: 24vw;
+  overflow: hidden;
+  min-height: 44px;
+  padding: .55em 1em;
+  color: white;
+  border: 1px solid #e8ba6e;
+  border-radius: 12px;
+  background: #101623ed;
+  font: inherit;
+  font-size: clamp(14px, 1.1vw, 22px);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+[data-mode="dart"] [data-hud] > [data-edit-party]::before { display: none; }
+[data-mode="dart"] [data-edit-party] :is(strong, span) { overflow: hidden; text-overflow: ellipsis; }
+[data-mode="dart"] [data-edit-party] span { color: #d7dfed; font-size: .83em; }
+[data-mode="dart"] [data-edit-party] b {
+  font-size: .86em;
+  padding: .45em;
+  color: #211a10;
+  background: #ffce78;
+  text-align: center;
+  border-radius: 7px;
+}
+[data-mode="dart"] [data-edit-party] b::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 1.35em;
+  height: 1.35em;
+  margin-right: .4em;
+  background: var(--players-icon);
+  filter: brightness(.15);
+}
+body[data-mode="dart"] .party-setup .party-columns { grid-template-columns: minmax(0, 1fr) 9em; }
+body[data-mode="dart"] .party-setup :is(.party-columns span:last-child, input[type="number"], small) { display: none; }

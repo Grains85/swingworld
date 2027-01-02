@@ -662,6 +662,13 @@ export class Overlay {
     el.classList.toggle("hidden", !frame);
     // Keep the full roster editor available without the developer toolbar.
     const players = this.q("[data-hud] [data-edit-party]");
+    // Dart has its own scoreboard, but still shares the party turn order.
+    if (!frame && this.root.dataset.mode === "dart") {
+      this.hudEl.append(players);
+      resetParty();
+      this.renderParty();
+      return;
+    }
     if (!frame) {
       this.topbarEl.prepend(players);
       return;
@@ -677,18 +684,18 @@ export class Overlay {
 
   /** The game starts over: so does the players' tally, with the first player up. */
   restartParty(): void {
-    if (!this.frame) return;
+    if (!this.frame && this.root.dataset.mode !== "dart") return;
     resetParty();
     this.renderParty();
   }
 
   /** A swing has gone to the game: it is counted for the player whose turn it was, and the turn passes on. */
   notePartyShot(): void {
-    if (!this.frame) return;
+    if (!this.frame && this.root.dataset.mode !== "dart") return;
     const before = getParty(getLocale() === "sv");
     const next = partyShot();
     this.renderParty();
-    if (before.count < 2) return;
+    if (!this.frame || before.count < 2) return;
     // the name of who is up next comes once the shot has been seen
     const after = getParty(getLocale() === "sv");
     const banner = this.q("[data-gf-turn]");
@@ -715,12 +722,30 @@ export class Overlay {
   }
 
   private renderParty(): void {
-    this.q("[data-hud] [data-edit-party]").textContent = partyLabel() + L(" · Ändra", " · Edit");
-    const host = this.q("[data-gf-players]");
     const party = getParty(getLocale() === "sv");
+    const dart = this.root.dataset.mode === "dart";
+    const edit = this.q("[data-hud] [data-edit-party]");
+    edit.title = dart ? L("Ändra spelare · Gemensam poäng", "Edit players · Shared score") : "";
+    edit.textContent = partyLabel() + L(" · Ändra", " · Edit");
+    const host = this.q("[data-gf-players]");
     const sv = getLocale() === "sv";
     const assistShort = (lvl: AssistLevel): string =>
       lvl === 1 ? "Pro" : lvl === 2 ? (sv ? "Klubb" : "Club") : lvl === 3 ? (sv ? "Barn" : "Family") : lvl === 4 ? "Super" : "Magnet";
+    if (dart) {
+      const line = (tag: "strong" | "span" | "b", text: string) => {
+        const row = document.createElement(tag);
+        row.textContent = text;
+        return row;
+      };
+      const next = (party.active + 1) % party.count;
+      const describe = (seat: number) => party.players[seat].name + " · " + assistShort(playerAssistLevel(seat));
+      edit.replaceChildren(line("strong", L("På tur · ", "Up now · ") + describe(party.active)));
+      if (party.count > 1) {
+        edit.append(line("span", L("Nästa · ", "Next · ") + describe(next)));
+        edit.append(line("span", L("Gemensam poäng", "Shared score")));
+      }
+      edit.append(line("b", L("Ändra spelare", "Edit players")));
+    }
     host.innerHTML = party.players
       .map((p, i) => {
         const on = i === party.active;

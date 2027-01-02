@@ -1046,7 +1046,13 @@ assert.equal(dart.match.totalDarts, 1, "Dart ska registrera träffen efter bollf
 // the game camera so an equal translation of board and pin cannot pass.
 {
   const { setBallOffsetCm, setScreenWidthM, calibratedShot } = await import("../src/core/ballOffset.ts");
-  const { BOARD_CENTER_Y, BOARD_Z } = await import("../src/modes/dart/dartboard.ts");
+  const { BOARD_CENTER_Y, BOARD_Z, BOARD_RADIUS } = await import("../src/modes/dart/dartboard.ts");
+  const P = await import("../src/core/party.ts");
+  const R = await import("../src/modes/fantasy/course/roundSetup.ts");
+  const previous = R.getRoundSetup().players;
+  // A stale junior preference must not pull the adult calibration pin inward.
+  setPlayerProfile("kids");
+  R.setRoundPlayer(0, { assist: 1 });
   for (const width of [4, 3.2]) {
     setScreenWidthM(width);
     for (const cm of [0, 20, -20]) {
@@ -1069,6 +1075,40 @@ assert.equal(dart.match.totalDarts, 1, "Dart ska registrera träffen efter bollf
   }
   setBallOffsetCm(0);
   setScreenWidthM(4);
+  setPlayerProfile("adult");
+  P.setPartyCount(2);
+  P.resetParty();
+  R.setRoundPlayer(1, { assist: 3 });
+  dart.restart();
+  const { Overlay } = await import("../src/ui/overlay.ts");
+  const dartHud = Object.assign(Object.create(Overlay.prototype), {
+    frame: null, root: { dataset: { mode: "dart" } }, renderParty() {},
+  });
+  // Feed identical wide throws. Only the junior's third throw is rescued,
+  // even with adult misses in between and edits during the visible flight.
+  const wide = {source:"hardware", direction:.42, speed:.5, loft:.5, launchAngle:.4,
+    ballSpeedMs:35, backspinRpm:0, sidespinRpm:0};
+  let adultRadius;
+  for (let turn = 0; turn < 6; turn++) {
+    const seat = turn % 2;
+    dartHud.notePartyShot();
+    assert.equal(P.getParty().shooter, seat);
+    dart.onShot(wide);
+    dartHud.partyShotDelivered();
+    const r = Math.hypot(dart.flightTargetLocalX, dart.flightTargetLocalY);
+    if (!turn) {
+      adultRadius = r;
+      assert.ok(adultRadius * .72 > BOARD_RADIUS);
+    }
+    const expected = turn === 5 ? BOARD_RADIUS * .65 : adultRadius * (seat ? .72 : 1);
+    assert.ok(Math.abs(r - expected) < .001, "Dart assist turn " + turn + ": " + r + " vs " + expected);
+    R.setRoundPlayer(seat, { assist: seat ? 1 : 3 });
+    until(() => dart.phase === "ready");
+    R.setRoundPlayer(seat, { assist: seat ? 3 : 1 });
+  }
+  previous.forEach((p,i) => R.setRoundPlayer(i,p));
+  P.setPartyCount(1);
+  P.resetParty();
 }
 game.enterWorld();
 assert.equal(game.mode.id, "menu");

@@ -1,5 +1,27 @@
 # Status, 2027-01-02
 
+## Dart calibration and mixed turns, Jan 2
+
+Reproduced +20 cm landing at +14.4 cm on a 4 m projection for an
+explicit Pro seat with an old junior preference. Dart also skipped
+turn rotation because its custom scoreboard hides the common frame.
+Use the actual shooter and freeze help through impact. Track misses
+per seat, reset on restart. Keep one shared match, rotate on each swing
+and show current and next levels with an in-game roster editor.
+Shift-click remains an exact debug placement without turn rotation.
+
+Build, party and flow passed including +/-20 cm on 3.2 and 4 m screens,
+opposing profile defaults, alternating misses and mid-flight edits.
+Chrome WebGL 1080p, twelve simulated hardware events with two seats:
++/-20 cm on Pro, +/-14.4 cm with junior pull, zero centred on both.
+685 animation intervals peaked at 16.8 ms. No physical sensor, native
+FPS or transition certification. Normal-play roster click opened setup.
+
+Codex requested gpt-6.3-astra, actual model unknown. Same prompt and
+cameras rated 7.4 then 8.6 then 8.3. Keep explicit turns and shared score
+for functionality. Editing discoverability 9 vs 5 originally, turn
+clarity 7.5. Not visually accepted. Next distinguish the active name.
+
 ## Bullseye and horse objectives, Jan 2
 
 A saved junior preference still replaced Bullseye with a toy scene,
