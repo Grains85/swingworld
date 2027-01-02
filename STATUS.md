@@ -2959,3 +2959,9 @@ Two five-second synthetic flights at 1920×1080 with focus held measured H1 summ
 Built a dedicated M_SkyCliff with the locked -HqSkyCliff content command and added it to normal setup. Summer and autumn now blend the grass lip into moss and irregular stone in one section. The shared M_Rock remains unchanged and is the fallback for older content. Native rotated scan bounds now sit at least 25 cm below the lowest rendered terrain vertex across their footprint. This lowered 130 of 198 scans on H1 and 220 of 331 on H18. The separate 2D overlap audit still reports 84 flags on H1 and needs classification beyond the sampled rocks.
 
 Mac editor build, eight H1 views and three capture tests passed. Compared summer and autumn screenshots with the previous build. Repeating horizontal bands are gone. Focused five-second standalone 1080p flights averaged 102.0 and 110.3 FPS with 1% lows of 85.6 and 90.0 on H1 summer and H18 autumn. No installed or independent visual sign-off. Next replace the bright solid waterfall columns in natural styles.
+
+### Sky Islands • animated waterfalls
+
+Summer and autumn now use the existing animated M_Waterfall shader on curved ribbons attached to actual shelf edges. Origins follow the length of the hole and avoid the playing corridor. One non-colliding mesh per hole. Cartoon and Block retain their rainbow streams.
+
+After correcting a C++ shadowed variable, the locked editor build and the 18-hole capture pass succeeded. Alternating summer and autumn by hole produced two cascades on five holes and three on thirteen. Reviewed H1 and a selection of tee views. H6 looks crowded with trees and H9 and H12 show repeated dark tee rectangles. These remain in the queue along with the conical mountain backdrop. No full-round hardware or independent visual approval.

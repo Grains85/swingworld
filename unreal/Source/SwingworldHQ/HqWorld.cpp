@@ -2879,6 +2879,22 @@ void AHqWorld::BuildGround()
                 Rock->SetMaterial(1,Sod);
             }
         }
+        if (!Hole.bBlock && !Hole.bCartoon)
+        {
+            FHqSkyFalls Falls;
+            Falls.Build(Hole,Shelves);
+            UE_LOG(LogHq,Display,TEXT("[HQ_CLIFF] waterfall triangles=%d"),Falls.Tri.Num()/3);
+            if (!Falls.Tri.IsEmpty())
+            {
+                if (auto* CascadeMaterial=Asset<UMaterialInterface>(TEXT("/Game/SW/M_Waterfall.M_Waterfall")))
+                {
+                    auto* Ribbon=NewTerrainPart();
+                    Ribbon->SetCastShadow(false);
+                    Ribbon->CreateMeshSection_LinearColor(0,Falls.P,Falls.Tri,Falls.N,Falls.UV,None,None,None,NoColour,NoTangent,false);
+                    Ribbon->SetMaterial(0,CascadeMaterial);
+                }
+            }
+        }
         // Recess scanned outcrops into the continuous shell. Size from
         // actual mesh bounds, keeping every top below the putting surface.
         if (!Hole.bBlock && !Hole.bCartoon && !Shelves.CliffAnchors.IsEmpty())

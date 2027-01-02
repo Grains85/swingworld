@@ -1,5 +1,65 @@
 #pragma once
 
+// Natural waterfalls use one translucent mesh, with the same animated
+// filaments and spray as the other courses. Trace the visible grid edge
+// rather than the interpolated slope into the void.
+struct FHqSkyFalls
+{
+    TArray<FVector> P, N;
+    TArray<FVector2D> UV;
+    TArray<int32> Tri;
+
+    void Build(const FHqHole& Hole, const FHqSkyShelves& Shelves)
+    {
+        // A front-facing edge runs from east to west in the rim list.
+        // Match scenery along each hole, including the short par threes.
+        TArray<FVector> Sources;
+        for (const FVector2D Target : {FVector2D(-96,Hole.Pin.Z*.22),FVector2D(104,Hole.Pin.Z*.64),FVector2D(-104,Hole.Pin.Z*.75)})
+        {
+            double Best=60.*60.;
+            FVector Source=FVector::ZeroVector;
+            for (const FIntPoint& Edge : Shelves.Rim)
+            {
+                const FVector A=Shelves.P[Edge.X], B=Shelves.P[Edge.Y];
+                if (A.Y<=B.Y) continue;
+                const FVector Mid=(A+B)*.005;
+                const FVector Candidate(Mid.Y,-Mid.X,Mid.Z);
+                if (FMath::Abs(Candidate.X)<78.) continue;
+                const double Score=FVector2D::DistSquared(FVector2D(Candidate),Target);
+                if (Score>=Best || !Hole.IsClearOfPlayable(Candidate.X,Candidate.Y+6,18.f)) continue;
+                if (Sources.ContainsByPredicate([&](const FVector& S){return FVector::DistSquared2D(S,Candidate)<45.*45.;})) continue;
+                Best=Score;
+                Source=Candidate;
+            }
+            if (Source.IsZero()) continue;
+            Sources.Add(Source);
+            const double Top=Source.Z, Z=Source.Y;
+            const int32 Start=P.Num();
+            constexpr int32 Across=16, Rows=22;
+            for (int32 Row=0; Row<=Rows; ++Row)
+            {
+                const double T=double(Row)/Rows, V=T*T;
+                for (int32 Col=0; Col<=Across; ++Col)
+                {
+                    const double U=double(Col)/Across;
+                    const double X=Source.X+(U-.5)*(12.+7.*V);
+                    const double Y=FMath::Lerp(Top+.15,double(Hole.WaterLevel),V);
+                    const double Arc=10.*T-.85+T*FMath::Sin(U*17.+Z);
+                    P.Add(Hq::ToUnreal(X,Y,Z+Arc));
+                    N.Add(FVector(-2.*T*(Top-Hole.WaterLevel),0,10.).GetSafeNormal());
+                    UV.Add(FVector2D(U,.19+.81*V));
+                    if (Row && Col)
+                    {
+                        const int32 K=Start+Row*(Across+1)+Col;
+                        Tri.Append({K-Across-2,K-1,K-Across-1,K-Across-1,K-1,K});
+                    }
+                }
+            }
+        }
+    }
+};
+
+
 // Batched scenery, in golf coordinates. No collision proxies or per-frame actors.
 template<class Palette, class Shapes>
 static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add)
@@ -37,7 +97,8 @@ static void BuildWindGate(const FHqHole& Hole, Palette& Paint, Shapes& Add)
                 Delta.Rotation(),false);
         Prev=Next;
     }
-    // Rainbow falls spill over the actual island lip into spray.
+    // The stylized courses retain solid rainbow streams.
+    if (Hole.bBlock || Hole.bCartoon)
     for(const FVector2D& P : { FVector2D(-84,-85), FVector2D(111,-249), FVector2D(-91,-237) }) {
         for(int i=-5;i<=5;i++) {
             const float X=P.X+i*.84f;
