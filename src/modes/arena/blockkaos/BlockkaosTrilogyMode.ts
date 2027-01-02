@@ -327,6 +327,33 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
   private chapterHudTick = 0;
   private cheerClock = 0;
+  private dragonParts: number[] = [];
+  private dragonMoving = false;
+
+  // Flap only during the camera pass. During play every visible block
+  // occupies its real collision bounds. Surviving pieces fall at victory.
+  private poseDragon(hq: boolean): void {
+    if (!this.dragonParts.length) return;
+    const u = this.travelDuration ? this.travelTimer / this.travelDuration : 1;
+    const fall = this.phase === "stageClear" ? Math.max(0,5.5-this.autoAdvanceTimer) : 0;
+    const moving = u < 1 || fall > 0;
+    if (!hq && !moving && !this.dragonMoving) return;
+    if (!hq) this.dragonMoving = moving;
+    const flap = Math.sin(6*Math.PI*u)*.31*Math.sin(Math.PI*u);
+    for (const vi of this.dragonParts) {
+      const v = this.spec.voxels[vi];
+      if (!v.alive) continue;
+      const side = Math.sign(v.x);
+      const wing = v.tag === "dragon-wing";
+      const t = Math.min(2,Math.max(0,fall-.025*Math.abs(v.x)));
+      const angle = wing ? side*(flap-.55*t) : 0;
+      const dx = v.x-side*5, dy = v.y-16;
+      const x = side*5+dx*Math.cos(angle)-dy*Math.sin(angle);
+      const y = 16+dx*Math.sin(angle)+dy*Math.cos(angle)-15*t*t;
+      if (hq) this.hqMove(vi,x,y,v.z,angle,1,1,1);
+      else this.rxSetVoxel(vi,x,y,v.z,v.sx,v.sy,v.sz,angle);
+    }
+  }
   private travelSkipHandler: ((ev: PointerEvent) => void) | null = null;
   private cheerStart = [-100, -100, -100];
   private shotSerial = 0;
@@ -582,6 +609,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.spec = buildRangeMode(index);
       }
       dressStage(this.spec);
+      this.dragonParts = [];
+      this.dragonMoving = false;
+      if (this.spec.stageId === "act5-voxel-dragon") this.spec.voxels.forEach((v,i) => {
+        if (v.tag === "dragon-wing" || v.tag === "boss") this.dragonParts.push(i);
+      });
       this.guideParts = [];
       this.gateParts = [];
       if (this.spec.regionId === REGION1_ID) this.spec.voxels.forEach((v, i) => {
@@ -1212,6 +1244,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (this.autoAdvanceTimer <= 0) this.advanceFromClear();
     }
 
+    this.poseDragon(false);
     // 5. Update camera (including dramatic zoom-out for 500-TNT Globe & 500-Mobs Blast!)
     const animT = performance.now() * 0.003;
     for (let i = 0; i < this.tureNpcs.length; i++) {
@@ -1873,7 +1906,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       (isRegion2Stage(this.stageIndex) && isRegion2StageDone(this.storyQuestProgress, this.stageIndex))
     );
     // One switch accounts for almost half the quarry. Travel only after its quest is complete.
-    const clearedByDamage = this.spec.regionId !== REGION2_ID && this.destructionPct >= targetPct;
+    const clearedByDamage = this.spec.regionId !== REGION2_ID && this.destructionPct >= targetPct &&
+      !this.dragonParts.some(i => this.spec.voxels[i].alive && (this.spec.voxels[i].flags & VOXEL_FLAG_TNT));
     if (this.trilogyMode !== "range" && (clearedByDamage || questStageCleared)) {
       if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
         completeRegion1StageByDestruction(this.storyQuestProgress, this.stageIndex);
@@ -2332,7 +2366,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const hqKeyNow = this.hqKey();
     if (hqKeyNow !== this.hqMovedKey) {
       this.hqMovedKey = hqKeyNow;
-      const size = this.spec.regionId === REGION1_ID ? this.spec.voxels.length * 7 : 0;
+      const size = this.spec.regionId === REGION1_ID || this.dragonParts.length ? this.spec.voxels.length * 7 : 0;
       if (this.hqMovedLast.length !== size) this.hqMovedLast = new Float64Array(size);
       this.hqMovedLast.fill(NaN);
       // A new hole key rebuilds every voxel instance from the packet, which still holds voxels
@@ -2349,6 +2383,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.hqHoleBuiltOnce = true;
     }
     const removed = this.hqRemovedQueue.length > 0 ? this.hqRemovedQueue.splice(0, 600) : undefined;
+    this.poseDragon(true);
     this.syncChapterHq();
     const moved = this.hqMovedQueue.length > 0 ? this.hqMovedQueue.splice(0, 8 * 12000) : undefined;
     const explosions =

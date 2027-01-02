@@ -114,7 +114,8 @@ export function storyRealm(stage: number): VoxelChunkData[] {
   if(stage===8 || stage===10 || stage===14){
     // Shards in orbit around the high citadel, floating sun temples or caldera.
     for(const s of [-1,1]) for(let i=0;i<3;i++){
-      const x=s*(17+i*13), z=-74-i*9, y=29+floor(6*sin(phase+s+i*3));
+      // Leave the full span of the dragon's wings visible from the tee.
+      const x=s*((stage===14 ? 41 : 17)+i*13), z=-74-i*9, y=29+floor(6*sin(phase+s+i*3));
       for(let j=0;j<5;j++) box(x,y-j*2,z,5-j,2,j===0 ? trim : stone);
       box(x,y-10,z,0,2,light,true);
       if(stage===8) spireTop(x,y+2,z);

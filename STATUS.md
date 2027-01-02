@@ -2919,3 +2919,7 @@ Six stages stalled within eight simulated shots at the marker, including two wit
 ## Story continuation and replay
 
 Resume now follows saved landmark IDs beyond the quarry. Existing saves without IDs still use the first six quest flags. Returning players see the incoming camera path. The automatic finale loop restores playable quests and keeps XP and earned unlocks. Manual restart remains a full reset. The journey regression loads the final checkpoint from simulated storage, waits for the camera, completes the finale and verifies the next run opens with a closed gate and XP intact. Build passed with the existing bundle size warning. Inspect the saved-game camera on the installed client.
+
+## Story finale, the dragon's heart
+
+Rebuilt the boss silhouette with horns, muzzle, fangs and destructible scalloped wings. The arrival animates the wings and restores authored collision bounds before play. The finale requires destroying the TNT heart as well as meeting the damage threshold. Surviving dragon parts fold and fall on victory. Chrome revealed floating towers hiding both wings, so they moved outward. Rechecked the approach and tee in Chrome. Journey tests now check HQ wing motion, rest, no redundant idle transforms, playable completion and defeat. Build and 16-mode flow passed with the existing bundle warning. Native motion and frame pacing remain unverified. Next check the mine approach and give the next rescue a visible consequence.

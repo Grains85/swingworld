@@ -313,12 +313,25 @@ try {
   const resumed = new BlockkaosTrilogyMode(audio, ctx, "story", "blockkaos-story");
   assert.equal(resumed.stageIndex,14);
   assert(resumed.travelDuration > 0 && resumed.camera.position.y > 30);
-  for (let i=0;i<330;i++) resumed.update(1/60);
+  const wing = resumed.spec.voxels.findIndex(v=>v.tag==="dragon-wing");
+  assert(wing>=0);
+  function wingAngle() {
+    const moved = resumed.hqFrame().voxel.moved ?? [];
+    for (let k=0;k<moved.length;k+=8) if (moved[k]===wing) return moved[k+4];
+  }
+  for (let i=0;i<330;i++) {
+    resumed.update(1/60);
+    if(i===70) assert(Math.abs(wingAngle())>.05,"wing flaps during entry");
+  }
+  assert.equal(wingAngle(),0,"wing returns to collision pose");
+  assert.equal(wingAngle(),undefined,"no repeated wing packets at rest");
   assertCentred(resumed);
   assert.equal(resumed.shotsTaken,0);
   const xp = resumed.storyQuestProgress.xp;
   clearLandmark(resumed);
-  for (let i=0;i<345;i++) resumed.update(1/60);
+  for (let i=0;i<60;i++) resumed.update(1/60);
+  assert(resumed.hqFrame().voxel.moved?.some((v,i)=>i%8===2 && v<0),"dragon falls on victory");
+  for (let i=60;i<345;i++) resumed.update(1/60);
   assert.equal(resumed.stageIndex,0);
   const replay = quest.loadStoryQuestProgress();
   assert.equal(replay.region1.bellRung,false);

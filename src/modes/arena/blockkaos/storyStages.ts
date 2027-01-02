@@ -220,8 +220,27 @@ export function buildStoryStage(index: number, prepared?: VoxelSceneSpec["terrai
     case "act5-voxel-dragon":
     default:
       b.addVoxelBoss(0, 0, -80, VoxelMat.OBSIDIAN, VoxelMat.LAVA, 1.55, "boss");
-      b.add(-14, 14, -82, 14, 2.5, 4.0, VoxelMat.BANNER_RED, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "boss");
-      b.add(14, 14, -82, 14, 2.5, 4.0, VoxelMat.BANNER_RED, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "boss");
+      // Jointed silhouette, hooked horns, muzzle and scalloped fire wings.
+      for (const side of [-1, 1]) {
+        const D = VOXEL_FLAG_DESTRUCTIBLE;
+        b.add(side*3,24,-80,1.8,4,2,VoxelMat.BASALT,D,"boss");
+        b.add(side*4,26.8,-80,1.5,2.4,1.6,VoxelMat.GOLD,D,"boss");
+        b.add(side*4.8,28.5,-80,1,1.4,1.2,VoxelMat.SNOW,D,"boss");
+        b.add(side*2.7,21.8,-76.5,3.2,.7,1.2,VoxelMat.LAVA_CRUST,D,"boss");
+        b.add(side*1.35,19.2,-74.2,.85,.7,.5,VoxelMat.OBSIDIAN,D,"boss");
+        b.add(side*1.9,17.4,-74.6,.65,1.3,.8,VoxelMat.SNOW,D,"boss");
+        for (let i=0;i<11;i++) {
+          const x = side*(5+i*2.25);
+          const top = 17 + Math.min(i,6)*1.95 - Math.max(0,i-6)*1.45;
+          const base = 13 + 3*Math.abs(Math.sin(i*Math.PI/4));
+          b.add(x,top,-83,2.25,2.1,2.2,VoxelMat.OBSIDIAN,D,"dragon-wing");
+          b.add(x,top-1.6,-83,2.25,1.1,1.8,VoxelMat.LAVA,D,"dragon-wing");
+          const height = top-2.15-base;
+          if (height>0) b.add(x,base+height/2,-83,2.25,height,1.4,
+            i%4===0 ? VoxelMat.LAVA_CRUST : VoxelMat.BANNER_RED,D,"dragon-wing");
+        }
+      }
+      b.add(0,18.7,-75.8,5.3,1.8,3,VoxelMat.BASALT,VOXEL_FLAG_DESTRUCTIBLE,"boss");
       b.addTower(-22, 0, -78, 4, 8, 1.8, VoxelMat.OBSIDIAN, VoxelMat.TNT, true, "spire");
       b.addTower(22, 0, -78, 4, 8, 1.8, VoxelMat.OBSIDIAN, VoxelMat.TNT, true, "spire");
       for (let i = 0; i < 20; i++) b.addMob(MobKind.CREEPER, -24 + i * 2.5, 0, -48);
